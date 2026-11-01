@@ -45,23 +45,43 @@ SKIP = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 # Cross-tenant F-01 isolation: NOT VERIFIED — requires a valid multi-tenant disposable DB.
 
 
-async def _count_ungranted_row_locks(session: AsyncSession, *, relname: str) -> int:
-    return int(
-        await session.scalar(
-            text(
-                """
-                SELECT count(*)
-                FROM pg_locks l
-                JOIN pg_class c ON l.relation = c.oid
-                WHERE c.relname = :rel
-                  AND l.locktype = 'relation'
-                  AND NOT l.granted
-                """
-            ),
-            {"rel": relname},
-        )
-        or 0
+async def _backend_pid(session: AsyncSession) -> int:
+    return int(await session.scalar(text("SELECT pg_backend_pid()")))
+
+
+async def _pg_blocked_by_holder(
+    monitor: AsyncSession, *, blocked_pid: int, holder_pid: int
+) -> bool:
+    blockers = await monitor.scalar(
+        text("SELECT pg_blocking_pids(:blocked_pid)"),
+        {"blocked_pid": blocked_pid},
     )
+    if blockers is None:
+        return False
+    return holder_pid in list(blockers)
+
+
+async def _wait_until_blocked_by_holder(
+    Session: async_sessionmaker,
+    *,
+    pids: dict[str, int | None],
+    b_contending: asyncio.Event,
+    b_finished: asyncio.Event,
+    timeout_s: float = 3.0,
+) -> bool:
+    await b_contending.wait()
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline and not b_finished.is_set():
+        holder = pids.get("a")
+        blocked = pids.get("b")
+        if holder is not None and blocked is not None:
+            async with Session() as db:
+                if await _pg_blocked_by_holder(
+                    db, blocked_pid=blocked, holder_pid=holder
+                ):
+                    return True
+        await asyncio.sleep(0.05)
+    return False
 
 
 async def _run_concurrent_assignment_lock_proof(
@@ -72,22 +92,22 @@ async def _run_concurrent_assignment_lock_proof(
     trip_b: int,
     body_a: TripAssignmentBody,
     body_b: TripAssignmentBody,
-    identity_relname: str,
 ) -> tuple[str, str, int, bool]:
-    """Txn A holds identity row locks until release; txn B blocks then 409 after A commits."""
+    """Txn A holds locks until release; txn B blocks on A (pg_blocking_pids) then 409."""
     engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
     Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     a_holding = asyncio.Event()
     b_contending = asyncio.Event()
     release_a = asyncio.Event()
     b_finished = asyncio.Event()
+    pids: dict[str, int | None] = {"a": None, "b": None}
     outcomes: dict[str, str] = {}
-    blocked_while_a_open = False
 
     async def transaction_a() -> None:
         async with Session() as db:
             trans = await db.begin()
             try:
+                pids["a"] = await _backend_pid(db)
                 await update_trip_assignment(
                     db,
                     tenant_id,
@@ -113,10 +133,11 @@ async def _run_concurrent_assignment_lock_proof(
 
     async def transaction_b() -> None:
         await a_holding.wait()
-        b_contending.set()
         try:
             async with Session() as db:
                 trans = await db.begin()
+                pids["b"] = await _backend_pid(db)
+                b_contending.set()
                 try:
                     await update_trip_assignment(
                         db,
@@ -135,25 +156,21 @@ async def _run_concurrent_assignment_lock_proof(
         finally:
             b_finished.set()
 
-    async def watch_blocking() -> None:
-        nonlocal blocked_while_a_open
-        await b_contending.wait()
-        deadline = time.monotonic() + 2.0
-        while time.monotonic() < deadline and not b_finished.is_set():
-            async with Session() as db:
-                waiting = await _count_ungranted_row_locks(db, relname=identity_relname)
-            if waiting > 0:
-                blocked_while_a_open = True
-                break
-            await asyncio.sleep(0.05)
-        if not b_finished.is_set():
-            blocked_while_a_open = True
-
     a_task = asyncio.create_task(transaction_a())
     b_task = asyncio.create_task(transaction_b())
-    watch_task = asyncio.create_task(watch_blocking())
+    watch_task = asyncio.create_task(
+        _wait_until_blocked_by_holder(
+            Session,
+            pids=pids,
+            b_contending=b_contending,
+            b_finished=b_finished,
+        )
+    )
     await a_holding.wait()
-    await watch_task
+    blocked_while_a_open = await watch_task
+    assert blocked_while_a_open, (
+        f"pg_blocking_pids did not show backend {pids.get('b')} blocked by {pids.get('a')}"
+    )
     assert not b_finished.is_set(), "second txn finished before first commit (not lock-blocked)"
     release_a.set()
     await asyncio.gather(a_task, b_task)
@@ -189,13 +206,14 @@ async def _run_concurrent_execution_lock_proof(
     b_contending = asyncio.Event()
     release_a = asyncio.Event()
     b_finished = asyncio.Event()
+    pids: dict[str, int | None] = {"a": None, "b": None}
     outcomes: dict[str, str] = {}
-    blocked_while_a_open = False
 
     async def transaction_a() -> None:
         async with Session() as db:
             trans = await db.begin()
             try:
+                pids["a"] = await _backend_pid(db)
                 await start_trip_execution_from_signal(
                     db,
                     tenant_id,
@@ -220,10 +238,11 @@ async def _run_concurrent_execution_lock_proof(
 
     async def transaction_b() -> None:
         await a_holding.wait()
-        b_contending.set()
         try:
             async with Session() as db:
                 trans = await db.begin()
+                pids["b"] = await _backend_pid(db)
+                b_contending.set()
                 try:
                     await start_trip_execution_from_signal(
                         db,
@@ -244,25 +263,21 @@ async def _run_concurrent_execution_lock_proof(
         finally:
             b_finished.set()
 
-    async def watch_blocking() -> None:
-        nonlocal blocked_while_a_open
-        await b_contending.wait()
-        deadline = time.monotonic() + 2.0
-        while time.monotonic() < deadline and not b_finished.is_set():
-            async with Session() as db:
-                waiting = await _count_ungranted_row_locks(db, relname="trailers")
-            if waiting > 0:
-                blocked_while_a_open = True
-                break
-            await asyncio.sleep(0.05)
-        if not b_finished.is_set():
-            blocked_while_a_open = True
-
     a_task = asyncio.create_task(transaction_a())
     b_task = asyncio.create_task(transaction_b())
-    watch_task = asyncio.create_task(watch_blocking())
+    watch_task = asyncio.create_task(
+        _wait_until_blocked_by_holder(
+            Session,
+            pids=pids,
+            b_contending=b_contending,
+            b_finished=b_finished,
+        )
+    )
     await a_holding.wait()
-    await watch_task
+    blocked_while_a_open = await watch_task
+    assert blocked_while_a_open, (
+        f"pg_blocking_pids did not show backend {pids.get('b')} blocked by {pids.get('a')}"
+    )
     assert not b_finished.is_set(), "execution waiter finished before holder commit"
     release_a.set()
     await asyncio.gather(a_task, b_task)
@@ -494,9 +509,8 @@ class TestF01ConcurrentTransactions:
             trip_b=trip_b,
             body_a=body,
             body_b=body,
-            identity_relname="trailers",
         )
-        assert blocked, "expected row lock wait on trailers while holder open"
+        assert blocked, "expected pg_blocking_pids(holder) while assignment holder open"
         assert first == "ok"
         assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
         assert assigned_count == 1
@@ -526,9 +540,8 @@ class TestF01ConcurrentTransactions:
             trip_b=trip_b,
             body_a=TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0),
             body_b=TripAssignmentBody(driver_id=d0, truck_id=t1, trailer_id=r1),
-            identity_relname="drivers",
         )
-        assert blocked, "expected row lock wait on drivers while holder open"
+        assert blocked, "expected pg_blocking_pids(holder) while assignment holder open"
         assert first == "ok"
         assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
         assert assigned_count == 1
@@ -558,9 +571,8 @@ class TestF01ConcurrentTransactions:
             trip_b=trip_b,
             body_a=TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0),
             body_b=TripAssignmentBody(driver_id=d1, truck_id=t0, trailer_id=r1),
-            identity_relname="trucks",
         )
-        assert blocked, "expected row lock wait on trucks while holder open"
+        assert blocked, "expected pg_blocking_pids(holder) while assignment holder open"
         assert first == "ok"
         assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
         assert assigned_count == 1
@@ -599,7 +611,7 @@ class TestF01ConcurrentTransactions:
             trip_a=trip_a,
             trip_b=trip_b,
         )
-        assert blocked, "expected row lock wait on trailers during concurrent execution start"
+        assert blocked, "expected pg_blocking_pids(holder) during concurrent execution start"
         assert first == "ok"
         assert second == TRIP_EXECUTION_RESOURCE_CONFLICT
         assert in_progress == 1
