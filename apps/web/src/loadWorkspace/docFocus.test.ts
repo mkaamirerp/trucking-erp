@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   expandDocFocusVariants,
   findBestDocLineIndex,
+  findDocFocusHighlightRange,
+  docFocusForMoneyField,
   docFocusForStopCity,
   docFocusForStopStreet,
   newDraftStop,
@@ -134,5 +136,21 @@ describe("findBestDocLineIndex", () => {
 
   it("returns -1 for empty document", () => {
     expect(findBestDocLineIndex([], { primaryValue: "x" })).toBe(-1);
+  });
+});
+
+describe("findDocFocusHighlightRange", () => {
+  it("highlights postal code substring in an address line", () => {
+    const line = "123 Main St, Chicago, IL 60601";
+    const range = findDocFocusHighlightRange(line, { primaryValue: "60601" });
+    expect(range).not.toBeNull();
+    expect(line.slice(range!.start, range!.end)).toBe("60601");
+  });
+
+  it("highlights formatted currency from numeric field value", () => {
+    const line = "Linehaul Rate: $2,450.00";
+    const range = findDocFocusHighlightRange(line, docFocusForMoneyField("2450", "linehaul"));
+    expect(range).not.toBeNull();
+    expect(line.slice(range!.start, range!.end)).toContain("2,450");
   });
 });

@@ -86,6 +86,8 @@ import {
   buildVerificationTabIndexMap,
   docFocusForMoneyField,
   findBestDocLineIndex,
+  findDocFocusHighlightRange,
+  type DocFocusHighlightRange,
   type DocFocusOpts,
   type LoadPersistParams,
   emptyIntakeProposed,
@@ -265,6 +267,29 @@ function IntakeEmailRail({
   );
 }
 
+function renderDocLineWithFindHighlight(
+  line: string,
+  highlight: DocFocusHighlightRange | null,
+): ReactNode {
+  if (
+    !highlight ||
+    highlight.start < 0 ||
+    highlight.end > line.length ||
+    highlight.start >= highlight.end
+  ) {
+    return line || " ";
+  }
+  return (
+    <>
+      {line.slice(0, highlight.start)}
+      <mark className="rounded-sm bg-[rgb(250,204,21)] px-0.5 font-semibold text-[rgb(24,24,27)] ring-1 ring-[rgb(202,138,4)]">
+        {line.slice(highlight.start, highlight.end)}
+      </mark>
+      {line.slice(highlight.end)}
+    </>
+  );
+}
+
 function ReferenceTextRail({
   title,
   hint,
@@ -272,6 +297,7 @@ function ReferenceTextRail({
   docScrollRef,
   docLineRefs,
   activeDocLine,
+  activeDocHighlight,
 }: {
   title: string;
   hint: ReactNode;
@@ -279,6 +305,7 @@ function ReferenceTextRail({
   docScrollRef: RefObject<HTMLDivElement>;
   docLineRefs: MutableRefObject<Map<number, HTMLDivElement | null>>;
   activeDocLine: number | null;
+  activeDocHighlight: DocFocusHighlightRange | null;
 }) {
   return (
     <div data-doc-rail className="flex min-h-[180px] max-h-[min(36vh,320px)] flex-col bg-[var(--trk-surface)]">
@@ -298,12 +325,12 @@ function ReferenceTextRail({
                   docLineRefs.current.set(i, el);
                 }}
                 className={`whitespace-pre-wrap break-words rounded px-1 py-0.5 ${
-                  activeDocLine === i
-                    ? "bg-[rgba(245,158,11,0.35)] font-semibold text-[var(--trk-heading)] ring-1 ring-[var(--trk-heading)]/70"
-                    : ""
+                  activeDocLine === i ? "bg-[rgba(245,158,11,0.12)] ring-1 ring-[var(--trk-heading)]/25" : ""
                 }`}
               >
-                {line || " "}
+                {activeDocLine === i
+                  ? renderDocLineWithFindHighlight(line, activeDocHighlight)
+                  : line || " "}
               </div>
             ))}
           </div>
@@ -611,6 +638,7 @@ function LoadWorkspacePage() {
   const docScrollRef = useRef<HTMLDivElement | null>(null);
   const docLineRefs = useRef<Map<number, HTMLDivElement | null>>(new Map());
   const [activeDocLine, setActiveDocLine] = useState<number | null>(null);
+  const [activeDocHighlight, setActiveDocHighlight] = useState<DocFocusHighlightRange | null>(null);
   const loadConcurrencyRef = useRef<number | null>(null);
   const formDirtyRef = useRef(false);
   /** Stable per create-load attempt so retries do not mint duplicate loads/trips. */
@@ -757,8 +785,14 @@ function LoadWorkspacePage() {
   const focusDoc = useCallback(
     (opts: DocFocusOpts) => {
       const bestIdx = findBestDocLineIndex(docLines, opts);
-      if (bestIdx < 0) return;
+      if (bestIdx < 0) {
+        setActiveDocLine(null);
+        setActiveDocHighlight(null);
+        return;
+      }
+      const lineText = docLines[bestIdx] ?? "";
       setActiveDocLine(bestIdx);
+      setActiveDocHighlight(findDocFocusHighlightRange(lineText, opts));
       requestAnimationFrame(() => {
         const lineEl = docLineRefs.current.get(bestIdx);
         const scrollEl = docScrollRef.current;
@@ -3319,7 +3353,10 @@ function LoadWorkspacePage() {
               hint={
                 workspaceMode === "manual" ? (
                   workspaceReferenceText.trim() ? (
-                    <>Extracted PDF text for verification. Click or tab a field to highlight matching lines.</>
+                    <>
+                      Extracted PDF text for verification. Click or tab a field to find the value (like Ctrl+F) and
+                      highlight it here.
+                    </>
                   ) : (
                     <>
                       Mirrors <code className="rounded bg-[var(--trk-border)] px-1 text-[10px]">internal_notes</code>. Edit in Notes below.
@@ -3336,6 +3373,7 @@ function LoadWorkspacePage() {
               docScrollRef={docScrollRef}
               docLineRefs={docLineRefs}
               activeDocLine={activeDocLine}
+              activeDocHighlight={activeDocHighlight}
             />
             </div>
             </div>

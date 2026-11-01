@@ -840,6 +840,52 @@ export function findBestDocLineIndex(docLines: string[], opts: DocFocusOpts): nu
   return candidate.score >= DOC_FOCUS_MIN_HINT_ONLY_SCORE ? candidate.idx : -1;
 }
 
+export type DocFocusHighlightRange = { start: number; end: number };
+
+function findNeedleRangeInLine(line: string, needle: string): DocFocusHighlightRange | null {
+  const trimmedNeedle = needle.trim();
+  if (!trimmedNeedle) return null;
+
+  const lowerLine = line.toLowerCase();
+  const lowerNeedle = trimmedNeedle.toLowerCase();
+  const directIdx = lowerLine.indexOf(lowerNeedle);
+  if (directIdx >= 0) {
+    return { start: directIdx, end: directIdx + trimmedNeedle.length };
+  }
+
+  const needleDigits = digitsOnlyDocFocus(trimmedNeedle);
+  if (needleDigits.length >= 3) {
+    const escaped = needleDigits.split("").map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    const pattern = escaped.join("\\D*");
+    const re = new RegExp(pattern);
+    const m = line.match(re);
+    if (m?.index != null) {
+      return { start: m.index, end: m.index + m[0].length };
+    }
+  }
+  return null;
+}
+
+/** Substring range in one line for Ctrl+F-style highlight (same needles as ``findBestDocLineIndex``). */
+export function findDocFocusHighlightRange(
+  line: string,
+  opts: DocFocusOpts,
+): DocFocusHighlightRange | null {
+  const { primaryNeedles } = resolveDocFocusNeedles(opts);
+  if (!primaryNeedles.length) return null;
+
+  let best: DocFocusHighlightRange | null = null;
+  for (const needle of primaryNeedles) {
+    const range = findNeedleRangeInLine(line, needle);
+    if (!range) continue;
+    const len = range.end - range.start;
+    if (!best || len > best.end - best.start) {
+      best = range;
+    }
+  }
+  return best;
+}
+
 /** Run doc focus on focus and click (click covers re-selecting an already-focused field). */
 export function bindDocFocus(
   focusDoc: (opts: DocFocusOpts) => void,
