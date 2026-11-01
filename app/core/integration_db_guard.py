@@ -31,9 +31,13 @@ ALLOWED_TEST_PLATFORM_CONNECTIONS = frozenset({
     ("truckerp-phase4c-postgres", "postgres"),
 })
 
-# Dedicated disposable integration tenant (override via env; never hardcode credentials).
+# Legacy explicit env only (no pytest default). Pytest on the dev playground host
+# requires TRUCKERP_DEV_PLAYGROUND=1 and tenant_demo — see pytest session gate.
 DEFAULT_INTEGRATION_TENANT_SLUG = "pytest"
 DEFAULT_INTEGRATION_TENANT_DB_NAME = "tenant_pytest"
+
+# Ephemeral DBs for isolated checks (CREATE/DROP inside temporary_check_database only).
+TMP_CHECK_DB_PREFIX = "tmp_check_"
 
 ENV_INTEGRATION_SLUG = "TRUCKERP_INTEGRATION_TENANT_SLUG"
 ENV_INTEGRATION_DB = "TRUCKERP_INTEGRATION_TENANT_DB"
@@ -57,24 +61,38 @@ class IntegrationIsolationError(RuntimeError):
     """Raised when an integration test would touch demo/production shared tenant data."""
 
 
+def is_tmp_check_database_name(db_name: str | None) -> bool:
+    """True for tmp_check_<suffix> names created by temporary_check_database."""
+    name = (db_name or "").strip().lower()
+    if not name.startswith(TMP_CHECK_DB_PREFIX):
+        return False
+    suffix = name[len(TMP_CHECK_DB_PREFIX) :]
+    return bool(suffix) and suffix.isalnum()
+
+
 def integration_tenant_slug() -> str:
-    if os.environ.get(ENV_INTEGRATION_SLUG):
-        return os.environ.get(ENV_INTEGRATION_SLUG, "").strip().lower()
     if dev_playground_enabled():
         return PLAYGROUND_DEFAULT_SLUG
-    return DEFAULT_INTEGRATION_TENANT_SLUG
+    if os.environ.get(ENV_INTEGRATION_SLUG):
+        return os.environ.get(ENV_INTEGRATION_SLUG, "").strip().lower()
+    return ""
 
 
 def integration_tenant_db_name() -> str:
-    if os.environ.get(ENV_INTEGRATION_DB):
-        return os.environ.get(ENV_INTEGRATION_DB, "").strip().lower()
     if dev_playground_enabled():
         return PLAYGROUND_DEFAULT_DB
-    return DEFAULT_INTEGRATION_TENANT_DB_NAME
+    if os.environ.get(ENV_INTEGRATION_DB):
+        return os.environ.get(ENV_INTEGRATION_DB, "").strip().lower()
+    return ""
 
 
 def allowed_integration_db_names() -> frozenset[str]:
-    names = {integration_tenant_db_name()}
+    if dev_playground_enabled():
+        return frozenset({PLAYGROUND_DEFAULT_DB})
+    name = integration_tenant_db_name()
+    names: set[str] = set()
+    if name:
+        names.add(name)
     extra = os.environ.get(ENV_ALLOWED_DB_NAMES) or ""
     for part in extra.split(","):
         p = part.strip().lower()
@@ -84,7 +102,10 @@ def allowed_integration_db_names() -> frozenset[str]:
 
 
 def allowed_integration_slugs() -> frozenset[str]:
-    return frozenset({integration_tenant_slug()})
+    slug = integration_tenant_slug()
+    if not slug:
+        return frozenset()
+    return frozenset({slug})
 
 
 def database_host_from_url(url: str) -> str:
@@ -149,6 +170,8 @@ def assert_test_platform_database_url_allowed(url: str | None, *, context: str) 
             for name in names:
                 if host in PRODUCTION_PLATFORM_HOSTS and name in PRODUCTION_PLATFORM_DB_NAMES:
                     return
+                if host in PRODUCTION_PLATFORM_HOSTS and name == "postgres":
+                    return
         # Fall through to strict checks if URL is not the known playground platform.
 
     if not url or not str(url).strip():
@@ -193,8 +216,8 @@ def assert_integration_db_name_allowed(db_name: str | None, *, context: str) -> 
     if not name:
         raise IntegrationIsolationError(
             f"Integration isolation: empty tenant database name ({context}). "
-            f"Configure {ENV_INTEGRATION_DB} / TENANT_DATABASE_URL to "
-            f"{DEFAULT_INTEGRATION_TENANT_DB_NAME}."
+            f"Set {ENV_DEV_PLAYGROUND}=1 and TENANT_DATABASE_URL to "
+            f"{PLAYGROUND_DEFAULT_DB!r}, or set {ENV_INTEGRATION_DB} explicitly."
         )
     if name in FORBIDDEN_INTEGRATION_TENANT_DB_NAMES and not dev_playground_enabled():
         raise IntegrationIsolationError(

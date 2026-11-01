@@ -1,11 +1,14 @@
-"""Focused tests: integration isolation gate (never mutate tenant_demo / demo)."""
+"""Focused tests: integration isolation gate (playground → tenant_demo / demo)."""
 
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import psycopg2
 
 from app.core.integration_db_guard import (
     IntegrationIsolationError,
@@ -19,6 +22,7 @@ from app.core.integration_db_guard import (
 from tests.support.integration_isolation import (
     assert_mutating_integration_allowed,
     require_integration_tenant_database_url,
+    temporary_check_database,
 )
 from tests.support.legacy_dispatch_test_seed import seed_load_dispatched_legacy_state
 
@@ -231,4 +235,64 @@ async def test_asgi_test_bypass_rejects_demo_host(monkeypatch: pytest.MonkeyPatc
     body = r.json()
     assert body.get("code") == "INTEGRATION_ISOLATION_FORBIDDEN_TENANT"
     assert "Integration isolation" in str(body.get("detail"))
+
+
+def test_pytest_session_exits_when_tenant_db_not_demo() -> None:
+    env = os.environ.copy()
+    env["TRUCKERP_DEV_PLAYGROUND"] = "1"
+    env["ENVIRONMENT"] = "test"
+    env["TENANT_DATABASE_URL"] = "postgresql://u:p@db:5432/tenant_pytest"
+    env.pop("ALEMBIC_TENANT_DATABASE_URL", None)
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "--collect-only",
+            "-q",
+            f"{__file__}::TestIntegrationDbGuardUnit::test_database_name_from_url_strips_path",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        cwd=os.path.dirname(os.path.dirname(__file__)),
+    )
+    assert proc.returncode == 2
+    assert "INTEGRATION ISOLATION GATE" in proc.stdout + proc.stderr
+    assert "tenant_demo" in proc.stdout + proc.stderr
+
+
+def test_temporary_check_database_drops_after_exception() -> None:
+    admin = os.environ.get("POSTGRES_ADMIN_URL", "").strip()
+    tenant = os.environ.get("TENANT_DATABASE_URL", "").strip()
+    if not admin or "tenant_demo" not in tenant:
+        pytest.skip("POSTGRES_ADMIN_URL and TENANT_DATABASE_URL→tenant_demo required")
+    if os.environ.get("TRUCKERP_DEV_PLAYGROUND", "").strip().lower() not in {
+        "1",
+        "true",
+        "yes",
+    }:
+        pytest.skip("TRUCKERP_DEV_PLAYGROUND=1 required")
+
+    dropped_name: str | None = None
+    try:
+        with pytest.raises(RuntimeError, match="boom"):
+            with temporary_check_database(admin_url=admin) as url:
+                dropped_name = url.rsplit("/", 1)[-1]
+                raise RuntimeError("boom")
+    except psycopg2.OperationalError as exc:
+        pytest.skip(f"Postgres not reachable from host: {exc}")
+
+    assert dropped_name and dropped_name.startswith("tmp_check_")
+    from urllib.parse import urlparse, urlunparse
+
+    p = urlparse(admin)
+    admin_pg = urlunparse(p._replace(path="/postgres"))
+    conn = psycopg2.connect(admin_pg)
+    conn.autocommit = True
+    cur = conn.cursor()
+    cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (dropped_name,))
+    assert cur.fetchone() is None
+    cur.close()
+    conn.close()
 
