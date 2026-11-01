@@ -29,6 +29,8 @@ from app.constants.trip_dispatch import (
     LOAD_NOT_READY_FOR_TRIP,
     TRIP_ASSIGNMENT_LOCKED_IN_PROGRESS,
     TRIP_ASSIGNMENT_SCHEDULE_OVERLAP,
+    TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP,
+    TRIP_EXECUTION_RESOURCE_CONFLICT,
 )
 from app.models.driver import Driver
 from app.models.future_movement_plan import FutureMovementPlanLoad
@@ -1159,6 +1161,198 @@ def _assignment_snapshot(trip: Trip) -> dict[str, object | None]:
     }
 
 
+def _half_open_intervals_overlap(
+    start_a: datetime | None,
+    end_a: datetime | None,
+    start_b: datetime | None,
+    end_b: datetime | None,
+) -> bool:
+    """True when [start_a, end_a) and [start_b, end_b) overlap; missing bounds → no overlap (F-01-D1)."""
+    if start_a is None or end_a is None or start_b is None or end_b is None:
+        return False
+    return start_a < end_b and start_b < end_a
+
+
+async def _lock_driver_identity(db: AsyncSession, tenant_id: int, driver_id: int) -> None:
+    found = await db.scalar(
+        select(Driver.id)
+        .where(Driver.tenant_id == tenant_id, Driver.id == driver_id)
+        .with_for_update()
+    )
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found")
+
+
+async def _lock_truck_identity(db: AsyncSession, tenant_id: int, truck_id: int) -> None:
+    found = await db.scalar(
+        select(Truck.id)
+        .where(Truck.tenant_id == tenant_id, Truck.id == truck_id)
+        .with_for_update()
+    )
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Truck not found")
+
+
+async def _lock_trailer_identity(db: AsyncSession, tenant_id: int, trailer_id: int) -> None:
+    found = await db.scalar(
+        select(Trailer.id)
+        .where(Trailer.tenant_id == tenant_id, Trailer.id == trailer_id)
+        .with_for_update()
+    )
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trailer not found")
+
+
+def _assignment_resource_id_sets(
+    trip: Trip,
+    *,
+    driver_id: int | None,
+    truck_id: int | None,
+    trailer_id: int | None,
+) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
+    """Collect prior + proposed resource IDs for F-01 locking (reassignment)."""
+    drivers: set[int] = set()
+    trucks: set[int] = set()
+    trailers: set[int] = set()
+    for d in (trip.driver_id, driver_id):
+        if d is not None:
+            drivers.add(int(d))
+    for t in (trip.truck_id, truck_id):
+        if t is not None:
+            trucks.add(int(t))
+    for r in (trip.trailer_id, trailer_id):
+        if r is not None:
+            trailers.add(int(r))
+    return (tuple(sorted(drivers)), tuple(sorted(trucks)), tuple(sorted(trailers)))
+
+
+async def _lock_trip_assignment_resource_identities(
+    db: AsyncSession,
+    tenant_id: int,
+    trip: Trip,
+    *,
+    driver_id: int | None,
+    truck_id: int | None,
+    trailer_id: int | None,
+) -> None:
+    """F-01-TX: deterministic driver → truck → trailer identity locks (ascending id within each kind)."""
+    driver_ids, truck_ids, trailer_ids = _assignment_resource_id_sets(
+        trip,
+        driver_id=driver_id,
+        truck_id=truck_id,
+        trailer_id=trailer_id,
+    )
+    for did in driver_ids:
+        await _lock_driver_identity(db, tenant_id, did)
+    for tid in truck_ids:
+        await _lock_truck_identity(db, tenant_id, tid)
+    for rid in trailer_ids:
+        await _lock_trailer_identity(db, tenant_id, rid)
+
+
+async def _lock_trip_current_resource_identities(
+    db: AsyncSession, tenant_id: int, trip: Trip
+) -> None:
+    await _lock_trip_assignment_resource_identities(
+        db,
+        tenant_id,
+        trip,
+        driver_id=trip.driver_id,
+        truck_id=trip.truck_id,
+        trailer_id=trip.trailer_id,
+    )
+
+
+async def _validate_committed_assignment_schedule_exclusivity(
+    db: AsyncSession,
+    tenant_id: int,
+    *,
+    trip: Trip,
+    driver_id: int | None,
+    truck_id: int | None,
+    trailer_id: int | None,
+) -> None:
+    """F-01 committed assignment: block overlapping bounded intervals on shared resources (assigned peers).
+
+    Planned-only trips (incomplete assignment) skip this check. Missing schedule bounds do not block (F-01-D1).
+    """
+    if driver_id is None or truck_id is None or trailer_id is None:
+        return
+
+    start_self = trip.planned_start_at
+    end_self = trip.expected_completion_at
+    if start_self is None or end_self is None:
+        return
+
+    asset_filters = []
+    if driver_id is not None:
+        asset_filters.append(Trip.driver_id == driver_id)
+    if truck_id is not None:
+        asset_filters.append(Trip.truck_id == truck_id)
+    if trailer_id is not None:
+        asset_filters.append(Trip.trailer_id == trailer_id)
+    if not asset_filters:
+        return
+
+    peers = await db.execute(
+        select(Trip).where(
+            Trip.tenant_id == tenant_id,
+            Trip.status.in_(
+                (TRIP_CONTAINER_STATUS_ASSIGNED, TRIP_CONTAINER_STATUS_IN_PROGRESS)
+            ),
+            Trip.id != trip.id,
+            or_(*asset_filters),
+        )
+    )
+    for peer in peers.scalars():
+        if not _half_open_intervals_overlap(
+            start_self,
+            end_self,
+            peer.planned_start_at,
+            peer.expected_completion_at,
+        ):
+            continue
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "Committed trip schedule overlaps another trip on the same resource",
+                "code": TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP,
+            },
+        )
+
+
+async def _assert_no_conflicting_in_progress_execution(
+    db: AsyncSession, tenant_id: int, trip: Trip
+) -> None:
+    """F-01 T2: at most one in_progress trip per driver/truck/trailer."""
+    asset_filters = []
+    if trip.driver_id is not None:
+        asset_filters.append(Trip.driver_id == trip.driver_id)
+    if trip.truck_id is not None:
+        asset_filters.append(Trip.truck_id == trip.truck_id)
+    if trip.trailer_id is not None:
+        asset_filters.append(Trip.trailer_id == trip.trailer_id)
+    if not asset_filters:
+        return
+
+    conflict = await db.scalar(
+        select(Trip.id).where(
+            Trip.tenant_id == tenant_id,
+            Trip.status == TRIP_CONTAINER_STATUS_IN_PROGRESS,
+            Trip.id != trip.id,
+            or_(*asset_filters),
+        )
+    )
+    if conflict is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "Another trip is already in progress on the same driver, truck, or trailer",
+                "code": TRIP_EXECUTION_RESOURCE_CONFLICT,
+            },
+        )
+
+
 async def _validate_decision10_schedule_overlap(
     db: AsyncSession,
     tenant_id: int,
@@ -1247,9 +1441,27 @@ async def update_trip_assignment(
         current_driver_id=trip.driver_id,
     )
 
+    await _lock_trip_assignment_resource_identities(
+        db,
+        tenant_id,
+        trip,
+        driver_id=body.driver_id,
+        truck_id=body.truck_id,
+        trailer_id=body.trailer_id,
+    )
+
     before = _assignment_snapshot(trip)
 
     await _validate_decision10_schedule_overlap(
+        db,
+        tenant_id,
+        trip=trip,
+        driver_id=body.driver_id,
+        truck_id=body.truck_id,
+        trailer_id=body.trailer_id,
+    )
+
+    await _validate_committed_assignment_schedule_exclusivity(
         db,
         tenant_id,
         trip=trip,
@@ -1537,9 +1749,7 @@ async def start_trip_execution_from_signal(
     - No dispatch_trips writes
     - No custody/terminal/payroll/board side effects
     """
-    trip = await db.get(Trip, trip_id)
-    if trip is None or trip.tenant_id != tenant_id:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trip not found")
+    trip = await _lock_trip_for_mutation(db, tenant_id, trip_id)
 
     if trip.status == TRIP_CONTAINER_STATUS_CANCELLED:
         raise HTTPException(
@@ -1574,6 +1784,9 @@ async def start_trip_execution_from_signal(
                 "code": "TRIP_INVALID_STATUS_FOR_EXECUTION_START",
             },
         )
+
+    await _lock_trip_current_resource_identities(db, tenant_id, trip)
+    await _assert_no_conflicting_in_progress_execution(db, tenant_id, trip)
 
     before = _assignment_snapshot(trip)
 

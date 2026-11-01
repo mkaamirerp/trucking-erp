@@ -37,6 +37,10 @@ TRIP_ASSIGNMENT_LOCKED_IN_PROGRESS = "TRIP_ASSIGNMENT_LOCKED_IN_PROGRESS"
 
 # Issue I16 — Decision 10 schedule overlap on assignment.
 TRIP_ASSIGNMENT_SCHEDULE_OVERLAP = "TRIP_ASSIGNMENT_SCHEDULE_OVERLAP"
+# OME F-01 — committed assigned trips with overlapping bounded schedules on same resource.
+TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP = "TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP"
+# OME F-01 — second in_progress trip cannot claim the same driver/truck/trailer.
+TRIP_EXECUTION_RESOURCE_CONFLICT = "TRIP_EXECUTION_RESOURCE_CONFLICT"
 # Explicit Load PATCH status outside LOAD_WRITABLE_STATUSES (e.g. null); loads.status is NOT NULL.
 LOAD_STATUS_NOT_WRITABLE = "LOAD_STATUS_NOT_WRITABLE"
 # Rows still holding a legacy operational status cannot change status via Load PATCH (Issue 0B migrates them).
