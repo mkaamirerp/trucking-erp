@@ -96,7 +96,6 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('POST', '/api/v1/load-workspace-drafts'),
     ('PATCH', '/api/v1/load-workspace-drafts/{draft_id}'),
     ('POST', '/api/v1/load-workspace-drafts/{draft_id}/discard'),
-    ('POST', '/api/v1/admin/dev-playground/reset-loads-and-trips'),
     ('POST', '/api/v1/load-lab/runs/{run_id}/field-learning-events'),
     ('POST', '/api/v1/load-lab/runs/{run_id}/lab-review'),
     ('POST', '/api/v1/load-lab/runs/{run_id}/semantic-extract'),
