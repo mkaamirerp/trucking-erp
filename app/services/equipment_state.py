@@ -158,16 +158,15 @@ async def lock_trailer_and_truck_identities_for_eq(
 async def _lock_trailer_and_truck_identities(
     db: AsyncSession, tenant_id: int, *, trailer_id: int, truck_id: int
 ) -> Trailer:
-    """Lock trailer and truck identity rows in one global order (lower numeric id first)."""
     trailer_id = _id(trailer_id, "trailer_id")
     truck_id = _id(truck_id, "truck_id")
     if trailer_id <= truck_id:
         trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
-        await _lock_trailer_hook_attachment(db, tenant_id, trailer_id)
         await _lock_truck(db, tenant_id, truck_id)
-        return trailer
-    await _lock_truck(db, tenant_id, truck_id)
-    trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+    else:
+        await _lock_truck(db, tenant_id, truck_id)
+        trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+    # Attachment row last, after BOTH identity rows (same as release/drop).
     await _lock_trailer_hook_attachment(db, tenant_id, trailer_id)
     return trailer
 

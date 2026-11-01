@@ -420,6 +420,13 @@ async def _cleanup_truck_rows(
         tracked_trip_ids=tracked_trip_ids,
     )
     await db.execute(
+        text(
+            "delete from equipment_current_attachments "
+            "where tenant_id=:t and truck_id=:i"
+        ),
+        {"t": tenant_id, "i": truck_id},
+    )
+    await db.execute(
         text("delete from trucks where tenant_id=:t and id=:i"),
         {"t": tenant_id, "i": truck_id},
     )
@@ -441,6 +448,13 @@ async def _cleanup_trailer_rows(
         asset_kind="trailer",
         asset_id=trailer_id,
         tracked_trip_ids=tracked_trip_ids,
+    )
+    await db.execute(
+        text(
+            "delete from equipment_current_attachments "
+            "where tenant_id=:t and trailer_id=:i"
+        ),
+        {"t": tenant_id, "i": trailer_id},
     )
     await db.execute(
         text("delete from trailers where tenant_id=:t and id=:i"),

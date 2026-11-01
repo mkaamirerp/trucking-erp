@@ -28,6 +28,7 @@ from app.services.equipment_state import (
     EquipmentStateNotFound,
     change_current_attachment,
     confirm_trailer_terminal_placement,
+    lock_trailer_and_truck_identities_for_eq,
 )
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
@@ -350,8 +351,9 @@ class TestF02TrailerPlacement:
         tenant_url = scope.tenant_url
 
         async with Session() as db:
-            terminal_a = Terminal(tenant_id=tenant_id, name="F02 Dual A")
-            terminal_b = Terminal(tenant_id=tenant_id, name="F02 Dual B")
+            suffix = uuid.uuid4().hex[:8]
+            terminal_a = Terminal(tenant_id=tenant_id, name=f"F02 Dual A {suffix}")
+            terminal_b = Terminal(tenant_id=tenant_id, name=f"F02 Dual B {suffix}")
             db.add(terminal_a)
             db.add(terminal_b)
             await db.flush()
@@ -452,8 +454,9 @@ class TestF02TrailerPlacement:
         )
 
         async with Session() as db:
-            terminal_a = Terminal(tenant_id=tenant_id, name="F02 Concurrency A")
-            terminal_b = Terminal(tenant_id=tenant_id, name="F02 Concurrency B")
+            suffix = uuid.uuid4().hex[:8]
+            terminal_a = Terminal(tenant_id=tenant_id, name=f"F02 Concurrency A {suffix}")
+            terminal_b = Terminal(tenant_id=tenant_id, name=f"F02 Concurrency B {suffix}")
             db.add(terminal_a)
             db.add(terminal_b)
             await db.flush()
@@ -547,7 +550,9 @@ class TestF02TrailerPlacement:
         )
 
         async with Session() as db:
-            foreign = Terminal(tenant_id=other_tenant_id, name="Foreign yard")
+            foreign = Terminal(
+                tenant_id=other_tenant_id, name=f"Foreign yard {uuid.uuid4().hex[:8]}"
+            )
             db.add(foreign)
             await db.flush()
             foreign_id = int(foreign.id)
@@ -576,3 +581,122 @@ class TestF02TrailerPlacement:
                 )
             )
             assert int(again.placement_version) == base_version
+
+    @pytest.mark.parametrize("run_idx", range(20))
+    async def test_confirm_current_locks_no_deadlock_with_release_driver(
+        self, f02_ready, run_idx: int
+    ) -> None:
+        """confirm-current lock path vs release_driver on hooked truck; either order."""
+        scope, Session = f02_ready
+        tenant_id = scope.tenant_id
+        driver_id, truck_id, trailer_id = await scope.create_fleet_bundle(
+            f"F02DL-{run_idx}-{uuid.uuid4().hex[:4]}"
+        )
+        tenant_url = scope.tenant_url
+
+        async with Session() as db:
+            row = await change_current_attachment(
+                db,
+                tenant_id=tenant_id,
+                truck_id=truck_id,
+                operation="confirm_driver",
+                expected_version=0,
+                driver_id=driver_id,
+                actor_user_id=1,
+                request_id=f"f02-dl-d-{run_idx}",
+            )
+            await db.commit()
+            v = int(row.version)
+            row = await change_current_attachment(
+                db,
+                tenant_id=tenant_id,
+                truck_id=truck_id,
+                operation="hook_trailer",
+                expected_version=v,
+                trailer_id=trailer_id,
+                actor_user_id=1,
+                request_id=f"f02-dl-h-{run_idx}",
+            )
+            await db.commit()
+            equip_version = int(row.version)
+
+        engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
+        SessionLocal = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
+        confirm_first = run_idx % 2 == 0
+        errors: list[BaseException] = []
+
+        async def confirm_current_lock_path() -> None:
+            try:
+                async with SessionLocal() as db:
+                    async with db.begin():
+                        await lock_trailer_and_truck_identities_for_eq(
+                            db,
+                            tenant_id=tenant_id,
+                            trailer_id=trailer_id,
+                            truck_id=truck_id,
+                        )
+                        await db.scalar(
+                            select(EquipmentCurrentAttachment)
+                            .where(
+                                EquipmentCurrentAttachment.tenant_id == tenant_id,
+                                EquipmentCurrentAttachment.truck_id == truck_id,
+                            )
+                            .with_for_update()
+                        )
+                        await asyncio.sleep(0.05)
+            except BaseException as exc:
+                errors.append(exc)
+
+        async def release_driver_path() -> None:
+            try:
+                await asyncio.sleep(0.01 if confirm_first else 0.0)
+                async with SessionLocal() as db:
+                    async with db.begin():
+                        await change_current_attachment(
+                            db,
+                            tenant_id=tenant_id,
+                            truck_id=truck_id,
+                            operation="release_driver",
+                            expected_version=equip_version,
+                            actor_user_id=1,
+                            request_id=f"f02-dl-rel-{run_idx}",
+                        )
+            except BaseException as exc:
+                errors.append(exc)
+
+        if confirm_first:
+            await asyncio.gather(
+                confirm_current_lock_path(),
+                release_driver_path(),
+            )
+        else:
+            async def release_first() -> None:
+                try:
+                    async with SessionLocal() as db:
+                        async with db.begin():
+                            await change_current_attachment(
+                                db,
+                                tenant_id=tenant_id,
+                                truck_id=truck_id,
+                                operation="release_driver",
+                                expected_version=equip_version,
+                                actor_user_id=1,
+                                request_id=f"f02-dl-rel-{run_idx}",
+                            )
+                            await asyncio.sleep(0.05)
+                except BaseException as exc:
+                    errors.append(exc)
+
+            async def confirm_second() -> None:
+                await asyncio.sleep(0.01)
+                await confirm_current_lock_path()
+
+            await asyncio.gather(release_first(), confirm_second())
+
+        await engine.dispose()
+        for exc in errors:
+            msg = str(exc).lower()
+            assert "deadlock" not in msg, exc
+        assert not any(isinstance(e, asyncio.CancelledError) for e in errors), errors
