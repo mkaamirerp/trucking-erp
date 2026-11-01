@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -44,7 +45,26 @@ SKIP = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 # Cross-tenant F-01 isolation: NOT VERIFIED — requires a valid multi-tenant disposable DB.
 
 
-async def _run_overlapping_assignment_race(
+async def _count_ungranted_row_locks(session: AsyncSession, *, relname: str) -> int:
+    return int(
+        await session.scalar(
+            text(
+                """
+                SELECT count(*)
+                FROM pg_locks l
+                JOIN pg_class c ON l.relation = c.oid
+                WHERE c.relname = :rel
+                  AND l.locktype = 'relation'
+                  AND NOT l.granted
+                """
+            ),
+            {"rel": relname},
+        )
+        or 0
+    )
+
+
+async def _run_concurrent_assignment_lock_proof(
     *,
     tenant_id: int,
     tenant_url: str,
@@ -52,67 +72,219 @@ async def _run_overlapping_assignment_race(
     trip_b: int,
     body_a: TripAssignmentBody,
     body_b: TripAssignmentBody,
-) -> tuple[str, str, int]:
-    """Two separate transactions: first commits, then second runs and must observe the conflict."""
+    identity_relname: str,
+) -> tuple[str, str, int, bool]:
+    """Txn A holds identity row locks until release; txn B blocks then 409 after A commits."""
     engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
     Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-    barrier = asyncio.Barrier(2)
-    first_committed = asyncio.Event()
+    a_holding = asyncio.Event()
+    b_contending = asyncio.Event()
+    release_a = asyncio.Event()
+    b_finished = asyncio.Event()
     outcomes: dict[str, str] = {}
+    blocked_while_a_open = False
 
-    async def first_trip() -> None:
+    async def transaction_a() -> None:
         async with Session() as db:
-            await barrier.wait()
+            trans = await db.begin()
             try:
-                async with db.begin():
-                    await update_trip_assignment(
-                        db,
-                        tenant_id,
-                        trip_a,
-                        body_a,
-                        actor_user_id=1,
-                        actor_label="test:ome_f01:first",
-                    )
+                await update_trip_assignment(
+                    db,
+                    tenant_id,
+                    trip_a,
+                    body_a,
+                    actor_user_id=1,
+                    actor_label="test:ome_f01:hold",
+                )
+                a_holding.set()
+                await asyncio.wait_for(release_a.wait(), timeout=10.0)
+                await trans.commit()
                 outcomes["first"] = "ok"
             except HTTPException as exc:
+                await trans.rollback()
                 code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
                 outcomes["first"] = str(code)
+            except Exception:
+                await trans.rollback()
+                raise
             finally:
-                first_committed.set()
+                if not release_a.is_set():
+                    release_a.set()
 
-    async def second_trip() -> None:
-        async with Session() as db:
-            await barrier.wait()
-            await first_committed.wait()
-            try:
-                async with db.begin():
+    async def transaction_b() -> None:
+        await a_holding.wait()
+        b_contending.set()
+        try:
+            async with Session() as db:
+                trans = await db.begin()
+                try:
                     await update_trip_assignment(
                         db,
                         tenant_id,
                         trip_b,
                         body_b,
                         actor_user_id=1,
-                        actor_label="test:ome_f01:second",
+                        actor_label="test:ome_f01:waiter",
                     )
-                outcomes["second"] = "ok"
-            except HTTPException as exc:
-                code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
-                outcomes["second"] = str(code)
+                    await trans.commit()
+                    outcomes["second"] = "ok"
+                except HTTPException as exc:
+                    await trans.rollback()
+                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                    outcomes["second"] = str(code)
+        finally:
+            b_finished.set()
 
-    await asyncio.gather(first_trip(), second_trip())
+    async def watch_blocking() -> None:
+        nonlocal blocked_while_a_open
+        await b_contending.wait()
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and not b_finished.is_set():
+            async with Session() as db:
+                waiting = await _count_ungranted_row_locks(db, relname=identity_relname)
+            if waiting > 0:
+                blocked_while_a_open = True
+                break
+            await asyncio.sleep(0.05)
+        if not b_finished.is_set():
+            blocked_while_a_open = True
+
+    a_task = asyncio.create_task(transaction_a())
+    b_task = asyncio.create_task(transaction_b())
+    watch_task = asyncio.create_task(watch_blocking())
+    await a_holding.wait()
+    await watch_task
+    assert not b_finished.is_set(), "second txn finished before first commit (not lock-blocked)"
+    release_a.set()
+    await asyncio.gather(a_task, b_task)
+
     assigned_count = 0
     async with Session() as db:
         for tid in (trip_a, trip_b):
             row = await db.scalar(
-                text(
-                    "select status from trips where tenant_id=:t and id=:i"
-                ),
+                text("select status from trips where tenant_id=:t and id=:i"),
                 {"t": tenant_id, "i": tid},
             )
             if row == TRIP_CONTAINER_STATUS_ASSIGNED:
                 assigned_count += 1
     await engine.dispose()
-    return outcomes.get("first", "missing"), outcomes.get("second", "missing"), assigned_count
+    return (
+        outcomes.get("first", "missing"),
+        outcomes.get("second", "missing"),
+        assigned_count,
+        blocked_while_a_open,
+    )
+
+
+async def _run_concurrent_execution_lock_proof(
+    *,
+    tenant_id: int,
+    tenant_url: str,
+    trip_a: int,
+    trip_b: int,
+) -> tuple[str, str, int, bool]:
+    engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
+    Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    a_holding = asyncio.Event()
+    b_contending = asyncio.Event()
+    release_a = asyncio.Event()
+    b_finished = asyncio.Event()
+    outcomes: dict[str, str] = {}
+    blocked_while_a_open = False
+
+    async def transaction_a() -> None:
+        async with Session() as db:
+            trans = await db.begin()
+            try:
+                await start_trip_execution_from_signal(
+                    db,
+                    tenant_id,
+                    trip_a,
+                    signal_source="dispatcher_manual",
+                    reason_note=None,
+                    signal_at=None,
+                    actor_user_id=1,
+                    actor_label="test:ome_f01:hold",
+                )
+                a_holding.set()
+                await asyncio.wait_for(release_a.wait(), timeout=10.0)
+                await trans.commit()
+                outcomes["first"] = "ok"
+            except HTTPException as exc:
+                await trans.rollback()
+                code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                outcomes["first"] = str(code)
+            finally:
+                if not release_a.is_set():
+                    release_a.set()
+
+    async def transaction_b() -> None:
+        await a_holding.wait()
+        b_contending.set()
+        try:
+            async with Session() as db:
+                trans = await db.begin()
+                try:
+                    await start_trip_execution_from_signal(
+                        db,
+                        tenant_id,
+                        trip_b,
+                        signal_source="dispatcher_manual",
+                        reason_note=None,
+                        signal_at=None,
+                        actor_user_id=1,
+                        actor_label="test:ome_f01:waiter",
+                    )
+                    await trans.commit()
+                    outcomes["second"] = "ok"
+                except HTTPException as exc:
+                    await trans.rollback()
+                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                    outcomes["second"] = str(code)
+        finally:
+            b_finished.set()
+
+    async def watch_blocking() -> None:
+        nonlocal blocked_while_a_open
+        await b_contending.wait()
+        deadline = time.monotonic() + 2.0
+        while time.monotonic() < deadline and not b_finished.is_set():
+            async with Session() as db:
+                waiting = await _count_ungranted_row_locks(db, relname="trailers")
+            if waiting > 0:
+                blocked_while_a_open = True
+                break
+            await asyncio.sleep(0.05)
+        if not b_finished.is_set():
+            blocked_while_a_open = True
+
+    a_task = asyncio.create_task(transaction_a())
+    b_task = asyncio.create_task(transaction_b())
+    watch_task = asyncio.create_task(watch_blocking())
+    await a_holding.wait()
+    await watch_task
+    assert not b_finished.is_set(), "execution waiter finished before holder commit"
+    release_a.set()
+    await asyncio.gather(a_task, b_task)
+
+    in_progress = 0
+    async with Session() as db:
+        for tid in (trip_a, trip_b):
+            row = await db.scalar(
+                text("select status from trips where tenant_id=:t and id=:i"),
+                {"t": tenant_id, "i": tid},
+            )
+            if row == TRIP_CONTAINER_STATUS_IN_PROGRESS:
+                in_progress += 1
+    await engine.dispose()
+    return (
+        outcomes.get("first", "missing"),
+        outcomes.get("second", "missing"),
+        in_progress,
+        blocked_while_a_open,
+    )
+
+
 @pytest.fixture
 async def client():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -315,14 +487,16 @@ class TestF01ConcurrentTransactions:
             )
 
         body = TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0)
-        first, second, assigned_count = await _run_overlapping_assignment_race(
+        first, second, assigned_count, blocked = await _run_concurrent_assignment_lock_proof(
             tenant_id=tenant_id,
             tenant_url=tenant_url,
             trip_a=trip_a,
             trip_b=trip_b,
             body_a=body,
             body_b=body,
+            identity_relname="trailers",
         )
+        assert blocked, "expected row lock wait on trailers while holder open"
         assert first == "ok"
         assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
         assert assigned_count == 1
@@ -345,14 +519,16 @@ class TestF01ConcurrentTransactions:
                     "expected_completion_at": (now + timedelta(hours=4)).isoformat(),
                 },
             )
-        first, second, assigned_count = await _run_overlapping_assignment_race(
+        first, second, assigned_count, blocked = await _run_concurrent_assignment_lock_proof(
             tenant_id=tenant_id,
             tenant_url=tenant_url,
             trip_a=trip_a,
             trip_b=trip_b,
             body_a=TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0),
             body_b=TripAssignmentBody(driver_id=d0, truck_id=t1, trailer_id=r1),
+            identity_relname="drivers",
         )
+        assert blocked, "expected row lock wait on drivers while holder open"
         assert first == "ok"
         assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
         assert assigned_count == 1
@@ -375,14 +551,16 @@ class TestF01ConcurrentTransactions:
                     "expected_completion_at": (now + timedelta(hours=4)).isoformat(),
                 },
             )
-        first, second, assigned_count = await _run_overlapping_assignment_race(
+        first, second, assigned_count, blocked = await _run_concurrent_assignment_lock_proof(
             tenant_id=tenant_id,
             tenant_url=tenant_url,
             trip_a=trip_a,
             trip_b=trip_b,
             body_a=TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0),
             body_b=TripAssignmentBody(driver_id=d1, truck_id=t0, trailer_id=r1),
+            identity_relname="trucks",
         )
+        assert blocked, "expected row lock wait on trucks while holder open"
         assert first == "ok"
         assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
         assert assigned_count == 1
@@ -415,68 +593,14 @@ class TestF01ConcurrentTransactions:
             )
             assert asg.status_code == 200
 
-        engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
-        Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-        barrier = asyncio.Barrier(2)
-        first_committed = asyncio.Event()
-        outcomes: dict[str, str] = {}
-
-        async def start_first() -> None:
-            async with Session() as db:
-                await barrier.wait()
-                try:
-                    async with db.begin():
-                        await start_trip_execution_from_signal(
-                            db,
-                            tenant_id,
-                            trip_a,
-                            signal_source="dispatcher_manual",
-                            reason_note=None,
-                            signal_at=None,
-                            actor_user_id=1,
-                            actor_label="test:ome_f01:first",
-                        )
-                    outcomes["first"] = "ok"
-                except HTTPException as exc:
-                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
-                    outcomes["first"] = str(code)
-                finally:
-                    first_committed.set()
-
-        async def start_second() -> None:
-            async with Session() as db:
-                await barrier.wait()
-                await first_committed.wait()
-                try:
-                    async with db.begin():
-                        await start_trip_execution_from_signal(
-                            db,
-                            tenant_id,
-                            trip_b,
-                            signal_source="dispatcher_manual",
-                            reason_note=None,
-                            signal_at=None,
-                            actor_user_id=1,
-                            actor_label="test:ome_f01:second",
-                        )
-                    outcomes["second"] = "ok"
-                except HTTPException as exc:
-                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
-                    outcomes["second"] = str(code)
-
-        await asyncio.gather(start_first(), start_second())
-        in_progress = 0
-        async with Session() as db:
-            for tid in (trip_a, trip_b):
-                row = await db.scalar(
-                    text("select status from trips where tenant_id=:t and id=:i"),
-                    {"t": tenant_id, "i": tid},
-                )
-                if row == TRIP_CONTAINER_STATUS_IN_PROGRESS:
-                    in_progress += 1
-        await engine.dispose()
-
-        assert outcomes.get("first") == "ok"
-        assert outcomes.get("second") == TRIP_EXECUTION_RESOURCE_CONFLICT
+        first, second, in_progress, blocked = await _run_concurrent_execution_lock_proof(
+            tenant_id=tenant_id,
+            tenant_url=tenant_url,
+            trip_a=trip_a,
+            trip_b=trip_b,
+        )
+        assert blocked, "expected row lock wait on trailers during concurrent execution start"
+        assert first == "ok"
+        assert second == TRIP_EXECUTION_RESOURCE_CONFLICT
         assert in_progress == 1
 
