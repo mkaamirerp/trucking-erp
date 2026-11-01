@@ -25,7 +25,10 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
-from tests.support.integration_isolation import AUTH_HEADERS, require_integration_tenant_database_url
+from tests.support.integration_isolation import (
+    integration_auth_headers,
+    require_integration_tenant_database_url,
+)
 from tests.support.integration_test_resources import integration_scope_context
 
 SKIP = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
@@ -46,7 +49,9 @@ def override_auth_tenant():
 
 @pytest.fixture
 async def integration_scope(client, override_auth_tenant):
-    async with integration_scope_context(client, AUTH_HEADERS, "i15_i16_assignment") as scope:
+    headers = integration_auth_headers()
+    async with integration_scope_context(client, headers, "i15_i16_assignment") as scope:
+        scope.headers = headers
         yield scope
 
 
@@ -60,12 +65,12 @@ class TestTripAssignmentIssue15:
         trip_id = tr.json()["id"]
         await integration_scope.client.put(
             f"/api/v1/trips/{trip_id}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         sig = await integration_scope.client.post(
             f"/api/v1/trips/{trip_id}/execution-signal",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"source": "dispatcher_manual"},
         )
         assert sig.status_code == 200
@@ -73,7 +78,7 @@ class TestTripAssignmentIssue15:
 
         bad = await integration_scope.client.put(
             f"/api/v1/trips/{trip_id}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d1, "truck_id": t0, "trailer_id": r0},
         )
         assert bad.status_code == 409
@@ -85,17 +90,17 @@ class TestTripAssignmentIssue15:
         trip_id = tr.json()["id"]
         await integration_scope.client.put(
             f"/api/v1/trips/{trip_id}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         await integration_scope.client.post(
             f"/api/v1/trips/{trip_id}/execution-signal",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"source": "dispatcher_manual"},
         )
         ok = await integration_scope.client.put(
             f"/api/v1/trips/{trip_id}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         assert ok.status_code == 200
@@ -113,13 +118,13 @@ class TestTripAssignmentIssue16:
         trip_a = tr_a.json()["id"]
         asg_a = await integration_scope.client.put(
             f"/api/v1/trips/{trip_a}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         assert asg_a.status_code == 200
         sch_a = await integration_scope.client.put(
             f"/api/v1/trips/{trip_a}/schedule",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={
                 "planned_start_at": now.isoformat(),
                 "expected_completion_at": end.isoformat(),
@@ -128,7 +133,7 @@ class TestTripAssignmentIssue16:
         assert sch_a.status_code == 200
         sig_a = await integration_scope.client.post(
             f"/api/v1/trips/{trip_a}/execution-signal",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"source": "dispatcher_manual"},
         )
         assert sig_a.status_code == 200
@@ -139,7 +144,7 @@ class TestTripAssignmentIssue16:
         start = now + timedelta(hours=1)
         sched = await integration_scope.client.put(
             f"/api/v1/trips/{trip_b}/schedule",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={
                 "planned_start_at": start.isoformat(),
                 "expected_completion_at": None,
@@ -149,7 +154,7 @@ class TestTripAssignmentIssue16:
 
         bad = await integration_scope.client.put(
             f"/api/v1/trips/{trip_b}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         assert bad.status_code == 409
@@ -161,7 +166,7 @@ class TestTripAssignmentIssue16:
         trip_id = tr.json()["id"]
         ok = await integration_scope.client.put(
             f"/api/v1/trips/{trip_id}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         assert ok.status_code == 200
@@ -176,12 +181,12 @@ class TestTripAssignmentIssue16:
         trip_a = tr_a.json()["id"]
         await integration_scope.client.put(
             f"/api/v1/trips/{trip_a}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         await integration_scope.client.put(
             f"/api/v1/trips/{trip_a}/schedule",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"planned_start_at": now.isoformat()},
         )
 
@@ -202,12 +207,12 @@ class TestTripAssignmentIssue16:
         later = now + timedelta(hours=5)
         await integration_scope.client.put(
             f"/api/v1/trips/{trip_b}/schedule",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"planned_start_at": later.isoformat()},
         )
         ok = await integration_scope.client.put(
             f"/api/v1/trips/{trip_b}/assignment",
-            headers=AUTH_HEADERS,
+            headers=integration_scope.headers,
             json={"driver_id": d1, "truck_id": t1, "trailer_id": r1},
         )
         assert ok.status_code == 200

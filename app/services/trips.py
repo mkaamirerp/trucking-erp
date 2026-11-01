@@ -1420,6 +1420,15 @@ async def update_trip_assignment(
     _raise_if_trip_already_completed(trip)
 
     if trip.status == TRIP_CONTAINER_STATUS_IN_PROGRESS and (
+        body.driver_id == trip.driver_id
+        and body.truck_id == trip.truck_id
+        and body.trailer_id == trip.trailer_id
+    ):
+        detail = await get_trip_detail(db, tenant_id, trip_id)
+        assert detail is not None
+        return detail
+
+    if trip.status == TRIP_CONTAINER_STATUS_IN_PROGRESS and (
         body.driver_id != trip.driver_id
         or body.truck_id != trip.truck_id
         or body.trailer_id != trip.trailer_id
@@ -1533,11 +1542,20 @@ async def update_trip_schedule(
         )
     _raise_if_trip_already_completed(trip)
 
+    if trip.driver_id is not None or trip.truck_id is not None or trip.trailer_id is not None:
+        await _lock_trip_assignment_resource_identities(
+            db,
+            tenant_id,
+            trip,
+            driver_id=trip.driver_id,
+            truck_id=trip.truck_id,
+            trailer_id=trip.trailer_id,
+        )
+
     now = datetime.now(timezone.utc)
     trip.planned_start_at = body.planned_start_at
     trip.expected_completion_at = body.expected_completion_at
     trip.updated_at = now
-    await db.flush()
 
     await _validate_decision10_schedule_overlap(
         db,
@@ -1547,6 +1565,17 @@ async def update_trip_schedule(
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
     )
+
+    await _validate_committed_assignment_schedule_exclusivity(
+        db,
+        tenant_id,
+        trip=trip,
+        driver_id=trip.driver_id,
+        truck_id=trip.truck_id,
+        trailer_id=trip.trailer_id,
+    )
+
+    await db.flush()
 
     detail = await get_trip_detail(db, tenant_id, trip_id)
     assert detail is not None

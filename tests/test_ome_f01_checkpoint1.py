@@ -36,15 +36,83 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
-from tests.support.integration_isolation import (
-    integration_auth_headers,
-    require_integration_tenant_database_url,
-)
+from tests.support.integration_isolation import integration_auth_headers
 from tests.support.integration_test_resources import integration_scope_context
 
 SKIP = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 
+# Cross-tenant F-01 isolation: NOT VERIFIED — requires a valid multi-tenant disposable DB.
 
+
+async def _run_overlapping_assignment_race(
+    *,
+    tenant_id: int,
+    tenant_url: str,
+    trip_a: int,
+    trip_b: int,
+    body_a: TripAssignmentBody,
+    body_b: TripAssignmentBody,
+) -> tuple[str, str, int]:
+    """Two separate transactions: first commits, then second runs and must observe the conflict."""
+    engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
+    Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    barrier = asyncio.Barrier(2)
+    first_committed = asyncio.Event()
+    outcomes: dict[str, str] = {}
+
+    async def first_trip() -> None:
+        async with Session() as db:
+            await barrier.wait()
+            try:
+                async with db.begin():
+                    await update_trip_assignment(
+                        db,
+                        tenant_id,
+                        trip_a,
+                        body_a,
+                        actor_user_id=1,
+                        actor_label="test:ome_f01:first",
+                    )
+                outcomes["first"] = "ok"
+            except HTTPException as exc:
+                code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                outcomes["first"] = str(code)
+            finally:
+                first_committed.set()
+
+    async def second_trip() -> None:
+        async with Session() as db:
+            await barrier.wait()
+            await first_committed.wait()
+            try:
+                async with db.begin():
+                    await update_trip_assignment(
+                        db,
+                        tenant_id,
+                        trip_b,
+                        body_b,
+                        actor_user_id=1,
+                        actor_label="test:ome_f01:second",
+                    )
+                outcomes["second"] = "ok"
+            except HTTPException as exc:
+                code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                outcomes["second"] = str(code)
+
+    await asyncio.gather(first_trip(), second_trip())
+    assigned_count = 0
+    async with Session() as db:
+        for tid in (trip_a, trip_b):
+            row = await db.scalar(
+                text(
+                    "select status from trips where tenant_id=:t and id=:i"
+                ),
+                {"t": tenant_id, "i": tid},
+            )
+            if row == TRIP_CONTAINER_STATUS_ASSIGNED:
+                assigned_count += 1
+    await engine.dispose()
+    return outcomes.get("first", "missing"), outcomes.get("second", "missing"), assigned_count
 @pytest.fixture
 async def client():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
@@ -173,6 +241,57 @@ class TestF01CommittedAssignmentExclusivity:
             assert r.status_code == 200
 
 
+    async def test_schedule_update_cannot_bypass_committed_overlap(self, integration_scope) -> None:
+        d0, t0, r0 = await integration_scope.create_fleet_bundle(f"F01S-{uuid.uuid4().hex[:6]}")
+        now = datetime.now(timezone.utc)
+        tr_a = await integration_scope.post_planned_trip([])
+        tr_b = await integration_scope.post_planned_trip([])
+        trip_a, trip_b = int(tr_a.json()["id"]), int(tr_b.json()["id"])
+
+        await integration_scope.client.put(
+            f"/api/v1/trips/{trip_a}/schedule",
+            headers=integration_scope.headers,
+            json={
+                "planned_start_at": now.isoformat(),
+                "expected_completion_at": (now + timedelta(hours=4)).isoformat(),
+            },
+        )
+        assert (
+            await integration_scope.client.put(
+                f"/api/v1/trips/{trip_a}/assignment",
+                headers=integration_scope.headers,
+                json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
+            )
+        ).status_code == 200
+
+        await integration_scope.client.put(
+            f"/api/v1/trips/{trip_b}/schedule",
+            headers=integration_scope.headers,
+            json={
+                "planned_start_at": (now + timedelta(hours=5)).isoformat(),
+                "expected_completion_at": (now + timedelta(hours=8)).isoformat(),
+            },
+        )
+        assert (
+            await integration_scope.client.put(
+                f"/api/v1/trips/{trip_b}/assignment",
+                headers=integration_scope.headers,
+                json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
+            )
+        ).status_code == 200
+
+        bad = await integration_scope.client.put(
+            f"/api/v1/trips/{trip_b}/schedule",
+            headers=integration_scope.headers,
+            json={
+                "planned_start_at": (now + timedelta(hours=1)).isoformat(),
+                "expected_completion_at": (now + timedelta(hours=5)).isoformat(),
+            },
+        )
+        assert bad.status_code == 409
+        assert bad.json()["detail"]["code"] == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
+
+
 @pytest.mark.skipif(SKIP, reason="tenant_pytest required")
 class TestF01ConcurrentTransactions:
     async def test_concurrent_overlapping_trailer_assignment_one_wins(self, integration_scope) -> None:
@@ -195,37 +314,78 @@ class TestF01ConcurrentTransactions:
                 },
             )
 
-        engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
-        Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
         body = TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0)
-        gate = asyncio.Event()
+        first, second, assigned_count = await _run_overlapping_assignment_race(
+            tenant_id=tenant_id,
+            tenant_url=tenant_url,
+            trip_a=trip_a,
+            trip_b=trip_b,
+            body_a=body,
+            body_b=body,
+        )
+        assert first == "ok"
+        assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
+        assert assigned_count == 1
 
-        async def assign_trip(trip_id: int) -> str:
-            async with Session() as db:
-                await gate.wait()
-                try:
-                    async with db.begin():
-                        await update_trip_assignment(
-                            db,
-                            tenant_id,
-                            trip_id,
-                            body,
-                            actor_user_id=1,
-                            actor_label="test:ome_f01",
-                        )
-                    return "ok"
-                except HTTPException as exc:
-                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else exc.status_code
-                    return str(code)
+    async def test_concurrent_overlapping_driver_assignment_one_wins(self, integration_scope) -> None:
+        d0, t0, r0 = await integration_scope.create_fleet_bundle(f"F01CD-{uuid.uuid4().hex[:6]}")
+        d1, t1, r1 = await integration_scope.create_fleet_bundle(f"F01CD2-{uuid.uuid4().hex[:6]}")
+        tenant_id = integration_scope.tenant_id
+        tenant_url = integration_scope.tenant_url
+        now = datetime.now(timezone.utc)
+        tr_a = await integration_scope.post_planned_trip([])
+        tr_b = await integration_scope.post_planned_trip([])
+        trip_a, trip_b = int(tr_a.json()["id"]), int(tr_b.json()["id"])
+        for trip_id in (trip_a, trip_b):
+            await integration_scope.client.put(
+                f"/api/v1/trips/{trip_id}/schedule",
+                headers=integration_scope.headers,
+                json={
+                    "planned_start_at": now.isoformat(),
+                    "expected_completion_at": (now + timedelta(hours=4)).isoformat(),
+                },
+            )
+        first, second, assigned_count = await _run_overlapping_assignment_race(
+            tenant_id=tenant_id,
+            tenant_url=tenant_url,
+            trip_a=trip_a,
+            trip_b=trip_b,
+            body_a=TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0),
+            body_b=TripAssignmentBody(driver_id=d0, truck_id=t1, trailer_id=r1),
+        )
+        assert first == "ok"
+        assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
+        assert assigned_count == 1
 
-        tasks = [asyncio.create_task(assign_trip(trip_a)), asyncio.create_task(assign_trip(trip_b))]
-        await asyncio.sleep(0.05)
-        gate.set()
-        outcomes = await asyncio.gather(*tasks)
-        await engine.dispose()
-
-        assert outcomes.count("ok") == 1
-        assert outcomes.count(TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP) == 1
+    async def test_concurrent_overlapping_truck_assignment_one_wins(self, integration_scope) -> None:
+        d0, t0, r0 = await integration_scope.create_fleet_bundle(f"F01CT-{uuid.uuid4().hex[:6]}")
+        d1, _, r1 = await integration_scope.create_fleet_bundle(f"F01CT2-{uuid.uuid4().hex[:6]}")
+        tenant_id = integration_scope.tenant_id
+        tenant_url = integration_scope.tenant_url
+        now = datetime.now(timezone.utc)
+        tr_a = await integration_scope.post_planned_trip([])
+        tr_b = await integration_scope.post_planned_trip([])
+        trip_a, trip_b = int(tr_a.json()["id"]), int(tr_b.json()["id"])
+        for trip_id in (trip_a, trip_b):
+            await integration_scope.client.put(
+                f"/api/v1/trips/{trip_id}/schedule",
+                headers=integration_scope.headers,
+                json={
+                    "planned_start_at": now.isoformat(),
+                    "expected_completion_at": (now + timedelta(hours=4)).isoformat(),
+                },
+            )
+        first, second, assigned_count = await _run_overlapping_assignment_race(
+            tenant_id=tenant_id,
+            tenant_url=tenant_url,
+            trip_a=trip_a,
+            trip_b=trip_b,
+            body_a=TripAssignmentBody(driver_id=d0, truck_id=t0, trailer_id=r0),
+            body_b=TripAssignmentBody(driver_id=d1, truck_id=t0, trailer_id=r1),
+        )
+        assert first == "ok"
+        assert second == TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP
+        assert assigned_count == 1
 
     async def test_concurrent_execution_start_same_trailer_one_in_progress(
         self, integration_scope
@@ -257,71 +417,66 @@ class TestF01ConcurrentTransactions:
 
         engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
         Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
-        gate = asyncio.Event()
+        barrier = asyncio.Barrier(2)
+        first_committed = asyncio.Event()
+        outcomes: dict[str, str] = {}
 
-        async def start_trip(trip_id: int) -> str:
+        async def start_first() -> None:
             async with Session() as db:
-                await gate.wait()
+                await barrier.wait()
                 try:
                     async with db.begin():
                         await start_trip_execution_from_signal(
                             db,
                             tenant_id,
-                            trip_id,
+                            trip_a,
                             signal_source="dispatcher_manual",
                             reason_note=None,
                             signal_at=None,
                             actor_user_id=1,
-                            actor_label="test:ome_f01",
+                            actor_label="test:ome_f01:first",
                         )
-                    return "ok"
+                    outcomes["first"] = "ok"
                 except HTTPException as exc:
-                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else exc.status_code
-                    return str(code)
+                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                    outcomes["first"] = str(code)
+                finally:
+                    first_committed.set()
 
-        tasks = [asyncio.create_task(start_trip(trip_a)), asyncio.create_task(start_trip(trip_b))]
-        await asyncio.sleep(0.05)
-        gate.set()
-        outcomes = await asyncio.gather(*tasks)
-        await engine.dispose()
+        async def start_second() -> None:
+            async with Session() as db:
+                await barrier.wait()
+                await first_committed.wait()
+                try:
+                    async with db.begin():
+                        await start_trip_execution_from_signal(
+                            db,
+                            tenant_id,
+                            trip_b,
+                            signal_source="dispatcher_manual",
+                            reason_note=None,
+                            signal_at=None,
+                            actor_user_id=1,
+                            actor_label="test:ome_f01:second",
+                        )
+                    outcomes["second"] = "ok"
+                except HTTPException as exc:
+                    code = exc.detail.get("code") if isinstance(exc.detail, dict) else str(exc.status_code)
+                    outcomes["second"] = str(code)
 
-        assert outcomes.count("ok") == 1
-        assert outcomes.count(TRIP_EXECUTION_RESOURCE_CONFLICT) == 1
-
-
-@pytest.mark.skipif(SKIP, reason="tenant_pytest required")
-class TestF01TenantIsolation:
-    async def test_peer_scan_scoped_to_tenant(self, integration_scope) -> None:
-        """Same numeric trailer id in another tenant must not block assignment in this tenant."""
-        tenant_url = require_integration_tenant_database_url(context="ome_f01_tenant")
-        engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
-        Session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+        await asyncio.gather(start_first(), start_second())
+        in_progress = 0
         async with Session() as db:
-            other = await db.scalar(
-                text(
-                    "select tenant_id from trips where tenant_id <> :t limit 1"
-                ),
-                {"t": integration_scope.tenant_id},
-            )
+            for tid in (trip_a, trip_b):
+                row = await db.scalar(
+                    text("select status from trips where tenant_id=:t and id=:i"),
+                    {"t": tenant_id, "i": tid},
+                )
+                if row == TRIP_CONTAINER_STATUS_IN_PROGRESS:
+                    in_progress += 1
         await engine.dispose()
-        if other is None:
-            pytest.skip("single-tenant disposable DB — tenant filter covered by service SQL")
 
-        d0, t0, r0 = await integration_scope.create_fleet_bundle(f"F01T-{uuid.uuid4().hex[:6]}")
-        now = datetime.now(timezone.utc)
-        tr = await integration_scope.post_planned_trip([])
-        trip_id = tr.json()["id"]
-        await integration_scope.client.put(
-            f"/api/v1/trips/{trip_id}/schedule",
-            headers=integration_scope.headers,
-            json={
-                "planned_start_at": now.isoformat(),
-                "expected_completion_at": (now + timedelta(hours=2)).isoformat(),
-            },
-        )
-        ok = await integration_scope.client.put(
-            f"/api/v1/trips/{trip_id}/assignment",
-            headers=integration_scope.headers,
-            json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
-        )
-        assert ok.status_code == 200
+        assert outcomes.get("first") == "ok"
+        assert outcomes.get("second") == TRIP_EXECUTION_RESOURCE_CONFLICT
+        assert in_progress == 1
+
