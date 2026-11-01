@@ -131,16 +131,46 @@ async def _lock_trailer_for_placement(
     return row
 
 
-async def _trailer_is_currently_hooked(
+async def _lock_trailer_hook_attachment(
     db: AsyncSession, tenant_id: int, trailer_id: int
-) -> bool:
-    hooked = await db.scalar(
-        select(EquipmentCurrentAttachment.truck_id).where(
+) -> EquipmentCurrentAttachment | None:
+    """Serialize hook/drop/placement for one trailer (EQ01 partial unique on trailer)."""
+    trailer_id = _id(trailer_id, "trailer_id")
+    return await db.scalar(
+        select(EquipmentCurrentAttachment)
+        .where(
             EquipmentCurrentAttachment.tenant_id == tenant_id,
             EquipmentCurrentAttachment.trailer_id == trailer_id,
         )
+        .with_for_update()
     )
-    return hooked is not None
+
+
+async def _lock_trailer_and_truck_identities(
+    db: AsyncSession, tenant_id: int, *, trailer_id: int, truck_id: int
+) -> Trailer:
+    """Lock trailer and truck identity rows in one global order (lower numeric id first)."""
+    trailer_id = _id(trailer_id, "trailer_id")
+    truck_id = _id(truck_id, "truck_id")
+    if trailer_id <= truck_id:
+        trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+        await _lock_trailer_hook_attachment(db, tenant_id, trailer_id)
+        await _lock_truck(db, tenant_id, truck_id)
+        return trailer
+    await _lock_truck(db, tenant_id, truck_id)
+    trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+    await _lock_trailer_hook_attachment(db, tenant_id, trailer_id)
+    return trailer
+
+
+async def _assert_trailer_unhooked_for_terminal_placement(
+    db: AsyncSession, tenant_id: int, trailer_id: int
+) -> None:
+    hook_row = await _lock_trailer_hook_attachment(db, tenant_id, trailer_id)
+    if hook_row is not None:
+        raise EquipmentStateConflict(
+            "Trailer is hooked; drop at terminal before confirming yard placement"
+        )
 
 
 async def _transition_trailer_placement(
@@ -216,11 +246,8 @@ async def confirm_trailer_terminal_placement(
     trailer_id = _id(trailer_id, "trailer_id")
     _require_actor(actor_user_id, actor_label)
     await _validate_terminal_in_tenant(db, tenant_id, terminal_id)
-    if await _trailer_is_currently_hooked(db, tenant_id, trailer_id):
-        raise EquipmentStateConflict(
-            "Trailer is hooked; drop at terminal before confirming yard placement"
-        )
     trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+    await _assert_trailer_unhooked_for_terminal_placement(db, tenant_id, trailer_id)
     now = datetime.now(timezone.utc)
     await _transition_trailer_placement(
         db,
@@ -327,7 +354,34 @@ async def change_current_attachment(
             "expected_trailer_placement_version applies only to terminal yard drops"
         )
 
-    await _lock_truck(db, tenant_id, truck_id)
+    hook_trailer_id = trailer_id if operation == "hook_trailer" else None
+    yard_drop_trailer_id: int | None = None
+    if operation == "drop_trailer" and terminal_id is not None:
+        yard_drop_trailer_id = await db.scalar(
+            select(EquipmentCurrentAttachment.trailer_id).where(
+                EquipmentCurrentAttachment.tenant_id == tenant_id,
+                EquipmentCurrentAttachment.truck_id == truck_id,
+            )
+        )
+        if yard_drop_trailer_id is None:
+            raise EquipmentStateConflict("No trailer on truck to drop at terminal")
+        yard_drop_trailer_id = int(yard_drop_trailer_id)
+        await _lock_trailer_and_truck_identities(
+            db,
+            tenant_id,
+            trailer_id=yard_drop_trailer_id,
+            truck_id=truck_id,
+        )
+    elif hook_trailer_id is not None:
+        await _lock_trailer_and_truck_identities(
+            db,
+            tenant_id,
+            trailer_id=hook_trailer_id,
+            truck_id=truck_id,
+        )
+    else:
+        await _lock_truck(db, tenant_id, truck_id)
+
     row = await db.scalar(
         select(EquipmentCurrentAttachment)
         .where(
@@ -426,6 +480,10 @@ async def change_current_attachment(
         and expected_trailer_placement_version is not None
     ):
         dropped = await _lock_trailer_for_placement(db, tenant_id, dropped_trailer_id)
+        if row is not None and row.trailer_id is not None:
+            raise EquipmentStateConflict(
+                "Trailer drop did not clear truck attachment before yard placement"
+            )
         await _transition_trailer_placement(
             db,
             tenant_id=tenant_id,

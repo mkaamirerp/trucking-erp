@@ -48,6 +48,14 @@ class FakeSession:
         expr = statement.column_descriptions[0].get("expr")
         return expr is not None and str(expr).endswith(".id")
 
+    def _scalar_attachment_column(self, statement):
+        if len(statement.column_descriptions) != 1:
+            return None
+        expr = str(statement.column_descriptions[0].get("expr"))
+        if expr.endswith(".trailer_id"):
+            return "trailer_id"
+        return None
+
     async def scalar(self, statement):
         entity = self._entity(statement)
         if entity is Driver:
@@ -61,14 +69,18 @@ class FakeSession:
         if entity is Terminal:
             return self.terminal.id
         if entity is EquipmentCurrentAttachment:
+            attachment_col = self._scalar_attachment_column(statement)
+            if attachment_col == "trailer_id":
+                return self.current.trailer_id if self.current else None
             if self._is_id_only(statement):
-                if (
-                    self.current
-                    and self.current.trailer_id is not None
-                    and "trailer_id" in str(statement)
-                ):
-                    return self.current.truck_id
                 return None
+            stmt = str(statement)
+            if self.current is None:
+                return None
+            if "equipment_current_attachments.truck_id" in stmt or ".truck_id =" in stmt:
+                return self.current
+            if "equipment_current_attachments.trailer_id" in stmt or ".trailer_id =" in stmt:
+                return self.current if self.current.trailer_id == self.trailer.id else None
             return self.current
         if entity is DriverEquipmentDefault:
             return self.default

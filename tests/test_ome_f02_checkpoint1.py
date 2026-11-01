@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
+import time
 import uuid
 
 import pytest
@@ -16,12 +18,14 @@ os.environ.setdefault("TEST_BYPASS_AUTH", "1")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
+from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.terminal import Terminal
 from app.models.trailer import Trailer
 from app.services.equipment_state import (
     PLACEMENT_CONFIDENCE_AT_TERMINAL,
     PLACEMENT_CONFIDENCE_UNKNOWN,
     EquipmentStateConflict,
+    EquipmentStateNotFound,
     change_current_attachment,
     confirm_trailer_terminal_placement,
 )
@@ -35,6 +39,66 @@ from tests.support.integration_test_resources import integration_scope_context
 SKIP = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 
 # Cross-tenant F-02 isolation: NOT VERIFIED.
+
+
+async def _backend_pid(db: AsyncSession) -> int:
+    return int(await db.scalar(text("SELECT pg_backend_pid()")))
+
+
+async def _pg_blocked_by_holder(
+    monitor: AsyncSession, *, blocked_pid: int, holder_pid: int
+) -> bool:
+    blockers = await monitor.scalar(
+        text("SELECT pg_blocking_pids(:blocked_pid)"),
+        {"blocked_pid": blocked_pid},
+    )
+    if blockers is None:
+        return False
+    return holder_pid in list(blockers)
+
+
+async def _wait_until_blocked_by_holder(
+    Session: async_sessionmaker,
+    *,
+    pids: dict[str, int | None],
+    b_contending: asyncio.Event,
+    b_finished: asyncio.Event,
+    timeout_s: float = 3.0,
+) -> bool:
+    await b_contending.wait()
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline and not b_finished.is_set():
+        holder = pids.get("a")
+        blocked = pids.get("b")
+        if holder is not None and blocked is not None:
+            async with Session() as db:
+                if await _pg_blocked_by_holder(
+                    db, blocked_pid=blocked, holder_pid=holder
+                ):
+                    return True
+        await asyncio.sleep(0.05)
+    return False
+
+
+async def _assert_trailer_hook_placement_consistent(
+    db: AsyncSession, tenant_id: int, trailer_id: int
+) -> None:
+    trailer = await db.scalar(
+        select(Trailer).where(Trailer.tenant_id == tenant_id, Trailer.id == trailer_id)
+    )
+    hooked = await db.scalar(
+        select(EquipmentCurrentAttachment.truck_id).where(
+            EquipmentCurrentAttachment.tenant_id == tenant_id,
+            EquipmentCurrentAttachment.trailer_id == trailer_id,
+        )
+    )
+    if hooked is not None:
+        assert trailer.placement_confidence == PLACEMENT_CONFIDENCE_UNKNOWN
+        assert trailer.placement_terminal_id is None
+        assert trailer.placement_confirmed_at is None
+    elif trailer.placement_confidence == PLACEMENT_CONFIDENCE_AT_TERMINAL:
+        assert trailer.placement_terminal_id is not None
+        assert trailer.placement_confirmed_at is not None
 
 
 async def _f02_schema_ready(db: AsyncSession) -> bool:
@@ -177,6 +241,209 @@ class TestF02TrailerPlacement:
             )
             assert int(audit_count or 0) >= 2
 
+    async def test_concurrent_confirm_blocks_hook_with_pg_evidence(self, f02_ready) -> None:
+        scope, Session = f02_ready
+        tenant_id = scope.tenant_id
+        _d, truck_id, trailer_id = await scope.create_fleet_bundle(
+            f"F02R-{uuid.uuid4().hex[:6]}"
+        )
+        tenant_url = scope.tenant_url
+
+        async with Session() as db:
+            terminal = Terminal(tenant_id=tenant_id, name=f"F02 Race {trailer_id}")
+            db.add(terminal)
+            await db.flush()
+            terminal_id = int(terminal.id)
+            base_version = int(
+                (
+                    await db.scalar(
+                        select(Trailer).where(
+                            Trailer.tenant_id == tenant_id, Trailer.id == trailer_id
+                        )
+                    )
+                ).placement_version
+            )
+            await db.commit()
+
+        engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
+        SessionLocal = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
+        a_holding = asyncio.Event()
+        release_a = asyncio.Event()
+        b_contending = asyncio.Event()
+        b_finished = asyncio.Event()
+        pids: dict[str, int | None] = {"a": None, "b": None}
+        outcomes: dict[str, str] = {}
+
+        async def transaction_a() -> None:
+            async with SessionLocal() as db:
+                async with db.begin():
+                    pids["a"] = await _backend_pid(db)
+                    await confirm_trailer_terminal_placement(
+                        db,
+                        tenant_id=tenant_id,
+                        trailer_id=trailer_id,
+                        terminal_id=terminal_id,
+                        expected_placement_version=base_version,
+                        actor_user_id=1,
+                        request_id="f02-race-a",
+                    )
+                    a_holding.set()
+                    await asyncio.wait_for(release_a.wait(), timeout=10.0)
+                outcomes["confirm"] = "ok"
+
+        async def transaction_b() -> None:
+            await a_holding.wait()
+            try:
+                async with SessionLocal() as db:
+                    async with db.begin():
+                        pids["b"] = await _backend_pid(db)
+                        b_contending.set()
+                        await change_current_attachment(
+                            db,
+                            tenant_id=tenant_id,
+                            truck_id=truck_id,
+                            operation="hook_trailer",
+                            expected_version=0,
+                            trailer_id=trailer_id,
+                            actor_user_id=1,
+                            request_id="f02-race-b",
+                        )
+                    outcomes["hook"] = "ok"
+            except EquipmentStateConflict:
+                outcomes["hook"] = "conflict"
+            finally:
+                b_finished.set()
+
+        a_task = asyncio.create_task(transaction_a())
+        b_task = asyncio.create_task(transaction_b())
+        watch = asyncio.create_task(
+            _wait_until_blocked_by_holder(
+                SessionLocal,
+                pids=pids,
+                b_contending=b_contending,
+                b_finished=b_finished,
+            )
+        )
+        await a_holding.wait()
+        blocked = await watch
+        assert blocked, (
+            f"pg_blocking_pids did not show backend {pids.get('b')} blocked by {pids.get('a')}"
+        )
+        assert not b_finished.is_set()
+        release_a.set()
+        await asyncio.gather(a_task, b_task)
+        await engine.dispose()
+
+        async with Session() as db:
+            await _assert_trailer_hook_placement_consistent(db, tenant_id, trailer_id)
+
+    async def test_concurrent_dual_confirm_same_version_blocks_then_one_wins(
+        self, f02_ready
+    ) -> None:
+        scope, Session = f02_ready
+        tenant_id = scope.tenant_id
+        _d, _t, trailer_id = await scope.create_fleet_bundle(
+            f"F02D-{uuid.uuid4().hex[:6]}"
+        )
+        tenant_url = scope.tenant_url
+
+        async with Session() as db:
+            terminal_a = Terminal(tenant_id=tenant_id, name="F02 Dual A")
+            terminal_b = Terminal(tenant_id=tenant_id, name="F02 Dual B")
+            db.add(terminal_a)
+            db.add(terminal_b)
+            await db.flush()
+            tid_a, tid_b = int(terminal_a.id), int(terminal_b.id)
+            base_version = int(
+                (
+                    await db.scalar(
+                        select(Trailer).where(
+                            Trailer.tenant_id == tenant_id, Trailer.id == trailer_id
+                        )
+                    )
+                ).placement_version
+            )
+            await db.commit()
+
+        engine = create_async_engine(to_async_pg_url(tenant_url), pool_pre_ping=True)
+        SessionLocal = async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )
+        a_holding = asyncio.Event()
+        release_a = asyncio.Event()
+        b_contending = asyncio.Event()
+        b_finished = asyncio.Event()
+        pids: dict[str, int | None] = {"a": None, "b": None}
+        outcomes: dict[str, str] = {}
+
+        async def transaction_a() -> None:
+            async with SessionLocal() as db:
+                async with db.begin():
+                    pids["a"] = await _backend_pid(db)
+                    await confirm_trailer_terminal_placement(
+                        db,
+                        tenant_id=tenant_id,
+                        trailer_id=trailer_id,
+                        terminal_id=tid_a,
+                        expected_placement_version=base_version,
+                        actor_user_id=1,
+                    )
+                    a_holding.set()
+                    await asyncio.wait_for(release_a.wait(), timeout=10.0)
+                outcomes["first"] = "ok"
+
+        async def transaction_b() -> None:
+            await a_holding.wait()
+            try:
+                async with SessionLocal() as db:
+                    async with db.begin():
+                        pids["b"] = await _backend_pid(db)
+                        b_contending.set()
+                        await confirm_trailer_terminal_placement(
+                            db,
+                            tenant_id=tenant_id,
+                            trailer_id=trailer_id,
+                            terminal_id=tid_b,
+                            expected_placement_version=base_version,
+                            actor_user_id=1,
+                        )
+                    outcomes["second"] = "ok"
+            except EquipmentStateConflict:
+                outcomes["second"] = "conflict"
+            finally:
+                b_finished.set()
+
+        a_task = asyncio.create_task(transaction_a())
+        b_task = asyncio.create_task(transaction_b())
+        watch = asyncio.create_task(
+            _wait_until_blocked_by_holder(
+                SessionLocal,
+                pids=pids,
+                b_contending=b_contending,
+                b_finished=b_finished,
+            )
+        )
+        await a_holding.wait()
+        assert await watch
+        assert not b_finished.is_set()
+        release_a.set()
+        await asyncio.gather(a_task, b_task)
+        await engine.dispose()
+
+        assert outcomes["first"] == "ok"
+        assert outcomes["second"] == "conflict"
+        async with Session() as db:
+            trailer = await db.scalar(
+                select(Trailer).where(
+                    Trailer.tenant_id == tenant_id, Trailer.id == trailer_id
+                )
+            )
+            assert int(trailer.placement_version) == base_version + 1
+            assert trailer.placement_terminal_id == tid_a
+            await _assert_trailer_hook_placement_consistent(db, tenant_id, trailer_id)
+
     async def test_concurrent_placement_updates_one_wins(self, f02_ready) -> None:
         scope, Session = f02_ready
         tenant_id = scope.tenant_id
@@ -270,3 +537,42 @@ class TestF02TrailerPlacement:
                 )
             )
             assert int(again.placement_version) == before_version
+
+    async def test_cross_tenant_terminal_rejected(self, f02_ready) -> None:
+        scope, Session = f02_ready
+        tenant_id = scope.tenant_id
+        other_tenant_id = tenant_id + 10_000
+        _d, _t, trailer_id = await scope.create_fleet_bundle(
+            f"F02X-{uuid.uuid4().hex[:6]}"
+        )
+
+        async with Session() as db:
+            foreign = Terminal(tenant_id=other_tenant_id, name="Foreign yard")
+            db.add(foreign)
+            await db.flush()
+            foreign_id = int(foreign.id)
+            trailer = await db.scalar(
+                select(Trailer).where(
+                    Trailer.tenant_id == tenant_id, Trailer.id == trailer_id
+                )
+            )
+            base_version = int(trailer.placement_version)
+            await db.commit()
+
+        async with Session() as db:
+            with pytest.raises(EquipmentStateNotFound, match="Terminal"):
+                await confirm_trailer_terminal_placement(
+                    db,
+                    tenant_id=tenant_id,
+                    trailer_id=trailer_id,
+                    terminal_id=foreign_id,
+                    expected_placement_version=base_version,
+                    actor_user_id=1,
+                )
+            await db.rollback()
+            again = await db.scalar(
+                select(Trailer).where(
+                    Trailer.tenant_id == tenant_id, Trailer.id == trailer_id
+                )
+            )
+            assert int(again.placement_version) == base_version
