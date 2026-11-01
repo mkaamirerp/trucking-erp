@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import OperatorLoadStatusChip from "@/components/OperatorLoadStatusChip";
 import {
-  devPlaygroundResetLoadsAndTrips,
   listLoadWorkspaceDrafts,
   listLoads,
   Load,
   type LoadWorkspaceDraft,
 } from "@/api";
-import { isTenantAdmin } from "@/auth/roles";
 import { useMe } from "@/hooks/useMe";
-import { getTenantSlugFromHost } from "@/tenant";
 import {
   associatedTripDriverLabel,
   associatedTripNumber,
@@ -37,13 +34,12 @@ const LOAD_LIST_DEFAULT_STATUSES = [
 
 export default function LoadsListPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const loadReturnState = { returnTo: location.pathname + location.search };
+  const openLoadDetail = (loadId: number) =>
+    navigate(OPS.LOAD_DETAIL(loadId), { state: loadReturnState });
   const { me } = useMe();
-  const demoSlug =
-    getTenantSlugFromHost() === "demo" ||
-    (me?.tenant_slug ?? "").trim().toLowerCase() === "demo";
-  const showDemoReset = demoSlug && isTenantAdmin(me?.roles);
   const [loads, setLoads] = useState<Load[]>([]);
-  const [resetBusy, setResetBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [searchInput, setSearchInput] = useState("");
@@ -156,34 +152,6 @@ export default function LoadsListPage() {
   const btnClass =
     "rounded-md border border-[var(--trk-border)] bg-[var(--trk-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--trk-text-muted)] hover:border-[var(--trk-border-strong)] hover:bg-[var(--trk-border)] disabled:opacity-50";
 
-  async function onDemoResetLoadsAndTrips() {
-    if (
-      !window.confirm(
-        "Delete ALL loads, trips, workspace drafts, and related operational data for the demo tenant? Trip numbers will restart from your locked prefix + 10001. This cannot be undone.",
-      )
-    ) {
-      return;
-    }
-    if (
-      !window.confirm(
-        "Last chance: confirm demo reset. Fuel, payroll, drivers, and brokers are NOT deleted.",
-      )
-    ) {
-      return;
-    }
-    setResetBusy(true);
-    setError(null);
-    try {
-      const out = await devPlaygroundResetLoadsAndTrips();
-      window.alert(out.message || "Reset complete.");
-      runQuery("", { silent: false });
-    } catch (e: unknown) {
-      setError((e as Error)?.message || "Demo reset failed");
-    } finally {
-      setResetBusy(false);
-    }
-  }
-
   return (
     <div className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -220,17 +188,6 @@ export default function LoadsListPage() {
           {!loading && loads.length > 0 ? (
             <button type="button" className={btnClass} onClick={exportCsv}>
               Export CSV
-            </button>
-          ) : null}
-          {showDemoReset ? (
-            <button
-              type="button"
-              className={`${btnClass} border-red-500/40 text-red-700 hover:border-red-500`}
-              onClick={() => void onDemoResetLoadsAndTrips()}
-              disabled={loading || resetBusy}
-              title="Demo only: wipe loads/trips and reset trip numbering"
-            >
-              {resetBusy ? "Resetting…" : "Reset loads & trips (demo)"}
             </button>
           ) : null}
           <button
@@ -317,7 +274,7 @@ export default function LoadsListPage() {
                       row.kind === "workspace_draft" && row.workspaceDraftId
                         ? navigate(OPS.LOAD_DRAFT(row.workspaceDraftId))
                         : row.loadId != null
-                          ? navigate(OPS.LOAD_DETAIL(row.loadId))
+                          ? openLoadDetail(row.loadId)
                           : undefined
                     }
                   >
@@ -371,7 +328,7 @@ export default function LoadsListPage() {
                     <tr
                       key={row.key}
                       className="cursor-pointer border-b border-[var(--trk-border)] hover:bg-[var(--trk-surface)]"
-                      onClick={() => (row.loadId != null ? navigate(OPS.LOAD_DETAIL(row.loadId)) : undefined)}
+                      onClick={() => (row.loadId != null ? openLoadDetail(row.loadId) : undefined)}
                     >
                       <td className="whitespace-nowrap px-2 py-1.5 text-xs text-[var(--trk-text)]">{row.loadNumber}</td>
                       <td className="whitespace-nowrap px-2 py-1.5 text-xs text-[var(--trk-text-muted)]">{row.tripNumber}</td>

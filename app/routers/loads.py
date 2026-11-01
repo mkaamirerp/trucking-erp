@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.authz.enforce import require_pilot_capability
 from app.core.storage import download_response
 from app.deps.auth import CurrentUser, get_current_user
+from app.deps.load_audit_actor import load_audit_actor
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.schemas.load import (
@@ -52,25 +53,11 @@ router = APIRouter(prefix="/loads", tags=["loads"])
 
 
 def _load_audit_actor(user: CurrentUser) -> tuple[int | None, str | None]:
-    """Tenant audit_events.actor_user_id is tenant-scoped int — not platform UUID."""
-    actor_user_id = int(user.tenant_user.id) if user.tenant_user else None
-    return actor_user_id, _signed_in_actor_label(user)
-
-
-def _signed_in_actor_label(user: CurrentUser) -> str | None:
-    """Name of the logged-in account, for audit display. Email is not stored."""
-    tu = user.tenant_user
-    platform = user.user
-    first = ((tu.first_name if tu is not None else None) or platform.first_name or "").strip()
-    last = ((tu.last_name if tu is not None else None) or platform.last_name or "").strip()
-    name = " ".join(part for part in (first, last) if part)
-    if not name:
-        return None
-    return name[:128]
+    return load_audit_actor(user)
 
 
 def _pod_actor(user: CurrentUser) -> tuple[int | None, str | None]:
-    return _load_audit_actor(user)
+    return load_audit_actor(user)
 
 
 @router.post("", response_model=LoadResponse, status_code=status.HTTP_201_CREATED)
@@ -81,12 +68,13 @@ async def create_load(
     user=Depends(require_pilot_capability("loads.records", "create")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    actor_user_id, _ = _load_audit_actor(user)
+    actor_user_id, actor_label = _load_audit_actor(user)
     load = await loads_service.create_load(
         db,
         tenant_id,
         payload,
         actor_user_id=actor_user_id,
+        actor_label=actor_label,
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
@@ -214,7 +202,7 @@ async def attach_revised_rate_confirmation(
     """Attach a revised rate confirmation PDF. Does not change load business fields."""
     data = await file.read(_MAX_PARSE_PDF_BYTES + 1)
     _read_reparse_pdf(data)
-    actor_user_id, _ = _load_audit_actor(user)
+    actor_user_id, actor_label = _load_audit_actor(user)
     result = await loads_service.attach_revised_rate_confirmation_pdf(
         db,
         tenant_id,
@@ -223,6 +211,7 @@ async def attach_revised_rate_confirmation(
         filename=file.filename or "revised-rate-confirmation.pdf",
         tenant_slug=tenant_slug,
         actor_user_id=actor_user_id,
+        actor_label=actor_label,
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
@@ -249,6 +238,15 @@ async def reparse_load_rate_confirmation(
             filename=file.filename or "upload.pdf",
         )
     except LoadReparseError as exc:
+        if exc.candidates is not None:
+            raise HTTPException(
+                status_code=exc.status_code,
+                detail={
+                    "code": "REPARSE_MATCHES_OTHER_LOAD",
+                    "message": exc.detail,
+                    "candidates": exc.candidates,
+                },
+            ) from exc
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     except UnsafeLoadPdfError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -287,13 +285,14 @@ async def save_load_reparse(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Re-parse save body is not valid") from exc
     if not isinstance(revised, dict):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Re-parse save body is not valid")
-    actor_user_id, _ = _load_audit_actor(user)
+    actor_user_id, actor_label = _load_audit_actor(user)
     load = await loads_service.update_load(
         db,
         tenant_id,
         load_id,
         update_body,
         actor_user_id=actor_user_id,
+        actor_label=actor_label,
         request_id=getattr(request.state, "request_id", None),
         source="ui",
         verified_parse=revised,
@@ -341,13 +340,14 @@ async def update_load(
     user=Depends(require_pilot_capability("loads.records", "update")),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    actor_user_id, _ = _load_audit_actor(user)
+    actor_user_id, actor_label = _load_audit_actor(user)
     load = await loads_service.update_load(
         db,
         tenant_id,
         load_id,
         payload,
         actor_user_id=actor_user_id,
+        actor_label=actor_label,
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
@@ -363,6 +363,7 @@ async def confirm_document_snapshot(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
+    actor_user_id, actor_label = _load_audit_actor(user)
     load = await loads_service.confirm_load_customs_document_snapshot(
         db,
         tenant_id,
@@ -371,6 +372,8 @@ async def confirm_document_snapshot(
         expected_concurrency_version=body.expected_concurrency_version,
         request_id=getattr(request.state, "request_id", None),
         source="ui",
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
     )
     return LoadResponse.model_validate(load)
 
@@ -384,13 +387,14 @@ async def mark_load_ready(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    actor_user_id, _ = _load_audit_actor(user)
+    actor_user_id, actor_label = _load_audit_actor(user)
     load = await loads_service.mark_load_ready(
         db,
         tenant_id,
         load_id,
         expected_concurrency_version=body.expected_concurrency_version,
         actor_user_id=actor_user_id,
+        actor_label=actor_label,
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
@@ -573,6 +577,7 @@ async def add_load_note(
     user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
+    actor_user_id, actor_label = _load_audit_actor(user)
     note = await loads_service.add_load_note(
         db,
         tenant_id,
@@ -581,6 +586,8 @@ async def add_load_note(
         author_user_id=getattr(user, "user_id", None),
         request_id=getattr(request.state, "request_id", None),
         source="ui",
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
     )
     return LoadNoteOut.model_validate(note)
 

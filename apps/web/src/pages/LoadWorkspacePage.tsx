@@ -43,6 +43,7 @@ import {
   cancelLoad,
   markLoadReady,
   parseLoadVersionConflict,
+  parseReparseOtherLoadMatch,
   parseLoadWorkspaceDocument,
   attachRevisedRateConfirmation,
   reparseLoadRateConfirmation,
@@ -108,6 +109,12 @@ import {
   DuplicateLoadParseGateDialog,
   type DuplicateLoadParseGateLocationState,
 } from "@/loadWorkspace/DuplicateLoadParseGateDialog";
+import { ReparseOtherLoadMatchDialog } from "@/loadWorkspace/ReparseOtherLoadMatchDialog";
+import LoadHistoryPanel from "@/loadWorkspace/LoadHistoryPanel";
+import {
+  formatAuditValue,
+  loadAuditActionLabel,
+} from "@/loadWorkspace/loadAuditLabels";
 import {
   confidenceTierForAppliedLabel,
   parseConfidenceAppliedChipClasses,
@@ -424,6 +431,13 @@ function formatApiErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** Re-parse parked by Amir; code kept for later */
+const REPARSE_UI_ENABLED = false;
+
+type LoadWorkspaceLocationState = DuplicateLoadParseGateLocationState & {
+  returnTo?: string;
+};
+
 function LoadWorkspacePage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -474,6 +488,7 @@ function LoadWorkspacePage() {
   const [createPlannedTripBusy, setCreatePlannedTripBusy] = useState(false);
   const [createPlannedTripError, setCreatePlannedTripError] = useState<string | null>(null);
   const [followUpDispatchOpen, setFollowUpDispatchOpen] = useState(false);
+  const [historyPanelOpen, setHistoryPanelOpen] = useState(false);
   const commercialGateResolverRef = useRef<((outcome: WorkspaceCommercialGateOutcome) => void) | null>(
     null,
   );
@@ -598,6 +613,10 @@ function LoadWorkspacePage() {
   const [reparseProposal, setReparseProposal] = useState<LoadReparseProposal | null>(null);
   const [reparseReason, setReparseReason] = useState("");
   const [reparseDialogOpen, setReparseDialogOpen] = useState(false);
+  const [reparseOtherLoadMatch, setReparseOtherLoadMatch] = useState<{
+    message: string;
+    candidates: DuplicateLoadCandidate[];
+  } | null>(null);
   const [revisedPdfPaths, setRevisedPdfPaths] = useState<{ href: string; label: string }[]>([]);
   const [reparseFile, setReparseFile] = useState<File | null>(null);
   const reparseInputRef = useRef<HTMLInputElement | null>(null);
@@ -643,24 +662,6 @@ function LoadWorkspacePage() {
   const formDirtyRef = useRef(false);
   /** Stable per create-load attempt so retries do not mint duplicate loads/trips. */
   const createLoadPromotionIdempotencyKeyRef = useRef<string | null>(null);
-  /** Parsed PDF kept in-browser on /loads/new until Save for later or Create load. */
-  const pendingWorkspaceParseRef = useRef<{
-    file: File;
-    res: LoadDocumentParseResponse;
-    summary: ApplyLoadDocumentParseSummary;
-    workspaceAtParseStart: WorkspaceDraftFields;
-    status: string;
-    seed: {
-      loadNumber: string;
-      hazmat: LoadPersistParams["hazmat"];
-      palletCaseCount: string;
-      customsBrokerId: number | null;
-      existingInternalNotes: string;
-      driverId: number | null;
-      truckId: number | null;
-      trailerAssetId: number | null;
-    };
-  } | null>(null);
   const draftSavedForLaterRef = useRef(false);
   const workspaceDraftRef = useRef<LoadWorkspaceDraft | null>(null);
   workspaceDraftRef.current = workspaceDraft;
@@ -672,7 +673,6 @@ function LoadWorkspacePage() {
   useEffect(() => {
     if (isLocalNewDraft) {
       draftSavedForLaterRef.current = false;
-      pendingWorkspaceParseRef.current = null;
     }
   }, [isLocalNewDraft]);
 
@@ -1377,35 +1377,6 @@ function LoadWorkspacePage() {
             return hydration;
           };
 
-          // /loads/new — parse in memory only until Save for later or Create load.
-          if (!draftIdFromRoute) {
-            const res = await parseLoadWorkspaceDocument(file, { continueAnyway });
-            const duplicateCandidates = duplicateLoadCandidatesFromParse(res);
-            if (duplicateCandidates !== null) {
-              setDuplicateReview({ file, candidates: duplicateCandidates });
-              setSoftDuplicateReview(null);
-              setAcknowledgeSoftDuplicate(false);
-              pendingWorkspaceParseRef.current = null;
-              return;
-            }
-            setDuplicateReview(null);
-            const softDup = softRateConfirmationDuplicateFromParse(res);
-            setSoftDuplicateReview(softDup ? { candidates: softDup } : null);
-            setAcknowledgeSoftDuplicate(false);
-            setWorkspaceReferenceText(res.raw_text || "");
-            replaceWorkspacePdfPreviewUrl(URL.createObjectURL(file));
-            const hydration = await applySuccessfulParse(res);
-            pendingWorkspaceParseRef.current = {
-              file,
-              res,
-              summary: hydration.summary,
-              workspaceAtParseStart,
-              status,
-              seed: parseSeed,
-            };
-            return;
-          }
-
           const { id: manualDraftId, draft: manualDraft } = await ensureServerDraft({
             syncRoute: false,
           });
@@ -1858,55 +1829,17 @@ function LoadWorkspacePage() {
 
   function closeDuplicateLoadGate() {
     setDuplicateReview(null);
-    pendingWorkspaceParseRef.current = null;
     void discardEphemeralWorkspaceDraft();
     setToolbarMessage(null);
   }
 
   function startReparseOnExistingLoad(match: DuplicateLoadCandidate, file: File) {
     setDuplicateReview(null);
-    pendingWorkspaceParseRef.current = null;
     void discardEphemeralWorkspaceDraft();
     setToolbarMessage(null);
     navigate(OPS.LOAD_DETAIL(match.load_id), {
       state: { reparseRateConfirmationFile: file } satisfies DuplicateLoadParseGateLocationState,
     });
-  }
-
-  async function flushPendingWorkspaceParseToDraft(
-    draftId: string,
-    draft: LoadWorkspaceDraft,
-    continueAnyway = false,
-  ): Promise<LoadWorkspaceDraft> {
-    const pending = pendingWorkspaceParseRef.current;
-    if (!pending) return draft;
-    const persisted = await parseLoadWorkspaceDraftDocument(draftId, pending.file, {
-      expectedConcurrencyVersion: draft.concurrency_version,
-      continueAnyway,
-    });
-    const duplicateCandidates = duplicateLoadCandidatesFromParse(persisted.parse);
-    if (duplicateCandidates !== null) {
-      setDuplicateReview({ file: pending.file, candidates: duplicateCandidates });
-      throw new Error("LOAD_RATE_CONFIRMATION_DUPLICATE");
-    }
-    const saved = await persistWorkspaceDraftAfterParse({
-      draftId,
-      draftVersion: persisted.draft.concurrency_version,
-      res: pending.res,
-      summary: pending.summary,
-      workspaceAtParseStart: pending.workspaceAtParseStart,
-      status: pending.status,
-      seed: pending.seed,
-      updateDraft: updateLoadWorkspaceDraft,
-      buildDraftJson: buildWorkspaceDraftJson,
-    });
-    pendingWorkspaceParseRef.current = null;
-    setWorkspaceReferenceText(pending.res.raw_text || "");
-    return {
-      ...persisted.draft,
-      concurrency_version: saved.concurrency_version,
-      draft_json: saved.draft_json ?? persisted.draft.draft_json,
-    };
   }
 
   async function ensureServerDraft(
@@ -2066,24 +1999,21 @@ function LoadWorkspacePage() {
 
   async function onSaveDraft() {
     if (!isDraftEditable) return;
+    if (createLoadBlockedByHardGate) {
+      setToolbarMessage({
+        text: createUnderButtonLine ?? "Complete required fields before saving this load.",
+        tone: "warning",
+      });
+      return;
+    }
     setSaving(true);
     setToolbarMessage(null);
     setDraftConflict(null);
     try {
       const { id, draft } = await ensureServerDraft();
-      let activeDraft = draft;
-      try {
-        activeDraft = await flushPendingWorkspaceParseToDraft(id, draft);
-      } catch (e: unknown) {
-        if (e instanceof Error && e.message === "LOAD_RATE_CONFIRMATION_DUPLICATE") {
-          setToolbarMessage({ text: "This PDF matches an existing load.", tone: "warning" });
-          return;
-        }
-        throw e;
-      }
-      setWorkspaceDraft(activeDraft);
+      setWorkspaceDraft(draft);
       const updated = await updateLoadWorkspaceDraft(id, {
-        expected_concurrency_version: activeDraft.concurrency_version,
+        expected_concurrency_version: draft.concurrency_version,
         draft_json: buildWorkspaceDraftJson({ ...workspacePersistParams(), status }),
       });
       applyWorkspaceDraft(updated, { restorePdf: true });
@@ -2153,19 +2083,9 @@ function LoadWorkspacePage() {
     setDraftConflict(null);
     try {
       const { id, draft } = await ensureServerDraft({ syncRoute: false });
-      let activeDraft = draft;
-      try {
-        activeDraft = await flushPendingWorkspaceParseToDraft(id, draft, acknowledgeSoftDuplicate);
-      } catch (e: unknown) {
-        if (e instanceof Error && e.message === "LOAD_RATE_CONFIRMATION_DUPLICATE") {
-          setToolbarMessage({ text: "This PDF matches an existing load.", tone: "warning" });
-          return;
-        }
-        throw e;
-      }
-      setWorkspaceDraft(activeDraft);
+      setWorkspaceDraft(draft);
       const saved = await updateLoadWorkspaceDraft(id, {
-        expected_concurrency_version: activeDraft.concurrency_version,
+        expected_concurrency_version: draft.concurrency_version,
         draft_json: buildWorkspaceDraftJson({ ...workspacePersistParams(), status }),
       });
       applyWorkspaceDraft(saved);
@@ -2446,6 +2366,11 @@ function LoadWorkspacePage() {
       setReparseReason("");
       setReparseDialogOpen(true);
     } catch (e: unknown) {
+      const otherLoad = parseReparseOtherLoadMatch(e);
+      if (otherLoad) {
+        setReparseOtherLoadMatch(otherLoad);
+        return;
+      }
       setToolbarMessage({ text: formatApiErrorMessage(e, "Could not re-parse that PDF"), tone: "error" });
     } finally {
       setParseBusy(false);
@@ -2453,6 +2378,7 @@ function LoadWorkspacePage() {
   }
 
   useEffect(() => {
+    if (!REPARSE_UI_ENABLED) return;
     const st = location.state as DuplicateLoadParseGateLocationState | null;
     const file = st?.reparseRateConfirmationFile;
     if (!file) return;
@@ -2461,6 +2387,7 @@ function LoadWorkspacePage() {
   }, [location.pathname, location.search, location.state, navigate]);
 
   useEffect(() => {
+    if (!REPARSE_UI_ENABLED) return;
     if (workspaceMode !== "detail" || !load || loadIsCancelled) return;
     const file = queuedReparseFileRef.current;
     if (!file) return;
@@ -2529,6 +2456,8 @@ function LoadWorkspacePage() {
           tone: "warning",
         });
       }
+      const returnTo = (location.state as LoadWorkspaceLocationState | null)?.returnTo;
+      navigate(returnTo?.trim() ? returnTo : OPS.LOADS, { replace: true });
     } catch (e: unknown) {
       setSaveSucceeded(false);
       const c = parseLoadVersionConflict(e);
@@ -2826,6 +2755,13 @@ function LoadWorkspacePage() {
           onReparseExistingLoad={startReparseOnExistingLoad}
         />
       ) : null}
+      {reparseOtherLoadMatch ? (
+        <ReparseOtherLoadMatchDialog
+          candidates={reparseOtherLoadMatch.candidates}
+          drivers={drivers}
+          onClose={() => setReparseOtherLoadMatch(null)}
+        />
+      ) : null}
       {softDuplicateReview && !duplicateReview ? (
         <div className="border-b border-amber-600/40 bg-amber-950/30 px-4 py-3 text-xs text-[var(--trk-text)]">
           <p className="font-semibold">Another load may use this broker reference number</p>
@@ -2998,9 +2934,20 @@ function LoadWorkspacePage() {
                 disabled={saving || markReadyBusy || cancelLoadBusy || parseBusy || attachBusy}
                 onClick={() => attachInputRef.current?.click()}
               >
-                {attachBusy ? "Attaching…" : "Attach revised PDF"}
+                {attachBusy ? "Attaching…" : "Upload Revised RC"}
               </button>
-              {reparseDialogOpen ? null : (
+              {load?.id ? (
+                <button
+                  type="button"
+                  className={toolBtnSecondary}
+                  data-testid="load-workspace-history"
+                  disabled={saving || markReadyBusy || cancelLoadBusy}
+                  onClick={() => setHistoryPanelOpen(true)}
+                >
+                  History
+                </button>
+              ) : null}
+              {REPARSE_UI_ENABLED && !reparseDialogOpen ? (
                 <button
                   type="button"
                   className={toolBtnSecondary}
@@ -3009,7 +2956,7 @@ function LoadWorkspacePage() {
                 >
                   {parseBusy ? "Reading PDF…" : "Re-parse load"}
                 </button>
-              )}
+              ) : null}
               <button
                 type="button"
                 className={clsx(
@@ -3309,7 +3256,7 @@ function LoadWorkspacePage() {
       </div>
       ) : null}
 
-      {reparseDialogOpen && reparseProposal ? (
+      {REPARSE_UI_ENABLED && reparseDialogOpen && reparseProposal ? (
         <ReparseChangesDialog
           changes={reparseProposal.changes}
           summary={reparseProposal.summary}
@@ -3629,43 +3576,13 @@ function LoadWorkspacePage() {
           ) : null}
         </main>
       </div>
+      <LoadHistoryPanel
+        loadId={load?.id ?? null}
+        open={historyPanelOpen}
+        onClose={() => setHistoryPanelOpen(false)}
+      />
     </div>
   );
-}
-
-function formatAuditValue(v: unknown): string {
-  if (v === null) return "null";
-  if (v === undefined) return "—";
-  if (typeof v === "string") return v;
-  if (typeof v === "number" || typeof v === "boolean") return String(v);
-  try {
-    return JSON.stringify(v);
-  } catch {
-    return String(v);
-  }
-}
-
-function loadAuditActionLabel(action: string): string {
-  switch (action) {
-    case "load_created":
-      return "Load created";
-    case "load_updated":
-      return "Load updated";
-    case "load_status_changed":
-      return "Status changed";
-    case "load_assigned":
-      return "Driver assignment changed";
-    case "load_dispatched":
-      return "Load dispatched";
-    case "document_snapshot_confirmed":
-      return "Document snapshot confirmed";
-    case "customs_broker_changed":
-      return "Customs broker changed";
-    case "note_added":
-      return "Note added";
-    default:
-      return action;
-  }
 }
 
 function LoadAuditTimeline({ loadId }: { loadId: number | null }) {
