@@ -41,10 +41,11 @@ from app.schemas.future_movement_plan import (
 from app.schemas.trip_read import TripDetailResponse
 from app.services.dispatch_trips import mint_next_trip_number
 from app.services.trips import (
+    _assert_f01_committed_assignment_gates,
     _insert_trip_load_row,
     _lock_load_for_membership,
+    _lock_trip_for_mutation,
     _validate_assignment_targets,
-    _validate_decision10_schedule_overlap,
     assert_load_reservation_clear,
     get_trip_detail,
 )
@@ -557,22 +558,24 @@ async def convert_future_movement_plan(
         assigned_at=None,
         cancelled_at=None,
     )
-    complete = driver_id is not None and truck_id is not None and trailer_id is not None
-    if complete:
-        trip.status = TRIP_CONTAINER_STATUS_ASSIGNED
-        trip.assigned_at = _now()
-
     db.add(trip)
     await db.flush()
 
-    await _validate_decision10_schedule_overlap(
-        db,
-        tenant_id,
-        trip=trip,
-        driver_id=driver_id,
-        truck_id=truck_id,
-        trailer_id=trailer_id,
-    )
+    trip = await _lock_trip_for_mutation(db, tenant_id, int(trip.id))
+
+    complete = driver_id is not None and truck_id is not None and trailer_id is not None
+    if complete:
+        await _assert_f01_committed_assignment_gates(
+            db,
+            tenant_id,
+            trip,
+            driver_id=driver_id,
+            truck_id=truck_id,
+            trailer_id=trailer_id,
+        )
+        trip.status = TRIP_CONTAINER_STATUS_ASSIGNED
+        trip.assigned_at = _now()
+        await db.flush()
 
     pid = int(plan.id)
     for ln in sorted(open_lines, key=lambda x: int(x.load_id)):

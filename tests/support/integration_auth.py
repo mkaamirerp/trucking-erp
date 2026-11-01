@@ -53,6 +53,10 @@ def install_host_aligned_current_user_and_tenant(app: Any, *, role: str = "TENAN
         # Admin onboarding routes (e.g. PersonApplication approve) persist reviewed_by / approved_by.
         fake_user.member_id = 1
         fake_user.tenant_user = None
+        platform_user = MagicMock()
+        platform_user.first_name = ""
+        platform_user.last_name = ""
+        fake_user.user = platform_user
         return fake_user
 
     def _tenant_from_request(request: Request) -> int:
@@ -91,6 +95,10 @@ def install_mutable_tenant_current_user_and_tenant(
         fake_user.role = role
         fake_user.member_id = 1
         fake_user.tenant_user = None
+        platform_user = MagicMock()
+        platform_user.first_name = ""
+        platform_user.last_name = ""
+        fake_user.user = platform_user
         return fake_user
 
     def _tenant_from_holder(request: Request) -> int:  # noqa: ARG001

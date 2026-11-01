@@ -1263,6 +1263,42 @@ async def _lock_trip_current_resource_identities(
     )
 
 
+async def _assert_f01_committed_assignment_gates(
+    db: AsyncSession,
+    tenant_id: int,
+    trip: Trip,
+    *,
+    driver_id: int | None,
+    truck_id: int | None,
+    trailer_id: int | None,
+) -> None:
+    """F-01: lock resource identity rows, then Decision 10 + committed interval exclusivity."""
+    await _lock_trip_assignment_resource_identities(
+        db,
+        tenant_id,
+        trip,
+        driver_id=driver_id,
+        truck_id=truck_id,
+        trailer_id=trailer_id,
+    )
+    await _validate_decision10_schedule_overlap(
+        db,
+        tenant_id,
+        trip=trip,
+        driver_id=driver_id,
+        truck_id=truck_id,
+        trailer_id=trailer_id,
+    )
+    await _validate_committed_assignment_schedule_exclusivity(
+        db,
+        tenant_id,
+        trip=trip,
+        driver_id=driver_id,
+        truck_id=truck_id,
+        trailer_id=trailer_id,
+    )
+
+
 async def _validate_committed_assignment_schedule_exclusivity(
     db: AsyncSession,
     tenant_id: int,
@@ -1450,30 +1486,12 @@ async def update_trip_assignment(
         current_driver_id=trip.driver_id,
     )
 
-    await _lock_trip_assignment_resource_identities(
+    before = _assignment_snapshot(trip)
+
+    await _assert_f01_committed_assignment_gates(
         db,
         tenant_id,
         trip,
-        driver_id=body.driver_id,
-        truck_id=body.truck_id,
-        trailer_id=body.trailer_id,
-    )
-
-    before = _assignment_snapshot(trip)
-
-    await _validate_decision10_schedule_overlap(
-        db,
-        tenant_id,
-        trip=trip,
-        driver_id=body.driver_id,
-        truck_id=body.truck_id,
-        trailer_id=body.trailer_id,
-    )
-
-    await _validate_committed_assignment_schedule_exclusivity(
-        db,
-        tenant_id,
-        trip=trip,
         driver_id=body.driver_id,
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
