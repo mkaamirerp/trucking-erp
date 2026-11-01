@@ -20,6 +20,7 @@ from app.models.truck import Truck
 from app.services.equipment_state import (
     EquipmentStateError, EquipmentStateConflict, EquipmentStateNotFound,
     change_current_attachment,
+    lock_trailer_and_truck_identities_for_eq,
 )
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
@@ -163,15 +164,13 @@ async def confirm_current_equipment_pair(
     _require_equipment_write(user)
     await _require_eq01(db)
     try:
-        # Same lock order as EQ02 service: Truck first, attachment second.
-        # Prevents stale no-op confirmation and races against Drop/Release.
-        owned_truck = await db.scalar(
-            select(Truck.id).where(
-                Truck.tenant_id == tenant_id, Truck.id == truck_id,
-            ).with_for_update()
+        # Same identity lock order as EQ02 hook/yard-drop (numeric trailer/truck id).
+        await lock_trailer_and_truck_identities_for_eq(
+            db,
+            tenant_id=tenant_id,
+            trailer_id=body.trailer_id,
+            truck_id=truck_id,
         )
-        if owned_truck is None:
-            raise EquipmentStateNotFound("Truck not found in tenant")
         row = await db.scalar(
             select(EquipmentCurrentAttachment).where(
                 EquipmentCurrentAttachment.tenant_id == tenant_id,

@@ -146,6 +146,15 @@ async def _lock_trailer_hook_attachment(
     )
 
 
+async def lock_trailer_and_truck_identities_for_eq(
+    db: AsyncSession, tenant_id: int, *, trailer_id: int, truck_id: int
+) -> Trailer:
+    """Public entry for HTTP confirm-current: same order as hook/yard-drop paths."""
+    return await _lock_trailer_and_truck_identities(
+        db, tenant_id, trailer_id=trailer_id, truck_id=truck_id
+    )
+
+
 async def _lock_trailer_and_truck_identities(
     db: AsyncSession, tenant_id: int, *, trailer_id: int, truck_id: int
 ) -> Trailer:

@@ -73,8 +73,6 @@ class FakeWriteDB:
         self.calls += 1
         if self.calls == 1:
             return "equipment_current_attachments"
-        if self.calls == 2:
-            return 104  # SELECT trucks.id FOR UPDATE
         return self.existing
 
     async def commit(self):
@@ -95,8 +93,21 @@ def request():
     return SimpleNamespace(state=SimpleNamespace(request_id="eq03-test"))
 
 
+@pytest.fixture
+def noop_trailer_truck_eq_lock(monkeypatch):
+    async def _noop(_db, *, tenant_id, trailer_id, truck_id):
+        assert tenant_id == 53
+        return SimpleNamespace(id=trailer_id)
+
+    monkeypatch.setattr(
+        trucks_router, "lock_trailer_and_truck_identities_for_eq", _noop
+    )
+
+
 @pytest.mark.asyncio
-async def test_confirm_pair_is_atomic_audited_commands_without_trip_write(monkeypatch):
+async def test_confirm_pair_is_atomic_audited_commands_without_trip_write(
+    monkeypatch, noop_trailer_truck_eq_lock
+):
     db = FakeWriteDB()
     seen = []
     async def fake_change(_db, **kwargs):
@@ -121,7 +132,9 @@ async def test_confirm_pair_is_atomic_audited_commands_without_trip_write(monkey
 
 
 @pytest.mark.asyncio
-async def test_pair_second_step_failure_rolls_back_both_steps(monkeypatch):
+async def test_pair_second_step_failure_rolls_back_both_steps(
+    monkeypatch, noop_trailer_truck_eq_lock
+):
     db = FakeWriteDB()
     seen = []
     async def fake_change(_db, **kwargs):
@@ -161,7 +174,9 @@ async def test_read_only_cannot_confirm_or_release(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_cannot_silently_replace_different_current_driver(monkeypatch):
+async def test_cannot_silently_replace_different_current_driver(
+    monkeypatch, noop_trailer_truck_eq_lock
+):
     db = FakeWriteDB(existing=SimpleNamespace(driver_id=11, trailer_id=5307, version=3))
     with pytest.raises(HTTPException) as exc:
         await trucks_router.confirm_current_equipment_pair(
@@ -176,7 +191,9 @@ async def test_cannot_silently_replace_different_current_driver(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_platform_auth_actor_is_audited_without_integer_id(monkeypatch):
+async def test_platform_auth_actor_is_audited_without_integer_id(
+    monkeypatch, noop_trailer_truck_eq_lock
+):
     db = FakeWriteDB()
     async def fake_change(_db, **kwargs):
         assert kwargs["actor_user_id"] is None
