@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment
+from app.models.terminal import Terminal
 from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.services.audit_events import write_audit_event
@@ -40,6 +41,10 @@ class EquipmentStateConflict(EquipmentStateError):
 
 class EquipmentStateNotFound(EquipmentStateError):
     """Asset is absent from the specified tenant (no cross-tenant disclosure)."""
+
+
+PLACEMENT_CONFIDENCE_UNKNOWN = "unknown"
+PLACEMENT_CONFIDENCE_AT_TERMINAL = "confirmed_at_terminal"
 
 
 def _id(value: int, name: str) -> int:
@@ -88,6 +93,151 @@ def _physical_snapshot(row: EquipmentCurrentAttachment | None, truck_id: int) ->
     }
 
 
+def _placement_snapshot(trailer: Trailer) -> dict:
+    confirmed_at = trailer.placement_confirmed_at
+    return {
+        "placement_confidence": trailer.placement_confidence,
+        "placement_terminal_id": trailer.placement_terminal_id,
+        "placement_confirmed_at": confirmed_at.isoformat() if confirmed_at else None,
+        "placement_version": int(trailer.placement_version),
+    }
+
+
+async def _validate_terminal_in_tenant(
+    db: AsyncSession, tenant_id: int, terminal_id: int
+) -> None:
+    terminal_id = _id(terminal_id, "terminal_id")
+    found = await db.scalar(
+        select(Terminal.id).where(
+            Terminal.id == terminal_id,
+            Terminal.tenant_id == tenant_id,
+        )
+    )
+    if found is None:
+        raise EquipmentStateNotFound("Terminal not found in tenant")
+
+
+async def _lock_trailer_for_placement(
+    db: AsyncSession, tenant_id: int, trailer_id: int
+) -> Trailer:
+    trailer_id = _id(trailer_id, "trailer_id")
+    row = await db.scalar(
+        select(Trailer)
+        .where(Trailer.tenant_id == tenant_id, Trailer.id == trailer_id)
+        .with_for_update()
+    )
+    if row is None:
+        raise EquipmentStateNotFound("Trailer not found in tenant")
+    return row
+
+
+async def _trailer_is_currently_hooked(
+    db: AsyncSession, tenant_id: int, trailer_id: int
+) -> bool:
+    hooked = await db.scalar(
+        select(EquipmentCurrentAttachment.truck_id).where(
+            EquipmentCurrentAttachment.tenant_id == tenant_id,
+            EquipmentCurrentAttachment.trailer_id == trailer_id,
+        )
+    )
+    return hooked is not None
+
+
+async def _transition_trailer_placement(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    trailer: Trailer,
+    expected_placement_version: int,
+    confidence: str,
+    terminal_id: int | None,
+    confirmed_at: datetime | None,
+    action: str,
+    actor_user_id: int | None,
+    actor_label: str | None,
+    request_id: str | None,
+) -> None:
+    if type(expected_placement_version) is not int or expected_placement_version < 0:
+        raise EquipmentStateError("expected_placement_version must be a nonnegative integer")
+    if confidence not in {PLACEMENT_CONFIDENCE_UNKNOWN, PLACEMENT_CONFIDENCE_AT_TERMINAL}:
+        raise EquipmentStateError("Invalid placement confidence")
+    if int(trailer.placement_version) != expected_placement_version:
+        raise EquipmentStateConflict("Trailer placement version mismatch")
+    if confidence == PLACEMENT_CONFIDENCE_AT_TERMINAL:
+        if terminal_id is None or confirmed_at is None:
+            raise EquipmentStateError(
+                "Confirmed terminal placement requires terminal_id and timestamp"
+            )
+    elif terminal_id is not None or confirmed_at is not None:
+        raise EquipmentStateError("Unknown placement cannot carry terminal fields")
+
+    before = _placement_snapshot(trailer)
+    after = {
+        "placement_confidence": confidence,
+        "placement_terminal_id": terminal_id,
+        "placement_confirmed_at": confirmed_at.isoformat() if confirmed_at else None,
+        "placement_version": expected_placement_version + 1,
+    }
+    if before == after:
+        return
+
+    trailer.placement_confidence = confidence
+    trailer.placement_terminal_id = terminal_id
+    trailer.placement_confirmed_at = confirmed_at
+    trailer.placement_version = expected_placement_version + 1
+    await db.flush()
+    await _audit(
+        db,
+        tenant_id=tenant_id,
+        entity_type="trailer",
+        entity_id=int(trailer.id),
+        action=action,
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        before=before,
+        after=_placement_snapshot(trailer),
+        request_id=request_id,
+    )
+
+
+async def confirm_trailer_terminal_placement(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    trailer_id: int,
+    terminal_id: int,
+    expected_placement_version: int,
+    actor_user_id: int | None,
+    actor_label: str | None = None,
+    request_id: str | None = None,
+) -> Trailer:
+    """Confirm empty-trailer yard placement without inferring from Load/Trip."""
+    tenant_id = _id(tenant_id, "tenant_id")
+    trailer_id = _id(trailer_id, "trailer_id")
+    _require_actor(actor_user_id, actor_label)
+    await _validate_terminal_in_tenant(db, tenant_id, terminal_id)
+    if await _trailer_is_currently_hooked(db, tenant_id, trailer_id):
+        raise EquipmentStateConflict(
+            "Trailer is hooked; drop at terminal before confirming yard placement"
+        )
+    trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+    now = datetime.now(timezone.utc)
+    await _transition_trailer_placement(
+        db,
+        tenant_id=tenant_id,
+        trailer=trailer,
+        expected_placement_version=expected_placement_version,
+        confidence=PLACEMENT_CONFIDENCE_AT_TERMINAL,
+        terminal_id=terminal_id,
+        confirmed_at=now,
+        action="trailer_placement_confirmed_at_terminal",
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        request_id=request_id,
+    )
+    return trailer
+
+
 async def _audit(
     db: AsyncSession,
     *,
@@ -131,6 +281,8 @@ async def change_current_attachment(
     actor_label: str | None = None,
     driver_id: int | None = None,
     trailer_id: int | None = None,
+    terminal_id: int | None = None,
+    expected_trailer_placement_version: int | None = None,
     request_id: str | None = None,
 ) -> EquipmentCurrentAttachment:
     """Apply ONE explicitly confirmed physical change.
@@ -162,6 +314,18 @@ async def change_current_attachment(
         await _require_asset(db, tenant_id, Trailer, trailer_id)
     elif driver_id is not None or trailer_id is not None:
         raise EquipmentStateError("release/drop operations do not accept equipment IDs")
+    if terminal_id is not None:
+        if operation != "drop_trailer":
+            raise EquipmentStateError("terminal_id is only valid for drop_trailer")
+        await _validate_terminal_in_tenant(db, tenant_id, terminal_id)
+        if expected_trailer_placement_version is None:
+            raise EquipmentStateError(
+                "expected_trailer_placement_version required when terminal_id is set"
+            )
+    elif expected_trailer_placement_version is not None:
+        raise EquipmentStateError(
+            "expected_trailer_placement_version applies only to terminal yard drops"
+        )
 
     await _lock_truck(db, tenant_id, truck_id)
     row = await db.scalar(
@@ -195,6 +359,7 @@ async def change_current_attachment(
     else:
         new_driver, new_trailer = existing_driver, None
 
+    dropped_trailer_id = existing_trailer if operation == "drop_trailer" else None
     # A no-op is not another physical event. The matching version is still
     # required; a stale request must never appear to succeed silently.
     if new_driver == existing_driver and new_trailer == existing_trailer:
@@ -234,6 +399,46 @@ async def change_current_attachment(
         after=_physical_snapshot(row, truck_id),
         request_id=request_id,
     )
+    if operation == "hook_trailer" and trailer_id is not None:
+        hooked_trailer = await _lock_trailer_for_placement(db, tenant_id, trailer_id)
+        if (
+            hooked_trailer.placement_confidence != PLACEMENT_CONFIDENCE_UNKNOWN
+            or hooked_trailer.placement_terminal_id is not None
+            or hooked_trailer.placement_confirmed_at is not None
+        ):
+            await _transition_trailer_placement(
+                db,
+                tenant_id=tenant_id,
+                trailer=hooked_trailer,
+                expected_placement_version=int(hooked_trailer.placement_version),
+                confidence=PLACEMENT_CONFIDENCE_UNKNOWN,
+                terminal_id=None,
+                confirmed_at=None,
+                action="trailer_placement_cleared_on_hook",
+                actor_user_id=actor_user_id,
+                actor_label=actor_label,
+                request_id=request_id,
+            )
+    elif (
+        operation == "drop_trailer"
+        and dropped_trailer_id is not None
+        and terminal_id is not None
+        and expected_trailer_placement_version is not None
+    ):
+        dropped = await _lock_trailer_for_placement(db, tenant_id, dropped_trailer_id)
+        await _transition_trailer_placement(
+            db,
+            tenant_id=tenant_id,
+            trailer=dropped,
+            expected_placement_version=expected_trailer_placement_version,
+            confidence=PLACEMENT_CONFIDENCE_AT_TERMINAL,
+            terminal_id=terminal_id,
+            confirmed_at=now,
+            action="trailer_placement_confirmed_at_terminal",
+            actor_user_id=actor_user_id,
+            actor_label=actor_label,
+            request_id=request_id,
+        )
     return row
 
 

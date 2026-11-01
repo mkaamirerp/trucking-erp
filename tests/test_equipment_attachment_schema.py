@@ -11,6 +11,7 @@ from alembic.script import ScriptDirectory
 from app.models.equipment_attachment import (
     DriverEquipmentDefault, EquipmentCurrentAttachment,
 )
+from app.models.trailer import Trailer
 from alembic_tenant.equipment_attachments_ddl import (
     upgrade_equipment_attachments, downgrade_equipment_attachments,
 )
@@ -59,9 +60,11 @@ def test_sibling_revision_heads_are_independent_and_branch_specific():
     cfg = Config(str(repo / "alembic_tenant.ini"))
     script = ScriptDirectory.from_config(cfg)
     assert set(script.get_heads()) == {
-        "eq01_equipment_attachments_fmp",
-        "eq01_equipment_attachments_x5",
+        "f02_trailer_placement_fmp",
+        "f02_trailer_placement_x5",
     }
+    assert script.get_revision("f02_trailer_placement_fmp").down_revision == "eq01_equipment_attachments_fmp"
+    assert script.get_revision("f02_trailer_placement_x5").down_revision == "eq01_equipment_attachments_x5"
     assert script.get_revision("eq01_equipment_attachments_fmp").down_revision == "ln01_load_number_periods_fmp"
     assert script.get_revision("eq01_equipment_attachments_x5").down_revision == "ln01_load_number_periods_x5"
 
@@ -86,3 +89,14 @@ def test_shared_migration_operations_have_two_tables_two_uniques_and_indexes():
         assert [call.args[0] for call in operations.drop_table.call_args_list] == [
             "equipment_current_attachments", "driver_equipment_defaults",
         ]
+
+
+def test_trailer_f02_placement_snapshot_columns_present():
+    cols = set(Trailer.__table__.columns.keys())
+    assert {
+        "placement_confidence",
+        "placement_terminal_id",
+        "placement_confirmed_at",
+        "placement_version",
+    }.issubset(cols)
+

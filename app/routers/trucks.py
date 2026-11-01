@@ -52,6 +52,8 @@ class PhysicalEquipmentOperationBody(BaseModel):
     expected_version: int = Field(ge=0)
     driver_id: int | None = None
     trailer_id: int | None = None
+    terminal_id: int | None = Field(default=None, gt=0)
+    expected_trailer_placement_version: int | None = Field(default=None, ge=0)
 
 
 def _equipment_out(truck_id: int, row: EquipmentCurrentAttachment | None) -> EquipmentStateOut:
@@ -125,6 +127,8 @@ async def change_physical_equipment(
             tenant_id=tenant_id, truck_id=truck_id,
             operation=body.operation, expected_version=body.expected_version,
             driver_id=body.driver_id, trailer_id=body.trailer_id,
+            terminal_id=body.terminal_id,
+            expected_trailer_placement_version=body.expected_trailer_placement_version,
             request_id=getattr(request.state, "request_id", None),
             **_equipment_actor(user),
         )

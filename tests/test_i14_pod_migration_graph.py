@@ -14,6 +14,8 @@ from scripts.tenant_revision_plan import (
     FMP02,
     EQ01_FMP,
     EQ01_X5,
+    F02_FMP,
+    F02_X5,
     LN01_FMP,
     LN01_X5,
     POD_DW1,
@@ -41,10 +43,10 @@ def _heads(script: ScriptDirectory) -> set[str]:
     return set(script.get_heads())
 
 
-def test_approved_heads_are_exactly_the_eq01_pair_on_top_of_ln01(script: ScriptDirectory) -> None:
-    assert _heads(script) == {EQ01_FMP, EQ01_X5}
-    assert script.get_revision(EQ01_FMP).down_revision == LN01_FMP
-    assert script.get_revision(EQ01_X5).down_revision == LN01_X5
+def test_approved_heads_are_exactly_the_f02_pair_on_top_of_eq01(script: ScriptDirectory) -> None:
+    assert _heads(script) == {F02_FMP, F02_X5}
+    assert script.get_revision(F02_FMP).down_revision == EQ01_FMP
+    assert script.get_revision(F02_X5).down_revision == EQ01_X5
 
 
 def test_new_tenant_provisioning_stops_at_pod_x5(script: ScriptDirectory) -> None:
@@ -123,27 +125,27 @@ def test_explicit_tenant_targets_stay_usable_and_head_fails_closed(script: Scrip
 
 
 def test_fuel_migrate_picks_one_branch_and_rejects_the_other(script: ScriptDirectory) -> None:
-    assert fuel_test_migrate_target(script, X5) == EQ01_X5
-    assert fuel_test_migrate_target(script, None) == EQ01_X5
+    assert fuel_test_migrate_target(script, X5) == F02_X5
+    assert fuel_test_migrate_target(script, None) == F02_X5
     assert fuel_test_migrate_target(script, DW1D) == POD_DW1
     assert fuel_test_migrate_target(script, DW1C) == POD_DW1
     assert fuel_test_migrate_target(script, POD_DW1) == POD_DW1
-    assert fuel_test_migrate_target(script, POD_X5) == EQ01_X5
-    assert fuel_test_migrate_target(script, LN01_X5) == EQ01_X5
-    assert fuel_test_migrate_target(script, LN01_FMP) == EQ01_FMP
-    assert fuel_test_migrate_target(script, FMP02) == EQ01_FMP
-    assert fuel_test_migrate_target(script, EQ01_X5) == EQ01_X5
-    assert fuel_test_migrate_target(script, EQ01_FMP) == EQ01_FMP
+    assert fuel_test_migrate_target(script, POD_X5) == F02_X5
+    assert fuel_test_migrate_target(script, LN01_X5) == F02_X5
+    assert fuel_test_migrate_target(script, LN01_FMP) == F02_FMP
+    assert fuel_test_migrate_target(script, FMP02) == F02_FMP
+    assert fuel_test_migrate_target(script, EQ01_X5) == F02_X5
+    assert fuel_test_migrate_target(script, EQ01_FMP) == F02_FMP
 
     x5_plan = upgrade_plan(script, X5, fuel_test_migrate_target(script, X5))
     dw1_plan = upgrade_plan(script, DW1D, fuel_test_migrate_target(script, DW1D))
     dw1c_plan = upgrade_plan(script, DW1C, fuel_test_migrate_target(script, DW1C))
     fmp_plan = upgrade_plan(script, FMP02, fuel_test_migrate_target(script, FMP02))
-    assert x5_plan[-1] == EQ01_X5
-    assert POD_X5 in x5_plan and LN01_X5 in x5_plan
+    assert x5_plan[-1] == F02_X5
+    assert POD_X5 in x5_plan and LN01_X5 in x5_plan and EQ01_X5 in x5_plan
     assert dw1_plan == [POD_DW1]
     assert dw1c_plan == [DW1D, POD_DW1]
-    assert fmp_plan == [LN01_FMP, EQ01_FMP]
+    assert fmp_plan == [LN01_FMP, EQ01_FMP, F02_FMP]
     assert POD_DW1 not in x5_plan and EQ01_FMP not in x5_plan
     assert POD_X5 not in dw1_plan
     with pytest.raises(RevisionPlanError):

@@ -8,10 +8,12 @@ import pytest
 
 from app.models.driver import Driver
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment
+from app.models.terminal import Terminal
 from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.services import equipment_state as service
 from app.services.equipment_assignment_policy import suggest_for_driver, suggest_for_truck
+from app.services.equipment_state import PLACEMENT_CONFIDENCE_AT_TERMINAL, PLACEMENT_CONFIDENCE_UNKNOWN
 
 
 class FakeScalars:
@@ -27,6 +29,11 @@ class FakeSession:
         self.driver = Driver(id=7, tenant_id=53, first_name="Test", last_name="Driver")
         self.truck = Truck(id=104, tenant_id=53, unit_number="104", vin="EQ02TRUCK")
         self.trailer = Trailer(id=5307, tenant_id=53, unit_number="5307")
+        self.trailer.placement_confidence = PLACEMENT_CONFIDENCE_UNKNOWN
+        self.trailer.placement_terminal_id = None
+        self.trailer.placement_confirmed_at = None
+        self.trailer.placement_version = 0
+        self.terminal = Terminal(id=12, tenant_id=53, name="Hamilton Yard")
         self.current = None
         self.default = None
         self.flush_count = 0
@@ -35,6 +42,12 @@ class FakeSession:
     def _entity(self, statement):
         return statement.column_descriptions[0]["entity"]
 
+    def _is_id_only(self, statement) -> bool:
+        if len(statement.column_descriptions) != 1:
+            return False
+        expr = statement.column_descriptions[0].get("expr")
+        return expr is not None and str(expr).endswith(".id")
+
     async def scalar(self, statement):
         entity = self._entity(statement)
         if entity is Driver:
@@ -42,8 +55,20 @@ class FakeSession:
         if entity is Truck:
             return self.truck.id
         if entity is Trailer:
-            return self.trailer.id
+            if self._is_id_only(statement):
+                return self.trailer.id
+            return self.trailer
+        if entity is Terminal:
+            return self.terminal.id
         if entity is EquipmentCurrentAttachment:
+            if self._is_id_only(statement):
+                if (
+                    self.current
+                    and self.current.trailer_id is not None
+                    and "trailer_id" in str(statement)
+                ):
+                    return self.current.truck_id
+                return None
             return self.current
         if entity is DriverEquipmentDefault:
             return self.default
@@ -86,13 +111,14 @@ def fake(monkeypatch):
     return db, audits
 
 
-def current_args(db, *, operation, expected_version, driver_id=None, trailer_id=None):
+def current_args(db, *, operation, expected_version, driver_id=None, trailer_id=None, **extra):
     return service.change_current_attachment(
         db,
         tenant_id=53, truck_id=104, operation=operation,
         expected_version=expected_version, actor_user_id=19,
         driver_id=driver_id, trailer_id=trailer_id,
         request_id="eq02-test",
+        **extra,
     )
 
 
@@ -118,6 +144,106 @@ async def test_confirm_hook_trip_completion_independent_drop_and_release(fake):
         "equipment_drop_trailer", "equipment_release_driver",
     ]
     assert db.commits == 0
+
+
+@pytest.mark.asyncio
+async def test_generic_drop_does_not_confirm_yard_placement(fake):
+    db, audits = fake
+    await current_args(db, operation="hook_trailer", expected_version=0, trailer_id=5307)
+    await current_args(db, operation="drop_trailer", expected_version=1)
+    assert db.trailer.placement_confidence == PLACEMENT_CONFIDENCE_UNKNOWN
+    assert db.trailer.placement_terminal_id is None
+    assert db.trailer.placement_version == 0
+    placement_audits = [a for a in audits if a.get("entity_type") == "trailer"]
+    assert placement_audits == []
+
+
+@pytest.mark.asyncio
+async def test_yard_drop_then_rehook_clears_parked_state(fake):
+    db, audits = fake
+    await current_args(db, operation="hook_trailer", expected_version=0, trailer_id=5307)
+    await current_args(
+        db,
+        operation="drop_trailer",
+        expected_version=1,
+        terminal_id=12,
+        expected_trailer_placement_version=0,
+    )
+    assert db.trailer.placement_confidence == PLACEMENT_CONFIDENCE_AT_TERMINAL
+    assert db.trailer.placement_terminal_id == 12
+    assert db.trailer.placement_version == 1
+
+    await current_args(db, operation="hook_trailer", expected_version=2, trailer_id=5307)
+    assert db.trailer.placement_confidence == PLACEMENT_CONFIDENCE_UNKNOWN
+    assert db.trailer.placement_terminal_id is None
+    assert db.trailer.placement_version == 2
+    trailer_actions = [
+        a["action"] for a in audits if a.get("entity_type") == "trailer"
+    ]
+    assert trailer_actions == [
+        "trailer_placement_confirmed_at_terminal",
+        "trailer_placement_cleared_on_hook",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_stale_trailer_placement_version_rejected_on_yard_drop(fake):
+    db, audits = fake
+    await current_args(db, operation="hook_trailer", expected_version=0, trailer_id=5307)
+    with pytest.raises(service.EquipmentStateConflict, match="placement version"):
+        await current_args(
+            db,
+            operation="drop_trailer",
+            expected_version=1,
+            terminal_id=12,
+            expected_trailer_placement_version=1,
+        )
+    assert db.trailer.placement_version == 0
+    assert len([a for a in audits if a.get("entity_type") == "trailer"]) == 0
+
+
+@pytest.mark.asyncio
+async def test_confirm_standalone_yard_rejects_hooked_trailer(fake):
+    db, audits = fake
+    await current_args(db, operation="hook_trailer", expected_version=0, trailer_id=5307)
+    with pytest.raises(service.EquipmentStateConflict, match="hooked"):
+        await service.confirm_trailer_terminal_placement(
+            db,
+            tenant_id=53,
+            trailer_id=5307,
+            terminal_id=12,
+            expected_placement_version=0,
+            actor_user_id=19,
+        )
+    assert audits[-1]["entity_type"] == "equipment_current_attachment"
+
+
+@pytest.mark.asyncio
+async def test_invalid_terminal_id_fails_closed(fake):
+    db, audits = fake
+    await current_args(db, operation="hook_trailer", expected_version=0, trailer_id=5307)
+
+    async def missing_terminal(_db, tenant_id, terminal_id):
+        if terminal_id == 999:
+            raise service.EquipmentStateNotFound("Terminal not found in tenant")
+
+    fake_validate = missing_terminal
+    import app.services.equipment_state as es
+
+    original = es._validate_terminal_in_tenant
+    es._validate_terminal_in_tenant = fake_validate
+    try:
+        with pytest.raises(service.EquipmentStateNotFound, match="Terminal"):
+            await current_args(
+                db,
+                operation="drop_trailer",
+                expected_version=1,
+                terminal_id=999,
+                expected_trailer_placement_version=0,
+            )
+    finally:
+        es._validate_terminal_in_tenant = original
+    assert db.trailer.placement_version == 0
 
 
 @pytest.mark.asyncio
