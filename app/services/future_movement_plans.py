@@ -190,6 +190,36 @@ async def _attach_lines(
     await db.flush()
 
 
+def _visible_lines(plan: FutureMovementPlan) -> list:
+    """Return dispatcher-visible Load lines, preserving DB history."""
+    lines = list(plan.lines)
+
+    if plan.status == FMP_STATUS_CANCELLED:
+        stamps = [
+            ln.released_at
+            for ln in lines
+            if ln.released_at is not None
+        ]
+        if not stamps:
+            return lines
+        last = max(stamps)
+        visible = [
+            ln for ln in lines
+            if ln.released_at == last
+        ]
+        # Cancel with no active lines: nothing stamped at cancel time — do not resurface older waves.
+        if plan.updated_at is not None and not any(
+            ln.released_at == plan.updated_at for ln in lines
+        ):
+            return []
+        return visible
+
+    return [
+        ln for ln in lines
+        if ln.released_at is None
+    ]
+
+
 async def _plan_to_out(db: AsyncSession, plan: FutureMovementPlan) -> FutureMovementPlanOut:
     await db.refresh(plan, attribute_names=["lines"])
     trip_number: str | None = None
@@ -200,7 +230,8 @@ async def _plan_to_out(db: AsyncSession, plan: FutureMovementPlan) -> FutureMove
                 Trip.id == plan.converted_trip_id,
             )
         )
-    load_ids = [int(ln.load_id) for ln in plan.lines]
+    visible_lines = _visible_lines(plan)
+    load_ids = [int(ln.load_id) for ln in visible_lines]
     load_numbers: dict[int, str | None] = {}
     if load_ids:
         rows = (
@@ -213,7 +244,7 @@ async def _plan_to_out(db: AsyncSession, plan: FutureMovementPlan) -> FutureMove
         ).all()
         load_numbers = {int(r[0]): r[1] for r in rows}
     line_out = []
-    for ln in sorted(plan.lines, key=lambda x: (x.sequence_hint or 0, x.load_id)):
+    for ln in sorted(visible_lines, key=lambda x: (x.sequence_hint or 0, x.load_id)):
         line_out.append(
             {
                 "id": int(ln.id),
