@@ -3,11 +3,15 @@ import {
   type Driver,
   type FutureMovementPlan,
   type Load,
+  type Trailer,
   type TripListItem,
+  type Truck,
   listDrivers,
   listFutureMovementPlans,
   listLoads,
+  listTrailers,
   listTrips,
+  listTrucks,
 } from "../api";
 import {
   formatPickupAppointmentLabel,
@@ -311,11 +315,18 @@ export function unassignedLoadsPageCount(total: number, size: number): number {
   return Math.max(1, Math.ceil(total / size));
 }
 
+export type DispatchAssignCatalog = {
+  drivers: Driver[];
+  trucks: Truck[];
+  trailers: Trailer[];
+};
+
 export type DispatchHomeState = {
   loading: boolean;
   error: string | null;
   partialErrors: string[];
   drivers: DriverAvailabilityRow[];
+  assignCatalog: DispatchAssignCatalog;
   inbound: InboundYardRow[];
   unassignedLoadRows: UnassignedLoadQueueRow[];
   unassignedPagination: UnassignedLoadsPagination;
@@ -336,6 +347,11 @@ export function useDispatchHomeDashboard(): DispatchHomeState {
   const [unassignedTotal, setUnassignedTotal] = useState(0);
   const [unassignedPage, setUnassignedPage] = useState(1);
   const [tripFmpQueue, setTripFmpQueue] = useState<AssignQueueRow[]>([]);
+  const [assignCatalog, setAssignCatalog] = useState<DispatchAssignCatalog>({
+    drivers: [],
+    trucks: [],
+    trailers: [],
+  });
 
   const podPanel: PodPanelState = useMemo(
     () => ({ connected: false, message: POD_PANEL_DISCONNECTED_MESSAGE }),
@@ -398,6 +414,22 @@ export function useDispatchHomeDashboard(): DispatchHomeState {
       partial.push(`unassigned loads: ${e instanceof Error ? e.message : "failed"}`);
     }
 
+    let trucks: Truck[] = [];
+    let trailers: Trailer[] = [];
+    try {
+      const truckPage = await listTrucks({ page: 1, size: 200, status: ["active"] });
+      trucks = truckPage.items ?? [];
+    } catch (e) {
+      partial.push(`trucks: ${e instanceof Error ? e.message : "failed"}`);
+    }
+    try {
+      const trailerPage = await listTrailers({ page: 1, size: 200, status: ["active"] });
+      trailers = trailerPage.items ?? [];
+    } catch (e) {
+      partial.push(`trailers: ${e instanceof Error ? e.message : "failed"}`);
+    }
+    setAssignCatalog({ drivers: driverList, trucks, trailers });
+
     const tripsIncomplete = tripItems.length > 0 && tripsFetchMayBeIncomplete(tripItems, tripTotal);
     const tripAndFmp = buildAssignQueue(fmpItems, tripItems);
 
@@ -433,6 +465,7 @@ export function useDispatchHomeDashboard(): DispatchHomeState {
       error,
       partialErrors,
       drivers,
+      assignCatalog,
       inbound,
       unassignedLoadRows,
       unassignedPagination,
@@ -447,6 +480,7 @@ export function useDispatchHomeDashboard(): DispatchHomeState {
       error,
       partialErrors,
       drivers,
+      assignCatalog,
       inbound,
       unassignedLoadRows,
       unassignedPagination,

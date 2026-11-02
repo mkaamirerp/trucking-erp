@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import DispatchUnassignedLoadAssignRow from "../../components/dispatch/DispatchUnassignedLoadAssignRow";
 import { OPS } from "../../routes";
 import { useDispatchHomeDashboard } from "../../hooks/useDispatchHomeDashboard";
 
@@ -68,6 +70,7 @@ export default function DispatchHomeDashboard() {
     error,
     partialErrors,
     drivers,
+    assignCatalog,
     inbound,
     unassignedLoadRows,
     unassignedPagination,
@@ -76,6 +79,8 @@ export default function DispatchHomeDashboard() {
     podPanel,
     refetch,
   } = useDispatchHomeDashboard();
+
+  const [expandedAssignLoadId, setExpandedAssignLoadId] = useState<number | null>(null);
 
   const availableCount = drivers.filter((d) => d.status === "available").length;
   const unverifiedCount = drivers.filter((d) => d.status === "unverified").length;
@@ -204,25 +209,21 @@ export default function DispatchHomeDashboard() {
               <>
                 <ul>
                   {unassignedLoadRows.map((row) => (
-                    <li key={`unassigned-${row.id}`}>
-                      <Link
-                        to={row.href}
-                        className="block border-b border-slate-100 px-2.5 py-1.5 text-left transition-colors hover:bg-slate-50 last:border-b-0"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate text-[12px] font-medium text-slate-900">{row.loadNumber}</div>
-                            <div className="truncate text-[10px] text-slate-500">
-                              Broker ref {row.brokerReference}
-                            </div>
-                            <div className="truncate text-[10px] text-slate-500">
-                              PU {row.pickupLabel} · {row.origin} → {row.destination}
-                            </div>
-                          </div>
-                          <span className="shrink-0 text-[10px] font-medium text-slate-500">{row.badge}</span>
-                        </div>
-                      </Link>
-                    </li>
+                    <DispatchUnassignedLoadAssignRow
+                      key={`unassigned-${row.id}`}
+                      row={row}
+                      expanded={expandedAssignLoadId === row.id}
+                      onToggleExpand={() =>
+                        setExpandedAssignLoadId((cur) => (cur === row.id ? null : row.id))
+                      }
+                      drivers={assignCatalog.drivers}
+                      trucks={assignCatalog.trucks}
+                      trailers={assignCatalog.trailers}
+                      onAssigned={() => {
+                        setExpandedAssignLoadId(null);
+                        refetch();
+                      }}
+                    />
                   ))}
                 </ul>
                 {unassignedPagination.pageCount > 1 ? (
@@ -288,7 +289,7 @@ export default function DispatchHomeDashboard() {
               </ul>
             )}
             <div className="border-t border-slate-100 px-2.5 py-1 text-[10px] text-slate-500">
-              Unassigned loads open in the load workspace. Trip and FMP links open their execution surfaces.
+              Assign driver and equipment here to create a numbered trip, or open the load for commercial edits.
             </div>
           </Panel>
 
