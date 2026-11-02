@@ -6,7 +6,7 @@ There is no database policy table. Application startup does not load Casbin. The
 
 ## Routes controlled by the switch
 
-Only these operations call `require_pilot_capability`. No other route, and no other module, uses live Casbin enforcement.
+Only these operations call `require_pilot_capability`. No other route, and no other module, uses live Casbin enforcement for Loads.
 
 | Method | Path | Capability |
 |---|---|---|
@@ -16,6 +16,18 @@ Only these operations call `require_pilot_capability`. No other route, and no ot
 | `PATCH` | `/api/v1/loads/{load_id}` | `loads.records` / `update` |
 
 Mark Ready, physical DELETE, notes, document confirmation, custody, and parse stay outside the pilot.
+
+## Dispatch S0 pilot (`casbin_dispatch_pilot_enforcement`)
+
+Default off. When on, uses the same prospective policy file as the Loads pilot.
+
+| Method | Path | Capability |
+|---|---|---|
+| `PUT` | `/api/v1/trips/{trip_id}/assignment` | `trips.assignment` / `manage` |
+| `PUT` | `/api/v1/trips/{trip_id}/schedule` | `trips.schedule` / `manage` |
+| `PUT` | `/api/v1/trips/{trip_id}/movement-plan` | `trips.schedule` / `manage` |
+
+Operational override on assignment is authorized by the same assignment capability (no separate bypass route).
 
 ## Which policy is enforced
 

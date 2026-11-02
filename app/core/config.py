@@ -150,6 +150,9 @@ class Settings(BaseSettings):
     # When false, the four pilot routes keep today's authorization.
     casbin_load_pilot_enforcement: bool = False
 
+    # Dispatch S0: trip assignment / schedule / movement-plan pilot. Default off.
+    casbin_dispatch_pilot_enforcement: bool = False
+
     # Storage (S3 or local)
     storage_provider: str = "local"
     aws_region: str = "us-east-1"

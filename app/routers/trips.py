@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.authz.enforce import require_dispatch_pilot_capability
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
@@ -433,14 +434,10 @@ async def put_trip_assignment(
     body: TripAssignmentBody,
     request: Request,
     tenant_id: int = Depends(require_tenant),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_dispatch_pilot_capability("trips.assignment", "manage")),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> TripDetailResponse:
-    """Decision 14A: update trip movement assignment only (no loads, custody, or dispatch_trips).
-
-    TODO(RBAC): Matches sibling trip routes (require_tenant + get_current_user) for this slice only;
-    tie assignment updates to dispatch/trip-operation permissions when RBAC for trip ops is tightened.
-    """
+    """Decision 14A: update trip movement assignment only (no loads, custody, or dispatch_trips)."""
     actor_user_id = int(user.tenant_user.id) if user.tenant_user else None
     actor_label = None if user.tenant_user else f"platform:{user.user.id}"
     rid = getattr(request.state, "request_id", None)
@@ -462,7 +459,7 @@ async def put_trip_schedule(
     trip_id: int,
     body: TripScheduleBody,
     tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
+    _user: CurrentUser = Depends(require_dispatch_pilot_capability("trips.schedule", "manage")),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> TripDetailResponse:
     """COMMIT 4a: update planned_start_at / expected_completion_at only."""
@@ -477,7 +474,7 @@ async def put_trip_movement_plan(
     body: TripMovementPlanBody,
     request: Request,
     tenant_id: int = Depends(require_tenant),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_dispatch_pilot_capability("trips.schedule", "manage")),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> TripDetailResponse:
     """Dispatch CP3: operational origin/destination + schedule for movement trips (no Loads)."""

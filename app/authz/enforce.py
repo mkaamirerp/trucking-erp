@@ -27,9 +27,20 @@ PILOT_CAPABILITIES = frozenset(
     }
 )
 
+DISPATCH_PILOT_CAPABILITIES = frozenset(
+    {
+        ("trips.assignment", "manage"),
+        ("trips.schedule", "manage"),
+    }
+)
+
 
 def pilot_enforcement_enabled() -> bool:
     return bool(settings.casbin_load_pilot_enforcement)
+
+
+def dispatch_pilot_enforcement_enabled() -> bool:
+    return bool(settings.casbin_dispatch_pilot_enforcement)
 
 
 _pilot_enforcer: object | None = None
@@ -112,6 +123,46 @@ def require_pilot_capability(resource: str, action: str):
         _closed("AUTHZ_FORBIDDEN", decision.reason)
 
     _dep.pilot_capability = (resource, action)  # type: ignore[attr-defined]
+    return _dep
+
+
+def require_dispatch_pilot_capability(resource: str, action: str):
+    """Authorize dispatch S0 capabilities. Off: return the authenticated user unchanged."""
+
+    async def _dep(
+        user: CurrentUser = Depends(get_current_user),
+        tenant_id: int = Depends(require_tenant),
+    ) -> CurrentUser:
+        if not dispatch_pilot_enforcement_enabled():
+            return user
+        if (resource, action) not in DISPATCH_PILOT_CAPABILITIES:
+            _closed("AUTHZ_UNAVAILABLE", "capability_not_in_dispatch_pilot")
+        if int(tenant_id) != int(user.tenant_id):
+            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
+        try:
+            principal = principal_from_member(user)
+        except ShadowContextError:
+            _closed("AUTHZ_UNAVAILABLE", "unvalidated_membership")
+        if principal.tenant_id != int(tenant_id):
+            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
+        try:
+            enforcer = get_pilot_enforcer()
+        except PolicyLoadError:
+            _closed("AUTHZ_UNAVAILABLE", "policy_load_failed")
+        decision = decide(
+            enforcer,
+            role=principal.role,
+            domain=str(principal.tenant_id),
+            resource=resource,
+            action=action,
+        )
+        if decision.code is DecisionCode.ALLOW:
+            return user
+        if decision.code is DecisionCode.UNAVAILABLE:
+            _closed("AUTHZ_UNAVAILABLE", decision.reason)
+        _closed("AUTHZ_FORBIDDEN", decision.reason)
+
+    _dep.dispatch_pilot_capability = (resource, action)  # type: ignore[attr-defined]
     return _dep
 
 

@@ -25,12 +25,22 @@ def pytest_sessionstart(session):  # noqa: ARG001
     """Fail loudly if playground / tenant URL env is wrong."""
     from tests.support.integration_isolation import (
         IntegrationIsolationError,
+        assert_tenant_database_url_allowed,
+        assert_test_platform_database_url_allowed,
         pytest_enforce_dev_playground_and_tenant_demo,
         pytest_enforce_platform_database_env,
         pytest_enforce_tenant_database_env,
     )
 
     try:
+        if os.environ.get("DISPATCH_S0_AUTHZ_PYTEST") == "1":
+            assert_test_platform_database_url_allowed(
+                os.environ.get("DATABASE_URL"), context="dispatch_s0_authz_pytest:DATABASE_URL"
+            )
+            raw = os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
+            if raw:
+                assert_tenant_database_url_allowed(raw, context="dispatch_s0_authz_pytest")
+            return
         pytest_enforce_dev_playground_and_tenant_demo()
         pytest_enforce_platform_database_env()
         pytest_enforce_tenant_database_env()

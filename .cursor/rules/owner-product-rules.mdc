@@ -59,6 +59,18 @@ When implementing operator-facing Load / Trip / Dispatch behavior, follow this f
 
 Loads promoted from workspace should retain a **viewable RC PDF** (`load_commercial_evidence`). Missing PDF on the load detail page after promote is a **product gap** to fix, not an acceptable operator workaround.
 
+## Dispatcher authority and operational conflict alerts (owner decision 2026-11-02)
+
+**Product intent:** The dispatcher has the system's recorded picture and a separate operational picture from phone calls and field knowledge. **Inform; do not substitute system guesses for dispatch judgment.** For override-eligible operational restrictions, show a specific conflict modal with **Cancel** / **Proceed anyway**. Proceed requires authorized dispatch, a fresh check, durable audit of actor/reason/before/after, and an atomic operation. No silent overwrite or falsified physical/custody state.
+
+- A trailer may be loaded or empty and may have been dropped at a company yard, customer site or another place without anyone updating the software. Do not assume a location or contents based on assignment or elapsed time.
+- Old Trip assignment, schedule/resource overlap, equipment attached elsewhere, unconfirmed placement and shop indication are **warnings eligible for explicit authorized dispatch override**, not unconditional operational vetoes. Existing enforcement code requires an approved contract change, not an undocumented bypass.
+- Assigning a trailer to a future Trip updates **planned assignment only**; it must not claim a confirmed hook or automatically delete the prior physical relationship.
+- When dispatch explicitly confirms a corrected **physical** attachment, use existing equipment writers to atomically release the earlier recorded attachment and record the new one, with uniqueness, version checking and audit; never fake a drop location. A Trip completion alone does not detach a trailer.
+- Freight custody is independent: do not silently deliver, handoff, release or rewrite Load custody because equipment/Trip assignment changed. Use normal custody transitions or append-only F-03 corrections, retaining review_required and financial protections.
+- Keep hard stops for invalid IDs, tenant/auth/RBAC violations, stale writes, contradictory immutable history, invalid lifecycle transitions and database integrity. A genuine hard stop should still display an understandable alert, **without** Proceed anyway.
+- This is an **approved product rule, not evidence of implementation**. Respect MASTER.md and AGENTS.md change-approval/impact gates before changing F-01/F-02/F-03 backend contracts.
+
 ## Universal equipment association and assignment hints (owner decision 2026-10-25)
 
 - **Universal scope:** New Load / Parser, Dispatch, Trip, Driver, and Fleet views must consume ONE backend equipment-association policy; never implement independent per-screen guesses.
