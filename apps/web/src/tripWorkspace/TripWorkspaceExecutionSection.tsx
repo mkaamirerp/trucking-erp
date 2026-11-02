@@ -14,6 +14,7 @@ import {
   finalDeliveryTripLoadCustody,
   yardHandoffTripLoadCustody,
 } from "@/api";
+import { isOperationalMovementJobType, OPERATIONAL_TRIP_EXECUTION_NOTE } from "@/dispatch/operationalMovementTrip";
 import {
   canOfferFinalDelivery,
   canOfferTerminalYardHandoff,
@@ -157,13 +158,16 @@ export function TripWorkspaceExecutionSection({ trip, tripId, onTripUpdated }: P
 
   const statusLabel = (trip.status || "").toLowerCase();
   const openCount = countOpenMemberships(trip);
+  const operationalMovement = isOperationalMovementJobType(trip.job_type);
 
   return (
     <section
       className="rounded-xl border border-[var(--trk-border)] bg-[var(--trk-surface)] p-5"
       data-testid="trip-workspace-execution-section"
     >
-      <h2 className="text-sm font-semibold text-[var(--trk-text)]">Execution &amp; closeout</h2>
+      <h2 className="text-sm font-semibold text-[var(--trk-text)]">
+        {operationalMovement ? "Operational movement" : "Execution & closeout"}
+      </h2>
       <p className="mt-2 text-[11px] text-[var(--trk-text-muted)]">
         Trip status: <span className="font-medium text-[var(--trk-text)]">{trip.status}</span>
         {trip.completed_at ? (
@@ -180,11 +184,12 @@ export function TripWorkspaceExecutionSection({ trip, tripId, onTripUpdated }: P
         ) : null}
       </p>
       <p className="mt-2 text-sm text-[var(--trk-text-muted)]">
-        Finish load custody on this trip, then complete the trip when no open memberships remain. Commercial load
-        status is unchanged by these actions.
+        {operationalMovement
+          ? OPERATIONAL_TRIP_EXECUTION_NOTE
+          : "Finish load custody on this trip, then complete the trip when no open memberships remain. Commercial load status is unchanged by these actions."}
       </p>
 
-      {executionPhase && openMembers.length > 0 ? (
+      {executionPhase && openMembers.length > 0 && !operationalMovement ? (
         <ul className="mt-4 divide-y divide-[var(--trk-border)] rounded-lg border border-[var(--trk-border)]">
           {openMembers.map((m) => {
             const snap = custodyByLoadId[m.load_id];

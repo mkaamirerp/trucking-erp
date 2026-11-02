@@ -8,6 +8,7 @@ import { clsx } from "clsx";
 import {
   addLoadToTrip,
   cancelTrip,
+  completeTrip,
   createPlannedTrip,
   getLoad,
   getTrip,
@@ -39,7 +40,8 @@ import StopExecutionActions from "./StopExecutionActions";
 import LoadPodEvidencePanel from "./LoadPodEvidencePanel";
 import TripCustodyPanel from "./TripCustodyPanel";
 import { NewOperationalTripDialog } from "@/components/dispatch/NewOperationalTripDialog";
-import { formatMovementRouteSummary, isOperationalMovementJobType } from "@/dispatch/operationalMovementTrip";
+import { formatMovementRouteSummary, isOperationalMovementJobType, OPERATIONAL_TRIP_EXECUTION_NOTE } from "@/dispatch/operationalMovementTrip";
+import { canCompleteTrip } from "./custodyOperator";
 
 type LifecycleTab = "active" | "planned" | "assigned" | "in_progress" | "completed" | "problem_hold";
 
@@ -307,9 +309,17 @@ function routeSummaryFromDetail(d: TripDetail | null): string | null {
   return r || null;
 }
 
-function nextActionSummary(t: Pick<TripListItem, "status" | "cancelled_at" | "driver_id">): string {
+function nextActionSummary(t: Pick<TripListItem, "status" | "cancelled_at" | "driver_id" | "job_type">): string {
   const st = (t.status || "").toLowerCase();
   if (t.cancelled_at) return "Cancelled";
+  if (isOperationalMovementJobType(t.job_type)) {
+    if (st === "planned" && !t.driver_id) return "Assign driver and equipment";
+    if (st === "planned" && t.driver_id) return "Finish assignment";
+    if (st === "assigned") return "Start movement";
+    if (st === "in_progress") return "Complete when driver finishes";
+    if (st === "completed") return "Completed";
+    return "—";
+  }
   if (st === "planned" && !t.driver_id) return "Needs assignment";
   if (st === "planned" && t.driver_id) return "Ready to send package";
   if (st === "assigned") return "Ready to start";
@@ -332,6 +342,64 @@ function canStartExecution(d: TripDetail): boolean {
 
 function canCancelTrip(d: TripDetail): boolean {
   return d.status === "planned" && d.cancelled_at == null;
+}
+
+function OperationalTripCloseoutPanel({
+  trip,
+  onRefresh,
+  btnPrimary,
+}: {
+  trip: TripDetail;
+  onRefresh: () => Promise<void>;
+  btnPrimary: string;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const route = formatMovementRouteSummary(trip.movement_origin, trip.movement_destination);
+  const completeEnabled = canCompleteTrip(trip) && !pending;
+
+  return (
+    <div className="mt-2 space-y-2 rounded border border-[var(--trk-border)] bg-[var(--trk-bg)]/40 px-2 py-2" data-testid="operational-trip-closeout">
+      {route ? (
+        <p className="text-[10px] text-[var(--trk-text)]">
+          Route: <span className="font-medium">{route}</span>
+        </p>
+      ) : null}
+      <p className="text-[9px] leading-snug text-[var(--trk-text-muted)]">{OPERATIONAL_TRIP_EXECUTION_NOTE}</p>
+      {(trip.status || "").toLowerCase() === "completed" ? (
+        <p className="text-[10px] font-medium text-[var(--trk-text-muted)]">Movement completed.</p>
+      ) : (
+        <button
+          type="button"
+          className={btnPrimary}
+          data-testid="operational-complete-trip"
+          disabled={!completeEnabled}
+          onClick={() => {
+            if (!completeEnabled) return;
+            void (async () => {
+              setPending(true);
+              setError(null);
+              try {
+                await completeTrip(trip.id);
+                await onRefresh();
+              } catch (e: unknown) {
+                setError(e instanceof Error ? e.message : "Complete failed");
+              } finally {
+                setPending(false);
+              }
+            })();
+          }}
+        >
+          {pending ? "Completing…" : "Complete Trip"}
+        </button>
+      )}
+      {error ? (
+        <p className="text-[10px] text-[var(--trk-danger)]" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
 }
 
 function applySecondaryFilters(
@@ -2124,10 +2192,18 @@ export default function TripContainerPage() {
 
                 <section className="mb-3 rounded-lg border border-[var(--trk-border)] bg-[var(--trk-surface)] px-2.5 py-2 shadow-sm">
                   <div className="mb-1 text-[9px] font-semibold uppercase tracking-wide text-[var(--trk-text-muted)]">Execution</div>
-                  <p className="mb-1 max-w-2xl text-[9px] leading-snug text-[var(--trk-text-muted)]">
-                    <span className="font-semibold text-[var(--trk-text)]">Start Trip</span> begins execution. Driver package tracking is{" "}
-                    <span className="font-semibold">future</span> in this slice.
-                  </p>
+                  {focusedDetail && isOperationalMovementJobType(focusedDetail.job_type) ? (
+                    <p className="mb-1 max-w-2xl text-[9px] leading-snug text-[var(--trk-text-muted)]">
+                      <span className="font-semibold text-[var(--trk-text)]">Start Trip</span>, then{" "}
+                      <span className="font-semibold text-[var(--trk-text)]">Complete Trip</span> when the driver finishes — no
+                      load custody steps on this movement.
+                    </p>
+                  ) : (
+                    <p className="mb-1 max-w-2xl text-[9px] leading-snug text-[var(--trk-text-muted)]">
+                      <span className="font-semibold text-[var(--trk-text)]">Start Trip</span> begins execution. Driver package tracking is{" "}
+                      <span className="font-semibold">future</span> in this slice.
+                    </p>
+                  )}
                   {showStartConfirm ? (
                     <div
                       className="mb-2 rounded border border-[var(--trk-warning)] bg-[var(--trk-surface-2)] px-2 py-1.5 text-[9px] leading-snug text-[var(--trk-text)]"
@@ -2213,14 +2289,26 @@ export default function TripContainerPage() {
                     </Link>
                   </div>
                   {focusedDetail ? (
-                    <TripCustodyPanel
-                      trip={focusedDetail}
-                      onRefresh={async () => {
-                        const refreshed = await getTrip(focusedDetail.id);
-                        setTripDetailById((current) => new Map(current).set(focusedDetail.id, refreshed));
-                        void fetchTripList();
-                      }}
-                    />
+                    isOperationalMovementJobType(focusedDetail.job_type) ? (
+                      <OperationalTripCloseoutPanel
+                        trip={focusedDetail}
+                        btnPrimary={btnPrimary}
+                        onRefresh={async () => {
+                          const refreshed = await getTrip(focusedDetail.id);
+                          setTripDetailById((current) => new Map(current).set(focusedDetail.id, refreshed));
+                          void fetchTripList();
+                        }}
+                      />
+                    ) : (
+                      <TripCustodyPanel
+                        trip={focusedDetail}
+                        onRefresh={async () => {
+                          const refreshed = await getTrip(focusedDetail.id);
+                          setTripDetailById((current) => new Map(current).set(focusedDetail.id, refreshed));
+                          void fetchTripList();
+                        }}
+                      />
+                    )
                   ) : null}
                   {showAddLoad && focusedTripId != null && focusedDetail ? (
                     <AddLoadPanel

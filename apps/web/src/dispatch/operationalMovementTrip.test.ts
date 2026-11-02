@@ -6,6 +6,7 @@ import {
   saveOperationalTripWithAssignment,
   JOB_TYPE_YARD_MOVE,
   OPERATIONAL_MOVEMENT_JOB_LABELS,
+  OPERATIONAL_TRIP_EXECUTION_NOTE,
 } from "./operationalMovementTrip";
 
 vi.mock("@/api", () => ({
@@ -26,6 +27,11 @@ describe("operationalMovementTrip", () => {
 
   it("formats origin and destination for trip list route strip", () => {
     expect(formatMovementRouteSummary("Toronto", "Hamilton")).toBe("Toronto → Hamilton");
+  });
+
+  it("documents simple operational execution expectations", () => {
+    expect(OPERATIONAL_TRIP_EXECUTION_NOTE).toMatch(/Complete when the movement is done/);
+    expect(OPERATIONAL_TRIP_EXECUTION_NOTE).toMatch(/does not unhook the trailer/);
   });
 
   it("saveOperationalTripWithAssignment surfaces partial failure after create", async () => {

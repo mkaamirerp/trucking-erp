@@ -22,6 +22,12 @@ export function isOperationalMovementJobType(jobType: string): jobType is Operat
   return (OPERATIONAL_MOVEMENT_JOB_TYPES as readonly string[]).includes(jobType);
 }
 
+/** Operator copy: simple execution path; equipment stays on F-02 confirm/drop only. */
+export const OPERATIONAL_TRIP_EXECUTION_NOTE =
+  "Start when the driver begins the movement. Complete when the movement is done — no stop or custody checklist. " +
+  "Completing the trip does not unhook the trailer. Physical hook changes use equipment confirm/drop only; " +
+  "planning another trip does not change current attachments.";
+
 export function formatMovementRouteSummary(
   origin: string | null | undefined,
   destination: string | null | undefined,
