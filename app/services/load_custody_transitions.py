@@ -928,12 +928,12 @@ def _merge_correction_fields(
     body: CorrectCustodyEventBody,
     events: list[LoadCustodyEvent],
     *,
-    exclude_correction_id: int | None = None,
+    before_correction_id: int | None = None,
 ) -> dict:
     latest = custody_reads.latest_applied_correction_for_target(
         events,
         int(target.id),
-        exclude_correction_id=exclude_correction_id,
+        before_correction_id=before_correction_id,
     )
     baseline = custody_reads.effective_correction_baseline(target, latest)
     return custody_reads.merge_correction_amendments(baseline, body)
@@ -1052,7 +1052,7 @@ async def correct_load_custody_event(
                     target,
                     body,
                     all_events,
-                    exclude_correction_id=int(existing.id),
+                    before_correction_id=int(existing.id),
                 )
                 if not custody_reads.correction_matches_request(
                     existing, replay_merged, reason=body.reason

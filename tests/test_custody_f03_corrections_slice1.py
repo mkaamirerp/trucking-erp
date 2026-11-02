@@ -232,6 +232,61 @@ def test_second_correction_uses_latest_applied_baseline() -> None:
     assert derived.custody_since_at == t1
 
 
+def test_idempotency_replay_a_after_b_uses_pre_a_baseline() -> None:
+    """Retry correction A after B exists must validate against baseline at A's creation."""
+    t0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    t1 = datetime(2026, 1, 1, 13, 0, tzinfo=timezone.utc)
+    original = _ev(
+        eid=1,
+        event_type=CUSTODY_EVENT_TRIP_ACCEPT,
+        occurred_at=t0,
+        owner=CUSTODY_OWNER_TRIP,
+        trailer_id=500,
+    )
+    corr_a = _ev(
+        eid=2,
+        event_type=CUSTODY_EVENT_CORRECTION,
+        occurred_at=t0,
+        owner=CUSTODY_OWNER_TRIP,
+        trailer_id=600,
+    )
+    corr_a.corrects_event_id = 1
+    corr_a.reconciliation_status = CUSTODY_RECONCILIATION_APPLIED
+    corr_a.correction_reason = "Trailer fix"
+    corr_b = _ev(
+        eid=3,
+        event_type=CUSTODY_EVENT_CORRECTION,
+        occurred_at=t1,
+        owner=CUSTODY_OWNER_TRIP,
+        trailer_id=600,
+    )
+    corr_b.corrects_event_id = 1
+    corr_b.reconciliation_status = CUSTODY_RECONCILIATION_APPLIED
+    events = [original, corr_a, corr_b]
+
+    baseline_for_a_replay = custody_reads.effective_correction_baseline(
+        original,
+        custody_reads.latest_applied_correction_for_target(
+            events, 1, before_correction_id=2
+        ),
+    )
+    assert baseline_for_a_replay["trailer_id"] == 500
+
+    body_a = CorrectCustodyEventBody.model_validate(
+        {"reason": "Trailer fix", "trailer_id": 600}
+    )
+    replay_merged = custody_reads.merge_correction_amendments(baseline_for_a_replay, body_a)
+    assert custody_reads.correction_matches_request(corr_a, replay_merged, reason="Trailer fix")
+
+    body_bad = CorrectCustodyEventBody.model_validate(
+        {"reason": "Different reason", "trailer_id": 600}
+    )
+    replay_bad = custody_reads.merge_correction_amendments(baseline_for_a_replay, body_bad)
+    assert not custody_reads.correction_matches_request(
+        corr_a, replay_bad, reason="Different reason"
+    )
+
+
 def test_coherence_rejects_trip_owner_with_terminal() -> None:
     with pytest.raises(Exception) as exc:
         custody_reads.validate_custody_event_coherence(

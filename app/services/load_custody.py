@@ -644,7 +644,13 @@ def latest_applied_correction_for_target(
     target_id: int,
     *,
     exclude_correction_id: int | None = None,
+    before_correction_id: int | None = None,
 ) -> LoadCustodyEvent | None:
+    """Latest applied correction overlay for target.
+
+    before_correction_id: only corrections with id strictly less than this (replay baseline).
+    exclude_correction_id: skip one row by id (legacy; prefer before_correction_id for replay).
+    """
     best: LoadCustodyEvent | None = None
     for ev in sorted(events, key=_event_sort_key):
         if ev.event_type != CUSTODY_EVENT_CORRECTION:
@@ -654,6 +660,8 @@ def latest_applied_correction_for_target(
         if ev.reconciliation_status != CUSTODY_RECONCILIATION_APPLIED:
             continue
         if exclude_correction_id is not None and int(ev.id) == int(exclude_correction_id):
+            continue
+        if before_correction_id is not None and int(ev.id) >= int(before_correction_id):
             continue
         if best is None or int(ev.id) > int(best.id):
             best = ev
