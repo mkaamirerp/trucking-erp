@@ -182,6 +182,16 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("POST", f"{_API}/trucks/{{truck_id}}/confirm-current", "assets", "assets.trucks", "manage", "write", None, "Explicit equipment confirmation."),
             _bind("GET", f"{_API}/loads/{{load_id}}/custody", "loads", "loads.custody", "view", "read", None),
             _bind("GET", f"{_API}/loads/{{load_id}}/custody-events", "loads", "loads.custody", "view", "read", None),
+            _bind(
+                "POST",
+                f"{_API}/loads/{{load_id}}/custody-events/{{event_id}}/correct",
+                "dispatch",
+                "trips.custody",
+                "transition",
+                "write",
+                None,
+                "Custody correction append-only; rules in load_custody_transitions.",
+            ),
             _bind("GET", f"{_API}/loads/{{load_id}}/notes", "loads", "loads.notes", "view", "read", None),
             _bind("POST", f"{_API}/loads/{{load_id}}/notes", "loads", "loads.notes", "create", "write", None),
             _bind(

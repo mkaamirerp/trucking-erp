@@ -14,6 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.custody import (
+    CUSTODY_EVENT_CORRECTION,
     CUSTODY_EVENT_FINAL_DELIVERY,
     CUSTODY_EVENT_TRIP_ACCEPT,
     CUSTODY_EVENT_TRIP_TAKEOVER,
@@ -25,7 +26,10 @@ from app.constants.custody import (
     CUSTODY_PLACEMENT_ON_TRAILER,
     CUSTODY_PLACEMENT_STAGED,
     CUSTODY_PLACEMENT_UNKNOWN,
+    CUSTODY_RECONCILIATION_APPLIED,
+    CUSTODY_RECONCILIATION_REVIEW_REQUIRED,
     CUSTODY_SOURCE_API,
+    CUSTODY_SOURCE_CORRECTION,
 )
 from app.constants.trip_dispatch import (
     TRIP_CONTAINER_STATUS_ASSIGNED,
@@ -43,14 +47,16 @@ from app.models.terminal import Terminal
 from app.models.trip import Trip, TripLoad
 from app.schemas.custody import (
     AcceptCustodyBody,
+    CorrectCustodyEventBody,
+    CustodyCorrectionResponse,
     CustodyTransitionResponse,
     FinalDeliveryBody,
     LoadCustodyEventResponse,
     LoadCustodySnapshotResponse,
-    FinalDeliveryBody,
     TakeCustodyBody,
     YardHandoffBody,
 )
+from app.services import load_custody as custody_reads
 from app.services.trips import (
     _activate_trip_load_membership_locked,
     _complete_trip_load_membership_locked,
@@ -891,3 +897,192 @@ async def take_load_custody(
     )
     await db.refresh(load)
     return _transition_response(load=load, trip=trip, tl=tl, event=ev, replayed=False)
+
+
+# ---------------------------------------------------------------------------
+# custody correction (F-03 V1)
+# ---------------------------------------------------------------------------
+
+
+def _correction_response(
+    *,
+    load: Load,
+    original: LoadCustodyEvent,
+    correction: LoadCustodyEvent,
+    reconciliation_status: str,
+    replayed: bool,
+) -> CustodyCorrectionResponse:
+    return CustodyCorrectionResponse(
+        load_id=int(load.id),
+        reconciliation_status=reconciliation_status,
+        snapshot=_snapshot_from_load(load),
+        original_event=LoadCustodyEventResponse.model_validate(original),
+        correction_event=LoadCustodyEventResponse.model_validate(correction),
+        replayed=replayed,
+    )
+
+
+def _merge_correction_fields(
+    target: LoadCustodyEvent, body: CorrectCustodyEventBody
+) -> dict:
+    return {
+        "occurred_at": body.occurred_at if body.occurred_at is not None else target.occurred_at,
+        "custody_owner_after": (
+            body.custody_owner_after
+            if body.custody_owner_after is not None
+            else target.custody_owner_after
+        ),
+        "placement_after": (
+            body.placement_after
+            if body.placement_after is not None
+            else target.placement_after
+        ),
+        "trip_id": body.trip_id if body.trip_id is not None else target.trip_id,
+        "terminal_id": (
+            body.terminal_id if body.terminal_id is not None else target.terminal_id
+        ),
+        "trailer_id": body.trailer_id if body.trailer_id is not None else target.trailer_id,
+        "notes": body.notes if body.notes is not None else target.notes,
+    }
+
+
+async def correct_load_custody_event(
+    db: AsyncSession,
+    tenant_id: int,
+    load_id: int,
+    event_id: int,
+    body: CorrectCustodyEventBody,
+    *,
+    actor_user_id: int | None = None,
+) -> CustodyCorrectionResponse:
+    """Append a linked correction. Does not mutate Trip, TripLoad, or original events."""
+    load = await _lock_load_for_membership(db, tenant_id, load_id)
+    target = await db.scalar(
+        select(LoadCustodyEvent)
+        .where(
+            LoadCustodyEvent.tenant_id == tenant_id,
+            LoadCustodyEvent.load_id == load_id,
+            LoadCustodyEvent.id == event_id,
+        )
+        .with_for_update()
+    )
+    if target is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"detail": "Custody event not found", "code": "CUSTODY_EVENT_NOT_FOUND"},
+        )
+    if target.event_type == CUSTODY_EVENT_CORRECTION:
+        raise _conflict(
+            "CORRECTION_TARGET_INVALID",
+            "Cannot correct a correction event; correct the original operational event",
+        )
+
+    if body.idempotency_key:
+        existing = await _find_event_by_idempotency(db, tenant_id, load_id, body.idempotency_key)
+        if existing is not None:
+            if (
+                existing.event_type == CUSTODY_EVENT_CORRECTION
+                and existing.corrects_event_id == int(target.id)
+            ):
+                status_val = existing.reconciliation_status or CUSTODY_RECONCILIATION_REVIEW_REQUIRED
+                return _correction_response(
+                    load=load,
+                    original=target,
+                    correction=existing,
+                    reconciliation_status=status_val,
+                    replayed=True,
+                )
+            raise _conflict(
+                "IDEMPOTENCY_KEY_CONFLICT",
+                "idempotency_key already used for a different custody event on this Load",
+            )
+
+    merged = _merge_correction_fields(target, body)
+    custody_reads.validate_custody_after_fields(
+        custody_owner_after=str(merged["custody_owner_after"]),
+        placement_after=str(merged["placement_after"]),
+    )
+
+    if merged["terminal_id"] is not None:
+        terminal = await db.scalar(
+            select(Terminal).where(
+                Terminal.tenant_id == tenant_id,
+                Terminal.id == int(merged["terminal_id"]),
+            )
+        )
+        if terminal is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"detail": "Terminal not found", "code": "TERMINAL_NOT_FOUND"},
+            )
+
+    amended = LoadCustodyEvent(
+        tenant_id=tenant_id,
+        load_id=load_id,
+        event_type=target.event_type,
+        occurred_at=merged["occurred_at"],
+        recorded_at=target.recorded_at,
+        custody_owner_after=merged["custody_owner_after"],
+        placement_after=merged["placement_after"],
+        trip_id=merged["trip_id"],
+        terminal_id=merged["terminal_id"],
+        trailer_id=merged["trailer_id"],
+        actor_user_id=target.actor_user_id,
+        source=target.source,
+        notes=merged["notes"],
+        idempotency_key=target.idempotency_key,
+    )
+
+    all_events = await custody_reads.fetch_load_custody_events_ordered(db, tenant_id, load_id)
+    semantic_changed = (
+        custody_reads.custody_event_semantic_tuple(target)
+        != custody_reads.custody_event_semantic_tuple(amended)
+    )
+    later_chain = custody_reads.has_later_chain_event(all_events, target)
+    reconciliation_status = CUSTODY_RECONCILIATION_APPLIED
+    if later_chain and semantic_changed:
+        reconciliation_status = CUSTODY_RECONCILIATION_REVIEW_REQUIRED
+
+    now = datetime.now(timezone.utc)
+    correction = LoadCustodyEvent(
+        tenant_id=tenant_id,
+        load_id=load_id,
+        event_type=CUSTODY_EVENT_CORRECTION,
+        occurred_at=now,
+        recorded_at=now,
+        custody_owner_after=str(merged["custody_owner_after"]),
+        placement_after=str(merged["placement_after"]),
+        trip_id=merged["trip_id"],
+        terminal_id=merged["terminal_id"],
+        trailer_id=merged["trailer_id"],
+        actor_user_id=actor_user_id,
+        source=CUSTODY_SOURCE_CORRECTION,
+        notes=merged["notes"],
+        idempotency_key=body.idempotency_key,
+        corrects_event_id=int(target.id),
+        correction_reason=body.reason.strip(),
+        reconciliation_status=reconciliation_status,
+    )
+    db.add(correction)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        raise _conflict(
+            "IDEMPOTENCY_KEY_CONFLICT",
+            "idempotency_key already used for a different custody event on this Load",
+        ) from exc
+
+    if reconciliation_status == CUSTODY_RECONCILIATION_APPLIED:
+        all_events = await custody_reads.fetch_load_custody_events_ordered(db, tenant_id, load_id)
+        derived = custody_reads.derive_custody_snapshot_from_events(all_events)
+        custody_reads.apply_derived_snapshot_to_load(load, derived)
+        await db.flush()
+        await db.refresh(load)
+
+    return _correction_response(
+        load=load,
+        original=target,
+        correction=correction,
+        reconciliation_status=reconciliation_status,
+        replayed=False,
+    )

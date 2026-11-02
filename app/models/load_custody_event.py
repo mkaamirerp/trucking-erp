@@ -53,6 +53,11 @@ class LoadCustodyEvent(Base):
     source: Mapped[str] = mapped_column(String(32), nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    corrects_event_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("load_custody_events.id", ondelete="RESTRICT"), nullable=True
+    )
+    correction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reconciliation_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
@@ -10,10 +11,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.custody import (
+    CUSTODY_CHAIN_EVENT_TYPES,
     CUSTODY_EVENT_BOOTSTRAP,
+    CUSTODY_EVENT_CORRECTION,
+    CUSTODY_OWNERS,
     CUSTODY_OWNER_TRIP,
+    CUSTODY_OWNER_UNKNOWN,
     CUSTODY_PLACEMENT_ON_TRAILER,
     CUSTODY_PLACEMENT_UNKNOWN,
+    CUSTODY_PLACEMENTS,
+    CUSTODY_RECONCILIATION_APPLIED,
     CUSTODY_SOURCE_BOOTSTRAP,
 )
 from app.constants.trip_dispatch import TRIP_LOAD_STATUS_WITHIN_ACTIVE
@@ -594,3 +601,145 @@ async def repair_load_active_trip_pointers(
         "repairs": applied,
         "repaired_count": len(applied),
     }
+
+
+@dataclass(frozen=True)
+class DerivedCustodySnapshot:
+    custody_owner: str
+    custody_trip_id: int | None
+    custody_terminal_id: int | None
+    custody_placement: str
+    custody_trailer_id: int | None
+    custody_since_at: datetime | None
+    last_custody_event_id: int | None
+
+
+def _event_sort_key(ev: LoadCustodyEvent) -> tuple:
+    return (ev.occurred_at, int(ev.id))
+
+
+def _applied_corrections_by_target(
+    events: list[LoadCustodyEvent],
+) -> dict[int, LoadCustodyEvent]:
+    """Latest applied correction wins for each target event id."""
+    out: dict[int, LoadCustodyEvent] = {}
+    for ev in sorted(events, key=_event_sort_key):
+        if (
+            ev.event_type == CUSTODY_EVENT_CORRECTION
+            and ev.corrects_event_id is not None
+            and ev.reconciliation_status == CUSTODY_RECONCILIATION_APPLIED
+        ):
+            out[int(ev.corrects_event_id)] = ev
+    return out
+
+
+def _effective_after_fields(
+    original: LoadCustodyEvent, correction: LoadCustodyEvent | None
+) -> LoadCustodyEvent:
+    if correction is None:
+        return original
+    return correction
+
+
+def custody_event_semantic_tuple(ev: LoadCustodyEvent) -> tuple:
+    """Fields that affect downstream custody continuity (notes excluded)."""
+    return (
+        ev.custody_owner_after,
+        ev.placement_after,
+        ev.trip_id,
+        ev.terminal_id,
+        ev.trailer_id,
+        ev.occurred_at,
+    )
+
+
+def has_later_chain_event(
+    events: list[LoadCustodyEvent], target: LoadCustodyEvent
+) -> bool:
+    target_key = _event_sort_key(target)
+    for ev in events:
+        if ev.event_type not in CUSTODY_CHAIN_EVENT_TYPES:
+            continue
+        if _event_sort_key(ev) > target_key:
+            return True
+    return False
+
+
+async def fetch_load_custody_events_ordered(
+    db: AsyncSession, tenant_id: int, load_id: int
+) -> list[LoadCustodyEvent]:
+    return list(
+        await db.scalars(
+            select(LoadCustodyEvent)
+            .where(
+                LoadCustodyEvent.tenant_id == tenant_id,
+                LoadCustodyEvent.load_id == load_id,
+            )
+            .order_by(LoadCustodyEvent.occurred_at.asc(), LoadCustodyEvent.id.asc())
+        )
+    )
+
+
+def derive_custody_snapshot_from_events(
+    events: list[LoadCustodyEvent],
+) -> DerivedCustodySnapshot:
+    """Replay chain events with applied correction overlays (does not mutate rows)."""
+    corrections = _applied_corrections_by_target(events)
+    owner = CUSTODY_OWNER_UNKNOWN
+    trip_id: int | None = None
+    terminal_id: int | None = None
+    placement = CUSTODY_PLACEMENT_UNKNOWN
+    trailer_id: int | None = None
+    since_at: datetime | None = None
+    last_event_id: int | None = None
+
+    for ev in sorted(events, key=_event_sort_key):
+        if ev.event_type == CUSTODY_EVENT_CORRECTION:
+            continue
+        if ev.event_type not in CUSTODY_CHAIN_EVENT_TYPES:
+            continue
+        effective = _effective_after_fields(ev, corrections.get(int(ev.id)))
+        owner = effective.custody_owner_after
+        placement = effective.placement_after
+        trip_id = effective.trip_id
+        terminal_id = effective.terminal_id
+        trailer_id = effective.trailer_id
+        since_at = effective.occurred_at
+        last_event_id = int(ev.id)
+
+    return DerivedCustodySnapshot(
+        custody_owner=owner,
+        custody_trip_id=trip_id,
+        custody_terminal_id=terminal_id,
+        custody_placement=placement,
+        custody_trailer_id=trailer_id,
+        custody_since_at=since_at,
+        last_custody_event_id=last_event_id,
+    )
+
+
+def apply_derived_snapshot_to_load(load: Load, derived: DerivedCustodySnapshot) -> None:
+    load.custody_owner = derived.custody_owner
+    load.custody_trip_id = derived.custody_trip_id
+    load.custody_terminal_id = derived.custody_terminal_id
+    load.custody_placement = derived.custody_placement
+    load.custody_trailer_id = derived.custody_trailer_id
+    load.custody_since_at = derived.custody_since_at
+    load.last_custody_event_id = derived.last_custody_event_id
+
+
+def validate_custody_after_fields(
+    *,
+    custody_owner_after: str,
+    placement_after: str,
+) -> None:
+    if custody_owner_after not in CUSTODY_OWNERS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"detail": "Invalid custody_owner_after", "code": "INVALID_CUSTODY_OWNER"},
+        )
+    if placement_after not in CUSTODY_PLACEMENTS:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"detail": "Invalid placement_after", "code": "INVALID_PLACEMENT"},
+        )

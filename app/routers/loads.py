@@ -26,11 +26,17 @@ from app.schemas.load_document_parse import (
     LoadReparseProposal,
     LoadRevisedRateConfirmationAttachmentResponse,
 )
-from app.schemas.custody import LoadCustodyEventListResponse, LoadCustodySnapshotResponse
+from app.schemas.custody import (
+    CorrectCustodyEventBody,
+    CustodyCorrectionResponse,
+    LoadCustodyEventListResponse,
+    LoadCustodySnapshotResponse,
+)
 from app.services import future_movement_plans as fmp_service
 from app.services import loads as loads_service
 from app.services import trips as trips_service
 from app.services import load_custody as custody_service
+from app.services import load_custody_transitions as custody_transitions
 from app.schemas.load_pod_evidence import LoadPodEvidenceListResponse, LoadPodEvidenceOut
 from app.services.load_document_parse_orchestrator import (
     LoadReparseError,
@@ -461,6 +467,32 @@ async def list_load_custody_events(
     return await custody_service.list_load_custody_events(
         db, tenant_id, load_id, limit=limit, offset=offset
     )
+
+
+@router.post(
+    "/{load_id}/custody-events/{event_id}/correct",
+    response_model=CustodyCorrectionResponse,
+)
+async def correct_load_custody_event(
+    load_id: int,
+    event_id: int,
+    body: CorrectCustodyEventBody,
+    tenant_id: int = Depends(require_tenant),
+    user: CurrentUser = Depends(get_current_user),
+    _authz=Depends(require_pilot_capability("trips.custody", "transition")),
+    db: AsyncSession = Depends(get_tenant_db),
+) -> CustodyCorrectionResponse:
+    """Append a linked custody correction (F-03 V1). Does not mutate Trip or TripLoad."""
+    out = await custody_transitions.correct_load_custody_event(
+        db,
+        tenant_id,
+        load_id,
+        event_id,
+        body,
+        actor_user_id=int(user.tenant_user.id) if user.tenant_user else None,
+    )
+    await db.commit()
+    return out
 
 
 @router.post("/{load_id}/pod", response_model=LoadPodEvidenceOut, status_code=status.HTTP_201_CREATED)

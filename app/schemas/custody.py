@@ -38,6 +38,9 @@ class LoadCustodyEventResponse(BaseModel):
     source: str
     notes: Optional[str] = None
     idempotency_key: Optional[str] = None
+    corrects_event_id: Optional[int] = None
+    correction_reason: Optional[str] = None
+    reconciliation_status: Optional[str] = None
     created_at: datetime
     model_config = ConfigDict(from_attributes=True)
 
@@ -132,5 +135,30 @@ class CustodyTransitionResponse(BaseModel):
     active_trip_id: Optional[int] = None
     snapshot: LoadCustodySnapshotResponse
     event: LoadCustodyEventResponse
+    replayed: bool = False
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CorrectCustodyEventBody(BaseModel):
+    """Amend one historical custody event (append-only correction row)."""
+
+    reason: str = Field(min_length=1, max_length=2000)
+    occurred_at: Optional[datetime] = None
+    custody_owner_after: Optional[str] = None
+    placement_after: Optional[str] = None
+    trip_id: Optional[int] = None
+    terminal_id: Optional[int] = None
+    trailer_id: Optional[int] = None
+    notes: Optional[str] = Field(default=None, max_length=2000)
+    idempotency_key: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    model_config = ConfigDict(extra="forbid")
+
+
+class CustodyCorrectionResponse(BaseModel):
+    load_id: int
+    reconciliation_status: str
+    snapshot: LoadCustodySnapshotResponse
+    original_event: LoadCustodyEventResponse
+    correction_event: LoadCustodyEventResponse
     replayed: bool = False
     model_config = ConfigDict(from_attributes=True)
