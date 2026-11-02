@@ -444,7 +444,9 @@ async def test_custody_correction_review_required_with_later_handoff(
     event_id = int(acc.json()["event"]["id"])
 
     start = await client.post(
-        f"/api/v1/trips/{trip_id}/start-execution", headers=AUTH_HEADERS, json={}
+        f"/api/v1/trips/{trip_id}/execution-signal",
+        headers=AUTH_HEADERS,
+        json={"source": "dispatcher_manual", "reason_note": "F-03 review_required setup"},
     )
     assert start.status_code in (200, 409), start.text
 
