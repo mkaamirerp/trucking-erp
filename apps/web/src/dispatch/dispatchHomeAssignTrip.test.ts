@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   formatDispatchHomeAssignTripError,
+  isLatestAssignmentHintRequest,
+  TripAssignmentPartialError,
   validateDispatchHomeAssignment,
 } from "./dispatchHomeAssignTrip";
 
@@ -39,5 +41,21 @@ describe("formatDispatchHomeAssignTripError", () => {
       }),
     );
     expect(formatDispatchHomeAssignTripError(err)).toBe("Driver overlap");
+  });
+
+  it("returns partial failure message unchanged", () => {
+    const partial = new TripAssignmentPartialError(
+      7,
+      "T-7",
+      new Error(JSON.stringify({ detail: { detail: "nope" } })),
+    );
+    expect(formatDispatchHomeAssignTripError(partial)).toBe(partial.message);
+  });
+});
+
+describe("isLatestAssignmentHintRequest", () => {
+  it("accepts only the latest sequence id", () => {
+    expect(isLatestAssignmentHintRequest(3, 3)).toBe(true);
+    expect(isLatestAssignmentHintRequest(2, 3)).toBe(false);
   });
 });

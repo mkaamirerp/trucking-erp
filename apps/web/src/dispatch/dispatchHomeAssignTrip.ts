@@ -6,6 +6,34 @@ export type DispatchHomeAssignmentSelection = {
   trailerId: number | null;
 };
 
+/** Thrown when POST /trips succeeded but PUT …/assignment failed (trip + load membership already exist). */
+export class TripAssignmentPartialError extends Error {
+  readonly tripId: number;
+  readonly tripNumber: string | null;
+  readonly assignmentError: unknown;
+
+  constructor(tripId: number, tripNumber: string | null | undefined, assignmentError: unknown) {
+    const label = (tripNumber ?? "").trim() || `#${tripId}`;
+    const reason = formatDispatchHomeAssignTripError(assignmentError);
+    super(
+      `Trip ${label} was created with this load linked, but saving driver/truck/trailer failed: ${reason} Open that trip to finish assignment — do not create another trip for this load.`,
+    );
+    this.name = "TripAssignmentPartialError";
+    this.tripId = tripId;
+    this.tripNumber = (tripNumber ?? "").trim() || null;
+    this.assignmentError = assignmentError;
+  }
+}
+
+export function isTripAssignmentPartialError(err: unknown): err is TripAssignmentPartialError {
+  return err instanceof TripAssignmentPartialError;
+}
+
+/** Ignore async assignment-hint responses superseded by a newer driver/truck selection. */
+export function isLatestAssignmentHintRequest(requestId: number, latestRequestId: number): boolean {
+  return requestId === latestRequestId;
+}
+
 export function validateDispatchHomeAssignment(
   selection: DispatchHomeAssignmentSelection,
 ): string | null {
@@ -22,6 +50,7 @@ export function validateDispatchHomeAssignment(
 }
 
 export function formatDispatchHomeAssignTripError(err: unknown): string {
+  if (isTripAssignmentPartialError(err)) return err.message;
   if (!(err instanceof Error)) return "Could not assign load. Try again.";
   const raw = err.message?.trim() || "";
   try {

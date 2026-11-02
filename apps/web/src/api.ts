@@ -1,3 +1,5 @@
+import { TripAssignmentPartialError } from "@/dispatch/dispatchHomeAssignTrip";
+
 const API_BASE = import.meta.env.VITE_API_BASE || "/api/v1";
 const PUBLIC_API_BASE = import.meta.env.VITE_PUBLIC_API_BASE || "/api/v1/public";
 
@@ -2563,7 +2565,11 @@ export async function createTripForLoadAssignment(
     truck_id: assignment.truck_id,
     trailer_id: assignment.trailer_id,
   });
-  return updateTripAssignment(trip.id, assignment);
+  try {
+    return await updateTripAssignment(trip.id, assignment);
+  } catch (e) {
+    throw new TripAssignmentPartialError(trip.id, trip.trip_number, e);
+  }
 }
 
 export async function getTruckSuggestedTrailer(truckId: number) {

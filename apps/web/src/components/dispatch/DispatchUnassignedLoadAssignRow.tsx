@@ -5,12 +5,15 @@ import {
   createTripForLoadAssignment,
   getDriverAssignmentHints,
   getTruckAssignmentHints,
+  updateTripAssignment,
   type Driver,
   type Trailer,
   type Truck,
 } from "@/api";
 import {
   formatDispatchHomeAssignTripError,
+  isLatestAssignmentHintRequest,
+  isTripAssignmentPartialError,
   validateDispatchHomeAssignment,
 } from "@/dispatch/dispatchHomeAssignTrip";
 import type { UnassignedLoadQueueRow } from "@/hooks/useDispatchHomeDashboard";
@@ -25,6 +28,8 @@ type Props = {
   trailers: Trailer[];
   onAssigned: () => void;
 };
+
+type RecoveryTrip = { id: number; tripNumber: string | null };
 
 export default function DispatchUnassignedLoadAssignRow({
   row,
@@ -43,16 +48,20 @@ export default function DispatchUnassignedLoadAssignRow({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const [recoveryTrip, setRecoveryTrip] = useState<RecoveryTrip | null>(null);
   const submitLock = useRef(false);
+  const hintSeq = useRef(0);
 
   useEffect(() => {
     if (!expanded) {
       setError(null);
       setSuccess(null);
+      setRecoveryTrip(null);
     }
   }, [expanded]);
 
   const onDriverChange = useCallback(async (value: number | "") => {
+    const req = ++hintSeq.current;
     setDriverId(value);
     setError(null);
     if (value === "") {
@@ -63,15 +72,18 @@ export default function DispatchUnassignedLoadAssignRow({
     }
     try {
       const hints = await getDriverAssignmentHints(value);
+      if (!isLatestAssignmentHintRequest(req, hintSeq.current)) return;
       setWarnings(hints.warnings ?? []);
       setTruckId(hints.truck_id ?? "");
       setTrailerId(hints.trailer_id ?? "");
     } catch {
+      if (!isLatestAssignmentHintRequest(req, hintSeq.current)) return;
       setWarnings([]);
     }
   }, []);
 
   const onTruckChange = useCallback(async (value: number | "") => {
+    const req = ++hintSeq.current;
     setTruckId(value);
     setError(null);
     if (value === "") {
@@ -81,13 +93,21 @@ export default function DispatchUnassignedLoadAssignRow({
     }
     try {
       const hints = await getTruckAssignmentHints(value);
+      if (!isLatestAssignmentHintRequest(req, hintSeq.current)) return;
       setWarnings(hints.warnings ?? []);
       if (hints.driver_id != null) setDriverId(hints.driver_id);
       setTrailerId(hints.trailer_id ?? "");
     } catch {
+      if (!isLatestAssignmentHintRequest(req, hintSeq.current)) return;
       setWarnings([]);
     }
   }, []);
+
+  const assignmentPayload = () => ({
+    driver_id: driverId === "" ? null : driverId,
+    truck_id: truckId === "" ? null : truckId,
+    trailer_id: trailerId === "" ? null : trailerId,
+  });
 
   const assignAndCreateTrip = async () => {
     if (submitLock.current || busy) return;
@@ -106,22 +126,30 @@ export default function DispatchUnassignedLoadAssignRow({
     setError(null);
     setSuccess(null);
     try {
-      const trip = await createTripForLoadAssignment(row.id, {
-        driver_id: selection.driverId,
-        truck_id: selection.truckId,
-        trailer_id: selection.trailerId,
-      });
+      const payload = assignmentPayload();
+      const trip = recoveryTrip
+        ? await updateTripAssignment(recoveryTrip.id, payload)
+        : await createTripForLoadAssignment(row.id, payload);
       const label = trip.trip_number?.trim() || `Trip ${trip.id}`;
-      setSuccess(`Created ${label}. Opening trip…`);
+      setRecoveryTrip(null);
+      setSuccess(`Assigned ${label}. Opening trip…`);
       onAssigned();
       navigate(OPS.TRIP_DETAIL(trip.id));
     } catch (e) {
-      setError(formatDispatchHomeAssignTripError(e));
+      if (isTripAssignmentPartialError(e)) {
+        setRecoveryTrip({ id: e.tripId, tripNumber: e.tripNumber });
+        setError(e.message);
+      } else {
+        setError(formatDispatchHomeAssignTripError(e));
+      }
     } finally {
       setBusy(false);
       submitLock.current = false;
     }
   };
+
+  const recoveryLabel =
+    recoveryTrip?.tripNumber?.trim() || (recoveryTrip ? `Trip ${recoveryTrip.id}` : null);
 
   return (
     <li className="border-b border-slate-100 last:border-b-0" data-testid={`unassigned-load-row-${row.id}`}>
@@ -158,6 +186,18 @@ export default function DispatchUnassignedLoadAssignRow({
           className="border-t border-slate-100 bg-slate-50/80 px-2.5 py-2"
           data-testid={`unassigned-load-assign-panel-${row.id}`}
         >
+          {recoveryTrip ? (
+            <p
+              className="mb-2 text-[11px] text-amber-900"
+              data-testid="dispatch-home-partial-trip-recovery"
+            >
+              Trip {recoveryLabel} already includes this load. Fix equipment below or{" "}
+              <Link to={OPS.TRIP_DETAIL(recoveryTrip.id)} className="font-semibold text-indigo-800 hover:underline">
+                open the trip
+              </Link>
+              . A new trip will not be created.
+            </p>
+          ) : null}
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">
               Driver
@@ -227,7 +267,11 @@ export default function DispatchUnassignedLoadAssignRow({
               ))}
             </ul>
           ) : null}
-          {error ? <p className="mt-2 text-[11px] text-red-700">{error}</p> : null}
+          {error ? (
+            <p className="mt-2 text-[11px] text-red-700" data-testid="dispatch-home-assign-error">
+              {error}
+            </p>
+          ) : null}
           {success ? <p className="mt-2 text-[11px] text-green-800">{success}</p> : null}
           <div className="mt-2 flex flex-wrap gap-2">
             <Button
@@ -236,8 +280,23 @@ export default function DispatchUnassignedLoadAssignRow({
               onClick={() => void assignAndCreateTrip()}
               data-testid="dispatch-home-assign-create-trip"
             >
-              {busy ? "Creating trip…" : "Assign & Create Trip"}
+              {busy
+                ? recoveryTrip
+                  ? "Saving assignment…"
+                  : "Creating trip…"
+                : recoveryTrip
+                  ? "Save assignment on trip"
+                  : "Assign & Create Trip"}
             </Button>
+            {recoveryTrip ? (
+              <Link
+                to={OPS.TRIP_DETAIL(recoveryTrip.id)}
+                className="inline-flex items-center rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-800 hover:bg-slate-50"
+                data-testid="dispatch-home-open-partial-trip"
+              >
+                Open trip
+              </Link>
+            ) : null}
           </div>
         </div>
       ) : null}

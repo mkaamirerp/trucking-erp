@@ -204,22 +204,60 @@ class TestDispatchHomeAssignTrip:
         detail = second.json().get("detail") or {}
         assert detail.get("code") in {"LOAD_PLANNED_ON_OTHER_TRIP", "LOAD_ACTIVE_ON_OTHER_TRIP"}
 
-    async def test_assignment_requires_valid_driver(
+    async def test_post_success_put_failure_preserves_trip_and_allows_recovery(
         self, client: AsyncClient, override_auth_tenant
     ) -> None:
         load_id = await _ready_load(client)
-        _, truck_id, trailer_id = await api_create_integration_fleet_bundle(
-            client, AUTH_HEADERS, "dh-bad"
+        driver_id, truck_id, trailer_id = await api_create_integration_fleet_bundle(
+            client, AUTH_HEADERS, "dh-partial"
         )
+
         created = await client.post(
             "/api/v1/trips",
             headers=AUTH_HEADERS,
             json={
                 "status": "planned",
                 "load_ids": [load_id],
-                "driver_id": 9_999_999,
+                "driver_id": driver_id,
                 "truck_id": truck_id,
                 "trailer_id": trailer_id,
             },
         )
-        assert created.status_code in (400, 404, 422), created.text
+        assert created.status_code in (200, 201), created.text
+        trip_id = int(created.json()["id"])
+        trip_number = created.json().get("trip_number")
+
+        failed_put = await client.put(
+            f"/api/v1/trips/{trip_id}/assignment",
+            headers=AUTH_HEADERS,
+            json={"driver_id": 9_999_999, "truck_id": truck_id, "trailer_id": trailer_id},
+        )
+        assert failed_put.status_code in (400, 404, 422), failed_put.text
+
+        reopened = await client.get(f"/api/v1/trips/{trip_id}", headers=AUTH_HEADERS)
+        assert reopened.status_code == 200, reopened.text
+        body = reopened.json()
+        assert body.get("trip_number") == trip_number
+        member_load_ids = [m["load_id"] for m in body.get("member_loads") or []]
+        assert load_id in member_load_ids
+
+        duplicate_post = await client.post(
+            "/api/v1/trips",
+            headers=AUTH_HEADERS,
+            json={
+                "status": "planned",
+                "load_ids": [load_id],
+                "driver_id": driver_id,
+                "truck_id": truck_id,
+                "trailer_id": trailer_id,
+            },
+        )
+        assert duplicate_post.status_code == 409, duplicate_post.text
+
+        recovered = await client.put(
+            f"/api/v1/trips/{trip_id}/assignment",
+            headers=AUTH_HEADERS,
+            json={"driver_id": driver_id, "truck_id": truck_id, "trailer_id": trailer_id},
+        )
+        assert recovered.status_code == 200, recovered.text
+        assert recovered.json()["driver_id"] == driver_id
