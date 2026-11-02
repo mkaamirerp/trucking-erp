@@ -23,6 +23,7 @@ export default function DispatcherOperationalConflictDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="dispatcher-operational-conflict-title"
+      data-testid="dispatcher-operational-conflict-dialog"
     >
       <div className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-lg border border-[var(--trk-border-strong)] bg-[var(--trk-surface)] p-4 shadow-xl">
         <h2
@@ -79,6 +80,7 @@ export default function DispatcherOperationalConflictDialog({
           <button
             type="button"
             disabled={busy}
+            data-testid="dispatcher-operational-proceed"
             className="rounded border border-amber-500/60 bg-amber-600/20 px-3 py-1.5 text-[11px] font-semibold text-amber-100"
             onClick={() => {
               const el = document.getElementById(

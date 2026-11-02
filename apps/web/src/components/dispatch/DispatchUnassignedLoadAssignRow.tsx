@@ -19,6 +19,8 @@ import {
 import {
   buildOperationalOverridePayload,
   parseTripAssignmentOperationalConflict,
+  parseTripAssignmentOperationalConflictForRetry,
+  parseTripAssignmentOperationalConflictFromAssignError,
   type TripAssignmentOperationalConflictDetail,
 } from "@/dispatch/tripAssignmentOperationalConflict";
 import DispatcherOperationalConflictDialog from "@/components/dispatch/DispatcherOperationalConflictDialog";
@@ -161,9 +163,16 @@ export default function DispatchUnassignedLoadAssignRow({
       onAssigned();
       navigate(OPS.TRIP_DETAIL(trip.id));
     } catch (e) {
-      const conflict = parseTripAssignmentOperationalConflict(e);
-      if (conflict) {
-        setOperationalConflict(conflict);
+      const partialOperational = parseTripAssignmentOperationalConflictFromAssignError(e);
+      if (partialOperational) {
+        setRecoveryTrip(partialOperational.recoveryTrip);
+        setOperationalConflict(partialOperational.conflict);
+        setError(null);
+        return;
+      }
+      const retryConflict = parseTripAssignmentOperationalConflictForRetry(e);
+      if (retryConflict) {
+        setOperationalConflict(retryConflict);
         setError(null);
         return;
       }

@@ -1,5 +1,7 @@
 /** Parse trip assignment 409 operational conflicts (dispatcher override flow). */
 
+import { isTripAssignmentPartialError } from "@/dispatch/dispatchHomeAssignTrip";
+
 export type TripAssignmentConflictRecord = {
   conflict_key: string;
   code: string;
@@ -82,4 +84,35 @@ export function buildOperationalOverridePayload(
     reason: reason.trim(),
     conflict_keys: conflicts.map((c) => c.conflict_key),
   };
+}
+
+/** When POST /trips succeeded, unwrap partial assignment failure and preserve trip id for retry. */
+export function parseTripAssignmentOperationalConflictFromAssignError(
+  err: unknown,
+): {
+  conflict: TripAssignmentOperationalConflictDetail;
+  recoveryTrip: { id: number; tripNumber: string | null };
+} | null {
+  const direct = parseTripAssignmentOperationalConflict(err);
+  if (direct) {
+    return null;
+  }
+  if (!isTripAssignmentPartialError(err)) {
+    return null;
+  }
+  const conflict = parseTripAssignmentOperationalConflict(err.assignmentError);
+  if (!conflict) {
+    return null;
+  }
+  return {
+    conflict,
+    recoveryTrip: { id: err.tripId, tripNumber: err.tripNumber },
+  };
+}
+
+/** Direct PUT assignment failure or stale override revalidation (no new POST /trips). */
+export function parseTripAssignmentOperationalConflictForRetry(
+  err: unknown,
+): TripAssignmentOperationalConflictDetail | null {
+  return parseTripAssignmentOperationalConflict(err);
 }
