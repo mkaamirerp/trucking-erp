@@ -27,6 +27,8 @@ type Props = {
   trucks: Truck[];
   trailers: Trailer[];
   onAssigned: () => void;
+  /** When false, recovery state is cleared (load no longer in unassigned queue). */
+  inUnassignedQueue?: boolean;
 };
 
 type RecoveryTrip = { id: number; tripNumber: string | null };
@@ -39,6 +41,7 @@ export default function DispatchUnassignedLoadAssignRow({
   trucks,
   trailers,
   onAssigned,
+  inUnassignedQueue = true,
 }: Props) {
   const navigate = useNavigate();
   const [driverId, setDriverId] = useState<number | "">("");
@@ -56,9 +59,19 @@ export default function DispatchUnassignedLoadAssignRow({
     if (!expanded) {
       setError(null);
       setSuccess(null);
-      setRecoveryTrip(null);
     }
   }, [expanded]);
+
+  /** Drop recovery when this load row is removed from the unassigned queue (parent unmounts or id churn). */
+  useEffect(() => {
+    setRecoveryTrip(null);
+  }, [row.id]);
+
+  useEffect(() => {
+    if (!inUnassignedQueue) {
+      setRecoveryTrip(null);
+    }
+  }, [inUnassignedQueue]);
 
   const onDriverChange = useCallback(async (value: number | "") => {
     const req = ++hintSeq.current;
@@ -171,7 +184,11 @@ export default function DispatchUnassignedLoadAssignRow({
             onClick={onToggleExpand}
             data-testid={`unassigned-load-assign-toggle-${row.id}`}
           >
-            {expanded ? "Hide assignment" : "Assign & create trip"}
+            {expanded
+              ? "Hide assignment"
+              : recoveryTrip
+                ? "Finish trip assignment"
+                : "Assign & create trip"}
           </button>
           <Link
             to={row.href}
