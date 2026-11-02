@@ -41,7 +41,6 @@ from app.constants.trip_dispatch import (
 from app.models.driver import Driver
 from app.models.future_movement_plan import FutureMovementPlanLoad
 from app.models.load import Load, LoadStop
-from app.models.tenant_audit_event import AuditEvent
 from app.models.trip import Trip, TripLoad
 from app.models.trailer import Trailer
 from app.models.truck import Truck
@@ -105,36 +104,6 @@ def _validate_movement_trip_create(
             )
 
 
-async def _movement_plan_map_for_trips(
-    db: AsyncSession, tenant_id: int, trip_ids: list[int]
-) -> dict[int, tuple[str | None, str | None]]:
-    if not trip_ids:
-        return {}
-    entity_ids = [str(i) for i in trip_ids]
-    rows = (
-        await db.execute(
-            select(AuditEvent.entity_id, AuditEvent.snapshot_after, AuditEvent.id)
-            .where(
-                AuditEvent.tenant_id == tenant_id,
-                AuditEvent.entity_type == "trip",
-                AuditEvent.entity_id.in_(entity_ids),
-                AuditEvent.action == TRIP_MOVEMENT_PLAN_AUDIT_ACTION,
-            )
-            .order_by(AuditEvent.id.desc())
-        )
-    ).all()
-    out: dict[int, tuple[str | None, str | None]] = {}
-    for entity_id, snapshot_after, _ in rows:
-        tid = int(entity_id)
-        if tid in out:
-            continue
-        if isinstance(snapshot_after, dict):
-            origin = _normalize_optional_text(snapshot_after.get("movement_origin"))
-            dest = _normalize_optional_text(snapshot_after.get("movement_destination"))
-            out[tid] = (origin, dest)
-    return out
-
-
 async def _write_trip_movement_plan_audit(
     db: AsyncSession,
     tenant_id: int,
@@ -142,6 +111,7 @@ async def _write_trip_movement_plan_audit(
     *,
     movement_origin: str | None,
     movement_destination: str | None,
+    snapshot_before: dict[str, Any] | None = None,
     actor_user_id: int | None = None,
     actor_label: str | None = None,
     request_id: str | None = None,
@@ -165,6 +135,7 @@ async def _write_trip_movement_plan_audit(
         actor_label=actor_label,
         request_id=request_id,
         correlation_id=request_id,
+        snapshot_before=snapshot_before,
         snapshot_after={
             "movement_origin": origin,
             "movement_destination": dest,
@@ -174,11 +145,12 @@ async def _write_trip_movement_plan_audit(
     )
 
 
-async def _trip_movement_plan_fields(
-    db: AsyncSession, tenant_id: int, trip_id: int
-) -> tuple[str | None, str | None]:
-    plan_map = await _movement_plan_map_for_trips(db, tenant_id, [int(trip_id)])
-    return plan_map.get(int(trip_id), (None, None))
+def _movement_plan_snapshot(trip: Trip) -> dict[str, Any]:
+    return {
+        "movement_origin": _normalize_optional_text(trip.movement_origin),
+        "movement_destination": _normalize_optional_text(trip.movement_destination),
+        "job_type": trip.job_type,
+    }
 
 
 def _trip_load_is_open_clause():
@@ -425,8 +397,6 @@ async def list_trips(
         for t in res.scalars():
             trr_map[int(t.id)] = t
 
-    plan_map = await _movement_plan_map_for_trips(db, tenant_id, tids)
-
     items: list[TripListItemResponse] = []
     for tr in trips:
         tid = int(tr.id)
@@ -448,8 +418,6 @@ async def list_trips(
                 stop_route_summary=route_by.get(lid),
             )
 
-        mo, md = plan_map.get(tid, (None, None))
-
         items.append(
             TripListItemResponse(
                 id=tid,
@@ -467,8 +435,8 @@ async def list_trips(
                 cancelled_at=tr.cancelled_at,
                 planned_start_at=tr.planned_start_at,
                 expected_completion_at=tr.expected_completion_at,
-                movement_origin=mo,
-                movement_destination=md,
+                movement_origin=_normalize_optional_text(tr.movement_origin),
+                movement_destination=_normalize_optional_text(tr.movement_destination),
                 created_at=tr.created_at,
                 updated_at=tr.updated_at,
                 member_load_count=count_map.get(tid, 0),
@@ -547,8 +515,6 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
     nt = NestedTruck.model_validate(truck) if truck else None
     ntr = NestedTrailer.model_validate(trailer) if trailer else None
 
-    movement_origin, movement_destination = await _trip_movement_plan_fields(db, tenant_id, trip_id)
-
     return TripDetailResponse(
         id=int(tr.id),
         tenant_id=int(tr.tenant_id),
@@ -566,8 +532,8 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
         cancelled_at=tr.cancelled_at,
         planned_start_at=tr.planned_start_at,
         expected_completion_at=tr.expected_completion_at,
-        movement_origin=movement_origin,
-        movement_destination=movement_destination,
+        movement_origin=_normalize_optional_text(tr.movement_origin),
+        movement_destination=_normalize_optional_text(tr.movement_destination),
         created_at=tr.created_at,
         updated_at=tr.updated_at,
         legacy_dispatch_trip_id=tr.legacy_dispatch_trip_id,
@@ -863,6 +829,9 @@ async def create_planned_trip(
 
     await _validate_assignment_targets(db, tenant_id, driver_id=driver_id, truck_id=truck_id, trailer_id=trailer_id)
 
+    origin_norm = _normalize_optional_text(movement_origin) if jt in OPERATIONAL_MOVEMENT_JOB_TYPES else None
+    dest_norm = _normalize_optional_text(movement_destination) if jt in OPERATIONAL_MOVEMENT_JOB_TYPES else None
+
     trip_number = await mint_next_trip_number(db, tenant_id)
     trip = Trip(
         tenant_id=tenant_id,
@@ -878,6 +847,8 @@ async def create_planned_trip(
         cancelled_at=None,
         planned_start_at=planned_start_at,
         expected_completion_at=expected_completion_at,
+        movement_origin=origin_norm,
+        movement_destination=dest_norm,
     )
     db.add(trip)
     await db.flush()
@@ -887,8 +858,9 @@ async def create_planned_trip(
             db,
             tenant_id,
             trip,
-            movement_origin=movement_origin,
-            movement_destination=movement_destination,
+            movement_origin=origin_norm,
+            movement_destination=dest_norm,
+            snapshot_before=None,
             actor_user_id=actor_user_id,
             actor_label=actor_label,
             request_id=request_id,
@@ -1818,7 +1790,10 @@ async def update_trip_movement_plan(
             trailer_id=trip.trailer_id,
         )
 
+    before = _movement_plan_snapshot(trip)
     now = datetime.now(timezone.utc)
+    trip.movement_origin = origin
+    trip.movement_destination = dest
     trip.planned_start_at = body.planned_start_at
     trip.expected_completion_at = body.expected_completion_at
     trip.updated_at = now
@@ -1847,6 +1822,7 @@ async def update_trip_movement_plan(
         trip,
         movement_origin=origin,
         movement_destination=dest,
+        snapshot_before=before,
         actor_user_id=actor_user_id,
         actor_label=actor_label,
         request_id=request_id,

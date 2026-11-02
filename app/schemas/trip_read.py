@@ -59,11 +59,11 @@ class TripListItemResponse(BaseModel):
     expected_completion_at: Optional[datetime] = None
     movement_origin: Optional[str] = Field(
         default=None,
-        description="Operational origin for non-freight trips (from trip_movement_plan audit snapshot).",
+        description="Operational origin for movement trips (trips.movement_origin).",
     )
     movement_destination: Optional[str] = Field(
         default=None,
-        description="Operational destination for non-freight trips (from trip_movement_plan audit snapshot).",
+        description="Operational destination for movement trips (trips.movement_destination).",
     )
     created_at: datetime
     updated_at: datetime
@@ -104,11 +104,11 @@ class TripDetailResponse(BaseModel):
     expected_completion_at: Optional[datetime] = None
     movement_origin: Optional[str] = Field(
         default=None,
-        description="Operational origin for non-freight trips (from trip_movement_plan audit snapshot).",
+        description="Operational origin for movement trips (trips.movement_origin).",
     )
     movement_destination: Optional[str] = Field(
         default=None,
-        description="Operational destination for non-freight trips (from trip_movement_plan audit snapshot).",
+        description="Operational destination for movement trips (trips.movement_destination).",
     )
     created_at: datetime
     updated_at: datetime

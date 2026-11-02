@@ -126,6 +126,57 @@ async def test_create_empty_trailer_trip_without_load(client: AsyncClient, overr
 @pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
 @pytest.mark.skipif(REQUIRES_DISPOSABLE_TENANT_DB, reason="TENANT_DATABASE_URL required")
 @pytest.mark.asyncio
+async def test_movement_route_update_persists_on_trips_table(client: AsyncClient, override_auth_tenant):
+    from app.core.db_url import to_async_pg_url
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    tag = uuid.uuid4().hex[:8]
+    create = await client.post(
+        "/api/v1/trips",
+        headers=AUTH_HEADERS,
+        json={
+            "job_type": "yard_move",
+            "load_ids": [],
+            "movement_origin": f"Origin-{tag}",
+            "movement_destination": f"Dest-{tag}",
+        },
+    )
+    assert create.status_code == 201, create.text
+    trip_id = create.json()["id"]
+
+    update = await client.put(
+        f"/api/v1/trips/{trip_id}/movement-plan",
+        headers=AUTH_HEADERS,
+        json={
+            "movement_origin": f"Origin2-{tag}",
+            "movement_destination": f"Dest2-{tag}",
+            "planned_start_at": None,
+            "expected_completion_at": None,
+        },
+    )
+    assert update.status_code == 200, update.text
+    assert update.json()["movement_origin"] == f"Origin2-{tag}"
+
+    raw = os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
+    assert raw
+    engine = create_async_engine(to_async_pg_url(str(raw)))
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as session:
+        row = (
+            await session.execute(
+                text(
+                    "SELECT movement_origin, movement_destination FROM trips WHERE id = :tid"
+                ).bindparams(tid=trip_id)
+            )
+        ).one()
+    assert row[0] == f"Origin2-{tag}"
+    assert row[1] == f"Dest2-{tag}"
+    await engine.dispose()
+
+
+@pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
+@pytest.mark.skipif(REQUIRES_DISPOSABLE_TENANT_DB, reason="TENANT_DATABASE_URL required")
+@pytest.mark.asyncio
 async def test_movement_trip_rejects_load_ids(client: AsyncClient, override_auth_tenant):
     cr = await client.post("/api/v1/loads", headers=AUTH_HEADERS, json={"status": "draft"})
     assert cr.status_code == 201

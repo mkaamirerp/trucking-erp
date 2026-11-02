@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import {
-  createPlannedTrip,
   listDrivers,
   listTrailers,
   listTrucks,
-  updateTripAssignment,
   type Driver,
   type Trailer,
   type TripDetail,
@@ -12,13 +11,17 @@ import {
 } from "@/api";
 import {
   datetimeLocalInputToIso,
+  isOperationalTripAssignmentPartialError,
   JOB_TYPE_EMPTY_TRAILER,
   JOB_TYPE_TRUCK_REPOSITION,
   JOB_TYPE_YARD_MOVE,
   OPERATIONAL_MOVEMENT_JOB_LABELS,
   OPERATIONAL_MOVEMENT_JOB_TYPES,
+  retryOperationalTripAssignment,
+  saveOperationalTripWithAssignment,
   type OperationalMovementJobType,
 } from "@/dispatch/operationalMovementTrip";
+import { OPS } from "@/routes";
 
 type Props = {
   open: boolean;
@@ -27,6 +30,8 @@ type Props = {
   /** Legacy empty freight shell (add loads on trip page). */
   onCreateEmptyFreightTrip?: () => void;
 };
+
+type RecoveryTrip = { id: number; tripNumber: string | null };
 
 function driverLabel(d: Driver): string {
   return `${d.first_name ?? ""} ${d.last_name ?? ""}`.trim() || `Driver #${d.id}`;
@@ -45,6 +50,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
   const [trailers, setTrailers] = useState<Trailer[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [recoveryTrip, setRecoveryTrip] = useState<RecoveryTrip | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +69,43 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
 
   const trailerRequiredHint = jobType === JOB_TYPE_EMPTY_TRAILER || jobType === JOB_TYPE_YARD_MOVE;
 
+  const assignmentPayload = useCallback(() => {
+    const dId = driverId === "" ? null : driverId;
+    const tId = truckId === "" ? null : truckId;
+    const rId = trailerId === "" ? null : trailerId;
+    return { dId, tId, rId };
+  }, [driverId, trailerId, truckId]);
+
   const onSubmit = useCallback(async () => {
+    if (recoveryTrip) {
+      const { dId, tId, rId } = assignmentPayload();
+      if (dId == null || tId == null) {
+        setError("Select a driver and truck.");
+        return;
+      }
+      if (trailerRequiredHint && rId == null) {
+        setError("Select a trailer for this movement type.");
+        return;
+      }
+      setBusy(true);
+      setError(null);
+      try {
+        const trip = await retryOperationalTripAssignment(recoveryTrip.id, {
+          driver_id: dId,
+          truck_id: tId,
+          trailer_id: rId,
+        });
+        setRecoveryTrip(null);
+        onCreated(trip);
+        onClose();
+      } catch (e: unknown) {
+        setError(e instanceof Error ? e.message : "Could not save assignment.");
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     const origin = movementOrigin.trim();
     const dest = movementDestination.trim();
     if (!origin || !dest) {
@@ -75,9 +117,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
       setError("Choose a planned date and time.");
       return;
     }
-    const dId = driverId === "" ? null : driverId;
-    const tId = truckId === "" ? null : truckId;
-    const rId = trailerId === "" ? null : trailerId;
+    const { dId, tId, rId } = assignmentPayload();
     if (dId == null || tId == null) {
       setError("Select a driver and truck.");
       return;
@@ -90,43 +130,43 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
     setBusy(true);
     setError(null);
     try {
-      let trip = await createPlannedTrip({
+      const trip = await saveOperationalTripWithAssignment({
         job_type: jobType,
-        load_ids: [],
         movement_origin: origin,
         movement_destination: dest,
         planned_start_at: plannedIso,
-        expected_completion_at: null,
         driver_id: dId,
         truck_id: tId,
         trailer_id: rId,
       });
-      trip = await updateTripAssignment(trip.id, {
-        driver_id: dId,
-        truck_id: tId,
-        trailer_id: rId,
-      });
+      setRecoveryTrip(null);
       onCreated(trip);
       onClose();
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Could not save trip.");
+      if (isOperationalTripAssignmentPartialError(e)) {
+        setRecoveryTrip({ id: e.tripId, tripNumber: e.tripNumber });
+        setError(e.message);
+      } else {
+        setError(e instanceof Error ? e.message : "Could not save trip.");
+      }
     } finally {
       setBusy(false);
     }
   }, [
-    driverId,
+    assignmentPayload,
     jobType,
     movementDestination,
     movementOrigin,
     onClose,
     onCreated,
     plannedStartLocal,
-    trailerId,
+    recoveryTrip,
     trailerRequiredHint,
-    truckId,
   ]);
 
   if (!open) return null;
+
+  const recoveryLabel = recoveryTrip?.tripNumber?.trim() || (recoveryTrip ? `#${recoveryTrip.id}` : "");
 
   return (
     <div
@@ -144,6 +184,24 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
           Create a numbered trip without a commercial load. Assignment uses the same trip rules as freight dispatch.
         </p>
 
+        {recoveryTrip ? (
+          <div
+            className="mt-3 rounded border border-amber-600/40 bg-amber-50/80 px-3 py-2 text-[11px] text-amber-950"
+            data-testid="new-trip-recovery-panel"
+          >
+            <p className="font-semibold">Trip {recoveryLabel} was created — assignment still needs saving.</p>
+            <p className="mt-1">Do not create another trip. Retry assignment or open the trip to finish there.</p>
+            <Link
+              to={OPS.TRIP_DETAIL(recoveryTrip.id)}
+              className="mt-2 inline-block font-semibold text-[var(--trk-accent)] underline"
+              data-testid="new-trip-open-trip"
+              onClick={() => onClose()}
+            >
+              Open trip
+            </Link>
+          </div>
+        ) : null}
+
         <label className="mt-3 block text-[10px] font-semibold uppercase tracking-wide text-[var(--trk-text-muted)]">
           Movement purpose
         </label>
@@ -152,6 +210,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
           value={jobType}
           onChange={(e) => setJobType(e.target.value as OperationalMovementJobType)}
           data-testid="new-trip-job-type"
+          disabled={recoveryTrip != null}
         >
           {OPERATIONAL_MOVEMENT_JOB_TYPES.map((jt) => (
             <option key={jt} value={jt}>
@@ -171,6 +230,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
               onChange={(e) => setMovementOrigin(e.target.value)}
               placeholder="City, yard, terminal…"
               data-testid="new-trip-origin"
+              readOnly={recoveryTrip != null}
             />
           </div>
           <div>
@@ -183,6 +243,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
               onChange={(e) => setMovementDestination(e.target.value)}
               placeholder="City, yard, terminal…"
               data-testid="new-trip-destination"
+              readOnly={recoveryTrip != null}
             />
           </div>
         </div>
@@ -196,6 +257,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
           value={plannedStartLocal}
           onChange={(e) => setPlannedStartLocal(e.target.value)}
           data-testid="new-trip-planned-start"
+          readOnly={recoveryTrip != null}
         />
 
         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -262,7 +324,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
         {error ? <p className="mt-3 text-[11px] text-red-700">{error}</p> : null}
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {onCreateEmptyFreightTrip ? (
+          {onCreateEmptyFreightTrip && !recoveryTrip ? (
             <button
               type="button"
               className="mr-auto text-[10px] text-[var(--trk-accent)] underline"
@@ -289,7 +351,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
             onClick={() => void onSubmit()}
             data-testid="new-trip-save"
           >
-            {busy ? "Saving…" : "Save planned trip"}
+            {busy ? "Saving…" : recoveryTrip ? "Retry assignment" : "Save planned trip"}
           </button>
         </div>
       </div>
