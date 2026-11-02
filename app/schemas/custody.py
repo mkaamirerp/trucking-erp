@@ -140,15 +140,25 @@ class CustodyTransitionResponse(BaseModel):
 
 
 class CorrectCustodyEventBody(BaseModel):
-    """Amend one historical custody event (append-only correction row)."""
+    """Amend one historical custody event (append-only correction row).
+
+    Omitted fields keep the original event value. Explicit JSON null clears
+    nullable fields (trip_id, terminal_id, trailer_id, notes) when allowed.
+    """
 
     reason: str = Field(min_length=1, max_length=2000)
     occurred_at: Optional[datetime] = None
     custody_owner_after: Optional[str] = None
     placement_after: Optional[str] = None
-    trip_id: Optional[int] = None
-    terminal_id: Optional[int] = None
-    trailer_id: Optional[int] = None
+    trip_id: Optional[int] = Field(
+        default=None, description="Set null to clear when owner/placement rules allow."
+    )
+    terminal_id: Optional[int] = Field(
+        default=None, description="Set null to clear when owner/placement rules allow."
+    )
+    trailer_id: Optional[int] = Field(
+        default=None, description="Set null to clear when owner/placement rules allow."
+    )
     notes: Optional[str] = Field(default=None, max_length=2000)
     idempotency_key: Optional[str] = Field(default=None, min_length=1, max_length=128)
     model_config = ConfigDict(extra="forbid")

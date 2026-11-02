@@ -14,10 +14,13 @@ from app.constants.custody import (
     CUSTODY_CHAIN_EVENT_TYPES,
     CUSTODY_EVENT_BOOTSTRAP,
     CUSTODY_EVENT_CORRECTION,
-    CUSTODY_OWNERS,
+    CUSTODY_OWNER_DELIVERED,
+    CUSTODY_OWNER_TERMINAL,
     CUSTODY_OWNER_TRIP,
     CUSTODY_OWNER_UNKNOWN,
+    CUSTODY_OWNERS,
     CUSTODY_PLACEMENT_ON_TRAILER,
+    CUSTODY_PLACEMENT_STAGED,
     CUSTODY_PLACEMENT_UNKNOWN,
     CUSTODY_PLACEMENTS,
     CUSTODY_RECONCILIATION_APPLIED,
@@ -29,6 +32,7 @@ from app.models.load_custody_event import LoadCustodyEvent
 from app.models.terminal import Terminal
 from app.models.trip import Trip, TripLoad
 from app.schemas.custody import (
+    CorrectCustodyEventBody,
     LoadCustodyEventListResponse,
     LoadCustodyEventResponse,
     LoadCustodySnapshotResponse,
@@ -621,7 +625,7 @@ def _event_sort_key(ev: LoadCustodyEvent) -> tuple:
 def _applied_corrections_by_target(
     events: list[LoadCustodyEvent],
 ) -> dict[int, LoadCustodyEvent]:
-    """Latest applied correction wins for each target event id."""
+    """Latest applied correction (by event id) wins for each target event."""
     out: dict[int, LoadCustodyEvent] = {}
     for ev in sorted(events, key=_event_sort_key):
         if (
@@ -629,7 +633,9 @@ def _applied_corrections_by_target(
             and ev.corrects_event_id is not None
             and ev.reconciliation_status == CUSTODY_RECONCILIATION_APPLIED
         ):
-            out[int(ev.corrects_event_id)] = ev
+            prev = out.get(int(ev.corrects_event_id))
+            if prev is None or int(ev.id) > int(prev.id):
+                out[int(ev.corrects_event_id)] = ev
     return out
 
 
@@ -743,3 +749,175 @@ def validate_custody_after_fields(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={"detail": "Invalid placement_after", "code": "INVALID_PLACEMENT"},
         )
+
+
+def merge_correction_amendments(
+    target: LoadCustodyEvent, body: CorrectCustodyEventBody
+) -> dict:
+    """Apply only fields present on the request; explicit null clears nullable FKs/notes."""
+    fields_set = body.model_fields_set
+    merged = {
+        "occurred_at": target.occurred_at,
+        "custody_owner_after": target.custody_owner_after,
+        "placement_after": target.placement_after,
+        "trip_id": target.trip_id,
+        "terminal_id": target.terminal_id,
+        "trailer_id": target.trailer_id,
+        "notes": target.notes,
+    }
+    if "occurred_at" in fields_set:
+        if body.occurred_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "occurred_at cannot be cleared",
+                    "code": "INVALID_OCCURRED_AT",
+                },
+            )
+        merged["occurred_at"] = body.occurred_at
+    for key in (
+        "custody_owner_after",
+        "placement_after",
+        "trip_id",
+        "terminal_id",
+        "trailer_id",
+        "notes",
+    ):
+        if key in fields_set:
+            merged[key] = getattr(body, key)
+    return merged
+
+
+def validate_custody_event_coherence(
+    *,
+    custody_owner_after: str,
+    placement_after: str,
+    trip_id: int | None,
+    terminal_id: int | None,
+    trailer_id: int | None,
+) -> None:
+    """Reject inconsistent owner / trip / terminal / trailer combinations."""
+    validate_custody_after_fields(
+        custody_owner_after=custody_owner_after,
+        placement_after=placement_after,
+    )
+    if custody_owner_after == CUSTODY_OWNER_TRIP:
+        if trip_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "trip_id is required when custody_owner_after is trip",
+                    "code": "TRIP_ID_REQUIRED",
+                },
+            )
+        if terminal_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "terminal_id must be null for trip custody",
+                    "code": "TERMINAL_NOT_ALLOWED",
+                },
+            )
+        if placement_after != CUSTODY_PLACEMENT_ON_TRAILER:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "trip custody requires on_trailer placement",
+                    "code": "INVALID_PLACEMENT_FOR_TRIP",
+                },
+            )
+        if trailer_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "trailer_id is required for on_trailer trip custody",
+                    "code": "TRAILER_REQUIRED",
+                },
+            )
+    elif custody_owner_after == CUSTODY_OWNER_TERMINAL:
+        if terminal_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "terminal_id is required for terminal custody",
+                    "code": "TERMINAL_ID_REQUIRED",
+                },
+            )
+        if trip_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "trip_id must be null for terminal custody",
+                    "code": "TRIP_NOT_ALLOWED",
+                },
+            )
+        if placement_after == CUSTODY_PLACEMENT_STAGED and trailer_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "staged terminal custody clears trailer_id",
+                    "code": "TRAILER_MUST_BE_CLEAR",
+                },
+            )
+        if placement_after == CUSTODY_PLACEMENT_ON_TRAILER and trailer_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "trailer_id is required for on_trailer terminal custody",
+                    "code": "TRAILER_REQUIRED",
+                },
+            )
+    elif custody_owner_after == CUSTODY_OWNER_DELIVERED:
+        if trip_id is not None or terminal_id is not None or trailer_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "delivered custody clears trip, terminal, and trailer",
+                    "code": "DELIVERED_FIELDS_MUST_BE_CLEAR",
+                },
+            )
+        if placement_after != CUSTODY_PLACEMENT_UNKNOWN:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "delivered custody requires unknown placement",
+                    "code": "INVALID_PLACEMENT_FOR_DELIVERED",
+                },
+            )
+    elif custody_owner_after == CUSTODY_OWNER_UNKNOWN:
+        if trip_id is not None or terminal_id is not None or trailer_id is not None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "unknown custody clears trip, terminal, and trailer",
+                    "code": "UNKNOWN_FIELDS_MUST_BE_CLEAR",
+                },
+            )
+        if placement_after != CUSTODY_PLACEMENT_UNKNOWN:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": "unknown custody requires unknown placement",
+                    "code": "INVALID_PLACEMENT_FOR_UNKNOWN",
+                },
+            )
+
+
+def correction_matches_request(
+    correction: LoadCustodyEvent,
+    merged: dict,
+    *,
+    reason: str,
+) -> bool:
+    """True when an existing correction row matches a repeat idempotent request."""
+    if (correction.correction_reason or "").strip() != reason.strip():
+        return False
+    return (
+        correction.custody_owner_after == merged["custody_owner_after"]
+        and correction.placement_after == merged["placement_after"]
+        and correction.trip_id == merged["trip_id"]
+        and correction.terminal_id == merged["terminal_id"]
+        and correction.trailer_id == merged["trailer_id"]
+        and correction.occurred_at == merged["occurred_at"]
+        and (correction.notes or None) == (merged["notes"] or None)
+    )

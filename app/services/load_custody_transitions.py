@@ -44,6 +44,7 @@ from app.constants.trip_dispatch import (
 from app.models.load import Load
 from app.models.load_custody_event import LoadCustodyEvent
 from app.models.terminal import Terminal
+from app.models.trailer import Trailer
 from app.models.trip import Trip, TripLoad
 from app.schemas.custody import (
     AcceptCustodyBody,
@@ -925,25 +926,76 @@ def _correction_response(
 def _merge_correction_fields(
     target: LoadCustodyEvent, body: CorrectCustodyEventBody
 ) -> dict:
-    return {
-        "occurred_at": body.occurred_at if body.occurred_at is not None else target.occurred_at,
-        "custody_owner_after": (
-            body.custody_owner_after
-            if body.custody_owner_after is not None
-            else target.custody_owner_after
-        ),
-        "placement_after": (
-            body.placement_after
-            if body.placement_after is not None
-            else target.placement_after
-        ),
-        "trip_id": body.trip_id if body.trip_id is not None else target.trip_id,
-        "terminal_id": (
-            body.terminal_id if body.terminal_id is not None else target.terminal_id
-        ),
-        "trailer_id": body.trailer_id if body.trailer_id is not None else target.trailer_id,
-        "notes": body.notes if body.notes is not None else target.notes,
-    }
+    return custody_reads.merge_correction_amendments(target, body)
+
+
+def _amended_event_for_compare(target: LoadCustodyEvent, merged: dict) -> LoadCustodyEvent:
+    """In-memory view of target after merged amendments (not persisted)."""
+    return LoadCustodyEvent(
+        tenant_id=target.tenant_id,
+        load_id=target.load_id,
+        event_type=target.event_type,
+        occurred_at=merged["occurred_at"],
+        recorded_at=target.recorded_at,
+        custody_owner_after=str(merged["custody_owner_after"]),
+        placement_after=str(merged["placement_after"]),
+        trip_id=merged["trip_id"],
+        terminal_id=merged["terminal_id"],
+        trailer_id=merged["trailer_id"],
+        actor_user_id=target.actor_user_id,
+        source=target.source,
+        notes=merged["notes"],
+    )
+
+
+async def _validate_correction_references(
+    db: AsyncSession,
+    tenant_id: int,
+    merged: dict,
+) -> None:
+    custody_reads.validate_custody_event_coherence(
+        custody_owner_after=str(merged["custody_owner_after"]),
+        placement_after=str(merged["placement_after"]),
+        trip_id=merged["trip_id"],
+        terminal_id=merged["terminal_id"],
+        trailer_id=merged["trailer_id"],
+    )
+    if merged["terminal_id"] is not None:
+        terminal = await db.scalar(
+            select(Terminal).where(
+                Terminal.tenant_id == tenant_id,
+                Terminal.id == int(merged["terminal_id"]),
+            )
+        )
+        if terminal is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"detail": "Terminal not found", "code": "TERMINAL_NOT_FOUND"},
+            )
+    if merged["trip_id"] is not None:
+        trip = await db.scalar(
+            select(Trip.id).where(
+                Trip.tenant_id == tenant_id,
+                Trip.id == int(merged["trip_id"]),
+            )
+        )
+        if trip is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"detail": "Trip not found", "code": "TRIP_NOT_FOUND"},
+            )
+    if merged["trailer_id"] is not None:
+        trailer = await db.scalar(
+            select(Trailer.id).where(
+                Trailer.tenant_id == tenant_id,
+                Trailer.id == int(merged["trailer_id"]),
+            )
+        )
+        if trailer is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"detail": "Trailer not found", "code": "TRAILER_NOT_FOUND"},
+            )
 
 
 async def correct_load_custody_event(
@@ -984,6 +1036,14 @@ async def correct_load_custody_event(
                 existing.event_type == CUSTODY_EVENT_CORRECTION
                 and existing.corrects_event_id == int(target.id)
             ):
+                replay_merged = _merge_correction_fields(target, body)
+                if not custody_reads.correction_matches_request(
+                    existing, replay_merged, reason=body.reason
+                ):
+                    raise _conflict(
+                        "IDEMPOTENCY_KEY_CONFLICT",
+                        "idempotency_key already used for a different correction on this Load",
+                    )
                 status_val = existing.reconciliation_status or CUSTODY_RECONCILIATION_REVIEW_REQUIRED
                 return _correction_response(
                     load=load,
@@ -998,40 +1058,9 @@ async def correct_load_custody_event(
             )
 
     merged = _merge_correction_fields(target, body)
-    custody_reads.validate_custody_after_fields(
-        custody_owner_after=str(merged["custody_owner_after"]),
-        placement_after=str(merged["placement_after"]),
-    )
+    await _validate_correction_references(db, tenant_id, merged)
 
-    if merged["terminal_id"] is not None:
-        terminal = await db.scalar(
-            select(Terminal).where(
-                Terminal.tenant_id == tenant_id,
-                Terminal.id == int(merged["terminal_id"]),
-            )
-        )
-        if terminal is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail={"detail": "Terminal not found", "code": "TERMINAL_NOT_FOUND"},
-            )
-
-    amended = LoadCustodyEvent(
-        tenant_id=tenant_id,
-        load_id=load_id,
-        event_type=target.event_type,
-        occurred_at=merged["occurred_at"],
-        recorded_at=target.recorded_at,
-        custody_owner_after=merged["custody_owner_after"],
-        placement_after=merged["placement_after"],
-        trip_id=merged["trip_id"],
-        terminal_id=merged["terminal_id"],
-        trailer_id=merged["trailer_id"],
-        actor_user_id=target.actor_user_id,
-        source=target.source,
-        notes=merged["notes"],
-        idempotency_key=target.idempotency_key,
-    )
+    amended = _amended_event_for_compare(target, merged)
 
     all_events = await custody_reads.fetch_load_custody_events_ordered(db, tenant_id, load_id)
     semantic_changed = (
@@ -1048,7 +1077,7 @@ async def correct_load_custody_event(
         tenant_id=tenant_id,
         load_id=load_id,
         event_type=CUSTODY_EVENT_CORRECTION,
-        occurred_at=now,
+        occurred_at=merged["occurred_at"],
         recorded_at=now,
         custody_owner_after=str(merged["custody_owner_after"]),
         placement_after=str(merged["placement_after"]),
