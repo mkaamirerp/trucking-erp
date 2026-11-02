@@ -1066,6 +1066,8 @@ export type TripDetail = {
   cancelled_at?: string | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
+  movement_origin?: string | null;
+  movement_destination?: string | null;
   created_at: string;
   updated_at: string;
   legacy_dispatch_trip_id?: number | null;
@@ -1093,6 +1095,8 @@ export type TripListItem = {
   cancelled_at?: string | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
+  movement_origin?: string | null;
+  movement_destination?: string | null;
   created_at: string;
   updated_at: string;
   member_load_count: number;
@@ -1122,6 +1126,10 @@ export type CreatePlannedTripBody = {
   truck_id?: number | null;
   trailer_id?: number | null;
   load_ids?: number[];
+  planned_start_at?: string | null;
+  expected_completion_at?: string | null;
+  movement_origin?: string | null;
+  movement_destination?: string | null;
 };
 
 export async function createPlannedTrip(body: CreatePlannedTripBody): Promise<TripDetail> {
@@ -1559,6 +1567,26 @@ export type TripSchedulePayload = {
 
 export async function updateTripSchedule(tripId: number, body: TripSchedulePayload): Promise<TripDetail> {
   const res = await fetchWithTenant(`${API_BASE}/trips/${tripId}/schedule`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handle<TripDetail>(res);
+}
+
+/** PUT /api/v1/trips/{id}/movement-plan — Dispatch CP3 operational route + schedule. */
+export type TripMovementPlanPayload = {
+  movement_origin: string | null;
+  movement_destination: string | null;
+  planned_start_at: string | null;
+  expected_completion_at: string | null;
+};
+
+export async function updateTripMovementPlan(
+  tripId: number,
+  body: TripMovementPlanPayload,
+): Promise<TripDetail> {
+  const res = await fetchWithTenant(`${API_BASE}/trips/${tripId}/movement-plan`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

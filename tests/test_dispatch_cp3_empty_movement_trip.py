@@ -1,0 +1,188 @@
+"""Dispatch CP3: operational trips without commercial Loads."""
+
+from __future__ import annotations
+
+import os
+import uuid
+from datetime import datetime, timezone
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+
+os.environ.setdefault("ENVIRONMENT", "test")
+os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
+os.environ.setdefault("TEST_BYPASS_AUTH", "1")
+
+from app.core.integration_db_guard import (
+    IntegrationIsolationError,
+    assert_tenant_database_url_allowed,
+    database_name_from_url,
+)
+from app.main import app
+from tests.support.integration_auth import (
+    clear_current_user_and_tenant_overrides,
+    install_host_aligned_current_user_and_tenant,
+    install_integration_tenant_database_override,
+)
+from tests.support.integration_fleet_fixtures import api_create_integration_fleet_bundle
+from tests.support.integration_isolation import integration_auth_headers
+
+AUTH_HEADERS = integration_auth_headers()
+REQUIRES_DB = not os.environ.get("DATABASE_URL")
+REQUIRES_DISPOSABLE_TENANT_DB = not (
+    os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
+)
+
+
+def _disposable_integration_tenant_db_configured() -> bool:
+    raw = os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
+    if not raw or not str(raw).strip():
+        return False
+    try:
+        assert_tenant_database_url_allowed(str(raw).strip(), context="dispatch_cp3_movement_tests")
+    except IntegrationIsolationError:
+        return False
+    return database_name_from_url(str(raw)) != "tenant_demo"
+
+
+@pytest.fixture
+def test_bypass_env():
+    old = os.environ.get("TEST_BYPASS_AUTH")
+    os.environ["TEST_BYPASS_AUTH"] = "1"
+    yield
+    if old is None:
+        os.environ.pop("TEST_BYPASS_AUTH", None)
+    else:
+        os.environ["TEST_BYPASS_AUTH"] = old
+
+
+@pytest.fixture
+def override_auth_tenant(test_bypass_env):
+    if not _disposable_integration_tenant_db_configured():
+        pytest.skip(
+            "CP3 movement tests require TENANT_DATABASE_URL on a disposable integration DB "
+            "(e.g. tenant_pytest), never tenant_demo"
+        )
+    install_integration_tenant_database_override(app)
+    install_host_aligned_current_user_and_tenant(app)
+    yield
+    clear_current_user_and_tenant_overrides(app)
+
+
+@pytest.fixture
+async def client():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+
+
+@pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
+@pytest.mark.skipif(REQUIRES_DISPOSABLE_TENANT_DB, reason="TENANT_DATABASE_URL required")
+@pytest.mark.asyncio
+async def test_create_empty_trailer_trip_without_load(client: AsyncClient, override_auth_tenant):
+    driver_id, truck_id, trailer_id = await api_create_integration_fleet_bundle(
+        client, AUTH_HEADERS, "cp3-empty-trailer"
+    )
+    planned = datetime(2026, 11, 3, 14, 0, tzinfo=timezone.utc).isoformat().replace("+00:00", "Z")
+    tag = uuid.uuid4().hex[:8]
+    body = {
+        "job_type": "empty_trailer",
+        "load_ids": [],
+        "movement_origin": f"Toronto Yard {tag}",
+        "movement_destination": f"Hamilton Terminal {tag}",
+        "planned_start_at": planned,
+        "expected_completion_at": None,
+    }
+    r = await client.post("/api/v1/trips", headers=AUTH_HEADERS, json=body)
+    assert r.status_code == 201, r.text
+    trip = r.json()
+    assert trip["job_type"] == "empty_trailer"
+    assert trip["trip_number"]
+    assert trip["movement_origin"] == f"Toronto Yard {tag}"
+    assert trip["movement_destination"] == f"Hamilton Terminal {tag}"
+    assert trip["member_loads"] == []
+
+    assign = await client.put(
+        f"/api/v1/trips/{trip['id']}/assignment",
+        headers=AUTH_HEADERS,
+        json={
+            "driver_id": driver_id,
+            "truck_id": truck_id,
+            "trailer_id": trailer_id,
+        },
+    )
+    assert assign.status_code == 200, assign.text
+    assigned = assign.json()
+    assert assigned["status"] == "assigned"
+    assert assigned["driver_id"] == driver_id
+
+    reopen = await client.get(f"/api/v1/trips/{trip['id']}", headers=AUTH_HEADERS)
+    assert reopen.status_code == 200
+    again = reopen.json()
+    assert again["movement_origin"] == f"Toronto Yard {tag}"
+    assert again["job_type"] == "empty_trailer"
+
+
+@pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
+@pytest.mark.skipif(REQUIRES_DISPOSABLE_TENANT_DB, reason="TENANT_DATABASE_URL required")
+@pytest.mark.asyncio
+async def test_movement_trip_rejects_load_ids(client: AsyncClient, override_auth_tenant):
+    cr = await client.post("/api/v1/loads", headers=AUTH_HEADERS, json={"status": "draft"})
+    assert cr.status_code == 201
+    load_id = cr.json()["id"]
+    r = await client.post(
+        "/api/v1/trips",
+        headers=AUTH_HEADERS,
+        json={
+            "job_type": "yard_move",
+            "load_ids": [load_id],
+            "movement_origin": "A",
+            "movement_destination": "B",
+        },
+    )
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    code = detail["code"] if isinstance(detail, dict) else None
+    assert code == "LOADS_NOT_ALLOWED_FOR_MOVEMENT_TRIP"
+
+
+@pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
+@pytest.mark.skipif(REQUIRES_DISPOSABLE_TENANT_DB, reason="TENANT_DATABASE_URL required")
+@pytest.mark.asyncio
+async def test_freight_load_create_unchanged(client: AsyncClient, override_auth_tenant):
+    r = await client.post("/api/v1/trips", headers=AUTH_HEADERS, json={"job_type": "freight_load", "load_ids": []})
+    assert r.status_code == 201
+    assert r.json()["job_type"] == "freight_load"
+
+
+@pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
+@pytest.mark.skipif(REQUIRES_DISPOSABLE_TENANT_DB, reason="TENANT_DATABASE_URL required")
+@pytest.mark.asyncio
+async def test_no_trip_load_rows_for_movement_trip(client: AsyncClient, override_auth_tenant):
+    from app.core.db_url import to_async_pg_url
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    raw = os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
+    assert raw
+    engine = create_async_engine(to_async_pg_url(str(raw)))
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+
+    r = await client.post(
+        "/api/v1/trips",
+        headers=AUTH_HEADERS,
+        json={
+            "job_type": "truck_reposition",
+            "load_ids": [],
+            "movement_origin": "Depot",
+            "movement_destination": "Shop",
+        },
+    )
+    assert r.status_code == 201
+    trip_id = r.json()["id"]
+
+    async with Session() as session:
+        cnt = await session.scalar(
+            text("SELECT count(*) FROM trip_loads WHERE trip_id = :tid").bindparams(tid=trip_id)
+        )
+    assert int(cnt or 0) == 0
+    await engine.dispose()

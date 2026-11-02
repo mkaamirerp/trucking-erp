@@ -38,6 +38,8 @@ import { FuturePlaceholderPanels } from "./FuturePlaceholderPanels";
 import StopExecutionActions from "./StopExecutionActions";
 import LoadPodEvidencePanel from "./LoadPodEvidencePanel";
 import TripCustodyPanel from "./TripCustodyPanel";
+import { NewOperationalTripDialog } from "@/components/dispatch/NewOperationalTripDialog";
+import { formatMovementRouteSummary, isOperationalMovementJobType } from "@/dispatch/operationalMovementTrip";
 
 type LifecycleTab = "active" | "planned" | "assigned" | "in_progress" | "completed" | "problem_hold";
 
@@ -287,13 +289,19 @@ function trailerLine(t: TripListItem | TripDetail): string {
 }
 
 function routeSummaryLine(t: TripListItem): string {
+  const movement = formatMovementRouteSummary(t.movement_origin, t.movement_destination);
+  if (movement) return movement;
   const r = t.first_member?.stop_route_summary?.trim();
   if (r) return r;
+  if (isOperationalMovementJobType(t.job_type)) return "Movement route pending";
   return "Route pending";
 }
 
 /** Route hint from trip detail first member snapshot. */
 function routeSummaryFromDetail(d: TripDetail | null): string | null {
+  if (!d) return null;
+  const movement = formatMovementRouteSummary(d.movement_origin, d.movement_destination);
+  if (movement) return movement;
   const m = d?.member_loads?.find((x) => isOpenTripMembership(x));
   const r = m?.stop_route_summary?.trim();
   return r || null;
@@ -1542,6 +1550,7 @@ export default function TripContainerPage() {
   const [showAssignment, setShowAssignment] = useState(false);
   const [showAddLoad, setShowAddLoad] = useState(false);
   const [newTripBusy, setNewTripBusy] = useState(false);
+  const [newTripDialogOpen, setNewTripDialogOpen] = useState(false);
 
   const [driversList, setDriversList] = useState<Driver[]>([]);
   const [driversLoading, setDriversLoading] = useState(false);
@@ -1755,6 +1764,13 @@ export default function TripContainerPage() {
     }
   }, [navigate]);
 
+  const onOperationalTripCreated = useCallback(
+    (t: TripDetail) => {
+      navigate(OPS.TRIP_DETAIL(t.id));
+    },
+    [navigate],
+  );
+
   const btn = "rounded border border-[var(--trk-border)] bg-[var(--trk-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--trk-text-muted)] hover:bg-[var(--trk-border)] disabled:opacity-45";
   const btnPrimary = "rounded border border-[var(--trk-heading)]/50 bg-[var(--trk-heading)]/15 px-2 py-0.5 text-[10px] font-semibold text-[var(--trk-heading)] hover:bg-[var(--trk-heading)]/25 disabled:opacity-45";
   const btnDanger =
@@ -1820,7 +1836,12 @@ export default function TripContainerPage() {
               placeholder="Trip #, load ref, broker…"
               className="min-w-[180px] rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] px-2 py-1 text-[11px] text-[var(--trk-text)] placeholder:text-[var(--trk-text-muted)]"
             />
-            <button type="button" className={btnPrimary} disabled={newTripBusy} onClick={() => void onNewTrip()}>
+            <button
+              type="button"
+              className={btnPrimary}
+              disabled={newTripBusy}
+              onClick={() => setNewTripDialogOpen(true)}
+            >
               {newTripBusy ? "…" : "+ New trip"}
             </button>
           </div>
@@ -2309,6 +2330,12 @@ export default function TripContainerPage() {
           </div>
         )}
       </main>
+      <NewOperationalTripDialog
+        open={newTripDialogOpen}
+        onClose={() => setNewTripDialogOpen(false)}
+        onCreated={onOperationalTripCreated}
+        onCreateEmptyFreightTrip={() => void onNewTrip()}
+      />
     </div>
   );
 }

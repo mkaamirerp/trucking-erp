@@ -25,6 +25,7 @@ from app.schemas.trip_read import (
     TripExecutionSignalBody,
     TripDetailResponse,
     TripListPageResponse,
+    TripMovementPlanBody,
     TripScheduleBody,
 )
 from app.services import load_stop_execution
@@ -37,10 +38,14 @@ router = APIRouter(prefix="/trips", tags=["trips"])
 @router.post("", response_model=TripDetailResponse, status_code=status.HTTP_201_CREATED)
 async def create_planned_trip(
     body: CreatePlannedTripBody,
+    request: Request,
     tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
+    user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> TripDetailResponse:
+    actor_user_id = int(user.tenant_user.id) if user.tenant_user else None
+    actor_label = None if user.tenant_user else f"platform:{user.user.id}"
+    rid = getattr(request.state, "request_id", None)
     detail = await trips_service.create_planned_trip(
         db,
         tenant_id,
@@ -50,6 +55,13 @@ async def create_planned_trip(
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
         load_ids=body.load_ids,
+        planned_start_at=body.planned_start_at,
+        expected_completion_at=body.expected_completion_at,
+        movement_origin=body.movement_origin,
+        movement_destination=body.movement_destination,
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        request_id=str(rid) if rid else None,
     )
     await db.commit()
     return detail
@@ -455,6 +467,32 @@ async def put_trip_schedule(
 ) -> TripDetailResponse:
     """COMMIT 4a: update planned_start_at / expected_completion_at only."""
     detail = await trips_service.update_trip_schedule(db, tenant_id, trip_id, body)
+    await db.commit()
+    return detail
+
+
+@router.put("/{trip_id}/movement-plan", response_model=TripDetailResponse)
+async def put_trip_movement_plan(
+    trip_id: int,
+    body: TripMovementPlanBody,
+    request: Request,
+    tenant_id: int = Depends(require_tenant),
+    user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+) -> TripDetailResponse:
+    """Dispatch CP3: operational origin/destination + schedule for movement trips (no Loads)."""
+    actor_user_id = int(user.tenant_user.id) if user.tenant_user else None
+    actor_label = None if user.tenant_user else f"platform:{user.user.id}"
+    rid = getattr(request.state, "request_id", None)
+    detail = await trips_service.update_trip_movement_plan(
+        db,
+        tenant_id,
+        trip_id,
+        body,
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        request_id=str(rid) if rid else None,
+    )
     await db.commit()
     return detail
 

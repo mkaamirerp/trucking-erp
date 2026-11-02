@@ -14,7 +14,13 @@ from app.constants.future_movement import (
     LOAD_FUTURE_MOVEMENT_RESERVED,
 )
 from app.constants.trip_dispatch import (
+    ALLOWED_TRIP_JOB_TYPES,
     JOB_TYPE_FREIGHT_LOAD,
+    INVALID_TRIP_JOB_TYPE,
+    LOADS_NOT_ALLOWED_FOR_MOVEMENT_TRIP,
+    MOVEMENT_ORIGIN_DESTINATION_REQUIRED,
+    OPERATIONAL_MOVEMENT_JOB_TYPES,
+    TRIP_MOVEMENT_PLAN_AUDIT_ACTION,
     TRIP_CONTAINER_STATUS_ASSIGNED,
     TRIP_CONTAINER_STATUS_CANCELLED,
     TRIP_CONTAINER_STATUS_COMPLETED,
@@ -35,6 +41,7 @@ from app.constants.trip_dispatch import (
 from app.models.driver import Driver
 from app.models.future_movement_plan import FutureMovementPlanLoad
 from app.models.load import Load, LoadStop
+from app.models.tenant_audit_event import AuditEvent
 from app.models.trip import Trip, TripLoad
 from app.models.trailer import Trailer
 from app.models.truck import Truck
@@ -45,10 +52,133 @@ from app.schemas.trip_read import (
     TripFirstMemberSummary,
     TripListItemResponse,
     TripMemberLoadSummary,
+    TripMovementPlanBody,
     TripScheduleBody,
 )
 from app.utils.pagination import paginate
 from app.services.dispatch_trips import mint_next_trip_number
+
+
+def _normalize_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    s = value.strip()
+    return s or None
+
+
+def _normalize_job_type(job_type: str | None) -> str:
+    jt = (job_type or JOB_TYPE_FREIGHT_LOAD).strip() or JOB_TYPE_FREIGHT_LOAD
+    if jt not in ALLOWED_TRIP_JOB_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": f"Unsupported job_type '{jt}'",
+                "code": INVALID_TRIP_JOB_TYPE,
+            },
+        )
+    return jt
+
+
+def _validate_movement_trip_create(
+    job_type: str,
+    load_ids: list[int] | None,
+    *,
+    movement_origin: str | None,
+    movement_destination: str | None,
+) -> None:
+    if job_type in OPERATIONAL_MOVEMENT_JOB_TYPES:
+        if load_ids:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "detail": "Operational movement trips cannot attach commercial loads at create",
+                    "code": LOADS_NOT_ALLOWED_FOR_MOVEMENT_TRIP,
+                },
+            )
+        if not _normalize_optional_text(movement_origin) or not _normalize_optional_text(movement_destination):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "detail": "movement_origin and movement_destination are required for this job_type",
+                    "code": MOVEMENT_ORIGIN_DESTINATION_REQUIRED,
+                },
+            )
+
+
+async def _movement_plan_map_for_trips(
+    db: AsyncSession, tenant_id: int, trip_ids: list[int]
+) -> dict[int, tuple[str | None, str | None]]:
+    if not trip_ids:
+        return {}
+    entity_ids = [str(i) for i in trip_ids]
+    rows = (
+        await db.execute(
+            select(AuditEvent.entity_id, AuditEvent.snapshot_after, AuditEvent.id)
+            .where(
+                AuditEvent.tenant_id == tenant_id,
+                AuditEvent.entity_type == "trip",
+                AuditEvent.entity_id.in_(entity_ids),
+                AuditEvent.action == TRIP_MOVEMENT_PLAN_AUDIT_ACTION,
+            )
+            .order_by(AuditEvent.id.desc())
+        )
+    ).all()
+    out: dict[int, tuple[str | None, str | None]] = {}
+    for entity_id, snapshot_after, _ in rows:
+        tid = int(entity_id)
+        if tid in out:
+            continue
+        if isinstance(snapshot_after, dict):
+            origin = _normalize_optional_text(snapshot_after.get("movement_origin"))
+            dest = _normalize_optional_text(snapshot_after.get("movement_destination"))
+            out[tid] = (origin, dest)
+    return out
+
+
+async def _write_trip_movement_plan_audit(
+    db: AsyncSession,
+    tenant_id: int,
+    trip: Trip,
+    *,
+    movement_origin: str | None,
+    movement_destination: str | None,
+    actor_user_id: int | None = None,
+    actor_label: str | None = None,
+    request_id: str | None = None,
+) -> None:
+    from app.services.audit_events import write_audit_event
+
+    origin = _normalize_optional_text(movement_origin)
+    dest = _normalize_optional_text(movement_destination)
+    if origin is None and dest is None:
+        return
+    await write_audit_event(
+        db,
+        tenant_id=int(tenant_id),
+        module="trips",
+        entity_type="trip",
+        entity_id=str(int(trip.id)),
+        entity_label=str(trip.trip_number),
+        action=TRIP_MOVEMENT_PLAN_AUDIT_ACTION,
+        source="api",
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        request_id=request_id,
+        correlation_id=request_id,
+        snapshot_after={
+            "movement_origin": origin,
+            "movement_destination": dest,
+            "job_type": trip.job_type,
+        },
+        best_effort=True,
+    )
+
+
+async def _trip_movement_plan_fields(
+    db: AsyncSession, tenant_id: int, trip_id: int
+) -> tuple[str | None, str | None]:
+    plan_map = await _movement_plan_map_for_trips(db, tenant_id, [int(trip_id)])
+    return plan_map.get(int(trip_id), (None, None))
 
 
 def _trip_load_is_open_clause():
@@ -295,6 +425,8 @@ async def list_trips(
         for t in res.scalars():
             trr_map[int(t.id)] = t
 
+    plan_map = await _movement_plan_map_for_trips(db, tenant_id, tids)
+
     items: list[TripListItemResponse] = []
     for tr in trips:
         tid = int(tr.id)
@@ -316,6 +448,8 @@ async def list_trips(
                 stop_route_summary=route_by.get(lid),
             )
 
+        mo, md = plan_map.get(tid, (None, None))
+
         items.append(
             TripListItemResponse(
                 id=tid,
@@ -333,6 +467,8 @@ async def list_trips(
                 cancelled_at=tr.cancelled_at,
                 planned_start_at=tr.planned_start_at,
                 expected_completion_at=tr.expected_completion_at,
+                movement_origin=mo,
+                movement_destination=md,
                 created_at=tr.created_at,
                 updated_at=tr.updated_at,
                 member_load_count=count_map.get(tid, 0),
@@ -411,6 +547,8 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
     nt = NestedTruck.model_validate(truck) if truck else None
     ntr = NestedTrailer.model_validate(trailer) if trailer else None
 
+    movement_origin, movement_destination = await _trip_movement_plan_fields(db, tenant_id, trip_id)
+
     return TripDetailResponse(
         id=int(tr.id),
         tenant_id=int(tr.tenant_id),
@@ -428,6 +566,8 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
         cancelled_at=tr.cancelled_at,
         planned_start_at=tr.planned_start_at,
         expected_completion_at=tr.expected_completion_at,
+        movement_origin=movement_origin,
+        movement_destination=movement_destination,
         created_at=tr.created_at,
         updated_at=tr.updated_at,
         legacy_dispatch_trip_id=tr.legacy_dispatch_trip_id,
@@ -691,6 +831,13 @@ async def create_planned_trip(
     truck_id: int | None = None,
     trailer_id: int | None = None,
     load_ids: list[int] | None = None,
+    planned_start_at: datetime | None = None,
+    expected_completion_at: datetime | None = None,
+    movement_origin: str | None = None,
+    movement_destination: str | None = None,
+    actor_user_id: int | None = None,
+    actor_label: str | None = None,
+    request_id: str | None = None,
 ) -> TripDetailResponse:
     # POST /trips creates planned Trips only; promotion is PUT …/assignment (Decision 14).
     st = (status or TRIP_CONTAINER_STATUS_PLANNED).strip() or TRIP_CONTAINER_STATUS_PLANNED
@@ -702,9 +849,17 @@ async def create_planned_trip(
                 "code": "INVALID_TRIP_STATUS",
             },
         )
-    jt = (job_type or JOB_TYPE_FREIGHT_LOAD).strip() or JOB_TYPE_FREIGHT_LOAD
-    if len(jt) > 32 or len(st) > 32:
+    jt = _normalize_job_type(job_type)
+    if len(st) > 32:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="status/job_type too long")
+
+    lids = [int(x) for x in (load_ids or [])]
+    _validate_movement_trip_create(
+        jt,
+        lids,
+        movement_origin=movement_origin,
+        movement_destination=movement_destination,
+    )
 
     await _validate_assignment_targets(db, tenant_id, driver_id=driver_id, truck_id=truck_id, trailer_id=trailer_id)
 
@@ -721,11 +876,25 @@ async def create_planned_trip(
         trailer_id=trailer_id,
         assigned_at=None,
         cancelled_at=None,
+        planned_start_at=planned_start_at,
+        expected_completion_at=expected_completion_at,
     )
     db.add(trip)
     await db.flush()
 
-    for lid in sorted(load_ids or [], key=int):
+    if jt in OPERATIONAL_MOVEMENT_JOB_TYPES:
+        await _write_trip_movement_plan_audit(
+            db,
+            tenant_id,
+            trip,
+            movement_origin=movement_origin,
+            movement_destination=movement_destination,
+            actor_user_id=actor_user_id,
+            actor_label=actor_label,
+            request_id=request_id,
+        )
+
+    for lid in sorted(lids, key=int):
         await assert_load_reservation_clear(db, tenant_id, int(lid))
         await _insert_trip_load_row(db, tenant_id, int(trip.id), int(lid), sequence_hint=None)
 
@@ -1591,6 +1760,96 @@ async def update_trip_schedule(
         driver_id=trip.driver_id,
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
+    )
+
+    await db.flush()
+
+    detail = await get_trip_detail(db, tenant_id, trip_id)
+    assert detail is not None
+    return detail
+
+
+async def update_trip_movement_plan(
+    db: AsyncSession,
+    tenant_id: int,
+    trip_id: int,
+    body: TripMovementPlanBody,
+    *,
+    actor_user_id: int | None = None,
+    actor_label: str | None = None,
+    request_id: str | None = None,
+) -> TripDetailResponse:
+    """Dispatch CP3: operational origin/destination + schedule for non-freight trips."""
+    trip = await _lock_trip_for_mutation(db, tenant_id, trip_id)
+    if trip.status == TRIP_CONTAINER_STATUS_CANCELLED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"detail": "Trip is cancelled", "code": "TRIP_CANCELLED"},
+        )
+    _raise_if_trip_already_completed(trip)
+
+    if trip.job_type not in OPERATIONAL_MOVEMENT_JOB_TYPES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": "Movement plan updates apply to operational movement job types only",
+                "code": INVALID_TRIP_JOB_TYPE,
+            },
+        )
+
+    origin = _normalize_optional_text(body.movement_origin)
+    dest = _normalize_optional_text(body.movement_destination)
+    if not origin or not dest:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "detail": "movement_origin and movement_destination are required",
+                "code": MOVEMENT_ORIGIN_DESTINATION_REQUIRED,
+            },
+        )
+
+    if trip.driver_id is not None or trip.truck_id is not None or trip.trailer_id is not None:
+        await _lock_trip_assignment_resource_identities(
+            db,
+            tenant_id,
+            trip,
+            driver_id=trip.driver_id,
+            truck_id=trip.truck_id,
+            trailer_id=trip.trailer_id,
+        )
+
+    now = datetime.now(timezone.utc)
+    trip.planned_start_at = body.planned_start_at
+    trip.expected_completion_at = body.expected_completion_at
+    trip.updated_at = now
+
+    await _validate_decision10_schedule_overlap(
+        db,
+        tenant_id,
+        trip=trip,
+        driver_id=trip.driver_id,
+        truck_id=trip.truck_id,
+        trailer_id=trip.trailer_id,
+    )
+
+    await _validate_committed_assignment_schedule_exclusivity(
+        db,
+        tenant_id,
+        trip=trip,
+        driver_id=trip.driver_id,
+        truck_id=trip.truck_id,
+        trailer_id=trip.trailer_id,
+    )
+
+    await _write_trip_movement_plan_audit(
+        db,
+        tenant_id,
+        trip,
+        movement_origin=origin,
+        movement_destination=dest,
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        request_id=request_id,
     )
 
     await db.flush()

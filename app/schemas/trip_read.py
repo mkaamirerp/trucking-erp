@@ -57,6 +57,14 @@ class TripListItemResponse(BaseModel):
     cancelled_at: Optional[datetime] = None
     planned_start_at: Optional[datetime] = None
     expected_completion_at: Optional[datetime] = None
+    movement_origin: Optional[str] = Field(
+        default=None,
+        description="Operational origin for non-freight trips (from trip_movement_plan audit snapshot).",
+    )
+    movement_destination: Optional[str] = Field(
+        default=None,
+        description="Operational destination for non-freight trips (from trip_movement_plan audit snapshot).",
+    )
     created_at: datetime
     updated_at: datetime
     member_load_count: int = Field(
@@ -94,6 +102,14 @@ class TripDetailResponse(BaseModel):
     cancelled_at: Optional[datetime] = None
     planned_start_at: Optional[datetime] = None
     expected_completion_at: Optional[datetime] = None
+    movement_origin: Optional[str] = Field(
+        default=None,
+        description="Operational origin for non-freight trips (from trip_movement_plan audit snapshot).",
+    )
+    movement_destination: Optional[str] = Field(
+        default=None,
+        description="Operational destination for non-freight trips (from trip_movement_plan audit snapshot).",
+    )
     created_at: datetime
     updated_at: datetime
     legacy_dispatch_trip_id: Optional[int] = Field(
@@ -121,6 +137,29 @@ class CreatePlannedTripBody(BaseModel):
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     load_ids: list[int] = Field(default_factory=list, description="Optional loads to attach after trip insert")
+    planned_start_at: Optional[datetime] = Field(default=None, description="Optional planned operational start")
+    expected_completion_at: Optional[datetime] = Field(default=None, description="Optional expected completion")
+    movement_origin: Optional[str] = Field(
+        default=None,
+        max_length=256,
+        description="Required for operational movement job types (empty_trailer, yard_move, truck_reposition).",
+    )
+    movement_destination: Optional[str] = Field(
+        default=None,
+        max_length=256,
+        description="Required for operational movement job types (empty_trailer, yard_move, truck_reposition).",
+    )
+
+
+class TripMovementPlanBody(BaseModel):
+    """Dispatch CP3: operational origin/destination + schedule (no Load rows)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    movement_origin: str | None = Field(default=None, max_length=256)
+    movement_destination: str | None = Field(default=None, max_length=256)
+    planned_start_at: datetime | None
+    expected_completion_at: datetime | None
 
 
 class AddTripLoadBody(BaseModel):
