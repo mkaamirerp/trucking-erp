@@ -41,6 +41,23 @@ TRIP_ASSIGNMENT_SCHEDULE_OVERLAP = "TRIP_ASSIGNMENT_SCHEDULE_OVERLAP"
 TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP = "TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP"
 # OME F-01 — second in_progress trip cannot claim the same driver/truck/trailer.
 TRIP_EXECUTION_RESOURCE_CONFLICT = "TRIP_EXECUTION_RESOURCE_CONFLICT"
+# Dispatcher authority — trip plan vs another assigned/in_progress trip on same trailer (schedule may be incomplete).
+TRIP_TRAILER_PEER_ASSIGNMENT = "TRIP_TRAILER_PEER_ASSIGNMENT"
+# Dispatcher authority — trip assignment truck differs from confirmed physical trailer hook (plan only; not EQ02).
+TRAILER_PHYSICAL_PLANNING_MISMATCH = "TRAILER_PHYSICAL_PLANNING_MISMATCH"
+# Revalidation failed between conflict preview and override submit.
+OPERATIONAL_OVERRIDE_STALE = "OPERATIONAL_OVERRIDE_STALE"
+
+# F-01-D5: T2 and in-progress assignment lock are never override-eligible.
+TRIP_ASSIGNMENT_OPERATIONAL_OVERRIDE_ELIGIBLE_CODES = frozenset(
+    {
+        TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP,
+        TRIP_ASSIGNMENT_SCHEDULE_OVERLAP,
+        TRIP_TRAILER_PEER_ASSIGNMENT,
+        TRAILER_PHYSICAL_PLANNING_MISMATCH,
+    }
+)
+TRIP_ASSIGNMENT_OVERRIDE_AUDIT_ACTION = "trip_assignment_operational_override"
 # Explicit Load PATCH status outside LOAD_WRITABLE_STATUSES (e.g. null); loads.status is NOT NULL.
 LOAD_STATUS_NOT_WRITABLE = "LOAD_STATUS_NOT_WRITABLE"
 # Rows still holding a legacy operational status cannot change status via Load PATCH (Issue 0B migrates them).

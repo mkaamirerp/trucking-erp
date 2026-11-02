@@ -37,8 +37,14 @@ from app.constants.trip_dispatch import (
     TRIP_ASSIGNMENT_SCHEDULE_OVERLAP,
     TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP,
     TRIP_EXECUTION_RESOURCE_CONFLICT,
+    TRIP_ASSIGNMENT_OPERATIONAL_OVERRIDE_ELIGIBLE_CODES,
+    TRIP_ASSIGNMENT_OVERRIDE_AUDIT_ACTION,
+    TRIP_TRAILER_PEER_ASSIGNMENT,
+    TRAILER_PHYSICAL_PLANNING_MISMATCH,
+    OPERATIONAL_OVERRIDE_STALE,
 )
 from app.models.driver import Driver
+from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.future_movement_plan import FutureMovementPlanLoad
 from app.models.load import Load, LoadStop
 from app.models.trip import Trip, TripLoad
@@ -48,6 +54,7 @@ from app.schemas.load import NestedDriver, NestedTrailer, NestedTruck
 from app.schemas.trip_read import (
     TripAssignmentBody,
     TripDetailResponse,
+    TripDispatcherOperationalOverride,
     TripFirstMemberSummary,
     TripListItemResponse,
     TripMemberLoadSummary,
@@ -1412,6 +1419,7 @@ async def _assert_f01_committed_assignment_gates(
     driver_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
+    conflicts: list[dict[str, Any]] | None = None,
 ) -> None:
     """F-01: lock resource identity rows, then Decision 10 + committed interval exclusivity."""
     await _lock_trip_assignment_resource_identities(
@@ -1429,6 +1437,7 @@ async def _assert_f01_committed_assignment_gates(
         driver_id=driver_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
+        conflicts=conflicts,
     )
     await _validate_committed_assignment_schedule_exclusivity(
         db,
@@ -1437,7 +1446,198 @@ async def _assert_f01_committed_assignment_gates(
         driver_id=driver_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
+        conflicts=conflicts,
     )
+    await _collect_trailer_peer_assignment_conflicts(
+        db,
+        tenant_id,
+        trip=trip,
+        trailer_id=trailer_id,
+        conflicts=conflicts,
+    )
+    await _collect_trailer_physical_planning_mismatch(
+        db,
+        tenant_id,
+        truck_id=truck_id,
+        trailer_id=trailer_id,
+        conflicts=conflicts,
+    )
+
+
+def _assignment_conflict_key(code: str, **parts: int | str | None) -> str:
+    items = sorted((k, str(v) if v is not None else "") for k, v in parts.items())
+    return f"{code}:" + "|".join(f"{k}={v}" for k, v in items)
+
+
+def _conflict_record(
+    *,
+    code: str,
+    message: str,
+    resource: str,
+    resource_id: int | None = None,
+    peer_trip_id: int | None = None,
+    peer_trip_number: str | None = None,
+    physical_truck_id: int | None = None,
+    **key_parts: int | str | None,
+) -> dict[str, Any]:
+    return {
+        "conflict_key": _assignment_conflict_key(code, **key_parts),
+        "code": code,
+        "message": message,
+        "resource": resource,
+        "resource_id": resource_id,
+        "peer_trip_id": peer_trip_id,
+        "peer_trip_number": peer_trip_number,
+        "physical_truck_id": physical_truck_id,
+    }
+
+
+def _raise_assignment_conflicts(conflicts: list[dict[str, Any]]) -> None:
+    if not conflicts:
+        return
+    primary = conflicts[0]
+    eligible = all(c.get("code") in TRIP_ASSIGNMENT_OPERATIONAL_OVERRIDE_ELIGIBLE_CODES for c in conflicts)
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "detail": primary["message"],
+            "code": primary["code"],
+            "override_eligible": eligible,
+            "conflicts": conflicts,
+        },
+    )
+
+
+async def _collect_trailer_peer_assignment_conflicts(
+    db: AsyncSession,
+    tenant_id: int,
+    *,
+    trip: Trip,
+    trailer_id: int | None,
+    conflicts: list[dict[str, Any]] | None,
+) -> None:
+    """Same trailer on another assigned/in_progress trip (operational visibility; override-eligible)."""
+    if trailer_id is None:
+        return
+    if conflicts is None:
+        return
+    peers = await db.execute(
+        select(Trip).where(
+            Trip.tenant_id == tenant_id,
+            Trip.status.in_(
+                (TRIP_CONTAINER_STATUS_ASSIGNED, TRIP_CONTAINER_STATUS_IN_PROGRESS)
+            ),
+            Trip.id != trip.id,
+            Trip.trailer_id == trailer_id,
+        )
+    )
+    for peer in peers.scalars():
+        # Schedule overlap is reported separately; this catches missing/incomplete schedule bounds.
+        start_self = trip.planned_start_at
+        end_self = trip.expected_completion_at
+        if (
+            start_self is not None
+            and end_self is not None
+            and peer.planned_start_at is not None
+            and peer.expected_completion_at is not None
+            and _half_open_intervals_overlap(
+                start_self, end_self, peer.planned_start_at, peer.expected_completion_at
+            )
+        ):
+            continue
+        conflicts.append(
+            _conflict_record(
+                code=TRIP_TRAILER_PEER_ASSIGNMENT,
+                message=(
+                    f"Trailer is already on trip {peer.trip_number or peer.id} "
+                    f"({peer.status}). This assignment is a separate operational plan."
+                ),
+                resource="trailer",
+                resource_id=int(trailer_id),
+                peer_trip_id=int(peer.id),
+                peer_trip_number=str(peer.trip_number or ""),
+                trip_id=int(trip.id),
+                peer_id=int(peer.id),
+            )
+        )
+
+
+async def _collect_trailer_physical_planning_mismatch(
+    db: AsyncSession,
+    tenant_id: int,
+    *,
+    truck_id: int | None,
+    trailer_id: int | None,
+    conflicts: list[dict[str, Any]] | None,
+) -> None:
+    """Trip plan truck differs from confirmed physical hook — plan override only (not EQ02)."""
+    if conflicts is None or truck_id is None or trailer_id is None:
+        return
+    hooked_truck_id = await db.scalar(
+        select(EquipmentCurrentAttachment.truck_id).where(
+            EquipmentCurrentAttachment.tenant_id == tenant_id,
+            EquipmentCurrentAttachment.trailer_id == trailer_id,
+        )
+    )
+    if hooked_truck_id is None or int(hooked_truck_id) == int(truck_id):
+        return
+    conflicts.append(
+        _conflict_record(
+            code=TRAILER_PHYSICAL_PLANNING_MISMATCH,
+            message=(
+                f"Trailer is physically hooked to truck {hooked_truck_id}, not truck {truck_id}. "
+                "Proceeding updates this trip plan only — use equipment confirm to change physical hook."
+            ),
+            resource="trailer",
+            resource_id=int(trailer_id),
+            physical_truck_id=int(hooked_truck_id),
+            planned_truck_id=int(truck_id),
+            trailer_id=int(trailer_id),
+        )
+    )
+
+
+async def _gather_trip_assignment_operational_conflicts(
+    db: AsyncSession,
+    tenant_id: int,
+    trip: Trip,
+    *,
+    driver_id: int | None,
+    truck_id: int | None,
+    trailer_id: int | None,
+) -> list[dict[str, Any]]:
+    conflicts: list[dict[str, Any]] = []
+    await _assert_f01_committed_assignment_gates(
+        db,
+        tenant_id,
+        trip,
+        driver_id=driver_id,
+        truck_id=truck_id,
+        trailer_id=trailer_id,
+        conflicts=conflicts,
+    )
+    return conflicts
+
+
+def _validate_dispatcher_override_keys(
+    override: TripDispatcherOperationalOverride,
+    conflicts: list[dict[str, Any]],
+) -> None:
+    eligible = [c for c in conflicts if c.get("code") in TRIP_ASSIGNMENT_OPERATIONAL_OVERRIDE_ELIGIBLE_CODES]
+    if not eligible:
+        _raise_assignment_conflicts(conflicts)
+    expected = {c["conflict_key"] for c in eligible}
+    submitted = set(override.conflict_keys)
+    if submitted != expected:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "Operational conflict changed since confirmation; review and try again",
+                "code": OPERATIONAL_OVERRIDE_STALE,
+                "override_eligible": True,
+                "conflicts": conflicts,
+            },
+        )
 
 
 async def _validate_committed_assignment_schedule_exclusivity(
@@ -1448,6 +1648,7 @@ async def _validate_committed_assignment_schedule_exclusivity(
     driver_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
+    conflicts: list[dict[str, Any]] | None = None,
 ) -> None:
     """F-01 committed assignment: block overlapping bounded intervals on shared resources (assigned peers).
 
@@ -1489,11 +1690,35 @@ async def _validate_committed_assignment_schedule_exclusivity(
             peer.expected_completion_at,
         ):
             continue
+        resource = "trailer"
+        resource_id = trailer_id
+        if peer.driver_id == driver_id and driver_id is not None:
+            resource = "driver"
+            resource_id = driver_id
+        elif peer.truck_id == truck_id and truck_id is not None:
+            resource = "truck"
+            resource_id = truck_id
+        entry = _conflict_record(
+            code=TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP,
+            message="Committed trip schedule overlaps another trip on the same resource",
+            resource=resource,
+            resource_id=int(resource_id) if resource_id is not None else None,
+            peer_trip_id=int(peer.id),
+            peer_trip_number=str(peer.trip_number or ""),
+            trip_id=int(trip.id),
+            peer_id=int(peer.id),
+            resource_kind=resource,
+        )
+        if conflicts is not None:
+            conflicts.append(entry)
+            continue
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
-                "detail": "Committed trip schedule overlaps another trip on the same resource",
+                "detail": entry["message"],
                 "code": TRIP_ASSIGNMENT_COMMITTED_SCHEDULE_OVERLAP,
+                "override_eligible": True,
+                "conflicts": [entry],
             },
         )
 
@@ -1538,6 +1763,7 @@ async def _validate_decision10_schedule_overlap(
     driver_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
+    conflicts: list[dict[str, Any]] | None = None,
 ) -> None:
     """Issue I16 — Decision 10 (MASTER Appendix G): overlap only when both bounds exist.
 
@@ -1568,11 +1794,26 @@ async def _validate_decision10_schedule_overlap(
         if other.expected_completion_at is None:
             continue
         if trip.planned_start_at < other.expected_completion_at:
+            entry = _conflict_record(
+                code=TRIP_ASSIGNMENT_SCHEDULE_OVERLAP,
+                message="Planned start overlaps current in-progress trip expected completion",
+                resource="driver" if driver_id == other.driver_id else "truck",
+                resource_id=int(driver_id or truck_id or trailer_id or 0) or None,
+                peer_trip_id=int(other.id),
+                peer_trip_number=str(other.trip_number or ""),
+                trip_id=int(trip.id),
+                peer_id=int(other.id),
+            )
+            if conflicts is not None:
+                conflicts.append(entry)
+                continue
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
-                    "detail": "Planned start overlaps current in-progress trip expected completion",
+                    "detail": entry["message"],
                     "code": TRIP_ASSIGNMENT_SCHEDULE_OVERLAP,
+                    "override_eligible": True,
+                    "conflicts": [entry],
                 },
             )
 
@@ -1629,7 +1870,7 @@ async def update_trip_assignment(
 
     before = _assignment_snapshot(trip)
 
-    await _assert_f01_committed_assignment_gates(
+    conflicts = await _gather_trip_assignment_operational_conflicts(
         db,
         tenant_id,
         trip,
@@ -1637,6 +1878,48 @@ async def update_trip_assignment(
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
     )
+    override = body.dispatcher_operational_override
+    if conflicts:
+        if override is None:
+            _raise_assignment_conflicts(conflicts)
+        _validate_dispatcher_override_keys(override, conflicts)
+        from app.services.audit_events import write_audit_event
+
+        await write_audit_event(
+            db,
+            tenant_id=int(tenant_id),
+            module="trips",
+            entity_type="trip",
+            entity_id=str(int(trip.id)),
+            entity_label=str(trip.trip_number),
+            action=TRIP_ASSIGNMENT_OVERRIDE_AUDIT_ACTION,
+            source="api",
+            actor_user_id=actor_user_id,
+            actor_label=actor_label,
+            request_id=request_id,
+            correlation_id=request_id,
+            snapshot_before={"assignment": dict(before), "conflicts": conflicts},
+            snapshot_after={
+                "assignment": {
+                    "driver_id": body.driver_id,
+                    "truck_id": body.truck_id,
+                    "trailer_id": body.trailer_id,
+                },
+                "override_reason": override.reason.strip(),
+                "conflict_keys": list(override.conflict_keys),
+            },
+            context_json={"trip_number": trip.trip_number},
+            best_effort=False,
+        )
+    elif override is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "detail": "No operational conflict remains for this override",
+                "code": OPERATIONAL_OVERRIDE_STALE,
+                "override_eligible": False,
+            },
+        )
 
     trip.driver_id = body.driver_id
     trip.truck_id = body.truck_id

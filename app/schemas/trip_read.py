@@ -167,6 +167,15 @@ class AddTripLoadBody(BaseModel):
     sequence_hint: Optional[int] = None
 
 
+class TripDispatcherOperationalOverride(BaseModel):
+    """Authorized dispatcher override for operational trip-assignment conflicts (revalidated server-side)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(..., min_length=3, max_length=500)
+    conflict_keys: list[str] = Field(..., min_length=1, max_length=32)
+
+
 class TripAssignmentBody(BaseModel):
     """Decision 14A: set trip movement assignment; use null to clear a slot (all keys required in JSON)."""
 
@@ -175,6 +184,7 @@ class TripAssignmentBody(BaseModel):
     driver_id: int | None
     truck_id: int | None
     trailer_id: int | None
+    dispatcher_operational_override: TripDispatcherOperationalOverride | None = None
 
 
 class TripScheduleBody(BaseModel):

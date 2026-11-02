@@ -16,6 +16,12 @@ import {
   isTripAssignmentPartialError,
   validateDispatchHomeAssignment,
 } from "@/dispatch/dispatchHomeAssignTrip";
+import {
+  buildOperationalOverridePayload,
+  parseTripAssignmentOperationalConflict,
+  type TripAssignmentOperationalConflictDetail,
+} from "@/dispatch/tripAssignmentOperationalConflict";
+import DispatcherOperationalConflictDialog from "@/components/dispatch/DispatcherOperationalConflictDialog";
 import type { UnassignedLoadQueueRow } from "@/hooks/useDispatchHomeDashboard";
 import { OPS } from "@/routes";
 
@@ -52,6 +58,8 @@ export default function DispatchUnassignedLoadAssignRow({
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [recoveryTrip, setRecoveryTrip] = useState<RecoveryTrip | null>(null);
+  const [operationalConflict, setOperationalConflict] =
+    useState<TripAssignmentOperationalConflictDetail | null>(null);
   const submitLock = useRef(false);
   const hintSeq = useRef(0);
 
@@ -122,7 +130,7 @@ export default function DispatchUnassignedLoadAssignRow({
     trailer_id: trailerId === "" ? null : trailerId,
   });
 
-  const assignAndCreateTrip = async () => {
+  const assignAndCreateTrip = async (override?: { reason: string; conflict_keys: string[] }) => {
     if (submitLock.current || busy) return;
     const selection = {
       driverId: driverId === "" ? null : driverId,
@@ -139,16 +147,26 @@ export default function DispatchUnassignedLoadAssignRow({
     setError(null);
     setSuccess(null);
     try {
-      const payload = assignmentPayload();
+      const payload = {
+        ...assignmentPayload(),
+        ...(override ? { dispatcher_operational_override: override } : {}),
+      };
       const trip = recoveryTrip
         ? await updateTripAssignment(recoveryTrip.id, payload)
         : await createTripForLoadAssignment(row.id, payload);
       const label = trip.trip_number?.trim() || `Trip ${trip.id}`;
       setRecoveryTrip(null);
+      setOperationalConflict(null);
       setSuccess(`Assigned ${label}. Opening trip…`);
       onAssigned();
       navigate(OPS.TRIP_DETAIL(trip.id));
     } catch (e) {
+      const conflict = parseTripAssignmentOperationalConflict(e);
+      if (conflict) {
+        setOperationalConflict(conflict);
+        setError(null);
+        return;
+      }
       if (isTripAssignmentPartialError(e)) {
         setRecoveryTrip({ id: e.tripId, tripNumber: e.tripNumber });
         setError(e.message);
@@ -317,6 +335,18 @@ export default function DispatchUnassignedLoadAssignRow({
           </div>
         </div>
       ) : null}
+      <DispatcherOperationalConflictDialog
+        open={operationalConflict != null}
+        conflicts={operationalConflict?.conflicts ?? []}
+        busy={busy}
+        onCancel={() => setOperationalConflict(null)}
+        onProceed={(reason) => {
+          if (!operationalConflict) return;
+          void assignAndCreateTrip(
+            buildOperationalOverridePayload(operationalConflict.conflicts, reason),
+          );
+        }}
+      />
     </li>
   );
 }

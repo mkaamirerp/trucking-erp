@@ -419,13 +419,24 @@ class TestF01CommittedAssignmentExclusivity:
         d0, t0, r0 = await integration_scope.create_fleet_bundle(f"F01M-{uuid.uuid4().hex[:6]}")
         tr_a = await integration_scope.post_planned_trip([])
         tr_b = await integration_scope.post_planned_trip([])
-        for trip_id in (tr_a.json()["id"], tr_b.json()["id"]):
-            r = await integration_scope.client.put(
-                f"/api/v1/trips/{trip_id}/assignment",
-                headers=integration_scope.headers,
-                json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
-            )
-            assert r.status_code == 200
+        trip_a = tr_a.json()["id"]
+        first = await integration_scope.client.put(
+            f"/api/v1/trips/{trip_a}/assignment",
+            headers=integration_scope.headers,
+            json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
+        )
+        assert first.status_code == 200
+        trip_b = tr_b.json()["id"]
+        second = await integration_scope.client.put(
+            f"/api/v1/trips/{trip_b}/assignment",
+            headers=integration_scope.headers,
+            json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
+        )
+        assert second.status_code == 409
+        from app.constants.trip_dispatch import TRIP_TRAILER_PEER_ASSIGNMENT
+
+        assert second.json()["detail"]["code"] == TRIP_TRAILER_PEER_ASSIGNMENT
+        assert second.json()["detail"].get("override_eligible") is True
 
 
     async def test_schedule_update_cannot_bypass_committed_overlap(self, integration_scope) -> None:

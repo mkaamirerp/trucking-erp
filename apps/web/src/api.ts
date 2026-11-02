@@ -1548,6 +1548,10 @@ export type TripAssignmentPayload = {
   driver_id: number | null;
   truck_id: number | null;
   trailer_id: number | null;
+  dispatcher_operational_override?: {
+    reason: string;
+    conflict_keys: string[];
+  } | null;
 };
 
 export async function updateTripAssignment(tripId: number, body: TripAssignmentPayload): Promise<TripDetail> {
@@ -2585,7 +2589,7 @@ export async function getTruckAssignmentHints(truckId: number) {
 /** Create planned trip for a load and persist movement assignment on the Trip (not Load). */
 export async function createTripForLoadAssignment(
   loadId: number,
-  assignment: { driver_id: number | null; truck_id: number | null; trailer_id: number | null },
+  assignment: TripAssignmentPayload,
 ): Promise<TripDetail> {
   const trip = await createPlannedTrip({
     load_ids: [loadId],
