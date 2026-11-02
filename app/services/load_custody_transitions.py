@@ -924,9 +924,19 @@ def _correction_response(
 
 
 def _merge_correction_fields(
-    target: LoadCustodyEvent, body: CorrectCustodyEventBody
+    target: LoadCustodyEvent,
+    body: CorrectCustodyEventBody,
+    events: list[LoadCustodyEvent],
+    *,
+    exclude_correction_id: int | None = None,
 ) -> dict:
-    return custody_reads.merge_correction_amendments(target, body)
+    latest = custody_reads.latest_applied_correction_for_target(
+        events,
+        int(target.id),
+        exclude_correction_id=exclude_correction_id,
+    )
+    baseline = custody_reads.effective_correction_baseline(target, latest)
+    return custody_reads.merge_correction_amendments(baseline, body)
 
 
 def _amended_event_for_compare(target: LoadCustodyEvent, merged: dict) -> LoadCustodyEvent:
@@ -1029,6 +1039,8 @@ async def correct_load_custody_event(
             "Cannot correct a correction event; correct the original operational event",
         )
 
+    all_events = await custody_reads.fetch_load_custody_events_ordered(db, tenant_id, load_id)
+
     if body.idempotency_key:
         existing = await _find_event_by_idempotency(db, tenant_id, load_id, body.idempotency_key)
         if existing is not None:
@@ -1036,7 +1048,12 @@ async def correct_load_custody_event(
                 existing.event_type == CUSTODY_EVENT_CORRECTION
                 and existing.corrects_event_id == int(target.id)
             ):
-                replay_merged = _merge_correction_fields(target, body)
+                replay_merged = _merge_correction_fields(
+                    target,
+                    body,
+                    all_events,
+                    exclude_correction_id=int(existing.id),
+                )
                 if not custody_reads.correction_matches_request(
                     existing, replay_merged, reason=body.reason
                 ):
@@ -1057,14 +1074,18 @@ async def correct_load_custody_event(
                 "idempotency_key already used for a different custody event on this Load",
             )
 
-    merged = _merge_correction_fields(target, body)
+    merged = _merge_correction_fields(target, body, all_events)
     await _validate_correction_references(db, tenant_id, merged)
 
+    baseline = custody_reads.effective_correction_baseline(
+        target,
+        custody_reads.latest_applied_correction_for_target(all_events, int(target.id)),
+    )
+    before_amend = _amended_event_for_compare(target, baseline)
     amended = _amended_event_for_compare(target, merged)
 
-    all_events = await custody_reads.fetch_load_custody_events_ordered(db, tenant_id, load_id)
     semantic_changed = (
-        custody_reads.custody_event_semantic_tuple(target)
+        custody_reads.custody_event_semantic_tuple(before_amend)
         != custody_reads.custody_event_semantic_tuple(amended)
     )
     later_chain = custody_reads.has_later_chain_event(all_events, target)

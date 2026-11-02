@@ -41,7 +41,7 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
-from tests.support.integration_ready_load import api_create_ready_load
+from tests.support.integration_test_resources import integration_scope_context
 
 REQUIRES_TENANT_DB = not (
     os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
@@ -177,11 +177,59 @@ def test_merge_explicit_null_clears_trailer() -> None:
         terminal_id=5,
         trailer_id=10,
     )
+    baseline = custody_reads.effective_correction_baseline(target, None)
     body = CorrectCustodyEventBody.model_validate(
         {"reason": "clear trailer", "trailer_id": None, "placement_after": "staged"}
     )
-    merged = custody_reads.merge_correction_amendments(target, body)
+    merged = custody_reads.merge_correction_amendments(baseline, body)
     assert merged["trailer_id"] is None
+
+
+def test_second_correction_uses_latest_applied_baseline() -> None:
+    t0 = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    t1 = datetime(2026, 1, 1, 13, 30, tzinfo=timezone.utc)
+    original = _ev(
+        eid=1,
+        event_type=CUSTODY_EVENT_TRIP_ACCEPT,
+        occurred_at=t0,
+        owner=CUSTODY_OWNER_TRIP,
+        trailer_id=500,
+    )
+    correction1 = _ev(
+        eid=2,
+        event_type=CUSTODY_EVENT_CORRECTION,
+        occurred_at=t0,
+        owner=CUSTODY_OWNER_TRIP,
+        trailer_id=600,
+    )
+    correction1.corrects_event_id = 1
+    correction1.reconciliation_status = CUSTODY_RECONCILIATION_APPLIED
+    events = [original, correction1]
+    baseline = custody_reads.effective_correction_baseline(
+        original,
+        custody_reads.latest_applied_correction_for_target(events, 1),
+    )
+    assert baseline["trailer_id"] == 600
+    body2 = CorrectCustodyEventBody.model_validate(
+        {"reason": "Fix pickup time only", "occurred_at": t1.isoformat()}
+    )
+    merged2 = custody_reads.merge_correction_amendments(baseline, body2)
+    assert merged2["trailer_id"] == 600
+    assert merged2["occurred_at"] == t1
+    correction2 = _ev(
+        eid=3,
+        event_type=CUSTODY_EVENT_CORRECTION,
+        occurred_at=t1,
+        owner=CUSTODY_OWNER_TRIP,
+        trailer_id=600,
+    )
+    correction2.corrects_event_id = 1
+    correction2.reconciliation_status = CUSTODY_RECONCILIATION_APPLIED
+    derived = custody_reads.derive_custody_snapshot_from_events(
+        [original, correction1, correction2]
+    )
+    assert derived.custody_trailer_id == 600
+    assert derived.custody_since_at == t1
 
 
 def test_coherence_rejects_trip_owner_with_terminal() -> None:
@@ -224,31 +272,35 @@ def test_correct_custody_body_requires_reason() -> None:
         CorrectCustodyEventBody.model_validate({"trailer_id": 2})
 
 
-async def _first_driver_truck_trailer(client: AsyncClient) -> tuple[int, int, int] | None:
-    dr = await client.get("/api/v1/drivers?limit=5", headers=AUTH_HEADERS)
-    tr = await client.get("/api/v1/trucks?page=1&size=5", headers=AUTH_HEADERS)
-    rr = await client.get("/api/v1/trailers?page=1&size=10", headers=AUTH_HEADERS)
-    if dr.status_code != 200 or tr.status_code != 200 or rr.status_code != 200:
-        return None
-    dlist = dr.json()
-    tlist = tr.json().get("items") or []
-    rlist = rr.json().get("items") or []
-    if not dlist or not tlist or len(rlist) < 2:
-        return None
-    return int(dlist[0]["id"]), int(tlist[0]["id"]), int(rlist[0]["id"]), int(rlist[1]["id"])
+@pytest.fixture
+async def integration_scope(client, override_auth_tenant):
+    async with integration_scope_context(client, AUTH_HEADERS, "f03_custody") as scope:
+        yield scope
+
+
+async def _create_second_trailer(client: AsyncClient, scope, tag: str) -> int:
+    suffix = uuid.uuid4().hex[:10]
+    rr = await client.post(
+        "/api/v1/trailers",
+        headers=AUTH_HEADERS,
+        json={"unit_number": f"F03-{tag}-{suffix[:6]}", "status": "active"},
+    )
+    assert rr.status_code == 201, rr.text
+    trailer_id = int(rr.json()["id"])
+    scope.tracker.track_trailer(trailer_id)
+    return trailer_id
 
 
 async def _create_assigned_trip_for_load(
-    client: AsyncClient, load_id: int, *, trailer_id: int
+    client: AsyncClient,
+    scope,
+    load_id: int,
+    *,
+    driver_id: int,
+    truck_id: int,
+    trailer_id: int,
 ) -> int:
-    assets = await _first_driver_truck_trailer(client)
-    assert assets is not None
-    driver_id, truck_id, _t1, _t2 = assets
-    created = await client.post(
-        "/api/v1/trips",
-        headers=AUTH_HEADERS,
-        json={"status": "planned", "job_type": "freight_load", "load_ids": [load_id]},
-    )
+    created = await scope.post_planned_trip([load_id])
     assert created.status_code == 201, created.text
     trip_id = int(created.json()["id"])
     assigned = await client.put(
@@ -263,17 +315,16 @@ async def _create_assigned_trip_for_load(
 @pytest.mark.skipif(REQUIRES_TENANT_DB, reason="tenant database URL required")
 @pytest.mark.asyncio
 async def test_custody_correction_applied_without_later_events(
-    client: AsyncClient, override_auth_tenant
+    client: AsyncClient, integration_scope
 ) -> None:
-    assets = await _first_driver_truck_trailer(client)
-    if assets is None:
-        pytest.skip("need driver/truck/two trailers")
-    _d, _k, t1, t2 = assets
-    ready = await api_create_ready_load(
-        client, AUTH_HEADERS, f"F03-{uuid.uuid4().hex[:8]}"
-    )
+    driver_id, truck_id, t1 = await integration_scope.create_fleet_bundle("F03-A")
+    t2 = await _create_second_trailer(client, integration_scope, "B")
+    ready = await integration_scope.create_ready_load(f"F03-{uuid.uuid4().hex[:8]}")
     load_id = int(ready["id"])
-    trip_id = await _create_assigned_trip_for_load(client, load_id, trailer_id=t1)
+    trip_id = await _create_assigned_trip_for_load(
+        client, integration_scope, load_id,
+        driver_id=driver_id, truck_id=truck_id, trailer_id=t1,
+    )
 
     acc = await accept_custody(client, AUTH_HEADERS, trip_id, load_id, reset_unknown=False)
     assert acc.status_code == 200, acc.text
@@ -321,18 +372,17 @@ async def test_custody_correction_applied_without_later_events(
 @pytest.mark.skipif(REQUIRES_TENANT_DB, reason="tenant database URL required")
 @pytest.mark.asyncio
 async def test_custody_correction_review_required_with_later_handoff(
-    client: AsyncClient, override_auth_tenant
+    client: AsyncClient, integration_scope
 ) -> None:
-    assets = await _first_driver_truck_trailer(client)
-    if assets is None:
-        pytest.skip("need driver/truck/two trailers")
-    _d, _k, t1, t2 = assets
+    driver_id, truck_id, t1 = await integration_scope.create_fleet_bundle("F03-HO")
+    t2 = await _create_second_trailer(client, integration_scope, "HO2")
     terminal_id = await ensure_active_terminal(client, AUTH_HEADERS)
-    ready = await api_create_ready_load(
-        client, AUTH_HEADERS, f"F03-HO-{uuid.uuid4().hex[:8]}"
-    )
+    ready = await integration_scope.create_ready_load(f"F03-HO-{uuid.uuid4().hex[:8]}")
     load_id = int(ready["id"])
-    trip_id = await _create_assigned_trip_for_load(client, load_id, trailer_id=t1)
+    trip_id = await _create_assigned_trip_for_load(
+        client, integration_scope, load_id,
+        driver_id=driver_id, truck_id=truck_id, trailer_id=t1,
+    )
 
     acc = await accept_custody(client, AUTH_HEADERS, trip_id, load_id, reset_unknown=False)
     assert acc.status_code == 200, acc.text

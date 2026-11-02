@@ -639,6 +639,44 @@ def _applied_corrections_by_target(
     return out
 
 
+def latest_applied_correction_for_target(
+    events: list[LoadCustodyEvent],
+    target_id: int,
+    *,
+    exclude_correction_id: int | None = None,
+) -> LoadCustodyEvent | None:
+    best: LoadCustodyEvent | None = None
+    for ev in sorted(events, key=_event_sort_key):
+        if ev.event_type != CUSTODY_EVENT_CORRECTION:
+            continue
+        if ev.corrects_event_id is None or int(ev.corrects_event_id) != int(target_id):
+            continue
+        if ev.reconciliation_status != CUSTODY_RECONCILIATION_APPLIED:
+            continue
+        if exclude_correction_id is not None and int(ev.id) == int(exclude_correction_id):
+            continue
+        if best is None or int(ev.id) > int(best.id):
+            best = ev
+    return best
+
+
+def effective_correction_baseline(
+    target: LoadCustodyEvent,
+    latest_applied: LoadCustodyEvent | None,
+) -> dict:
+    """Effective custody fields before applying a new correction amendment."""
+    source = latest_applied if latest_applied is not None else target
+    return {
+        "occurred_at": source.occurred_at,
+        "custody_owner_after": source.custody_owner_after,
+        "placement_after": source.placement_after,
+        "trip_id": source.trip_id,
+        "terminal_id": source.terminal_id,
+        "trailer_id": source.trailer_id,
+        "notes": source.notes,
+    }
+
+
 def _effective_after_fields(
     original: LoadCustodyEvent, correction: LoadCustodyEvent | None
 ) -> LoadCustodyEvent:
@@ -752,19 +790,12 @@ def validate_custody_after_fields(
 
 
 def merge_correction_amendments(
-    target: LoadCustodyEvent, body: CorrectCustodyEventBody
+    baseline: dict,
+    body: CorrectCustodyEventBody,
 ) -> dict:
     """Apply only fields present on the request; explicit null clears nullable FKs/notes."""
     fields_set = body.model_fields_set
-    merged = {
-        "occurred_at": target.occurred_at,
-        "custody_owner_after": target.custody_owner_after,
-        "placement_after": target.placement_after,
-        "trip_id": target.trip_id,
-        "terminal_id": target.terminal_id,
-        "trailer_id": target.trailer_id,
-        "notes": target.notes,
-    }
+    merged = dict(baseline)
     if "occurred_at" in fields_set:
         if body.occurred_at is None:
             raise HTTPException(
