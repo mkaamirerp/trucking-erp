@@ -216,9 +216,6 @@ describe("DispatchUnassignedLoadAssignRow recovery persistence", () => {
     await act(async () => {
       (container.querySelector('[data-testid="leave-queue"]') as HTMLButtonElement).click();
     });
-    await act(async () => {
-      (container.querySelector('[data-testid="unassigned-load-assign-toggle-9001"]') as HTMLButtonElement).click();
-    });
     expect(container.querySelector('[data-testid="dispatch-home-partial-trip-recovery"]')).toBeNull();
     const assignBtn = container.querySelector(
       '[data-testid="dispatch-home-assign-create-trip"]',
