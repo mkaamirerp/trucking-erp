@@ -19,6 +19,10 @@ F02_FMP = "f02_trailer_placement_fmp"
 F02_X5 = "f02_trailer_placement_x5"
 APPROVED_F02_HEADS = frozenset({F02_FMP, F02_X5})
 
+CP3_FMP = "dispatch_cp3_trip_movement_route_fmp"
+CP3_X5 = "dispatch_cp3_trip_movement_route_x5"
+APPROVED_CP3_HEADS = frozenset({CP3_FMP, CP3_X5})
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -168,6 +172,20 @@ def assert_f02_plan_safe(plan: list[str], *, current: str | None, target: str) -
         raise RevisionPlanError("refusing F02 sibling cross-branch migration")
 
 
+def assert_cp3_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both CP3 sibling migrations (same column DDL)."""
+    if target not in APPROVED_CP3_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_CP3_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "CP3 plan must install exactly its own branch-specific revision"
+        )
+    other = CP3_X5 if target == CP3_FMP else CP3_FMP
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing CP3 sibling cross-branch migration")
+
+
 def approved_heads_are_split(script: ScriptDirectory) -> bool:
     """Recognize the reviewed two-head migration layouts. upgrade head stays refused."""
     heads = set(script.get_heads())
@@ -175,6 +193,7 @@ def approved_heads_are_split(script: ScriptDirectory) -> bool:
         APPROVED_SPLIT_HEADS,
         APPROVED_EQ01_HEADS,
         APPROVED_F02_HEADS,
+        APPROVED_CP3_HEADS,
     )
 
 
@@ -203,7 +222,9 @@ def migration_target_for_request(
     if current == requested:
         return requested
 
-    if heads == APPROVED_F02_HEADS:
+    if heads == APPROVED_CP3_HEADS:
+        allowed = APPROVED_CP3_HEADS
+    elif heads == APPROVED_F02_HEADS:
         allowed = APPROVED_F02_HEADS | APPROVED_EQ01_HEADS
     elif heads == APPROVED_EQ01_HEADS:
         allowed = APPROVED_EQ01_HEADS
@@ -270,6 +291,25 @@ def fuel_test_migrate_target(script: ScriptDirectory, current: str | None) -> st
 
 def assert_target_matches_history(script: ScriptDirectory, current: str | None, target: str) -> list[str]:
     """Return the upgrade plan or raise RevisionPlanError."""
+    if current in APPROVED_CP3_HEADS and target in APPROVED_CP3_HEADS and current != target:
+        raise RevisionPlanError(
+            f"database is already at {current}; refusing a second CP3 revision"
+        )
+    if target in APPROVED_CP3_HEADS and current == target:
+        return []
+    if target == CP3_FMP:
+        if current is None or not on_fmp_line(script, current):
+            raise RevisionPlanError(
+                f"{CP3_FMP} requires established FMP lineage; current is {current}"
+            )
+    if target == CP3_X5:
+        if current is not None and current != X5 and POD_X5 not in ancestor_revisions(
+            script, current
+        ):
+            raise RevisionPlanError(
+                f"{CP3_X5} requires x5/POD-x5 lineage; current is {current}"
+            )
+
     if current in APPROVED_F02_HEADS and target in APPROVED_F02_HEADS and current != target:
         raise RevisionPlanError(
             f"database is already at {current}; refusing a second F02 revision"
@@ -391,6 +431,19 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
         ):
             raise RevisionPlanError("x5 F02 plan crosses into the FMP/DW-1 branch")
         assert_f02_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_CP3_HEADS:
+        if target == CP3_FMP and any(
+            rev in {POD_X5, LN01_X5, EQ01_X5, F02_X5, CP3_X5} for rev in plan
+        ):
+            raise RevisionPlanError("FMP CP3 plan crosses into the x5 branch")
+        if target == CP3_X5 and any(
+            rev == POD_DW1 or rev == LN01_FMP or rev == EQ01_FMP or rev == F02_FMP
+            or rev == FMP02 or rev.startswith("dw0") or rev.startswith("dw1")
+            or rev == CP3_FMP or rev == "f03_custody_event_corrections"
+            for rev in plan
+        ):
+            raise RevisionPlanError("x5 CP3 plan crosses into the FMP/DW-1 branch")
+        assert_cp3_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

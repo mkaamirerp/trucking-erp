@@ -109,6 +109,7 @@ APPROVED_F02_HEADS="$(printf '%s\n' f02_trailer_placement_fmp f02_trailer_placem
 APPROVED_LN01_HEADS="$(printf '%s\n' ln01_load_number_periods_fmp ln01_load_number_periods_x5 | sort)"
 APPROVED_POD_HEADS="$(printf '%s\n' i14_load_pod_evidence i14_load_pod_evidence_x5 | sort)"
 APPROVED_FMP_X5_HEADS="$(printf '%s\n' fmp02_fmp_tenant_scope i14_load_pod_evidence_x5 | sort)"
+APPROVED_CP3_HEADS="$(printf '%s\n' dispatch_cp3_trip_movement_route_fmp dispatch_cp3_trip_movement_route_x5 | sort)"
 if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
   echo "  tenant heads: 1"
 elif [ "$HEAD_IDS" = "$APPROVED_F02_HEADS" ]; then
@@ -135,6 +136,11 @@ elif [ "$HEAD_IDS" = "$APPROVED_POD_HEADS" ]; then
 elif [ "$HEAD_IDS" = "$APPROVED_FMP_X5_HEADS" ]; then
   echo "  tenant heads: 2 (FMP line + x5 POD: fmp02_fmp_tenant_scope + i14_load_pod_evidence_x5)"
   echo "  upgrade head is forbidden. Pin explicit revisions (e.g. fmp01_future_movement_plan)."
+elif [ "$HEAD_IDS" = "$APPROVED_CP3_HEADS" ]; then
+  echo "  tenant heads: 2 (approved CP3 split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         dispatch_cp3_trip_movement_route_fmp"
+  echo "    x5 / POD-x5 line: dispatch_cp3_trip_movement_route_x5"
 else
   echo "Preflight failed: tenant Alembic heads are not the single head or an approved split pair (got: $HEAD_COUNT)."
   echo "$HEADS_OUT"
