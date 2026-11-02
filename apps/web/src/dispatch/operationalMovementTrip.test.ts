@@ -2,6 +2,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import {
   OperationalTripAssignmentPartialError,
   formatMovementRouteSummary,
+  retryOperationalTripAssignment,
+  saveOperationalTripWithAssignment,
   JOB_TYPE_YARD_MOVE,
   OPERATIONAL_MOVEMENT_JOB_LABELS,
 } from "./operationalMovementTrip";
