@@ -150,7 +150,8 @@ class Settings(BaseSettings):
     # When false, the four pilot routes keep today's authorization.
     casbin_load_pilot_enforcement: bool = False
 
-    # Dispatch S0: trip assignment / schedule / movement-plan pilot. Default off.
+    # Dispatch S0 Casbin pilot (assignment, schedule, movement-plan, trip create). Default off:
+    # S0 security enforcement is inactive until CASBIN_DISPATCH_PILOT_ENFORCEMENT=1.
     casbin_dispatch_pilot_enforcement: bool = False
 
     # Storage (S3 or local)

@@ -19,15 +19,21 @@ Mark Ready, physical DELETE, notes, document confirmation, custody, and parse st
 
 ## Dispatch S0 pilot (`casbin_dispatch_pilot_enforcement`)
 
-Default off. When on, uses the same prospective policy file as the Loads pilot.
+**Default off — S0 security enforcement is inactive until `CASBIN_DISPATCH_PILOT_ENFORCEMENT=1`.** While false, the routes below keep today's authorization (authentication and existing service rules only). The dispatch pilot dependency does not call `decide()`.
+
+When on, uses the same prospective policy file as the Loads pilot.
 
 | Method | Path | Capability |
 |---|---|---|
+| `POST` | `/api/v1/trips` | `trips.records` / `create` |
+| `POST` | `/api/v1/future-movement-plans/{plan_id}/convert` | `trips.records` / `create` |
 | `PUT` | `/api/v1/trips/{trip_id}/assignment` | `trips.assignment` / `manage` |
 | `PUT` | `/api/v1/trips/{trip_id}/schedule` | `trips.schedule` / `manage` |
 | `PUT` | `/api/v1/trips/{trip_id}/movement-plan` | `trips.schedule` / `manage` |
 
 Operational override on assignment is authorized by the same assignment capability (no separate bypass route).
+
+Rollback: set `CASBIN_DISPATCH_PILOT_ENFORCEMENT` to false (default) and restart the API. No database rollback.
 
 ## Which policy is enforced
 

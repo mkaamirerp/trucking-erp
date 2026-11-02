@@ -29,6 +29,7 @@ PILOT_CAPABILITIES = frozenset(
 
 DISPATCH_PILOT_CAPABILITIES = frozenset(
     {
+        ("trips.records", "create"),
         ("trips.assignment", "manage"),
         ("trips.schedule", "manage"),
     }

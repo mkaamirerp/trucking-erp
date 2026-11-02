@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.authz.enforce import require_pilot_capability
+from app.authz.enforce import require_dispatch_pilot_capability, require_pilot_capability
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
@@ -109,6 +109,9 @@ async def convert_plan(
     body: FutureMovementConvertBody,
     tenant_id: int = Depends(require_tenant),
     user: CurrentUser = Depends(require_pilot_capability("trips.records", "create")),
+    _dispatch_create: CurrentUser = Depends(
+        require_dispatch_pilot_capability("trips.records", "create")
+    ),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> TripDetailResponse:
     out = await fmp_service.convert_future_movement_plan(

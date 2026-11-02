@@ -41,7 +41,7 @@ async def create_planned_trip(
     body: CreatePlannedTripBody,
     request: Request,
     tenant_id: int = Depends(require_tenant),
-    user: CurrentUser = Depends(get_current_user),
+    user: CurrentUser = Depends(require_dispatch_pilot_capability("trips.records", "create")),
     db: AsyncSession = Depends(get_tenant_db),
 ) -> TripDetailResponse:
     actor_user_id = int(user.tenant_user.id) if user.tenant_user else None
