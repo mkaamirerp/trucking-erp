@@ -1,0 +1,300 @@
+/* Dispatch mockup v31 shell — scoped under .dispatch-v31 (uses TruckERP tokens where aligned). */
+.dispatch-v31 {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+  background: var(--trk-bg);
+  color: var(--trk-text);
+}
+
+.dispatch-v31__note {
+  padding: 7px 14px;
+  background: var(--trk-surface-2);
+  border-bottom: 1px solid var(--trk-border);
+  color: var(--trk-text-muted);
+  font-size: 11px;
+}
+
+.dispatch-v31__note b {
+  color: var(--trk-text);
+}
+
+.dispatch-v31__bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--trk-border);
+  flex-wrap: wrap;
+  background: var(--trk-surface);
+}
+
+.dispatch-v31__bar h1 {
+  font-size: 17px;
+  margin: 0 13px 0 0;
+  font-weight: 700;
+}
+
+.dispatch-v31__spacer {
+  flex: 1;
+}
+
+.dispatch-v31__search {
+  flex: 1;
+  min-width: 180px;
+  max-width: 350px;
+  border-radius: 6px;
+  border: 1px solid var(--trk-border-strong);
+  background: var(--trk-bg);
+  color: var(--trk-text);
+  padding: 7px 9px;
+  font-size: 12px;
+}
+
+.dispatch-v31__layout {
+  display: grid;
+  grid-template-columns: clamp(260px, 24vw, 370px) minmax(0, 1fr) clamp(260px, 24vw, 370px);
+  gap: 9px;
+  padding: 10px 14px;
+  align-items: start;
+  min-height: 0;
+  flex: 1;
+}
+
+.dispatch-v31__panel {
+  background: var(--trk-surface);
+  border: 1px solid var(--trk-border);
+  border-radius: 8px;
+  overflow: hidden;
+  margin-bottom: 9px;
+}
+
+.dispatch-v31__ph {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--trk-border);
+  font-weight: 750;
+  font-size: 12px;
+}
+
+.dispatch-v31__badge {
+  border-radius: 99px;
+  background: var(--trk-surface-2);
+  padding: 2px 8px;
+  font-size: 10px;
+  color: var(--trk-text-muted);
+}
+
+.dispatch-v31__badge--amber {
+  color: var(--trk-warning, #f59e0b);
+}
+
+.dispatch-v31__footer {
+  padding: 8px 13px;
+  color: var(--trk-text-muted);
+  font-size: 10px;
+  border-top: 1px solid var(--trk-border);
+}
+
+.dispatch-v31__compact {
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--trk-border);
+  font-size: 11px;
+}
+
+.dispatch-v31__filters {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+}
+
+.dispatch-v31__filter {
+  border: 1px solid var(--trk-border-strong);
+  background: transparent;
+  color: var(--trk-text-muted);
+  padding: 5px 9px;
+  border-radius: 40px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.dispatch-v31__filter--on {
+  background: var(--trk-surface-2);
+  color: var(--trk-text);
+  border-color: var(--trk-accent);
+}
+
+.dispatch-v31__cards {
+  padding: 8px 10px;
+}
+
+.dispatch-v31__load,
+.dispatch-v31__tripcard {
+  border: 1px solid var(--trk-border-strong);
+  border-left: 4px solid var(--trk-accent);
+  border-radius: 8px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  background: var(--trk-bg);
+}
+
+.dispatch-v31__tripcard {
+  border-left-color: var(--trk-warning, #f59e0b);
+}
+
+.dispatch-v31__head {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) minmax(0, 1.25fr) auto;
+  gap: 9px;
+  align-items: center;
+  padding: 10px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.dispatch-v31__head:hover {
+  background: var(--trk-surface-2);
+}
+
+.dispatch-v31__body {
+  padding: 11px;
+  border-top: 1px solid var(--trk-border);
+  display: none;
+  font-size: 11px;
+}
+
+.dispatch-v31__load--open .dispatch-v31__body,
+.dispatch-v31__tripcard--open .dispatch-v31__body {
+  display: block;
+}
+
+.dispatch-v31__tripline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  border: 1px solid var(--trk-border);
+  padding: 9px;
+  border-radius: 6px;
+  margin: 6px 0;
+  background: var(--trk-surface-2);
+  font-size: 10px;
+}
+
+.dispatch-v31__actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.dispatch-v31__btn {
+  border: 1px solid var(--trk-border);
+  background: transparent;
+  color: var(--trk-text);
+  padding: 5px 8px;
+  border-radius: 6px;
+  font-size: 10px;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.dispatch-v31__btn:hover {
+  border-color: var(--trk-accent);
+  background: var(--trk-surface-2);
+}
+
+.dispatch-v31__btn--primary {
+  background: color-mix(in srgb, var(--trk-heading) 20%, transparent);
+  border-color: var(--trk-heading);
+  font-weight: 700;
+}
+
+.dispatch-v31__btn--danger {
+  border-color: var(--trk-danger);
+  color: var(--trk-danger);
+}
+
+.dispatch-v31__focus {
+  border: 1px solid var(--trk-border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.dispatch-v31__tripline--focused {
+  outline: 2px solid var(--trk-accent);
+  outline-offset: 1px;
+}
+
+.dispatch-v31__driver {
+  padding: 11px;
+  border-bottom: 1px solid var(--trk-border);
+  border-left: 3px solid var(--trk-success);
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.dispatch-v31__driver--busy {
+  border-left-color: var(--trk-accent);
+}
+
+.dispatch-v31__avatar {
+  width: 31px;
+  height: 31px;
+  border-radius: 50%;
+  background: var(--trk-surface-2);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 11px;
+}
+
+.dispatch-v31__muted {
+  color: var(--trk-text-muted);
+}
+
+.dispatch-v31__toolbar {
+  padding: 0 10px 8px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.dispatch-v31__main-scroll {
+  max-height: calc(100dvh - 12rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 1130px) {
+  .dispatch-v31__layout {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .dispatch-v31__layout > aside:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .dispatch-v31__layout {
+    grid-template-columns: 1fr;
+  }
+  .dispatch-v31__layout > aside:last-child {
+    grid-column: auto;
+  }
+  .dispatch-v31__head {
+    grid-template-columns: 95px 1fr;
+  }
+  .dispatch-v31__head .dispatch-v31__route {
+    grid-column: 1 / -1;
+  }
+}
