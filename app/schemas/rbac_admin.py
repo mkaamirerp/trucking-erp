@@ -87,3 +87,16 @@ class EffectiveResponse(BaseModel):
     items: dict[str, EffectiveItemResponse]
     capability_pairs: list[list[str]]
     sources: dict[str, list[str]] | None = None
+
+
+class RbacAuditEntryOut(BaseModel):
+    id: int
+    event_at: datetime
+    actor_label: str
+    action: str
+    summary: str
+    entity_label: str
+
+
+class RbacAuditListResponse(BaseModel):
+    items: list[RbacAuditEntryOut]

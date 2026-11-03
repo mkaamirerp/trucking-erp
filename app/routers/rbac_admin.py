@@ -20,6 +20,7 @@ from app.schemas.rbac_admin import (
     EffectiveResponse,
     MatrixResponse,
     MemberOut,
+    RbacAuditListResponse,
     SeedResponse,
     SetMemberLimitsIn,
     SetMemberPoliciesIn,
@@ -61,12 +62,29 @@ async def get_matrix(
 
 @router.post("/seed", response_model=SeedResponse, dependencies=[Depends(_ensure_rbac_installed)])
 async def post_seed(
+    request: Request,
     tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    created = await svc.seed_system_policies_async(db, tenant_id)
+    created = await svc.seed_system_policies_async(
+        db,
+        tenant_id,
+        actor_member_id=current_user.member_id,
+        request_id=_request_id(request),
+    )
     await db.commit()
     return SeedResponse(created=created)
+
+
+@router.get("/audit", response_model=RbacAuditListResponse, dependencies=[Depends(_ensure_rbac_installed)])
+async def get_rbac_audit(
+    tenant_id: int = Depends(require_tenant),
+    db: AsyncSession = Depends(get_tenant_db),
+    limit: int = 100,
+):
+    items = await svc.list_rbac_audit(db, tenant_id, limit=limit)
+    return RbacAuditListResponse(items=items)
 
 
 @router.post("/policies", dependencies=[Depends(_ensure_rbac_installed)])
