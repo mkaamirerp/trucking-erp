@@ -1,0 +1,65 @@
+{
+  "never_commit_globs": [
+    "*.pem",
+    "*.key",
+    "id_rsa*",
+    "**/local.env",
+    "**/docker-compose.local.yml",
+    "**/*compose*.local.yml",
+    "*.sql.gz",
+    "*.dump",
+    "*.bak.sql",
+    "**/pgdata/**",
+    "**/storage_persistent/**",
+    "**/credentials*.json",
+    "**/client_secret*.json",
+    "**/.env",
+    "**/.env.*",
+    "apps/web/dist/**",
+    "runtime/rendered/**"
+  ],
+  "never_commit_path_regex": [
+    "(?i)(^|/)(local\\.env|docker-compose\\.local\\.yml)$",
+    "(?i)(^|/).*\\.pem$",
+    "(?i)(^|/)secrets/",
+    "(?i)(^|/)backups/",
+    "(?i)(^|/)dump/"
+  ],
+  "never_commit_content_regex": [
+    "(?i)(postgresql|postgres)(\\+asyncpg)?://[^\\s\"']+",
+    "(?i)sk-ant-[a-z0-9_-]{20,}",
+    "(?i)AKIA[0-9A-Z]{16}",
+    "(?i)-----BEGIN (RSA |OPENSSH |EC )?PRIVATE KEY-----"
+  ],
+  "protected_globs": [
+    "docker-compose.yml",
+    "docker-compose*.yml",
+    "infra/nginx/**",
+    "Dockerfile",
+    "infra/nginx/Dockerfile",
+    "scripts/start_api_with_ssm.sh",
+    "app/core/config.py",
+    "app/routers/auth.py",
+    "app/middleware/tenant_context.py",
+    "app/utils/cookie_domain.py",
+    "app/utils/workspace_urls.py",
+    "app/utils/jwt_auth.py",
+    "app/utils/login_trust_cookie.py",
+    "apps/web/src/utils/sessionCheck.ts",
+    "apps/web/src/contexts/AuthContext.tsx",
+    "apps/web/src/tenant.ts",
+    "alembic_platform/versions/**",
+    "alembic_tenant/versions/**",
+    "scripts/tenant_upgrade_head.sh",
+    "scripts/tenant_upgrade_revision.sh",
+    "scripts/tenant_migrate_preflight.sh",
+    "scripts/tenant_upgrade_*.sh",
+    "app/services/tenant_provisioning.py",
+    "app/scripts/seed_demo_tenant.py"
+  ],
+  "ec2_compose_requirements": {
+    "BASE_DOMAIN": "truckerp.me",
+    "COOKIE_DOMAIN": ".truckerp.me",
+    "PUBLIC_APP_PORT_must_be_absent": true
+  }
+}

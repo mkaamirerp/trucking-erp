@@ -1,0 +1,3 @@
+.rds.amazonaws.com
+.rds.amazonaws.com.cn
+.compute-1.amazonaws.com
