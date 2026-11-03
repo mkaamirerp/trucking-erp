@@ -8,8 +8,16 @@ tests/e2e/test-results/
 docs/mockups/rbac_step3_proof/proof_env.json
 
 # =========================
-# Environment
+# Local-only deployment (never commit — lives outside repo or copied by mistake)
 # =========================
+**/local.env
+**/docker-compose.local.yml
+**/*compose*.local.yml
+**/Truck_erp/
+*.pem
+*.sql.gz
+*.dump
+**/pg_dump*
 .env
 **/client_secret*.json
 .google_oauth.local
