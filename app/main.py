@@ -45,6 +45,7 @@ from app.routers.trailers import router as trailers_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.dev_tools import router as dev_tools_router
 from app.routers.dev_tools_db import router as dev_tools_db_router
+from app.routers.rbac_admin import router as rbac_admin_router
 from app.routers.tenant_admin import router as tenant_admin_router
 from app.routers.dispatch_numbering_admin import router as dispatch_numbering_admin_router
 from app.routers.admin_email_config import router as admin_email_config_router
@@ -174,6 +175,7 @@ if settings.allows_tenant_resolution_shortcuts():
     app.include_router(dev_tools_router)
     app.include_router(dev_tools_db_router)
 app.include_router(tenant_admin_router)
+app.include_router(rbac_admin_router)
 app.include_router(dispatch_numbering_admin_router)
 app.include_router(admin_email_config_router)
 app.include_router(fuel_router, prefix="/api/v1")

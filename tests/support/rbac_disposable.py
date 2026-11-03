@@ -77,6 +77,70 @@ def _host_reachable_database_url(url: str) -> str:
     return urlunparse(parsed._replace(netloc=netloc))
 
 
+def rebind_platform_async_engine(*, database_url: str, postgres_admin_url: str | None = None) -> None:
+    """Point platform AsyncSessionLocal at a host-reachable URL after Settings was imported early."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+    from sqlalchemy.orm import sessionmaker
+
+    import app.core.database as db_mod
+    from app.core.config import settings
+    from app.core.db_url import to_async_pg_url, to_sync_pg_url
+
+    async_url = to_async_pg_url(database_url)
+    os.environ["DATABASE_URL"] = async_url
+    settings.database_url = async_url
+    if postgres_admin_url:
+        sync_admin = to_sync_pg_url(postgres_admin_url)
+        os.environ["POSTGRES_ADMIN_URL"] = sync_admin
+        settings.postgres_admin_url = sync_admin
+
+    old = db_mod.engine
+
+    async def _dispose() -> None:
+        if old is not None:
+            await old.dispose()
+
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            raise RuntimeError("rebind_platform_async_engine cannot run inside a running loop")
+        loop.run_until_complete(_dispose())
+    except RuntimeError:
+        asyncio.run(_dispose())
+
+    db_mod.engine = create_async_engine(async_url, pool_pre_ping=True)
+    db_mod.AsyncSessionLocal = sessionmaker(
+        bind=db_mod.engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+
+def resolve_database_url() -> str:
+    raw = (os.environ.get("DATABASE_URL") or "").strip()
+    if not raw or "db.example.invalid" in raw:
+        proc = subprocess.run(
+            [
+                "docker",
+                "exec",
+                "truckerp-api",
+                "bash",
+                "-lc",
+                "set -a && . /run/secrets/truckerp.env && set +a && printf '%s' \"$DATABASE_URL\"",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode == 0 and proc.stdout.strip():
+            raw = proc.stdout.strip()
+    if not raw:
+        raise RuntimeError("DATABASE_URL is unset and could not be read from truckerp-api secrets")
+    return _host_reachable_database_url(raw)
+
+
 def resolve_postgres_admin_url() -> str:
     raw = (os.environ.get("POSTGRES_ADMIN_URL") or "").strip()
     if not raw:

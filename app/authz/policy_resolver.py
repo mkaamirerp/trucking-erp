@@ -81,13 +81,13 @@ def membership_has_full_matrix_access(role: str | None) -> bool:
     return is_tenant_admin(role)
 
 
-def _rank(item: MatrixItem, value: CellValue) -> int:
+def rank_item_value(item: MatrixItem, value: CellValue) -> int:
     if item.item_type == "L":
         return {"None": 0, "View": 1, "Edit": 2}[value]  # type: ignore[index]
     return 1 if value == "On" else 0
 
 
-def _normalize_policy_cell(item: MatrixItem, value: CellValue) -> CellValue:
+def normalize_policy_cell(item: MatrixItem, value: CellValue) -> CellValue:
     if item.item_type == "L":
         if value not in ("None", "View", "Edit"):
             raise ValueError(f"invalid level {value!r} for item {item.id}")
@@ -97,7 +97,7 @@ def _normalize_policy_cell(item: MatrixItem, value: CellValue) -> CellValue:
     return value
 
 
-def _normalize_limit(item: MatrixItem, cap: CellValue) -> CellValue:
+def normalize_limit(item: MatrixItem, cap: CellValue) -> CellValue:
     if item.item_type == "L":
         if cap not in ("None", "View", "Edit"):
             raise ValueError(f"invalid limit {cap!r} for level item {item.id}")
@@ -118,8 +118,8 @@ def merge_policy_cells(policies: tuple[PolicyCells, ...]) -> dict[str, CellValue
             raw = policy.values.get(item.id)
             if raw is None:
                 continue
-            candidate = _normalize_policy_cell(item, raw)
-            if _rank(item, candidate) > _rank(item, best):
+            candidate = normalize_policy_cell(item, raw)
+            if rank_item_value(item, candidate) > rank_item_value(item, best):
                 best = candidate
         merged[item.id] = best
     return merged
@@ -136,9 +136,9 @@ def apply_limits(
         item = MATRIX_ITEMS.get(item_id)
         if item is None or item.item_type == "X":
             continue
-        cap_norm = _normalize_limit(item, cap)
+        cap_norm = normalize_limit(item, cap)
         before = out.get(item_id, default_cell_value(item))
-        if _rank(item, cap_norm) < _rank(item, before):
+        if rank_item_value(item, cap_norm) < rank_item_value(item, before):
             out[item_id] = cap_norm
             capped[item_id] = True
         else:
