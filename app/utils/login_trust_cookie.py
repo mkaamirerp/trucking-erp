@@ -19,6 +19,7 @@ from typing import Any
 from fastapi import Request, Response
 
 from app.core.config import settings
+from app.utils.cookie_domain import effective_cookie_domain
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ def _trust_signing_key_bytes() -> bytes | None:
 
 def _trust_cookie_params(*, max_age: int) -> dict[str, Any]:
     secure = bool(settings.secure_cookies)
-    domain = settings.cookie_domain or (f".{settings.base_domain}" if settings.base_domain else None)
+    domain = effective_cookie_domain()
     out: dict[str, Any] = {
         "path": "/",
         "httponly": True,

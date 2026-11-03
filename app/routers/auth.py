@@ -50,7 +50,9 @@ from app.utils.rate_limit import (
     rate_limit_login_step_up_issue,
     rate_limit_login_step_up_verify,
 )
+from app.utils.cookie_domain import effective_cookie_domain
 from app.utils.login_trust_cookie import clear_login_trust_cookie, set_login_trust_cookie, verify_login_trust_cookie
+from app.utils.workspace_urls import build_workspace_url
 from app.utils.slug import is_slug_available
 from app.schemas.signup import CreateWorkspaceRequest, VerifyOTPResponse, _normalize_phone_digits
 from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
@@ -84,15 +86,16 @@ logger = logging.getLogger(__name__)
 
 def _cookie_params(token_type: str) -> dict:
     secure = bool(settings.secure_cookies)
-    domain = settings.cookie_domain or (f".{settings.base_domain}" if settings.base_domain else None)
+    domain = effective_cookie_domain()
     max_age = settings.jwt_access_minutes * 60 if token_type == TokenType.ACCESS else settings.jwt_refresh_days * 24 * 3600
     base = {
         "httponly": True,
         "secure": secure,
         "samesite": settings.jwt_same_site,
-        "domain": domain,
         "max_age": max_age,
     }
+    if domain:
+        base["domain"] = domain
     if token_type == TokenType.REFRESH:
         base["path"] = "/api/v1/auth/refresh"
     else:
@@ -101,13 +104,7 @@ def _cookie_params(token_type: str) -> dict:
 
 
 def _workspace_url(request: Request, slug: str, path_suffix: str = "/dashboard") -> str:
-    """
-    Build a workspace URL using subdomain pattern: https://{slug}.{base_domain}/{path}
-    """
-    base_domain = settings.base_domain or request.url.hostname or "localhost"
-    scheme = request.url.scheme or "https"
-    suffix = path_suffix if path_suffix.startswith("/") else f"/{path_suffix}"
-    return f"{scheme}://{slug}.{base_domain}{suffix}"
+    return build_workspace_url(request, slug, path_suffix)
 
 
 @router.post("/refresh")

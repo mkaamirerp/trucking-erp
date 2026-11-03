@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     secure_cookies: bool = False
     jwt_same_site: str = "lax"
     base_domain: str = "truckerp.me"
+    # Optional dev port appended to workspace redirect URLs (e.g. 5173 for Vite). Unset in production.
+    public_app_port: str | None = None
     # Dev/test-only origin for emailed password-reset links. Ignored in production/staging.
     password_reset_public_origin: str | None = None
 

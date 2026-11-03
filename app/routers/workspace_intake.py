@@ -20,6 +20,7 @@ from app.constants.workspace_intake import (
     WORKSPACE_INTAKE_STATUS_PENDING,
 )
 from app.core.config import settings
+from app.utils.cookie_domain import effective_cookie_domain
 from app.core.database import get_db
 from app.models.platform import PlatformWorkspaceIntakeRequest
 from app.schemas.workspace_intake import (
@@ -59,15 +60,17 @@ def _intake_continue_url(intake_token: str) -> str:
 
 def _continuation_cookie_params() -> dict:
     secure = bool(settings.secure_cookies)
-    domain = settings.cookie_domain or (f".{settings.base_domain}" if settings.base_domain else None)
-    return {
+    domain = effective_cookie_domain()
+    out = {
         "httponly": True,
         "secure": secure,
         "samesite": settings.jwt_same_site,
-        "domain": domain,
         "path": "/",
         "max_age": WORKSPACE_INTAKE_CONTINUATION_TTL_SEC,
     }
+    if domain:
+        out["domain"] = domain
+    return out
 
 
 @router.post("/workspace-intake", response_model=WorkspaceIntakeCreateResponse)

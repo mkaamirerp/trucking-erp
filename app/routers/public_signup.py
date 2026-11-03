@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.config import settings
+from app.utils.cookie_domain import effective_cookie_domain
+from app.utils.workspace_urls import build_workspace_url
 from app.core.database import get_db
 from app.deps.tenant import tenant_slug_from_request
 from app.core.storage import save_company_doc_upload, serve_file
@@ -398,14 +400,7 @@ async def public_signup(
 
 
 def _workspace_url(request: Request, slug: str, path_suffix: str = "/company-setup") -> str:
-    """
-    Builds a workspace URL using subdomain pattern: https://{slug}.{base_domain}{path_suffix}
-    Falls back to request host if base_domain is missing.
-    """
-    base_domain = settings.base_domain or request.url.hostname or "localhost"
-    scheme = request.url.scheme or "https"
-    suffix = path_suffix if path_suffix.startswith("/") else f"/{path_suffix}"
-    return f"{scheme}://{slug}.{base_domain}{suffix}"
+    return build_workspace_url(request, slug, path_suffix)
 
 
 def _account_setup_missing_for_payload(country: str, payload: CompanySetupRequest) -> list[str]:
@@ -664,27 +659,26 @@ async def verify_otp(
             sv=sv_tok,
         )
         secure = bool(settings.secure_cookies)
-        domain = settings.cookie_domain or (f".{settings.base_domain}" if settings.base_domain else None)
-        response.set_cookie(
-            "access_token",
-            access,
-            httponly=True,
-            secure=secure,
-            samesite=settings.jwt_same_site,
-            domain=domain,
-            max_age=settings.jwt_access_minutes * 60,
-            path="/",
-        )
-        response.set_cookie(
-            "refresh_token",
-            refresh,
-            httponly=True,
-            secure=secure,
-            samesite=settings.jwt_same_site,
-            domain=domain,
-            max_age=settings.jwt_refresh_days * 24 * 3600,
-            path="/api/v1/auth/refresh",
-        )
+        domain = effective_cookie_domain()
+        access_cookie: dict = {
+            "httponly": True,
+            "secure": secure,
+            "samesite": settings.jwt_same_site,
+            "max_age": settings.jwt_access_minutes * 60,
+            "path": "/",
+        }
+        refresh_cookie: dict = {
+            "httponly": True,
+            "secure": secure,
+            "samesite": settings.jwt_same_site,
+            "max_age": settings.jwt_refresh_days * 24 * 3600,
+            "path": "/api/v1/auth/refresh",
+        }
+        if domain:
+            access_cookie["domain"] = domain
+            refresh_cookie["domain"] = domain
+        response.set_cookie("access_token", access, **access_cookie)
+        response.set_cookie("refresh_token", refresh, **refresh_cookie)
 
         return VerifyOTPResponse(
             message="Email verified.",
