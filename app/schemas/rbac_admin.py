@@ -115,3 +115,13 @@ class BackfillResponse(BaseModel):
     dry_run: bool
     plan: list[BackfillPlanEntryOut]
     attached_count: int
+
+
+class MemberPersonResponse(BaseModel):
+    linked: bool
+    person_id: int | None = None
+    name: str | None = None
+    roles: list[str] = Field(default_factory=list)
+    driver_id: int | None = None
+    onboarding_application_id: int | None = None
+    how: str | None = None

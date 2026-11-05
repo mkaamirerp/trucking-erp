@@ -16,10 +16,13 @@ from app.authz.rbac_effective import resolve_effective_access
 from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME
 from app.authz.rbac_validate import validate_cell_value, validate_limit_cap
 from app.deps.admin import TENANT_ADMIN_ROLES, is_tenant_admin
+from app.models.driver import Driver
+from app.models.person import Person, PersonRole
+from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser
 from app.models.rbac_policy import RbacMemberLimit, RbacMemberPolicy, RbacPolicy, RbacPolicyCell
 from app.models.tenant import AuditEvent
-from app.models.tenant_auth import TenantWorkspaceMember
+from app.models.tenant_auth import TenantUser, TenantWorkspaceMember
 from app.services.audit_events import write_audit_event
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
@@ -865,3 +868,94 @@ async def list_rbac_audit(
             }
         )
     return out
+
+
+async def get_member_person_link(
+    tenant_db: AsyncSession,
+    platform_db: AsyncSession,
+    *,
+    tenant_id: int,
+    member_source: str,
+    member_id: int,
+) -> dict[str, Any]:
+    """Resolve workspace member to tenant people row (read-only). No email matching."""
+    person: Person | None = None
+    how: str | None = None
+
+    if member_source == "platform":
+        _ptm, user = await _member_role_platform(platform_db, tenant_id, member_id)
+        person = await tenant_db.scalar(
+            select(Person).where(
+                Person.tenant_id == tenant_id,
+                Person.platform_user_id == str(user.id),
+            )
+        )
+        if person is not None:
+            how = "platform_user_id"
+    elif member_source == "tenant":
+        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        tenant_user = await tenant_db.scalar(
+            select(TenantUser).where(
+                TenantUser.tenant_id == tenant_id,
+                TenantUser.id == twm.tenant_user_id,
+            )
+        )
+        if tenant_user is not None and tenant_user.person_id is not None:
+            person = await tenant_db.scalar(
+                select(Person).where(
+                    Person.tenant_id == tenant_id,
+                    Person.id == tenant_user.person_id,
+                )
+            )
+            if person is not None:
+                how = "tenant_user_person_id"
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"detail": "Invalid member_source", "code": "MEMBER_NOT_FOUND"},
+        )
+
+    if person is None:
+        return {
+            "linked": False,
+            "person_id": None,
+            "name": None,
+            "roles": [],
+            "driver_id": None,
+            "onboarding_application_id": None,
+            "how": None,
+        }
+
+    role_codes = list(
+        await tenant_db.scalars(
+            select(PersonRole.role_code).where(
+                PersonRole.tenant_id == tenant_id,
+                PersonRole.person_id == person.id,
+                PersonRole.is_active.is_(True),
+            )
+        )
+    )
+    driver_id = await tenant_db.scalar(
+        select(Driver.id)
+        .where(Driver.tenant_id == tenant_id, Driver.person_id == person.id)
+        .limit(1)
+    )
+    application_id = await tenant_db.scalar(
+        select(PersonApplication.id)
+        .where(
+            PersonApplication.tenant_id == tenant_id,
+            PersonApplication.person_id == person.id,
+        )
+        .order_by(PersonApplication.id.desc())
+        .limit(1)
+    )
+    display_name = f"{person.first_name} {person.last_name}".strip() or None
+    return {
+        "linked": True,
+        "person_id": int(person.id),
+        "name": display_name,
+        "roles": [str(r) for r in role_codes],
+        "driver_id": int(driver_id) if driver_id is not None else None,
+        "onboarding_application_id": int(application_id) if application_id is not None else None,
+        "how": how,
+    }

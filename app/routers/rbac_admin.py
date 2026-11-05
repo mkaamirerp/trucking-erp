@@ -21,6 +21,7 @@ from app.schemas.rbac_admin import (
     EffectiveResponse,
     MatrixResponse,
     MemberOut,
+    MemberPersonResponse,
     RbacAuditListResponse,
     SeedResponse,
     SetMemberLimitsIn,
@@ -248,6 +249,28 @@ async def set_member_limits_route(
     )
     await tenant_db.commit()
     return {"ok": True}
+
+
+@router.get(
+    "/members/{member_source}/{member_id}/person",
+    response_model=MemberPersonResponse,
+    dependencies=[Depends(_ensure_rbac_installed)],
+)
+async def get_member_person(
+    member_source: str,
+    member_id: int,
+    tenant_id: int = Depends(require_tenant),
+    platform_db: AsyncSession = Depends(get_db),
+    tenant_db: AsyncSession = Depends(get_tenant_db),
+):
+    payload = await svc.get_member_person_link(
+        tenant_db,
+        platform_db,
+        tenant_id=tenant_id,
+        member_source=member_source,
+        member_id=member_id,
+    )
+    return MemberPersonResponse(**payload)
 
 
 @router.get(

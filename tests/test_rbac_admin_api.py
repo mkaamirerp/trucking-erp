@@ -427,3 +427,83 @@ def test_end_to_end_rbac_admin_flow(rbac_api_world):
     assert "policy_updated" in actions
     assert "member_policies_set" in actions
     assert "member_limits_set" in actions
+
+
+def test_member_person_unlinked(rbac_api_world):
+    client = rbac_api_world["client"]
+    h = admin_headers(rbac_api_world)
+    mid = rbac_api_world["ids"]["member_ptm_id"]
+    r = client.get(f"{BASE}/members/platform/{mid}/person", headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["linked"] is False
+    assert body["person_id"] is None
+    assert body["how"] is None
+
+
+def test_member_person_linked_platform_user_id(rbac_api_world):
+    client = rbac_api_world["client"]
+    h = admin_headers(rbac_api_world)
+    ids = rbac_api_world["ids"]
+    mid = ids["member_ptm_id"]
+    platform_user_id = ids["member_id"]
+    tid = ids["home_id"]
+    engine = create_engine(ids["home_sync"])
+    with engine.begin() as conn:
+        person_id = conn.execute(
+            text(
+                """
+                INSERT INTO people (tenant_id, first_name, last_name, email, is_active, platform_user_id, created_at, updated_at)
+                VALUES (:tid, 'Link', 'Test', 'member@test.local', true, :uid, now(), now())
+                RETURNING id
+                """
+            ),
+            {"tid": tid, "uid": platform_user_id},
+        ).scalar_one()
+        conn.execute(
+            text(
+                """
+                INSERT INTO person_roles (tenant_id, person_id, role_code, is_primary, is_active, created_at, updated_at)
+                VALUES (:tid, :pid, 'DRIVER', true, true, now(), now())
+                """
+            ),
+            {"tid": tid, "pid": person_id},
+        )
+        driver_id = conn.execute(
+            text(
+                """
+                INSERT INTO drivers (tenant_id, first_name, last_name, is_active, person_id, created_at, updated_at)
+                VALUES (:tid, 'Link', 'Test', true, :pid, now(), now())
+                RETURNING id
+                """
+            ),
+            {"tid": tid, "pid": person_id},
+        ).scalar_one()
+        app_id = conn.execute(
+            text(
+                """
+                INSERT INTO person_applications (tenant_id, person_id, application_type, requested_role_code, status, created_at, updated_at)
+                VALUES (:tid, :pid, 'DRIVER', 'DRIVER', 'APPROVED', now(), now())
+                RETURNING id
+                """
+            ),
+            {"tid": tid, "pid": person_id},
+        ).scalar_one()
+    engine.dispose()
+    r = client.get(f"{BASE}/members/platform/{mid}/person", headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["linked"] is True
+    assert body["person_id"] == int(person_id)
+    assert body["name"] == "Link Test"
+    assert body["roles"] == ["DRIVER"]
+    assert body["driver_id"] == int(driver_id)
+    assert body["onboarding_application_id"] == int(app_id)
+    assert body["how"] == "platform_user_id"
+
+
+def test_member_person_forbidden_for_non_admin(rbac_api_world):
+    client = rbac_api_world["client"]
+    mid = rbac_api_world["ids"]["member_ptm_id"]
+    r = client.get(f"{BASE}/members/platform/{mid}/person", headers=member_headers(rbac_api_world))
+    assert r.status_code == 403
