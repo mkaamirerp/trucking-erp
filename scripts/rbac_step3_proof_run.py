@@ -41,6 +41,8 @@ def main() -> int:
             [
                 "npx",
                 "vite",
+                "--config",
+                "vite.rbac-proof.config.ts",
                 "--host",
                 "0.0.0.0",
                 "--port",

@@ -26,8 +26,8 @@ import {
   sortBvdRows,
 } from "./bvdParsedDisplay";
 import type { FuelBvdSourceReconciliation } from "./bvdReconciliationStrip";
-import { buildBvdReviewCompactSummary } from "./bvdReviewCompactSummary.ts";
-import BvdReviewCompactSummary from "./BvdReviewCompactSummary.tsx";
+import { buildBvdReviewCompactSummary } from "./bvdReviewCompactSummary";
+import BvdReviewCompactSummary from "./BvdReviewCompactSummary";
 import type { DraftMap } from "./bvdReviewValues";
 import "./bvd-parsed-statement.css";
 
