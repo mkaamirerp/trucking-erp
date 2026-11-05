@@ -44,7 +44,42 @@ export type RbacErrorCode =
   | "POLICY_LOCKED"
   | "POLICY_IN_USE"
   | "POLICY_NAME_CONFLICT"
-  | "POLICY_NOT_FOUND";
+  | "POLICY_NOT_FOUND"
+  | "MEMBER_CANNOT_BE_LIMITED"
+  | "RBAC_POLICIES_MISSING"
+  | "MEMBER_NOT_FOUND";
+
+export type RbacMember = {
+  member_source: string;
+  member_id: number;
+  name: string;
+  email: string;
+  role: string | null;
+  bypass: boolean;
+  policy_ids: number[];
+  limits: Record<string, string>;
+};
+
+export type RbacEffectiveItem = {
+  value: string;
+  capped: boolean;
+  source_policies: string[];
+};
+
+export type RbacEffectiveResponse = {
+  items: Record<string, RbacEffectiveItem>;
+  capability_pairs: string[][];
+};
+
+export type RbacMemberPerson = {
+  linked: boolean;
+  person_id: number | null;
+  name: string | null;
+  roles: string[];
+  driver_id: number | null;
+  onboarding_application_id: number | null;
+  how: string | null;
+};
 
 export class RbacApiError extends Error {
   status: number;
@@ -132,4 +167,80 @@ export function stalePolicyUserMessage(): string {
 
 export function policyLockedUserMessage(apiMessage: string): string {
   return apiMessage || "This policy is locked.";
+}
+
+export function memberCannotBeLimitedMessage(): string {
+  return "Owners and workspace admins cannot have permission limits.";
+}
+
+export function rbacNotInstalledMessage(): string {
+  return "Roles and permissions are not installed for this workspace database yet.";
+}
+
+export function rbacPoliciesMissingMessage(detail?: string): string {
+  return detail || "Starter policies are missing. Open Roles & Permissions and run seed first.";
+}
+
+export function rbacErrorUserMessage(code: RbacErrorCode | undefined, apiMessage: string): string {
+  switch (code) {
+    case "POLICY_LOCKED":
+      return policyLockedUserMessage(apiMessage);
+    case "STALE_POLICY":
+      return stalePolicyUserMessage();
+    case "MEMBER_CANNOT_BE_LIMITED":
+      return memberCannotBeLimitedMessage();
+    case "RBAC_NOT_INSTALLED":
+      return rbacNotInstalledMessage();
+    case "RBAC_POLICIES_MISSING":
+      return rbacPoliciesMissingMessage(apiMessage);
+    default:
+      return apiMessage || "Request failed.";
+  }
+}
+
+export async function fetchRbacMembers(): Promise<RbacMember[]> {
+  const res = await fetchWithTenant(`${RBAC_BASE}/members`);
+  return rbacJson(res);
+}
+
+export async function putRbacMemberPolicies(
+  memberSource: string,
+  memberId: number,
+  policyIds: number[],
+): Promise<{ ok: boolean }> {
+  const res = await fetchWithTenant(`${RBAC_BASE}/members/${memberSource}/${memberId}/policies`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ policy_ids: policyIds }),
+  });
+  return rbacJson(res);
+}
+
+export async function putRbacMemberLimits(
+  memberSource: string,
+  memberId: number,
+  limits: Record<string, string>,
+): Promise<{ ok: boolean }> {
+  const res = await fetchWithTenant(`${RBAC_BASE}/members/${memberSource}/${memberId}/limits`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ limits }),
+  });
+  return rbacJson(res);
+}
+
+export async function fetchRbacMemberEffective(
+  memberSource: string,
+  memberId: number,
+): Promise<RbacEffectiveResponse> {
+  const res = await fetchWithTenant(`${RBAC_BASE}/members/${memberSource}/${memberId}/effective`);
+  return rbacJson(res);
+}
+
+export async function fetchRbacMemberPerson(
+  memberSource: string,
+  memberId: number,
+): Promise<RbacMemberPerson> {
+  const res = await fetchWithTenant(`${RBAC_BASE}/members/${memberSource}/${memberId}/person`);
+  return rbacJson(res);
 }

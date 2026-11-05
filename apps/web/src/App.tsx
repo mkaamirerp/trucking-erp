@@ -35,6 +35,7 @@ import ToolsDiagnosticsPage from "./pages/ToolsDiagnosticsPage";
 import AdminLayout from "./components/AdminLayout";
 import AdminCompanyProfilePage from "./pages/AdminCompanyProfilePage";
 import AdminUsersPage from "./pages/AdminUsersPage";
+import AdminUserHubPage from "./pages/AdminUserHubPage";
 import AdminRolesPage from "./pages/AdminRolesPage";
 import AdminPlaceholderPage from "./pages/AdminPlaceholderPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
@@ -440,6 +441,7 @@ function App() {
         <Route index element={<Navigate to="/admin/company-profile" replace />} />
         <Route path="company-profile" element={<AdminCompanyProfilePage />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="users/:userId" element={<AdminUserHubPage />} />
         <Route path="roles" element={<AdminRolesPage />} />
         <Route path="payroll" element={<AdminPlaceholderPage title="Payroll Settings" description="Payroll configuration and defaults." />} />
         <Route path="dispatch-numbering" element={<AdminDispatchNumberingPage />} />

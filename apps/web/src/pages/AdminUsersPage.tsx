@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   listTenantUsers,
   inviteTenantUser,
@@ -11,8 +12,11 @@ import {
 } from "../api";
 import AdminUserDetailDrawer from "../components/AdminUserDetailDrawer";
 import { useMe, hasFullAccess } from "../hooks/useMe";
+import { ADMIN } from "../routes";
+import { fetchRbacMembers, fetchRbacMatrix, putRbacMemberPolicies } from "../api/rbacAdmin";
 
 export default function AdminUsersPage() {
+  const navigate = useNavigate();
   const { me } = useMe();
   const canInvite = hasFullAccess(me?.roles ?? []);
   const [users, setUsers] = useState<UserMember[]>([]);
@@ -22,6 +26,8 @@ export default function AdminUsersPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [invitePhone, setInvitePhone] = useState("");
   const [inviteAccessLevel, setInviteAccessLevel] = useState("READ_ONLY");
+  const [inviteStarterPolicyId, setInviteStarterPolicyId] = useState("");
+  const [starterPolicies, setStarterPolicies] = useState<{ id: number; name: string }[]>([]);
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [inviteSuccess, setInviteSuccess] = useState<string | null>(null);
@@ -38,6 +44,13 @@ export default function AdminUsersPage() {
   useEffect(() => {
     loadUsers();
   }, []);
+
+  useEffect(() => {
+    if (!canInvite) return;
+    fetchRbacMatrix()
+      .then((m) => setStarterPolicies(m.policies.map((p) => ({ id: p.id, name: p.name }))))
+      .catch(() => setStarterPolicies([]));
+  }, [canInvite]);
 
   const handleInvite = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +69,21 @@ export default function AdminUsersPage() {
         access_level: inviteAccessLevel,
       };
       const inv = await inviteTenantUser(payload);
+      if (inviteStarterPolicyId && canInvite) {
+        try {
+          const members = await fetchRbacMembers();
+          const emailNorm = inviteEmail.trim().toLowerCase();
+          const rm = members.find(
+            (m) => m.member_source === "platform" && m.email.trim().toLowerCase() === emailNorm,
+          );
+          const pid = Number(inviteStarterPolicyId);
+          if (rm && Number.isFinite(pid)) {
+            await putRbacMemberPolicies(rm.member_source, rm.member_id, [pid]);
+          }
+        } catch {
+          /* invite succeeded; policy attach is best-effort */
+        }
+      }
       if (inv.email_sent === false) {
         setInviteSuccess(`${inv.message} (${inviteEmail})`);
       } else {
@@ -142,7 +170,7 @@ export default function AdminUsersPage() {
     <div className="space-y-8">
       <h1 className="font-['Barlow_Condensed'] text-3xl font-bold tracking-tight text-[var(--trk-text)]">Users</h1>
       <p className="text-sm text-[var(--trk-text-muted)] -mt-4">
-        Click a user&apos;s name or row to open details and sign-in security.
+        Click a row to open the user hub. Use Quick panel for the legacy drawer.
       </p>
 
       {error && (
@@ -213,6 +241,24 @@ export default function AdminUsersPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium uppercase tracking-wider text-[var(--trk-text-muted)]">
+                Starting policy (optional)
+              </label>
+              <select
+                value={inviteStarterPolicyId}
+                disabled={!canInvite || starterPolicies.length === 0}
+                onChange={(e) => setInviteStarterPolicyId(e.target.value)}
+                className="w-full rounded-lg border border-[var(--trk-border-strong)] bg-[var(--trk-surface)] px-3 py-2 text-[var(--trk-text)] disabled:opacity-60"
+              >
+                <option value="">None (assign on Access tab later)</option>
+                {starterPolicies.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium uppercase tracking-wider text-[var(--trk-text-muted)]">
                 Access level
               </label>
               <select
@@ -276,8 +322,8 @@ export default function AdminUsersPage() {
                   <tr
                     key={u.user_id}
                     className="cursor-pointer hover:bg-[var(--trk-surface)]/30"
-                    onClick={() => setDetailUser(u)}
-                    title="View user details"
+                    onClick={() => navigate(`${ADMIN.USERS}/${encodeURIComponent(u.user_id)}`)}
+                    title="Open user hub"
                   >
                     <td className="px-4 py-3 font-medium text-[var(--trk-text)]">{u.username}</td>
                     <td className="px-4 py-3 text-[var(--trk-text-muted)]">{u.email}</td>
@@ -297,6 +343,13 @@ export default function AdminUsersPage() {
                       </span>
                     </td>
                     <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="mr-3 text-sm text-[var(--trk-text-muted)] hover:text-white"
+                        onClick={() => setDetailUser(u)}
+                      >
+                        Quick panel
+                      </button>
                       {canInvite && (
                         <div className="flex flex-wrap justify-end gap-2">
                           {st === "invited" && (
