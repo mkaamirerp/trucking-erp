@@ -10,7 +10,17 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, Index, Integer, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -24,6 +34,13 @@ APPLICATION_TYPES = frozenset(
 class PersonApplication(Base):
     __tablename__ = "person_applications"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_person_applications_tenant_id_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_person_applications_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
         Index("ix_person_applications_tenant_id", "tenant_id"),
         Index("ix_person_applications_tenant_status", "tenant_id", "status"),
         Index("ix_person_applications_tenant_person_id", "tenant_id", "person_id"),

@@ -13,7 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension
-from app.models.person import DriverProfile, Person, PersonRole
+from app.models.person import (
+    PEOPLE_STATUS_ACTIVE,
+    PEOPLE_STATUS_DISABLED,
+    DriverProfile,
+    Person,
+    PersonRole,
+)
 from app.models.person_application import PersonApplication
 from app.schemas.people_workspace import (
     CompensationSummary,
@@ -69,6 +75,8 @@ PEOPLE_MAINTENANCE_AUDIT_ACTIONS: frozenset[str] = frozenset(
         "people_driver_profile_patch",
         "people_compensation_patch",
         "people_driver_role_configuration_patch",
+        "people_disable",
+        "people_reactivate",
     }
 )
 
@@ -504,7 +512,7 @@ async def build_people_detail_out(
         email=person.email,
         city=person.city,
         region=person.region,
-        is_active=bool(person.is_active),
+        status=str(person.status or PEOPLE_STATUS_ACTIVE),
         created_at=person.created_at,
         updated_at=person.updated_at,
         active_role_codes=active_role_codes,
@@ -535,6 +543,47 @@ def people_search_filter(stmt: Any, *, q: str) -> Any:
             Person.phone.ilike(pattern),
         )
     )
+
+
+def people_active_only_filter(stmt: Any) -> Any:
+    """Restrict a Person query to ACTIVE workforce rows (default list semantics)."""
+    return stmt.where(Person.status == PEOPLE_STATUS_ACTIVE)
+
+
+def person_is_active(person: Person) -> bool:
+    return str(person.status or "") == PEOPLE_STATUS_ACTIVE
+
+
+def assert_person_active_for_ordinary_use(person: Person) -> None:
+    """Raise ValueError when person is not ACTIVE (callers map to HTTP 409).
+
+    Full assignment/login gates for DISABLED people remain later-slice integration work;
+    this helper is the People-boundary lifecycle check for Slice 1.
+    """
+    if not person_is_active(person):
+        raise ValueError("person_disabled")
+
+
+async def set_person_status(
+    db: AsyncSession,
+    *,
+    person: Person,
+    new_status: str,
+    reason: str | None,
+) -> dict[str, Any]:
+    """Apply ACTIVE/DISABLED transition; return audit changed snapshot."""
+    if new_status not in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED):
+        raise ValueError("invalid_people_status")
+    old = str(person.status or PEOPLE_STATUS_ACTIVE)
+    if old == new_status:
+        return {}
+    person.status = new_status
+    changed: dict[str, Any] = {
+        "status": {"before": old, "after": new_status},
+    }
+    if reason is not None:
+        changed["reason"] = {"before": None, "after": reason}
+    return changed
 
 
 async def write_people_patch_audit(

@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import {
+  disablePersonWorkspace,
   getPersonWorkspaceDetail,
   listPeopleForWorkspace,
   listPersonWorkspaceAuditLog,
   patchPersonDriverProfile,
   patchPersonWorkspaceCore,
+  reactivatePersonWorkspace,
   type PeopleAuditLogEntry,
   type PeopleDetail,
   type PeopleListItem,
+  type PeopleStatus,
 } from "../api";
 import DriverCompensationSetupAdminPanel from "../components/DriverCompensationSetupAdminPanel";
 import DriverPersonExtensionAdminPanel from "../components/DriverPersonExtensionAdminPanel";
@@ -112,11 +115,18 @@ const PEOPLE_LIST_ROLE_FILTER_ALL = "";
 const PEOPLE_LIST_ONBOARDING_FILTER_NONE = "__no_application__";
 const PEOPLE_LIST_ONBOARDING_FILTER_ALL = "";
 
+function peopleStatusBadgeStyle(status: PeopleStatus | string): { border: string; color: string } {
+  const u = String(status || "").toUpperCase();
+  if (u === "DISABLED") return { border: "rgba(244, 63, 94, 0.35)", color: "#fda4af" };
+  return { border: "rgba(34, 197, 94, 0.35)", color: "#86efac" };
+}
+
 function PeopleListView() {
   const [items, setItems] = useState<PeopleListItem[]>([]);
   const [q, setQ] = useState("");
   const [roleFilter, setRoleFilter] = useState<string>(PEOPLE_LIST_ROLE_FILTER_ALL);
   const [onboardingFilter, setOnboardingFilter] = useState<string>(PEOPLE_LIST_ONBOARDING_FILTER_ALL);
+  const [includeDisabled, setIncludeDisabled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,14 +134,19 @@ function PeopleListView() {
     setLoading(true);
     setError(null);
     try {
-      const data = await listPeopleForWorkspace({ q: q.trim() || undefined, limit: 200, offset: 0 });
+      const data = await listPeopleForWorkspace({
+        q: q.trim() || undefined,
+        limit: 200,
+        offset: 0,
+        include_disabled: includeDisabled,
+      });
       setItems(data);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load people.");
     } finally {
       setLoading(false);
     }
-  }, [q]);
+  }, [q, includeDisabled]);
 
   useEffect(() => {
     void load();
@@ -256,6 +271,19 @@ function PeopleListView() {
           >
             Search
           </button>
+          <label
+            className="mb-0.5 flex cursor-pointer items-center gap-2 self-end rounded-lg border px-3 py-2.5 text-xs"
+            style={{ borderColor: C.border, background: C.card, color: C.muted }}
+          >
+            <input
+              type="checkbox"
+              checked={includeDisabled}
+              onChange={(e) => setIncludeDisabled(e.target.checked)}
+              className="rounded border"
+              style={{ borderColor: C.border }}
+            />
+            Include disabled
+          </label>
           <label className="flex shrink-0 flex-col gap-1">
             <span className="font-mono text-[10px] uppercase tracking-wide" style={{ color: C.muted }}>
               Role
@@ -331,7 +359,7 @@ function PeopleListView() {
                   Onboarding
                 </th>
                 <th className="px-4 py-3 font-mono text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>
-                  Active
+                  Status
                 </th>
               </tr>
             </thead>
@@ -344,7 +372,9 @@ function PeopleListView() {
                 </tr>
               )}
               {!loading &&
-                filteredItems.map((p) => (
+                filteredItems.map((p) => {
+                  const st = peopleStatusBadgeStyle(p.status);
+                  return (
                   <tr key={p.id} className="border-b transition hover:bg-[var(--trk-surface)]" style={{ borderColor: C.border }}>
                     <td className="px-4 py-3">
                       <Link className="font-medium hover:underline" style={{ color: C.accent }} to={OPS.PEOPLE_DETAIL(p.id)}>
@@ -366,9 +396,21 @@ function PeopleListView() {
                     <td className="px-4 py-3 align-top">
                       <PeopleListOnboardingStatusCell p={p} />
                     </td>
-                    <td className="px-4 py-3 text-xs">{p.is_active ? "Yes" : "No"}</td>
+                    <td className="px-4 py-3 text-xs">
+                      <span
+                        className="inline-block rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide"
+                        style={{
+                          border: `1px solid ${st.border}`,
+                          color: st.color,
+                          background: `${st.color}12`,
+                        }}
+                      >
+                        {p.status || "ACTIVE"}
+                      </span>
+                    </td>
                   </tr>
-                ))}
+                  );
+                })}
               {!loading && emptyMessage && (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center" style={{ color: C.muted }}>
@@ -396,7 +438,6 @@ type FormState = {
   zip_code: string;
   country: string;
   notes: string;
-  is_active: boolean;
 };
 
 function detailToForm(d: PeopleDetail): FormState {
@@ -412,7 +453,6 @@ function detailToForm(d: PeopleDetail): FormState {
     zip_code: d.zip_code ?? "",
     country: d.country ?? "",
     notes: d.notes ?? "",
-    is_active: d.is_active,
   };
 }
 
@@ -609,6 +649,9 @@ function PersonDetailView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [auditEntries, setAuditEntries] = useState<PeopleAuditLogEntry[]>([]);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [disableReasonOpen, setDisableReasonOpen] = useState(false);
+  const [disableReason, setDisableReason] = useState("");
 
   const fetchMaintenanceAudit = useCallback(async (): Promise<PeopleAuditLogEntry[]> => {
     if (!Number.isFinite(id)) return [];
@@ -663,7 +706,6 @@ function PersonDetailView() {
         zip_code: form.zip_code.trim() || null,
         country: form.country.trim() || null,
         notes: form.notes.trim() || null,
-        is_active: form.is_active,
       });
       setDetail(res.person);
       setForm(detailToForm(res.person));
@@ -678,6 +720,51 @@ function PersonDetailView() {
       setError(e instanceof Error ? e.message : "Save failed.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const onConfirmDisable = async () => {
+    if (!Number.isFinite(id)) return;
+    const reason = disableReason.trim();
+    if (!reason) {
+      setError("A reason is required to disable a person.");
+      return;
+    }
+    setLifecycleBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await disablePersonWorkspace(id, reason);
+      setDetail(res.person);
+      setForm(detailToForm(res.person));
+      setDriverForm(detailToDriverForm(res.person));
+      setDisableReasonOpen(false);
+      setDisableReason("");
+      setNotice("Person disabled.");
+      setAuditEntries(await fetchMaintenanceAudit());
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Disable failed.");
+    } finally {
+      setLifecycleBusy(false);
+    }
+  };
+
+  const onReactivate = async () => {
+    if (!Number.isFinite(id)) return;
+    setLifecycleBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await reactivatePersonWorkspace(id);
+      setDetail(res.person);
+      setForm(detailToForm(res.person));
+      setDriverForm(detailToDriverForm(res.person));
+      setNotice("Person reactivated.");
+      setAuditEntries(await fetchMaintenanceAudit());
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Reactivate failed.");
+    } finally {
+      setLifecycleBusy(false);
     }
   };
 
@@ -747,8 +834,94 @@ function PersonDetailView() {
               Person #{id}
               {detail.platform_user_id ? ` · platform user ${detail.platform_user_id}` : ""}
             </p>
+            {(() => {
+              const st = peopleStatusBadgeStyle(detail.status);
+              return (
+                <span
+                  className="mt-2 inline-block rounded px-2 py-0.5 font-mono text-[11px] uppercase tracking-wide"
+                  style={{
+                    border: `1px solid ${st.border}`,
+                    color: st.color,
+                    background: `${st.color}12`,
+                  }}
+                >
+                  {detail.status || "ACTIVE"}
+                </span>
+              );
+            })()}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {detail.status === "ACTIVE" ? (
+              <button
+                type="button"
+                disabled={lifecycleBusy}
+                onClick={() => {
+                  setDisableReason("");
+                  setDisableReasonOpen(true);
+                }}
+                className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                style={{ borderColor: "rgba(244, 63, 94, 0.45)", color: "#fda4af" }}
+              >
+                Disable person
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={lifecycleBusy}
+                onClick={() => void onReactivate()}
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-[var(--trk-bg)] disabled:opacity-50"
+                style={{ background: C.accent }}
+              >
+                {lifecycleBusy ? "Working…" : "Reactivate person"}
+              </button>
+            )}
           </div>
         </div>
+
+        {disableReasonOpen && (
+          <div
+            className="mb-4 rounded-2xl border p-4"
+            style={{ borderColor: "rgba(244, 63, 94, 0.35)", background: "rgba(244, 63, 94, 0.08)" }}
+          >
+            <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
+              Disable person
+            </h3>
+            <p className="mb-3 text-xs" style={{ color: C.muted }}>
+              The person stays in history. Provide a reason for the audit log.
+            </p>
+            <textarea
+              value={disableReason}
+              onChange={(e) => setDisableReason(e.target.value)}
+              rows={3}
+              placeholder="Reason required…"
+              className="mb-3 w-full rounded-lg border px-3 py-2 text-sm outline-none"
+              style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={lifecycleBusy || !disableReason.trim()}
+                onClick={() => void onConfirmDisable()}
+                className="rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                style={{ background: "#e11d48" }}
+              >
+                {lifecycleBusy ? "Disabling…" : "Confirm disable"}
+              </button>
+              <button
+                type="button"
+                disabled={lifecycleBusy}
+                onClick={() => {
+                  setDisableReasonOpen(false);
+                  setDisableReason("");
+                }}
+                className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
+                style={{ borderColor: C.border, color: C.muted }}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>
@@ -859,16 +1032,6 @@ function PersonDetailView() {
                   />
                 </FormField>
               </div>
-              <label className="mt-4 flex cursor-pointer items-center gap-2 text-sm" style={{ color: C.muted }}>
-                <input
-                  type="checkbox"
-                  checked={form.is_active}
-                  onChange={(e) => setForm((f) => (f ? { ...f, is_active: e.target.checked } : f))}
-                  className="rounded border"
-                  style={{ borderColor: C.border }}
-                />
-                Person is active
-              </label>
               <div className="mt-6">
                 <button
                   type="button"

@@ -82,7 +82,7 @@ class PeopleListItemOut(BaseModel):
     email: Optional[str] = None
     city: Optional[str] = None
     region: Optional[str] = None
-    is_active: bool = True
+    status: str = "ACTIVE"
     created_at: datetime
     updated_at: datetime
     #: Active `person_roles` only; read-only list hint (detail uses full `roles`).
@@ -110,7 +110,10 @@ class PeopleDetailOut(PeopleListItemOut):
 
 
 class PeopleCorePatch(BaseModel):
-    """PATCH body: only set fields are applied to `people`."""
+    """PATCH body: only set fields are applied to `people`.
+
+    Lifecycle status is not patchable here — use Disable / Reactivate endpoints.
+    """
 
     first_name: Optional[str] = Field(None, min_length=1, max_length=100)
     last_name: Optional[str] = Field(None, min_length=1, max_length=100)
@@ -123,12 +126,43 @@ class PeopleCorePatch(BaseModel):
     zip_code: Optional[str] = Field(None, max_length=20)
     country: Optional[str] = Field(None, max_length=10)
     notes: Optional[str] = None
-    is_active: Optional[bool] = None
 
     @field_validator("phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
         return normalize_phone(v)
+
+    model_config = {"extra": "forbid"}
+
+
+class PeopleDisableRequest(BaseModel):
+    """Disable a person (ACTIVE → DISABLED). Reason is required for audit."""
+
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, v: str) -> str:
+        t = (v or "").strip()
+        if not t:
+            raise ValueError("reason is required")
+        return t
+
+    model_config = {"extra": "forbid"}
+
+
+class PeopleReactivateRequest(BaseModel):
+    """Reactivate a person (DISABLED → ACTIVE). Optional reason for audit."""
+
+    reason: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        t = v.strip()
+        return t or None
 
     model_config = {"extra": "forbid"}
 

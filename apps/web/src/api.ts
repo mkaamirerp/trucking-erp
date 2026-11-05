@@ -2821,6 +2821,8 @@ export type LinkedPersonApplicationSummary = {
   current_workflow_lane?: string | null;
 };
 
+export type PeopleStatus = "ACTIVE" | "DISABLED";
+
 export type PeopleListItem = {
   id: number;
   tenant_id: number;
@@ -2830,7 +2832,7 @@ export type PeopleListItem = {
   email?: string | null;
   city?: string | null;
   region?: string | null;
-  is_active: boolean;
+  status: PeopleStatus;
   created_at: string;
   updated_at: string;
   /** Active `person_roles` only; read-only list hint. */
@@ -2866,7 +2868,6 @@ export type PeopleCorePatchPayload = {
   zip_code?: string | null;
   country?: string | null;
   notes?: string | null;
-  is_active?: boolean;
 };
 
 export type DriverProfilePatchPayload = {
@@ -2941,11 +2942,13 @@ export async function listPeopleForWorkspace(params: {
   q?: string;
   limit?: number;
   offset?: number;
+  include_disabled?: boolean;
 } = {}): Promise<PeopleListItem[]> {
   const url = new URL(`${API_BASE}/people`, window.location.origin);
   if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
   if (params.limit != null) url.searchParams.set("limit", String(params.limit));
   if (params.offset != null) url.searchParams.set("offset", String(params.offset));
+  if (params.include_disabled) url.searchParams.set("include_disabled", "true");
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   return handle<PeopleListItem[]>(res);
 }
@@ -2963,6 +2966,30 @@ export async function patchPersonWorkspaceCore(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+  return handle<PeoplePatchResult>(res);
+}
+
+export async function disablePersonWorkspace(
+  personId: number,
+  reason: string,
+): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/disable`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  return handle<PeoplePatchResult>(res);
+}
+
+export async function reactivatePersonWorkspace(
+  personId: number,
+  reason?: string | null,
+): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/reactivate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: reason ?? null }),
   });
   return handle<PeoplePatchResult>(res);
 }

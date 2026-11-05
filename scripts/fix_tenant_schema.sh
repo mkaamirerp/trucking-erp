@@ -45,16 +45,33 @@ else
 fi
 
 echo ""
-echo "Step 3: Checking people.is_active column..."
+echo "Step 3: Checking people.status column (ACTIVE|DISABLED lifecycle SoT)..."
+# Slice 1: people.status is the lifecycle SoT. Do not check for or re-add
+# people.is_active / people.onboarding_status (retired by people_lifecycle_status_*).
 
-HAS_PEOPLE_IS_ACTIVE=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM information_schema.columns WHERE table_name='people' AND column_name='is_active';\"" 2>/dev/null || echo "0")
+HAS_PEOPLE_STATUS=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM information_schema.columns WHERE table_name='people' AND column_name='status';\"" 2>/dev/null || echo "0")
 
-if [[ "$HAS_PEOPLE_IS_ACTIVE" == "0" ]]; then
-  echo "  ⚠️  Missing people.is_active column. Adding it..."
-  ./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -c \"ALTER TABLE people ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;\""
-  echo "  ✅ people.is_active column added."
+if [[ "$HAS_PEOPLE_STATUS" == "0" ]]; then
+  echo "  ⚠️  Missing people.status column. Adding it..."
+  # Prefer backfill from legacy is_active when still present; otherwise default ACTIVE.
+  HAS_LEGACY_IS_ACTIVE=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM information_schema.columns WHERE table_name='people' AND column_name='is_active';\"" 2>/dev/null || echo "0")
+  ./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -c \"ALTER TABLE people ADD COLUMN IF NOT EXISTS status varchar(16);\""
+  if [[ "$HAS_LEGACY_IS_ACTIVE" != "0" ]]; then
+    ./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -c \"UPDATE people SET status = CASE WHEN is_active IS TRUE THEN 'ACTIVE' ELSE 'DISABLED' END WHERE status IS NULL;\""
+  fi
+  ./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -c \"UPDATE people SET status = 'ACTIVE' WHERE status IS NULL; ALTER TABLE people ALTER COLUMN status SET DEFAULT 'ACTIVE'; ALTER TABLE people ALTER COLUMN status SET NOT NULL;\""
+  echo "  ✅ people.status column added (ACTIVE|DISABLED)."
 else
-  echo "  ✅ people.is_active column exists."
+  echo "  ✅ people.status column exists."
+fi
+
+HAS_STATUS_CK=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM pg_constraint WHERE conname='ck_people_status_active_disabled';\"" 2>/dev/null || echo "0")
+if [[ "$HAS_STATUS_CK" == "0" ]]; then
+  echo "  ⚠️  Missing ck_people_status_active_disabled. Adding it..."
+  ./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -c \"ALTER TABLE people ADD CONSTRAINT ck_people_status_active_disabled CHECK (status IN ('ACTIVE', 'DISABLED'));\""
+  echo "  ✅ ck_people_status_active_disabled added."
+else
+  echo "  ✅ ck_people_status_active_disabled exists."
 fi
 
 echo ""

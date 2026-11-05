@@ -473,7 +473,9 @@ async def _ensure_person_entities_for_application(
         app.person_id = person.id
 
     if activate:
-        person.is_active = True
+        from app.models.person import PEOPLE_STATUS_ACTIVE
+
+        person.status = PEOPLE_STATUS_ACTIVE
     for field_name, value in people_fields.items():
         if value is not None:
             setattr(person, field_name, value)

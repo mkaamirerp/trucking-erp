@@ -571,7 +571,9 @@ async def driver_assignment_block_reason(db: AsyncSession, tenant_id: int, drive
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
     )
-    if person is None or not person.is_active:
+    from app.models.person import PEOPLE_STATUS_ACTIVE
+
+    if person is None or str(person.status or "") != PEOPLE_STATUS_ACTIVE:
         return "Driver's person record is inactive"
     statuses = set(
         (

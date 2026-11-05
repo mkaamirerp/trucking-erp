@@ -110,8 +110,20 @@ APPROVED_LN01_HEADS="$(printf '%s\n' ln01_load_number_periods_fmp ln01_load_numb
 APPROVED_POD_HEADS="$(printf '%s\n' i14_load_pod_evidence i14_load_pod_evidence_x5 | sort)"
 APPROVED_FMP_X5_HEADS="$(printf '%s\n' fmp02_fmp_tenant_scope i14_load_pod_evidence_x5 | sort)"
 APPROVED_CP3_HEADS="$(printf '%s\n' dispatch_cp3_trip_movement_route_fmp dispatch_cp3_trip_movement_route_x5 | sort)"
+APPROVED_RBAC_HEADS="$(printf '%s\n' rbac_policy_foundation_fmp rbac_policy_foundation_x5 | sort)"
+APPROVED_PEOPLE_LIFECYCLE_HEADS="$(printf '%s\n' people_lifecycle_status_fmp people_lifecycle_status_x5 | sort)"
 if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
   echo "  tenant heads: 1"
+elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_LIFECYCLE_HEADS" ]; then
+  echo "  tenant heads: 2 (approved People lifecycle split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         people_lifecycle_status_fmp"
+  echo "    x5 / POD-x5 line: people_lifecycle_status_x5"
+elif [ "$HEAD_IDS" = "$APPROVED_RBAC_HEADS" ]; then
+  echo "  tenant heads: 2 (approved RBAC foundation split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         rbac_policy_foundation_fmp (or people_lifecycle_status_fmp)"
+  echo "    x5 / POD-x5 line: rbac_policy_foundation_x5 (or people_lifecycle_status_x5)"
 elif [ "$HEAD_IDS" = "$APPROVED_F02_HEADS" ]; then
   echo "  tenant heads: 2 (approved F02 split: FMP and x5)"
   echo "  upgrade head is forbidden. Pin the revision after owner approval:"

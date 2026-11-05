@@ -23,6 +23,14 @@ CP3_FMP = "dispatch_cp3_trip_movement_route_fmp"
 CP3_X5 = "dispatch_cp3_trip_movement_route_x5"
 APPROVED_CP3_HEADS = frozenset({CP3_FMP, CP3_X5})
 
+RBAC_FMP = "rbac_policy_foundation_fmp"
+RBAC_X5 = "rbac_policy_foundation_x5"
+APPROVED_RBAC_HEADS = frozenset({RBAC_FMP, RBAC_X5})
+
+PEOPLE_LIFECYCLE_FMP = "people_lifecycle_status_fmp"
+PEOPLE_LIFECYCLE_X5 = "people_lifecycle_status_x5"
+APPROVED_PEOPLE_LIFECYCLE_HEADS = frozenset({PEOPLE_LIFECYCLE_FMP, PEOPLE_LIFECYCLE_X5})
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -186,6 +194,34 @@ def assert_cp3_plan_safe(plan: list[str], *, current: str | None, target: str) -
         raise RevisionPlanError("refusing CP3 sibling cross-branch migration")
 
 
+def assert_rbac_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both RBAC sibling migrations (same DDL)."""
+    if target not in APPROVED_RBAC_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_RBAC_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "RBAC plan must install exactly its own branch-specific revision"
+        )
+    other = RBAC_X5 if target == RBAC_FMP else RBAC_FMP
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing RBAC sibling cross-branch migration")
+
+
+def assert_people_lifecycle_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both People lifecycle sibling migrations (same DDL)."""
+    if target not in APPROVED_PEOPLE_LIFECYCLE_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_PEOPLE_LIFECYCLE_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "People lifecycle plan must install exactly its own branch-specific revision"
+        )
+    other = PEOPLE_LIFECYCLE_X5 if target == PEOPLE_LIFECYCLE_FMP else PEOPLE_LIFECYCLE_FMP
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing People lifecycle sibling cross-branch migration")
+
+
 def approved_heads_are_split(script: ScriptDirectory) -> bool:
     """Recognize the reviewed two-head migration layouts. upgrade head stays refused."""
     heads = set(script.get_heads())
@@ -194,6 +230,8 @@ def approved_heads_are_split(script: ScriptDirectory) -> bool:
         APPROVED_EQ01_HEADS,
         APPROVED_F02_HEADS,
         APPROVED_CP3_HEADS,
+        APPROVED_RBAC_HEADS,
+        APPROVED_PEOPLE_LIFECYCLE_HEADS,
     )
 
 
@@ -222,7 +260,12 @@ def migration_target_for_request(
     if current == requested:
         return requested
 
-    if heads == APPROVED_CP3_HEADS:
+    if heads == APPROVED_PEOPLE_LIFECYCLE_HEADS:
+        allowed = APPROVED_PEOPLE_LIFECYCLE_HEADS
+    elif heads == APPROVED_RBAC_HEADS:
+        # Next sibling pair after RBAC foundation.
+        allowed = APPROVED_PEOPLE_LIFECYCLE_HEADS | APPROVED_RBAC_HEADS
+    elif heads == APPROVED_CP3_HEADS:
         allowed = APPROVED_CP3_HEADS
     elif heads == APPROVED_F02_HEADS:
         allowed = APPROVED_F02_HEADS | APPROVED_EQ01_HEADS
@@ -444,6 +487,32 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
         ):
             raise RevisionPlanError("x5 CP3 plan crosses into the FMP/DW-1 branch")
         assert_cp3_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_RBAC_HEADS:
+        if target == RBAC_FMP and any(rev in {RBAC_X5, PEOPLE_LIFECYCLE_X5} for rev in plan):
+            raise RevisionPlanError("FMP RBAC plan crosses into the x5 branch")
+        if target == RBAC_X5 and any(
+            rev == RBAC_FMP or rev == PEOPLE_LIFECYCLE_FMP or rev == FMP02
+            or rev.startswith("dw0") or rev.startswith("dw1")
+            for rev in plan
+        ):
+            raise RevisionPlanError("x5 RBAC plan crosses into the FMP/DW-1 branch")
+        assert_rbac_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_PEOPLE_LIFECYCLE_HEADS:
+        if current in APPROVED_PEOPLE_LIFECYCLE_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second People lifecycle revision"
+            )
+        if target == PEOPLE_LIFECYCLE_FMP and any(
+            rev in {PEOPLE_LIFECYCLE_X5, RBAC_X5} for rev in plan
+        ):
+            raise RevisionPlanError("FMP People lifecycle plan crosses into the x5 branch")
+        if target == PEOPLE_LIFECYCLE_X5 and any(
+            rev == PEOPLE_LIFECYCLE_FMP or rev == RBAC_FMP or rev == FMP02
+            or rev.startswith("dw0") or rev.startswith("dw1")
+            for rev in plan
+        ):
+            raise RevisionPlanError("x5 People lifecycle plan crosses into the FMP/DW-1 branch")
+        assert_people_lifecycle_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

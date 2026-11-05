@@ -79,13 +79,21 @@ jobs:
           HEAD_IDS=$(printf "%s\n" "$OUT" | sed -n 's/^\([A-Za-z0-9_]*\) (head).*/\1/p' | sort)
           HEAD_COUNT=$(printf "%s\n" "$HEAD_IDS" | grep -c . || true)
           APPROVED_POD_HEADS="$(printf '%s\n' i14_load_pod_evidence i14_load_pod_evidence_x5 | sort)"
+          APPROVED_RBAC_HEADS="$(printf '%s\n' rbac_policy_foundation_fmp rbac_policy_foundation_x5 | sort)"
+          APPROVED_PEOPLE_LIFECYCLE_HEADS="$(printf '%s\n' people_lifecycle_status_fmp people_lifecycle_status_x5 | sort)"
           if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
             echo "Tenant Alembic single head: $OUT"
           elif [ "$HEAD_IDS" = "$APPROVED_POD_HEADS" ]; then
             echo "Tenant Alembic approved I14 POD split (2 heads; upgrade head forbidden — pin revision per docs/load_trip/POD_MIGRATION_TARGETS.md):"
             echo "$OUT"
+          elif [ "$HEAD_IDS" = "$APPROVED_RBAC_HEADS" ]; then
+            echo "Tenant Alembic approved RBAC foundation split (2 heads; upgrade head forbidden — pin revision):"
+            echo "$OUT"
+          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_LIFECYCLE_HEADS" ]; then
+            echo "Tenant Alembic approved People lifecycle split (2 heads; upgrade head forbidden — pin revision):"
+            echo "$OUT"
           else
-            echo "Tenant Alembic must have exactly one head or the approved POD pair (found: ${HEAD_COUNT})"
+            echo "Tenant Alembic must have exactly one head or an approved split pair (found: ${HEAD_COUNT})"
             echo "$OUT"
             exit 1
           fi

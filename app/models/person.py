@@ -9,7 +9,20 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, Boolean, Date, DateTime, ForeignKeyConstraint, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -17,19 +30,34 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.driver_person_extension import DriverPersonExtension
 
+# Canonical workforce lifecycle (Slice 1). Login suspension is a separate account concern.
+PEOPLE_STATUS_ACTIVE = "ACTIVE"
+PEOPLE_STATUS_DISABLED = "DISABLED"
+PEOPLE_STATUSES = frozenset({PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED})
+
 
 class Person(Base):
     __tablename__ = "people"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_people_tenant_id_id"),
+        CheckConstraint(
+            "status IN ('ACTIVE', 'DISABLED')",
+            name="ck_people_status_active_disabled",
+        ),
         Index("ix_people_tenant_id", "tenant_id"),
         Index("ix_people_tenant_id_email", "tenant_id", "email"),
+        Index("ix_people_tenant_status", "tenant_id", "status"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     platform_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    status: Mapped[str] = mapped_column(
+        String(16),
+        nullable=False,
+        server_default=PEOPLE_STATUS_ACTIVE,
+        default=PEOPLE_STATUS_ACTIVE,
+    )
 
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)

@@ -104,7 +104,14 @@ class _Fixtures:
         person_active: bool = True,
     ) -> int:
         sfx = uuid.uuid4().hex[:8]
-        person = Person(tenant_id=self.tenant_id, first_name="Elig", last_name=f"T{sfx}", is_active=person_active)
+        from app.models.person import PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED
+
+        person = Person(
+            tenant_id=self.tenant_id,
+            first_name="Elig",
+            last_name=f"T{sfx}",
+            status=PEOPLE_STATUS_ACTIVE if person_active else PEOPLE_STATUS_DISABLED,
+        )
         self.s.add(person)
         await self.s.flush()
         self.person_ids.append(int(person.id))

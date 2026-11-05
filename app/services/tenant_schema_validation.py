@@ -86,7 +86,7 @@ def validate_tenant_schema(tenant_db_url: str) -> list[str]:
                 "first_name",
                 "last_name",
                 "email",
-                "is_active",
+                "status",
             }
             missing_cols = required_cols - cols
             if missing_cols:
