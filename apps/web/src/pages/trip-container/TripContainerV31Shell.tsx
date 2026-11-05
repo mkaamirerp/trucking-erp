@@ -2,6 +2,7 @@
  * Dispatch mockup v31 shell — layout + live reads + focused trip execution (Slice 2).
  * Opt-in via ?dispatch_v31=1. Default Trip Container remains legacy.
  */
+import "./dispatch-v31.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
