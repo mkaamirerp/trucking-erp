@@ -1,35 +1,13 @@
-# RBAC known gaps (Step 1 foundation)
+# RBAC known enforcement gaps (Step 4)
 
-This document records **current resolver behaviour** that is intentional for Step 1 but insufficient for fine-grained product rules. These are not bugs to hide in tests; they are tracked gaps until catalog/enforcement work is approved.
+Stored policy enforcement (`RBAC_POLICY_ENFORCEMENT=1`) only gates the existing **Loads** and **Dispatch S0 pilot** capabilities. The matrix catalog may list additional pairs that are **not** separately enforceable on routes yet.
 
-## Gap A — Rates vs load commercial edit
+Documented gaps (no dedicated route gate in Step 4):
 
-**Symptom:** Matrix row **Rates & revenue** (`l_rates`) can be set to **View**, but effective access can still include `loads.records/update`.
+| Topic | Notes |
+|-------|--------|
+| **Rates view-only vs edit** | Matrix cell `l_rates` exists; loads pilot uses coarse `loads.records` view/create/update — not a separate “rates-only” capability. |
+| **Confirm equipment** | No distinct capability pair wired to a dedicated confirm-equipment mutator in Step 4. |
+| **Mileage & hours** | Matrix item `y_mile` / payroll-related cells are not backed by separate HTTP gates in Step 4. |
 
-**Cause:** `l_rates` and **Stops & appointments** (`l_stops`) both map to the same capability pairs (view: `loads.records/view`, `loads.custody/view`; edit extra: `loads.records/update`). There is **no separate rates capability** in the Phase 1 catalog.
-
-**Direction:** Add a dedicated rates capability (or field-level enforcement at load update) and bind `l_rates` to it; enforce where rate fields change.
-
-**Test:** `test_known_gap_rates_not_enforceable`
-
-## Gap B — Equipment confirm vs fleet edit
-
-**Symptom:** Switch **Confirm equipment** (`d_equip`) and **Trucks & trailers** Edit (`d_fleet`) both grant `assets.trucks/manage`.
-
-**Cause:** Equipment confirm routes are bound to `assets.trucks/manage` in the route inventory; there is no separate confirm capability.
-
-**Direction:** Split confirm/hook/drop into its own capability when approved, or accept shared manage with UI gating only.
-
-**Test:** `test_known_gap_equipment_overlap`
-
-## Gap C — Mileage & hours → payroll entries
-
-**Symptom:** **Mileage & hours** (`y_mile`) maps to `payroll.entries/view` and `payroll.entries/manage`.
-
-**Cause:** Payroll module catalog uses `payroll.entries` for entry lines; no distinct mileage/hours capability exists today.
-
-**Direction:** Confirm with payroll module owners whether mileage/hours should stay on `payroll.entries` or gain a dedicated pair later.
-
-## `include_admin_only` safety
-
-`MemberPolicySnapshot.include_admin_only` grants the three admin-only catalog pairs (`tenant.admin/access`, `tenant.full_access/access`, `payroll.periods/open_close`). It must **only** be set when loading the system **Admin** policy (see `app/authz/rbac_load.py`) or when resolving an admin membership role — **never from request/client input**.
+Do not add new capability names or routes in Step 4 without an owner-approved contract change.

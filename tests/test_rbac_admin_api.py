@@ -16,12 +16,21 @@ from tests.support.rbac_admin_api_world import (
     member_headers,
     owner_headers,
     other_admin_headers,
+    rbac_api_seed,
     rbac_api_world,
 )
 
 BASE = "/api/v1/admin/rbac"
 
-pytestmark = pytest.mark.usefixtures("rbac_api_world")
+pytestmark = pytest.mark.usefixtures("rbac_api_seed")
+
+
+@pytest.fixture(autouse=True)
+def _rbac_admin_release_tenant_pools_after_test():
+    yield
+    from tests.support.rbac_disposable import dispose_tenant_engine_cache
+
+    dispose_tenant_engine_cache()
 
 
 def _routes(client, headers):
@@ -35,6 +44,7 @@ def _routes(client, headers):
         ("PUT", f"{BASE}/members/platform/1/policies"),
         ("PUT", f"{BASE}/members/platform/1/limits"),
         ("GET", f"{BASE}/members/platform/1/effective"),
+        ("GET", f"{BASE}/audit"),
     ]
 
 
@@ -69,6 +79,79 @@ def test_seed_idempotent_and_matrix_locked(rbac_api_world):
     locked = [p for p in matrix["policies"] if p["kind"] == "system"]
     assert len(locked) == 7
     assert all(p["locked"] for p in locked)
+
+
+def test_seed_audit_written_once(rbac_api_world):
+    client = rbac_api_world["client"]
+    h = admin_headers(rbac_api_world)
+    tid = rbac_api_world["ids"]["home_id"]
+    engine = create_engine(rbac_api_world["ids"]["home_sync"])
+    with engine.connect() as conn:
+        before = conn.execute(
+            text(
+                "SELECT count(*) FROM audit_events WHERE tenant_id=:tid AND module='rbac' AND action='policy_seeded'"
+            ),
+            {"tid": tid},
+        ).scalar()
+    engine.dispose()
+    s1 = client.post(f"{BASE}/seed", headers=h)
+    assert s1.status_code == 200
+    created = s1.json()["created"]
+    with create_engine(rbac_api_world["ids"]["home_sync"]).connect() as conn:
+        after_first = conn.execute(
+            text(
+                "SELECT count(*) FROM audit_events WHERE tenant_id=:tid AND module='rbac' AND action='policy_seeded'"
+            ),
+            {"tid": tid},
+        ).scalar()
+    if created:
+        assert len(created) == 8
+        assert int(after_first or 0) == int(before or 0) + 1
+        with create_engine(rbac_api_world["ids"]["home_sync"]).connect() as conn:
+            rows = conn.execute(
+                text(
+                    "SELECT changed_fields FROM audit_events WHERE tenant_id=:tid AND action='policy_seeded' ORDER BY id DESC LIMIT 1"
+                ),
+                {"tid": tid},
+            ).mappings().first()
+        assert rows is not None
+        assert len(rows["changed_fields"]["created"]["after"]) == 8
+    else:
+        assert int(after_first or 0) == int(before or 0)
+    s2 = client.post(f"{BASE}/seed", headers=h)
+    assert s2.json()["created"] == []
+    with create_engine(rbac_api_world["ids"]["home_sync"]).connect() as conn:
+        after_second = conn.execute(
+            text(
+                "SELECT count(*) FROM audit_events WHERE tenant_id=:tid AND module='rbac' AND action='policy_seeded'"
+            ),
+            {"tid": tid},
+        ).scalar()
+    assert int(after_second or 0) == int(after_first or 0)
+
+
+def test_rbac_audit_api(rbac_api_world):
+    client = rbac_api_world["client"]
+    h = admin_headers(rbac_api_world)
+    client.post(f"{BASE}/seed", headers=h)
+    dispatcher = next(
+        p for p in client.get(f"{BASE}/matrix", headers=h).json()["policies"] if p["name"] == "Dispatcher"
+    )
+    client.post(
+        f"{BASE}/policies",
+        headers=h,
+        json={"name": "HomeOnlyAuditMarker", "copy_from_policy_id": dispatcher["id"]},
+    )
+    audit = client.get(f"{BASE}/audit", headers=h)
+    assert audit.status_code == 200
+    items = audit.json()["items"]
+    assert any(i["action"] == "policy_seeded" for i in items)
+    assert any("HomeOnlyAuditMarker" in i["summary"] for i in items)
+    assert client.get(f"{BASE}/audit", headers=member_headers(rbac_api_world)).status_code == 403
+    other_h = other_admin_headers(rbac_api_world)
+    client.post(f"{BASE}/seed", headers=other_h)
+    other_audit = client.get(f"{BASE}/audit", headers=other_h).json()["items"]
+    assert not any("HomeOnlyAuditMarker" in i["summary"] for i in other_audit)
 
 
 def test_system_policy_edit_and_delete_locked(rbac_api_world):

@@ -1,0 +1,229 @@
+{
+  "entries": [
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/rbac/seed",
+      "status": 200,
+      "body": {
+        "created": [
+          "Admin",
+          "Full access",
+          "Dispatcher",
+          "Read only",
+          "Fuel \u2013 View",
+          "Fuel \u2013 Read & Write",
+          "Mileage & Hours",
+          "Payroll \u2013 View only"
+        ]
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/rbac/backfill?dry_run=true",
+      "status": 200,
+      "body": {
+        "dry_run": true,
+        "plan": [
+          {
+            "member_source": "platform",
+            "member_id": 864,
+            "name": "RBAC Admin",
+            "email": "rbac-api-admin@example.test",
+            "role": "TENANT_ADMIN",
+            "policy_name": "Admin"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 865,
+            "name": "RBAC Member",
+            "email": "rbac-api-member@example.test",
+            "role": "TENANT_MEMBER",
+            "policy_name": "Read only"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 866,
+            "name": "RBAC Owner",
+            "email": "rbac-api-owner@example.test",
+            "role": "TENANT_OWNER",
+            "policy_name": "Admin"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 867,
+            "name": "RBAC Driver",
+            "email": "rbac-api-driver@example.test",
+            "role": "DRIVER",
+            "policy_name": "Read only"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 868,
+            "name": "RBAC Dispatcher",
+            "email": "rbac-api-dispatcher@example.test",
+            "role": "DISPATCHER",
+            "policy_name": "Dispatcher"
+          }
+        ],
+        "attached_count": 0
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/rbac/backfill?dry_run=false",
+      "status": 200,
+      "body": {
+        "dry_run": false,
+        "plan": [
+          {
+            "member_source": "platform",
+            "member_id": 864,
+            "name": "RBAC Admin",
+            "email": "rbac-api-admin@example.test",
+            "role": "TENANT_ADMIN",
+            "policy_name": "Admin"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 865,
+            "name": "RBAC Member",
+            "email": "rbac-api-member@example.test",
+            "role": "TENANT_MEMBER",
+            "policy_name": "Read only"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 866,
+            "name": "RBAC Owner",
+            "email": "rbac-api-owner@example.test",
+            "role": "TENANT_OWNER",
+            "policy_name": "Admin"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 867,
+            "name": "RBAC Driver",
+            "email": "rbac-api-driver@example.test",
+            "role": "DRIVER",
+            "policy_name": "Read only"
+          },
+          {
+            "member_source": "platform",
+            "member_id": 868,
+            "name": "RBAC Dispatcher",
+            "email": "rbac-api-dispatcher@example.test",
+            "role": "DISPATCHER",
+            "policy_name": "Dispatcher"
+          }
+        ],
+        "attached_count": 5
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips",
+      "status": 201,
+      "body": {
+        "id": 1
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/1/assignment (dispatcher, rbac on)",
+      "status": 200,
+      "body": {
+        "id": 1,
+        "tenant_id": 539,
+        "trip_number": "P409000",
+        "status": "planned",
+        "job_type": "freight_load",
+        "driver_id": null,
+        "driver": null,
+        "truck_id": null,
+        "truck": null,
+        "trailer_id": null,
+        "trailer": null,
+        "assigned_at": null,
+        "completed_at": null,
+        "cancelled_at": null,
+        "planned_start_at": null,
+        "expected_completion_at": null,
+        "movement_origin": null,
+        "movement_destination": null,
+        "created_at": "2026-11-05T02:26:45.987478Z",
+        "updated_at": "2026-11-05T02:26:46.540559Z",
+        "legacy_dispatch_trip_id": null,
+        "member_loads": []
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/1/assignment (read-only member, rbac on)",
+      "status": 403,
+      "body": {
+        "detail": {
+          "code": "AUTHZ_FORBIDDEN",
+          "reason": "capability_denied"
+        }
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/trips (rbac off, member)",
+      "status": 201,
+      "body": {
+        "id": 2,
+        "tenant_id": 539,
+        "trip_number": "P409001",
+        "status": "planned",
+        "job_type": "freight_load",
+        "driver_id": null,
+        "driver": null,
+        "truck_id": null,
+        "truck": null,
+        "trailer_id": null,
+        "trailer": null,
+        "assigned_at": null,
+        "completed_at": null,
+        "cancelled_at": null,
+        "planned_start_at": null,
+        "expected_completion_at": null,
+        "movement_origin": null,
+        "movement_destination": null,
+        "created_at": "2026-11-05T02:26:46.960484Z",
+        "updated_at": "2026-11-05T02:26:46.960484Z",
+        "legacy_dispatch_trip_id": null,
+        "member_loads": []
+      }
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/trips/2/assignment (rbac off, member)",
+      "status": 200,
+      "body": {
+        "id": 2,
+        "tenant_id": 539,
+        "trip_number": "P409001",
+        "status": "planned",
+        "job_type": "freight_load",
+        "driver_id": null,
+        "driver": null,
+        "truck_id": null,
+        "truck": null,
+        "trailer_id": null,
+        "trailer": null,
+        "assigned_at": null,
+        "completed_at": null,
+        "cancelled_at": null,
+        "planned_start_at": null,
+        "expected_completion_at": null,
+        "movement_origin": null,
+        "movement_destination": null,
+        "created_at": "2026-11-05T02:26:46.960484Z",
+        "updated_at": "2026-11-05T02:26:47.166354Z",
+        "legacy_dispatch_trip_id": null,
+        "member_loads": []
+      }
+    }
+  ]
+}

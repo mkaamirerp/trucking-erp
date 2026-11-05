@@ -2,6 +2,10 @@
 # Playwright session (local only)
 # =========================
 tests/e2e/.auth/
+tests/e2e/test-results/
+
+# RBAC Step 3 proof (local secrets / disposable DB credentials)
+docs/mockups/rbac_step3_proof/proof_env.json
 
 # =========================
 # Environment

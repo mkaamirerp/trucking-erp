@@ -94,6 +94,11 @@ def require_pilot_capability(resource: str, action: str):
         user: CurrentUser = Depends(get_current_user),
         tenant_id: int = Depends(require_tenant),
     ) -> CurrentUser:
+        from app.authz.rbac_enforce import enforce_stored_rbac, rbac_policy_enforcement_enabled
+
+        if rbac_policy_enforcement_enabled():
+            await enforce_stored_rbac(user, tenant_id, resource, action, PILOT_CAPABILITIES)
+            return user
         if not pilot_enforcement_enabled():
             return user
         if (resource, action) not in PILOT_CAPABILITIES:
@@ -134,6 +139,13 @@ def require_dispatch_pilot_capability(resource: str, action: str):
         user: CurrentUser = Depends(get_current_user),
         tenant_id: int = Depends(require_tenant),
     ) -> CurrentUser:
+        from app.authz.rbac_enforce import enforce_stored_rbac, rbac_policy_enforcement_enabled
+
+        if rbac_policy_enforcement_enabled():
+            await enforce_stored_rbac(
+                user, tenant_id, resource, action, DISPATCH_PILOT_CAPABILITIES
+            )
+            return user
         if not dispatch_pilot_enforcement_enabled():
             return user
         if (resource, action) not in DISPATCH_PILOT_CAPABILITIES:
