@@ -100,3 +100,18 @@ class RbacAuditEntryOut(BaseModel):
 
 class RbacAuditListResponse(BaseModel):
     items: list[RbacAuditEntryOut]
+
+
+class BackfillPlanEntryOut(BaseModel):
+    member_source: str
+    member_id: int
+    name: str
+    email: str
+    role: str | None
+    policy_name: str
+
+
+class BackfillResponse(BaseModel):
+    dry_run: bool
+    plan: list[BackfillPlanEntryOut]
+    attached_count: int

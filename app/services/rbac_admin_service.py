@@ -688,6 +688,103 @@ async def get_member_effective(
     return {"items": items_out, "capability_pairs": pairs}
 
 
+# Step 4 backfill — role strings observed in membership storage (platform + tenant-local):
+# TENANT_OWNER, TENANT_ADMIN, TENANT_MEMBER (invite also maps to these two admin/member levels),
+# OWNER, ADMIN (TENANT_ADMIN_ROLES / is_tenant_admin), DISPATCHER, DRIVER, READ_ONLY.
+BACKFILL_POLICY_DISPATCHER = "Dispatcher"
+BACKFILL_POLICY_READ_ONLY = "Read only"
+
+
+def backfill_policy_name_for_role(role: str | None) -> str:
+    """Map stored membership role to starter policy name (idempotent backfill only)."""
+    if is_tenant_admin(role):
+        return SYSTEM_ADMIN_POLICY_NAME
+    if role and role.strip().upper() == "DISPATCHER":
+        return BACKFILL_POLICY_DISPATCHER
+    return BACKFILL_POLICY_READ_ONLY
+
+
+async def backfill_member_policies(
+    tenant_db: AsyncSession,
+    platform_db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant: PlatformTenant,
+    dry_run: bool,
+    actor_member_id: int | None,
+    request_id: str | None,
+) -> dict[str, Any]:
+    policies = (
+        await tenant_db.scalars(select(RbacPolicy).where(RbacPolicy.tenant_id == tenant_id))
+    ).all()
+    by_name = {p.name: int(p.id) for p in policies}
+    required = {SYSTEM_ADMIN_POLICY_NAME, BACKFILL_POLICY_DISPATCHER, BACKFILL_POLICY_READ_ONLY}
+    missing = required - set(by_name.keys())
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "detail": f"Missing starter policies: {', '.join(sorted(missing))}. Run POST /seed first.",
+                "code": "RBAC_POLICIES_MISSING",
+            },
+        )
+    members = await list_rbac_members(platform_db, tenant_db, tenant_id, tenant)
+    plan: list[dict[str, Any]] = []
+    pending: list[tuple[dict[str, Any], int]] = []
+    for member in members:
+        if member["policy_ids"]:
+            continue
+        policy_name = backfill_policy_name_for_role(member["role"])
+        policy_id = by_name[policy_name]
+        entry = {
+            "member_source": member["member_source"],
+            "member_id": member["member_id"],
+            "name": member["name"],
+            "email": member["email"],
+            "role": member["role"],
+            "policy_name": policy_name,
+        }
+        plan.append(entry)
+        pending.append((member, policy_id))
+    attached_count = 0
+    if not dry_run:
+        for member, policy_id in pending:
+            tenant_db.add(
+                RbacMemberPolicy(
+                    tenant_id=tenant_id,
+                    member_source=member["member_source"],
+                    member_id=int(member["member_id"]),
+                    policy_id=int(policy_id),
+                )
+            )
+            attached_count += 1
+        if attached_count:
+            await write_audit_event(
+                tenant_db,
+                tenant_id=tenant_id,
+                module="rbac",
+                entity_type="rbac_tenant",
+                entity_id=str(tenant_id),
+                action="member_policies_backfilled",
+                source="api",
+                actor_user_id=actor_member_id,
+                request_id=request_id,
+                snapshot_before={"members_without_policy": len(plan)},
+                snapshot_after={"attached_count": attached_count},
+                changed_fields={
+                    "plan": plan,
+                    "attached_count": attached_count,
+                    "dry_run": False,
+                },
+                best_effort=False,
+            )
+    return {
+        "dry_run": bool(dry_run),
+        "plan": plan,
+        "attached_count": attached_count,
+    }
+
+
 def _rbac_audit_summary(event: AuditEvent) -> str:
     changed = event.changed_fields or {}
     action = event.action
@@ -722,6 +819,11 @@ def _rbac_audit_summary(event: AuditEvent) -> str:
     if action == "member_limits_set":
         lim = changed.get("limits", {})
         return f"Member limits updated"
+    if action == "member_policies_backfilled":
+        count = changed.get("attached_count")
+        if isinstance(count, int) and count:
+            return f"Backfilled policies for {count} member(s)"
+        return "Backfilled member policies"
     return action.replace("_", " ").capitalize()
 
 

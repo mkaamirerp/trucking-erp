@@ -177,6 +177,14 @@ def rbac_api_seed():
                         status="ACTIVE",
                         session_version=1,
                     )
+                    dispatcher = PlatformUser(
+                        id=str(uuid.uuid4()),
+                        email="rbac-api-dispatcher@example.test",
+                        first_name="RBAC",
+                        last_name="Dispatcher",
+                        status="ACTIVE",
+                        session_version=1,
+                    )
                     other_admin = PlatformUser(
                         id=str(uuid.uuid4()),
                         email="rbac-api-other-admin@example.test",
@@ -207,7 +215,7 @@ def rbac_api_seed():
                         db_status="READY",
                         tenant_auth_mode="platform",
                     )
-                    db.add_all([admin, member, owner, driver, other_admin, home, other, norbac])
+                    db.add_all([admin, member, owner, driver, dispatcher, other_admin, home, other, norbac])
                     db.flush()
                     admin_ptm = PlatformTenantMember(
                         tenant_id=home.id, platform_user_id=admin.id, role="TENANT_ADMIN"
@@ -221,20 +229,28 @@ def rbac_api_seed():
                     driver_ptm = PlatformTenantMember(
                         tenant_id=home.id, platform_user_id=driver.id, role="DRIVER"
                     )
+                    dispatcher_ptm = PlatformTenantMember(
+                        tenant_id=home.id, platform_user_id=dispatcher.id, role="DISPATCHER"
+                    )
                     other_ptm = PlatformTenantMember(
                         tenant_id=other.id, platform_user_id=other_admin.id, role="TENANT_ADMIN"
                     )
                     norbac_ptm = PlatformTenantMember(
                         tenant_id=norbac.id, platform_user_id=admin.id, role="TENANT_ADMIN"
                     )
-                    db.add_all([admin_ptm, member_ptm, owner_ptm, driver_ptm, other_ptm, norbac_ptm])
+                    norbac_member_ptm = PlatformTenantMember(
+                        tenant_id=norbac.id, platform_user_id=member.id, role="TENANT_MEMBER"
+                    )
+                    db.add_all([admin_ptm, member_ptm, owner_ptm, driver_ptm, dispatcher_ptm, other_ptm, norbac_ptm, norbac_member_ptm])
                     for user, tid in (
                         (admin, home.id),
                         (member, home.id),
                         (owner, home.id),
                         (driver, home.id),
+                        (dispatcher, home.id),
                         (other_admin, other.id),
                         (admin, norbac.id),
+                        (member, norbac.id),
                     ):
                         db.add(TenantMembership(user_id=user.id, tenant_id=tid, status="active"))
                     db.commit()
@@ -243,6 +259,7 @@ def rbac_api_seed():
                         "member_id": member.id,
                         "owner_id": owner.id,
                         "driver_id": driver.id,
+                        "dispatcher_id": dispatcher.id,
                         "other_admin_id": other_admin.id,
                         "home_id": int(home.id),
                         "other_id": int(other.id),
@@ -250,10 +267,14 @@ def rbac_api_seed():
                         "admin_ptm_id": int(admin_ptm.id),
                         "member_ptm_id": int(member_ptm.id),
                         "owner_ptm_id": int(owner_ptm.id),
+                        "dispatcher_ptm_id": int(dispatcher_ptm.id),
                         "home_db": home_sync,
                         "home_sync": home_sync,
                         "other_sync": other_sync,
                         "home_async": home_async,
+                        "norbac_sync": norbac_sync,
+                        "norbac_async": norbac_async,
+                        "norbac_member_ptm_id": int(norbac_member_ptm.id),
                     }
             finally:
                 engine.dispose()
@@ -336,6 +357,14 @@ def owner_headers(world: dict) -> dict[str, str]:
     ids = world["ids"]
     return _headers(
         _token(ids["owner_id"], ids["home_id"], slug=world["slug"], roles=["TENANT_OWNER"]),
+        world["slug"],
+    )
+
+
+def dispatcher_headers(world: dict) -> dict[str, str]:
+    ids = world["ids"]
+    return _headers(
+        _token(ids["dispatcher_id"], ids["home_id"], slug=world["slug"], roles=["DISPATCHER"]),
         world["slug"],
     )
 

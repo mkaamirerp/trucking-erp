@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.authz.rbac_schema import tenant_has_rbac_schema
@@ -15,6 +15,7 @@ from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 from app.models.platform import PlatformTenant
 from app.schemas.rbac_admin import (
+    BackfillResponse,
     CreatePolicyIn,
     EffectiveItemResponse,
     EffectiveResponse,
@@ -75,6 +76,36 @@ async def post_seed(
     )
     await db.commit()
     return SeedResponse(created=created)
+
+
+@router.post(
+    "/backfill",
+    response_model=BackfillResponse,
+    dependencies=[Depends(_ensure_rbac_installed)],
+)
+async def post_backfill(
+    request: Request,
+    dry_run: bool = Query(default=True),
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    platform_db: AsyncSession = Depends(get_db),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    payload = await svc.backfill_member_policies(
+        db,
+        platform_db,
+        tenant_id=tenant_id,
+        tenant=tenant,
+        dry_run=dry_run,
+        actor_member_id=current_user.member_id,
+        request_id=_request_id(request),
+    )
+    if not dry_run:
+        await db.commit()
+    return BackfillResponse(**payload)
 
 
 @router.get("/audit", response_model=RbacAuditListResponse, dependencies=[Depends(_ensure_rbac_installed)])

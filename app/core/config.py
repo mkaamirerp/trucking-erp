@@ -154,6 +154,9 @@ class Settings(BaseSettings):
     # S0 security enforcement is inactive until CASBIN_DISPATCH_PILOT_ENFORCEMENT=1.
     casbin_dispatch_pilot_enforcement: bool = False
 
+    # Step 4: stored RBAC matrix enforcement on pilot-gated routes. Default off.
+    rbac_policy_enforcement: bool = False
+
     # Storage (S3 or local)
     storage_provider: str = "local"
     aws_region: str = "us-east-1"
