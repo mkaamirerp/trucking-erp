@@ -1,0 +1,10 @@
+{
+  "base_url": "http://demo.localhost:8080",
+  "tenant_host": "demo.localhost",
+  "api_health": "http://demo.localhost:8080/api/v1/health",
+  "nginx_bundle_check": "grep 'Back to Users' in /usr/share/nginx/html/assets/index-Bv02UmNc.js — present after rebuild",
+  "interactive_proof": "Requires an authenticated tenant-admin session. Agent could not read local.env; browser redirected to /login for /admin/users.",
+  "screenshots": [
+    "00-login-required-for-session.png"
+  ]
+}
