@@ -173,4 +173,131 @@ describe("AdminRolesPage", () => {
     expect(reviewBtn).toBeTruthy();
     expect(reviewBtn!.hasAttribute("disabled")).toBe(false);
   });
+
+  it("saves edited cells via putRbacPolicy", async () => {
+    apiMocks.fetchRbacMatrix.mockResolvedValue(sampleMatrix);
+    apiMocks.putRbacPolicy.mockResolvedValue({ ok: true });
+    apiMocks.fetchRbacMatrix.mockResolvedValueOnce(sampleMatrix);
+    apiMocks.fetchRbacMatrix.mockResolvedValueOnce(sampleMatrix);
+    await renderPage();
+    const cell = Array.from(document.querySelectorAll("button")).find(
+      (b) =>
+        b.getAttribute("aria-label")?.includes("Dispatcher") &&
+        b.getAttribute("aria-label")?.includes("Rates") &&
+        b.getAttribute("aria-label")?.includes("Click to change"),
+    );
+    await act(async () => {
+      cell!.click();
+    });
+    const reviewBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Review & save"),
+    );
+    await act(async () => {
+      reviewBtn!.click();
+    });
+    const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Save changes"),
+    );
+    await act(async () => {
+      saveBtn!.click();
+      await Promise.resolve();
+    });
+    expect(apiMocks.putRbacPolicy).toHaveBeenCalledWith(
+      2,
+      expect.objectContaining({
+        cells: expect.objectContaining({ l_rates: "Edit" }),
+        expected_updated_at: sampleMatrix.policies[1].updated_at,
+      }),
+    );
+  });
+
+  it("shows stale policy toast and reloads matrix", async () => {
+    apiMocks.fetchRbacMatrix.mockResolvedValue(sampleMatrix);
+    apiMocks.putRbacPolicy.mockRejectedValue(
+      new RbacApiError(409, "stale", "STALE_POLICY"),
+    );
+    apiMocks.fetchRbacMatrix.mockResolvedValueOnce(sampleMatrix);
+    apiMocks.fetchRbacMatrix.mockResolvedValueOnce(sampleMatrix);
+    await renderPage();
+    const cell = Array.from(document.querySelectorAll("button")).find(
+      (b) =>
+        b.getAttribute("aria-label")?.includes("Dispatcher") &&
+        b.getAttribute("aria-label")?.includes("Stops") &&
+        b.getAttribute("aria-label")?.includes("Click to change"),
+    );
+    await act(async () => {
+      cell!.click();
+    });
+    const reviewBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Review & save"),
+    );
+    await act(async () => {
+      reviewBtn!.click();
+    });
+    const saveBtn = Array.from(document.querySelectorAll("button")).find((b) =>
+      b.textContent?.includes("Save changes"),
+    );
+    await act(async () => {
+      saveBtn!.click();
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain("Someone else changed this policy");
+    expect(apiMocks.fetchRbacMatrix.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("copies a policy via postRbacPolicy", async () => {
+    apiMocks.fetchRbacMatrix.mockResolvedValue(sampleMatrix);
+    apiMocks.postRbacPolicy.mockResolvedValue({
+      id: 99,
+      name: "Dispatcher copy",
+      description: null,
+      kind: "custom",
+      locked: false,
+      cells: sampleMatrix.policies[1].cells,
+      member_count: 0,
+      updated_at: "2026-01-02T00:00:00+00:00",
+    });
+    apiMocks.fetchRbacMatrix.mockResolvedValueOnce(sampleMatrix);
+    apiMocks.fetchRbacMatrix.mockResolvedValueOnce({
+      ...sampleMatrix,
+      policies: [
+        ...sampleMatrix.policies,
+        {
+          id: 99,
+          name: "Dispatcher copy",
+          description: null,
+          kind: "custom",
+          locked: false,
+          cells: sampleMatrix.policies[1].cells,
+          member_count: 0,
+          updated_at: "2026-01-02T00:00:00+00:00",
+        },
+      ],
+    });
+    await renderPage();
+    const copyBtn = Array.from(document.querySelectorAll("button")).find(
+      (b) =>
+        b.textContent?.trim() === "Copy" &&
+        b.closest("th")?.textContent?.includes("Dispatcher"),
+    );
+    if (!copyBtn) {
+      const header = Array.from(document.querySelectorAll("th")).find((th) =>
+        /^Dispatcher$/.test((th.textContent || "").trim()),
+      );
+      const btn = header?.querySelector("button");
+      expect(btn).toBeTruthy();
+      await act(async () => {
+        btn!.click();
+        await Promise.resolve();
+      });
+    } else {
+      await act(async () => {
+        copyBtn.click();
+        await Promise.resolve();
+      });
+    }
+    expect(apiMocks.postRbacPolicy).toHaveBeenCalledWith(
+      expect.objectContaining({ copy_from_policy_id: 2, name: "Dispatcher copy" }),
+    );
+  });
 });

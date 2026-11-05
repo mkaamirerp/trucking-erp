@@ -595,7 +595,7 @@ export default function AdminRolesPage() {
                               </span>
                             ) : null}
                             {it.known_gap ? (
-                              <span className="ml-2 rounded bg-[var(--trk-warning)]/15 px-1.5 py-0.5 text-[9px] font-semibold text-[var(--trk-warning)]">
+                              <span className="ml-2 inline-block whitespace-nowrap rounded bg-[var(--trk-warning)]/15 px-1.5 py-0.5 text-[9px] font-semibold leading-none text-[var(--trk-warning)]">
                                 Not enforced yet
                               </span>
                             ) : null}

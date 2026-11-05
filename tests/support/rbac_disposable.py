@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 from typing import Iterator
 from urllib.parse import urlparse, urlunparse
 
@@ -45,18 +46,21 @@ def _docker_postgres_host_for_host_side_tests() -> str | None:
     env = (os.environ.get("TRUCKERP_POSTGRES_HOST") or "").strip()
     if env:
         return env
-    proc = subprocess.run(
-        [
-            "docker",
-            "inspect",
-            "truckerp-postgres",
-            "-f",
-            "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [
+                "docker",
+                "inspect",
+                "truckerp-postgres",
+                "-f",
+                "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return None
     ip = (proc.stdout or "").strip()
     return ip or None
 
@@ -203,12 +207,19 @@ def _sync_tenant_url(url: str) -> str:
     return url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 
+def _repo_root() -> str:
+    override = (os.environ.get("TRUCKERP_REPO_ROOT") or "").strip()
+    if override:
+        return override
+    return str(Path(__file__).resolve().parents[2])
+
+
 def alembic_tenant(env_extra: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.update(env_extra)
     return subprocess.run(
         ["alembic", "-c", "alembic_tenant.ini", *args],
-        cwd="/home/admin/trucking_erp",
+        cwd=_repo_root(),
         env=env,
         capture_output=True,
         text=True,

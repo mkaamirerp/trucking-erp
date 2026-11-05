@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { BvdReviewCompactSummaryModel } from "./bvdReviewCompactSummary";
+import type { BvdReviewCompactSummaryModel } from "./bvdReviewCompactSummary.ts";
 
 function PdfIcon() {
   return (

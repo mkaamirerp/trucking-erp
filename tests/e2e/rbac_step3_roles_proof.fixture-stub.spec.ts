@@ -11,7 +11,7 @@ function loadJson(name: string): unknown {
   return JSON.parse(fs.readFileSync(path.join(FIXTURES, name), "utf8"));
 }
 
-test.describe("RBAC Step 3 roles page proof", () => {
+test.describe("RBAC Step 3 roles page proof (fixture stub — not integration proof)", () => {
   test.use({
     baseURL: process.env.RBAC_PROOF_BASE_URL ?? "http://rbacapi.truckerp.me:4173",
   });
