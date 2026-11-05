@@ -1,0 +1,49 @@
+---
+description: Two agents work in parallel (Dispatch and RBAC) — own folder, own branch, own ports; no hook bypass; no shared-settings edits
+alwaysApply: true
+---
+
+# Parallel agents and local development (mandatory)
+
+Two Cursor agents work on TruckERP at the same time. These rules stop them from colliding.
+They **complement** `AGENTS.md` and the other rules here. They do not weaken any STOP / tenant / migration / deploy gate.
+
+## One agent = one folder = one branch
+
+| Agent | Branch | Folder (Windows laptop) |
+|-------|--------|-------------------------|
+| Dispatch | `Dispatch` | `C:\ERP\trucking-erp-local` |
+| RBAC | `RBAC` | `C:\ERP\trucking-erp-rbac` |
+
+- Work only in your own folder, on your own branch. Never edit, commit in, or switch branches in the other agent's folder.
+- Never work on `main`. Never push to `main`. Merging into `main` happens only after the owner approves.
+- Never merge the two lines yourself, and never create a shared "integration" branch for both agents. The owner decides when and how Dispatch and RBAC are merged, after review.
+- The owner's instruction for a task names the branch to push to (for example `origin/RBAC` or `origin/Dispatch`). That named branch **overrides** the default `gpt-review` branch in `gpt-review-gates.mdc`.
+- Commit and push only when the task explicitly authorizes it, and only to the named branch. Always report the **full 40-character commit hash**.
+
+## Local stack: do not touch what is not yours
+
+- Never edit `C:\ERP\Truck_erp\local.env`, and never stop, restart, rebuild or reconfigure another agent's containers, without asking the owner first.
+- The Dispatch agent's local site is `http://demo.localhost:8080` (ports 8000, 8080, 5173, 5433). Leave it as it is.
+- The RBAC agent uses its own docker compose project (`-p truckerp-rbac`), its own env file, and its own ports (API 8100, web 8090, Postgres 5434, Vite 5180, proof Vite 4180).
+- If you start anything for a proof or test, clean up only what you started, and report what you stopped.
+
+## Tests and data
+
+- Never use `tenant_demo`. Tests use new disposable databases.
+- Do not run tests, browsers or heavy builds on the EC2 demo server (about 2 GB of memory; it froze when tests ran there). Run them locally.
+- If you ever do run anything on a small server: run in chunks, run `free -m` first (at least 800 MB available), one headless browser at a time, and stop test containers when done.
+- A passing isolated test is not proof of done. Check the real end-to-end flow (real login, real API, no mocked responses) and say exactly what you checked.
+- Do not deploy or rebuild unless the owner says REBUILD.
+
+## Hooks and checks
+
+- Never use `git commit --no-verify`, and never skip or disable a hook or check. If a hook blocks a commit, STOP and report the exact error to the owner.
+
+## Scope
+
+- Do not change files outside your own module (for example Fuel, shared config such as `vite.config.ts`, shared test helpers) to make your task work. If you think you must, STOP and send a scope report first (`AGENTS.md`).
+
+## Secrets
+
+- Never write passwords, tokens or keys into code, docs, logs, screenshots or commit messages. If the owner pastes a password into chat, do not repeat it or save it anywhere; remind the owner to change it.
