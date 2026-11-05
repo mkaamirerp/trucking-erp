@@ -1,0 +1,72 @@
+# TruckERP — GPTMASTER
+> Active investigation and owner-decision checkpoint · 2026-11-05 · **Not a statement that current code conforms**
+
+## ACTIVE WORK PLAN — REMOVE/CONDENSE AFTER VERIFIED CLOSEOUT
+
+**Purpose.** Persistent, repo-based handoff for ChatGPT, Cursor, Claude and other reviewers. Read this file at the start of any TruckERP cross-module architecture, schema, People, onboarding, RBAC, payroll, or migration task. Inspect the current repository and database; this file records decisions and investigation priorities, not proof of implementation.
+
+**Current phase: FIND ISSUES, NOT SOLUTIONS.** No schema redesign, migrations, backfills, database cleanup, deployment, or refactor is authorized by this file. Collect evidence first; compare independent audits; request approval for specific repair slices later.
+
+### Step 0 — Environment inventory and cleanup decision (IN PROGRESS)
+- Cursor has been asked for a read-only inventory of all PostgreSQL databases, tenant registry rows, active connections, Docker volumes, service/test/provisioning dependencies and backups.
+- Owner's expected permanent environments: platform `trucking_erp` and demo tenant `tenant_demo`. All others are **review candidates only**, not approved deletions.
+- Separate physical databases, tenant registry records, test infrastructure and migration history. Do not delete anything before reviewing the inventory and confirming dependencies/backups.
+- After owner-approved cleanup, record exactly which environments remain and their migration revisions.
+
+### Step 1 — Canonical People / onboarding integration audit (REQUESTED; EVIDENCE PENDING)
+- Owner-approved rule: **one workforce person, one `people` record, one maintained source of personal profile truth.**
+- Onboarding is operational and structurally sound. The company reviews and approves a workforce member and determines roles/engagements there; approved profile fields go into the existing or newly created People record. Audit only its connection to People and remaining features separately.
+- Workforce includes driver, dispatcher, owner-operator, contractor, mechanic, truck washer, generator worker and other company-engaged roles. A workforce member may have portal access for self-service such as payroll.
+- Audit onboarding approval → People → roles/qualifications → operational records → login/RBAC. Trace all entry points, field owners, writers, duplicate identities, links, tenant isolation, deletions, and real demo data.
+- The People page is the central person workspace: profile, roles/context-based RBAC, onboarding, documents, trips/loads, fuel/tolls, payroll and other linked modules, subject to authorization. Other modules keep their own domain data; People does not absorb toll/payroll/load rows.
+- Operational relationships must resolve to the canonical person, directly or through a justified role/engagement key. **No independent competing driver identity master.** Do not pre-decide which operational tables or FKs to drop.
+- External access-only users (auditor, programmer, temporary outside user) are a separate future discussion. **Do not conflate them with workforce People now.**
+- Produce a file-by-file findings report with exact code paths, SQL/DDL, verified vs unverified claims, and regression boundaries. No fixes yet.
+
+### Step 2 — Database integrity and module-by-module audit (PENDING)
+- Reconcile every ORM table with actual platform and tenant schemas; inventory PK/FK/unique/nullability/ON DELETE and ON UPDATE; identify missing constraints, orphans, cross-tenant links and destructive history cascades.
+- Audit authentication/memberships, People, onboarding, drivers, RBAC, dispatch/trips/loads, assets, documents, fuel/tolls, payroll/payees, finance, integrations and audit actors. Preserve each module's legitimate business tables and historical snapshots.
+- Confirm actual read/write and authorization paths, not just column names. Investigate whether actor IDs identify platform users, tenant users, persons, or services; do **not** assume all audit actors should be `person_id`.
+- Only later design controlled disposable-database integrity tests; never destructive-test demo or production.
+
+### Step 3 — Migration/branch evidence (PARTIALLY VERIFIED; NOT CLOSED)
+- Dual Alembic tracks: platform `alembic_platform.ini`; tenant `alembic_tenant.ini`.
+- Reported platform head: `0045_platform_identity_link_type`; tenant sibling heads: `rbac_policy_foundation_fmp` and `rbac_policy_foundation_x5`. **These are intentional alternatives; never apply both or merge solely to force one head.**
+- Cursor reported `tenant_demo` applied FMP RBAC head and platform DB applied 0045; verify against target environment before any operation.
+- Cursor reported RBAC sibling pair missing from preflight/CI allowlists, and payroll/payee model-to-demo-schema drift: `payees` and `compensation_profiles` absent while ORM references them; PC01 remains pending. These are audit findings, not authorization to migrate.
+- Remote `Dispatch` observed at `8ab4005`, `main` at `0a05bcc`, RBAC at `250e0ab` during the 2026-11-05 audit. Local worktrees may differ; verify current SHA each time.
+
+### Step 4 — Review and controlled remediation (NOT STARTED)
+- Compare Cursor, Claude and independent evidence; classify confirmed defect / design concern / unverified risk, severity and affected modules.
+- Owner approves one bounded repair at a time, including backups, test database, migration lineage, rollback, and cross-module regression plan.
+- No removal of `tenant_users`, `drivers`, payee tables, membership tables, or other records merely because they appear duplicative. Verify all writers, readers and history first.
+
+### Step 5 — Closeout and simplify this file (FUTURE)
+- After each item is verified complete, mark evidence (commit SHA, schema revision, test results, owner approval) and move durable decisions to the compact reference below.
+- **When the investigation and approved repairs are complete, delete this long ACTIVE WORK PLAN section.** Retain only a short, stable architecture/ownership map, key rules, pointers to module masters, and a compact verified status/decision log. Do not delete history without recording its approved outcome.
+
+---
+
+## DURABLE ARCHITECTURE DECISIONS (OWNER-APPROVED)
+
+1. **People-first workforce:** one canonical tenant `people` row per human in the company's workforce; approved onboarding personal profile fields belong there. Roles and engagements attach to that person. No competing maintained driver/employee/payroll person master.
+2. **Onboarding:** existing workforce onboarding structure is sound and operational. Review/approval determines workforce engagement(s) and roles; audit integration into People rather than redesigning onboarding.
+3. **People workspace:** selecting a person should provide authorized navigation to all relevant domain modules, including context-based RBAC, trips, loads, fuel/tolls, payroll and documents. Domain data remains in domain tables; access is permission-checked.
+4. **Role and operational separation:** a person may have multiple roles. Driver-specific qualifications/operations may have dedicated tables, but cannot be a second identity master. Operational references must resolve to People; exact FK topology awaits evidence.
+5. **External access-only identities:** explicitly deferred; do not mix them with workforce onboarding in the current audit.
+6. **Data and money safety:** preserve tenant isolation, historical financial records, audit attribution, and snapshots; no silent financial edits or destructive cleanup.
+7. **Investigation discipline:** establish actual code and DB state first; distinguish decisions from implemented behavior; use read-only audit before any approved change.
+
+## REPOSITORY POINTERS / KNOWN CONFLICTS
+
+- People design rule: `.cursor/rules/people-first-operational-projections.mdc` (updated to reflect approved workforce model).
+- Existing People docs scaffold: `docs/people_driver/README.md`; reconcile module docs only after file-by-file audit.
+- Load/Trip canonical rules: `docs/load_trip/MASTER.md`; do not override.
+- Agent safeguards: `AGENTS.md`; existing branch guidance may be stale relative to current worktrees — report conflict, don't silently choose.
+- Historical implementation permits nullable `drivers.person_id` and linked-driver PATCH anti-drift only. This is **known divergence from approved target**, not permission to create more disconnected identities.
+- Prior audits disagree on counts: Claude reports 157 ORM tables; Cursor reports 103 physical demo tenant tables and 37 platform tables. Counts span different scopes; reconcile rather than equate.
+- Payroll and RBAC claims above require source/schema re-verification before changes.
+
+## HOW TO MAINTAIN
+
+For each investigation or approved implementation, record date, exact branch/SHA, environment, Alembic revision, evidence paths, status, owner decision, affected modules and tests. Do not copy entire code files into this master. If a module document conflicts with an approved decision here, STOP and surface the conflict. Update the master at every approved checkpoint; do not claim a task is done without verification.
