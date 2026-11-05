@@ -19,7 +19,11 @@ from app.models.platform import PlatformTenantMember, PlatformUser
 from app.models.person import DriverProfile, Person
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
-from app.models.person import PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED
+from app.models.person import (
+    PEOPLE_STATUS_ACTIVE,
+    PEOPLE_STATUS_DISABLED,
+    PEOPLE_STATUS_SUSPENDED,
+)
 from app.schemas.people_workspace import (
     DriverProfilePatch,
     PeopleAuditLogEntryOut,
@@ -29,6 +33,7 @@ from app.schemas.people_workspace import (
     PeopleListItemOut,
     PeoplePatchResultOut,
     PeopleReactivateRequest,
+    PeopleSuspendRequest,
 )
 from app.services.driver_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
@@ -71,7 +76,10 @@ async def list_people(
     q: str | None = Query(None, description="Search first name, last name, email, phone"),
     include_disabled: bool = Query(
         False,
-        description="When true (admin only), include DISABLED people. Default lists ACTIVE only.",
+        description=(
+            "When true (admin only), include DISABLED people. "
+            "Default lists ACTIVE and SUSPENDED."
+        ),
     ),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -427,7 +435,7 @@ async def get_person_detail(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Admin historical/detail lookup — returns ACTIVE or DISABLED people by id."""
+    """Admin detail lookup — ACTIVE, SUSPENDED, or DISABLED by id."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id)
@@ -435,6 +443,90 @@ async def get_person_detail(
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     return await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+
+
+async def _apply_lifecycle_status(
+    *,
+    db: AsyncSession,
+    person: Person,
+    tenant_id: int,
+    current_user: CurrentUser,
+    request: Request,
+    new_status: str,
+    reason: str | None,
+    action: str,
+) -> PeoplePatchResultOut:
+    """Status change + mandatory tenant_audit_logs write in one transaction."""
+    changed = await set_person_status(
+        db, person=person, new_status=new_status, reason=reason
+    )
+    if not changed:
+        detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+
+    ip = request.client.host if request.client else None
+    ua = request.headers.get("user-agent")
+    try:
+        await write_people_patch_audit(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            actor_user_id=current_user.member_id,
+            changed=changed,
+            ip=ip,
+            user_agent=ua,
+            request_id=getattr(request.state, "request_id", None),
+            action=action,
+            required=True,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Lifecycle audit persistence failed; status change was not applied",
+        )
+    await db.refresh(person)
+    detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+
+
+@router.post("/{person_id}/suspend", response_model=PeoplePatchResultOut)
+async def suspend_person(
+    person_id: int,
+    payload: PeopleSuspendRequest,
+    request: Request,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """ACTIVE → SUSPENDED. Temporary operational hold; remains visible in People."""
+    _require_admin(current_user)
+    person = await db.scalar(
+        select(Person)
+        .where(Person.tenant_id == tenant_id, Person.id == person_id)
+        .with_for_update()
+    )
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    if str(person.status) == PEOPLE_STATUS_DISABLED:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="DISABLED people must be reactivated before suspend",
+        )
+    if str(person.status) == PEOPLE_STATUS_SUSPENDED:
+        detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+    return await _apply_lifecycle_status(
+        db=db,
+        person=person,
+        tenant_id=tenant_id,
+        current_user=current_user,
+        request=request,
+        new_status=PEOPLE_STATUS_SUSPENDED,
+        reason=payload.reason,
+        action="people_suspend",
+    )
 
 
 @router.post("/{person_id}/disable", response_model=PeoplePatchResultOut)
@@ -446,7 +538,7 @@ async def disable_person(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """ACTIVE → DISABLED. Retains the person; no hard delete."""
+    """ACTIVE|SUSPENDED → DISABLED. Retains the person; no hard delete."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person)
@@ -458,27 +550,16 @@ async def disable_person(
     if str(person.status) == PEOPLE_STATUS_DISABLED:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
-
-    changed = await set_person_status(
-        db, person=person, new_status=PEOPLE_STATUS_DISABLED, reason=payload.reason
-    )
-    ip = request.client.host if request.client else None
-    ua = request.headers.get("user-agent")
-    await write_people_patch_audit(
-        db,
+    return await _apply_lifecycle_status(
+        db=db,
+        person=person,
         tenant_id=tenant_id,
-        person_id=int(person.id),
-        actor_user_id=current_user.member_id,
-        changed=changed,
-        ip=ip,
-        user_agent=ua,
-        request_id=getattr(request.state, "request_id", None),
+        current_user=current_user,
+        request=request,
+        new_status=PEOPLE_STATUS_DISABLED,
+        reason=payload.reason,
         action="people_disable",
     )
-    await db.commit()
-    await db.refresh(person)
-    detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
 
 
 @router.post("/{person_id}/reactivate", response_model=PeoplePatchResultOut)
@@ -490,7 +571,7 @@ async def reactivate_person(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """DISABLED → ACTIVE."""
+    """SUSPENDED|DISABLED → ACTIVE."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person)
@@ -502,27 +583,16 @@ async def reactivate_person(
     if str(person.status) == PEOPLE_STATUS_ACTIVE:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
-
-    changed = await set_person_status(
-        db, person=person, new_status=PEOPLE_STATUS_ACTIVE, reason=payload.reason
-    )
-    ip = request.client.host if request.client else None
-    ua = request.headers.get("user-agent")
-    await write_people_patch_audit(
-        db,
+    return await _apply_lifecycle_status(
+        db=db,
+        person=person,
         tenant_id=tenant_id,
-        person_id=int(person.id),
-        actor_user_id=current_user.member_id,
-        changed=changed,
-        ip=ip,
-        user_agent=ua,
-        request_id=getattr(request.state, "request_id", None),
+        current_user=current_user,
+        request=request,
+        new_status=PEOPLE_STATUS_ACTIVE,
+        reason=payload.reason,
         action="people_reactivate",
     )
-    await db.commit()
-    await db.refresh(person)
-    detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
 
 
 @router.patch("/{person_id}", response_model=PeoplePatchResultOut)

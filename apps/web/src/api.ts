@@ -2821,7 +2821,7 @@ export type LinkedPersonApplicationSummary = {
   current_workflow_lane?: string | null;
 };
 
-export type PeopleStatus = "ACTIVE" | "DISABLED";
+export type PeopleStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
 
 export type PeopleListItem = {
   id: number;
@@ -2966,6 +2966,18 @@ export async function patchPersonWorkspaceCore(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  });
+  return handle<PeoplePatchResult>(res);
+}
+
+export async function suspendPersonWorkspace(
+  personId: number,
+  reason: string,
+): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/suspend`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
   });
   return handle<PeoplePatchResult>(res);
 }

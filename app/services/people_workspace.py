@@ -16,6 +16,8 @@ from app.models.driver_person_extension import DriverPersonExtension
 from app.models.person import (
     PEOPLE_STATUS_ACTIVE,
     PEOPLE_STATUS_DISABLED,
+    PEOPLE_STATUS_SUSPENDED,
+    PEOPLE_STATUSES,
     DriverProfile,
     Person,
     PersonRole,
@@ -545,9 +547,16 @@ def people_search_filter(stmt: Any, *, q: str) -> Any:
     )
 
 
+def people_default_list_filter(stmt: Any) -> Any:
+    """Default People list: ACTIVE + SUSPENDED (excludes DISABLED)."""
+    return stmt.where(
+        Person.status.in_((PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED))
+    )
+
+
 def people_active_only_filter(stmt: Any) -> Any:
-    """Restrict a Person query to ACTIVE workforce rows (default list semantics)."""
-    return stmt.where(Person.status == PEOPLE_STATUS_ACTIVE)
+    """Backward-compatible alias — default list excludes DISABLED only."""
+    return people_default_list_filter(stmt)
 
 
 def person_is_active(person: Person) -> bool:
@@ -557,11 +566,11 @@ def person_is_active(person: Person) -> bool:
 def assert_person_active_for_ordinary_use(person: Person) -> None:
     """Raise ValueError when person is not ACTIVE (callers map to HTTP 409).
 
-    Full assignment/login gates for DISABLED people remain later-slice integration work;
-    this helper is the People-boundary lifecycle check for Slice 1.
+    New operational assignments require ACTIVE. SUSPENDED and DISABLED are rejected.
+    Login LOCKED remains a separate account concern.
     """
     if not person_is_active(person):
-        raise ValueError("person_disabled")
+        raise ValueError("person_not_active")
 
 
 async def set_person_status(
@@ -571,8 +580,8 @@ async def set_person_status(
     new_status: str,
     reason: str | None,
 ) -> dict[str, Any]:
-    """Apply ACTIVE/DISABLED transition; return audit changed snapshot."""
-    if new_status not in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED):
+    """Apply ACTIVE/SUSPENDED/DISABLED transition; return audit changed snapshot."""
+    if new_status not in PEOPLE_STATUSES:
         raise ValueError("invalid_people_status")
     old = str(person.status or PEOPLE_STATUS_ACTIVE)
     if old == new_status:
@@ -599,33 +608,42 @@ async def write_people_patch_audit(
     correlation_id: str | None = None,
     source: str = "ui",
     action: str = "people_core_patch",
+    required: bool = False,
 ) -> None:
-    """Best-effort tenant audit row; never raises."""
-    try:
-        from fastapi.encoders import jsonable_encoder
+    """Write People maintenance audit.
 
-        from app.models.tenant import TenantAuditLog
+    Default ``required=False``: best-effort (core People PATCH compatibility).
+    Lifecycle Suspend/Disable/Reactivate must pass ``required=True`` so a failed
+    ``tenant_audit_logs`` insert raises and the caller rolls back status change.
+    """
+    from fastapi.encoders import jsonable_encoder
 
-        row = TenantAuditLog(
-            tenant_id=int(tenant_id),
-            actor_user_id=actor_user_id,
-            action=action[:64],
-            object_type="person",
-            object_id=str(int(person_id)),
-            details_json=jsonable_encoder({"changed_keys": list(changed.keys()), "snapshot": changed}),
-            ip=(ip or None),
-            user_agent=(user_agent[:256] if user_agent else None),
-        )
-        async with db.begin_nested():
-            db.add(row)
-    except Exception:
-        logger.exception("%s audit insert failed; continuing", action)
+    from app.models.tenant import TenantAuditLog
 
-    # Slice 2: dual-write to audit_events (foundation) without breaking legacy behavior.
+    row = TenantAuditLog(
+        tenant_id=int(tenant_id),
+        actor_user_id=actor_user_id,
+        action=action[:64],
+        object_type="person",
+        object_id=str(int(person_id)),
+        details_json=jsonable_encoder({"changed_keys": list(changed.keys()), "snapshot": changed}),
+        ip=(ip or None),
+        user_agent=(user_agent[:256] if user_agent else None),
+    )
+    if required:
+        db.add(row)
+        await db.flush()
+    else:
+        try:
+            async with db.begin_nested():
+                db.add(row)
+        except Exception:
+            logger.exception("%s audit insert failed; continuing", action)
+
+    # Dual-write to audit_events remains best-effort (legacy compatibility).
     try:
         from app.services.audit_events import write_audit_event
 
-        # Normalize changed snapshot/diff into audit_events changed_fields contract.
         changed_fields = {}
         for k, v in (changed or {}).items():
             if isinstance(v, dict) and ("before" in v or "after" in v):

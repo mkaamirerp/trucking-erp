@@ -112,7 +112,7 @@ class PeopleDetailOut(PeopleListItemOut):
 class PeopleCorePatch(BaseModel):
     """PATCH body: only set fields are applied to `people`.
 
-    Lifecycle status is not patchable here — use Disable / Reactivate endpoints.
+    Lifecycle status is not patchable here — use Suspend / Disable / Reactivate.
     """
 
     first_name: Optional[str] = Field(None, min_length=1, max_length=100)
@@ -135,8 +135,24 @@ class PeopleCorePatch(BaseModel):
     model_config = {"extra": "forbid"}
 
 
+class PeopleSuspendRequest(BaseModel):
+    """Suspend a person (→ SUSPENDED). Reason is required for audit."""
+
+    reason: str = Field(..., min_length=1, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def strip_reason(cls, v: str) -> str:
+        t = (v or "").strip()
+        if not t:
+            raise ValueError("reason is required")
+        return t
+
+    model_config = {"extra": "forbid"}
+
+
 class PeopleDisableRequest(BaseModel):
-    """Disable a person (ACTIVE → DISABLED). Reason is required for audit."""
+    """Disable a person (→ DISABLED). Reason is required for audit."""
 
     reason: str = Field(..., min_length=1, max_length=500)
 
@@ -152,7 +168,7 @@ class PeopleDisableRequest(BaseModel):
 
 
 class PeopleReactivateRequest(BaseModel):
-    """Reactivate a person (DISABLED → ACTIVE). Optional reason for audit."""
+    """Reactivate a person (SUSPENDED|DISABLED → ACTIVE). Optional reason for audit."""
 
     reason: Optional[str] = Field(None, max_length=500)
 

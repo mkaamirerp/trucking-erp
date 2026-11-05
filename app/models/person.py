@@ -30,10 +30,13 @@ from app.models.base import Base
 if TYPE_CHECKING:
     from app.models.driver_person_extension import DriverPersonExtension
 
-# Canonical workforce lifecycle (Slice 1). Login suspension is a separate account concern.
+# Canonical workforce lifecycle (Slice 1). Login LOCKED is a separate account concern.
 PEOPLE_STATUS_ACTIVE = "ACTIVE"
+PEOPLE_STATUS_SUSPENDED = "SUSPENDED"
 PEOPLE_STATUS_DISABLED = "DISABLED"
-PEOPLE_STATUSES = frozenset({PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED})
+PEOPLE_STATUSES = frozenset(
+    {PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED, PEOPLE_STATUS_DISABLED}
+)
 
 
 class Person(Base):
@@ -41,8 +44,8 @@ class Person(Base):
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_people_tenant_id_id"),
         CheckConstraint(
-            "status IN ('ACTIVE', 'DISABLED')",
-            name="ck_people_status_active_disabled",
+            "status IN ('ACTIVE', 'SUSPENDED', 'DISABLED')",
+            name="ck_people_status_lifecycle",
         ),
         Index("ix_people_tenant_id", "tenant_id"),
         Index("ix_people_tenant_id_email", "tenant_id", "email"),

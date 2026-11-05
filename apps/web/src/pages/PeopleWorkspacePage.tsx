@@ -8,6 +8,7 @@ import {
   patchPersonDriverProfile,
   patchPersonWorkspaceCore,
   reactivatePersonWorkspace,
+  suspendPersonWorkspace,
   type PeopleAuditLogEntry,
   type PeopleDetail,
   type PeopleListItem,
@@ -118,6 +119,7 @@ const PEOPLE_LIST_ONBOARDING_FILTER_ALL = "";
 function peopleStatusBadgeStyle(status: PeopleStatus | string): { border: string; color: string } {
   const u = String(status || "").toUpperCase();
   if (u === "DISABLED") return { border: "rgba(244, 63, 94, 0.35)", color: "#fda4af" };
+  if (u === "SUSPENDED") return { border: "rgba(245, 158, 11, 0.45)", color: "#fcd34d" };
   return { border: "rgba(34, 197, 94, 0.35)", color: "#86efac" };
 }
 
@@ -282,7 +284,7 @@ function PeopleListView() {
               className="rounded border"
               style={{ borderColor: C.border }}
             />
-            Include disabled
+            Include disabled (hidden by default)
           </label>
           <label className="flex shrink-0 flex-col gap-1">
             <span className="font-mono text-[10px] uppercase tracking-wide" style={{ color: C.muted }}>
@@ -650,8 +652,8 @@ function PersonDetailView() {
   const [notice, setNotice] = useState<string | null>(null);
   const [auditEntries, setAuditEntries] = useState<PeopleAuditLogEntry[]>([]);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
-  const [disableReasonOpen, setDisableReasonOpen] = useState(false);
-  const [disableReason, setDisableReason] = useState("");
+  const [lifecycleAction, setLifecycleAction] = useState<"suspend" | "disable" | null>(null);
+  const [lifecycleReason, setLifecycleReason] = useState("");
 
   const fetchMaintenanceAudit = useCallback(async (): Promise<PeopleAuditLogEntry[]> => {
     if (!Number.isFinite(id)) return [];
@@ -723,27 +725,30 @@ function PersonDetailView() {
     }
   };
 
-  const onConfirmDisable = async () => {
-    if (!Number.isFinite(id)) return;
-    const reason = disableReason.trim();
+  const onConfirmLifecycle = async () => {
+    if (!Number.isFinite(id) || !lifecycleAction) return;
+    const reason = lifecycleReason.trim();
     if (!reason) {
-      setError("A reason is required to disable a person.");
+      setError(`A reason is required to ${lifecycleAction} a person.`);
       return;
     }
     setLifecycleBusy(true);
     setError(null);
     setNotice(null);
     try {
-      const res = await disablePersonWorkspace(id, reason);
+      const res =
+        lifecycleAction === "suspend"
+          ? await suspendPersonWorkspace(id, reason)
+          : await disablePersonWorkspace(id, reason);
       setDetail(res.person);
       setForm(detailToForm(res.person));
       setDriverForm(detailToDriverForm(res.person));
-      setDisableReasonOpen(false);
-      setDisableReason("");
-      setNotice("Person disabled.");
+      setLifecycleAction(null);
+      setLifecycleReason("");
+      setNotice(lifecycleAction === "suspend" ? "Person suspended." : "Person disabled.");
       setAuditEntries(await fetchMaintenanceAudit());
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Disable failed.");
+      setError(e instanceof Error ? e.message : `${lifecycleAction} failed.`);
     } finally {
       setLifecycleBusy(false);
     }
@@ -852,46 +857,83 @@ function PersonDetailView() {
           </div>
           <div className="flex flex-wrap gap-2">
             {detail.status === "ACTIVE" ? (
-              <button
-                type="button"
-                disabled={lifecycleBusy}
-                onClick={() => {
-                  setDisableReason("");
-                  setDisableReasonOpen(true);
-                }}
-                className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
-                style={{ borderColor: "rgba(244, 63, 94, 0.45)", color: "#fda4af" }}
-              >
-                Disable person
-              </button>
+              <>
+                <button
+                  type="button"
+                  disabled={lifecycleBusy}
+                  onClick={() => {
+                    setLifecycleReason("");
+                    setLifecycleAction("suspend");
+                  }}
+                  className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                  style={{ borderColor: "rgba(245, 158, 11, 0.45)", color: "#fcd34d" }}
+                >
+                  Suspend person
+                </button>
+                <button
+                  type="button"
+                  disabled={lifecycleBusy}
+                  onClick={() => {
+                    setLifecycleReason("");
+                    setLifecycleAction("disable");
+                  }}
+                  className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                  style={{ borderColor: "rgba(244, 63, 94, 0.45)", color: "#fda4af" }}
+                >
+                  Disable person
+                </button>
+              </>
             ) : (
-              <button
-                type="button"
-                disabled={lifecycleBusy}
-                onClick={() => void onReactivate()}
-                className="rounded-lg px-4 py-2 text-sm font-semibold text-[var(--trk-bg)] disabled:opacity-50"
-                style={{ background: C.accent }}
-              >
-                {lifecycleBusy ? "Working…" : "Reactivate person"}
-              </button>
+              <>
+                {detail.status === "SUSPENDED" ? (
+                  <button
+                    type="button"
+                    disabled={lifecycleBusy}
+                    onClick={() => {
+                      setLifecycleReason("");
+                      setLifecycleAction("disable");
+                    }}
+                    className="rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50"
+                    style={{ borderColor: "rgba(244, 63, 94, 0.45)", color: "#fda4af" }}
+                  >
+                    Disable person
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={lifecycleBusy}
+                  onClick={() => void onReactivate()}
+                  className="rounded-lg px-4 py-2 text-sm font-semibold text-[var(--trk-bg)] disabled:opacity-50"
+                  style={{ background: C.accent }}
+                >
+                  {lifecycleBusy ? "Working…" : "Reactivate person"}
+                </button>
+              </>
             )}
           </div>
         </div>
 
-        {disableReasonOpen && (
+        {lifecycleAction && (
           <div
             className="mb-4 rounded-2xl border p-4"
-            style={{ borderColor: "rgba(244, 63, 94, 0.35)", background: "rgba(244, 63, 94, 0.08)" }}
+            style={{
+              borderColor:
+                lifecycleAction === "disable" ? "rgba(244, 63, 94, 0.35)" : "rgba(245, 158, 11, 0.35)",
+              background:
+                lifecycleAction === "disable" ? "rgba(244, 63, 94, 0.08)" : "rgba(245, 158, 11, 0.08)",
+            }}
           >
             <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
-              Disable person
+              {lifecycleAction === "suspend" ? "Suspend person" : "Disable person"}
             </h3>
             <p className="mb-3 text-xs" style={{ color: C.muted }}>
-              The person stays in history. Provide a reason for the audit log.
+              {lifecycleAction === "suspend"
+                ? "Temporary operational hold. Person stays visible in People but cannot receive new assignments. Reason required."
+                : "Person stays in history and is hidden from the default list. Reason required."}
             </p>
             <textarea
-              value={disableReason}
-              onChange={(e) => setDisableReason(e.target.value)}
+              value={lifecycleReason}
+              onChange={(e) => setLifecycleReason(e.target.value)}
               rows={3}
               placeholder="Reason required…"
               className="mb-3 w-full rounded-lg border px-3 py-2 text-sm outline-none"
@@ -900,19 +942,23 @@ function PersonDetailView() {
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                disabled={lifecycleBusy || !disableReason.trim()}
-                onClick={() => void onConfirmDisable()}
+                disabled={lifecycleBusy || !lifecycleReason.trim()}
+                onClick={() => void onConfirmLifecycle()}
                 className="rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                style={{ background: "#e11d48" }}
+                style={{ background: lifecycleAction === "disable" ? "#e11d48" : "#d97706" }}
               >
-                {lifecycleBusy ? "Disabling…" : "Confirm disable"}
+                {lifecycleBusy
+                  ? "Working…"
+                  : lifecycleAction === "suspend"
+                    ? "Confirm suspend"
+                    : "Confirm disable"}
               </button>
               <button
                 type="button"
                 disabled={lifecycleBusy}
                 onClick={() => {
-                  setDisableReasonOpen(false);
-                  setDisableReason("");
+                  setLifecycleAction(null);
+                  setLifecycleReason("");
                 }}
                 className="rounded-lg border px-4 py-2 text-sm disabled:opacity-50"
                 style={{ borderColor: C.border, color: C.muted }}

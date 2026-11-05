@@ -574,7 +574,8 @@ async def driver_assignment_block_reason(db: AsyncSession, tenant_id: int, drive
     from app.models.person import PEOPLE_STATUS_ACTIVE
 
     if person is None or str(person.status or "") != PEOPLE_STATUS_ACTIVE:
-        return "Driver's person record is inactive"
+        # SUSPENDED and DISABLED cannot receive new operational assignments.
+        return "Driver's person record is not ACTIVE"
     statuses = set(
         (
             await db.scalars(

@@ -102,15 +102,27 @@ class _Fixtures:
         is_active: bool = True,
         termination_date: date | None = None,
         person_active: bool = True,
+        person_status: str | None = None,
     ) -> int:
         sfx = uuid.uuid4().hex[:8]
-        from app.models.person import PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED
+        from app.models.person import (
+            PEOPLE_STATUS_ACTIVE,
+            PEOPLE_STATUS_DISABLED,
+            PEOPLE_STATUS_SUSPENDED,
+        )
+
+        if person_status is not None:
+            status = person_status
+        else:
+            status = PEOPLE_STATUS_ACTIVE if person_active else PEOPLE_STATUS_DISABLED
+        # Keep SUSPENDED import referenced for callers that pass person_status explicitly.
+        _ = PEOPLE_STATUS_SUSPENDED
 
         person = Person(
             tenant_id=self.tenant_id,
             first_name="Elig",
             last_name=f"T{sfx}",
-            status=PEOPLE_STATUS_ACTIVE if person_active else PEOPLE_STATUS_DISABLED,
+            status=status,
         )
         self.s.add(person)
         await self.s.flush()
@@ -187,7 +199,14 @@ class TestDriverAssignmentEligibility:
             ({"app_status": DriverOnboardingStatus.DRAFT.value}, "not approved"),
             ({"app_status": None, "termination_date": date(2026, 1, 1), "is_active": True}, "terminated"),
             ({"app_status": None, "is_active": False}, "inactive"),
-            ({"app_status": DriverOnboardingStatus.APPROVED.value, "person_active": False}, "person record"),
+            ({"app_status": DriverOnboardingStatus.APPROVED.value, "person_active": False}, "not active"),
+            (
+                {
+                    "app_status": DriverOnboardingStatus.APPROVED.value,
+                    "person_status": "SUSPENDED",
+                },
+                "not active",
+            ),
         ],
     )
     async def test_ineligible_driver_rejected_on_new_assignment(
