@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TruckERP User hub — mockup v1</title>
+<!-- MOCKUP v1 (owner: "good starting point"). Sample data only. Phase 1 builds the first three tabs:
+     Account, Access, Their record. The other tabs show the plan for later phases.
+     This file is the spec for those tabs. A new design version means a new file (user_hub_v2.html). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=Source+Serif+4:wght@600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0c0e13;color:#e7eaf1;font-family:'Space Grotesk',system-ui,sans-serif;font-size:14px}
+button{font-family:inherit;cursor:pointer}
+.nav a{color:#9aa3b5;text-decoration:none;font-size:13px;padding:0 10px;white-space:nowrap}
+.nav a:hover{color:#e7eaf1}
+.card{background:#12151c;border:1px solid #262b36;border-radius:10px}
+.h{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#9aa3b5;font-weight:600}
+.btn{background:#12151c;border:1px solid #333a49;color:#e7eaf1;border-radius:8px;padding:0 14px;min-height:36px;font-size:13px;font-weight:500}
+.btn:hover{border-color:#5aa9ff}
+.btn.pri{background:#5aa9ff;border-color:#5aa9ff;color:#07101c;font-weight:600}
+.btn.dng{border-color:#6b2f33;color:#ff9a9a}
+.rail{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#c3cad8;font-size:14px;text-align:left}
+.rail:hover{background:#171b24}
+.rail.on{background:#1b2a40;border-color:#2f4a70;color:#fff;font-weight:600}
+.rg{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8d96a8;font-weight:600;padding:14px 12px 4px}
+.b{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid transparent;white-space:nowrap}
+.b-green{background:#10281f;color:#5fe0b0;border-color:#1d4a38}
+.b-amber{background:#2d2410;color:#f5c261;border-color:#5a4616}
+.b-red{background:#2e1517;color:#ff9a9a;border-color:#5f2a2e}
+.b-blue{background:#16263b;color:#8cc2ff;border-color:#27456b}
+.b-gray{background:#1a1e27;color:#aab2c2;border-color:#2b313d}
+.row{display:grid;gap:12px;align-items:center;padding:10px 16px;border-top:1px solid #20242e;font-size:13px;color:#e7eaf1}
+.row.hd{border-top:0;color:#9aa3b5;font-size:11px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;background:#0f1218;border-radius:10px 10px 0 0}
+.r-doc{grid-template-columns:2.2fr 1.3fr 1fr 1.4fr 90px}
+.r-eff{grid-template-columns:2fr 90px 3fr}
+.r-trip{grid-template-columns:90px 2.4fr 1.4fr 80px 110px}
+.r-pay{grid-template-columns:1.6fr 70px 110px 100px}
+.r-fuel{grid-template-columns:90px 2fr 100px 100px}
+.r-act{grid-template-columns:130px 1fr 130px}
+.kv{display:grid;grid-template-columns:170px 1fr;gap:8px 16px;font-size:14px;padding:16px;margin:0}
+.kv dt{color:#9aa3b5;margin:0}
+.kv dd{margin:0;color:#e7eaf1}
+.chip{display:inline-flex;align-items:center;gap:8px;background:#16263b;border:1px solid #27456b;color:#cfe5ff;border-radius:999px;padding:0 6px 0 14px;min-height:34px;font-size:13px;font-weight:600}
+.chip button{width:26px;height:26px;border-radius:999px;border:0;background:#223a58;color:#cfe5ff;font-size:14px;line-height:1}
+.note{font-size:12px;color:#9aa3b5}
+.src{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;color:#9aa3b5}
+.lvl{display:inline-block;min-width:54px;text-align:center;font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px}
+.lvl-edit{background:#5aa9ff;color:#07101c}
+.lvl-view{background:#223049;color:#bcd9ff}
+.lvl-none{background:transparent;color:#7f889a}
+.pane{display:none;flex-direction:column;gap:16px}
+.pane.on{display:flex}
+.hdr{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+</style>
+</head>
+<body>
+
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:10px 24px;border-bottom:1px solid #1d212b;background:#0f1218">
+<div style="display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px"><span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#f2a31b;color:#1a1204;font-size:12px;font-weight:800">FP</span>FleetPro</div>
+<nav class="nav" style="display:flex;flex-wrap:wrap;align-items:center;flex-grow:1">
+<a href="#nav">Dashboard</a><a href="#nav">Dispatch</a><a href="#nav">Trip Container</a><a href="#nav">Loads</a><a href="#nav">Trips</a><a href="#nav">Email</a><a href="#nav">Intake</a><a href="#nav">People</a><a href="#nav">Review</a><a href="#nav">Fleet</a><a href="#nav">Brokers</a><a href="#nav">Fuel</a><a href="#nav">Tolls</a><a href="#nav">Payroll</a><a href="#nav">Cards</a><a href="#nav">Docs</a>
+</nav>
+<span style="font-size:13px;color:#9aa3b5">Settings</span>
+</div>
+
+<div style="padding:12px 24px 0;font-size:12px;color:#9aa3b5">FleetPro &nbsp;/&nbsp; Admin &nbsp;/&nbsp; Users &nbsp;/&nbsp; <span style="color:#e7eaf1">Marcus Bell</span></div>
+
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px 18px">
+<div style="display:flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:999px;background:#1b2a40;border:1px solid #2f4a70;font-weight:700;font-size:18px;color:#cfe5ff">MB</div>
+<div style="flex-grow:1;min-width:240px">
+<h1 style="margin:0;font-family:'Source Serif 4',Georgia,serif;font-size:30px;font-weight:700">Marcus Bell</h1>
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
+<span class="b b-green">Active</span><span class="b b-blue">Owner-operator</span><span class="b b-gray">Workspace role: Member</span><span class="b b-amber">Sample data</span>
+</div>
+</div>
+<button class="btn" type="button">Back to Users</button>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:20px;padding:0 24px 40px;align-items:flex-start">
+
+<div class="card" style="flex:0 0 230px;padding:8px;max-width:100%" id="rail"></div>
+
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px">
+
+<div class="pane on" id="p-account">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 0"><div class="h">Login</div><div class="src">Source: workspace users &middot; editable here</div></div>
+<dl class="kv">
+<dt>Name</dt><dd>Marcus Bell</dd>
+<dt>Email</dt><dd>marcus.bell@example.test</dd>
+<dt>Phone</dt><dd>(416) 555-0142</dd>
+<dt>Status</dt><dd><span class="b b-green">Active</span></dd>
+<dt>Workspace access level</dt><dd style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span class="b b-gray">Member</span><button class="btn" type="button">Change</button><span class="note">Admin or Member. What they can do is set on the Access tab.</span></dd>
+<dt>HR role</dt><dd style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><span class="b b-blue">Driver</span><span class="b b-blue">Owner-operator</span><span class="note">Set at onboarding approval</span></dd>
+<dt>Last sign-in</dt><dd>Nov 3, 2026, 7:12 PM</dd>
+</dl>
+<div style="display:flex;flex-wrap:wrap;gap:10px;padding:0 16px 16px">
+<button class="btn" type="button">Reset password</button><button class="btn" type="button">Resend invite</button><button class="btn dng" type="button">Remove from workspace</button>
+</div>
+</div>
+<div class="card">
+<div style="padding:16px 16px 0" class="h">Sign-in security</div>
+<dl class="kv">
+<dt>Wrong-password attempts</dt><dd>0 <span class="note">&nbsp;(limit not reached)</span></dd>
+<dt>Sign-in limits</dt><dd><span class="b b-green">All clear</span></dd>
+</dl>
+<div style="padding:0 16px 16px"><button class="btn" type="button">Unlock sign-in</button> <span class="note">&nbsp;Shown only when the account is at a limit.</span></div>
+</div>
+</div>
+
+<div class="pane" id="p-access">
+<div class="card" style="padding:16px">
+<div class="hdr"><div class="h">Policies</div><div class="src">Defined on Roles &amp; Permissions &middot; assigned here</div></div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center">
+<span class="chip">Dispatcher<button type="button" aria-label="Remove Dispatcher policy">&times;</button></span>
+<span class="chip">Fuel &ndash; View<button type="button" aria-label="Remove Fuel View policy">&times;</button></span>
+<button class="btn" type="button">+ Add policy</button>
+</div>
+<div class="note" style="margin-top:12px">The highest level across all of a person's policies applies. Limits below always win.</div>
+</div>
+<div class="card" style="padding:16px">
+<div class="hdr"><div class="h">Limits</div><button class="btn" type="button">+ Add limit</button></div>
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;padding:10px 14px;border:1px solid #333a49;border-radius:8px;background:#0f1218">
+<span style="font-weight:600">Rates &amp; revenue</span><span class="note">can be no higher than</span><span class="lvl lvl-view">View</span>
+<span style="flex-grow:1"></span><button class="btn" type="button">Remove limit</button>
+</div>
+</div>
+<div class="card">
+<div class="hdr" style="padding:16px 16px 12px"><div class="h">What Marcus can do right now</div><div class="src">Live result of policies and limits &middot; 12 of 33 shown</div></div>
+<div class="row hd r-eff"><div>Permission</div><div>Level</div><div>Why</div></div>
+<div id="eff"></div>
+<div style="padding:12px 16px;border-top:1px solid #20242e;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><button class="btn" type="button">Show all 33</button><span class="note">Admin-only items (users, roles, workspace settings) can never be handed out by a policy.</span></div>
+</div>
+</div>
+
+<div class="pane" id="p-record">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 0"><div class="h">Their record</div><div class="src">Read-only summary &middot; the data lives in People</div></div>
+<dl class="kv">
+<dt>Login linked to person</dt><dd style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><span class="b b-green">Linked</span>Marcus Bell &middot; People record<button class="btn" type="button">Change link</button></dd>
+<dt>Person roles</dt><dd>Driver, Owner-operator</dd>
+<dt>Operational driver</dt><dd>Unit roster entry &middot; active</dd>
+<dt>Onboarding</dt><dd>Application approved Oct 6, 2026</dd>
+</dl>
+<div style="display:flex;flex-wrap:wrap;gap:10px;padding:0 16px 16px">
+<button class="btn pri" type="button">Open in People &#8599;</button><button class="btn" type="button">Open onboarding application &#8599;</button>
+</div>
+</div>
+<div class="card" style="padding:16px;border-style:dashed">
+<div class="h">If a login has no person yet</div>
+<div style="margin-top:10px;font-size:14px;line-height:1.5">This is common for people who were invited but never went through onboarding (an accountant, for example). The tab then says <b>No person linked</b> and offers <b>Link to person</b>, which lets you pick someone from People. Nothing is copied.</div>
+<div style="margin-top:12px"><button class="btn" type="button">Link to person</button></div>
+</div>
+</div>
+
+<div class="pane" id="p-profile">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 0"><div class="h">Profile</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="src">Source: People &middot; read-only here</div><button class="btn" type="button">Open in People &#8599;</button></div></div>
+<dl class="kv">
+<dt>Legal name</dt><dd>Marcus A. Bell</dd>
+<dt>Phone</dt><dd>(416) 555-0142</dd>
+<dt>Email</dt><dd>marcus.bell@example.test</dd>
+<dt>Home address</dt><dd>12 Example Street, Brampton, ON</dd>
+<dt>Date of birth</dt><dd>On file</dd>
+<dt>Emergency contact</dt><dd style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">Dana Bell &middot; (416) 555-0188 <span class="b b-amber">From onboarding application</span></dd>
+</dl>
+<div class="note" style="padding:0 16px 16px">The emergency contact is only on the onboarding application today. It is shown here with a link back, and is not copied into People.</div>
+</div>
+</div>
+
+<div class="pane" id="p-docs">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 12px"><div class="h">Documents</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="src">Sources: driver documents and onboarding uploads</div><button class="btn" type="button">Open driver documents &#8599;</button></div></div>
+<div class="row hd r-doc"><div>Document</div><div>Status</div><div>Expires</div><div>Source</div><div></div></div>
+<div id="docs"></div>
+<div class="note" style="padding:12px 16px;border-top:1px solid #20242e">Files open from where they are stored. Nothing is uploaded or duplicated on this page.</div>
+</div>
+</div>
+
+<div class="pane" id="p-equip">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 0"><div class="h">Assigned equipment</div><div class="src">Source: fleet &middot; read-only</div></div>
+<dl class="kv">
+<dt>Truck</dt><dd>Unit 214 &middot; owned by Marcus <span class="b b-blue">Owner-operator</span></dd>
+<dt>Trailer</dt><dd>Trailer 1003 &middot; carried over from last delivery</dd>
+<dt>Current location</dt><dd>Brampton yard</dd>
+</dl>
+<div style="padding:0 16px 16px"><button class="btn" type="button">Open truck in Fleet &#8599;</button></div>
+</div>
+<div class="card" style="padding:16px">
+<div class="h">ELD</div>
+<div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span class="b b-gray">Not connected</span><span style="font-size:14px">ELD is not built yet. This section fills in when that module exists.</span></div>
+</div>
+</div>
+
+<div class="pane" id="p-work">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 12px"><div class="h">Recent trips</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="src">Source: trips &middot; read-only</div><button class="btn" type="button">Open trips for Marcus &#8599;</button></div></div>
+<div class="row hd r-trip"><div>Trip</div><div>Route</div><div>Dates</div><div>Miles</div><div>Status</div></div>
+<div id="trips"></div>
+</div>
+</div>
+
+<div class="pane" id="p-pay">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 0"><div class="h">Pay setup</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="src">Source: payroll &middot; read-only</div><span class="b b-amber">Needs Payroll &ndash; View</span></div></div>
+<dl class="kv">
+<dt>Pay type</dt><dd>Owner-operator &middot; settled on load gross</dd>
+<dt>Dispatch fee</dt><dd>12% of gross <span class="note">&nbsp;(sample)</span></dd>
+<dt>Deductions</dt><dd>Fuel, tolls, other</dd>
+</dl>
+</div>
+<div class="card">
+<div style="padding:16px 16px 12px" class="h">Settlements</div>
+<div class="row hd r-pay"><div>Period</div><div>Loads</div><div>Gross</div><div>Status</div></div>
+<div id="pay"></div>
+<div style="padding:12px 16px;border-top:1px solid #20242e;display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn" type="button">Open payroll &#8599;</button><span class="note">Amounts are never edited here.</span></div>
+</div>
+</div>
+
+<div class="pane" id="p-fuel">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 12px"><div class="h">Fuel</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="src">Source: fuel &middot; goes to payroll automatically</div><button class="btn" type="button">Open fuel &#8599;</button></div></div>
+<div class="row hd r-fuel"><div>Date</div><div>Station</div><div>Litres</div><div>Amount</div></div>
+<div id="fuel"></div>
+</div>
+</div>
+
+<div class="pane" id="p-tolls">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 12px"><div class="h">Tolls</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="src">Source: tolls &middot; owner-operator charges</div><button class="btn" type="button">Open tolls &#8599;</button></div></div>
+<div class="row hd r-fuel"><div>Date</div><div>Plaza</div><div>Trip</div><div>Amount</div></div>
+<div id="tolls"></div>
+</div>
+</div>
+
+<div class="pane" id="p-activity">
+<div class="card">
+<div class="hdr" style="padding:16px 16px 12px"><div class="h">Activity</div><div class="src">Sign-ins and access changes</div></div>
+<div class="row hd r-act"><div>When</div><div>What happened</div><div>By</div></div>
+<div id="audit"></div>
+</div>
+</div>
+
+</div>
+</div>
+
+<script>
+(function () {
+  var defs = [
+    { id: 'account', label: 'Account', group: 'Login and access' },
+    { id: 'access', label: 'Access', group: '' },
+    { id: 'record', label: 'Their record', group: 'Person' },
+    { id: 'profile', label: 'Profile', group: '' },
+    { id: 'docs', label: 'Documents', group: '' },
+    { id: 'equip', label: 'Equipment and ELD', group: 'Operations' },
+    { id: 'work', label: 'Work', group: '' },
+    { id: 'pay', label: 'Payroll', group: 'Money' },
+    { id: 'fuel', label: 'Fuel', group: '' },
+    { id: 'tolls', label: 'Tolls', group: '' },
+    { id: 'activity', label: 'Activity', group: 'History' }
+  ];
+  function lv(name, level, why) {
+    var cls = (level === 'Edit' || level === 'On') ? 'lvl-edit' : (level === 'View' ? 'lvl-view' : 'lvl-none');
+    return '<div class="row r-eff"><div>' + name + '</div><div><span class="lvl ' + cls + '">' + level + '</span></div><div class="note" style="font-size:13px">' + why + '</div></div>';
+  }
+  var eff = [
+    lv('Stops &amp; appointments', 'Edit', 'Dispatcher policy'),
+    lv('Rates &amp; revenue', 'View', 'Dispatcher policy gives Edit; limit caps it at View'),
+    lv('Broker &amp; contacts', 'Edit', 'Dispatcher policy'),
+    lv('Create loads', 'On', 'Dispatcher policy'),
+    lv('Dispatch board', 'Edit', 'Dispatcher policy'),
+    lv('Assign driver &amp; equipment', 'On', 'Dispatcher policy'),
+    lv('Change schedule &amp; movement plan', 'On', 'Dispatcher policy'),
+    lv('Fuel transactions', 'View', 'Fuel – View policy'),
+    lv('Toll records', 'View', 'Dispatcher policy'),
+    lv('Payroll &amp; settlements', 'None', 'No policy gives it'),
+    lv('Driver pay &amp; compensation', 'None', 'No policy gives it'),
+    lv('Users &amp; invitations', 'None', 'Admin only. Cannot be given by a policy')
+  ];
+  var docs = [
+    ['Commercial driver licence (CDL)', 'Valid', 'b-green', '2028-03-14', 'Driver documents'],
+    ['Driver abstract (MVR)', 'Expires in 18 days', 'b-amber', '2026-11-22', 'Driver documents'],
+    ['DOT medical certificate', 'Valid', 'b-green', '2027-06-01', 'Driver documents'],
+    ['Drug test record', 'On file', 'b-blue', 'No expiry', 'Onboarding upload'],
+    ['Mechanic certificate', 'Missing', 'b-red', 'None on file', 'Not uploaded'],
+    ['Void cheque', 'On file', 'b-blue', 'No expiry', 'Onboarding upload']
+  ].map(function (d) {
+    return '<div class="row r-doc"><div style="font-weight:500">' + d[0] + '</div><div><span class="b ' + d[2] + '">' + d[1] + '</span></div><div>' + d[3] + '</div><div class="note" style="font-size:13px">' + d[4] + '</div><div><button class="btn" type="button" style="min-height:32px">View</button></div></div>';
+  });
+  var trips = [
+    ['T-1049', 'Toronto, ON to Boston, MA', 'Nov 2 to Nov 4', '584', 'In transit', 'b-blue'],
+    ['T-1047', 'Hamilton, ON to Chicago, IL', 'Oct 28 to Oct 30', '512', 'Delivered', 'b-green'],
+    ['T-1044', 'Chicago, IL to Toronto, ON', 'Oct 24 to Oct 26', '527', 'Delivered', 'b-green'],
+    ['T-1040', 'Toronto, ON to Montreal, QC', 'Oct 20 to Oct 21', '336', 'Delivered', 'b-green']
+  ].map(function (t) {
+    return '<div class="row r-trip"><div style="font-weight:600">' + t[0] + '</div><div>' + t[1] + '</div><div class="note" style="font-size:13px">' + t[2] + '</div><div>' + t[3] + '</div><div><span class="b ' + t[5] + '">' + t[4] + '</span></div></div>';
+  });
+  var pay = [
+    ['Oct 20 to Oct 26', '2', '$6,420.00', 'Paid', 'b-green'],
+    ['Oct 13 to Oct 19', '3', '$7,150.00', 'Paid', 'b-green'],
+    ['Oct 27 to Nov 2', '2', '$5,980.00', 'Open', 'b-amber']
+  ].map(function (p) {
+    return '<div class="row r-pay"><div>' + p[0] + '</div><div>' + p[1] + '</div><div>' + p[2] + '</div><div><span class="b ' + p[4] + '">' + p[3] + '</span></div></div>';
+  });
+  var fuel = [
+    ['Nov 1', 'Station, Brampton, ON', '312.4', '$498.20'],
+    ['Oct 29', 'Station, Chicago, IL', '286.0', '$471.90'],
+    ['Oct 25', 'Station, Gary, IN', '301.7', '$489.05']
+  ].map(function (f) {
+    return '<div class="row r-fuel"><div>' + f[0] + '</div><div>' + f[1] + '</div><div>' + f[2] + '</div><div>' + f[3] + '</div></div>';
+  });
+  var tolls = [
+    ['Nov 3', 'Plaza, NY Thruway', 'T-1049', '$38.40'],
+    ['Oct 29', 'Plaza, Indiana Toll Road', 'T-1047', '$27.15'],
+    ['Oct 21', 'Highway 407 ETR', 'T-1040', '$61.80']
+  ].map(function (t) {
+    return '<div class="row r-fuel"><div>' + t[0] + '</div><div>' + t[1] + '</div><div>' + t[2] + '</div><div>' + t[3] + '</div></div>';
+  });
+  var audit = [
+    ['Nov 4, 9:40 PM', 'Limit added: Rates &amp; revenue capped at View', 'Amir'],
+    ['Nov 4, 9:39 PM', 'Policy added: Dispatcher', 'Amir'],
+    ['Nov 3, 7:12 PM', 'Signed in', 'Marcus'],
+    ['Oct 6, 2:05 PM', 'Onboarding approved. Person record created', 'Amir'],
+    ['Oct 6, 2:07 PM', 'Invite accepted', 'Marcus']
+  ].map(function (a) {
+    return '<div class="row r-act"><div class="note" style="font-size:13px">' + a[0] + '</div><div>' + a[1] + '</div><div>' + a[2] + '</div></div>';
+  });
+  document.getElementById('eff').innerHTML = eff.join('');
+  document.getElementById('docs').innerHTML = docs.join('');
+  document.getElementById('trips').innerHTML = trips.join('');
+  document.getElementById('pay').innerHTML = pay.join('');
+  document.getElementById('fuel').innerHTML = fuel.join('');
+  document.getElementById('tolls').innerHTML = tolls.join('');
+  document.getElementById('audit').innerHTML = audit.join('');
+
+  var rail = document.getElementById('rail');
+  function render(cur) {
+    var html = '';
+    defs.forEach(function (d) {
+      if (d.group) { html += '<div class="rg">' + d.group + '</div>'; }
+      html += '<button type="button" class="rail' + (d.id === cur ? ' on' : '') + '" data-tab="' + d.id + '">' + d.label + '</button>';
+    });
+    rail.innerHTML = html;
+    defs.forEach(function (d) {
+      document.getElementById('p-' + d.id).className = 'pane' + (d.id === cur ? ' on' : '');
+    });
+  }
+  rail.addEventListener('click', function (e) {
+    var t = e.target;
+    if (t && t.getAttribute && t.getAttribute('data-tab')) { render(t.getAttribute('data-tab')); }
+  });
+  render('account');
+})();
+</script>
+</body>
+</html>
