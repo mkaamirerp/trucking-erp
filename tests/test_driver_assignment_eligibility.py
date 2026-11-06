@@ -143,8 +143,6 @@ class _Fixtures:
         drv = Driver(
             tenant_id=self.tenant_id,
             person_id=person.id,
-            first_name="Elig",
-            last_name=f"T{sfx}",
             is_active=is_active,
             termination_date=termination_date,
         )

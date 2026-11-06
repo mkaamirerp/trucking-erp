@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
-from app.policies.people_first_operational_projection import drivers_projection_contact_placeholders
 from app.main import app
 from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension
@@ -245,9 +244,6 @@ class TestOperationalDriverOnApproval:
         assert drv is not None
         assert drv.is_active is True
         assert drv.person_id == person.id
-        ph_first, ph_last, _, _ = drivers_projection_contact_placeholders()
-        assert drv.first_name == ph_first
-        assert drv.last_name == ph_last
         assert drv.license_number == f"DL-{suffix}"
         assert drv.issuing_region == "TX"
         assert drv.license_expiry_date == date(2031, 6, 15)
@@ -449,10 +445,6 @@ class TestOperationalDriverOnApproval:
         existing = Driver(
             tenant_id=demo_tenant_id,
             person_id=person.id,
-            first_name="OldFirst",
-            last_name=f"LN{suffix}",
-            email=email,
-            phone="+19999999999",
             is_active=False,
             license_number="OLD-LIC",
             issuing_region="CA",
@@ -491,7 +483,6 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(existing)
         again = existing
         assert again is not None
-        assert again.first_name == "OldFirst"
         assert again.is_active is True
         assert again.license_number == f"NEW-{suffix}"
         assert again.issuing_region == "NY"
@@ -537,9 +528,6 @@ class TestOperationalDriverOnApproval:
         survivor = Driver(
             tenant_id=demo_tenant_id,
             person_id=person.id,
-            first_name="Dup",
-            last_name=f"P{suffix}",
-            email=email,
             is_active=True,
             license_number="DUP-A",
             issuing_region="TX",
@@ -547,9 +535,6 @@ class TestOperationalDriverOnApproval:
         duplicate = Driver(
             tenant_id=demo_tenant_id,
             person_id=person.id,
-            first_name="Dup",
-            last_name=f"P{suffix}",
-            email=email,
             is_active=True,
             license_number="DUP-B",
             issuing_region="TX",
@@ -645,9 +630,6 @@ class TestOperationalDriverOnApproval:
         drv = Driver(
             tenant_id=tenant_id,
             person_id=person.id,
-            first_name="Pre",
-            last_name=f"X{suffix}",
-            phone="+15555550555",
             **driver_kwargs,
         )
         session.add(drv)
@@ -685,7 +667,7 @@ class TestOperationalDriverOnApproval:
             assert "terminated" in r.text.lower()
             assert (await _fresh_app(tenant_session, app_id)).status == DriverOnboardingStatus.SUBMITTED.value
             again = await _fresh_driver(tenant_session, demo_tenant_id, int(person.id))
-            assert again.is_active is False and again.first_name == "Pre"
+            assert again.is_active is False
         finally:
             await self._cleanup_person(tenant_session, demo_tenant_id, int(person.id), app_id)
 

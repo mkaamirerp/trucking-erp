@@ -40,14 +40,6 @@ DRIVERS_PATCH_FIELDS_CANONICAL_ON_PEOPLE: frozenset[str] = frozenset(
 )
 
 
-def drivers_projection_contact_placeholders() -> tuple[str, str, None, None]:
-    """Satisfy NOT NULL ``drivers.first_name`` / ``last_name`` on insert until column drop (D1).
-
-    When ``person_id`` is set, API reads use ``people`` — these values are not maintained.
-    """
-    return ("—", "—", None, None)
-
-
 def drivers_patch_blocked_canonical_fields(requested_field_names: set[str]) -> frozenset[str]:
     """Subset of ``requested_field_names`` that are blocked on linked driver rows."""
     return frozenset(requested_field_names & DRIVERS_PATCH_FIELDS_CANONICAL_ON_PEOPLE)

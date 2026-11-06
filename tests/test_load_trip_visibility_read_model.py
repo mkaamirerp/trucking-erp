@@ -124,8 +124,6 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
             suffix = uuid.uuid4().hex[:8]
             driver = Driver(
                 tenant_id=tenant_id,
-                first_name="Vis",
-                last_name=f"Driver{suffix[:4]}",
                 is_active=True,
             )
             truck = Truck(

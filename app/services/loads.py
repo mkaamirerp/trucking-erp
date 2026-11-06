@@ -811,8 +811,6 @@ async def _open_membership_trip_map(
                 Trip.id,
                 Trip.trip_number,
                 Driver.person_id,
-                Driver.first_name,
-                Driver.last_name,
                 Person.first_name,
                 Person.last_name,
             )
@@ -841,7 +839,7 @@ async def _open_membership_trip_map(
         )
     ).all()
     out: dict[int, tuple[int, str, str | None]] = {}
-    for load_id, trip_id, trip_number, driver_person_id, d_first, d_last, p_first, p_last in rows:
+    for load_id, trip_id, trip_number, driver_person_id, p_first, p_last in rows:
         lid = int(load_id)
         if lid not in out:
             out[lid] = (
@@ -849,8 +847,8 @@ async def _open_membership_trip_map(
                 str(trip_number or ""),
                 trip_driver_display_name_from_join(
                     driver_person_id=int(driver_person_id) if driver_person_id is not None else None,
-                    driver_first=d_first,
-                    driver_last=d_last,
+                    driver_first=None,
+                    driver_last=None,
                     person_first=p_first,
                     person_last=p_last,
                 ),
@@ -871,8 +869,6 @@ async def _latest_closed_membership_trip_map(
                 Trip.id,
                 Trip.trip_number,
                 Driver.person_id,
-                Driver.first_name,
-                Driver.last_name,
                 Person.first_name,
                 Person.last_name,
             )
@@ -901,7 +897,7 @@ async def _latest_closed_membership_trip_map(
         )
     ).all()
     out: dict[int, tuple[int, str, str | None]] = {}
-    for load_id, trip_id, trip_number, driver_person_id, d_first, d_last, p_first, p_last in rows:
+    for load_id, trip_id, trip_number, driver_person_id, p_first, p_last in rows:
         lid = int(load_id)
         if lid not in out:
             out[lid] = (
@@ -909,8 +905,8 @@ async def _latest_closed_membership_trip_map(
                 str(trip_number or ""),
                 trip_driver_display_name_from_join(
                     driver_person_id=int(driver_person_id) if driver_person_id is not None else None,
-                    driver_first=d_first,
-                    driver_last=d_last,
+                    driver_first=None,
+                    driver_last=None,
                     person_first=p_first,
                     person_last=p_last,
                 ),

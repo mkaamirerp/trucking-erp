@@ -466,8 +466,6 @@ async def test_assignment_rejects_suspended_and_disabled_person(
             drv = Driver(
                 tenant_id=demo_tenant_id,
                 person_id=person.id,
-                first_name="Asg",
-                last_name=f"{st[:3]}{suffix}",
                 is_active=True,
             )
             tenant_session.add(drv)

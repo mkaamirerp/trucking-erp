@@ -26,7 +26,7 @@ class FakeScalars:
 
 class FakeSession:
     def __init__(self):
-        self.driver = Driver(id=7, tenant_id=53, first_name="Test", last_name="Driver")
+        self.driver = Driver(id=7, tenant_id=53, last_name="Driver")
         self.truck = Truck(id=104, tenant_id=53, unit_number="104", vin="EQ02TRUCK")
         self.trailer = Trailer(id=5307, tenant_id=53, unit_number="5307")
         self.trailer.placement_confidence = PLACEMENT_CONFIDENCE_UNKNOWN

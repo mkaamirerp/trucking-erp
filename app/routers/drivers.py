@@ -19,7 +19,7 @@ from app.services.equipment_assignment_context import (
     assignment_suggestion_to_hints,
     suggest_assignment_for_driver,
 )
-from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverListOut, driver_row_to_list_out, driver_row_to_out
+from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverListOut, DriverOperationalFields, driver_row_to_list_out, driver_row_to_out
 from app.models.person import Person
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
@@ -67,15 +67,22 @@ async def create_driver(
 ):
     """Explicit operational admin create for the dispatch roster (`drivers` table).
 
-    This is not the onboarding approval path; canonical DRIVER PersonApplication approval
-    materializes or consolidates rows in the same table via driver_onboarding (see
-    `_upsert_operational_driver_for_person`).
+    Requires an existing ``people`` row (``person_id``). Contact is not stored on ``drivers`` (D1).
     """
-    driver = Driver(**payload.model_dump(), tenant_id=tenant_id)
+    person = await db.scalar(
+        select(Person).where(Person.tenant_id == tenant_id, Person.id == payload.person_id)
+    )
+    if person is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    driver = Driver(
+        tenant_id=tenant_id,
+        person_id=int(payload.person_id),
+        **payload.model_dump(exclude={"person_id"}),
+    )
     db.add(driver)
     await db.commit()
     await db.refresh(driver)
-    return driver_row_to_out(driver, person=None)
+    return driver_row_to_out(driver, person=person)
 
 @router.get("", response_model=list[DriverListOut])
 async def list_drivers(
@@ -114,15 +121,7 @@ async def list_drivers(
                 ),
             )
         )
-        stmt = stmt.where(
-            or_(
-                Driver.first_name.ilike(qq),
-                Driver.last_name.ilike(qq),
-                Driver.email.ilike(qq),
-                Driver.phone.ilike(qq),
-                Driver.id.in_(linked_people_driver_ids),
-            )
-        )
+        stmt = stmt.where(Driver.id.in_(linked_people_driver_ids))
 
     stmt = stmt.offset(offset).limit(limit)
 
@@ -214,8 +213,34 @@ async def update_driver(
 
     data = payload.model_dump(exclude_unset=True)
 
+    contact_patch = {"first_name", "last_name", "email", "phone"} & set(data.keys())
+    if contact_patch:
+        if driver.person_id is not None:
+            blocked = drivers_patch_blocked_canonical_fields(contact_patch)
+            if blocked:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=people_first_operational_patch_conflict_detail(
+                        person_id=int(driver.person_id),
+                        blocked_fields=blocked,
+                        operational_table="drivers",
+                        workspace_edit_hint="person core fields and driver profile (license)",
+                        operational_fields_hint="is_active, hire_date, termination_date",
+                        stable_api_code="use_people_workspace_for_driver_master_data",
+                    ),
+                )
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={
+                    "code": "driver_contact_not_on_operational_row",
+                    "message": "Name and contact are not stored on drivers. Link a Person or edit the People workspace.",
+                    "blocked_fields": sorted(contact_patch),
+                },
+            )
+
     if driver.person_id is not None:
-        blocked = drivers_patch_blocked_canonical_fields(set(data.keys()))
+        blocked = drivers_patch_blocked_canonical_fields(set(data.keys()) - contact_patch)
         if blocked:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -231,23 +256,26 @@ async def update_driver(
 
     # ✅ Cross-field validation with existing DB values (important for PATCH)
     merged = {
-        "first_name": data.get("first_name", driver.first_name),
-        "last_name": data.get("last_name", driver.last_name),
-        "email": data.get("email", driver.email),
-        "phone": data.get("phone", driver.phone),
         "hire_date": data.get("hire_date", driver.hire_date),
         "is_active": data.get("is_active", driver.is_active),
         "termination_date": data.get("termination_date", driver.termination_date),
+        "issuing_country": data.get("issuing_country", driver.issuing_country),
+        "issuing_region": data.get("issuing_region", driver.issuing_region),
+        "license_number": data.get("license_number", driver.license_number),
+        "license_class": data.get("license_class", driver.license_class),
+        "license_issue_date": data.get("license_issue_date", driver.license_issue_date),
+        "license_expiry_date": data.get("license_expiry_date", driver.license_expiry_date),
     }
 
-    # Re-validate using DriverCreate (has cross-field rules)
     try:
-        DriverCreate(**merged)
+        DriverOperationalFields(**merged)
     except (ValueError, RequestValidationError) as e:
         # Return a proper 422 instead of 500
         raise HTTPException(status_code=422, detail=str(e))
 
     for k, v in data.items():
+        if k in contact_patch:
+            continue
         setattr(driver, k, v)
 
     await db.commit()

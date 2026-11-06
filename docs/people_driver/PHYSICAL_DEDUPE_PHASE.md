@@ -122,6 +122,8 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | Readers: list/detail/summary API overlay | Done (CP3 + summary fix) |
 | Readers: load version-conflict snapshots | Done — `_load_conflict_server_snapshot_json` |
 | Legacy unlinked `drivers` + admin POST create | Still writes contact (until link or drop) |
-| Migration: drop `drivers.first_name/last_name/email/phone` | **Not started** — needs reader audit + disposable proof |
+| Migration: drop `drivers.first_name/last_name/email/phone` | **Done** — `drop_drivers_contact_columns_{fmp,x5}` (**run pinned tenant revision before API deploy**) |
+
+**Deploy order (D1):** Apply exactly one sibling revision (`drop_drivers_contact_columns_fmp` *or* `_x5`) on the disposable tenant, then reload API. Inserts into `drivers` without contact columns will fail until migration runs.
 
 Pointer: [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md)

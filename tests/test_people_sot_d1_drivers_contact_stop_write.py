@@ -12,7 +12,7 @@ from app.services.people_workspace import sync_operational_drivers_core_from_per
 
 
 @pytest.mark.asyncio
-async def test_sync_operational_drivers_core_does_not_mutate_driver_contact(
+async def test_sync_operational_drivers_core_lists_linked_ids_only(
     tenant_session: AsyncSession,
     demo_tenant_id: int,
 ) -> None:
@@ -38,10 +38,6 @@ async def test_sync_operational_drivers_core_does_not_mutate_driver_contact(
     drv = Driver(
         tenant_id=demo_tenant_id,
         person_id=p.id,
-        first_name="StaleFirst",
-        last_name="StaleLast",
-        email="stale@test.invalid",
-        phone="5555550199",
         is_active=True,
     )
     tenant_session.add(drv)
@@ -53,20 +49,14 @@ async def test_sync_operational_drivers_core_does_not_mutate_driver_contact(
 
     try:
         p.first_name = "After"
-        p.last_name = "Renamed"
-        p.email = f"after.{suffix}@test.invalid"
-        p.phone = "5555550200"
         await tenant_session.flush()
 
         synced = await sync_operational_drivers_core_from_person(
             tenant_session, tenant_id=demo_tenant_id, person=p
         )
         assert drv_id in synced
-        await tenant_session.refresh(drv)
-        assert drv.first_name == "StaleFirst"
-        assert drv.last_name == "StaleLast"
-        assert drv.email == "stale@test.invalid"
-        assert drv.phone == "5555550199"
+        await tenant_session.refresh(p)
+        assert p.first_name == "After"
     finally:
         await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
         await tenant_session.execute(

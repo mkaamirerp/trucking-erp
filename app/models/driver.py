@@ -22,11 +22,6 @@ class Driver(Base):
     payee_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("payees.id", ondelete="RESTRICT"), nullable=True, unique=True
     )
-    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
-    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
-
-    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     hire_date: Mapped[Date | None] = mapped_column(Date, nullable=True)

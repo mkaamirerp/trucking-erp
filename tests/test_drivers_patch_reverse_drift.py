@@ -102,9 +102,6 @@ class TestDriversPatchLinkedPerson:
         drv = Driver(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            first_name="A",
-            last_name=f"B{suffix}",
-            email=email,
             is_active=True,
         )
         tenant_session.add(drv)
@@ -150,9 +147,6 @@ class TestDriversPatchLinkedPerson:
         drv = Driver(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            first_name="C",
-            last_name=f"D{suffix}",
-            email=email,
             is_active=True,
         )
         tenant_session.add(drv)
@@ -185,9 +179,6 @@ class TestDriversPatchLinkedPerson:
         drv = Driver(
             tenant_id=demo_tenant_id,
             person_id=None,
-            first_name="E",
-            last_name=f"F{suffix}",
-            email=email,
             is_active=True,
         )
         tenant_session.add(drv)
@@ -200,8 +191,8 @@ class TestDriversPatchLinkedPerson:
                 json={"first_name": "LegacyFirst"},
                 headers=AUTH_HEADERS,
             )
-            assert r.status_code == 200, r.text
-            assert r.json()["first_name"] == "LegacyFirst"
+            assert r.status_code == 400, r.text
+            assert r.json()["detail"]["code"] == "driver_contact_not_on_operational_row"
         finally:
             await tenant_session.execute(delete(Driver).where(Driver.id == did))
             await tenant_session.commit()
@@ -226,9 +217,6 @@ class TestDriversPatchLinkedPerson:
         drv = Driver(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            first_name="G",
-            last_name=f"H{suffix}",
-            email=email,
             is_active=True,
             license_number="OLD",
         )

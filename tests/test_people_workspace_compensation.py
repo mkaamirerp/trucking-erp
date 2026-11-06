@@ -150,9 +150,6 @@ class TestPeopleWorkspaceCompensation:
         drv = Driver(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            first_name="P",
-            last_name=f"X{suffix}",
-            email=email,
             is_active=True,
         )
         tenant_session.add(drv)
@@ -203,9 +200,6 @@ class TestPeopleWorkspaceCompensation:
             tenant_id=demo_tenant_id,
             person_id=p.id,
             payee_id=payee.id,
-            first_name="C",
-            last_name=f"M{suffix}",
-            email=email,
             is_active=True,
         )
         tenant_session.add(drv)
@@ -295,7 +289,7 @@ class TestCompensationEffectiveDating:
                 insurance_commercial_approved=False,
             )
         )
-        drv = Driver(tenant_id=tenant_id, person_id=p.id, first_name="Ver", last_name=f"S{sfx}", is_active=True)
+        drv = Driver(tenant_id=tenant_id, person_id=p.id, is_active=True)
         session.add(drv)
         await session.commit()
         return int(p.id), int(drv.id)

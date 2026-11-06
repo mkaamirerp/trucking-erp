@@ -83,7 +83,6 @@ from app.services.person_application_onboarding import (
     set_submitted_lane_on_applicant_submit,
     setup_status_after_approval,
 )
-from app.policies.people_first_operational_projection import drivers_projection_contact_placeholders
 from app.services.people_workspace import (
     normalize_occupational_role_code,
     resolve_person_for_application_materialization,
@@ -403,14 +402,9 @@ async def _upsert_operational_driver_for_person(
         )
 
     if op_driver is None:
-        ph_first, ph_last, ph_email, ph_phone = drivers_projection_contact_placeholders()
         op_driver = Driver(
             tenant_id=tenant_id,
             person_id=person.id,
-            first_name=ph_first,
-            last_name=ph_last,
-            email=ph_email,
-            phone=ph_phone,
             is_active=activate,
             license_number=driver_profile.license_number,
             issuing_region=driver_profile.license_region,

@@ -142,9 +142,6 @@ class TestPeopleWorkspaceDriverProfilePatch:
         drv = Driver(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            first_name="Lic",
-            last_name=f"P{suffix}",
-            email=email,
             is_active=True,
             license_number="OLD",
             issuing_region="ZZ",

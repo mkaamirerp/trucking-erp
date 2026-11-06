@@ -15,11 +15,9 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 from app.core.validators import normalize_phone_number as normalize_phone
 
 
-class DriverBase(BaseModel):
-    first_name: str = Field(..., min_length=1, max_length=100)
-    last_name: str = Field(..., min_length=1, max_length=100)
-    email: Optional[EmailStr] = None
-    phone: Optional[str] = Field(default=None, max_length=50)
+class DriverOperationalFields(BaseModel):
+    """Stored on ``drivers`` (D1: not name/email/phone — those live on ``people``)."""
+
     hire_date: Optional[date] = None
     is_active: bool = True
     termination_date: Optional[date] = None
@@ -30,6 +28,34 @@ class DriverBase(BaseModel):
     license_issue_date: Optional[date] = None
     license_expiry_date: Optional[date] = None
 
+    @field_validator("issuing_country")
+    @classmethod
+    def v_country(cls, v: Optional[str]) -> Optional[str]:
+        return v.upper() if v else v
+
+    @model_validator(mode="after")
+    def v_dates(self):
+        if self.hire_date and self.termination_date:
+            if self.termination_date < self.hire_date:
+                raise ValueError("termination_date cannot be before hire_date")
+        if self.termination_date is not None and self.is_active:
+            raise ValueError("Driver with termination_date cannot be active")
+        today = date.today()
+        if self.hire_date and self.hire_date > today:
+            raise ValueError("hire_date cannot be in the future")
+        if self.termination_date and self.termination_date > today:
+            raise ValueError("termination_date cannot be in the future")
+        return self
+
+
+class DriverBase(DriverOperationalFields):
+    """API read shape including contact (from ``people`` overlay when linked)."""
+
+    first_name: str = Field(..., min_length=1, max_length=100)
+    last_name: str = Field(..., min_length=1, max_length=100)
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = Field(default=None, max_length=50)
+
     @field_validator("first_name", "last_name")
     @classmethod
     def v_names(cls, v: str) -> str:
@@ -39,34 +65,10 @@ class DriverBase(BaseModel):
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
         return normalize_phone(v)
-    @field_validator("issuing_country")
-    @classmethod
-    def v_country(cls, v: Optional[str]) -> Optional[str]:
-        return v.upper() if v else v
-
-    @model_validator(mode="after")
-    def v_dates(self):
-        # termination_date cannot be before hire_date
-        if self.hire_date and self.termination_date:
-            if self.termination_date < self.hire_date:
-                raise ValueError("termination_date cannot be before hire_date")
-
-        # If termination_date is set, driver cannot be active
-        if self.termination_date is not None and self.is_active:
-            raise ValueError("Driver with termination_date cannot be active")
-
-        # Optional: prevent future dates
-        today = date.today()
-        if self.hire_date and self.hire_date > today:
-            raise ValueError("hire_date cannot be in the future")
-        if self.termination_date and self.termination_date > today:
-            raise ValueError("termination_date cannot be in the future")
-
-        return self
 
 
-class DriverCreate(DriverBase):
-    pass
+class DriverCreate(DriverOperationalFields):
+    person_id: int = Field(..., gt=0)
 
 
 class DriverUpdate(BaseModel):
@@ -84,15 +86,17 @@ class DriverUpdate(BaseModel):
     license_issue_date: Optional[date] = None
     license_expiry_date: Optional[date] = None
 
+    model_config = ConfigDict(extra="forbid")
+
     @field_validator("first_name", "last_name")
     @classmethod
     def v_names(cls, v: Optional[str]) -> Optional[str]:
         return None if v is None else normalize_name(v)
 
-    @field_validator("phone")
+    @field_validator("issuing_country")
     @classmethod
-    def v_phone(cls, v: Optional[str]) -> Optional[str]:
-        return normalize_phone(v)
+    def v_country(cls, v: Optional[str]) -> Optional[str]:
+        return v.upper() if v else v
 
 
 def _driver_attrs_to_dict(obj: object) -> dict:
