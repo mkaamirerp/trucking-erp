@@ -6,6 +6,8 @@ Uses a direct tenant DB URL (no Host / ACTIVE guard). Callers: provision READY r
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -19,6 +21,8 @@ from app.models.platform import (
 )
 from app.models.tenant_auth import TenantUser, TenantWorkspaceMember
 from app.utils.auth_identity import normalize_auth_email
+
+logger = logging.getLogger(__name__)
 
 
 async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: str) -> None:
@@ -104,8 +108,30 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
                     twm.status = twm_status
                     twm.role = role
 
-                await tdb.commit()
+                await tdb.flush()
                 tenant_uid = int(tu.id)
+
+                from app.services.people_workspace import reconcile_tenant_user_person_id_from_platform_user
+
+                try:
+                    await reconcile_tenant_user_person_id_from_platform_user(
+                        tdb,
+                        tenant_id=int(tenant_id),
+                        tenant_user_id=tenant_uid,
+                        platform_user_id=str(user.id),
+                    )
+                except ValueError as exc:
+                    if str(exc) == "identity_link_conflict":
+                        logger.warning(
+                            "tenant auth sync: identity_link_conflict tenant_id=%s platform_user_id=%s tenant_user_id=%s",
+                            tenant_id,
+                            user.id,
+                            tenant_uid,
+                        )
+                    else:
+                        raise
+
+                await tdb.commit()
 
             async with AsyncSessionLocal() as pdb_w:
                 existing = await pdb_w.scalar(

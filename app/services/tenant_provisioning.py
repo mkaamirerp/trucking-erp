@@ -314,6 +314,28 @@ async def _seed_tenant_creator(
                 },
             )
             person_id = result.scalar_one()
+        else:
+            await conn.execute(
+                text(
+                    """
+                    UPDATE people
+                    SET platform_user_id = :platform_user_id,
+                        first_name = COALESCE(NULLIF(BTRIM(first_name), ''), :first_name),
+                        last_name = COALESCE(NULLIF(BTRIM(last_name), ''), :last_name),
+                        email = COALESCE(email, :email),
+                        updated_at = now()
+                    WHERE tenant_id = :tenant_id AND id = :person_id AND platform_user_id IS NULL
+                    """
+                ),
+                {
+                    "tenant_id": tenant_id,
+                    "person_id": person_id,
+                    "platform_user_id": platform_user_id,
+                    "first_name": first_name,
+                    "last_name": last_name,
+                    "email": email or None,
+                },
+            )
 
         tu_res = await conn.execute(
             text(
