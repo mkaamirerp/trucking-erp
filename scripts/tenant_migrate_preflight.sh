@@ -112,13 +112,25 @@ APPROVED_FMP_X5_HEADS="$(printf '%s\n' fmp02_fmp_tenant_scope i14_load_pod_evide
 APPROVED_CP3_HEADS="$(printf '%s\n' dispatch_cp3_trip_movement_route_fmp dispatch_cp3_trip_movement_route_x5 | sort)"
 APPROVED_RBAC_HEADS="$(printf '%s\n' rbac_policy_foundation_fmp rbac_policy_foundation_x5 | sort)"
 APPROVED_PEOPLE_LIFECYCLE_HEADS="$(printf '%s\n' people_lifecycle_status_fmp people_lifecycle_status_x5 | sort)"
+APPROVED_DROP_DOS_HEADS="$(printf '%s\n' drop_driver_onboarding_submissions_fmp drop_driver_onboarding_submissions_x5 | sort)"
+APPROVED_DROP_DRIVERS_CONTACT_HEADS="$(printf '%s\n' drop_drivers_contact_columns_fmp drop_drivers_contact_columns_x5 | sort)"
 if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
   echo "  tenant heads: 1"
+elif [ "$HEAD_IDS" = "$APPROVED_DROP_DRIVERS_CONTACT_HEADS" ]; then
+  echo "  tenant heads: 2 (approved D1 drop drivers contact split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         drop_drivers_contact_columns_fmp"
+  echo "    x5 / POD-x5 line: drop_drivers_contact_columns_x5"
+elif [ "$HEAD_IDS" = "$APPROVED_DROP_DOS_HEADS" ]; then
+  echo "  tenant heads: 2 (approved drop driver_onboarding_submissions split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         drop_driver_onboarding_submissions_fmp"
+  echo "    x5 / POD-x5 line: drop_driver_onboarding_submissions_x5"
 elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_LIFECYCLE_HEADS" ]; then
   echo "  tenant heads: 2 (approved People lifecycle split: FMP and x5)"
   echo "  upgrade head is forbidden. Pin the revision after owner approval:"
-  echo "    FMP line:         people_lifecycle_status_fmp"
-  echo "    x5 / POD-x5 line: people_lifecycle_status_x5"
+  echo "    FMP line:         people_lifecycle_status_fmp (then drop_driver_onboarding_submissions_fmp, then drop_drivers_contact_columns_fmp)"
+  echo "    x5 / POD-x5 line: people_lifecycle_status_x5 (then drop_driver_onboarding_submissions_x5, then drop_drivers_contact_columns_x5)"
 elif [ "$HEAD_IDS" = "$APPROVED_RBAC_HEADS" ]; then
   echo "  tenant heads: 2 (approved RBAC foundation split: FMP and x5)"
   echo "  upgrade head is forbidden. Pin the revision after owner approval:"

@@ -1,7 +1,7 @@
 """D1 drop drivers contact columns — FMP tenant lineage only.
 
 Revision ID: drop_drivers_contact_columns_fmp
-Revises: people_lifecycle_status_fmp
+Revises: drop_driver_onboarding_submissions_fmp
 
 STOP: sibling is drop_drivers_contact_columns_x5 — never apply both.
 """
@@ -14,7 +14,7 @@ from alembic_tenant.drop_drivers_contact_columns_ddl import (
 )
 
 revision = "drop_drivers_contact_columns_fmp"
-down_revision = "people_lifecycle_status_fmp"
+down_revision = "drop_driver_onboarding_submissions_fmp"
 branch_labels = None
 depends_on = None
 

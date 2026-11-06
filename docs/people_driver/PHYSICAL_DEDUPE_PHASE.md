@@ -124,6 +124,6 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | Legacy unlinked `drivers` + admin POST create | Still writes contact (until link or drop) |
 | Migration: drop `drivers.first_name/last_name/email/phone` | **Done** — `drop_drivers_contact_columns_{fmp,x5}` (**run pinned tenant revision before API deploy**) |
 
-**Deploy order (D1):** Apply exactly one sibling revision (`drop_drivers_contact_columns_fmp` *or* `_x5`) on the disposable tenant, then reload API. Inserts into `drivers` without contact columns will fail until migration runs.
+**Deploy order (D1):** On each branch pin in order: `drop_driver_onboarding_submissions_*` then `drop_drivers_contact_columns_*` (FMP: `…_fmp`; x5: `…_x5`). Apply migrations before API deploy at `4f91d2d+`.
 
 Pointer: [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md)
