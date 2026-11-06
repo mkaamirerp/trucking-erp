@@ -1,0 +1,59 @@
+"""Checkpoint 1D: driver list/detail read models prefer People contact when linked."""
+
+from types import SimpleNamespace
+
+from app.schemas.driver import driver_row_to_list_out, driver_row_to_out
+
+
+def test_driver_list_out_overlays_people_contact_when_linked() -> None:
+    driver = SimpleNamespace(
+        id=1,
+        person_id=99,
+        first_name="Stale",
+        last_name="Copy",
+        email="stale@example.test",
+        phone="1111111111",
+        hire_date=None,
+        is_active=True,
+        termination_date=None,
+        issuing_country=None,
+        issuing_region=None,
+        license_number=None,
+        license_class=None,
+        license_issue_date=None,
+        license_expiry_date=None,
+    )
+    person = SimpleNamespace(
+        first_name="Canonical",
+        last_name="Person",
+        email="canonical@example.test",
+        phone="2222222222",
+    )
+    out = driver_row_to_list_out(driver, person=person)
+    assert out.first_name == "Canonical"
+    assert out.last_name == "Person"
+    assert out.email == "canonical@example.test"
+    assert out.phone == "2222222222"
+
+
+def test_driver_list_out_keeps_driver_row_when_unlinked() -> None:
+    driver = SimpleNamespace(
+        id=2,
+        person_id=None,
+        first_name="Legacy",
+        last_name="Only",
+        email=None,
+        phone=None,
+        hire_date=None,
+        is_active=True,
+        termination_date=None,
+        issuing_country=None,
+        issuing_region=None,
+        license_number=None,
+        license_class=None,
+        license_issue_date=None,
+        license_expiry_date=None,
+    )
+    out = driver_row_to_out(driver, person=None)
+    assert out.first_name == "Legacy"
+    assert out.last_name == "Only"

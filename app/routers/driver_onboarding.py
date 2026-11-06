@@ -417,10 +417,6 @@ async def _upsert_operational_driver_for_person(
 
         op_driver.tenant_id = tenant_id
         op_driver.person_id = person.id
-        op_driver.first_name = person.first_name
-        op_driver.last_name = person.last_name
-        op_driver.email = person.email
-        op_driver.phone = person.phone
         if activate:
             op_driver.is_active = True
         if driver_profile.license_number is not None:

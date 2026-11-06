@@ -1,6 +1,6 @@
 # People source of truth — master plan
 
-**Status:** **Checkpoint 1A in progress** (identity-link reconcile on tenant auth sync; creator seed idempotency).  
+**Status:** **Checkpoint 1D in progress** (driver API reads overlay People contact; approve no longer refreshes stale copies on existing rows).  
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
@@ -418,10 +418,10 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 ## Implementation checklist
 
 - [x] Checkpoint 0 — owner sign-off  
-- [ ] Checkpoint 1A — identity-link invariants *(in progress)*  
+- [x] Checkpoint 1A — identity-link invariants  
 - [x] Checkpoint 1B — invite/approve writers  
 - [ ] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` done in 1B)*  
-- [ ] Checkpoint 1D — driver quarantine  
+- [ ] Checkpoint 1D — driver quarantine *(in progress)*  
 - [ ] Checkpoint 1E — People audit in same transaction  
 - [ ] Checkpoint 2 — optional admin repair  
 - [ ] Checkpoint 3 — API/UI rewire  

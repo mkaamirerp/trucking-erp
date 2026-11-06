@@ -19,7 +19,8 @@ from app.services.equipment_assignment_context import (
     assignment_suggestion_to_hints,
     suggest_assignment_for_driver,
 )
-from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverListOut, driver_row_to_list_out
+from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverListOut, driver_row_to_list_out, driver_row_to_out
+from app.models.person import Person
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 from app.policies.people_first_operational_projection import (
@@ -112,8 +113,28 @@ async def list_drivers(
         ) from e
 
     rows = list(result.scalars().all())
+    people_by_id: dict[int, Person] = {}
+    person_ids = [int(d.person_id) for d in rows if d.person_id is not None]
+    if person_ids:
+        people_rows = list(
+            (
+                await db.scalars(
+                    select(Person).where(
+                        Person.tenant_id == tenant_id,
+                        Person.id.in_(person_ids),
+                    )
+                )
+            ).all()
+        )
+        people_by_id = {int(p.id): p for p in people_rows}
     try:
-        return [driver_row_to_list_out(d) for d in rows]
+        return [
+            driver_row_to_list_out(
+                d,
+                person=people_by_id.get(int(d.person_id)) if d.person_id is not None else None,
+            )
+            for d in rows
+        ]
     except ValidationError as e:
         logger.exception("list_drivers serialization failed: %s", e)
         raise HTTPException(
@@ -154,7 +175,15 @@ async def get_driver(
     driver = result.scalar_one_or_none()
     if not driver:
         raise HTTPException(status_code=404, detail="Driver not found")
-    return driver
+    person: Person | None = None
+    if driver.person_id is not None:
+        person = await db.scalar(
+            select(Person).where(
+                Person.tenant_id == tenant_id,
+                Person.id == driver.person_id,
+            )
+        )
+    return driver_row_to_out(driver, person=person)
 
 @router.patch("/{driver_id}", response_model=DriverOut, dependencies=[Depends(require_tenant_admin)])
 async def update_driver(

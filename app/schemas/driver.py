@@ -170,9 +170,44 @@ class DriverListOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-def driver_row_to_list_out(d: object) -> DriverListOut:
-    """Build DriverListOut from ORM row; never raises (uses safe coercion)."""
+def _apply_person_canonical_contact_to_driver_dict(
+    attrs: dict,
+    person: object | None,
+) -> dict:
+    """Overlay People master name/contact on operational driver read models when linked."""
+    if person is None:
+        return attrs
+    fn = getattr(person, "first_name", None)
+    ln = getattr(person, "last_name", None)
+    if fn and str(fn).strip():
+        attrs["first_name"] = fn
+    if ln and str(ln).strip():
+        attrs["last_name"] = ln
+    email = getattr(person, "email", None)
+    phone = getattr(person, "phone", None)
+    if email is not None and str(email).strip():
+        attrs["email"] = email
+    if phone is not None and str(phone).strip():
+        attrs["phone"] = phone
+    return attrs
+
+
+def driver_row_to_list_out(d: object, person: object | None = None) -> DriverListOut:
+    """Build DriverListOut from ORM row; never raises (uses safe coercion).
+
+    When ``person`` is provided and the driver row is People-linked, name/contact come from ``people``.
+    """
     d = _driver_attrs_to_dict(d)
+    d = _apply_person_canonical_contact_to_driver_dict(d, person)
     if d.get("termination_date") is not None:
         d["is_active"] = False
     return DriverListOut.model_validate(d)
+
+
+def driver_row_to_out(d: object, person: object | None = None) -> DriverOut:
+    """Build DriverOut with People canonical contact when linked."""
+    attrs = _driver_attrs_to_dict(d)
+    attrs = _apply_person_canonical_contact_to_driver_dict(attrs, person)
+    if attrs.get("termination_date") is not None:
+        attrs["is_active"] = False
+    return DriverOut.model_validate(attrs)
