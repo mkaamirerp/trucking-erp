@@ -32,13 +32,14 @@ So we **do not** agree on **`people.payee_id`** as the end state. We agree: **pe
 
 ---
 
-## `tenant_users` vs platform (creator-only misconception)
+## `tenant_users` and `people` (same human — not two identities)
 
-- **`tenant_users`** lives in the **tenant DB** — one row per **workspace login** (email_norm, auth, optional **`person_id`**), not only the creator.  
-- **`platform_tenant_user_map`** links **`platform_user_id`** ↔ **`tenant_user_id`**.  
-- **`tenant_auth_sync`** copies **`first_name` / `last_name`** (and password) from **`platform_users`** for **every** synced member when tenant DB auth is enabled — not creator-only.  
-- **Dedupe end state:** drop **`tenant_users.first_name` / `last_name`**; workforce display joins **`people`** via **`person_id`**. Login email stays on **`tenant_users.email_norm`**.  
-- **Do not touch `platform_users`** in this phase.
+**Product rule:** A **`tenant_users`** row is **not** a second kind of person. It is the **tenant-local login/account** for someone who already belongs in the company directory as **`people`**. One human → one **`people`** row; **`tenant_users.person_id`** points at it. Name, phone, email, and address for that human live on **`people`** only (after dedupe).
+
+- **`tenant_users`** holds **account** fields: **`email_norm`**, password, session, status, theme — plus optional **`person_id`**.  
+- **`first_name` / `last_name` on `tenant_users`** are **legacy copies** (provision seed and **`tenant_auth_sync`** refresh them from **`platform_users`** for each synced member). They are **not** a parallel directory.  
+- **`platform_tenant_user_map`** links **`platform_user_id`** ↔ **`tenant_user_id`** for dual auth; **`platform_users`** is out of scope in this phase.  
+- **Dedupe end state (D5):** drop **`tenant_users.first_name` / `last_name`**; all display reads **`people`** via **`person_id`**. Fix any UI/API that still reads tenant user names without that join before drop.
 
 ---
 
