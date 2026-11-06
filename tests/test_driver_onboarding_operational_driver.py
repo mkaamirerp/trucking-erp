@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
-from app.core.db_url import to_async_pg_url
+from app.policies.people_first_operational_projection import drivers_projection_contact_placeholders
 from app.main import app
 from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension
@@ -245,7 +245,9 @@ class TestOperationalDriverOnApproval:
         assert drv is not None
         assert drv.is_active is True
         assert drv.person_id == person.id
-        assert drv.first_name == person.first_name
+        ph_first, ph_last, _, _ = drivers_projection_contact_placeholders()
+        assert drv.first_name == ph_first
+        assert drv.last_name == ph_last
         assert drv.license_number == f"DL-{suffix}"
         assert drv.issuing_region == "TX"
         assert drv.license_expiry_date == date(2031, 6, 15)
@@ -256,8 +258,12 @@ class TestOperationalDriverOnApproval:
             headers=AUTH_HEADERS,
         )
         assert listed.status_code == 200
-        ids = {int(x["id"]) for x in listed.json()}
+        rows = listed.json()
+        ids = {int(x["id"]) for x in rows}
         assert drv.id in ids
+        listed_drv = next(x for x in rows if int(x["id"]) == drv.id)
+        assert listed_drv["first_name"] == person.first_name
+        assert listed_drv["last_name"] == person.last_name
 
         payee_id = drv.payee_id
         await tenant_session.execute(delete(Driver).where(Driver.id == drv.id))
@@ -485,7 +491,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(existing)
         again = existing
         assert again is not None
-        assert again.first_name == "NewFirst"
+        assert again.first_name == "OldFirst"
         assert again.is_active is True
         assert again.license_number == f"NEW-{suffix}"
         assert again.issuing_region == "NY"

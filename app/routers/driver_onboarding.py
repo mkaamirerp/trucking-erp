@@ -83,10 +83,10 @@ from app.services.person_application_onboarding import (
     set_submitted_lane_on_applicant_submit,
     setup_status_after_approval,
 )
+from app.policies.people_first_operational_projection import drivers_projection_contact_placeholders
 from app.services.people_workspace import (
     normalize_occupational_role_code,
     resolve_person_for_application_materialization,
-    sync_operational_drivers_core_from_person,
     write_people_patch_audit,
 )
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
@@ -403,13 +403,14 @@ async def _upsert_operational_driver_for_person(
         )
 
     if op_driver is None:
+        ph_first, ph_last, ph_email, ph_phone = drivers_projection_contact_placeholders()
         op_driver = Driver(
             tenant_id=tenant_id,
             person_id=person.id,
-            first_name=person.first_name,
-            last_name=person.last_name,
-            email=person.email,
-            phone=person.phone,
+            first_name=ph_first,
+            last_name=ph_last,
+            email=ph_email,
+            phone=ph_phone,
             is_active=activate,
             license_number=driver_profile.license_number,
             issuing_region=driver_profile.license_region,
@@ -576,11 +577,6 @@ async def _ensure_person_entities_for_application(
         await _upsert_operational_driver_for_person(
             db, app.tenant_id, person, driver_profile, activate=activate
         )
-        # Keep operational `drivers` contact copies aligned with People after activation (dispatch read model).
-        if activate:
-            await sync_operational_drivers_core_from_person(
-                db, tenant_id=app.tenant_id, person=person
-            )
 
     await db.flush()
     return person

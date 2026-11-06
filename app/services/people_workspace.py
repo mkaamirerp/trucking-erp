@@ -545,25 +545,15 @@ async def sync_operational_drivers_core_from_person(
     tenant_id: int,
     person: Person,
 ) -> list[int]:
-    """Refresh duplicate name/contact on active `drivers` rows linked by person_id (canonical = `people`)."""
+    """Return active linked ``drivers.id`` values; **does not** copy People contact onto ``drivers`` (D1 stop-write)."""
     result = await db.scalars(
-        select(Driver).where(
+        select(Driver.id).where(
             Driver.tenant_id == tenant_id,
             Driver.person_id == person.id,
             Driver.is_active.is_(True),
         )
     )
-    rows = list(result.all())
-    touched: list[int] = []
-    for d in rows:
-        d.first_name = person.first_name
-        d.last_name = person.last_name
-        d.email = person.email
-        d.phone = person.phone
-        touched.append(int(d.id))
-    if touched:
-        await db.flush()
-    return touched
+    return [int(x) for x in result.all()]
 
 
 async def person_has_active_driver_role(

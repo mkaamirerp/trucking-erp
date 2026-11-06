@@ -113,4 +113,14 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 3. Single migration + stop-write PR for **D1** only; rebuild demo tenant; browser proof.  
 4. Repeat — **no multi-table drop PRs.**
 
+### D1 progress (code)
+
+| Step | Status |
+|------|--------|
+| Stop-write: `sync_operational_drivers_core_from_person` | Done — returns linked driver ids only |
+| Stop-write: approve materialize insert uses placeholders | Done — not People copy |
+| Readers: list/detail/summary API overlay | Done (CP3 + summary fix) |
+| Legacy unlinked `drivers` + admin POST create | Still writes contact (until link or drop) |
+| Migration: drop `drivers.first_name/last_name/email/phone` | **Not started** — needs reader audit + disposable proof |
+
 Pointer: [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md)
