@@ -140,6 +140,43 @@ def operational_driver_payee_display_name(driver: Driver, person: Person | None)
     return f"{row.first_name} {row.last_name}".strip() or f"Driver {driver.id}"
 
 
+def person_application_admin_list_contact(
+    app: PersonApplication,
+    person: Person | None,
+) -> dict[str, str | None]:
+    """Admin application queue: show canonical People contact when ``person_id`` is linked."""
+    intake = app.intake_payload if isinstance(app.intake_payload, dict) else {}
+
+    def _from_app(field: str) -> str | None:
+        raw = getattr(app, field, None) or intake.get(field)
+        if raw is None:
+            return None
+        text = str(raw).strip()
+        return text or None
+
+    if app.person_id is None or person is None:
+        return {
+            "first_name": _from_app("first_name"),
+            "last_name": _from_app("last_name"),
+            "email": _from_app("email"),
+            "phone": _from_app("phone"),
+        }
+
+    def _from_person(field: str) -> str | None:
+        raw = getattr(person, field, None)
+        if raw is None:
+            return None
+        text = str(raw).strip()
+        return text if text else None
+
+    return {
+        "first_name": _from_person("first_name"),
+        "last_name": _from_person("last_name"),
+        "email": _from_person("email"),
+        "phone": _from_person("phone"),
+    }
+
+
 async def overlay_nested_drivers_on_load_responses(
     db: AsyncSession,
     tenant_id: int,

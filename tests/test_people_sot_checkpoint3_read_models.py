@@ -30,7 +30,51 @@ def test_trip_driver_display_name_falls_back_to_driver_when_unlinked() -> None:
     assert name == "Legacy Only"
 
 
+def test_person_application_admin_list_contact_uses_people_when_linked() -> None:
+    from types import SimpleNamespace
+
+    from app.services.people_workspace import person_application_admin_list_contact
+
+    app = SimpleNamespace(
+        person_id=42,
+        first_name="App",
+        last_name="Copy",
+        email="app@example.test",
+        phone="111",
+        intake_payload={},
+    )
+    person = SimpleNamespace(
+        first_name="Canonical",
+        last_name="Person",
+        email="person@example.test",
+        phone="222",
+    )
+    out = person_application_admin_list_contact(app, person)
+    assert out["first_name"] == "Canonical"
+    assert out["email"] == "person@example.test"
+
+
+def test_person_application_admin_list_contact_keeps_intake_when_unlinked() -> None:
+    from types import SimpleNamespace
+
+    from app.services.people_workspace import person_application_admin_list_contact
+
+    app = SimpleNamespace(
+        person_id=None,
+        first_name="App",
+        last_name="Only",
+        email=None,
+        phone=None,
+        intake_payload={"email": "intake@example.test"},
+    )
+    out = person_application_admin_list_contact(app, None)
+    assert out["first_name"] == "App"
+    assert out["email"] == "intake@example.test"
+
+
 def test_operational_driver_payee_display_name_uses_people() -> None:
+    from types import SimpleNamespace
+
     from app.services.people_workspace import operational_driver_payee_display_name
 
     driver = SimpleNamespace(
@@ -57,6 +101,10 @@ def test_operational_driver_payee_display_name_uses_people() -> None:
         phone=None,
     )
     assert operational_driver_payee_display_name(driver, person) == "Canonical Person"
+
+
+def test_operational_driver_contact_for_read_model_matches_driver_api() -> None:
+    from types import SimpleNamespace
 
     driver = SimpleNamespace(
         id=7,

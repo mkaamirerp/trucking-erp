@@ -2088,27 +2088,49 @@ async def list_person_applications(
         stmt = stmt.where(PersonApplication.status == status)
     stmt = stmt.order_by(PersonApplication.created_at.desc()).offset(offset).limit(limit)
     result = await db.execute(stmt)
-    apps = result.scalars().all()
-    return [
-        PersonApplicationListItem(
-            id=app.id,
-            tenant_id=app.tenant_id,
-            status=app.status,
-            setup_status=getattr(app, "setup_status", None) or "pending",
-            current_workflow_lane=normalize_workflow_lane(getattr(app, "current_workflow_lane", None)),
-            application_type=app.application_type or "DRIVER",
-            requested_role_code=app.requested_role_code or "DRIVER",
-            first_name=app.first_name or (app.intake_payload or {}).get("first_name"),
-            last_name=app.last_name or (app.intake_payload or {}).get("last_name"),
-            email=app.email or (app.intake_payload or {}).get("email"),
-            phone=app.phone or (app.intake_payload or {}).get("phone"),
-            submitted_at=app.submitted_at,
-            source=app.source,
-            created_at=app.created_at,
-            reviewed_at=getattr(app, "reviewed_at", None),
+    apps = list(result.scalars().all())
+    person_ids = [int(a.person_id) for a in apps if a.person_id is not None]
+    people_by_id: dict[int, Person] = {}
+    if person_ids:
+        rows = list(
+            (
+                await db.scalars(
+                    select(Person).where(
+                        Person.tenant_id == tenant_id,
+                        Person.id.in_(person_ids),
+                    )
+                )
+            ).all()
         )
-        for app in apps
-    ]
+        people_by_id = {int(p.id): p for p in rows}
+
+    from app.services.people_workspace import person_application_admin_list_contact
+
+    items: list[PersonApplicationListItem] = []
+    for app in apps:
+        person = people_by_id.get(int(app.person_id)) if app.person_id is not None else None
+        contact = person_application_admin_list_contact(app, person)
+        items.append(
+            PersonApplicationListItem(
+                id=app.id,
+                tenant_id=app.tenant_id,
+                status=app.status,
+                setup_status=getattr(app, "setup_status", None) or "pending",
+                current_workflow_lane=normalize_workflow_lane(getattr(app, "current_workflow_lane", None)),
+                application_type=app.application_type or "DRIVER",
+                requested_role_code=app.requested_role_code or "DRIVER",
+                person_id=int(app.person_id) if app.person_id is not None else None,
+                first_name=contact["first_name"],
+                last_name=contact["last_name"],
+                email=contact["email"],
+                phone=contact["phone"],
+                submitted_at=app.submitted_at,
+                source=app.source,
+                created_at=app.created_at,
+                reviewed_at=getattr(app, "reviewed_at", None),
+            )
+        )
+    return items
 
 
 @router.post(

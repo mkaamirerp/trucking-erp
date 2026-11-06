@@ -198,6 +198,10 @@ class PersonApplicationListItem(BaseModel):
     )
     application_type: str = Field(default="DRIVER", description="Applicant workflow (form) key.")
     requested_role_code: str = Field(default="DRIVER", description="Role to assign when approved.")
+    person_id: Optional[int] = Field(
+        default=None,
+        description="Linked workforce Person when materialized before approve.",
+    )
     first_name: Optional[str] = None
     last_name: Optional[str] = None
     email: Optional[str] = None
