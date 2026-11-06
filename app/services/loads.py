@@ -63,6 +63,7 @@ from app.services.trips import (
     close_open_trip_load_memberships_for_commercial_cancel,
 )
 from app.services.people_workspace import (
+    overlay_nested_drivers_on_load_responses,
     trip_driver_display_name,
     trip_driver_display_name_from_join,
 )
@@ -977,7 +978,7 @@ async def enrich_load_responses(
         if lid in fmp:
             updates["open_future_movement_plan_id"] = fmp[lid]
         enriched.append(resp.model_copy(update=updates) if updates else resp)
-    return enriched
+    return await overlay_nested_drivers_on_load_responses(db, tenant_id, enriched)
 
 
 async def list_dispatch_unassigned_loads(

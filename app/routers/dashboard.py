@@ -15,6 +15,7 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.driver import Driver
 from app.models.load import Load, LoadStop
 from app.schemas.driver import DriverListOut, driver_row_to_list_out
+from app.services.people_workspace import batch_people_for_operational_drivers
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 logger = logging.getLogger(__name__)
@@ -100,7 +101,14 @@ async def dashboard_summary(
             select(Driver).where(Driver.tenant_id == tenant_id).order_by(Driver.id.desc()).limit(50)
         )
         driver_rows = list(drivers_result.scalars().all())
-        drivers_out = [driver_row_to_list_out(d) for d in driver_rows]
+        people_by_id = await batch_people_for_operational_drivers(db, tenant_id, driver_rows)
+        drivers_out = [
+            driver_row_to_list_out(
+                d,
+                person=people_by_id.get(int(d.person_id)) if d.person_id is not None else None,
+            )
+            for d in driver_rows
+        ]
     except SQLAlchemyError as e:
         logger.exception("Dashboard: driver list database error: %s", e)
         raise HTTPException(

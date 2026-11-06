@@ -12,8 +12,10 @@ from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.enums import GrossCalcType, PayeeType, WorkerType
 from app.models.payee import CompensationProfile, Payee
+from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
+from app.services.people_workspace import operational_driver_payee_display_name
 
 
 COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {
@@ -264,7 +266,10 @@ async def upsert_driver_compensation_setup(
         raise ValueError("operational_driver_missing")
 
     if not op_driver.payee_id:
-        display_name = f"{op_driver.first_name} {op_driver.last_name}".strip() or f"Driver {op_driver.id}"
+        person = await db.get(Person, person_id)
+        if person is None or int(person.tenant_id) != tenant_id:
+            person = None
+        display_name = operational_driver_payee_display_name(op_driver, person)
         payee = Payee(
             tenant_id=tenant_id,
             payee_type=PayeeType.DRIVER,
@@ -312,7 +317,10 @@ async def apply_people_workspace_compensation_correction(
         if ext is None:
             raise ValueError("driver_classification_required_for_payee")
         worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type)
-        display_name = f"{op_driver.first_name} {op_driver.last_name}".strip() or f"Driver {op_driver.id}"
+        person = await db.get(Person, person_id)
+        if person is None or int(person.tenant_id) != tenant_id:
+            person = None
+        display_name = operational_driver_payee_display_name(op_driver, person)
         payee = Payee(
             tenant_id=tenant_id,
             payee_type=PayeeType.DRIVER,

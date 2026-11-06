@@ -30,7 +30,34 @@ def test_trip_driver_display_name_falls_back_to_driver_when_unlinked() -> None:
     assert name == "Legacy Only"
 
 
-def test_operational_driver_contact_for_read_model_matches_driver_api() -> None:
+def test_operational_driver_payee_display_name_uses_people() -> None:
+    from app.services.people_workspace import operational_driver_payee_display_name
+
+    driver = SimpleNamespace(
+        id=9,
+        person_id=1,
+        first_name="Stale",
+        last_name="Copy",
+        email=None,
+        phone=None,
+        hire_date=None,
+        is_active=True,
+        termination_date=None,
+        issuing_country=None,
+        issuing_region=None,
+        license_number=None,
+        license_class=None,
+        license_issue_date=None,
+        license_expiry_date=None,
+    )
+    person = SimpleNamespace(
+        first_name="Canonical",
+        last_name="Person",
+        email=None,
+        phone=None,
+    )
+    assert operational_driver_payee_display_name(driver, person) == "Canonical Person"
+
     driver = SimpleNamespace(
         id=7,
         person_id=99,

@@ -132,6 +132,65 @@ def operational_driver_contact_for_read_model(
     }
 
 
+def operational_driver_payee_display_name(driver: Driver, person: Person | None) -> str:
+    """Payee label when minting from an operational driver row."""
+    from app.schemas.driver import driver_row_to_list_out
+
+    row = driver_row_to_list_out(driver, person=person)
+    return f"{row.first_name} {row.last_name}".strip() or f"Driver {driver.id}"
+
+
+async def overlay_nested_drivers_on_load_responses(
+    db: AsyncSession,
+    tenant_id: int,
+    items: list,
+) -> list:
+    """Replace ``LoadResponse.driver`` nested contact with People overlay when linked."""
+    from app.schemas.load import LoadResponse, NestedDriver
+
+    if not items:
+        return items
+    driver_ids: set[int] = set()
+    for item in items:
+        if isinstance(item, LoadResponse):
+            if item.driver is not None:
+                driver_ids.add(int(item.driver.id))
+            elif item.driver_id is not None:
+                driver_ids.add(int(item.driver_id))
+    if not driver_ids:
+        return items
+    driver_rows = list(
+        (
+            await db.scalars(
+                select(Driver).where(
+                    Driver.tenant_id == tenant_id,
+                    Driver.id.in_(driver_ids),
+                )
+            )
+        ).all()
+    )
+    driver_by_id = {int(d.id): d for d in driver_rows}
+    people_by_id = await batch_people_for_operational_drivers(db, tenant_id, driver_rows)
+    out: list = []
+    for item in items:
+        if not isinstance(item, LoadResponse):
+            out.append(item)
+            continue
+        did = int(item.driver.id) if item.driver is not None else (
+            int(item.driver_id) if item.driver_id is not None else None
+        )
+        if did is None:
+            out.append(item)
+            continue
+        d = driver_by_id.get(did)
+        if d is None:
+            out.append(item)
+            continue
+        person = people_by_id.get(int(d.person_id)) if d.person_id is not None else None
+        nd = NestedDriver.model_validate(operational_driver_contact_for_read_model(d, person))
+        out.append(item.model_copy(update={"driver": nd}))
+    return out
+
 async def resolve_person_for_application_materialization(
     db: AsyncSession,
     app: PersonApplication,
@@ -655,8 +714,8 @@ async def build_people_detail_out(
             OperationalDriverSummary(
                 driver_id=int(d.id),
                 is_active=bool(d.is_active),
-                first_name=d.first_name,
-                last_name=d.last_name,
+                first_name=person.first_name,
+                last_name=person.last_name,
                 payee_id=int(d.payee_id) if d.payee_id is not None else None,
             )
         )

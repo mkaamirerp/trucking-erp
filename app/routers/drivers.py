@@ -23,6 +23,7 @@ from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverList
 from app.models.person import Person
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
+from app.services.people_workspace import batch_people_for_operational_drivers
 from app.policies.people_first_operational_projection import (
     drivers_patch_blocked_canonical_fields,
     people_first_operational_patch_conflict_detail,
@@ -91,12 +92,34 @@ async def list_drivers(
 
     if q:
         qq = f"%{q.strip()}%"
-        stmt = stmt.where(or_(
-            Driver.first_name.ilike(qq),
-            Driver.last_name.ilike(qq),
-            Driver.email.ilike(qq),
-            Driver.phone.ilike(qq),
-        ))
+        linked_people_driver_ids = (
+            select(Driver.id)
+            .join(
+                Person,
+                and_(
+                    Person.tenant_id == Driver.tenant_id,
+                    Person.id == Driver.person_id,
+                ),
+            )
+            .where(
+                Driver.tenant_id == tenant_id,
+                or_(
+                    Person.first_name.ilike(qq),
+                    Person.last_name.ilike(qq),
+                    Person.email.ilike(qq),
+                    Person.phone.ilike(qq),
+                ),
+            )
+        )
+        stmt = stmt.where(
+            or_(
+                Driver.first_name.ilike(qq),
+                Driver.last_name.ilike(qq),
+                Driver.email.ilike(qq),
+                Driver.phone.ilike(qq),
+                Driver.id.in_(linked_people_driver_ids),
+            )
+        )
 
     stmt = stmt.offset(offset).limit(limit)
 
@@ -113,20 +136,7 @@ async def list_drivers(
         ) from e
 
     rows = list(result.scalars().all())
-    people_by_id: dict[int, Person] = {}
-    person_ids = [int(d.person_id) for d in rows if d.person_id is not None]
-    if person_ids:
-        people_rows = list(
-            (
-                await db.scalars(
-                    select(Person).where(
-                        Person.tenant_id == tenant_id,
-                        Person.id.in_(person_ids),
-                    )
-                )
-            ).all()
-        )
-        people_by_id = {int(p.id): p for p in people_rows}
+    people_by_id = await batch_people_for_operational_drivers(db, tenant_id, rows)
     try:
         return [
             driver_row_to_list_out(
