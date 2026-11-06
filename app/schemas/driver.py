@@ -179,14 +179,8 @@ def _apply_person_canonical_contact_to_driver_dict(
         return attrs
     fn = getattr(person, "first_name", None)
     ln = getattr(person, "last_name", None)
-    if fn is not None and str(fn).strip():
-        attrs["first_name"] = fn
-    elif fn is not None:
-        attrs["first_name"] = str(fn).strip() or attrs.get("first_name", "")
-    if ln is not None and str(ln).strip():
-        attrs["last_name"] = ln
-    elif ln is not None:
-        attrs["last_name"] = str(ln).strip() or attrs.get("last_name", "")
+    attrs["first_name"] = str(fn or "").strip() or " "
+    attrs["last_name"] = str(ln or "").strip() or " "
     attrs["email"] = getattr(person, "email", None)
     phone = getattr(person, "phone", None)
     if phone is not None and isinstance(phone, str) and not phone.strip():

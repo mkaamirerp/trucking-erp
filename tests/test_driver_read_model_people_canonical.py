@@ -65,6 +65,31 @@ def test_driver_list_out_uses_empty_people_contact_not_driver_copy() -> None:
     assert out.phone is None
 
 
+def test_driver_list_out_blank_people_names_not_driver_copy() -> None:
+    driver = SimpleNamespace(
+        id=4,
+        person_id=99,
+        first_name="Stale",
+        last_name="Copy",
+        email=None,
+        phone=None,
+        hire_date=None,
+        is_active=True,
+        termination_date=None,
+        issuing_country=None,
+        issuing_region=None,
+        license_number=None,
+        license_class=None,
+        license_issue_date=None,
+        license_expiry_date=None,
+    )
+    person = SimpleNamespace(first_name="  ", last_name="", email=None, phone=None)
+    out = driver_row_to_list_out(driver, person=person)
+    assert out.first_name == " "
+    assert out.last_name == " "
+    assert out.first_name != "Stale"
+
+
 def test_driver_list_out_keeps_driver_row_when_unlinked() -> None:
     driver = SimpleNamespace(
         id=2,
