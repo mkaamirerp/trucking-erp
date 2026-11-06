@@ -6,6 +6,8 @@ alwaysApply: false
 
 # People-first workforce identity — owner-approved design and current audit boundary
 
+**Universal vocabulary:** Person = company directory (`people`); DRIVER / DISPATCHER / MECHANIC / HR = occupational **roles** (`person_roles`), not parallel people—see [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../../docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
+
 ## Approved business requirements (2026-11-05)
 
 - **One workforce human = one canonical tenant `people` record.** The `people` table is the authoritative maintained source for workforce personal profile fields (name, contact information and other approved onboarding profile fields). Never treat an independent driver, employee, payroll or login row as a second maintained person identity.

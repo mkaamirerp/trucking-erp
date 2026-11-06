@@ -16,6 +16,10 @@ For other domains, prefer **current code + newer explicit locks/decisions**. His
 
 ---
 
+## People directory vs occupational roles (all documents)
+
+**Vocabulary lock:** [`PEOPLE_DIRECTORY_AND_ROLES.md`](./PEOPLE_DIRECTORY_AND_ROLES.md) — Person = directory; DRIVER / DISPATCHER / MECHANIC / HR = **`person_roles`**, not a second kind of person.
+
 ## Trip / Dispatch / Load–Trip architecture
 
 | Title | Path | Status / purpose |

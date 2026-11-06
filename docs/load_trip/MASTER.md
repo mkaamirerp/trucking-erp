@@ -27,6 +27,15 @@ After an approved architecture change:
 
 **Required-read scope:** Load, Trip, TripLoad, Dispatch, Trip Container, Load Workspace, Trip Workspace, assignment, `Load.status`, `Trip.status`, trip number, `dispatch_trips`, `active_trip_id`, custody, terminal/yard, handoff, recovery/repower, LTL, operational board/planning queue, payroll/read-model dependencies involving Load/Trip.
 
+## Shared vocabulary — People directory vs occupational roles
+
+Dispatch and assignment touch **drivers** and **people**; wording must stay consistent everywhere:
+
+- **`people`** = company **directory** (*who* someone is).
+- **Driver, dispatcher, mechanic, HR, …** = occupational **roles** on **`person_roles`**, not separate directory types or “a different kind of record.”
+
+Canonical one-page rule: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
+
 **Synthesis note:** This master consolidates previously separate Decision / Phase / index / foundation / remediation documents. Implementation status requires **code / test / migration evidence**, not the existence of prose alone.
 
 ---

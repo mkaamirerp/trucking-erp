@@ -1,17 +1,15 @@
 # People / Driver
 
-Purpose:
-Person identity, driver role, worker relationships, driver profile, and people-first architecture.
+## Universal rule (read this first)
 
-Status:
-Documentation organization scaffold only.
+**Person = company directory; job function = role.** Driver, dispatcher, mechanic, HR, etc. are **occupational roles** (`person_roles`)—not a separate “kind” of person or a second directory. Canonical wording: [`../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
 
-Current files:
-Existing files have not yet been moved or reconciled.
-Known current locations include top-level `DRIVER_*` / people docs and [`../driver_onboarding/`](../driver_onboarding/) (later split: people/driver vs application onboarding vs DL parser).
+## Purpose
 
-Future structure:
-This folder will contain the module MASTER, TODO, verification evidence, fixtures, or UI docs where appropriate.
+Person identity, occupational roles, worker relationships, driver profile extension, onboarding, and people-first architecture.
 
-Note:
-DL Parser and Application / Onboarding are separate modules.
+## Pointers
+
+- Master plan: [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md)
+- Physical dedupe: [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md)
+- Application / DL parser modules remain separate; see [`../driver_onboarding/`](../driver_onboarding/) where applicable.

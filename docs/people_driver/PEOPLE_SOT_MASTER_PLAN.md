@@ -4,6 +4,8 @@
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
+**Universal vocabulary (all docs and UI):** [`../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md) — *Person = directory; DRIVER / DISPATCHER / MECHANIC / HR = roles, not separate people.*
+
 ---
 
 ## Executive summary

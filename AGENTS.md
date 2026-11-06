@@ -17,6 +17,12 @@ Before changing code, schema, APIs, UI, migrations, or business rules that touch
 
 That file is the **sole** canonical Load/Trip architecture and remediation tracker. Do not reintroduce competing Decision/Phase/index MDs for this domain.
 
+## People / workforce vocabulary (all modules and docs)
+
+**Canonical phrasing:** *Everyone in the company directory is a Person; driver, dispatcher, mechanic, HR, and similar functions are **roles** (`person_roles`)—not separate kinds of people or parallel directories.*
+
+Full rule, examples, and pointers: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
+
 ## STOP / REPORT / INVESTIGATE / WAIT
 **STOP before making a change** if the task requires, or unexpectedly causes, any of the following outside the approved module scope:
 - Changing an existing table, column, foreign key, relationship, constraint, enum, or migration owned by another module.
