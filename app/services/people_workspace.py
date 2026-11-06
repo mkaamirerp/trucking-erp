@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
@@ -71,6 +71,43 @@ def normalize_occupational_role_code(
 def person_already_linked_before_materialization(app: PersonApplication) -> bool:
     """True when application already references a Person row (intake must not overwrite People)."""
     return app.person_id is not None
+
+
+OPERATIONAL_DRIVER_ROLE_CODE = "DRIVER"
+
+
+def apply_people_first_dispatch_roster_filters(stmt, *, tenant_id: int, include_inactive: bool):
+    """Restrict dispatch driver reads: legacy unlinked ``drivers`` or People ACTIVE + DRIVER role.
+
+    ``driver_id`` remains the persistence key; roster eligibility follows ``people.status`` when linked.
+    """
+    if include_inactive:
+        return stmt
+    active_driver_role = (
+        select(1)
+        .select_from(PersonRole)
+        .where(
+            PersonRole.tenant_id == tenant_id,
+            PersonRole.person_id == Driver.person_id,
+            PersonRole.is_active.is_(True),
+            func.upper(PersonRole.role_code) == OPERATIONAL_DRIVER_ROLE_CODE,
+        )
+        .correlate(Driver)
+    )
+    return stmt.outerjoin(
+        Person,
+        and_(Person.tenant_id == Driver.tenant_id, Person.id == Driver.person_id),
+    ).where(
+        or_(
+            and_(Driver.person_id.is_(None), Driver.is_active.is_(True)),
+            and_(
+                Driver.person_id.isnot(None),
+                Driver.is_active.is_(True),
+                Person.status == PEOPLE_STATUS_ACTIVE,
+                exists(active_driver_role),
+            ),
+        )
+    )
 
 
 def trip_driver_display_name(first_name: str | None, last_name: str | None) -> str | None:

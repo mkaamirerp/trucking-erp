@@ -15,7 +15,10 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.driver import Driver
 from app.models.load import Load, LoadStop
 from app.schemas.driver import DriverListOut, driver_row_to_list_out
-from app.services.people_workspace import batch_people_for_operational_drivers
+from app.services.people_workspace import (
+    apply_people_first_dispatch_roster_filters,
+    batch_people_for_operational_drivers,
+)
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 logger = logging.getLogger(__name__)
@@ -84,9 +87,12 @@ async def dashboard_summary(
         revenue_this_week = await db.scalar(
             select(func.coalesce(func.sum(Load.rate), 0)).where(Load.tenant_id == tenant_id, Load.id.in_(pickup_in_week))
         )
-        drivers_total = await db.scalar(
-            select(func.count()).where(Driver.tenant_id == tenant_id, Driver.is_active == True)
-        )
+        roster_ids = apply_people_first_dispatch_roster_filters(
+            select(Driver.id).where(Driver.tenant_id == tenant_id),
+            tenant_id=tenant_id,
+            include_inactive=False,
+        ).subquery()
+        drivers_total = await db.scalar(select(func.count()).select_from(roster_ids))
     except ProgrammingError as e:
         # Tenant DB may not have loads/drivers tables yet (migrations not run or old schema)
         msg = str(getattr(e, "orig", e))
@@ -97,9 +103,12 @@ async def dashboard_summary(
 
     # Include driver list in same request so dashboard always has drivers when count > 0 (permissive schema, no skip)
     try:
-        drivers_result = await db.execute(
-            select(Driver).where(Driver.tenant_id == tenant_id).order_by(Driver.id.desc()).limit(50)
+        drivers_stmt = apply_people_first_dispatch_roster_filters(
+            select(Driver).where(Driver.tenant_id == tenant_id).order_by(Driver.id.desc()).limit(50),
+            tenant_id=tenant_id,
+            include_inactive=False,
         )
+        drivers_result = await db.execute(drivers_stmt)
         driver_rows = list(drivers_result.scalars().all())
         people_by_id = await batch_people_for_operational_drivers(db, tenant_id, driver_rows)
         drivers_out = [

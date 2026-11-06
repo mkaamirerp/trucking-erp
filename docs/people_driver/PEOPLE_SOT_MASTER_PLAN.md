@@ -1,6 +1,6 @@
 # People source of truth — master plan
 
-**Status:** **Checkpoint 1D** read overlay complete for API paths touched; **Checkpoint 3** in progress (dispatch board + load mutations in slice 4).  
+**Status:** **Checkpoint 3** dispatch read rewire largely complete; **Engagements/Payroll** next major phase.  
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
@@ -426,7 +426,7 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [x] Checkpoint 1D — driver quarantine *(linked GET `/drivers`, approve sync, load/trip/pay/board read overlay; column quarantine → CP4)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  
-- [ ] Checkpoint 3 — API/UI rewire *(slices 1–4 done; slice 5: onboarding admin application list joins linked People)*  
+- [x] Checkpoint 3 — API/UI rewire *(slices 1–6: read paths + People-first dispatch roster filter on GET `/drivers` and dashboard summary)*  
 - [ ] Checkpoint Engagements + Payroll  
 - [ ] Checkpoint 4 — column drops  
 - [ ] Checkpoint 5 — docs  

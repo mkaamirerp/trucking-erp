@@ -23,7 +23,10 @@ from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverList
 from app.models.person import Person
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
-from app.services.people_workspace import batch_people_for_operational_drivers
+from app.services.people_workspace import (
+    apply_people_first_dispatch_roster_filters,
+    batch_people_for_operational_drivers,
+)
 from app.policies.people_first_operational_projection import (
     drivers_patch_blocked_canonical_fields,
     people_first_operational_patch_conflict_detail,
@@ -84,11 +87,11 @@ async def list_drivers(
     q: str | None = None,
     include_inactive: bool = False,
 ):
-    """List approved operational drivers for dispatch (tenant `drivers` table)."""
+    """Dispatch roster: operational ``drivers.id`` with People ACTIVE + DRIVER role when linked."""
     stmt = select(Driver).where(Driver.tenant_id == tenant_id).order_by(Driver.id.desc())
-
-    if not include_inactive:
-        stmt = stmt.where(Driver.is_active == True)
+    stmt = apply_people_first_dispatch_roster_filters(
+        stmt, tenant_id=tenant_id, include_inactive=include_inactive
+    )
 
     if q:
         qq = f"%{q.strip()}%"
