@@ -494,12 +494,17 @@ async def _ensure_person_entities_for_application(
         person.status = PEOPLE_STATUS_ACTIVE
 
     if not person_already_linked:
+        if actor_user_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Onboarding person creation requires an authenticated admin actor.",
+            )
         created_snapshot = {
             field_name: {"before": None, "after": value}
             for field_name, value in people_fields.items()
             if value is not None
         }
-        if created_snapshot and actor_user_id is not None:
+        if created_snapshot:
             await write_people_patch_audit(
                 db,
                 tenant_id=app.tenant_id,

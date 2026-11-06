@@ -1,6 +1,6 @@
 # People source of truth — master plan
 
-**Status:** **Checkpoint 1E in progress** — onboarding create audited; People PATCH audit required; more writers TBD.  
+**Status:** **Checkpoint 1** writers largely complete; **Checkpoint 3** (trip/load/pay read People) and **1C** remainder next.  
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
@@ -424,7 +424,7 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [x] Checkpoint 1B — invite/approve writers  
 - [ ] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` done in 1B)*  
 - [ ] Checkpoint 1D — driver quarantine *(approve sync + linked API reads; trip/load/pay — Checkpoint 3)*  
-- [ ] Checkpoint 1E — People audit *(onboarding create + People core PATCH required; driver profile/comp patches — next)*  
+- [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  
 - [ ] Checkpoint 3 — API/UI rewire  
 - [ ] Checkpoint Engagements + Payroll  
