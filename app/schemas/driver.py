@@ -174,21 +174,27 @@ def _apply_person_canonical_contact_to_driver_dict(
     attrs: dict,
     person: object | None,
 ) -> dict:
-    """Overlay People master name/contact on operational driver read models when linked."""
+    """When linked, People is the sole source for name/contact in API output (including empty/null)."""
     if person is None:
         return attrs
     fn = getattr(person, "first_name", None)
     ln = getattr(person, "last_name", None)
-    if fn and str(fn).strip():
+    if fn is not None and str(fn).strip():
         attrs["first_name"] = fn
-    if ln and str(ln).strip():
+    elif fn is not None:
+        attrs["first_name"] = str(fn).strip() or attrs.get("first_name", "")
+    if ln is not None and str(ln).strip():
         attrs["last_name"] = ln
-    email = getattr(person, "email", None)
+    elif ln is not None:
+        attrs["last_name"] = str(ln).strip() or attrs.get("last_name", "")
+    attrs["email"] = getattr(person, "email", None)
     phone = getattr(person, "phone", None)
-    if email is not None and str(email).strip():
-        attrs["email"] = email
-    if phone is not None and str(phone).strip():
-        attrs["phone"] = phone
+    if phone is not None and isinstance(phone, str) and not phone.strip():
+        phone = None
+    attrs["phone"] = phone
+    email = attrs["email"]
+    if email is not None and isinstance(email, str) and not str(email).strip():
+        attrs["email"] = None
     return attrs
 
 

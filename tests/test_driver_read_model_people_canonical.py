@@ -36,6 +36,35 @@ def test_driver_list_out_overlays_people_contact_when_linked() -> None:
     assert out.phone == "2222222222"
 
 
+def test_driver_list_out_uses_empty_people_contact_not_driver_copy() -> None:
+    driver = SimpleNamespace(
+        id=3,
+        person_id=99,
+        first_name="Stale",
+        last_name="Copy",
+        email="stale@example.test",
+        phone="1111111111",
+        hire_date=None,
+        is_active=True,
+        termination_date=None,
+        issuing_country=None,
+        issuing_region=None,
+        license_number=None,
+        license_class=None,
+        license_issue_date=None,
+        license_expiry_date=None,
+    )
+    person = SimpleNamespace(
+        first_name="Canonical",
+        last_name="Person",
+        email=None,
+        phone="",
+    )
+    out = driver_row_to_list_out(driver, person=person)
+    assert out.email is None
+    assert out.phone is None
+
+
 def test_driver_list_out_keeps_driver_row_when_unlinked() -> None:
     driver = SimpleNamespace(
         id=2,

@@ -86,6 +86,7 @@ from app.services.person_application_onboarding import (
 from app.services.people_workspace import (
     normalize_occupational_role_code,
     resolve_person_for_application_materialization,
+    sync_operational_drivers_core_from_person,
 )
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
 
@@ -544,6 +545,11 @@ async def _ensure_person_entities_for_application(
         await _upsert_operational_driver_for_person(
             db, app.tenant_id, person, driver_profile, activate=activate
         )
+        # Keep operational `drivers` contact copies aligned with People after activation (dispatch read model).
+        if activate:
+            await sync_operational_drivers_core_from_person(
+                db, tenant_id=app.tenant_id, person=person
+            )
 
     await db.flush()
     return person
