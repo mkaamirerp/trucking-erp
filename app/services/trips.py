@@ -43,6 +43,7 @@ from app.constants.trip_dispatch import (
     TRAILER_PHYSICAL_PLANNING_MISMATCH,
     OPERATIONAL_OVERRIDE_STALE,
 )
+from app.models.person import Person
 from app.models.driver import Driver
 from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.future_movement_plan import FutureMovementPlanLoad
@@ -290,16 +291,11 @@ async def _stop_route_summary_map(
     return out
 
 
-def _nd_from_driver(d: Driver) -> NestedDriver:
-    return NestedDriver.model_validate(
-        {
-            "id": d.id,
-            "first_name": d.first_name,
-            "last_name": d.last_name,
-            "phone": d.phone,
-            "email": d.email,
-        }
-    )
+def _nd_from_driver(d: Driver, people_by_id: dict[int, Person] | None = None) -> NestedDriver:
+    from app.services.people_workspace import operational_driver_contact_for_read_model
+
+    person = (people_by_id or {}).get(int(d.person_id)) if d.person_id is not None else None
+    return NestedDriver.model_validate(operational_driver_contact_for_read_model(d, person))
 
 
 async def list_trips(
@@ -393,6 +389,13 @@ async def list_trips(
         )
         for d in res.scalars():
             dr_map[int(d.id)] = d
+    people_by_id: dict[int, Person] = {}
+    if dr_map:
+        from app.services.people_workspace import batch_people_for_operational_drivers
+
+        people_by_id = await batch_people_for_operational_drivers(
+            db, tenant_id, list(dr_map.values())
+        )
     tk_map: dict[int, Truck] = {}
     if truck_ids:
         res = await db.execute(select(Truck).where(Truck.tenant_id == tenant_id, Truck.id.in_(truck_ids)))
@@ -408,7 +411,7 @@ async def list_trips(
     for tr in trips:
         tid = int(tr.id)
         d_obj = dr_map.get(tr.driver_id) if tr.driver_id is not None else None
-        nd = _nd_from_driver(d_obj) if d_obj else None
+        nd = _nd_from_driver(d_obj, people_by_id) if d_obj else None
         t_obj = tk_map.get(tr.truck_id) if tr.truck_id is not None else None
         nt = NestedTruck.model_validate(t_obj) if t_obj else None
         r_obj = trr_map.get(tr.trailer_id) if tr.trailer_id is not None else None
@@ -518,7 +521,13 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
         if trailer and trailer.tenant_id != tenant_id:
             trailer = None
 
-    nd = _nd_from_driver(driver) if driver else None
+    people_by_id: dict[int, Person] = {}
+    if driver:
+        from app.services.people_workspace import batch_people_for_operational_drivers
+
+        people_by_id = await batch_people_for_operational_drivers(db, tenant_id, [driver])
+
+    nd = _nd_from_driver(driver, people_by_id) if driver else None
     nt = NestedTruck.model_validate(truck) if truck else None
     ntr = NestedTrailer.model_validate(trailer) if trailer else None
 

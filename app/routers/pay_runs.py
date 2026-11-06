@@ -254,6 +254,14 @@ async def generate_pay_run(
             driver_objs = list(drivers_res.scalars().all())
             driver_map = {d.id: d for d in driver_objs}
 
+        people_by_id: dict = {}
+        if driver_map:
+            from app.services.people_workspace import batch_people_for_operational_drivers
+
+            people_by_id = await batch_people_for_operational_drivers(
+                db, tenant_id, list(driver_map.values())
+            )
+
         items = []
         for e in entries_list:
             driver = driver_map.get(e.driver_id)
@@ -285,7 +293,13 @@ async def generate_pay_run(
                         "PAYRUN_PAYEE_CLASSIFICATION_REQUIRED",
                         status.HTTP_409_CONFLICT,
                     )
-                display_name = f"{driver.first_name} {driver.last_name}".strip() or f"Driver {driver.id}"
+                from app.schemas.driver import driver_row_to_list_out
+
+                person = (
+                    people_by_id.get(int(driver.person_id)) if driver.person_id is not None else None
+                )
+                row = driver_row_to_list_out(driver, person=person)
+                display_name = f"{row.first_name} {row.last_name}".strip() or f"Driver {driver.id}"
                 payee = Payee(
                     tenant_id=tenant_id,
                     payee_type=PayeeType.DRIVER,

@@ -42,6 +42,7 @@ from app.models.customs_broker import CustomsBroker, LoadCustomsSnapshot
 from app.models.load import Load, LoadNote, LoadStop, LoadStopAction
 from app.models.load_commercial_evidence import LoadCommercialEvidence
 from app.models.future_movement_plan import FutureMovementPlanLoad
+from app.models.person import Person
 from app.models.trip import Trip, TripLoad
 from app.core.concurrency.conflicts import load_version_conflict_exception
 from app.schemas.load import LoadCreate, LoadResponse, LoadUpdate, LoadStopCreate, ALLOWED_STATUSES
@@ -60,6 +61,10 @@ from app.services.trips import (
     _trip_load_is_open_active_clause,
     _trip_load_is_open_planned_clause,
     close_open_trip_load_memberships_for_commercial_cancel,
+)
+from app.services.people_workspace import (
+    trip_driver_display_name,
+    trip_driver_display_name_from_join,
 )
 from app.utils.pagination import paginate
 
@@ -789,12 +794,6 @@ def _dispatch_unassigned_pickup_order_clauses(pickup_subq):
     )
 
 
-def trip_driver_display_name(first_name: str | None, last_name: str | None) -> str | None:
-    """Read-model label for a Trip's driver. Does not write Load assignment columns."""
-    name = " ".join(part for part in ((first_name or "").strip(), (last_name or "").strip()) if part)
-    return name or None
-
-
 async def _open_membership_trip_map(
     db: AsyncSession,
     tenant_id: int,
@@ -810,8 +809,11 @@ async def _open_membership_trip_map(
                 TripLoad.load_id,
                 Trip.id,
                 Trip.trip_number,
+                Driver.person_id,
                 Driver.first_name,
                 Driver.last_name,
+                Person.first_name,
+                Person.last_name,
             )
             .select_from(TripLoad)
             .join(
@@ -822,6 +824,13 @@ async def _open_membership_trip_map(
                 Driver,
                 and_(Driver.tenant_id == Trip.tenant_id, Driver.id == Trip.driver_id),
             )
+            .outerjoin(
+                Person,
+                and_(
+                    Person.tenant_id == Trip.tenant_id,
+                    Person.id == Driver.person_id,
+                ),
+            )
             .where(
                 TripLoad.tenant_id == tenant_id,
                 TripLoad.load_id.in_(load_ids),
@@ -831,13 +840,19 @@ async def _open_membership_trip_map(
         )
     ).all()
     out: dict[int, tuple[int, str, str | None]] = {}
-    for load_id, trip_id, trip_number, first_name, last_name in rows:
+    for load_id, trip_id, trip_number, driver_person_id, d_first, d_last, p_first, p_last in rows:
         lid = int(load_id)
         if lid not in out:
             out[lid] = (
                 int(trip_id),
                 str(trip_number or ""),
-                trip_driver_display_name(first_name, last_name),
+                trip_driver_display_name_from_join(
+                    driver_person_id=int(driver_person_id) if driver_person_id is not None else None,
+                    driver_first=d_first,
+                    driver_last=d_last,
+                    person_first=p_first,
+                    person_last=p_last,
+                ),
             )
     return out
 
@@ -854,8 +869,11 @@ async def _latest_closed_membership_trip_map(
                 TripLoad.load_id,
                 Trip.id,
                 Trip.trip_number,
+                Driver.person_id,
                 Driver.first_name,
                 Driver.last_name,
+                Person.first_name,
+                Person.last_name,
             )
             .select_from(TripLoad)
             .join(
@@ -866,6 +884,13 @@ async def _latest_closed_membership_trip_map(
                 Driver,
                 and_(Driver.tenant_id == Trip.tenant_id, Driver.id == Trip.driver_id),
             )
+            .outerjoin(
+                Person,
+                and_(
+                    Person.tenant_id == Trip.tenant_id,
+                    Person.id == Driver.person_id,
+                ),
+            )
             .where(
                 TripLoad.tenant_id == tenant_id,
                 TripLoad.load_id.in_(load_ids),
@@ -875,13 +900,19 @@ async def _latest_closed_membership_trip_map(
         )
     ).all()
     out: dict[int, tuple[int, str, str | None]] = {}
-    for load_id, trip_id, trip_number, first_name, last_name in rows:
+    for load_id, trip_id, trip_number, driver_person_id, d_first, d_last, p_first, p_last in rows:
         lid = int(load_id)
         if lid not in out:
             out[lid] = (
                 int(trip_id),
                 str(trip_number or ""),
-                trip_driver_display_name(first_name, last_name),
+                trip_driver_display_name_from_join(
+                    driver_person_id=int(driver_person_id) if driver_person_id is not None else None,
+                    driver_first=d_first,
+                    driver_last=d_last,
+                    person_first=p_first,
+                    person_last=p_last,
+                ),
             )
     return out
 

@@ -73,6 +73,65 @@ def person_already_linked_before_materialization(app: PersonApplication) -> bool
     return app.person_id is not None
 
 
+def trip_driver_display_name(first_name: str | None, last_name: str | None) -> str | None:
+    """Read-model label for a Trip's driver. Does not write Load assignment columns."""
+    name = " ".join(part for part in ((first_name or "").strip(), (last_name or "").strip()) if part)
+    return name or None
+
+
+def trip_driver_display_name_from_join(
+    *,
+    driver_person_id: int | None,
+    driver_first: str | None,
+    driver_last: str | None,
+    person_first: str | None,
+    person_last: str | None,
+) -> str | None:
+    """Prefer ``people`` name when the operational driver row is People-linked."""
+    if driver_person_id is not None and person_first is not None:
+        return trip_driver_display_name(person_first, person_last)
+    return trip_driver_display_name(driver_first, driver_last)
+
+
+async def batch_people_for_operational_drivers(
+    db: AsyncSession,
+    tenant_id: int,
+    drivers: list[Driver],
+) -> dict[int, Person]:
+    """Batch-load ``people`` rows for operational drivers that have ``person_id`` set."""
+    person_ids = {int(d.person_id) for d in drivers if d.person_id is not None}
+    if not person_ids:
+        return {}
+    rows = list(
+        (
+            await db.scalars(
+                select(Person).where(
+                    Person.tenant_id == tenant_id,
+                    Person.id.in_(person_ids),
+                )
+            )
+        ).all()
+    )
+    return {int(p.id): p for p in rows}
+
+
+def operational_driver_contact_for_read_model(
+    driver: Driver,
+    person: Person | None,
+) -> dict[str, str | int | None]:
+    """Nested driver / dispatch label contact fields; People canonical when linked."""
+    from app.schemas.driver import driver_row_to_list_out
+
+    row = driver_row_to_list_out(driver, person=person)
+    return {
+        "id": int(driver.id),
+        "first_name": row.first_name,
+        "last_name": row.last_name,
+        "phone": row.phone,
+        "email": row.email,
+    }
+
+
 async def resolve_person_for_application_materialization(
     db: AsyncSession,
     app: PersonApplication,

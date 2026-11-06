@@ -1,6 +1,6 @@
 # People source of truth — master plan
 
-**Status:** **Checkpoint 1** writers largely complete; **Checkpoint 3** (trip/load/pay read People) and **1C** remainder next.  
+**Status:** **Checkpoint 1** writers largely complete; **Checkpoint 3** slice (trip/load/pay driver labels) in progress; **1C** remainder next.  
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
@@ -423,10 +423,10 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [x] Checkpoint 1A — identity-link invariants  
 - [x] Checkpoint 1B — invite/approve writers  
 - [ ] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` done in 1B)*  
-- [ ] Checkpoint 1D — driver quarantine *(approve sync + linked API reads; trip/load/pay — Checkpoint 3)*  
+- [ ] Checkpoint 1D — driver quarantine *(approve sync + linked GET `/drivers`; load/trip/pay read overlay — Checkpoint 3 slice 1)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  
-- [ ] Checkpoint 3 — API/UI rewire  
+- [ ] Checkpoint 3 — API/UI rewire *(slice 1: `loads` trip driver map, `trips` nested driver, pay-run payee auto-create display_name)*  
 - [ ] Checkpoint Engagements + Payroll  
 - [ ] Checkpoint 4 — column drops  
 - [ ] Checkpoint 5 — docs  
