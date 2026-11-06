@@ -91,16 +91,21 @@ async def _attempt_workspace_person_link_reconcile(
     tenant_user_id: int,
     platform_user_id: str,
 ) -> None:
-    """Run 1C repair in the caller's transaction; log conflicts, never raise to caller."""
+    """Run 1C repair in the caller's transaction; log conflicts, never raise to caller.
+
+    Uses a SAVEPOINT so a failed flush (e.g. constraint) never poisons the outer transaction
+    (invite accept must still commit password + consumed invite).
+    """
     from app.services.people_workspace import reconcile_workspace_identity_links_for_auth
 
     try:
-        await reconcile_workspace_identity_links_for_auth(
-            tenant_db,
-            tenant_id=tenant_id,
-            tenant_user_id=tenant_user_id,
-            platform_user_id=platform_user_id,
-        )
+        async with tenant_db.begin_nested():
+            await reconcile_workspace_identity_links_for_auth(
+                tenant_db,
+                tenant_id=tenant_id,
+                tenant_user_id=tenant_user_id,
+                platform_user_id=platform_user_id,
+            )
     except ValueError as exc:
         code = str(exc)
         if code in ("identity_link_conflict", "identity_link_orphan_tenant_user_person_id"):
