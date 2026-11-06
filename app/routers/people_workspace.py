@@ -6,6 +6,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -658,6 +659,17 @@ async def patch_person_core(
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
     synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
+
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "uq_people_tenant_email_norm" in str(exc.orig or exc):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another person in this company already uses this email.",
+            ) from exc
+        raise
 
     await _commit_people_maintenance(
         db,

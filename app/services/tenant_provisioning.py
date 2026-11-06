@@ -11,6 +11,7 @@ from urllib.parse import urlparse, urlsplit, urlunsplit
 
 from fastapi import HTTPException, status
 from sqlalchemy import select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.config import settings
@@ -100,16 +101,27 @@ async def backfill_tenant_creator_person(tenant_slug: str, platform_user_id: str
     tenant_db_url = to_async_pg_url(
         _build_tenant_db_url(admin_url, tenant.db_name, app_user, app_pass)
     )
-    tu_id = await _seed_tenant_creator(
-        tenant_db_url=tenant_db_url,
-        tenant_id=tenant_id,
-        platform_user_id=platform_user_id,
-        first_name=user.first_name or "",
-        last_name=user.last_name or "",
-        email=user.email or "",
-        password_hash=user.password_hash,
-        session_version=int(getattr(user, "session_version", 1) or 1),
-    )
+    try:
+        tu_id = await _seed_tenant_creator(
+            tenant_db_url=tenant_db_url,
+            tenant_id=tenant_id,
+            platform_user_id=platform_user_id,
+            first_name=user.first_name or "",
+            last_name=user.last_name or "",
+            email=user.email or "",
+            password_hash=user.password_hash,
+            session_version=int(getattr(user, "session_version", 1) or 1),
+        )
+    except ValueError as exc:
+        if str(exc) == "people_email_taken":
+            logger.warning(
+                "backfill_tenant_creator_person skipped: email already on another person "
+                "tenant_id=%s platform_user_id=%s",
+                tenant_id,
+                platform_user_id,
+            )
+            return False
+        raise
     if tu_id is None:
         return False
     async with AsyncSessionLocal() as pdb:
@@ -249,6 +261,21 @@ async def provision_tenant_db(
         tenant.db_last_error = None
         tenant.db_last_error_at = None
         tenant.provisioned_at = datetime.now(timezone.utc)
+    except ValueError as exc:
+        if str(exc) == "people_email_taken":
+            tenant = (
+                await db.execute(
+                    select(PlatformTenant).where(PlatformTenant.id == tenant_id).with_for_update()
+                )
+            ).scalar_one()
+            tenant.db_status = "ERROR"
+            tenant.db_last_error = str(exc)
+            tenant.db_last_error_at = datetime.now(timezone.utc)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Workspace setup failed: that email is already used by another person in this database.",
+            ) from exc
+        raise
     except Exception as exc:
         # Re-fetch and mark ERROR (same session; caller may commit or roll back)
         tenant = (
@@ -297,23 +324,49 @@ async def _seed_tenant_creator(
         )
         person_id = res.scalar_one_or_none()
         if person_id is None:
-            result = await conn.execute(
-                text(
-                    """
-                    INSERT INTO people (tenant_id, first_name, last_name, email, status, created_at, updated_at, platform_user_id)
-                    VALUES (:tenant_id, :first_name, :last_name, :email, 'ACTIVE', now(), now(), :platform_user_id)
-                    RETURNING id
-                    """
-                ),
-                {
-                    "tenant_id": tenant_id,
-                    "first_name": first_name,
-                    "last_name": last_name,
-                    "email": email or None,
-                    "platform_user_id": platform_user_id,
-                },
-            )
-            person_id = result.scalar_one()
+            email_trim = (email or "").strip() or None
+            if email_trim:
+                dup = await conn.execute(
+                    text(
+                        """
+                        SELECT id FROM people
+                        WHERE tenant_id = :tid
+                          AND lower(btrim(email)) = :enorm
+                          AND (platform_user_id IS DISTINCT FROM :uid)
+                        LIMIT 1
+                        """
+                    ),
+                    {
+                        "tid": tenant_id,
+                        "enorm": normalize_auth_email(email_trim),
+                        "uid": platform_user_id,
+                    },
+                )
+                if dup.scalar_one_or_none() is not None:
+                    raise ValueError("people_email_taken")
+
+            try:
+                result = await conn.execute(
+                    text(
+                        """
+                        INSERT INTO people (tenant_id, first_name, last_name, email, status, created_at, updated_at, platform_user_id)
+                        VALUES (:tenant_id, :first_name, :last_name, :email, 'ACTIVE', now(), now(), :platform_user_id)
+                        RETURNING id
+                        """
+                    ),
+                    {
+                        "tenant_id": tenant_id,
+                        "first_name": first_name,
+                        "last_name": last_name,
+                        "email": email_trim,
+                        "platform_user_id": platform_user_id,
+                    },
+                )
+                person_id = result.scalar_one()
+            except IntegrityError as exc:
+                if "uq_people_tenant_email_norm" in str(exc.orig or exc):
+                    raise ValueError("people_email_taken") from exc
+                raise
 
         tu_res = await conn.execute(
             text(

@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.utils.auth_identity import normalize_auth_email
@@ -311,7 +312,12 @@ async def resolve_person_for_application_materialization(
 
     person = Person(tenant_id=app.tenant_id, **people_fields)
     db.add(person)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        if "uq_people_tenant_email_norm" in str(exc.orig or exc):
+            raise ValueError("people_email_duplicate") from exc
+        raise
     app.person_id = person.id
     return person
 

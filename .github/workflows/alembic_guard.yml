@@ -83,8 +83,12 @@ jobs:
           APPROVED_PEOPLE_LIFECYCLE_HEADS="$(printf '%s\n' people_lifecycle_status_fmp people_lifecycle_status_x5 | sort)"
           APPROVED_DROP_DOS_HEADS="$(printf '%s\n' drop_driver_onboarding_submissions_fmp drop_driver_onboarding_submissions_x5 | sort)"
           APPROVED_DROP_DRIVERS_CONTACT_HEADS="$(printf '%s\n' drop_drivers_contact_columns_fmp drop_drivers_contact_columns_x5 | sort)"
+          APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS="$(printf '%s\n' people_email_unique_fmp people_email_unique_x5 | sort)"
           if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
             echo "Tenant Alembic single head: $OUT"
+          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS" ]; then
+            echo "Tenant Alembic approved People unique email split (2 heads; upgrade head forbidden — pin revision):"
+            echo "$OUT"
           elif [ "$HEAD_IDS" = "$APPROVED_DROP_DRIVERS_CONTACT_HEADS" ]; then
             echo "Tenant Alembic approved D1 drop drivers contact split (2 heads; upgrade head forbidden — pin revision):"
             echo "$OUT"

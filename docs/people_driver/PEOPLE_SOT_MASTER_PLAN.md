@@ -116,6 +116,21 @@ Two different **`people`** rows in one tenant **must not** share the same non-em
 
 Tenant DB enforces **`uq_people_tenant_email_norm`** (partial unique index on `tenant_id` + `lower(btrim(email))` where email is non-empty). Checkpoint 2 repair, if used, relies on **administrator-approved** survivor maps — not algorithmic merge.
 
+**Migration graph:** after D1 (`drop_drivers_contact_columns_{fmp,x5}`), the next sibling pair is **`people_email_unique_fmp` / `people_email_unique_x5`**. Preflight, CI (`alembic_guard`), and `scripts/tenant_revision_plan.py` treat this pair as an approved two-head graph (pin the branch revision; do not run blind `upgrade head`).
+
+**Pre-migration duplicate cleanup (tenant_demo / any tenant):** before applying `people_email_unique_*`, resolve duplicate normalized emails manually. Example pattern (run in the **tenant** DB, adjust `tenant_id` and survivor `id`; **review** before delete):
+
+```sql
+-- Inspect duplicates (same tenant, same lower(btrim(email)))
+SELECT tenant_id, lower(btrim(email)) AS en, array_agg(id ORDER BY id) AS person_ids, count(*)
+FROM people
+WHERE coalesce(btrim(email), '') <> ''
+GROUP BY tenant_id, lower(btrim(email))
+HAVING count(*) > 1;
+```
+
+Keep **one** row per `(tenant_id, normalized email)` (e.g. the person linked to the workspace owner / `platform_user_id` when applicable), **clear or merge** the others, then run the pinned Alembic revision.
+
 ---
 
 ## 4. Person engagements and payroll (target)

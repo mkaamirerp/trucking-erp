@@ -50,6 +50,8 @@ if [ "${HEAD_COUNT:-0}" -ne 1 ]; then
   echo "  x5 tenants (no DW-1): i14_load_pod_evidence_x5"
   echo "  dw1c tenants (no POD): i14_load_pod_evidence"
   echo "See docs/load_trip/POD_MIGRATION_TARGETS.md"
+  echo "  People unique-email split (2 heads): people_email_unique_fmp | people_email_unique_x5"
+  echo "  (pin branch; see docs/people_driver/PEOPLE_SOT_MASTER_PLAN.md)"
   exit 1
 fi
 
