@@ -87,6 +87,7 @@ from app.services.people_workspace import (
     normalize_occupational_role_code,
     resolve_person_for_application_materialization,
     sync_operational_drivers_core_from_person,
+    write_people_patch_audit,
 )
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
 
@@ -118,6 +119,8 @@ async def _maybe_ensure_person_for_combined_admin_setup(
     platform_db: AsyncSession,
     tenant_id: int,
     app: PersonApplication,
+    *,
+    actor_user_id: int | None = None,
 ) -> None:
     """Create tenant Person (+ driver entities) early so combined-mode admin can save setup before approve."""
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
@@ -129,7 +132,9 @@ async def _maybe_ensure_person_for_combined_admin_setup(
         return
     if app.person_id is not None:
         return
-    await _ensure_person_entities_for_application(db, app, activate=False)
+    await _ensure_person_entities_for_application(
+        db, app, activate=False, actor_user_id=actor_user_id
+    )
     await db.flush()
 
 TOKEN_PURPOSE_INVITE = "invite"
@@ -436,6 +441,7 @@ async def _ensure_person_entities_for_application(
     app: PersonApplication,
     *,
     activate: bool,
+    actor_user_id: int | None = None,
 ) -> Person:
     """Create/update Person, PersonRole(requested_role_code).
 
@@ -445,6 +451,9 @@ async def _ensure_person_entities_for_application(
 
     ``activate=True`` only on SUBMITTED -> APPROVED. Pre-approval setup (``activate=False``) does not
     reactivate an existing Person and leaves the operational driver row inactive (not dispatchable).
+
+    When ``app.person_id`` was already set, application intake is not copied onto ``people`` again
+    (People workspace is master; application remains historical evidence).
     """
     data = _person_application_canonical_data(app)
     people_fields = _payload_to_people_fields(data)
@@ -465,6 +474,8 @@ async def _ensure_person_entities_for_application(
     workflow_type = _application_workflow_type(app)
     materialize_driver_extension = role_code == "DRIVER" and workflow_type == "DRIVER"
 
+    person_already_linked = person_already_linked_before_materialization(app)
+
     try:
         person = await resolve_person_for_application_materialization(
             db, app, people_fields=people_fields
@@ -481,10 +492,25 @@ async def _ensure_person_entities_for_application(
         from app.models.person import PEOPLE_STATUS_ACTIVE
 
         person.status = PEOPLE_STATUS_ACTIVE
-    for field_name, value in people_fields.items():
-        if value is not None:
-            setattr(person, field_name, value)
 
+    if not person_already_linked:
+        created_snapshot = {
+            field_name: {"before": None, "after": value}
+            for field_name, value in people_fields.items()
+            if value is not None
+        }
+        if created_snapshot and actor_user_id is not None:
+            await write_people_patch_audit(
+                db,
+                tenant_id=app.tenant_id,
+                person_id=int(person.id),
+                actor_user_id=actor_user_id,
+                changed=created_snapshot,
+                ip=None,
+                user_agent=None,
+                action="people_onboarding_person_created",
+                required=True,
+            )
     # PersonRole: use requested_role_code (role assigned on approval)
     active_role = await db.scalar(
         select(PersonRole).where(
@@ -2265,7 +2291,9 @@ async def patch_person_application_review_fields(
             status_code=status.HTTP_409_CONFLICT,
             detail="Review edits are only allowed for SUBMITTED or APPROVED applications",
         )
-    await _maybe_ensure_person_for_combined_admin_setup(db, platform_db, tenant_id, app)
+    await _maybe_ensure_person_for_combined_admin_setup(
+        db, platform_db, tenant_id, app, actor_user_id=current_user.member_id
+    )
     _apply_person_application_review_patch(app, payload, actor_member_id=current_user.member_id)
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await db.commit()
@@ -2535,7 +2563,9 @@ async def materialize_person_for_combined_setup(
         await db.commit()
         await db.refresh(app)
         return _person_application_to_out(app, include_review_meta=True)
-    await _ensure_person_entities_for_application(db, app, activate=False)
+    await _ensure_person_entities_for_application(
+        db, app, activate=False, actor_user_id=current_user.member_id
+    )
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await db.commit()
     await db.refresh(app)
@@ -2622,7 +2652,9 @@ async def approve_person_application(
                 detail=_combined_approve_guard_http_detail(str(exc)),
             ) from exc
 
-    person = await _ensure_person_entities_for_application(db, app, activate=True)
+    person = await _ensure_person_entities_for_application(
+        db, app, activate=True, actor_user_id=current_user.member_id
+    )
 
     app.reviewed_at = now
     app.reviewed_by_user_id = current_user.member_id

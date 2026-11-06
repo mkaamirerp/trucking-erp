@@ -1,6 +1,6 @@
 # People source of truth — master plan
 
-**Status:** **Checkpoint 1D** — approve syncs active driver copies; linked driver API reads use People only. **1E** next.  
+**Status:** **Checkpoint 1E in progress** — onboarding create audited; People PATCH audit required; more writers TBD.  
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
@@ -151,6 +151,8 @@ people → person_engagements → payees → compensation_profiles
 **Writer policy:** every canonical create/update to workforce fields on **`people`** must write **`tenant_audit_logs`** in the **same transaction**.
 
 Applicants are identified by **application rows** (often **`person_id` null** until linked). Active workforce is **`people.status`**, engagements, and occupational roles.
+
+**Application invite-link (`POST …/admin/onboarding/invite-link`).** Sends a token so the applicant can **fill `person_applications`** — not workspace user invite, not pay/access for one-off temp workers (those are separate product decisions later). **`person_id`** is usually assigned on **materialize/approve**, not at invite send.
 
 ---
 
@@ -335,7 +337,7 @@ Re-run when owner requests **“report”** on an approved database only.
 | Slice | Work |
 |-------|------|
 | **1A** | Identity-link invariants: **`platform_user_id`**, **`tenant_users.person_id`**, map rows |
-| **1B** | Invite/approve writers; Person resolution via identity keys or admin confirmation; no occupational **`OWNER`** on seed |
+| **1B** | Approve/materialize writers; occupational roles; no email merge; **application invite-link = fill intake only** |
 | **1C** | Login ↔ Person; provisioning uses **`people.status`** (not **`is_active`**) |
 | **1D** | Driver quarantine; API names from **`people`** |
 | **1E** | Canonical People edits + **`tenant_audit_logs`** in one transaction |
@@ -421,8 +423,8 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [x] Checkpoint 1A — identity-link invariants  
 - [x] Checkpoint 1B — invite/approve writers  
 - [ ] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` done in 1B)*  
-- [ ] Checkpoint 1D — driver quarantine *(approve sync + linked API reads; trip/load/pay join People — Checkpoint 3)*  
-- [ ] Checkpoint 1E — People audit in same transaction  
+- [ ] Checkpoint 1D — driver quarantine *(approve sync + linked API reads; trip/load/pay — Checkpoint 3)*  
+- [ ] Checkpoint 1E — People audit *(onboarding create + People core PATCH required; driver profile/comp patches — next)*  
 - [ ] Checkpoint 2 — optional admin repair  
 - [ ] Checkpoint 3 — API/UI rewire  
 - [ ] Checkpoint Engagements + Payroll  

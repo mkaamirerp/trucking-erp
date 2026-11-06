@@ -68,6 +68,11 @@ def normalize_occupational_role_code(
     return code
 
 
+def person_already_linked_before_materialization(app: PersonApplication) -> bool:
+    """True when application already references a Person row (intake must not overwrite People)."""
+    return app.person_id is not None
+
+
 async def resolve_person_for_application_materialization(
     db: AsyncSession,
     app: PersonApplication,
@@ -202,6 +207,8 @@ PEOPLE_MAINTENANCE_AUDIT_ACTIONS: frozenset[str] = frozenset(
         "people_driver_role_configuration_patch",
         "people_disable",
         "people_reactivate",
+        "people_suspend",
+        "people_onboarding_person_created",
     }
 )
 

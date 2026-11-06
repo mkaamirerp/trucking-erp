@@ -636,18 +636,25 @@ async def patch_person_core(
 
     ip = request.client.host if request.client else None
     ua = request.headers.get("user-agent")
-    await write_people_patch_audit(
-        db,
-        tenant_id=tenant_id,
-        person_id=int(person.id),
-        actor_user_id=current_user.member_id,
-        changed=changed,
-        ip=ip,
-        user_agent=ua,
-        request_id=getattr(request.state, "request_id", None),
-    )
-
-    await db.commit()
+    try:
+        await write_people_patch_audit(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            actor_user_id=current_user.member_id,
+            changed=changed,
+            ip=ip,
+            user_agent=ua,
+            request_id=getattr(request.state, "request_id", None),
+            required=True,
+        )
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="People audit persistence failed; changes were not applied",
+        )
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
     return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=synced)
