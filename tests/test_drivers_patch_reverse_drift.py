@@ -197,7 +197,7 @@ class TestDriversPatchLinkedPerson:
             await tenant_session.execute(delete(Driver).where(Driver.id == did))
             await tenant_session.commit()
 
-    async def test_blocks_license_fields_when_person_linked(
+    async def test_rejects_license_fields_on_drivers_patch_person_linked(
         self,
         client: AsyncClient,
         override_auth_tenant,
@@ -218,7 +218,6 @@ class TestDriversPatchLinkedPerson:
             tenant_id=demo_tenant_id,
             person_id=p.id,
             is_active=True,
-            license_number="OLD",
         )
         tenant_session.add(drv)
         await tenant_session.commit()
@@ -231,9 +230,7 @@ class TestDriversPatchLinkedPerson:
                 json={"license_number": "NEW"},
                 headers=AUTH_HEADERS,
             )
-            assert r.status_code == 409, r.text
-            detail = r.json()["detail"]
-            assert "license_number" in detail["blocked_fields"]
+            assert r.status_code == 422, r.text
         finally:
             await tenant_session.execute(delete(Driver).where(Driver.id == did))
             await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))

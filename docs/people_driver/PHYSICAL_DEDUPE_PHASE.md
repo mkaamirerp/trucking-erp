@@ -76,7 +76,7 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | Order | Target | Risk |
 |------|--------|------|
 | **D1** | **`drivers`** contact columns | High read/write surface; approve sync still writes |
-| **D2** | **`drivers.license_*`** | Sync from **`driver_profiles`** today; dispatch compliance reads |
+| **D2** | **`drivers.license_*`** | **In progress (code + migration):** stop write/copy; API reads from **`driver_profiles`**; drop columns via **`drop_drivers_license_columns_{fmp,x5}`** (pin branch revision) |
 | **D3** | **`drivers.payee_id`** | Blocked on **engagement/payee link** design (short design STOP if needed) |
 | **D4** | **`payees.display_name`** for person payees | Payroll/settlement read audit |
 | **D5** | **`tenant_users`** name columns | Auth sync + admin UI reads |

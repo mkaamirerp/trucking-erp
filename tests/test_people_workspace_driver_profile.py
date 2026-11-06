@@ -143,8 +143,6 @@ class TestPeopleWorkspaceDriverProfilePatch:
             tenant_id=demo_tenant_id,
             person_id=p.id,
             is_active=True,
-            license_number="OLD",
-            issuing_region="ZZ",
         )
         tenant_session.add(drv)
         await tenant_session.commit()
@@ -183,10 +181,12 @@ class TestPeopleWorkspaceDriverProfilePatch:
             assert dp.license_region == "CA"
             assert dp.license_expiry == date(2031, 6, 15)
 
-            await tenant_session.refresh(drv)
-            assert drv.license_number == f"NEW-{suffix}"
-            assert drv.issuing_region == "CA"
-            assert drv.license_expiry_date == date(2031, 6, 15)
+            r_drv = await client.get(f"/api/v1/drivers/{drv_id}", headers=AUTH_HEADERS)
+            assert r_drv.status_code == 200, r_drv.text
+            dj = r_drv.json()
+            assert dj["license_number"] == f"NEW-{suffix}"
+            assert dj["issuing_region"] == "CA"
+            assert dj["license_expiry_date"] == "2031-06-15"
         finally:
             await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
             await tenant_session.execute(

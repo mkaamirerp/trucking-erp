@@ -16,22 +16,14 @@ from app.core.validators import normalize_phone_number as normalize_phone
 
 
 class DriverOperationalFields(BaseModel):
-    """Stored on ``drivers`` (D1: not name/email/phone — those live on ``people``)."""
+    """Stored on ``drivers`` (D1: not name/email/phone — those live on ``people``).
+
+    D2: licence facts live on ``driver_profiles`` only; ``drivers`` keeps roster state (hire/term/active, payee).
+    """
 
     hire_date: Optional[date] = None
     is_active: bool = True
     termination_date: Optional[date] = None
-    issuing_country: Optional[str] = Field(default=None, max_length=10)
-    issuing_region: Optional[str] = Field(default=None, max_length=100)
-    license_number: Optional[str] = Field(default=None, max_length=100)
-    license_class: Optional[str] = Field(default=None, max_length=50)
-    license_issue_date: Optional[date] = None
-    license_expiry_date: Optional[date] = None
-
-    @field_validator("issuing_country")
-    @classmethod
-    def v_country(cls, v: Optional[str]) -> Optional[str]:
-        return v.upper() if v else v
 
     @model_validator(mode="after")
     def v_dates(self):
@@ -79,12 +71,6 @@ class DriverUpdate(BaseModel):
     hire_date: Optional[date] = None
     is_active: Optional[bool] = None
     termination_date: Optional[date] = None
-    issuing_country: Optional[str] = Field(default=None, max_length=10)
-    issuing_region: Optional[str] = Field(default=None, max_length=100)
-    license_number: Optional[str] = Field(default=None, max_length=100)
-    license_class: Optional[str] = Field(default=None, max_length=50)
-    license_issue_date: Optional[date] = None
-    license_expiry_date: Optional[date] = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -93,19 +79,25 @@ class DriverUpdate(BaseModel):
     def v_names(cls, v: Optional[str]) -> Optional[str]:
         return None if v is None else normalize_name(v)
 
-    @field_validator("issuing_country")
-    @classmethod
-    def v_country(cls, v: Optional[str]) -> Optional[str]:
-        return v.upper() if v else v
-
 
 def _driver_attrs_to_dict(obj: object) -> dict:
     """Build a dict from an ORM-like object for output coercion. No SQLAlchemy import."""
     today = date.today()
     keys = (
-        "id", "first_name", "last_name", "email", "phone", "hire_date", "is_active",
-        "termination_date", "issuing_country", "issuing_region", "license_number",
-        "license_class", "license_issue_date", "license_expiry_date",
+        "id",
+        "first_name",
+        "last_name",
+        "email",
+        "phone",
+        "hire_date",
+        "is_active",
+        "termination_date",
+        "issuing_country",
+        "issuing_region",
+        "license_number",
+        "license_class",
+        "license_issue_date",
+        "license_expiry_date",
     )
     out = {}
     for key in keys:
@@ -174,6 +166,22 @@ class DriverListOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+def _apply_driver_profile_license_to_driver_dict(
+    attrs: dict,
+    profile: object | None,
+) -> dict:
+    """When linked, driver_profiles is the sole source for licence fields in API output."""
+    if profile is None:
+        return attrs
+    attrs["issuing_country"] = None
+    attrs["issuing_region"] = getattr(profile, "license_region", None)
+    attrs["license_number"] = getattr(profile, "license_number", None)
+    attrs["license_class"] = None
+    attrs["license_issue_date"] = None
+    attrs["license_expiry_date"] = getattr(profile, "license_expiry", None)
+    return attrs
+
+
 def _apply_person_canonical_contact_to_driver_dict(
     attrs: dict,
     person: object | None,
@@ -196,22 +204,34 @@ def _apply_person_canonical_contact_to_driver_dict(
     return attrs
 
 
-def driver_row_to_list_out(d: object, person: object | None = None) -> DriverListOut:
+def driver_row_to_list_out(
+    d: object,
+    person: object | None = None,
+    profile: object | None = None,
+) -> DriverListOut:
     """Build DriverListOut from ORM row; never raises (uses safe coercion).
 
     When ``person`` is provided and the driver row is People-linked, name/contact come from ``people``.
     """
     d = _driver_attrs_to_dict(d)
     d = _apply_person_canonical_contact_to_driver_dict(d, person)
+    if person is not None:
+        d = _apply_driver_profile_license_to_driver_dict(d, profile)
     if d.get("termination_date") is not None:
         d["is_active"] = False
     return DriverListOut.model_validate(d)
 
 
-def driver_row_to_out(d: object, person: object | None = None) -> DriverOut:
+def driver_row_to_out(
+    d: object,
+    person: object | None = None,
+    profile: object | None = None,
+) -> DriverOut:
     """Build DriverOut with People canonical contact when linked."""
     attrs = _driver_attrs_to_dict(d)
     attrs = _apply_person_canonical_contact_to_driver_dict(attrs, person)
+    if person is not None:
+        attrs = _apply_driver_profile_license_to_driver_dict(attrs, profile)
     if attrs.get("termination_date") is not None:
         attrs["is_active"] = False
     return DriverOut.model_validate(attrs)

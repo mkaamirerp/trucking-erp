@@ -23,7 +23,7 @@ WRITES = [
     ("POST", "/api/v1/drivers", {"first_name": "X"}),
     ("PATCH", f"/api/v1/drivers/{MISSING}", {"is_active": False}),
     ("PATCH", f"/api/v1/drivers/{MISSING}", {"termination_date": "2026-01-01"}),
-    ("PATCH", f"/api/v1/drivers/{MISSING}", {"license_number": "Z1"}),
+    ("PATCH", f"/api/v1/drivers/{MISSING}", {"hire_date": "2020-01-01"}),
     ("POST", "/api/v1/driver-phones", {"driver_id": MISSING}),
     ("DELETE", f"/api/v1/driver-phones/{MISSING}", None),
     ("POST", f"/api/v1/driver-phones/{MISSING}/reactivate", None),

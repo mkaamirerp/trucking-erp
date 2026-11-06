@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
 from app.models.driver_document import DriverDocument
+from app.models.person import DriverProfile
 from app.dependencies.authz import require_tenant_admin
 from app.deps.auth import get_current_user
 from app.deps.tenant import require_tenant
@@ -59,18 +60,32 @@ async def driver_license_confirm(
             detail="license_number and license_expiry_date are required",
         )
 
-    # Update driver license fields
-    for field in (
-        "issuing_country",
-        "issuing_region",
-        "license_number",
-        "license_class",
-        "license_issue_date",
-        "license_expiry_date",
-    ):
-        val = issuing_country if field == "issuing_country" else getattr(payload, field)
-        if val is not None:
-            setattr(driver, field, val)
+    # D2: licence facts live on ``driver_profiles`` when the roster row is People-linked (not on ``drivers``).
+    resp_license_number = payload.license_number
+    resp_license_class = payload.license_class
+    resp_license_expiry = payload.license_expiry_date
+    if driver.person_id is not None:
+        prof = await db.scalar(
+            select(DriverProfile)
+            .where(
+                DriverProfile.tenant_id == tenant_id,
+                DriverProfile.person_id == driver.person_id,
+            )
+            .with_for_update()
+        )
+        if prof is None:
+            prof = DriverProfile(
+                tenant_id=tenant_id,
+                person_id=int(driver.person_id),
+                is_active=True,
+            )
+            db.add(prof)
+        prof.license_number = payload.license_number
+        prof.license_region = payload.issuing_region
+        prof.license_expiry = payload.license_expiry_date
+        resp_license_number = prof.license_number
+        resp_license_class = payload.license_class
+        resp_license_expiry = prof.license_expiry
 
     # Optionally enforce single current DRIVER_LICENSE: deactivate others
     await db.execute(
@@ -106,8 +121,8 @@ async def driver_license_confirm(
         driver_id=driver.id,
         document_id=doc.id,
         doc_type=doc.doc_type,
-        license_number=driver.license_number,
-        license_class=driver.license_class,
-        license_expiry_date=driver.license_expiry_date,
-        issuing_country=driver.issuing_country,
+        license_number=resp_license_number,
+        license_class=resp_license_class,
+        license_expiry_date=resp_license_expiry,
+        issuing_country=issuing_country,
     )

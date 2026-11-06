@@ -244,9 +244,16 @@ class TestOperationalDriverOnApproval:
         assert drv is not None
         assert drv.is_active is True
         assert drv.person_id == person.id
-        assert drv.license_number == f"DL-{suffix}"
-        assert drv.issuing_region == "TX"
-        assert drv.license_expiry_date == date(2031, 6, 15)
+        prof2 = await tenant_session.scalar(
+            select(DriverProfile).where(
+                DriverProfile.tenant_id == demo_tenant_id,
+                DriverProfile.person_id == person.id,
+            )
+        )
+        assert prof2 is not None
+        assert prof2.license_number == f"DL-{suffix}"
+        assert prof2.license_region == "TX"
+        assert prof2.license_expiry == date(2031, 6, 15)
 
         listed = await client.get(
             "/api/v1/drivers",
@@ -446,8 +453,6 @@ class TestOperationalDriverOnApproval:
             tenant_id=demo_tenant_id,
             person_id=person.id,
             is_active=False,
-            license_number="OLD-LIC",
-            issuing_region="CA",
         )
         tenant_session.add(existing)
         await tenant_session.commit()
@@ -484,9 +489,13 @@ class TestOperationalDriverOnApproval:
         again = existing
         assert again is not None
         assert again.is_active is True
-        assert again.license_number == f"NEW-{suffix}"
-        assert again.issuing_region == "NY"
-        assert again.license_expiry_date == date(2032, 3, 20)
+        prof_after = await tenant_session.scalar(
+            select(DriverProfile).where(DriverProfile.person_id == person.id, DriverProfile.tenant_id == demo_tenant_id)
+        )
+        assert prof_after is not None
+        assert prof_after.license_number == f"NEW-{suffix}"
+        assert prof_after.license_region == "NY"
+        assert prof_after.license_expiry == date(2032, 3, 20)
 
         cnt = await tenant_session.scalar(
             select(func.count()).select_from(Driver).where(Driver.tenant_id == demo_tenant_id, Driver.person_id == person.id)
@@ -529,15 +538,11 @@ class TestOperationalDriverOnApproval:
             tenant_id=demo_tenant_id,
             person_id=person.id,
             is_active=True,
-            license_number="DUP-A",
-            issuing_region="TX",
         )
         duplicate = Driver(
             tenant_id=demo_tenant_id,
             person_id=person.id,
             is_active=True,
-            license_number="DUP-B",
-            issuing_region="TX",
         )
         tenant_session.add(survivor)
         tenant_session.add(duplicate)
@@ -585,9 +590,13 @@ class TestOperationalDriverOnApproval:
         assert len(active_for_person) == 1
         assert active_for_person[0].id == survivor.id
         assert survivor.is_active is True
-        assert survivor.license_number == f"DUP-CANON-{suffix}"
-        assert survivor.issuing_region == "OK"
-        assert survivor.license_expiry_date == date(2033, 1, 10)
+        prof_dup = await tenant_session.scalar(
+            select(DriverProfile).where(DriverProfile.person_id == person.id, DriverProfile.tenant_id == demo_tenant_id)
+        )
+        assert prof_dup is not None
+        assert prof_dup.license_number == f"DUP-CANON-{suffix}"
+        assert prof_dup.license_region == "OK"
+        assert prof_dup.license_expiry == date(2033, 1, 10)
         assert duplicate.is_active is False
 
         listed = await client.get("/api/v1/drivers", params={"q": email, "limit": 20}, headers=AUTH_HEADERS)

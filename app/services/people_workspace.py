@@ -154,6 +154,27 @@ async def batch_people_for_operational_drivers(
     return {int(p.id): p for p in rows}
 
 
+async def batch_driver_profiles_for_people(
+    db: AsyncSession,
+    tenant_id: int,
+    person_ids: set[int],
+) -> dict[int, DriverProfile]:
+    """Batch-load ``driver_profiles`` for People-linked operational drivers."""
+    if not person_ids:
+        return {}
+    rows = list(
+        (
+            await db.scalars(
+                select(DriverProfile).where(
+                    DriverProfile.tenant_id == tenant_id,
+                    DriverProfile.person_id.in_(person_ids),
+                )
+            )
+        ).all()
+    )
+    return {int(r.person_id): r for r in rows}
+
+
 def operational_driver_contact_for_read_model(
     driver: Driver,
     person: Person | None,
@@ -603,39 +624,6 @@ async def person_has_active_driver_role(
         )
     )
     return row is not None
-
-
-async def sync_operational_drivers_license_from_driver_profile(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    person_id: int,
-    profile: DriverProfile,
-    touched_keys: set[str],
-) -> list[int]:
-    """Copy license fields from `driver_profiles` onto active `drivers` for same person_id."""
-    if not touched_keys:
-        return []
-    result = await db.scalars(
-        select(Driver).where(
-            Driver.tenant_id == tenant_id,
-            Driver.person_id == person_id,
-            Driver.is_active.is_(True),
-        )
-    )
-    rows = list(result.all())
-    out: list[int] = []
-    for d in rows:
-        if "license_number" in touched_keys:
-            d.license_number = profile.license_number
-        if "license_region" in touched_keys:
-            d.issuing_region = profile.license_region
-        if "license_expiry" in touched_keys:
-            d.license_expiry_date = profile.license_expiry
-        out.append(int(d.id))
-    if out:
-        await db.flush()
-    return out
 
 
 def summarize_active_person_roles(active_rows: list[PersonRole]) -> tuple[list[str], str | None]:

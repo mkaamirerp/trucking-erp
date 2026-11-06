@@ -17,6 +17,7 @@ from app.models.load import Load, LoadStop
 from app.schemas.driver import DriverListOut, driver_row_to_list_out
 from app.services.people_workspace import (
     apply_people_first_dispatch_roster_filters,
+    batch_driver_profiles_for_people,
     batch_people_for_operational_drivers,
 )
 
@@ -111,10 +112,13 @@ async def dashboard_summary(
         drivers_result = await db.execute(drivers_stmt)
         driver_rows = list(drivers_result.scalars().all())
         people_by_id = await batch_people_for_operational_drivers(db, tenant_id, driver_rows)
+        pid_set = {int(d.person_id) for d in driver_rows if d.person_id is not None}
+        profiles_by_person = await batch_driver_profiles_for_people(db, tenant_id, pid_set)
         drivers_out = [
             driver_row_to_list_out(
                 d,
                 person=people_by_id.get(int(d.person_id)) if d.person_id is not None else None,
+                profile=profiles_by_person.get(int(d.person_id)) if d.person_id is not None else None,
             )
             for d in driver_rows
         ]

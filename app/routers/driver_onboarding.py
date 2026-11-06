@@ -406,9 +406,6 @@ async def _upsert_operational_driver_for_person(
             tenant_id=tenant_id,
             person_id=person.id,
             is_active=activate,
-            license_number=driver_profile.license_number,
-            issuing_region=driver_profile.license_region,
-            license_expiry_date=driver_profile.license_expiry,
         )
         db.add(op_driver)
     else:
@@ -420,12 +417,6 @@ async def _upsert_operational_driver_for_person(
         op_driver.person_id = person.id
         if activate:
             op_driver.is_active = True
-        if driver_profile.license_number is not None:
-            op_driver.license_number = driver_profile.license_number
-        if driver_profile.license_region is not None:
-            op_driver.issuing_region = driver_profile.license_region
-        if driver_profile.license_expiry is not None:
-            op_driver.license_expiry_date = driver_profile.license_expiry
 
     await db.flush()
     return op_driver

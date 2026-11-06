@@ -14,6 +14,7 @@ from app.deps.auth import get_current_user
 logger = logging.getLogger(__name__)
 from app.models.driver import Driver
 from app.models.load import Load, LoadStop
+from app.models.person import DriverProfile
 from app.schemas.dispatch_hints import DriverAssignmentHintsOut
 from app.services.equipment_assignment_context import (
     assignment_suggestion_to_hints,
@@ -29,6 +30,7 @@ from app.policies.people_first_operational_projection import (
 )
 from app.services.people_workspace import (
     apply_people_first_dispatch_roster_filters,
+    batch_driver_profiles_for_people,
     batch_people_for_operational_drivers,
 )
 
@@ -82,7 +84,13 @@ async def create_driver(
     db.add(driver)
     await db.commit()
     await db.refresh(driver)
-    return driver_row_to_out(driver, person=person)
+    profile = await db.scalar(
+        select(DriverProfile).where(
+            DriverProfile.tenant_id == tenant_id,
+            DriverProfile.person_id == int(payload.person_id),
+        )
+    )
+    return driver_row_to_out(driver, person=person, profile=profile)
 
 @router.get("", response_model=list[DriverListOut])
 async def list_drivers(
@@ -139,11 +147,14 @@ async def list_drivers(
 
     rows = list(result.scalars().all())
     people_by_id = await batch_people_for_operational_drivers(db, tenant_id, rows)
+    person_ids = {int(d.person_id) for d in rows if d.person_id is not None}
+    profiles_by_person = await batch_driver_profiles_for_people(db, tenant_id, person_ids)
     try:
         return [
             driver_row_to_list_out(
                 d,
                 person=people_by_id.get(int(d.person_id)) if d.person_id is not None else None,
+                profile=profiles_by_person.get(int(d.person_id)) if d.person_id is not None else None,
             )
             for d in rows
         ]
@@ -188,6 +199,7 @@ async def get_driver(
     if not driver:
         raise HTTPException(status_code=404, detail="Driver not found")
     person: Person | None = None
+    profile: DriverProfile | None = None
     if driver.person_id is not None:
         person = await db.scalar(
             select(Person).where(
@@ -195,7 +207,13 @@ async def get_driver(
                 Person.id == driver.person_id,
             )
         )
-    return driver_row_to_out(driver, person=person)
+        profile = await db.scalar(
+            select(DriverProfile).where(
+                DriverProfile.tenant_id == tenant_id,
+                DriverProfile.person_id == driver.person_id,
+            )
+        )
+    return driver_row_to_out(driver, person=person, profile=profile)
 
 @router.patch("/{driver_id}", response_model=DriverOut, dependencies=[Depends(require_tenant_admin)])
 async def update_driver(
@@ -259,12 +277,6 @@ async def update_driver(
         "hire_date": data.get("hire_date", driver.hire_date),
         "is_active": data.get("is_active", driver.is_active),
         "termination_date": data.get("termination_date", driver.termination_date),
-        "issuing_country": data.get("issuing_country", driver.issuing_country),
-        "issuing_region": data.get("issuing_region", driver.issuing_region),
-        "license_number": data.get("license_number", driver.license_number),
-        "license_class": data.get("license_class", driver.license_class),
-        "license_issue_date": data.get("license_issue_date", driver.license_issue_date),
-        "license_expiry_date": data.get("license_expiry_date", driver.license_expiry_date),
     }
 
     try:
@@ -281,11 +293,18 @@ async def update_driver(
     await db.commit()
     await db.refresh(driver)
     person: Person | None = None
+    profile: DriverProfile | None = None
     if driver.person_id is not None:
         person = await db.scalar(
             select(Person).where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
         )
-    return driver_row_to_out(driver, person=person)
+        profile = await db.scalar(
+            select(DriverProfile).where(
+                DriverProfile.tenant_id == tenant_id,
+                DriverProfile.person_id == driver.person_id,
+            )
+        )
+    return driver_row_to_out(driver, person=person, profile=profile)
 
 @router.api_route("/{driver_id}", methods=["DELETE"], include_in_schema=False)
 async def delete_driver(driver_id: int):
@@ -371,19 +390,26 @@ async def driver_summary(
             return dr.facility_name or f"{dr.city or ''}, {dr.state_or_province or ''}".strip(", ")
         return None
 
-    driver_data_base = {
-        "id": driver.id,
-        "license_number": driver.license_number,
-        "license_expiry": driver.license_expiry_date,
-        "notes": None,
-        "is_active": driver.is_active,
-    }
     person: Person | None = None
+    profile: DriverProfile | None = None
     if driver.person_id is not None:
         person = await db.scalar(
             select(Person).where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
         )
-    contact = driver_row_to_list_out(driver, person=person)
+        profile = await db.scalar(
+            select(DriverProfile).where(
+                DriverProfile.tenant_id == tenant_id,
+                DriverProfile.person_id == driver.person_id,
+            )
+        )
+    driver_data_base = {
+        "id": driver.id,
+        "license_number": profile.license_number if profile is not None else None,
+        "license_expiry": profile.license_expiry if profile is not None else None,
+        "notes": None,
+        "is_active": driver.is_active,
+    }
+    contact = driver_row_to_list_out(driver, person=person, profile=profile)
     driver_data = {
         **driver_data_base,
         "first_name": contact.first_name,

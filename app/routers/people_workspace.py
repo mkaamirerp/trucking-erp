@@ -54,7 +54,6 @@ from app.services.people_workspace import (
     person_has_active_driver_role,
     set_person_status,
     sync_operational_drivers_core_from_person,
-    sync_operational_drivers_license_from_driver_profile,
     write_people_patch_audit,
 )
 
@@ -149,7 +148,7 @@ async def patch_person_driver_profile(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Update `driver_profiles` license fields; sync active operational `drivers` license duplicates."""
+    """Update `driver_profiles` license fields (D2: no copy onto operational ``drivers``)."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
@@ -199,13 +198,7 @@ async def patch_person_driver_profile(
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
-    synced = await sync_operational_drivers_license_from_driver_profile(
-        db,
-        tenant_id=tenant_id,
-        person_id=person_id,
-        profile=dp,
-        touched_keys=touched_keys,
-    )
+    synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
 
     await _commit_people_maintenance(
         db,

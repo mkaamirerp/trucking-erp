@@ -30,12 +30,6 @@ DRIVERS_PATCH_FIELDS_CANONICAL_ON_PEOPLE: frozenset[str] = frozenset(
         "last_name",
         "email",
         "phone",
-        "issuing_country",
-        "issuing_region",
-        "license_number",
-        "license_class",
-        "license_issue_date",
-        "license_expiry_date",
     }
 )
 

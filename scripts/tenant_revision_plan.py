@@ -43,6 +43,10 @@ PEOPLE_EMAIL_UNIQUE_FMP = "people_email_unique_fmp"
 PEOPLE_EMAIL_UNIQUE_X5 = "people_email_unique_x5"
 APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS = frozenset({PEOPLE_EMAIL_UNIQUE_FMP, PEOPLE_EMAIL_UNIQUE_X5})
 
+DROP_DRIVERS_LICENSE_FMP = "drop_drivers_license_columns_fmp"
+DROP_DRIVERS_LICENSE_X5 = "drop_drivers_license_columns_x5"
+APPROVED_DROP_DRIVERS_LICENSE_HEADS = frozenset({DROP_DRIVERS_LICENSE_FMP, DROP_DRIVERS_LICENSE_X5})
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -280,6 +284,22 @@ def assert_people_email_unique_plan_safe(plan: list[str], *, current: str | None
         raise RevisionPlanError("refusing people_email_unique sibling cross-branch migration")
 
 
+def assert_drop_drivers_license_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both drop_drivers_license_columns sibling migrations (D2)."""
+    if target not in APPROVED_DROP_DRIVERS_LICENSE_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_DROP_DRIVERS_LICENSE_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "drop_drivers_license_columns plan must install exactly its own branch revision"
+        )
+    other = DROP_DRIVERS_LICENSE_X5 if target == DROP_DRIVERS_LICENSE_FMP else DROP_DRIVERS_LICENSE_FMP
+    if other in plan or current == other:
+        raise RevisionPlanError(
+            "refusing drop_drivers_license_columns sibling cross-branch migration"
+        )
+
+
 def approved_heads_are_split(script: ScriptDirectory) -> bool:
     """Recognize the reviewed two-head migration layouts. upgrade head stays refused."""
     heads = set(script.get_heads())
@@ -293,6 +313,7 @@ def approved_heads_are_split(script: ScriptDirectory) -> bool:
         APPROVED_DROP_DOS_HEADS,
         APPROVED_DROP_DRIVERS_CONTACT_HEADS,
         APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS,
+        APPROVED_DROP_DRIVERS_LICENSE_HEADS,
     )
 
 
@@ -321,7 +342,9 @@ def migration_target_for_request(
     if current == requested:
         return requested
 
-    if heads == APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS:
+    if heads == APPROVED_DROP_DRIVERS_LICENSE_HEADS:
+        allowed = APPROVED_DROP_DRIVERS_LICENSE_HEADS
+    elif heads == APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS:
         allowed = APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS
     elif heads == APPROVED_DROP_DRIVERS_CONTACT_HEADS:
         allowed = APPROVED_DROP_DRIVERS_CONTACT_HEADS
@@ -657,6 +680,41 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
         ):
             raise RevisionPlanError("x5 people_email_unique plan crosses into the FMP/DW-1 branch")
         assert_people_email_unique_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_DROP_DRIVERS_LICENSE_HEADS:
+        if current in APPROVED_DROP_DRIVERS_LICENSE_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second drop_drivers_license_columns revision"
+            )
+        if target == DROP_DRIVERS_LICENSE_FMP and any(
+            rev in {
+                DROP_DRIVERS_LICENSE_X5,
+                PEOPLE_EMAIL_UNIQUE_X5,
+                DROP_DRIVERS_CONTACT_X5,
+                DROP_DOS_X5,
+                PEOPLE_LIFECYCLE_X5,
+                RBAC_X5,
+            }
+            for rev in plan
+        ):
+            raise RevisionPlanError(
+                "FMP drop_drivers_license_columns plan crosses into the x5 branch"
+            )
+        if target == DROP_DRIVERS_LICENSE_X5 and any(
+            rev == DROP_DRIVERS_LICENSE_FMP
+            or rev == PEOPLE_EMAIL_UNIQUE_FMP
+            or rev == DROP_DRIVERS_CONTACT_FMP
+            or rev == DROP_DOS_FMP
+            or rev == PEOPLE_LIFECYCLE_FMP
+            or rev == RBAC_FMP
+            or rev == FMP02
+            or rev.startswith("dw0")
+            or rev.startswith("dw1")
+            for rev in plan
+        ):
+            raise RevisionPlanError(
+                "x5 drop_drivers_license_columns plan crosses into the FMP/DW-1 branch"
+            )
+        assert_drop_drivers_license_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

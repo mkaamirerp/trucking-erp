@@ -26,14 +26,6 @@ class Driver(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     hire_date: Mapped[Date | None] = mapped_column(Date, nullable=True)
     termination_date: Mapped[Date | None] = mapped_column(Date, nullable=True)
-
-    # License / compliance (global, free-text friendly)
-    issuing_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    issuing_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    license_class: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    license_issue_date: Mapped[Date | None] = mapped_column(Date, nullable=True)
-    license_expiry_date: Mapped[Date | None] = mapped_column(Date, nullable=True, index=True)
     person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     created_at: Mapped[DateTime] = mapped_column(
