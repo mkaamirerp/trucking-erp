@@ -918,6 +918,19 @@ async def _latest_closed_membership_trip_map(
     return out
 
 
+async def _load_conflict_server_snapshot_json(
+    db: AsyncSession,
+    tenant_id: int,
+    current_load: Load | None,
+) -> dict | None:
+    """Version-conflict payload: LoadResponse with People overlay on nested driver contact."""
+    if current_load is None:
+        return None
+    resp = LoadResponse.model_validate(current_load)
+    overlaid = await overlay_nested_drivers_on_load_responses(db, tenant_id, [resp])
+    return overlaid[0].model_dump(mode="json")
+
+
 async def _open_planned_trip_map(
     db: AsyncSession, tenant_id: int, load_ids: list[int]
 ) -> dict[int, tuple[int, str, str | None]]:
@@ -1420,7 +1433,7 @@ async def update_load(
     if result.rowcount != 1:
         await db.rollback()
         current_load = await get_load(db, tenant_id, load_id)
-        server_snapshot = LoadResponse.model_validate(current_load).model_dump(mode="json") if current_load else None
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected,
@@ -1768,11 +1781,7 @@ async def cancel_load(
         if current_load and (current_load.status or "").strip().lower() == LOAD_COMMERCIAL_STATUS_CANCELLED:
             replay = await get_load(db, tenant_id, load_id)
             return replay if replay is not None else current_load
-        server_snapshot = (
-            LoadResponse.model_validate(current_load).model_dump(mode="json")
-            if current_load
-            else None
-        )
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected_concurrency_version,
@@ -1936,7 +1945,7 @@ async def mark_load_ready(
     if result.rowcount != 1:
         await db.rollback()
         current_load = await get_load(db, tenant_id, load_id)
-        server_snapshot = LoadResponse.model_validate(current_load).model_dump(mode="json") if current_load else None
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected_concurrency_version,
@@ -2097,7 +2106,7 @@ async def confirm_load_customs_document_snapshot(
     if result.rowcount != 1:
         await db.rollback()
         current_load = await get_load(db, tenant_id, load_id)
-        server_snapshot = LoadResponse.model_validate(current_load).model_dump(mode="json") if current_load else None
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected_concurrency_version,

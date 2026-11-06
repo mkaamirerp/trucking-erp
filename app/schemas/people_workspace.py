@@ -185,7 +185,14 @@ class PeopleReactivateRequest(BaseModel):
 
 class PeoplePatchResultOut(BaseModel):
     person: PeopleDetailOut
-    synced_operational_driver_ids: list[int] = Field(default_factory=list)
+    linked_operational_driver_ids: list[int] = Field(
+        default_factory=list,
+        description=(
+            "Active operational drivers.id rows linked to this person in scope for the patch. "
+            "Driver-profile updates may still copy license fields onto drivers; People core patch "
+            "does not copy contact onto drivers (D1)."
+        ),
+    )
 
 
 class DriverProfilePatch(BaseModel):

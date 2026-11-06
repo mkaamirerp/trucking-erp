@@ -195,7 +195,7 @@ async def patch_person_driver_profile(
 
     if not changed:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
     synced = await sync_operational_drivers_license_from_driver_profile(
         db,
@@ -217,7 +217,7 @@ async def patch_person_driver_profile(
     await db.refresh(person)
     await db.refresh(dp)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=synced)
+    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=synced)
 
 
 @router.get("/{person_id}/compensation-setup", response_model=DriverCompensationSetupOut)
@@ -294,7 +294,7 @@ async def patch_person_compensation_setup(
     )
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
 
 @router.get(
@@ -387,7 +387,7 @@ async def patch_person_driver_role_configuration(
     )
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
 
 @router.get("/{person_id}/audit-log", response_model=list[PeopleAuditLogEntryOut])
@@ -484,7 +484,7 @@ async def _apply_lifecycle_status(
     )
     if not changed:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
     await _commit_people_maintenance(
         db,
@@ -497,7 +497,7 @@ async def _apply_lifecycle_status(
     )
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
 
 @router.post("/{person_id}/suspend", response_model=PeoplePatchResultOut)
@@ -525,7 +525,7 @@ async def suspend_person(
         )
     if str(person.status) == PEOPLE_STATUS_SUSPENDED:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
     return await _apply_lifecycle_status(
         db=db,
         person=person,
@@ -558,7 +558,7 @@ async def disable_person(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     if str(person.status) == PEOPLE_STATUS_DISABLED:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
     return await _apply_lifecycle_status(
         db=db,
         person=person,
@@ -591,7 +591,7 @@ async def reactivate_person(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     if str(person.status) == PEOPLE_STATUS_ACTIVE:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
     return await _apply_lifecycle_status(
         db=db,
         person=person,
@@ -639,7 +639,7 @@ async def patch_person_core(
 
     if not changed:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=[])
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
     synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
 
@@ -654,4 +654,4 @@ async def patch_person_core(
     )
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, synced_operational_driver_ids=synced)
+    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=synced)

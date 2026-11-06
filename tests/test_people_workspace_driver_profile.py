@@ -173,7 +173,7 @@ class TestPeopleWorkspaceDriverProfilePatch:
             assert body["person"]["driver_profile"]["license_number"] == f"NEW-{suffix}"
             assert body["person"]["driver_profile"]["license_region"] == "CA"
             assert body["person"]["driver_profile"]["license_expiry"] == "2031-06-15"
-            assert drv_id in body.get("synced_operational_driver_ids", [])
+            assert drv_id in body.get("linked_operational_driver_ids", [])
 
             dp = await tenant_session.scalar(
                 select(DriverProfile).where(

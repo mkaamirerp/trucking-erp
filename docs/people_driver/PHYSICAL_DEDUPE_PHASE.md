@@ -120,6 +120,7 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | Stop-write: `sync_operational_drivers_core_from_person` | Done — returns linked driver ids only |
 | Stop-write: approve materialize insert uses placeholders | Done — not People copy |
 | Readers: list/detail/summary API overlay | Done (CP3 + summary fix) |
+| Readers: load version-conflict snapshots | Done — `_load_conflict_server_snapshot_json` |
 | Legacy unlinked `drivers` + admin POST create | Still writes contact (until link or drop) |
 | Migration: drop `drivers.first_name/last_name/email/phone` | **Not started** — needs reader audit + disposable proof |
 

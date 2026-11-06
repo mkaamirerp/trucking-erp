@@ -713,8 +713,8 @@ function PersonDetailView() {
       setForm(detailToForm(res.person));
       setDriverForm(detailToDriverForm(res.person));
       const syncMsg =
-        res.synced_operational_driver_ids.length > 0
-          ? ` Synced operational driver row(s): ${res.synced_operational_driver_ids.join(", ")}.`
+        res.linked_operational_driver_ids.length > 0
+          ? ` Linked operational driver row(s): ${res.linked_operational_driver_ids.join(", ")}.`
           : "";
       setNotice(`Saved.${syncMsg}`);
       setAuditEntries(await fetchMaintenanceAudit());
@@ -790,8 +790,8 @@ function PersonDetailView() {
       setForm(detailToForm(res.person));
       setDriverForm(detailToDriverForm(res.person));
       const syncMsg =
-        res.synced_operational_driver_ids.length > 0
-          ? ` Synced operational driver row(s): ${res.synced_operational_driver_ids.join(", ")}.`
+        res.linked_operational_driver_ids.length > 0
+          ? ` Linked operational driver row(s): ${res.linked_operational_driver_ids.join(", ")}.`
           : "";
       setNotice(`Driver license saved.${syncMsg}`);
       setAuditEntries(await fetchMaintenanceAudit());

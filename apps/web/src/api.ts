@@ -2879,7 +2879,7 @@ export type DriverProfilePatchPayload = {
 
 export type PeoplePatchResult = {
   person: PeopleDetail;
-  synced_operational_driver_ids: number[];
+  linked_operational_driver_ids: number[];
 };
 
 /** People workspace maintenance corrections (subset of tenant_audit_logs). */
