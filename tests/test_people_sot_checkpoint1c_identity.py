@@ -1,4 +1,4 @@
-"""People SoT Checkpoint 1C — reconcile identity links on auth paths."""
+"""People SoT Checkpoint 1C — login fills null tenant_users.person_id only (no People writes)."""
 
 from __future__ import annotations
 
@@ -50,10 +50,11 @@ async def demo_tenant_id():
 @pytest.mark.asyncio
 @pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
 @pytest.mark.skipif(REQUIRES_TENANT_DB, reason="tenant DB URL required")
-async def test_reconcile_backfills_person_platform_user_id_when_tenant_user_linked(
+async def test_auth_reconcile_does_not_backfill_person_platform_user_id(
     tenant_session,
     demo_tenant_id: int,
 ) -> None:
+    """Login repair must not write people.platform_user_id (audited People maintenance only)."""
     from sqlalchemy import delete
 
     from app.models.person import Person
@@ -63,35 +64,45 @@ async def test_reconcile_backfills_person_platform_user_id_when_tenant_user_link
     suffix = uuid.uuid4().hex[:8]
     platform_uid = f"test-platform-1c-{suffix}"
 
-    person = Person(
+    canonical = Person(
         tenant_id=tenant_id,
-        first_name="Admin",
-        last_name="Linked",
-        email=f"admin-{suffix}@example.test",
+        first_name="Canonical",
+        last_name="Login",
+        email=f"canon-{suffix}@example.test",
+        platform_user_id=platform_uid,
+    )
+    wrong_person = Person(
+        tenant_id=tenant_id,
+        first_name="Wrong",
+        last_name="Link",
+        email=f"wrong-{suffix}@example.test",
         platform_user_id=None,
     )
     tenant_user = TenantUser(
         tenant_id=tenant_id,
-        email_norm=f"admin-{suffix}@example.test",
-        first_name="Admin",
-        last_name="Linked",
+        email_norm=f"canon-{suffix}@example.test",
+        first_name="Canonical",
+        last_name="Login",
         person_id=None,
     )
-    tenant_session.add_all([person, tenant_user])
+    tenant_session.add_all([canonical, wrong_person, tenant_user])
     await tenant_session.flush()
-    tenant_user.person_id = person.id
+    tenant_user.person_id = wrong_person.id
     await tenant_session.flush()
 
-    changed = await reconcile_workspace_identity_links_for_auth(
-        tenant_session,
-        tenant_id=tenant_id,
-        tenant_user_id=int(tenant_user.id),
-        platform_user_id=platform_uid,
-    )
-    assert changed is True
-    await tenant_session.refresh(person)
-    assert person.platform_user_id == platform_uid
+    with pytest.raises(ValueError, match="identity_link_conflict"):
+        await reconcile_workspace_identity_links_for_auth(
+            tenant_session,
+            tenant_id=tenant_id,
+            tenant_user_id=int(tenant_user.id),
+            platform_user_id=platform_uid,
+        )
+
+    await tenant_session.refresh(wrong_person)
+    assert wrong_person.platform_user_id is None
 
     await tenant_session.execute(delete(TenantUser).where(TenantUser.id == tenant_user.id))
-    await tenant_session.execute(delete(Person).where(Person.id == person.id))
+    await tenant_session.execute(
+        delete(Person).where(Person.id.in_([canonical.id, wrong_person.id]))
+    )
     await tenant_session.commit()

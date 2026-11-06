@@ -115,6 +115,15 @@ async def _reconcile_workspace_person_links_after_auth(
             await tenant_db.rollback()
         else:
             raise
+    except IntegrityError as exc:
+        logger.warning(
+            "auth identity link reconcile skipped (database constraint): tenant_id=%s tenant_user_id=%s platform_user_id=%s detail=%s",
+            tenant_id,
+            tenant_user_id,
+            platform_user_id,
+            exc,
+        )
+        await tenant_db.rollback()
 
 
 async def _reconcile_platform_user_person_links(

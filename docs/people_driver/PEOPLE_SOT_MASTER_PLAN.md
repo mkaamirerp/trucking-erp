@@ -422,7 +422,7 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [x] Checkpoint 0 — owner sign-off  
 - [x] Checkpoint 1A — identity-link invariants  
 - [x] Checkpoint 1B — invite/approve writers  
-- [x] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` in 1B; login/invite accept + auth sync reconcile `tenant_users.person_id` and `people.platform_user_id`)*  
+- [x] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` in 1B; login/invite accept fills **null** `tenant_users.person_id` from existing `people.platform_user_id` only — **no** unaudited People writes)*  
 - [ ] Checkpoint 1D — driver quarantine *(approve sync + linked GET `/drivers`; load/trip/pay read overlay — Checkpoint 3 slices 1–2)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  

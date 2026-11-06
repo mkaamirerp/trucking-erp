@@ -290,46 +290,18 @@ async def reconcile_workspace_identity_links_for_auth(
     tenant_user_id: int,
     platform_user_id: str,
 ) -> bool:
-    """Checkpoint 1C: after login or invite accept, align ``tenant_users.person_id`` and ``people.platform_user_id``.
+    """Checkpoint 1C: after login or invite accept, fill **null** ``tenant_users.person_id`` only.
 
-    Never merges People by email. Raises ``identity_link_conflict`` when links disagree.
-    Returns True if any row was updated.
+    Uses the Person row that already has ``people.platform_user_id`` for this login.
+    Does **not** write ``people`` (no ``platform_user_id`` backfill — that requires audited
+    People maintenance or provisioning). Never merges by email.
     """
-    changed = False
-    if await reconcile_tenant_user_person_id_from_platform_user(
+    return await reconcile_tenant_user_person_id_from_platform_user(
         db,
         tenant_id=tenant_id,
         tenant_user_id=tenant_user_id,
         platform_user_id=platform_user_id,
-    ):
-        changed = True
-
-    tenant_user = await db.scalar(
-        select(TenantUser).where(
-            TenantUser.tenant_id == tenant_id,
-            TenantUser.id == tenant_user_id,
-        )
     )
-    if tenant_user is None or tenant_user.person_id is None:
-        return changed
-
-    person = await db.scalar(
-        select(Person).where(
-            Person.tenant_id == tenant_id,
-            Person.id == tenant_user.person_id,
-        )
-    )
-    if person is None:
-        raise ValueError("identity_link_orphan_tenant_user_person_id")
-
-    platform_uid = str(platform_user_id)
-    if person.platform_user_id is None:
-        person.platform_user_id = platform_uid
-        await db.flush()
-        return True
-    if str(person.platform_user_id) != platform_uid:
-        raise ValueError("identity_link_conflict")
-    return changed
 
 
 # People workspace: audit diff for role-attached driver configuration (`driver_person_extensions`).
