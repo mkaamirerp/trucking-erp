@@ -84,6 +84,63 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Auth"])
 logger = logging.getLogger(__name__)
 
 
+async def _reconcile_workspace_person_links_after_auth(
+    tenant_db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_user_id: int,
+    platform_user_id: str,
+) -> None:
+    """People SoT 1C: best-effort identity link repair; logs conflicts without blocking login."""
+    from app.services.people_workspace import reconcile_workspace_identity_links_for_auth
+
+    try:
+        await reconcile_workspace_identity_links_for_auth(
+            tenant_db,
+            tenant_id=tenant_id,
+            tenant_user_id=tenant_user_id,
+            platform_user_id=platform_user_id,
+        )
+        await tenant_db.commit()
+    except ValueError as exc:
+        code = str(exc)
+        if code in ("identity_link_conflict", "identity_link_orphan_tenant_user_person_id"):
+            logger.warning(
+                "auth identity link reconcile skipped: %s tenant_id=%s tenant_user_id=%s platform_user_id=%s",
+                code,
+                tenant_id,
+                tenant_user_id,
+                platform_user_id,
+            )
+            await tenant_db.rollback()
+        else:
+            raise
+
+
+async def _reconcile_platform_user_person_links(
+    platform_db: AsyncSession,
+    *,
+    tenant_id: int,
+    platform_user_id: str,
+) -> None:
+    pmap = await platform_db.scalar(
+        select(PlatformTenantUserMap).where(
+            PlatformTenantUserMap.tenant_id == int(tenant_id),
+            PlatformTenantUserMap.platform_user_id == str(platform_user_id),
+        )
+    )
+    if not pmap:
+        return
+    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        await _reconcile_workspace_person_links_after_auth(
+            tdb,
+            tenant_id=int(tenant_id),
+            tenant_user_id=int(pmap.tenant_user_id),
+            platform_user_id=str(platform_user_id),
+        )
+        break
+
+
 def _cookie_params(token_type: str) -> dict:
     secure = bool(settings.secure_cookies)
     domain = effective_cookie_domain()
@@ -577,6 +634,12 @@ async def accept_invite(
             )
             if not twm:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
+            pmap = await db.scalar(
+                select(PlatformTenantUserMap).where(
+                    PlatformTenantUserMap.tenant_id == int(tenant_id),
+                    PlatformTenantUserMap.tenant_user_id == tu.id,
+                )
+            )
             await apply_password_and_session_version_tenant_primary(
                 platform_db=db,
                 tenant_db=tdb,
@@ -588,6 +651,15 @@ async def accept_invite(
             )
             tinv.consumed_at = now
             twm.status = "active"
+            if pmap:
+                from app.services.people_workspace import reconcile_workspace_identity_links_for_auth
+
+                await reconcile_workspace_identity_links_for_auth(
+                    tdb,
+                    tenant_id=int(tenant_id),
+                    tenant_user_id=int(tu.id),
+                    platform_user_id=str(pmap.platform_user_id),
+                )
             await tdb.commit()
             await tdb.refresh(tu)
             await mirror_tenant_user_credentials_to_platform(
@@ -597,12 +669,13 @@ async def accept_invite(
                 mirror_password=True,
                 mirror_session=True,
             )
-            pmap = await db.scalar(
-                select(PlatformTenantUserMap).where(
-                    PlatformTenantUserMap.tenant_id == int(tenant_id),
-                    PlatformTenantUserMap.tenant_user_id == tu.id,
+            if not pmap:
+                pmap = await db.scalar(
+                    select(PlatformTenantUserMap).where(
+                        PlatformTenantUserMap.tenant_id == int(tenant_id),
+                        PlatformTenantUserMap.tenant_user_id == tu.id,
+                    )
                 )
-            )
             if not pmap:
                 raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Account mapping incomplete")
             user = await db.get(PlatformUser, pmap.platform_user_id)
@@ -686,6 +759,12 @@ async def accept_invite(
             bump_session=True,
         )
         break
+
+    await _reconcile_platform_user_person_links(
+        db,
+        tenant_id=int(tenant_id),
+        platform_user_id=str(user.id),
+    )
 
     membership = await db.scalar(
         select(PlatformTenantMember).where(
@@ -980,6 +1059,12 @@ async def login(
             )
             if gate is not None:
                 return gate
+            await _reconcile_workspace_person_links_after_auth(
+                tdb,
+                tenant_id=int(tenant_id),
+                tenant_user_id=int(tu.id),
+                platform_user_id=str(pmap.platform_user_id),
+            )
             roles = [twm.role] if twm.role else []
             sv_out = int(getattr(tu, "session_version", 1) or 1)
             sub = tu.id
@@ -1091,6 +1176,12 @@ async def login(
     )
     if gate_pf is not None:
         return gate_pf
+
+    await _reconcile_platform_user_person_links(
+        db,
+        tenant_id=int(tenant_id),
+        platform_user_id=str(user.id),
+    )
 
     roles = [membership.role] if membership.role else []
     sv_out = int(getattr(user, "session_version", 1) or 1)

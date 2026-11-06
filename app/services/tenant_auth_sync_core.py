@@ -114,7 +114,7 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
                 from app.services.people_workspace import reconcile_tenant_user_person_id_from_platform_user
 
                 try:
-                    await reconcile_tenant_user_person_id_from_platform_user(
+                    await reconcile_workspace_identity_links_for_auth(
                         tdb,
                         tenant_id=int(tenant_id),
                         tenant_user_id=tenant_uid,

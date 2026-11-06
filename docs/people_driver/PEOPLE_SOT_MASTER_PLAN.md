@@ -1,6 +1,6 @@
 # People source of truth — master plan
 
-**Status:** **Checkpoint 1** writers largely complete; **Checkpoint 3** slice (trip/load/pay driver labels) in progress; **1C** remainder next.  
+**Status:** **Checkpoint 1C** complete on auth paths; **Checkpoint 3** in progress; **1D** read overlay largely done (writers/quarantine notes remain).  
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
@@ -422,8 +422,8 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [x] Checkpoint 0 — owner sign-off  
 - [x] Checkpoint 1A — identity-link invariants  
 - [x] Checkpoint 1B — invite/approve writers  
-- [ ] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` done in 1B)*  
-- [ ] Checkpoint 1D — driver quarantine *(approve sync + linked GET `/drivers`; load/trip/pay read overlay — Checkpoint 3 slice 1)*  
+- [x] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` in 1B; login/invite accept + auth sync reconcile `tenant_users.person_id` and `people.platform_user_id`)*  
+- [ ] Checkpoint 1D — driver quarantine *(approve sync + linked GET `/drivers`; load/trip/pay read overlay — Checkpoint 3 slices 1–2)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  
 - [ ] Checkpoint 3 — API/UI rewire *(slice 1: trip/load membership labels, trips nested driver, pay-run payee; slice 2: load nested driver, dashboard roster, driver search + compensation payee, People detail ops rows)*  
