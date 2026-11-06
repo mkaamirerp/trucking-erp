@@ -109,12 +109,12 @@ flowchart LR
 |-------|---------|------|
 | `platform_users.email` | Yes (global) | Login |
 | `tenant_users.email_norm` | Yes (per tenant) | Tenant-local login |
-| `people.email` | **No** | Contact information |
+| `people.email` | **Yes (per tenant, when non-empty)** | Contact information; normalized duplicate check (`lower(btrim(email))`) |
 | `person_applications.email` | No | Intake / evidence |
 
-Two different **`people`** rows in one tenant **may share** the same contact email. People are **never merged automatically by email**. Linking login to Person uses **`platform_user_id`**, **`tenant_users.person_id`**, **`platform_tenant_user_map`**, and **administrator confirmation** — not email alone.
+Two different **`people`** rows in one tenant **must not** share the same non-empty email. Duplicate empty / unset email is allowed. People are **never merged automatically by email**. Linking login to Person uses **`platform_user_id`**, **`tenant_users.person_id`**, **`platform_tenant_user_map`**, and **administrator confirmation** — not email alone.
 
-Checkpoint 1 does **not** add a unique constraint on **`people.email`**. Checkpoint 2 repair, if used, relies on **administrator-approved** survivor maps — not algorithmic merge.
+Tenant DB enforces **`uq_people_tenant_email_norm`** (partial unique index on `tenant_id` + `lower(btrim(email))` where email is non-empty). Checkpoint 2 repair, if used, relies on **administrator-approved** survivor maps — not algorithmic merge.
 
 ---
 

@@ -42,6 +42,7 @@ from app.services.driver_compensation_setup import (
     get_driver_compensation_setup,
 )
 from app.services.people_workspace import (
+    assert_people_email_unique_within_tenant,
     build_people_detail_out,
     build_people_list_items_out,
     driver_role_attached_config_audit_snapshot,
@@ -633,6 +634,21 @@ async def patch_person_core(
         # Normalize email to str for comparison/storage
         if key == "email" and new_val is not None:
             new_val = str(new_val).strip() or None
+        if key == "email" and new_val != old:
+            try:
+                await assert_people_email_unique_within_tenant(
+                    db,
+                    tenant_id=tenant_id,
+                    email=new_val,
+                    exclude_person_id=int(person.id),
+                )
+            except ValueError as exc:
+                if str(exc) == "people_email_duplicate":
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Another person in this company already uses this email.",
+                    ) from exc
+                raise
         if old != new_val:
             changed[key] = {"before": old, "after": new_val}
             setattr(person, key, new_val)

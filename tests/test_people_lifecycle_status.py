@@ -396,6 +396,57 @@ class TestPeopleLifecycleThreeState:
             )
             await tenant_session.commit()
 
+    async def test_core_patch_rejects_duplicate_email(
+        self,
+        client: AsyncClient,
+        override_auth_tenant,
+        tenant_session: AsyncSession,
+        demo_tenant_id: int,
+    ) -> None:
+        suffix = uuid.uuid4().hex[:10]
+        shared = f"shared.{suffix}@pws-test.invalid"
+        p_first = Person(
+            tenant_id=demo_tenant_id,
+            first_name="First",
+            last_name=f"A{suffix}",
+            email=shared,
+            status=PEOPLE_STATUS_ACTIVE,
+        )
+        p_second = Person(
+            tenant_id=demo_tenant_id,
+            first_name="Second",
+            last_name=f"B{suffix}",
+            email=f"other.{suffix}@pws-test.invalid",
+            status=PEOPLE_STATUS_ACTIVE,
+        )
+        tenant_session.add_all([p_first, p_second])
+        await tenant_session.commit()
+        await tenant_session.refresh(p_first)
+        await tenant_session.refresh(p_second)
+        pid_first = int(p_first.id)
+        pid_second = int(p_second.id)
+        try:
+            r_dup = await client.patch(
+                f"/api/v1/people/{pid_second}",
+                json={"email": shared},
+                headers=_auth_headers(),
+            )
+            assert r_dup.status_code == 409, r_dup.text
+            r_case = await client.patch(
+                f"/api/v1/people/{pid_second}",
+                json={"email": shared.upper()},
+                headers=_auth_headers(),
+            )
+            assert r_case.status_code == 409, r_case.text
+        finally:
+            await tenant_session.execute(
+                delete(Person).where(
+                    Person.tenant_id == demo_tenant_id,
+                    Person.id.in_((pid_first, pid_second)),
+                )
+            )
+            await tenant_session.commit()
+
     async def test_failed_audit_rolls_back_status_change(
         self,
         client: AsyncClient,

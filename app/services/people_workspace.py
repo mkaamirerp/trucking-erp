@@ -11,6 +11,8 @@ from typing import Any
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.utils.auth_identity import normalize_auth_email
+
 from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.person import (
@@ -256,6 +258,32 @@ async def overlay_nested_drivers_on_load_responses(
         out.append(item.model_copy(update={"driver": nd}))
     return out
 
+async def assert_people_email_unique_within_tenant(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    email: str | None,
+    exclude_person_id: int | None = None,
+) -> None:
+    """Ensure no other Person in this tenant has the same normalized email.
+
+    Empty or whitespace-only email is skipped (NULL / no email is allowed on multiple rows).
+    Raises ValueError(``people_email_duplicate``) on conflict.
+    """
+    norm = normalize_auth_email(email)
+    if not norm:
+        return
+    stmt = select(Person.id).where(
+        Person.tenant_id == tenant_id,
+        func.lower(func.trim(Person.email)) == norm,
+    )
+    if exclude_person_id is not None:
+        stmt = stmt.where(Person.id != exclude_person_id)
+    existing = await db.scalar(stmt.limit(1))
+    if existing is not None:
+        raise ValueError("people_email_duplicate")
+
+
 async def resolve_person_for_application_materialization(
     db: AsyncSession,
     app: PersonApplication,
@@ -273,6 +301,13 @@ async def resolve_person_for_application_materialization(
         if person is None:
             raise ValueError("application_person_missing")
         return person
+
+    await assert_people_email_unique_within_tenant(
+        db,
+        tenant_id=app.tenant_id,
+        email=people_fields.get("email"),
+        exclude_person_id=None,
+    )
 
     person = Person(tenant_id=app.tenant_id, **people_fields)
     db.add(person)

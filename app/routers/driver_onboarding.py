@@ -481,6 +481,11 @@ async def _ensure_person_entities_for_application(
                 status_code=409,
                 detail="Application is linked to a missing tenant person record",
             ) from exc
+        if str(exc) == "people_email_duplicate":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another person in this company already uses this email.",
+            ) from exc
         raise
 
     if activate:
