@@ -84,14 +84,14 @@ router = APIRouter(prefix="/api/v1/auth", tags=["Auth"])
 logger = logging.getLogger(__name__)
 
 
-async def _reconcile_workspace_person_links_after_auth(
+async def _attempt_workspace_person_link_reconcile(
     tenant_db: AsyncSession,
     *,
     tenant_id: int,
     tenant_user_id: int,
     platform_user_id: str,
 ) -> None:
-    """People SoT 1C: best-effort identity link repair; logs conflicts without blocking login."""
+    """Run 1C repair in the caller's transaction; log conflicts, never raise to caller."""
     from app.services.people_workspace import reconcile_workspace_identity_links_for_auth
 
     try:
@@ -101,7 +101,6 @@ async def _reconcile_workspace_person_links_after_auth(
             tenant_user_id=tenant_user_id,
             platform_user_id=platform_user_id,
         )
-        await tenant_db.commit()
     except ValueError as exc:
         code = str(exc)
         if code in ("identity_link_conflict", "identity_link_orphan_tenant_user_person_id"):
@@ -112,7 +111,6 @@ async def _reconcile_workspace_person_links_after_auth(
                 tenant_user_id,
                 platform_user_id,
             )
-            await tenant_db.rollback()
         else:
             raise
     except IntegrityError as exc:
@@ -123,7 +121,23 @@ async def _reconcile_workspace_person_links_after_auth(
             platform_user_id,
             exc,
         )
-        await tenant_db.rollback()
+
+
+async def _reconcile_workspace_person_links_after_auth(
+    tenant_db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_user_id: int,
+    platform_user_id: str,
+) -> None:
+    """People SoT 1C: best-effort identity link repair; logs conflicts without blocking login."""
+    await _attempt_workspace_person_link_reconcile(
+        tenant_db,
+        tenant_id=tenant_id,
+        tenant_user_id=tenant_user_id,
+        platform_user_id=platform_user_id,
+    )
+    await tenant_db.commit()
 
 
 async def _reconcile_platform_user_person_links(
@@ -661,9 +675,7 @@ async def accept_invite(
             tinv.consumed_at = now
             twm.status = "active"
             if pmap:
-                from app.services.people_workspace import reconcile_workspace_identity_links_for_auth
-
-                await reconcile_workspace_identity_links_for_auth(
+                await _attempt_workspace_person_link_reconcile(
                     tdb,
                     tenant_id=int(tenant_id),
                     tenant_user_id=int(tu.id),
