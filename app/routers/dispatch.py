@@ -24,7 +24,11 @@ async def get_dispatch_board(
 ):
     """Loads grouped by dispatch status for board columns (legacy UI: DeprecatedDispatchPage). No pagination."""
     grouped = await loads_service.list_loads_for_board(db, tenant_id=tenant_id, search=search)
+    flat_loads = [load for items in grouped.values() for load in items]
+    responses = [LoadResponse.model_validate(load) for load in flat_loads]
+    enriched = await loads_service.enrich_load_responses(db, tenant_id, responses)
+    by_id = {int(r.id): r for r in enriched}
     return {
-        status_key: [LoadResponse.model_validate(load) for load in items]
+        status_key: [by_id[int(load.id)] for load in items]
         for status_key, items in grouped.items()
     }
