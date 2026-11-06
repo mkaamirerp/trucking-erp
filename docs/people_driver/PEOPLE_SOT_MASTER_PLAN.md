@@ -426,7 +426,7 @@ Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval
 - [ ] Checkpoint 1D — driver quarantine *(approve sync + linked GET `/drivers`; load/trip/pay read overlay — Checkpoint 3 slices 1–2)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  
-- [ ] Checkpoint 3 — API/UI rewire *(slice 1: trip/load membership labels, trips nested driver, pay-run payee; slice 2: load nested driver, dashboard roster, driver search + compensation payee, People detail ops rows)*  
+- [ ] Checkpoint 3 — API/UI rewire *(slices 1–2: trip/load/pay/dashboard/drivers; slice 3: Admin Users list joins People)*  
 - [ ] Checkpoint Engagements + Payroll  
 - [ ] Checkpoint 4 — column drops  
 - [ ] Checkpoint 5 — docs  

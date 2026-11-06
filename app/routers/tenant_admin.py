@@ -37,6 +37,7 @@ from app.models.platform import (
     UserInvite,
 )
 from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember
+from app.models.person import Person
 from app.services.load_parser_tenant_identity_exclusion import (
     invalidate_load_parser_tenant_identity_cache,
 )
@@ -443,6 +444,8 @@ class UserMemberOut(BaseModel):
     access_level: str  # READ_ONLY | FULL_ACCESS
     membership_status: str
     joined_at: str
+    person_id: int | None = None
+    workforce_display_name: str | None = None
 
 
 class SignInSecurityOut(BaseModel):
@@ -471,6 +474,7 @@ async def list_tenant_users(
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
+    tenant_db: AsyncSession = Depends(get_tenant_db),
 ):
     """List all users in this tenant. Requires tenant membership. READ_ONLY and FULL_ACCESS can list."""
 
@@ -481,6 +485,60 @@ async def list_tenant_users(
             .options(selectinload(PlatformTenantMember.platform_user))
         )
     ).all()
+    platform_user_ids = [str(m.platform_user_id) for m in members]
+    pmap_by_platform: dict[str, PlatformTenantUserMap] = {}
+    tu_by_id: dict[int, TenantUser] = {}
+    people_by_id: dict[int, Person] = {}
+    people_by_platform_uid: dict[str, Person] = {}
+    if platform_user_ids:
+        maps = list(
+            (
+                await db.scalars(
+                    select(PlatformTenantUserMap).where(
+                        PlatformTenantUserMap.tenant_id == tenant_id,
+                        PlatformTenantUserMap.tenant_user_id.isnot(None),
+                        PlatformTenantUserMap.platform_user_id.in_(platform_user_ids),
+                    )
+                )
+            ).all()
+        )
+        pmap_by_platform = {str(m.platform_user_id): m for m in maps}
+        tenant_user_ids = [int(m.tenant_user_id) for m in maps if m.tenant_user_id is not None]
+        if tenant_user_ids:
+            tus = list(
+                (
+                    await tenant_db.scalars(
+                        select(TenantUser).where(
+                            TenantUser.tenant_id == tenant_id,
+                            TenantUser.id.in_(tenant_user_ids),
+                        )
+                    )
+                ).all()
+            )
+            tu_by_id = {int(tu.id): tu for tu in tus}
+        person_ids = [int(tu.person_id) for tu in tu_by_id.values() if tu.person_id is not None]
+        person_stmt = select(Person).where(Person.tenant_id == tenant_id)
+        if person_ids and platform_user_ids:
+            from sqlalchemy import or_
+
+            person_stmt = person_stmt.where(
+                or_(
+                    Person.id.in_(person_ids),
+                    Person.platform_user_id.in_(platform_user_ids),
+                )
+            )
+        elif person_ids:
+            person_stmt = person_stmt.where(Person.id.in_(person_ids))
+        elif platform_user_ids:
+            person_stmt = person_stmt.where(Person.platform_user_id.in_(platform_user_ids))
+        else:
+            person_stmt = None
+        if person_stmt is not None:
+            for person in (await tenant_db.scalars(person_stmt)).all():
+                people_by_id[int(person.id)] = person
+                if person.platform_user_id:
+                    people_by_platform_uid[str(person.platform_user_id)] = person
+
     result = []
     for m in members:
         membership = await db.scalar(
@@ -489,11 +547,25 @@ async def list_tenant_users(
                 TenantMembership.tenant_id == tenant_id,
             ).limit(1)
         )
-        display = (
+        platform_display = (
             (m.platform_user.username or "").strip()
             or f"{(m.platform_user.first_name or '')} {(m.platform_user.last_name or '')}".strip()
             or m.platform_user.email
         )
+        person_id: int | None = None
+        workforce_display_name: str | None = None
+        pmap = pmap_by_platform.get(str(m.platform_user_id))
+        person: Person | None = people_by_platform_uid.get(str(m.platform_user_id))
+        if pmap is not None:
+            tu = tu_by_id.get(int(pmap.tenant_user_id))
+            if tu is not None and tu.person_id is not None:
+                person = people_by_id.get(int(tu.person_id)) or person
+        if person is not None:
+            person_id = int(person.id)
+            workforce_display_name = (
+                f"{person.first_name or ''} {person.last_name or ''}".strip() or None
+            )
+        display = workforce_display_name or platform_display
         result.append(
             UserMemberOut(
                 user_id=m.platform_user_id,
@@ -503,6 +575,8 @@ async def list_tenant_users(
                 access_level=role_to_access_level(m.role or "TENANT_MEMBER"),
                 membership_status=membership.status if membership else "unknown",
                 joined_at=membership.joined_at.isoformat() if membership and membership.joined_at else "",
+                person_id=person_id,
+                workforce_display_name=workforce_display_name,
             )
         )
     return result
