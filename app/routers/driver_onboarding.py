@@ -83,6 +83,10 @@ from app.services.person_application_onboarding import (
     set_submitted_lane_on_applicant_submit,
     setup_status_after_approval,
 )
+from app.services.people_workspace import (
+    normalize_occupational_role_code,
+    resolve_person_for_application_materialization,
+)
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
 
 logger = logging.getLogger(__name__)
@@ -447,30 +451,34 @@ async def _ensure_person_entities_for_application(
     """
     data = _person_application_canonical_data(app)
     people_fields = _payload_to_people_fields(data)
-    role_code = (app.requested_role_code or "DRIVER").strip().upper()
-    if role_code not in APPLICATION_TYPES:
-        role_code = "OTHER"
+    try:
+        role_code = normalize_occupational_role_code(app.requested_role_code)
+    except ValueError as exc:
+        detail = str(exc)
+        if detail.startswith("role_code_not_occupational:"):
+            forbidden = detail.split(":", 1)[-1]
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    f"Requested role {forbidden!r} is workspace authority, not an occupational role. "
+                    "Use membership/RBAC for Root Admin; assign DRIVER, DISPATCHER, etc. on approval."
+                ),
+            ) from exc
+        raise
     workflow_type = _application_workflow_type(app)
     materialize_driver_extension = role_code == "DRIVER" and workflow_type == "DRIVER"
 
-    person: Person | None = None
-    if app.person_id is not None:
-        person = await db.scalar(
-            select(Person).where(
-                Person.id == app.person_id,
-                Person.tenant_id == app.tenant_id,
-            )
+    try:
+        person = await resolve_person_for_application_materialization(
+            db, app, people_fields=people_fields
         )
-        if person is None:
-            raise HTTPException(status_code=409, detail="Application is linked to a missing tenant person record")
-    else:
-        person = Person(
-            tenant_id=app.tenant_id,
-            **people_fields,
-        )
-        db.add(person)
-        await db.flush()
-        app.person_id = person.id
+    except ValueError as exc:
+        if str(exc) == "application_person_missing":
+            raise HTTPException(
+                status_code=409,
+                detail="Application is linked to a missing tenant person record",
+            ) from exc
+        raise
 
     if activate:
         from app.models.person import PEOPLE_STATUS_ACTIVE

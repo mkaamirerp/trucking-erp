@@ -1,79 +1,215 @@
 # People source of truth — master plan
 
-**Status:** Owner-approved **structure for discussion**; **no broad implementation** until you explicitly approve Agent mode per checkpoint.  
-**Branch context:** `people-slice-1` (People Slice 1 lifecycle **must not be reverted**).  
-**Replaces:** fragmented Cursor plans `people_identity_wiring_14faec46` and `people_sot_schema_rewire_3cfcb7d2` (deleted).
+**Status:** **Checkpoint 1B in progress** (owner approved plan; first execution slice: invite/approve identity + occupational roles).  
+**Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
+**Document type:** Architecture and delivery plan (not a code diff or migration script).
 
 ---
 
 ## Executive summary
 
-TruckERP grew by **isolated modules**: each feature added tables with duplicate name/email/phone and weak links, so one human (e.g. Mohammad Amir Khokhar) appears as many unrelated records. The fix is **not** more department tables (`HR.payee_id`, `Mechanic.payee_id`, …) and **not** treating **`drivers`** as “the employee.”
+TruckERP grew by **isolated modules**: duplicate name/email/phone and weak links made one human appear as many records. The target separates **who someone is** (`people`), **what job they do** (`person_roles`), **who runs the workspace** (membership / **Tenant Root Admin**), **who can use the app** (RBAC), and **how they are paid** (**person_engagements** → **payees**). Legacy **`drivers`** stays only as a thin FK map until Load/Trip migration.
 
-**Target model:**
+**Execution order:**
 
-- **`people`** — one row per human per tenant (profile, workforce status, hire/term, **`payee_id`**).
-- **`person_roles`** — driver, dispatcher, mechanic, HR, … (roles, not separate people).
-- **`person_applications`** — onboarding intake + workflow + role on invite; linked by **`person_id`**; not a live profile master after link.
-- **Payroll** — **`payees` + `compensation_profiles`** (extended): pay **the person**; rates keyed by **role**; manager sets at **onboarding** approve.
-- **`drivers`** — **keep a thin table for now** only as **`person_id` ↔ `driver_id`** for legacy trip/load/fuel/doc FKs. **Rosters and assignment use `people` + roles**, not `SELECT FROM drivers`.
-
-**Execution order (owner lock):**
-
-1. **Settle schema + writer rules** (Checkpoint 1) → **STOP** for approval.  
-2. **Repair demo duplicates** where needed for constraints (Checkpoint 2) → **STOP**.  
-3. **Rewire APIs/UI** to People + roles (Checkpoint 3) → **STOP** per batch.  
-4. **Payroll checkpoint** — `people.payee_id`, unwind `drivers.payee_id` (separate STOP, `AGENTS.md`).  
-5. **Quarantine shrink** — drop duplicate columns on `drivers`, apps, login (Checkpoint 4).  
-6. **Later** — Load/Trip rewire to `person_id`; **drop `drivers` table** (Checkpoint 6, owner + MASTER.md).
+1. **Checkpoint 0** — owner sign-off on this document.  
+2. **Checkpoint 1** — schema + writers (identity links; occupational roles; audit on People edits).  
+3. **Checkpoint 2** — optional data repair (administrator-chosen maps only).  
+4. **Checkpoint 3** — rewire reads/APIs to **People + occupational roles**.  
+5. **Checkpoint Engagements + Payroll** — **`person_engagements`**, pay chain, unwind **`drivers.payee_id`**.  
+6. **Checkpoint 4** — quarantine / drop redundant columns on **`drivers`** and satellites.  
+7. **Checkpoint 5** — repo docs / GPTMASTER pointer.  
+8. **Checkpoint 6** — Load/Trip migration; drop **`drivers`** table.
 
 ```mermaid
 flowchart TB
-  subgraph now [Now approved to keep]
-    ThinDrv[drivers thin FK map only]
+  subgraph planes [Target]
+    PU[platform_users]
+    Root[TENANT_ROOT_ADMIN membership]
+    People[people]
+    Roles[person_roles]
+    Eng[person_engagements]
+    Payee[payees]
+    App[person_applications]
   end
-  subgraph phase1 [After schema approved]
-    Schema[Checkpoint 1 writers plus links]
-    Repair[Checkpoint 2 demo repair]
+  PU --> Root
+  People --> Roles
+  People --> Eng
+  Eng --> Payee
+  App --> People
+  subgraph driversPath [Drivers delivery]
+    Thin[thin drivers map]
+    Rewire[People roles rewire]
+    Quar[quarantine]
+    LT[Load Trip]
+    Drop[drop drivers]
   end
-  subgraph phase2 [After rewire]
-    Rewire[Checkpoint 3 People plus roles]
-    Pay[Checkpoint Payroll]
-    Shrink[Checkpoint 4 column drops]
-  end
-  subgraph later [Load Trip owner approval]
-    DropDrv[Checkpoint 6 drop drivers table]
-  end
-  Schema --> Repair --> Rewire --> Pay --> Shrink --> DropDrv
-  ThinDrv -.->|quarantine then remove| DropDrv
+  Thin --> Rewire --> Quar --> LT --> Drop
 ```
 
 ---
 
-## Decisions ledger (yes / no — from owner discussion)
+## 1. Workspace creator and Tenant Root Admin
+
+**Global login.** The workspace creator is one **`platform_users`** row (unique email). The same account can be Root Admin on **multiple workspaces**.
+
+**Tenant Root Admin.** On workspace creation the creator receives **`TENANT_ROOT_ADMIN`** authority for **that workspace only** — not platform-wide super-admin. Authority is stored in **platform-to-tenant membership**, not in **`person_roles`**. There is no second password and no extra **`people`** row created only because someone is Root Admin.
+
+**Workforce status.** Root Admin authority does **not** depend on **`people.status`**. Suspending a Person does not silently remove workspace root access; that requires explicit RBAC / ownership transfer.
+
+**Last Root Admin.** The product must never leave a workspace without at least one Root Admin-capable principal. Ownership transfer is an explicit workflow (implemented in RBAC / tenant-admin modules).
+
+**One person, many hats.** The same human may be creator, Root Admin, and driver (`person_roles.DRIVER`) with **one** **`people`** row per tenant when linked.
+
+### Membership tables (existing — no new tables)
+
+Target meaning is **`TENANT_ROOT_ADMIN`**. Today’s role strings are transitional until an RBAC checkpoint aligns JWT claims and writers.
+
+| Table | Database | Purpose today | Target |
+|-------|----------|---------------|--------|
+| `platform_tenant_members` | Platform | Workspace `role` (e.g. TENANT_ADMIN, TENANT_OWNER) | Root Admin authority |
+| `tenant_memberships` | Platform | Access gate: `status`, `is_break_glass_owner` | Gate + creator / break-glass alignment |
+| `tenant_workspace_members` | Tenant | Role/status with `tenant_users` when auth is tenant-local | Same access semantics as platform path |
+| `tenant_auth_mode` | Platform | `platform` vs tenant JWT | Both paths share Root Admin semantics |
+| `platform_tenant_user_map` | Platform | `platform_user_id` ↔ `tenant_user_id` | Cross-DB identity bridge |
+| `tenant_users` | Tenant | Login; optional `person_id` | Account security; link to `people` for workforce |
+
+Root Admin and **`TENANT_*`** strings belong here and in RBAC — **not** in **`person_roles`**.
+
+---
+
+## 2. Identity, ownership, permissions, and occupation
+
+| Concern | Authoritative place |
+|---------|---------------------|
+| Permanent human | **`people`** (optional **`platform_user_id`**) |
+| Occupational role | **`person_roles`** — DRIVER, DISPATCHER, MECHANIC, HR, … |
+| Workspace ownership / Root Admin | Platform membership (**§1**) |
+| App permissions | Tenant-scoped **RBAC** |
+| Workforce lifecycle | **`people.status`**: ACTIVE, SUSPENDED, DISABLED |
+| Account security | **`platform_users`**, **`tenant_users`** (password, session, lockout) |
+
+**`person_roles`** holds **job roles only**. Do not store workspace **`OWNER`**, **`TENANT_*`**, or Root Admin there. (Today’s creator seed still inserts occupational **`OWNER`** — listed in §7.)
+
+```mermaid
+flowchart LR
+  People[people]
+  PR[person_roles]
+  Mem[membership Root Admin]
+  RBAC[tenant RBAC]
+  People --> PR
+  Mem --> RBAC
+```
+
+---
+
+## 3. Email identity
+
+| Field | Unique? | Role |
+|-------|---------|------|
+| `platform_users.email` | Yes (global) | Login |
+| `tenant_users.email_norm` | Yes (per tenant) | Tenant-local login |
+| `people.email` | **No** | Contact information |
+| `person_applications.email` | No | Intake / evidence |
+
+Two different **`people`** rows in one tenant **may share** the same contact email. People are **never merged automatically by email**. Linking login to Person uses **`platform_user_id`**, **`tenant_users.person_id`**, **`platform_tenant_user_map`**, and **administrator confirmation** — not email alone.
+
+Checkpoint 1 does **not** add a unique constraint on **`people.email`**. Checkpoint 2 repair, if used, relies on **administrator-approved** survivor maps — not algorithmic merge.
+
+---
+
+## 4. Person engagements and payroll (target)
+
+**Employment history.** Add **`person_engagements`**: one row per employment or contract **period** per **`person_id`**. Termination and rehire add **new rows**. Full history does **not** live on a single **`people.hire_date` / `termination_date`** pair (and not on **`drivers`** hire fields long term).
+
+**Pay chain (target):**
+
+```
+people → person_engagements → payees → compensation_profiles
+```
+
+- **`payees`**: separate financial identity.  
+- Payee link on **`person_engagements`** (engagement → payee).  
+- **Role-specific pay** on **`compensation_profiles`** with **effective_from / effective_to** history.
+
+**Open for owner confirmation before build:** engagement ↔ payee cardinality (e.g. one payee per engagement vs one payee reused across engagements).
+
+**Today:** many tenants still use **`drivers.payee_id`** and **`pay_profiles`**; some lines lack **`payees` / `compensation_profiles`**. The engagement chain replaces that in **Checkpoint Engagements + Payroll**.
+
+---
+
+## 5. Applicants and People
+
+| Topic | Rule |
+|-------|------|
+| **`people.status`** | ACTIVE, SUSPENDED, DISABLED only — **no APPLICANT** |
+| Applicant pipeline | **`person_applications.status`** (DRAFT, SUBMITTED, APPROVED, REJECTED, …) |
+| Employment / contract | **`person_engagements`** when hired — not inferred from application alone |
+| Frozen evidence | **`intake_submitted_snapshot`**, **`intake_review_audit`**, application columns after submit |
+| People edit history | **`tenant_audit_logs`** |
+
+**Writer policy:** every canonical create/update to workforce fields on **`people`** must write **`tenant_audit_logs`** in the **same transaction**.
+
+Applicants are identified by **application rows** (often **`person_id` null** until linked). Active workforce is **`people.status`**, engagements, and occupational roles.
+
+---
+
+## 6. Drivers (sequence locked)
+
+| Step | Deliverable |
+|------|-------------|
+| Now | Thin **`drivers`**: **`person_id` ↔ `driver_id`** for legacy FKs only — not roster, not pay master |
+| Rewire | Rosters and assignment from **`people` + `person_roles` (DRIVER)**; map to **`driver_id`** only when persistence requires it |
+| Quarantine | Profile, hire/term, **`payee_id`**, roster **`is_active`** on **`drivers`** are not authoritative |
+| Load/Trip | Execution migration per Load/Trip MASTER |
+| End | Drop **`drivers`** table (or archive view) |
+
+No new driver identity tables.
+
+---
+
+## 7. Known gaps (current implementation vs target)
+
+Facts from code and database review. **Target** columns describe this plan.
+
+| Gap | Current implementation | Target / checkpoint |
+|-----|------------------------|---------------------|
+| Creator seed SQL | References removed **`people.is_active`** | **`people.status`** — Checkpoint 1C |
+| Creator **`person_roles`** | Seeds occupational **`OWNER`** | Job roles only; Root Admin on membership — §1–§2, Checkpoint 1B |
+| Membership roles | TENANT_ADMIN, TENANT_OWNER, break-glass mix | **`TENANT_ROOT_ADMIN`** semantics — RBAC checkpoint |
+| Login ↔ Person | Often missing **`tenant_users.person_id`** | Checkpoint 1A / 1C |
+| Dual auth | **`platform_users`** + **`tenant_users`** via **`tenant_auth_mode`** | Shared Root Admin semantics — §1 |
+| **`person_roles` constraints** | Unique active-role constraint missing on some DBs | Verify in schema STOP |
+| Pay wiring | **`drivers.payee_id`**, **`pay_profiles`** on some tenants | §4, Engagements + Payroll checkpoint |
+| Duplicate **`people`** without links | Approve without stable identity keys | Checkpoint 1B; optional admin repair — Checkpoint 2 |
+| ORM vs DB | e.g. **`identity_link_type`** on map | Schema STOP |
+
+On **`tenant_demo`**, multiple **`people`** rows share a contact email — **allowed** under §3.
+
+---
+
+## Decisions ledger (summary)
 
 | Topic | Decision |
 |--------|----------|
-| Revert People Slice 1 (`people.status`, lifecycle APIs) | **No** |
-| One human = one `people` row per tenant | **Yes** |
-| Driver, dispatcher, mechanic, HR are **roles** (`person_roles`), not separate humans | **Yes** |
-| You **hire** and **terminate** the **person** (dates on `people`), not “the driver row” | **Yes** |
-| You **pay** the **person** (`people.payee_id` → `payees`), not “driver #7” | **Yes** |
-| Pay structure (mile, hourly, commission) lives in **Payroll tables**, set by manager at **onboarding** | **Yes** |
-| Add `dispatchers.payee_id`, `hr.payee_id`, `mechanics.payee_id`, or per-department payee columns | **No** |
-| Role-scoped compensation on **same payee** (multiple profiles by `role_code`) | **Yes** (Payroll checkpoint) |
-| List rosters and assign trips using **`people` + `person_roles`** | **Yes** |
-| Use **`drivers` table** as the workforce directory or “who is a driver” | **No** |
-| Keep **`drivers` table thin for now** (`person_id` → `driver_id` for legacy FKs) | **Yes** |
-| Create a **`drivers` row** for dispatcher / HR / mechanic **only** onboarding | **No** |
-| Lazy-create **`drivers` row** only when persisting a write that still requires `driver_id`, after Person + DRIVER role chosen | **Yes** |
-| Old pattern: everyone workforce-shaped crammed into **`drivers`** (owner = dispatcher = mechanic) | **Reject** — historical mistake |
-| `person_applications` as editable profile master after `person_id` linked | **No** — read-through to `people`; JSON/columns = evidence |
-| New tenant table storing workforce name/email without `person_id` | **No** (STOP per `AGENTS.md`) |
-| Drop legacy **`driver_onboarding_submissions`** | **Yes** — migration in repo; applied local FMP demo line |
-| Implement broad UI rewire before schema/writers approved | **No** |
-| Delete **`drivers` table** before Load/Trip FK rewire | **No** |
-| Commit/push/deploy without owner saying so | **No** |
+| Revert People Slice 1 **`people.status`** | No |
+| One **`people`** row per human per tenant when correctly linked | Yes |
+| Occupational roles on **`person_roles`** only | Yes |
+| **`person_roles.OWNER`** for workspace creator | No |
+| **`TENANT_ROOT_ADMIN`** on membership | Yes |
+| Root Admin tied to **`people.status`** | No |
+| **`people.email` unique** | No |
+| Auto-merge People by email | No |
+| **`person_engagements`** for employment periods | Yes (target) |
+| **`people.hire_date` / `termination_date`** as full history | No |
+| Pay: **Person → Engagement → Payee** | Yes (cardinality pending) |
+| Pay master on **`people.payee_id`** or **`payees.person_id`** bypassing engagements | No |
+| **`people.status` APPLICANT** | No |
+| **`tenant_audit_logs`** on every canonical People edit | Yes (same transaction) |
+| Per-department **`*.payee_id`** tables | No |
+| Rosters from **`people` + `person_roles`**, not **`drivers`** | Yes |
+| Thin **`drivers`** → rewire → quarantine → Load/Trip → drop | Yes |
+| Start Checkpoint 1 before sign-off | No |
 
 ---
 
@@ -85,11 +221,11 @@ Each capability was built as a **greenfield module** with a **full profile copy*
 |---------|----------|---------|
 | People page | `people`, `person_roles`, `driver_profiles` | Canonical but not wired to invite/login |
 | Admin Users | `platform_users`, `tenant_users` | Profile copy; invite often **no `person_id`** |
-| Onboarding | `person_applications` | Invite **no Person** until approve; duplicate profile columns |
-| Dispatch / pay (legacy) | `drivers` | Second person + **`payee_id`**; roster queries hit **`drivers`** |
-| Payroll (partial) | `payees`, `compensation_profiles` | Reachable only via **`drivers.payee_id`** today |
+| Onboarding | `person_applications` | Late **`person_id`**; duplicate profile columns |
+| Dispatch / pay (legacy) | `drivers` | Roster and **`payee_id`** on wrong layer |
+| Payroll (partial) | `payees`, `compensation_profiles` | Often reached only via **`drivers.payee_id`** |
 
-**Payroll drift:** If payee exists only on **`drivers`**, you either fake non-drivers as drivers or invent **`*.payee_id`** per department. Owner fix: **`people.payee_id`** + role on compensation.
+If payee lives only on **`drivers`**, payroll forces fake driver rows or **`*.payee_id`** per department. Target: **§4** engagement chain.
 
 ---
 
@@ -102,212 +238,167 @@ flowchart LR
   App --> Person[people]
   Approve[Approve] --> Roles[person_roles]
   Person --> Roles
-  Person --> Payee[people.payee_id to payees]
-  Payee --> Comp[compensation_profiles by role]
-  Assign[Assign load or trip] --> Pick[people where DRIVER role]
+  Person --> Eng[person_engagements]
+  Eng --> Payee[payees]
+  Payee --> Comp[compensation_profiles]
+  Assign[Assign load or trip] --> Pick[people DRIVER role]
   Pick --> Person
-  Pick -->|legacy write only| Map[drivers person_id to driver_id]
+  Pick -->|legacy write| Map[drivers map]
 ```
 
 ### Layer table
 
 | Layer | Tables | Responsibility |
-|-------|--------|------------------|
-| Identity + roster | **`people`**, **`person_roles`** | Who exists; who has which role; assignment pick lists |
-| Intake | **`person_applications`** | Link, role on invite, workflow, frozen JSON evidence |
-| Person-scoped driver facts | **`driver_profiles`**, **`driver_person_extensions`** | License, classification — on **`person_id`**, not driver-as-person |
-| Pay | **`payees`**, **`compensation_profiles`** (+ future Payroll) | **`people.payee_id`**; rates by **role** |
-| Login | **`tenant_users`**, **`platform_users`** | Auth; **`tenant_users.person_id`** for workforce |
-| Legacy FK map (temporary) | **`drivers`** | **`driver_id`** only where trips/loads/fuel/docs still require it |
+|-------|--------|----------------|
+| Identity + roster | **`people`**, **`person_roles`** | Who exists; assignment pick lists |
+| Intake | **`person_applications`** | Workflow, role on invite, frozen evidence |
+| Driver facts | **`driver_profiles`**, **`driver_person_extensions`** | License / classification on **`person_id`** |
+| Employment + pay (target) | **`person_engagements`**, **`payees`**, **`compensation_profiles`** | Periods; financial identity; role rates |
+| Login | **`platform_users`**, **`tenant_users`**, membership tables | Auth + Root Admin — **§1** |
+| Legacy FK map | **`drivers`** | **`driver_id`** where trips/loads/fuel/docs still require it |
 
-### `people` — live master (target columns)
+### `people` — target columns
 
 | Column group | Notes |
 |--------------|--------|
 | `id`, `tenant_id` | Identity |
-| `platform_user_id` | Optional login link |
-| **`payee_id`** (target) | → `payees.id`, one payee per person |
-| **`status`** | Workforce ACTIVE / SUSPENDED / DISABLED (Slice 1; not login LOCKED) |
-| `first_name`, `last_name`, `phone`, `email`, address*, `notes` | **Canonical profile** |
-| **`hire_date`, `termination_date`** (target migration) | Employment on **person**, not on `drivers` |
+| `platform_user_id` | Optional login link (partial unique per tenant when set) |
+| **`status`** | ACTIVE / SUSPENDED / DISABLED — not login LOCKED |
+| Profile | Name, phone, **email (contact, not unique)**, address, notes |
+| **Not on `people`** | Root Admin, occupational roles, payee master FK, employment history as one date pair |
 
 ### On approve (target writers)
 
-1. **Find-or-create** one **`people`** row (dedupe by normalized email).  
-2. Add **`person_roles`** for **`requested_role_code`** (and any admin-added roles).  
-3. Write **Payroll** for that role (Payroll checkpoint — not gated on `drivers`).  
-4. **Only if** a legacy API write needs **`driver_id`**: ensure **`drivers`** row as map for **`person_id`** with DRIVER role — **not** the source of “who is a driver.”
-
----
-
-## `drivers` table lifecycle (owner sequence)
-
-| Phase | `drivers` meaning |
-|-------|-------------------|
-| **Now (approved)** | Thin table stays. Rows = **`person_id` ↔ `driver_id`**. No roster semantics. |
-| **After Checkpoint 1–3** | Quarantine: profile, hire/term, **`payee_id`**, **`is_active`** no longer authoritative — reads/writes go through **`people`** + **`person_roles`**. |
-| **After Checkpoint 4** | Drop quarantined **columns** on `drivers` where safe (keep `id`, `tenant_id`, `person_id` until FK rewire). |
-| **Checkpoint 6 (later)** | Load/Trip keys **`person_id`** (or approved ops model); **drop table or replace with view**. |
-
-**Eligibility (target):** `people.status` + active **`person_roles`** — **not** `drivers.is_active` as master.
+1. Resolve **`people`** via **identity links** or **administrator action** (§3).  
+2. Add **`person_roles`** for **`requested_role_code`**.  
+3. Create **`person_engagements`** and payee/compensation when employment starts (Engagements + Payroll checkpoint).  
+4. Ensure thin **`drivers`** row only if a write still needs **`driver_id`**.  
+5. Write **`tenant_audit_logs`** for canonical People changes.  
+6. Creator path: membership Root Admin — **no** occupational **`OWNER`** seed.
 
 ---
 
 ## Quarantine summary
 
-**Quarantine** = column may exist temporarily; **product must not treat it as master**.
+**Quarantine** = column may remain temporarily; product treats **`people`** (and **`driver_profiles`** for license) as master.
 
-| Table | Quarantined (master → `people` or `driver_profiles`) | Stays |
-|-------|------------------------------------------------------|--------|
-| **`drivers`** | name, contact, hire/term, license copies, **`payee_id`**, **`is_active`** as roster | `id`, `tenant_id`, `person_id` until table dropped |
-| **`tenant_users`** | `first_name`, `last_name` for workforce | auth fields, **`person_id`** |
-| **`person_applications`** | live profile columns after link | workflow, JSON evidence |
-| **`platform_users`** | workforce display | login plane; map via `people.platform_user_id` |
-
-**Allowed duplication:** FKs, workflow fields, **`intake_submitted_snapshot`**, audit JSON — not three editable copies of the same live name.
-
-**Not in scope:** brokers, load stops, fuel vendor fields — same column names, different domain.
+| Table | Quarantined fields | Stays for now |
+|-------|-------------------|---------------|
+| **`drivers`** | name, contact, hire/term, license copies, **`payee_id`**, roster **`is_active`** | `id`, `tenant_id`, `person_id` until table dropped |
+| **`tenant_users`** | display first/last for workforce | auth, **`person_id`** |
+| **`person_applications`** | live profile after link | workflow, JSON evidence |
 
 ---
 
-## Evidence base (local `tenant_demo`, tenant_id 53 — read-only audit)
-
-Snapshot from Phase A (discussion DB on owner laptop; not EC2 unless re-run):
+## Evidence base (`tenant_demo`, tenant_id 53 — read-only)
 
 | Metric | Count |
 |--------|------:|
 | `people` | 16 |
 | `person_applications` | 218 |
-| Duplicate `people` same email `mkaamir@gmail.com` | **5** ids (1, 2, 3, 35, 36) |
-| `tenant_users` same email, **`person_id` null** | 1 |
+| Same contact email `mkaamir@gmail.com` on multiple **`people`** | **5** ids |
+| `tenant_users` with **`person_id` null** (same email) | 1 |
 | APPROVED app with **`person_id` null** | 1 (app id 6) |
-| Unlinked legacy `drivers` | 8 |
-| `driver_onboarding_submissions` | **0 rows** — table removed via migration |
+| Unlinked legacy **`drivers`** | 8 |
 
-**Duplicate cause:** Person created **per approve** without email dedupe; invite does not create Person; login never linked.
-
-**Field duplication:** 11 profile-style columns on `person_applications` mirrored on `people`; 4 again on `drivers`; 2 + email on `tenant_users`.
-
-Re-run audit: owner says **“report”** — SQL on approved DB only.
+Re-run when owner requests **“report”** on an approved database only.
 
 ---
 
-## Already done (pending commit if not on branch)
+## Already done (repo / local)
 
-- Tenant migrations to **drop `driver_onboarding_submissions`**:  
-  `alembic_tenant/drop_driver_onboarding_submissions_ddl.py`,  
-  `alembic_tenant/versions/drop_driver_onboarding_submissions_fmp.py`,  
-  `drop_driver_onboarding_submissions_x5.py`  
-- Guard updates: `scripts/tenant_revision_plan.py`, `scripts/tenant_migrate_preflight.sh`, `.github/workflows/alembic_guard.yml`  
-- Local demo FMP line upgraded through **`drop_driver_onboarding_submissions_fmp`** (verify API image bake + x5 siblings when owner approves migrate).
+- Drop **`driver_onboarding_submissions`** migrations and guard scripts (confirm commit on branch).  
+- Local FMP demo line may be upgraded through **`drop_driver_onboarding_submissions_fmp`**.
 
 ---
 
-## Checkpoints (one at a time — STOP after each)
+## Checkpoints (STOP after each)
 
-### Checkpoint 0 — Structure lock
+### Checkpoint 0 — Owner sign-off
 
-**This document.** Owner approves ledger + order before Checkpoint 1 Agent work.
+- [x] §1 Root Admin and membership model  
+- [x] §2 four planes  
+- [x] §3 email policy  
+- [x] §4 engagements + pay chain (including cardinality decision)  
+- [x] §5 applicants + audit  
+- [x] §6 drivers sequence  
+- [x] §7 known gaps acknowledged  
+
+**Signed off** — Checkpoint 1 execution started (slice **1B** first).
 
 ---
 
-### Checkpoint 1 — Schema + writers (no broad UI)
+### Checkpoint 1 — Schema + writers
 
-**Goal:** One Person policy; early `person_id` on apps; no new duplicate People.
+**Goal:** Identity links; early **`person_applications.person_id`** where policy allows; occupational **`person_roles`**; People audit.
 
 | Slice | Work |
 |-------|------|
-| **1A** | Unique partial index on `(tenant_id, lower(trim(email)))` where email present — **fail closed** if dupes (repair first). |
-| **1B** | Invite: find-or-create `people`, set `person_applications.person_id`. Approve: dedupe by email; **`person_roles`** for all roles; **`drivers` map only at legacy write boundary**. |
-| **1C** | Admin invite: set `tenant_users.person_id` (+ `platform_user_id` when applicable). |
-| **1D** | Stop refreshing canonical fields onto `drivers` after link; APIs return names from **`people`**. |
+| **1A** | Identity-link invariants: **`platform_user_id`**, **`tenant_users.person_id`**, map rows |
+| **1B** | Invite/approve writers; Person resolution via identity keys or admin confirmation; no occupational **`OWNER`** on seed |
+| **1C** | Login ↔ Person; provisioning uses **`people.status`** (not **`is_active`**) |
+| **1D** | Driver quarantine; API names from **`people`** |
+| **1E** | Canonical People edits + **`tenant_audit_logs`** in one transaction |
 
-**Tests:** disposable DB — same email → one `people.id`; PATCH driver name when linked → 409.
-
-**Files (extend in place):** `app/routers/admin_onboarding.py`, `driver_onboarding.py`, `tenant_admin.py`, `app/services/people_workspace.py`.
+**Tests:** disposable DB — identity-link scenarios (not “same email forces one Person”).
 
 **STOP** for owner review.
 
 ---
 
-### Checkpoint 2 — Data repair (owner-approved DB)
+### Checkpoint 2 — Data repair (optional)
 
-- Survivor map for duplicate emails (owner picks canonical ids).  
-- Repoint `person_applications`, `drivers`, `tenant_users` **`person_id`**.  
-- Fix app **#6** null `person_id`.  
-- Clone first; paste before/after counts. **STOP** before shared hosts.
+Administrator-approved link and survivor maps on a **clone** first. **STOP** before shared hosts.
 
 ---
 
-### Checkpoint 3 — Rewire reads (People + roles)
+### Checkpoint 3 — Rewire reads
 
-1. People workspace — links to app, login, legacy `driver_id` map if present.  
-2. Driver APIs — join **`people`**; deprecate duplicate fields in responses.  
-3. Onboarding admin — show `person_id`, filter by person.  
-4. Admin Users — `person_id`, “Open in People.”  
-5. **Dispatch assignment** — picker = **`people` + DRIVER `person_roles` + `people.status`**; map to **`driver_id`** only if persistence requires it.
+People workspace, onboarding admin, Admin Users, dispatch picker from **`people` + DRIVER `person_roles` + `people.status`**; legacy **`driver_id`** only at persistence boundary.
 
-**Forbidden:** assignment UX listing **`drivers`** as roster; profile PATCH on `drivers` / `tenant_users` bypassing People.
-
-**STOP** after each batch.
+**STOP** per batch.
 
 ---
 
-### Checkpoint Payroll — Person-scoped pay (STOP `AGENTS.md`)
+### Checkpoint Engagements + Payroll
 
-- Add **`people.payee_id`** → **`payees`**; prefer **`payees.person_id`**.  
-- **`compensation_profiles`** (or successor) keyed by **payee + `role_code`**.  
-- Onboarding compensation card writes Payroll for **`requested_role_code`** without requiring **`drivers`**.  
-- Deprecate **`drivers.payee_id`** in writers and pay-run resolution.
-
-**Forbidden:** department **`*.payee_id`** tables.
+- DDL for **`person_engagements`** with payee FK (§4).  
+- Owner confirms engagement ↔ payee cardinality.  
+- Role-scoped **`compensation_profiles`**; retire **`drivers.payee_id`**.  
+- **STOP** per **`AGENTS.md`**.
 
 ---
 
-### Checkpoint 4 — Schema shrink (optional)
+### Checkpoint 4 — Schema shrink
 
-Drop redundant columns when grep proves zero readers:
-
-- `drivers`: profile, hire/term, license copies, **`payee_id`**.  
-- `person_applications`: optional collapse of live profile columns to JSON-only (owner choice).  
-- `tenant_users`: display first/last if always from People.
-
-Separate migrations per drop.
+Drop quarantined columns on **`drivers`** and satellites when nothing reads them.
 
 ---
 
-### Checkpoint 5 — Repo docs
+### Checkpoint 5 — Repo documentation
 
-- Keep **`docs/people_driver/PEOPLE_SOT_MASTER_PLAN.md`** current.  
-- Add audit artifact e.g. `IDENTITY_FIELD_DUPLICATION_AUDIT_tenant_demo.md` when re-run.  
-- Short pointer in **`GPTMASTER.md`** Step 1 (does not replace `people-first-operational-projections.mdc`).
+This plan, audit artifacts, **`GPTMASTER.md`** pointer.
 
 ---
 
-### Checkpoint 6 — Drop `drivers` table (Load/Trip — out of scope until approved)
+### Checkpoint 6 — Drop `drivers` (Load/Trip)
 
-- Rewire `loads` / `trips` / fuel / docs to **`person_id`** (or approved ops model per `docs/load_trip/MASTER.md`).  
-- Migrate historical **`driver_id`** or retain map in archive.  
-- Drop **`drivers`** or replace with view.
-
-**STOP** — cross-module; owner + MASTER.md.
+Rewire execution FKs; drop **`drivers`**. **STOP** with Load/Trip owner approval.
 
 ---
 
 ## Process rules
 
-- **Discussion** in chat; **report** = rerun SQL/code evidence when owner asks.  
-- One checkpoint = one review commit; **push/deploy/migrate** only when owner authorizes.  
-- Local demo **`tenant_demo`** for audits unless owner approves EC2.  
-- No `git commit --no-verify`; no `TRUCKERP_PROTECTED_APPROVED` by agent.  
-- Cross-module changes (pay runs, trips FKs): **STOP report** per **`AGENTS.md`**.  
-- Extend existing module files; no new production files without STOP (`existing-module-no-new-file-without-report.mdc`).
+- **Discussion** in chat; **report** = SQL/code evidence when owner asks.  
+- One checkpoint per review commit; **push / deploy / migrate** only when owner authorizes.  
+- Cross-module STOP per **`AGENTS.md`**.  
+- Extend existing module files; new production files only after STOP report.
 
 ---
 
-## Suggested first execution slice (when owner says go)
+## Suggested first execution slice (after sign-off)
 
-**Checkpoint 1B only:** find-or-create Person on onboarding invite + approve dedupe + `tenant_users.person_id` on admin invite — **no** column drops, **no** demo merge until 1B tests pass on disposable DB.
+**Checkpoint 1B** — invite/approve identity linking and occupational roles on disposable DB, then **STOP**.
 
 ---
 
@@ -315,28 +406,26 @@ Separate migrations per drop.
 
 | Area | Path |
 |------|------|
-| Person model | `app/models/person.py` |
-| Applications | `app/models/person_application.py`, `app/routers/admin_onboarding.py`, `app/routers/driver_onboarding.py` |
-| Person creation on approve | `driver_onboarding.py` — `_ensure_person_entities_for_application` |
-| People-first PATCH guard | `app/policies/people_first_operational_projection.py` |
-| Driver / pay legacy | `app/models/driver.py`, `app/models/payee.py` |
-| Onboarding compensation (rewire) | `app/services/driver_compensation_setup.py` |
-| People workspace pay read (rewire) | `app/routers/people_workspace.py` |
-| Behavior doc | `docs/people_driver/PEOPLE_ONBOARDING_CURRENT_BEHAVIOR.md` |
+| Workspace bootstrap | `app/services/workspace_bootstrap.py` |
+| Creator seed | `app/services/tenant_provisioning.py` |
+| Platform / tenant auth | `app/models/platform.py`, `app/models/tenant_auth.py` |
+| Person / applications | `app/models/person.py`, `app/models/person_application.py` |
+| Onboarding | `app/routers/driver_onboarding.py` |
+| People-first guard | `app/policies/people_first_operational_projection.py` |
 
 ---
 
-## Implementation checklist (track in PRs)
+## Implementation checklist
 
-- [ ] Checkpoint 0 — owner signs this plan  
-- [ ] Checkpoint 1A — email unique migration  
-- [ ] Checkpoint 1B — invite + approve writers  
-- [ ] Checkpoint 1C — login `person_id`  
-- [ ] Checkpoint 1D — driver quarantine writers  
-- [ ] Checkpoint 2 — demo repair  
+- [x] Checkpoint 0 — owner sign-off  
+- [ ] Checkpoint 1A — identity-link invariants  
+- [ ] Checkpoint 1B — invite/approve writers *(in progress)*  
+- [ ] Checkpoint 1C — login ↔ Person + provisioning  
+- [ ] Checkpoint 1D — driver quarantine  
+- [ ] Checkpoint 1E — People audit in same transaction  
+- [ ] Checkpoint 2 — optional admin repair  
 - [ ] Checkpoint 3 — API/UI rewire  
-- [ ] Checkpoint Payroll — `people.payee_id` + role compensation  
+- [ ] Checkpoint Engagements + Payroll  
 - [ ] Checkpoint 4 — column drops  
-- [ ] Checkpoint 5 — GPTMASTER pointer + audit doc  
-- [ ] Checkpoint 6 — drop `drivers` (Load/Trip)  
-- [ ] Commit drop `driver_onboarding_submissions` migration (if not on branch)
+- [ ] Checkpoint 5 — docs  
+- [ ] Checkpoint 6 — drop **`drivers`**

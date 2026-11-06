@@ -75,7 +75,8 @@ async def _repair_tenant_auth_after_ready_if_needed(tenant: PlatformTenant, tena
 
 async def backfill_tenant_creator_person(tenant_slug: str, platform_user_id: str) -> bool:
     """
-    Ensure a people row (and OWNER role) exists in the tenant DB for the given platform user.
+    Ensure a people row linked to the platform user exists in the tenant DB for the given platform user.
+    Workspace Root Admin authority stays on platform membership — not occupational ``person_roles``.
     Use when a tenant was provisioned without creator seed (e.g. before this existed, or company-setup flow).
     Returns True if a row was created, False if already existed or tenant/user not found.
     """
@@ -275,8 +276,9 @@ async def _seed_tenant_creator(
     session_version: int = 1,
 ) -> int | None:
     """
-    Insert creator as people + person_roles (OWNER), tenant_users, tenant_workspace_members (active admin).
+    Insert creator as people (linked by platform_user_id), tenant_users, tenant_workspace_members (active admin).
     Idempotent: upserts tenant auth rows; creates person only if missing.
+    Does not seed occupational ``person_roles`` — Root Admin is membership/RBAC (People SoT plan §1–§2).
     Returns tenant_users.id, or None if email_norm is empty.
     """
     from app.utils.auth_identity import normalize_auth_email
@@ -298,8 +300,8 @@ async def _seed_tenant_creator(
             result = await conn.execute(
                 text(
                     """
-                    INSERT INTO people (tenant_id, first_name, last_name, email, is_active, created_at, updated_at, platform_user_id)
-                    VALUES (:tenant_id, :first_name, :last_name, :email, true, now(), now(), :platform_user_id)
+                    INSERT INTO people (tenant_id, first_name, last_name, email, status, created_at, updated_at, platform_user_id)
+                    VALUES (:tenant_id, :first_name, :last_name, :email, 'ACTIVE', now(), now(), :platform_user_id)
                     RETURNING id
                     """
                 ),
@@ -312,15 +314,6 @@ async def _seed_tenant_creator(
                 },
             )
             person_id = result.scalar_one()
-            await conn.execute(
-                text(
-                    """
-                    INSERT INTO person_roles (tenant_id, person_id, role_code, is_primary, is_active, created_at, updated_at)
-                    VALUES (:tenant_id, :person_id, 'OWNER', true, true, now(), now())
-                    """
-                ),
-                {"tenant_id": tenant_id, "person_id": person_id},
-            )
 
         tu_res = await conn.execute(
             text(

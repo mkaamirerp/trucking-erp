@@ -37,6 +37,60 @@ from app.services.driver_compensation_setup import get_driver_compensation_setup
 
 logger = logging.getLogger(__name__)
 
+# People SoT Checkpoint 1B — occupational roles only; never workspace Root Admin strings here.
+FORBIDDEN_OCCUPATIONAL_ROLE_CODES: frozenset[str] = frozenset(
+    {
+        "OWNER",
+        "ADMIN",
+        "TENANT_ADMIN",
+        "TENANT_OWNER",
+        "TENANT_ROOT_ADMIN",
+    }
+)
+
+
+def normalize_occupational_role_code(
+    raw: str | None,
+    *,
+    allowed: frozenset[str] | None = None,
+) -> str:
+    """Return an allowed occupational role_code or OTHER. Raises ValueError for forbidden workspace roles."""
+    from app.models.person_application import APPLICATION_TYPES
+
+    code = (raw or "DRIVER").strip().upper()
+    if code in FORBIDDEN_OCCUPATIONAL_ROLE_CODES:
+        raise ValueError(f"role_code_not_occupational:{code}")
+    catalog = allowed if allowed is not None else APPLICATION_TYPES
+    if code not in catalog:
+        return "OTHER"
+    return code
+
+
+async def resolve_person_for_application_materialization(
+    db: AsyncSession,
+    app: PersonApplication,
+    *,
+    people_fields: dict[str, Any],
+) -> Person:
+    """Load linked Person or create a new row. Never match or merge by contact email (People SoT §3)."""
+    if app.person_id is not None:
+        person = await db.scalar(
+            select(Person).where(
+                Person.id == app.person_id,
+                Person.tenant_id == app.tenant_id,
+            )
+        )
+        if person is None:
+            raise ValueError("application_person_missing")
+        return person
+
+    person = Person(tenant_id=app.tenant_id, **people_fields)
+    db.add(person)
+    await db.flush()
+    app.person_id = person.id
+    return person
+
+
 # People workspace: audit diff for role-attached driver configuration (`driver_person_extensions`).
 DRIVER_ROLE_ATTACHED_CONFIG_AUDIT_FIELDS: tuple[str, ...] = (
     "employment_relationship_type",
