@@ -15,7 +15,7 @@ from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
-from app.services.people_workspace import operational_driver_payee_display_name
+from app.services.operational_driver_display import operational_driver_payee_display_name
 
 
 COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {

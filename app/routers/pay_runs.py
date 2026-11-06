@@ -256,7 +256,8 @@ async def generate_pay_run(
 
         people_by_id: dict = {}
         if driver_map:
-            from app.services.people_workspace import batch_people_for_operational_drivers, operational_driver_payee_display_name
+            from app.services.operational_driver_display import operational_driver_payee_display_name
+            from app.services.people_workspace import batch_people_for_operational_drivers
 
             people_by_id = await batch_people_for_operational_drivers(
                 db, tenant_id, list(driver_map.values())

@@ -35,7 +35,6 @@ from app.schemas.people_workspace import (
     PeopleListItemOut,
     PersonRoleSummary,
 )
-from app.services.driver_compensation_setup import get_driver_compensation_setup
 
 logger = logging.getLogger(__name__)
 
@@ -167,14 +166,6 @@ def operational_driver_contact_for_read_model(
         "phone": row.phone,
         "email": row.email,
     }
-
-
-def operational_driver_payee_display_name(driver: Driver, person: Person | None) -> str:
-    """Payee label when minting from an operational driver row."""
-    from app.schemas.driver import driver_row_to_list_out
-
-    row = driver_row_to_list_out(driver, person=person)
-    return f"{row.first_name} {row.last_name}".strip() or f"Driver {driver.id}"
 
 
 def person_application_admin_list_contact(
@@ -804,6 +795,8 @@ async def build_people_detail_out(
                 payee_id=int(d.payee_id) if d.payee_id is not None else None,
             )
         )
+
+    from app.services.driver_compensation_setup import get_driver_compensation_setup
 
     comp_raw = await get_driver_compensation_setup(db, tenant_id=tenant_id, person_id=int(person.id))
     compensation = CompensationSummary(

@@ -75,7 +75,7 @@ def test_person_application_admin_list_contact_keeps_intake_when_unlinked() -> N
 def test_operational_driver_payee_display_name_uses_people() -> None:
     from types import SimpleNamespace
 
-    from app.services.people_workspace import operational_driver_payee_display_name
+    from app.services.operational_driver_display import operational_driver_payee_display_name
 
     driver = SimpleNamespace(
         id=9,
