@@ -2878,6 +2878,14 @@ export type PeopleDetail = PeopleListItem & {
   team_role_type?: string | null;
   provides_own_truck?: boolean | null;
   provides_own_trailer?: boolean | null;
+  equipment_contribution_type?: string | null;
+  insurance_commercial_approved?: boolean | null;
+  hire_date?: string | null;
+  termination_date?: string | null;
+  agree_info_accurate?: boolean | null;
+  agree_background_check?: boolean | null;
+  agree_dot_compliance?: boolean | null;
+  application_compliance_acknowledged_at?: string | null;
   employment_history?: unknown[] | null;
   personal_references?: unknown[] | null;
   street_address?: string | null;
@@ -2929,6 +2937,13 @@ export type PeopleCorePatchPayload = {
   team_role_type?: string | null;
   provides_own_truck?: boolean | null;
   provides_own_trailer?: boolean | null;
+  equipment_contribution_type?: string | null;
+  insurance_commercial_approved?: boolean | null;
+  hire_date?: string | null;
+  termination_date?: string | null;
+  agree_info_accurate?: boolean | null;
+  agree_background_check?: boolean | null;
+  agree_dot_compliance?: boolean | null;
   email?: string | null;
   street_address?: string | null;
   city?: string | null;

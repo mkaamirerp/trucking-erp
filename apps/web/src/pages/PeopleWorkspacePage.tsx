@@ -471,6 +471,13 @@ type FormState = {
   team_role_type: string;
   provides_own_truck: boolean;
   provides_own_trailer: boolean;
+  equipment_contribution_type: string;
+  insurance_commercial_approved: boolean;
+  hire_date: string;
+  termination_date: string;
+  agree_info_accurate: boolean;
+  agree_background_check: boolean;
+  agree_dot_compliance: boolean;
   notes: string;
 };
 
@@ -518,8 +525,22 @@ function detailToForm(d: PeopleDetail): FormState {
     team_role_type: d.team_role_type ?? "",
     provides_own_truck: Boolean(d.provides_own_truck),
     provides_own_trailer: Boolean(d.provides_own_trailer),
+    equipment_contribution_type: d.equipment_contribution_type ?? "",
+    insurance_commercial_approved: Boolean(d.insurance_commercial_approved),
+    hire_date: d.hire_date?.slice(0, 10) ?? "",
+    termination_date: d.termination_date?.slice(0, 10) ?? "",
+    agree_info_accurate: Boolean(d.agree_info_accurate),
+    agree_background_check: Boolean(d.agree_background_check),
+    agree_dot_compliance: Boolean(d.agree_dot_compliance),
     notes: d.notes ?? "",
   };
+}
+
+function fmtDateTime(v: string | null | undefined) {
+  if (!v) return "—";
+  const d = new Date(v);
+  if (Number.isNaN(d.getTime())) return v;
+  return d.toLocaleString();
 }
 
 type DriverFormState = {
@@ -803,6 +824,13 @@ function PersonDetailView() {
         team_role_type: form.team_role_type.trim() || null,
         provides_own_truck: form.provides_own_truck,
         provides_own_trailer: form.provides_own_trailer,
+        equipment_contribution_type: form.equipment_contribution_type.trim() || null,
+        insurance_commercial_approved: form.insurance_commercial_approved,
+        hire_date: form.hire_date.trim() || null,
+        termination_date: form.termination_date.trim() || null,
+        agree_info_accurate: form.agree_info_accurate,
+        agree_background_check: form.agree_background_check,
+        agree_dot_compliance: form.agree_dot_compliance,
         notes: form.notes.trim() || null,
       });
       setDetail(res.person);
@@ -1474,6 +1502,82 @@ function PersonDetailView() {
                     onChange={(e) => setForm((f) => (f ? { ...f, provides_own_trailer: e.target.checked } : f))}
                   />
                   Provides own trailer
+                </label>
+                <FormField label="Equipment contribution">
+                  <input
+                    value={form.equipment_contribution_type}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, equipment_contribution_type: e.target.value } : f))
+                    }
+                    placeholder="company_equipment, driver_truck_only, …"
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.insurance_commercial_approved}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, insurance_commercial_approved: e.target.checked } : f))
+                    }
+                  />
+                  Commercial insurance approved
+                </label>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
+                Employment period & compliance
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Hire date">
+                  <input
+                    type="date"
+                    value={form.hire_date}
+                    onChange={(e) => setForm((f) => (f ? { ...f, hire_date: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Termination date">
+                  <input
+                    type="date"
+                    value={form.termination_date}
+                    onChange={(e) => setForm((f) => (f ? { ...f, termination_date: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <p className="text-xs sm:col-span-2" style={{ color: C.muted }}>
+                  Compliance acknowledged at: {fmtDateTime(detail.application_compliance_acknowledged_at)}
+                </p>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.agree_info_accurate}
+                    onChange={(e) => setForm((f) => (f ? { ...f, agree_info_accurate: e.target.checked } : f))}
+                  />
+                  Agreed info is accurate
+                </label>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.agree_background_check}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, agree_background_check: e.target.checked } : f))
+                    }
+                  />
+                  Agreed to background check
+                </label>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.agree_dot_compliance}
+                    onChange={(e) => setForm((f) => (f ? { ...f, agree_dot_compliance: e.target.checked } : f))}
+                  />
+                  Agreed to DOT compliance
                 </label>
               </div>
               {(detail.employment_history?.length ?? 0) > 0 || (detail.personal_references?.length ?? 0) > 0 ? (

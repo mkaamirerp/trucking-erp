@@ -66,6 +66,21 @@ def test_driver_overlay_license_prefers_people_over_profile() -> None:
     assert out["license_class"] == "A"
 
 
+def test_people_core_patch_accepts_batch6_employment_compliance_fields() -> None:
+    p = PeopleCorePatch(
+        equipment_contribution_type="company_equipment",
+        insurance_commercial_approved=True,
+        hire_date=date(2024, 3, 1),
+        termination_date=None,
+        agree_info_accurate=True,
+        agree_background_check=True,
+        agree_dot_compliance=False,
+    )
+    assert p.equipment_contribution_type == "company_equipment"
+    assert p.hire_date == date(2024, 3, 1)
+    assert p.agree_dot_compliance is False
+
+
 def test_driver_overlay_uses_primary_phone_chain() -> None:
     from types import SimpleNamespace
 

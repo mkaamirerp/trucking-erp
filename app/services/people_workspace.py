@@ -932,6 +932,14 @@ async def build_people_detail_out(
         team_role_type=person.team_role_type,
         provides_own_truck=person.provides_own_truck,
         provides_own_trailer=person.provides_own_trailer,
+        equipment_contribution_type=person.equipment_contribution_type,
+        insurance_commercial_approved=person.insurance_commercial_approved,
+        hire_date=person.hire_date,
+        termination_date=person.termination_date,
+        agree_info_accurate=person.agree_info_accurate,
+        agree_background_check=person.agree_background_check,
+        agree_dot_compliance=person.agree_dot_compliance,
+        application_compliance_acknowledged_at=person.application_compliance_acknowledged_at,
         employment_history=person.employment_history,
         personal_references=person.personal_references,
         email=person.email,
@@ -1192,6 +1200,8 @@ def apply_person_directory_fields_from_application(
         ("license_issue_date", intake.get("license_issue_date")),
         ("license_expiry", intake.get("license_expiry")),
         ("dot_medical_card_expiry", intake.get("dot_medical_card_expiry")),
+        ("hire_date", intake.get("hire_date")),
+        ("termination_date", intake.get("termination_date")),
     ):
         parsed = _coerce_optional_date(raw)
         if parsed is not None and hasattr(person, field_name):
@@ -1222,6 +1232,14 @@ def apply_person_directory_fields_from_application(
             setattr(person, bool_field, True)
         elif isinstance(raw, str) and raw.strip().lower() in {"false", "0", "no"}:
             setattr(person, bool_field, False)
+
+    if (
+        person.agree_info_accurate
+        and person.agree_background_check
+        and person.agree_dot_compliance
+        and app.submitted_at is not None
+    ):
+        person.application_compliance_acknowledged_at = app.submitted_at
 
 
 def promote_person_directory_from_application(

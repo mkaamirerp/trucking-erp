@@ -130,6 +130,14 @@ class PeopleDetailOut(PeopleListItemOut):
     team_role_type: Optional[str] = None
     provides_own_truck: Optional[bool] = None
     provides_own_trailer: Optional[bool] = None
+    equipment_contribution_type: Optional[str] = None
+    insurance_commercial_approved: Optional[bool] = None
+    hire_date: Optional[date] = None
+    termination_date: Optional[date] = None
+    agree_info_accurate: Optional[bool] = None
+    agree_background_check: Optional[bool] = None
+    agree_dot_compliance: Optional[bool] = None
+    application_compliance_acknowledged_at: Optional[datetime] = None
     employment_history: Optional[list] = None
     personal_references: Optional[list] = None
     street_address: Optional[str] = None
@@ -194,6 +202,13 @@ class PeopleCorePatch(BaseModel):
     team_role_type: Optional[str] = Field(None, max_length=50)
     provides_own_truck: Optional[bool] = None
     provides_own_trailer: Optional[bool] = None
+    equipment_contribution_type: Optional[str] = Field(None, max_length=50)
+    insurance_commercial_approved: Optional[bool] = None
+    hire_date: Optional[date] = None
+    termination_date: Optional[date] = None
+    agree_info_accurate: Optional[bool] = None
+    agree_background_check: Optional[bool] = None
+    agree_dot_compliance: Optional[bool] = None
     notes: Optional[str] = None
 
     @field_validator("phone", "mobile_phone", "home_phone", "work_phone", "emergency_contact_phone")
@@ -219,6 +234,7 @@ class PeopleCorePatch(BaseModel):
         "employment_relationship_type",
         "driver_operating_subtype",
         "team_role_type",
+        "equipment_contribution_type",
         mode="before",
     )
     @classmethod
