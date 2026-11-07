@@ -3100,6 +3100,23 @@ export async function listPeopleDocumentFiles(documentId: number): Promise<Peopl
   return handle<PeopleDocumentFileOut[]>(res);
 }
 
+export type PeopleHireApplicationSnapshot = {
+  application_id: number;
+  status: string;
+  submitted_at: string | null;
+  approved_at: string | null;
+  approved_by_user_id: number | null;
+  intake_payload: Record<string, unknown>;
+  locked: boolean;
+};
+
+export async function getPeopleHireApplicationSnapshot(
+  personId: number,
+): Promise<PeopleHireApplicationSnapshot> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/hire-application`);
+  return handle<PeopleHireApplicationSnapshot>(res);
+}
+
 export async function acceptPeopleDocument(documentId: number): Promise<PeopleDocumentOut> {
   const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/review`, {
     method: "POST",

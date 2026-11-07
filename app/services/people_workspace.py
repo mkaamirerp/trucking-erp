@@ -831,6 +831,56 @@ def summarize_active_person_roles(active_rows: list[PersonRole]) -> tuple[list[s
     return codes, primary
 
 
+def _file_meta_matches(meta: dict, file_id: str) -> bool:
+    sk = meta.get("storage_key") or meta.get("file_id")
+    return sk == file_id or meta.get("file_id") == file_id
+
+
+def resolve_hire_application_file_from_intake(
+    intake: dict | None,
+    file_id: str,
+) -> tuple[str, str, str | None] | None:
+    """Return (storage_key, module, filename) when ``file_id`` is in frozen intake."""
+    data = intake or {}
+    files = data.get("files") or {}
+    if isinstance(files, dict):
+        for key, meta in files.items():
+            if not isinstance(meta, dict):
+                continue
+            sk = meta.get("storage_key") or meta.get("file_id")
+            if sk and (sk == file_id or meta.get("file_id") == file_id):
+                return str(sk), "applicant_dl", meta.get("original_filename") if isinstance(meta.get("original_filename"), str) else None
+    documents = data.get("documents") or {}
+    if isinstance(documents, dict):
+        for meta in documents.values():
+            if isinstance(meta, dict) and _file_meta_matches(meta, file_id):
+                sk = meta.get("storage_key") or meta.get("file_id")
+                if sk:
+                    fn = meta.get("original_filename") if isinstance(meta.get("original_filename"), str) else None
+                    return str(sk), "applicant_docs", fn
+    return None
+
+
+async def load_hire_application_snapshot_for_person(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+) -> PersonApplication | None:
+    """Latest approved application for this person (frozen hire packet)."""
+    app = await db.scalar(
+        select(PersonApplication)
+        .where(
+            PersonApplication.tenant_id == tenant_id,
+            PersonApplication.person_id == person_id,
+            PersonApplication.status == "APPROVED",
+        )
+        .order_by(PersonApplication.approved_at.desc().nullslast(), PersonApplication.id.desc())
+        .limit(1)
+    )
+    return app
+
+
 def linked_application_summary_from_row(app: PersonApplication) -> LinkedPersonApplicationSummary:
     """Pass-through from `person_applications` columns (no workflow interpretation)."""
     lane = getattr(app, "current_workflow_lane", None)

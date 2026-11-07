@@ -248,6 +248,7 @@ Keep **one** row per `(tenant_id, normalized email)` (e.g. the person linked to 
 | Applicant pipeline | **`person_applications.status`** (DRAFT, SUBMITTED, APPROVED, REJECTED, …) |
 | On approve | Write important collected fields **once** into **`people`**, **`person_roles`**, and **`credentials`** (and document links as needed) — see **Owner decision — 2026-11-06** |
 | After approve | **No bidirectional sync** — People edits do not change the application; application keeps **frozen submitted snapshot** |
+| After approve | **Onboarding intake locked** (hiring mutations only while `SUBMITTED`); HR uses **People** for live docs; hire packet read at `GET /api/v1/people/{id}/hire-application` |
 | Workforce / employment single-values | **On `people`** (employment type, O/O flags, team fields, …) — see **Owner decision — 2026-11-06** |
 | Frozen evidence | **`intake_submitted_snapshot`**, **`intake_review_audit`**, application columns after submit |
 | People edit history | **`tenant_audit_logs`** |

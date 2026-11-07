@@ -184,6 +184,18 @@ class LinkedPersonApplicationSummary(BaseModel):
     current_workflow_lane: Optional[str] = None
 
 
+class PeopleHireApplicationSnapshotOut(BaseModel):
+    """Read-only hire packet archived on the person (People workspace — not onboarding mutations)."""
+
+    application_id: int
+    status: str
+    submitted_at: datetime | None = None
+    approved_at: datetime | None = None
+    approved_by_user_id: int | None = None
+    intake_payload: dict = Field(default_factory=dict)
+    locked: bool = True
+
+
 class PeopleListItemOut(BaseModel):
     id: int
     tenant_id: int

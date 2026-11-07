@@ -962,6 +962,7 @@ export default function DriverOnboardingAdminDetailPage() {
   const p = (application.intake_payload || {}) as IntakePayload;
   const cfg = STATUS_CFG[application.status] ?? STATUS_CFG.DRAFT;
   const isSubmitted = application.status === "SUBMITTED";
+  const intakeMutable = isSubmitted;
   const isDriver = (application.application_type || "DRIVER") === "DRIVER";
   const requestedRole = (application.requested_role_code || "DRIVER").trim().toUpperCase();
   const tenantCombined = personSetupUiMode === "combined";
@@ -1768,7 +1769,7 @@ export default function DriverOnboardingAdminDetailPage() {
               title="Step 4 — Uploaded Documents"
               icon="📁"
               headerRight={
-                isSubmitted || application.status === "APPROVED" ? (
+                intakeMutable ? (
                   <button
                     type="button"
                     onClick={() => openRequestDocumentsModal()}
@@ -1790,11 +1791,17 @@ export default function DriverOnboardingAdminDetailPage() {
                 ) : null
               }
             >
+              {application.status === "APPROVED" && (
+                <p style={{ fontSize: 12, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
+                  This hire packet is locked after approval. View files here for reference only — accept or upload documents on the
+                  People page for this person.
+                </p>
+              )}
               <DocsGrid
                 docs={p.documents}
                 applicationId={application.id}
                 onViewFile={handleViewFile}
-                canAdminAct={isSubmitted || application.status === "APPROVED"}
+                canAdminAct={intakeMutable}
                 onAdminUpload={async (docType, file) => {
                   await adminUploadPersonApplicationDocument({
                     applicationId: application.id,

@@ -35,6 +35,14 @@ def test_combined_mode_still_promotes_intake_on_first_approve() -> None:
     assert should_promote_intake_from_application_on_approve(Approved(), activate=True) is False
 
 
+def test_approved_application_intake_mutations_locked() -> None:
+    from pathlib import Path
+
+    text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
+    assert "_require_submitted_for_intake_mutation" in text
+    assert "APPLICATION_INTAKE_LOCKED_AFTER_APPROVE" in text
+
+
 def test_directory_promotion_runs_on_first_approve_not_person_id_null() -> None:
     from pathlib import Path
 

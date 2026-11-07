@@ -13,11 +13,13 @@ from app.core.database import get_db
 from app.deps.admin import is_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.entitlements import require_entitlement
-from app.deps.tenant import require_tenant
+from app.core.storage import serve_file
+from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.platform import PlatformTenantMember, PlatformUser
 from app.models.person import DriverProfile, Person
+from app.models.person_application import PersonApplication
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
 from app.models.person import (
@@ -31,6 +33,7 @@ from app.schemas.people_workspace import (
     PeopleCorePatch,
     PeopleDetailOut,
     PeopleDisableRequest,
+    PeopleHireApplicationSnapshotOut,
     PeopleListItemOut,
     PeoplePatchResultOut,
     PeopleReactivateRequest,
@@ -51,7 +54,9 @@ from app.services.people_workspace import (
     driver_role_attached_config_audit_snapshot,
     driver_role_attached_configuration_audit_diff,
     list_people_maintenance_audit_entries,
+    load_hire_application_snapshot_for_person,
     people_active_only_filter,
+    resolve_hire_application_file_from_intake,
     people_search_filter,
     person_has_active_driver_role,
     set_person_status,
@@ -464,6 +469,57 @@ async def get_person_detail(
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     return await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+
+
+@router.get("/{person_id}/hire-application", response_model=PeopleHireApplicationSnapshotOut)
+async def get_person_hire_application_snapshot(
+    person_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Read-only hire packet (frozen ``person_applications`` row). People workspace — not onboarding mutations."""
+    _require_admin(current_user)
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    app = await load_hire_application_snapshot_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    if app is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No approved hire application for this person")
+    intake = dict(app.intake_payload or {})
+    return PeopleHireApplicationSnapshotOut(
+        application_id=int(app.id),
+        status=str(app.status),
+        submitted_at=app.submitted_at,
+        approved_at=app.approved_at,
+        approved_by_user_id=app.approved_by_user_id,
+        intake_payload=intake,
+        locked=True,
+    )
+
+
+@router.get("/{person_id}/hire-application/file")
+async def get_person_hire_application_file(
+    person_id: int,
+    file_id: str = Query(..., description="Storage key from hire packet intake"),
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Serve a file from the frozen hire packet without using onboarding mutation routes."""
+    _require_admin(current_user)
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    app = await load_hire_application_snapshot_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    if app is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No approved hire application for this person")
+    resolved = resolve_hire_application_file_from_intake(app.intake_payload, file_id)
+    if not resolved:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this hire packet")
+    storage_key, module, filename = resolved
+    return serve_file(storage_key, module, tenant_slug, filename)
 
 
 async def _apply_lifecycle_status(

@@ -229,6 +229,20 @@ def _is_driver_workflow_application(app: PersonApplication) -> bool:
     return _application_workflow_type(app) == "DRIVER"
 
 
+APPLICATION_INTAKE_LOCKED_AFTER_APPROVE = (
+    "Application intake is locked after approval. Manage this person in the People workspace."
+)
+
+
+def _require_submitted_for_intake_mutation(app: PersonApplication) -> None:
+    """Post-approve applications are frozen evidence; hiring admin must not mutate intake."""
+    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=APPLICATION_INTAKE_LOCKED_AFTER_APPROVE,
+        )
+
+
 def _require_driver_workflow(app: PersonApplication) -> None:
     if not _is_driver_workflow_application(app):
         raise HTTPException(
@@ -2353,14 +2367,7 @@ async def patch_person_application_review_fields(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    if app.status not in {
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
-    }:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Review edits are only allowed for SUBMITTED or APPROVED applications",
-        )
+    _require_submitted_for_intake_mutation(app)
     await _maybe_ensure_person_for_combined_admin_setup(
         db, platform_db, tenant_id, app, actor_user_id=current_user.member_id
     )
@@ -2410,14 +2417,7 @@ async def request_person_application_documents(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     _require_driver_workflow(app)
-    if app.status not in (
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Documents can only be requested after the application is submitted",
-        )
+    _require_submitted_for_intake_mutation(app)
 
     for dt in payload.doc_types:
         if dt not in _ALLOWED_DOC_TYPES:
@@ -2493,11 +2493,7 @@ async def set_person_application_document_acceptance(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     _require_driver_workflow(app)
-    if app.status not in (
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
-    ):
-        raise HTTPException(status_code=409, detail="Document review is only allowed for submitted or approved applications")
+    _require_submitted_for_intake_mutation(app)
     if body.doc_type not in _ALLOWED_DOC_TYPES:
         raise HTTPException(status_code=400, detail=f"doc_type must be one of {sorted(_ALLOWED_DOC_TYPES)}")
 
@@ -2540,12 +2536,10 @@ async def admin_upload_person_application_document(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     _require_driver_workflow(app)
-    if app.status not in (
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
-        DriverOnboardingStatus.DRAFT.value,
-    ):
-        raise HTTPException(status_code=409, detail="Cannot upload documents for this application status")
+    if app.status == DriverOnboardingStatus.DRAFT.value:
+        pass
+    else:
+        _require_submitted_for_intake_mutation(app)
     if doc_type not in _ALLOWED_DOC_TYPES:
         raise HTTPException(status_code=400, detail=f"doc_type must be one of {sorted(_ALLOWED_DOC_TYPES)}")
 
