@@ -3120,11 +3120,38 @@ export async function listPeopleHirePackets(personId: number): Promise<PeopleHir
 export async function requestPeopleDocuments(
   personId: number,
   body: { doc_types: string[]; subject: string; body: string },
-): Promise<{ documents_touched: number[]; email_sent: boolean; email_error: string | null }> {
+): Promise<{ documents_touched: number[]; upload_link: string | null; email_sent: boolean; email_error: string | null }> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/request-documents`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+  });
+  return handle(res);
+}
+
+export type PeopleDocumentUploadSession = {
+  person_id: number;
+  person_name: string;
+  items: { document_id: number; doc_type: string; title: string | null; review_status: string }[];
+};
+
+export async function getPeopleDocumentUploadSession(token: string): Promise<PeopleDocumentUploadSession> {
+  const qs = new URLSearchParams({ token });
+  const res = await fetchWithTenant(`${API_BASE}/people-document-upload/session?${qs}`);
+  return handle<PeopleDocumentUploadSession>(res);
+}
+
+export async function uploadPeopleDocumentViaToken(params: {
+  token: string;
+  documentId: number;
+  file: File;
+}): Promise<{ document_id: number; file_id: number; review_status: string }> {
+  const qs = new URLSearchParams({ token: params.token, document_id: String(params.documentId) });
+  const fd = new FormData();
+  fd.append("file", params.file);
+  const res = await fetchWithTenant(`${API_BASE}/people-document-upload/upload?${qs}`, {
+    method: "POST",
+    body: fd,
   });
   return handle(res);
 }

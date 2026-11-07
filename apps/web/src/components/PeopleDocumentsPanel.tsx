@@ -32,13 +32,26 @@ function statusTag(doc: PeopleDocumentOut | undefined) {
   if (!doc) return { label: "Missing", color: C.muted };
   if (doc.review_status === "ACCEPTED") return { label: "Accepted", color: "#86efac" };
   if (doc.review_status === "REJECTED") return { label: "Rejected", color: "#fda4af" };
+  if (doc.review_status === "REQUESTED") return { label: "Requested", color: "#93c5fd" };
   return { label: "Uploaded", color: "#fcd34d" };
+}
+
+function currentDocsByType(docs: PeopleDocumentOut[]): Map<string, PeopleDocumentOut> {
+  const byType = new Map<string, PeopleDocumentOut>();
+  const sorted = [...docs].sort((a, b) => b.id - a.id);
+  for (const d of sorted) {
+    if (!d.is_current) continue;
+    if (!byType.has(d.doc_type)) byType.set(d.doc_type, d);
+  }
+  return byType;
 }
 
 export default function PeopleDocumentsPanel({ personId }: { personId: number }) {
   const [docs, setDocs] = useState<PeopleDocumentOut[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [picked, setPicked] = useState<Record<string, boolean>>({});
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -53,7 +66,7 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
     void refresh();
   }, [refresh]);
 
-  const byType = new Map(docs.map((d) => [d.doc_type, d]));
+  const byType = currentDocsByType(docs);
 
   return (
     <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
@@ -65,28 +78,75 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
           type="button"
           className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
           style={{ borderColor: C.border, color: C.text }}
-          disabled={busy === "request"}
-          onClick={async () => {
-            setBusy("request");
-            try {
-              const missing = Object.keys(DOC_META).filter((k) => !byType.get(k));
-              if (!missing.length) return;
-              await requestPeopleDocuments(personId, {
-                doc_types: missing.slice(0, 3),
-                subject: "Documents needed",
-                body: "Please provide the requested documents. Your HR team will upload them to your personnel file.",
-              });
-              await refresh();
-            } catch (err) {
-              setError(err instanceof Error ? err.message : "Request failed");
-            } finally {
-              setBusy(null);
+          onClick={() => {
+            const initial: Record<string, boolean> = {};
+            for (const k of Object.keys(DOC_META)) {
+              initial[k] = !byType.get(k);
             }
+            setPicked(initial);
+            setRequestOpen(true);
           }}
         >
-          {busy === "request" ? "Requesting…" : "Request missing docs"}
+          Request documents
         </button>
       </div>
+      {requestOpen && (
+        <div className="mb-4 rounded-xl border p-4 text-sm" style={{ borderColor: C.border }}>
+          <p className="mb-2 font-semibold" style={{ color: C.text }}>
+            Select documents to request (renewals create a new current row)
+          </p>
+          <ul className="space-y-1">
+            {Object.entries(DOC_META).map(([key, meta]) => (
+              <li key={key}>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={!!picked[key]}
+                    onChange={(e) => setPicked((p) => ({ ...p, [key]: e.target.checked }))}
+                  />
+                  <span>{meta.label}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+              style={{ borderColor: C.border, color: C.text }}
+              disabled={busy === "request"}
+              onClick={async () => {
+                const doc_types = Object.keys(picked).filter((k) => picked[k]);
+                if (!doc_types.length) return;
+                setBusy("request");
+                try {
+                  await requestPeopleDocuments(personId, {
+                    doc_types,
+                    subject: "Documents needed for your personnel file",
+                    body: "Please upload the requested documents using the secure link below.",
+                  });
+                  setRequestOpen(false);
+                  await refresh();
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : "Request failed");
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            >
+              {busy === "request" ? "Sending…" : "Send request email"}
+            </button>
+            <button
+              type="button"
+              className="rounded-lg border px-3 py-1.5 text-xs"
+              style={{ borderColor: C.border, color: C.muted }}
+              onClick={() => setRequestOpen(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {error && (
         <p className="mb-3 text-sm text-rose-300" role="alert">
           {error}

@@ -307,6 +307,8 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("GET", f"{_API}/people/{{person_id}}/hire-packets", "people", "people.directory", "view", "read", "admin_sensitive"),
             _bind("GET", f"{_API}/people/{{person_id}}/hire-packets/file", "people", "people.directory", "view", "read", "admin_sensitive"),
             _bind("POST", f"{_API}/people/{{person_id}}/request-documents", "people", "people.directory", "manage", "write", "admin_sensitive"),
+            _bind("GET", f"{_API}/people-document-upload/session", "people", "people.directory", "view", "read", "driver_documents"),
+            _bind("POST", f"{_API}/people-document-upload/upload", "people", "people.directory", "manage", "write", "driver_documents"),
             _bind("GET", f"{_API}/people/{{person_id}}", "people", "people.directory", "view", "read", "admin_sensitive", "Live handler still requires tenant admin."),
             _bind("PATCH", f"{_API}/people/{{person_id}}", "people", "people.directory", "manage", "write", "admin_sensitive"),
             _bind("GET", f"{_API}/admin/company-profile", "admin", "tenant.company", "view", "admin", "admin_sensitive"),

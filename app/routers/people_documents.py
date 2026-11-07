@@ -16,6 +16,7 @@ from app.models.people_document import (
     PeopleDocument,
     REVIEW_STATUS_ACCEPTED,
     REVIEW_STATUS_REJECTED,
+    REVIEW_STATUS_REQUESTED,
     REVIEW_STATUS_UPLOADED,
 )
 from app.services.people_workspace import write_people_patch_audit
@@ -26,7 +27,12 @@ from app.schemas.people_documents import (
     PeopleDocumentFileOut,
     PeopleDocumentOut,
     PeopleDocumentReviewBody,
+    PeopleDocumentTokenUploadOut,
+    PeopleDocumentUploadSessionItem,
+    PeopleDocumentUploadSessionOut,
 )
+from app.deps.entitlements import require_tenant_subscription_active
+from app.services.people_workspace import resolve_people_document_upload_token
 
 router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("driver_documents"))])
 
@@ -248,7 +254,7 @@ async def upload_people_document_file(
     )
     db.add(doc_file)
     await db.flush()
-    if doc.review_status == REVIEW_STATUS_ACCEPTED:
+    if doc.review_status in {REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_REQUESTED}:
         doc.review_status = REVIEW_STATUS_UPLOADED
         doc.reviewed_at = None
         doc.reviewed_by_user_id = None
@@ -315,4 +321,129 @@ async def download_people_document_file(
         content_type=doc_file.content_type or "application/octet-stream",
         filename=doc_file.original_filename or "document",
         disposition="inline",
+    )
+
+
+upload_public_router = APIRouter(
+    prefix="/api/v1/people-document-upload",
+    tags=["people-document-upload"],
+)
+
+_APPLICANT_SUBSCRIPTION = [Depends(require_tenant_subscription_active)]
+
+
+@upload_public_router.get("/session", response_model=PeopleDocumentUploadSessionOut, dependencies=_APPLICANT_SUBSCRIPTION)
+async def get_people_document_upload_session(
+    token: str = Query(..., description="Upload link token from HR email"),
+    tenant_id: int = Depends(require_tenant),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    try:
+        access = await resolve_people_document_upload_token(db, tenant_id=tenant_id, raw_token=token)
+    except ValueError as exc:
+        if str(exc) == "invalid_or_expired_token":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid or expired upload link") from exc
+        raise
+    person = await db.scalar(
+        select(Person).where(Person.tenant_id == tenant_id, Person.id == int(access.person_id))
+    )
+    if person is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    doc_ids = [int(x) for x in (access.document_ids or []) if x is not None]
+    if not doc_ids:
+        return PeopleDocumentUploadSessionOut(
+            person_id=int(person.id),
+            person_name=f"{person.first_name} {person.last_name}".strip(),
+            items=[],
+        )
+    result = await db.scalars(
+        select(PeopleDocument).where(
+            PeopleDocument.tenant_id == tenant_id,
+            PeopleDocument.id.in_(doc_ids),
+            PeopleDocument.is_active.is_(True),
+        )
+    )
+    items = [
+        PeopleDocumentUploadSessionItem(
+            document_id=int(d.id),
+            doc_type=str(d.doc_type),
+            title=d.title,
+            review_status=str(d.review_status),
+        )
+        for d in result.all()
+    ]
+    return PeopleDocumentUploadSessionOut(
+        person_id=int(person.id),
+        person_name=f"{person.first_name} {person.last_name}".strip(),
+        items=items,
+    )
+
+
+@upload_public_router.post("/upload", response_model=PeopleDocumentTokenUploadOut, dependencies=_APPLICANT_SUBSCRIPTION)
+async def upload_people_document_via_token(
+    token: str = Query(..., description="Upload link token"),
+    document_id: int = Query(..., description="People document id from session"),
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    try:
+        access = await resolve_people_document_upload_token(db, tenant_id=tenant_id, raw_token=token)
+    except ValueError as exc:
+        if str(exc) == "invalid_or_expired_token":
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid or expired upload link") from exc
+        raise
+    allowed_ids = {int(x) for x in (access.document_ids or [])}
+    if int(document_id) not in allowed_ids:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Document not included in this upload link")
+
+    doc = await db.scalar(
+        select(PeopleDocument).where(
+            PeopleDocument.tenant_id == tenant_id,
+            PeopleDocument.id == document_id,
+            PeopleDocument.person_id == int(access.person_id),
+            PeopleDocument.is_active.is_(True),
+        )
+    )
+    if doc is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="People document not found")
+    if doc.review_status not in {REVIEW_STATUS_REQUESTED, REVIEW_STATUS_UPLOADED}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This document is not open for upload")
+
+    stored = await save_person_doc_upload(tenant_slug, int(doc.person_id), document_id, file)
+    doc_file = PeopleDocumentFile(
+        people_document_id=document_id,
+        storage_key=stored.storage_key,
+        original_filename=stored.original_filename,
+        content_type=stored.content_type,
+        file_size_bytes=stored.file_size_bytes,
+        sha256=stored.sha256,
+        is_active=True,
+        tenant_id=tenant_id,
+    )
+    db.add(doc_file)
+    doc.review_status = REVIEW_STATUS_UPLOADED
+    doc.reviewed_at = None
+    doc.reviewed_by_user_id = None
+    await db.flush()
+    await _audit_people_document(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(doc.person_id),
+        actor_user_id=None,
+        action="people_document_applicant_upload",
+        changed={
+            "people_document_id": {"before": document_id, "after": document_id},
+            "file_id": {"before": None, "after": int(doc_file.id)},
+            "via_upload_token": {"before": None, "after": True},
+        },
+    )
+    await db.commit()
+    await db.refresh(doc)
+    await db.refresh(doc_file)
+    return PeopleDocumentTokenUploadOut(
+        document_id=int(doc.id),
+        file_id=int(doc_file.id),
+        review_status=str(doc.review_status),
     )

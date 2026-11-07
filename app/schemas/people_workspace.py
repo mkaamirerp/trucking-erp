@@ -206,6 +206,7 @@ class PeoplePersonDocumentRequest(BaseModel):
 
 class PeoplePersonDocumentRequestResponse(BaseModel):
     documents_touched: list[int] = Field(default_factory=list)
+    upload_link: str | None = None
     email_sent: bool = False
     email_error: str | None = None
 

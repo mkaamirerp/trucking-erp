@@ -250,7 +250,7 @@ Keep **one** row per `(tenant_id, normalized email)` (e.g. the person linked to 
 | Two modules | **Onboarding** owns `person_applications` until approve; **People/HR** owns `people`, `people_documents`, `people_hire_packets` after. **No cross-reads** after handoff (handoff writers touch both once) |
 | On approve | Insert immutable **`people_hire_packets.packet`** (full intake + docs with People storage keys; **tax id last4/type/country only** — never full SSN/SIN) |
 | After approve | Application **locked** (`409 application_locked` on every write incl. applicant resume/uploads); onboarding UI read-only on `APPROVED` |
-| After approve | HR **request documents** only via People (`POST /api/v1/people/{id}/request-documents` → `people_documents`); hire evidence read-only at `GET /api/v1/people/{id}/hire-packets` |
+| After approve | HR **request documents** via People (`POST /api/v1/people/{id}/request-documents`): `REQUESTED` row, audit `people_documents_requested`, email with `/people-document-upload?token=…` (writes **only** `people_documents`); renewals supersede prior `is_current`; hire evidence at `GET /api/v1/people/{id}/hire-packets` |
 | Workforce / employment single-values | **On `people`** (employment type, O/O flags, team fields, …) — see **Owner decision — 2026-11-06** |
 | Frozen evidence | **`intake_submitted_snapshot`**, **`intake_review_audit`**, application columns after submit |
 | People edit history | **`tenant_audit_logs`** |

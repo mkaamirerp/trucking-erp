@@ -17,7 +17,7 @@ from app.core.storage import serve_file
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.models.driver_person_extension import DriverPersonExtension
-from app.models.platform import PlatformTenantMember, PlatformUser
+from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser
 from app.models.person import DriverProfile, Person
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
@@ -55,6 +55,7 @@ from app.services.people_workspace import (
     driver_role_attached_config_audit_snapshot,
     driver_role_attached_configuration_audit_diff,
     list_people_maintenance_audit_entries,
+    create_people_document_request_batch,
     load_people_hire_packet_for_person,
     people_active_only_filter,
     resolve_hire_packet_file,
@@ -530,17 +531,24 @@ async def get_person_hire_packet_file(
     "/{person_id}/request-documents",
     response_model=PeoplePersonDocumentRequestResponse,
 )
+def _public_request_base_url(request: Request) -> str:
+    forwarded_proto = request.headers.get("x-forwarded-proto")
+    scheme = forwarded_proto.split(",")[0].strip() if forwarded_proto else request.url.scheme
+    host_header = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    host = host_header.split(",")[0].strip() if host_header else request.url.netloc
+    return f"{scheme}://{host}".rstrip("/")
+
+
 async def request_person_documents_from_people(
     person_id: int,
     payload: PeoplePersonDocumentRequest,
+    request: Request,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
 ):
-    """HR requests documents for an approved person — writes only ``people_documents``."""
-    from datetime import datetime, timezone
-
-    from app.models.people_document import PeopleDocument, REVIEW_STATUS_UPLOADED
+    """HR requests documents for an approved person — ``people_documents`` + People upload link only."""
     from app.services.people_workspace import ONBOARDING_INTAKE_DOCUMENT_TYPES
     from app.utils.email import send_onboarding_document_request_email
 
@@ -554,52 +562,40 @@ async def request_person_documents_from_people(
         if dt not in allowed:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown document type: {dt}")
 
-    to_email = (person.email or "").strip()
-    touched: list[int] = []
-    now = datetime.now(timezone.utc)
-    for dt in payload.doc_types:
-        existing = await db.scalar(
-            select(PeopleDocument).where(
-                PeopleDocument.tenant_id == tenant_id,
-                PeopleDocument.person_id == person_id,
-                PeopleDocument.doc_type == dt,
-                PeopleDocument.is_active.is_(True),
-                PeopleDocument.is_current.is_(True),
-            )
-        )
-        if existing is None:
-            doc = PeopleDocument(
-                tenant_id=tenant_id,
-                person_id=person_id,
-                doc_type=dt,
-                title=dt,
-                status="ACTIVE",
-                is_current=True,
-                review_status=REVIEW_STATUS_UPLOADED,
-                notes=f"Requested by HR member {current_user.member_id} at {now.isoformat()}",
-            )
-            db.add(doc)
-            await db.flush()
-            touched.append(int(doc.id))
-        else:
-            existing.notes = (existing.notes or "") + f"\nRe-requested at {now.isoformat()}."
-            touched.append(int(existing.id))
+    tenant_cfg = await platform_db.get(PlatformTenant, int(tenant_id))
+    expiry_days = int(getattr(tenant_cfg, "doc_request_link_expiry_days", None) or 21)
 
+    doc_ids, raw_token, _types = await create_people_document_request_batch(
+        db,
+        tenant_id=tenant_id,
+        person_id=person_id,
+        doc_types=payload.doc_types,
+        actor_user_id=current_user.member_id,
+        expiry_days=expiry_days,
+    )
     await db.commit()
 
+    base = _public_request_base_url(request)
+    upload_link = f"{base}/people-document-upload?token={raw_token}"
+
+    to_email = (person.email or "").strip()
     email_sent = False
     email_error: str | None = None
     if to_email:
+        body = payload.body.strip()
+        if upload_link not in body:
+            body = f"{body.rstrip()}\n\n---\nUpload requested documents here (secure link):\n{upload_link}\n"
         try:
             await send_onboarding_document_request_email(
-                to=to_email, subject=payload.subject, body=payload.body.strip()
+                to=to_email, subject=payload.subject, body=body
             )
             email_sent = True
         except Exception:
             email_error = "Could not send email. Verify SMTP is configured."
 
     return PeoplePersonDocumentRequestResponse(
-        documents_touched=touched,
+        documents_touched=doc_ids,
+        upload_link=upload_link,
         email_sent=email_sent,
         email_error=email_error,
     )

@@ -30,6 +30,7 @@ import DriverOnboardingAdminListPage from "./pages/DriverOnboardingAdminListPage
 import DriverOnboardingAdminDetailPage from "./pages/DriverOnboardingAdminDetailPage";
 import PeopleWorkspacePage from "./pages/PeopleWorkspacePage";
 import OnboardingApplicantPage from "./pages/OnboardingApplicantPage";
+import PeopleDocumentUploadPage from "./pages/PeopleDocumentUploadPage";
 const DlCapturePage = lazy(() => import("./pages/DlCapturePage"));
 import ToolsDiagnosticsPage from "./pages/ToolsDiagnosticsPage";
 import AdminLayout from "./components/AdminLayout";
@@ -155,6 +156,7 @@ function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />
       <Route path="/onboarding" element={<OnboardingApplicantPage />} />
+      <Route path="/people-document-upload" element={<PeopleDocumentUploadPage />} />
       <Route
         path="/dl-capture/:token"
         element={

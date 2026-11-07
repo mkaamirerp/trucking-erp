@@ -5,6 +5,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
+REVIEW_STATUS_REQUESTED = "REQUESTED"
 REVIEW_STATUS_UPLOADED = "UPLOADED"
 REVIEW_STATUS_ACCEPTED = "ACCEPTED"
 REVIEW_STATUS_REJECTED = "REJECTED"

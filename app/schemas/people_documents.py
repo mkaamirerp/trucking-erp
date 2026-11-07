@@ -58,3 +58,22 @@ class PeopleDocumentFileOut(BaseModel):
 
 class PeopleDocumentReviewBody(BaseModel):
     accepted: bool = True
+
+
+class PeopleDocumentUploadSessionItem(BaseModel):
+    document_id: int
+    doc_type: str
+    title: str | None = None
+    review_status: str
+
+
+class PeopleDocumentUploadSessionOut(BaseModel):
+    person_id: int
+    person_name: str
+    items: list[PeopleDocumentUploadSessionItem] = Field(default_factory=list)
+
+
+class PeopleDocumentTokenUploadOut(BaseModel):
+    document_id: int
+    file_id: int
+    review_status: str

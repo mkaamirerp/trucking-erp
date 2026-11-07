@@ -120,8 +120,14 @@ APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS="$(printf '%s\n' people_directory_scalar_
 APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS="$(printf '%s\n' people_directory_expansion_fmp people_directory_expansion_x5 | sort)"
 APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS="$(printf '%s\n' people_documents_person_scope_fmp people_documents_person_scope_x5 | sort)"
 APPROVED_PEOPLE_HIRE_PACKETS_HEADS="$(printf '%s\n' people_hire_packets_fmp people_hire_packets_x5 | sort)"
+APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS="$(printf '%s\n' people_document_upload_tokens_fmp people_document_upload_tokens_x5 | sort)"
 if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
   echo "  tenant heads: 1"
+elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS" ]; then
+  echo "  tenant heads: 2 (approved people document upload tokens split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         people_document_upload_tokens_fmp"
+  echo "    x5 / POD-x5 line: people_document_upload_tokens_x5"
 elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_HIRE_PACKETS_HEADS" ]; then
   echo "  tenant heads: 2 (approved people hire packets split: FMP and x5)"
   echo "  upgrade head is forbidden. Pin the revision after owner approval:"

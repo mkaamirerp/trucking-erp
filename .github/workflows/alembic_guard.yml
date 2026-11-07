@@ -89,8 +89,12 @@ jobs:
           APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS="$(printf '%s\n' people_directory_expansion_fmp people_directory_expansion_x5 | sort)"
           APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS="$(printf '%s\n' people_documents_person_scope_fmp people_documents_person_scope_x5 | sort)"
           APPROVED_PEOPLE_HIRE_PACKETS_HEADS="$(printf '%s\n' people_hire_packets_fmp people_hire_packets_x5 | sort)"
+          APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS="$(printf '%s\n' people_document_upload_tokens_fmp people_document_upload_tokens_x5 | sort)"
           if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
             echo "Tenant Alembic single head: $OUT"
+          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS" ]; then
+            echo "Tenant Alembic approved people document upload tokens split (2 heads; upgrade head forbidden — pin revision):"
+            echo "$OUT"
           elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_HIRE_PACKETS_HEADS" ]; then
             echo "Tenant Alembic approved people hire packets split (2 heads; upgrade head forbidden — pin revision):"
             echo "$OUT"
