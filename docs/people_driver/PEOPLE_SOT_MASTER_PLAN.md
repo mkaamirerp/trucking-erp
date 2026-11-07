@@ -16,7 +16,7 @@ This section **supersedes** earlier text in this document **where they conflict*
 
 ### Principle
 
-**TruckERP Directory.** Everyone is a **person**. There is **no** driver, mechanic, or HR **identity** table. A **role** is something a **person** has (`person_roles`). Everything attached to a person lives in the Directory: **`people`** (single-value facts), **`person_roles`**, **`person_credentials`**, **`person_documents`** (+ files).
+**TruckERP Directory.** Everyone is a **person**. There is **no** driver, mechanic, or HR **identity** table. A **role** is something a **person** has (`person_roles`). **Locked slice (2026-11-06 evening):** all **scalar** person facts on **`people`**; onboarding schema/JSON **unchanged**; **`person_credentials` / `person_documents`** **deferred** (licence/medical scalars on **`people`** until a later decision). Upload arrays stay in application JSON.
 
 ### Summary (see target schema for full columns)
 
@@ -60,7 +60,7 @@ This section **supersedes** earlier text in this document **where they conflict*
 
 | Step | Contents |
 |------|-----------|
-| **Step 1** | Plan + **tenant DDL** for Directory target (`people` extensions, `person_credentials`, constraints, …) — **one commit** with this master plan update (no docs-only commit). |
+| **Step 1** | **Done in repo:** tenant DDL `people_directory_scalar_columns_{fmp,x5}` — **additive `people` columns only**; onboarding unchanged; no cred/doc tables. Code that **copies approve → people** follows in next checkpoint. |
 | **Step 2** | Application readers → JSON; drop `person_applications` copies; `driver_documents` → `person_documents` rename; execution **re-points** per target schema. |
 
 ### Part 3 — Onboarding field map (approve → Directory)
@@ -80,10 +80,14 @@ JSON / intake keys are authoritative during workflow; sources include `intake_pa
 | `employment_type`, O/O truck/trailer, equipment contribution, insurance, team fields | `people` |
 | `hire_date`, `termination_date` (when collected on approve) | `people` (current period) |
 | `requested_role_code` | `person_roles` (**reactivate** if row exists) |
-| `driver_license_number` / `license_number`, `cdl_class`, `license_region`/`license_state`, issuing country, `license_issue_date`, `license_expiry`, `endorsements`, `restrictions`, `conditions` | `person_credentials` (`CDL`, …) |
-| DOT medical card fields (when present in intake) | `person_credentials` (`DOT_MEDICAL_CARD`) |
-| `files` / `documents` in intake (uploaded scans) | `person_documents` + `person_document_files` |
-| Work history, references, experience, accidents, violations, consents, nationality, applicant note | **Remain on** `person_applications` (frozen snapshot) |
+| `driver_license_number` / `license_number`, `cdl_class`, `license_region`/`license_state`, `license_issue_date`, `license_expiry`, `endorsements`, `restrictions`, `conditions` | **`people`** (locked slice; cred table deferred) |
+| `dot_medical_card_expiry` | **`people`** |
+| `years_experience`, `total_miles`, `equipment_types`, `accidents_last_3_years`, `violations_last_3_years` | **`people`** |
+| `nationality` | **`people`** |
+| `files` / `documents` in intake (uploaded scans) | **Remain in** `intake_payload` JSON (**`person_documents` held** — owner decision vs `driver_documents`) |
+| `jobs[]` | `people.employment_history` (JSONB list; frozen copy also in application snapshot) |
+| `refs[]` | `people.references` (JSONB list; frozen copy also in application snapshot) |
+| Consents / applicant note | Application snapshot; scalar agrees → `people.agree_*` |
 
 ---
 

@@ -85,6 +85,7 @@ from app.services.person_application_onboarding import (
 )
 from app.services.people_workspace import (
     normalize_occupational_role_code,
+    promote_person_directory_from_application,
     resolve_person_for_application_materialization,
     write_people_patch_audit,
 )
@@ -428,6 +429,7 @@ async def _ensure_person_entities_for_application(
     *,
     activate: bool,
     actor_user_id: int | None = None,
+    tenant_slug: str | None = None,
 ) -> Person:
     """Create/update Person, PersonRole(requested_role_code).
 
@@ -438,8 +440,8 @@ async def _ensure_person_entities_for_application(
     ``activate=True`` only on SUBMITTED -> APPROVED. Pre-approval setup (``activate=False``) does not
     reactivate an existing Person and leaves the operational driver row inactive (not dispatchable).
 
-    When ``app.person_id`` was already set, application intake is not copied onto ``people`` again
-    (People workspace is master; application remains historical evidence).
+    On approval (``activate=True``), scalars and all intake file slots are **copied** onto
+    ``people`` scalars + JSON repeatables on approve; onboarding JSON is unchanged; document files held in intake until owner document decision.
     """
     data = _person_application_canonical_data(app)
     people_fields = _payload_to_people_fields(data)
@@ -566,6 +568,13 @@ async def _ensure_person_entities_for_application(
         # PersonApplication is intake/review state only; `drivers` is the dispatch roster.
         await _upsert_operational_driver_for_person(
             db, app.tenant_id, person, driver_profile, activate=activate
+        )
+
+    if activate:
+        promote_person_directory_from_application(
+            person,
+            app,
+            people_fields_base=people_fields,
         )
 
     await db.flush()
@@ -2630,6 +2639,7 @@ async def get_combined_driver_approve_readiness(
 async def approve_person_application(
     application_id: int,
     tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
@@ -2666,7 +2676,11 @@ async def approve_person_application(
             ) from exc
 
     person = await _ensure_person_entities_for_application(
-        db, app, activate=True, actor_user_id=current_user.member_id
+        db,
+        app,
+        activate=True,
+        actor_user_id=current_user.member_id,
+        tenant_slug=tenant_slug,
     )
 
     app.reviewed_at = now

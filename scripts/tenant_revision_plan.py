@@ -47,6 +47,18 @@ DROP_DRIVERS_LICENSE_FMP = "drop_drivers_license_columns_fmp"
 DROP_DRIVERS_LICENSE_X5 = "drop_drivers_license_columns_x5"
 APPROVED_DROP_DRIVERS_LICENSE_HEADS = frozenset({DROP_DRIVERS_LICENSE_FMP, DROP_DRIVERS_LICENSE_X5})
 
+PEOPLE_DIRECTORY_SCALAR_FMP = "people_directory_scalar_columns_fmp"
+PEOPLE_DIRECTORY_SCALAR_X5 = "people_directory_scalar_columns_x5"
+APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS = frozenset(
+    {PEOPLE_DIRECTORY_SCALAR_FMP, PEOPLE_DIRECTORY_SCALAR_X5}
+)
+
+PEOPLE_DIRECTORY_EXPANSION_FMP = "people_directory_expansion_fmp"
+PEOPLE_DIRECTORY_EXPANSION_X5 = "people_directory_expansion_x5"
+APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS = frozenset(
+    {PEOPLE_DIRECTORY_EXPANSION_FMP, PEOPLE_DIRECTORY_EXPANSION_X5}
+)
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -282,6 +294,38 @@ def assert_people_email_unique_plan_safe(plan: list[str], *, current: str | None
     other = PEOPLE_EMAIL_UNIQUE_X5 if target == PEOPLE_EMAIL_UNIQUE_FMP else PEOPLE_EMAIL_UNIQUE_FMP
     if other in plan or current == other:
         raise RevisionPlanError("refusing people_email_unique sibling cross-branch migration")
+
+
+def assert_people_directory_scalar_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both people_directory_scalar_columns sibling migrations."""
+    if target not in APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "people_directory_scalar_columns plan must install exactly its own branch revision"
+        )
+    other = PEOPLE_DIRECTORY_SCALAR_X5 if target == PEOPLE_DIRECTORY_SCALAR_FMP else PEOPLE_DIRECTORY_SCALAR_FMP
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing people_directory_scalar_columns sibling cross-branch migration")
+
+
+def assert_people_directory_expansion_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both people_directory_expansion sibling migrations."""
+    if target not in APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "people_directory_expansion plan must install exactly its own branch revision"
+        )
+    other = (
+        PEOPLE_DIRECTORY_EXPANSION_X5
+        if target == PEOPLE_DIRECTORY_EXPANSION_FMP
+        else PEOPLE_DIRECTORY_EXPANSION_FMP
+    )
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing people_directory_expansion sibling cross-branch migration")
 
 
 def assert_drop_drivers_license_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
@@ -715,6 +759,34 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
                 "x5 drop_drivers_license_columns plan crosses into the FMP/DW-1 branch"
             )
         assert_drop_drivers_license_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS:
+        if current in APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second people_directory_scalar_columns revision"
+            )
+        if target == PEOPLE_DIRECTORY_SCALAR_FMP and PEOPLE_DIRECTORY_SCALAR_X5 in plan:
+            raise RevisionPlanError(
+                "FMP people_directory_scalar_columns plan crosses into the x5 branch"
+            )
+        if target == PEOPLE_DIRECTORY_SCALAR_X5 and PEOPLE_DIRECTORY_SCALAR_FMP in plan:
+            raise RevisionPlanError(
+                "x5 people_directory_scalar_columns plan crosses into the FMP/DW-1 branch"
+            )
+        assert_people_directory_scalar_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS:
+        if current in APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second people_directory_expansion revision"
+            )
+        if target == PEOPLE_DIRECTORY_EXPANSION_FMP and PEOPLE_DIRECTORY_EXPANSION_X5 in plan:
+            raise RevisionPlanError(
+                "FMP people_directory_expansion plan crosses into the x5 branch"
+            )
+        if target == PEOPLE_DIRECTORY_EXPANSION_X5 and PEOPLE_DIRECTORY_EXPANSION_FMP in plan:
+            raise RevisionPlanError(
+                "x5 people_directory_expansion plan crosses into the FMP/DW-1 branch"
+            )
+        assert_people_directory_expansion_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

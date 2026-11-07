@@ -9,7 +9,6 @@ from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, exists, func, or_, select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,9 +26,6 @@ from app.models.person import (
     PersonRole,
 )
 from app.models.person_application import PersonApplication
-from app.models.person_document import PersonDocument
-from app.models.person_document_file import PersonDocumentFile
-from app.core.storage import copy_blob_to_person_document
 from app.models.platform import PlatformTenantUserMap
 from app.models.tenant_auth import TenantUser
 from app.schemas.people_workspace import (
@@ -1184,116 +1180,22 @@ def apply_person_directory_fields_from_application(
         if parsed is not None and hasattr(person, field_name):
             setattr(person, field_name, parsed)
 
-
-def _document_storage_key(meta: dict) -> str | None:
-    for key in ("storage_key", "enh_file_id", "file_id"):
-        raw = meta.get(key)
-        if isinstance(raw, str) and raw.strip():
-            return raw.strip()
-    return None
-
-
-def _filename_hint(meta: dict, doc_type: str) -> str:
-    name = meta.get("original_filename")
-    if isinstance(name, str) and name.strip():
-        return name.strip()
-    return f"{doc_type}.bin"
+    jobs = intake.get("jobs")
+    if isinstance(jobs, list) and jobs:
+        person.employment_history = jobs
+    refs = intake.get("refs")
+    if isinstance(refs, list) and refs:
+        person.people_references = refs
 
 
-async def promote_person_documents_from_application(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_slug: str,
-    person_id: int,
-    application_id: int,
-    app: PersonApplication,
-) -> None:
-    """Copy all intake file slots onto person_documents (+ person-scoped storage). Onboarding unchanged."""
-    intake = intake_for_directory_promotion(app)
-    slots: list[tuple[str, dict, str]] = []
-    files = intake.get("files")
-    if isinstance(files, dict):
-        for doc_type, meta in files.items():
-            if not isinstance(meta, dict):
-                continue
-            if not _document_storage_key(meta):
-                continue
-            slots.append((str(doc_type), meta, "applicant_dl"))
-    documents = intake.get("documents")
-    if isinstance(documents, dict):
-        for doc_type, meta in documents.items():
-            if not isinstance(meta, dict):
-                continue
-            if not _document_storage_key(meta):
-                continue
-            slots.append((str(doc_type), meta, "applicant_docs"))
-
-    for doc_type, meta, source_module in slots:
-        source_key = _document_storage_key(meta)
-        if not source_key:
-            continue
-        stored = await copy_blob_to_person_document(
-            tenant_slug,
-            person_id,
-            source_storage_key=source_key,
-            source_module=source_module,
-            filename_hint=_filename_hint(meta, doc_type),
-            content_type=meta.get("content_type") if isinstance(meta.get("content_type"), str) else None,
-        )
-        person_doc = await db.scalar(
-            select(PersonDocument)
-            .options(selectinload(PersonDocument.files))
-            .where(
-                PersonDocument.tenant_id == tenant_id,
-                PersonDocument.person_id == person_id,
-                PersonDocument.doc_type == doc_type,
-            )
-        )
-        if person_doc is None:
-            person_doc = PersonDocument(
-                tenant_id=tenant_id,
-                person_id=person_id,
-                doc_type=doc_type,
-                source_application_id=application_id,
-                is_current=True,
-                status="ACTIVE",
-            )
-            db.add(person_doc)
-            await db.flush()
-        else:
-            person_doc.source_application_id = application_id
-        for existing_file in list(person_doc.files or []):
-            existing_file.is_active = False
-        db.add(
-            PersonDocumentFile(
-                tenant_id=tenant_id,
-                person_document_id=int(person_doc.id),
-                storage_key=stored.storage_key,
-                original_filename=stored.original_filename,
-                content_type=stored.content_type,
-                file_size_bytes=stored.file_size_bytes,
-                sha256=stored.sha256,
-                is_active=True,
-            )
-        )
-
-
-async def promote_person_directory_from_application(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_slug: str,
+def promote_person_directory_from_application(
     person: Person,
     app: PersonApplication,
+    *,
     people_fields_base: dict[str, Any],
 ) -> None:
+    """Copy scalars + jobs/refs JSON onto ``people`` on approve. Onboarding rows unchanged.
+
+    File slots remain in application JSON until ``person_documents`` vs ``driver_documents`` is decided.
+    """
     apply_person_directory_fields_from_application(person, app, people_fields_base=people_fields_base)
-    await promote_person_documents_from_application(
-        db,
-        tenant_id=tenant_id,
-        tenant_slug=tenant_slug,
-        person_id=int(person.id),
-        application_id=int(app.id),
-        app=app,
-    )

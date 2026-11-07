@@ -7,7 +7,7 @@ Onboarding intake/review is modeled here. The operational dispatch roster row is
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import (
     BigInteger,
@@ -18,11 +18,13 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
@@ -64,7 +66,14 @@ class Person(Base):
 
     first_name: Mapped[str] = mapped_column(String(100), nullable=False)
     last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    middle_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    date_of_birth: Mapped[date | None] = mapped_column(Date, nullable=True)
+    sex: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    height: Mapped[str | None] = mapped_column(String(20), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    mobile_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    home_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    work_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     street_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     city: Mapped[str | None] = mapped_column(String(100), nullable=True)
@@ -72,6 +81,61 @@ class Person(Base):
     postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     zip_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
     country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    emergency_contact_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    emergency_contact_relationship: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    emergency_contact_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    tax_id_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    tax_id_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    tax_id_type: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    tax_id_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    nationality: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    driver_license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    license_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    license_issuing_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    license_issue_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    license_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
+    cdl_class: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    endorsements: Mapped[str | None] = mapped_column(Text, nullable=True)
+    restrictions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    conditions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    dot_medical_card_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
+    years_experience: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    total_miles: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    equipment_types: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accidents_last_3_years: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    violations_last_3_years: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    employment_relationship_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    driver_operating_subtype: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    is_team_driver: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    team_role_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    provides_own_truck: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    provides_own_trailer: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    equipment_contribution_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    insurance_commercial_approved: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    hire_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    termination_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    agree_info_accurate: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    agree_background_check: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    agree_dot_compliance: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false", default=False
+    )
+    application_compliance_acknowledged_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    employment_history: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
+    people_references: Mapped[Any | None] = mapped_column("references", JSONB, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -98,7 +162,6 @@ class Person(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
-
 
 class PersonRole(Base):
     __tablename__ = "person_roles"
