@@ -212,8 +212,8 @@ def _apply_person_canonical_license_to_driver_dict(
 
 
 def _person_primary_phone_for_overlay(person: object) -> str | None:
-    """Dispatch roster contact: primary `people.phone`, then mobile/home/work."""
-    for attr in ("phone", "mobile_phone", "home_phone", "work_phone"):
+    """Dispatch roster contact: canonical `mobile_phone`, then home/work, legacy `phone` last."""
+    for attr in ("mobile_phone", "home_phone", "work_phone", "phone"):
         raw = getattr(person, attr, None)
         if raw is not None and isinstance(raw, str) and raw.strip():
             return raw.strip()

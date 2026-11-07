@@ -10,6 +10,7 @@ from app.schemas.driver import (
     _person_primary_phone_for_overlay,
 )
 from app.schemas.people_workspace import PeopleCorePatch
+from app.services.people_workspace import validate_people_core_patch_field_value
 
 
 def test_people_core_patch_accepts_identity_and_phone_fields() -> None:
@@ -27,18 +28,33 @@ def test_people_core_patch_accepts_identity_and_phone_fields() -> None:
     assert p.mobile_phone == "5555550101"
 
 
+def test_validate_people_core_patch_rejects_null_non_null_boolean() -> None:
+    with pytest.raises(ValueError, match="cannot_be_null"):
+        validate_people_core_patch_field_value("is_team_driver", None)
+
+
+def test_people_core_patch_rejects_empty_required_name() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="cannot be empty"):
+        PeopleCorePatch(first_name="   ")
+    with pytest.raises(ValueError, match="cannot be empty"):
+        PeopleCorePatch(last_name="")
+
+
 def test_people_core_patch_strips_blank_optional_text() -> None:
     p = PeopleCorePatch(middle_name="  ", sex="")
     assert p.middle_name is None
     assert p.sex is None
 
 
-def test_person_primary_phone_prefers_phone_then_mobile() -> None:
+def test_person_primary_phone_prefers_mobile_over_legacy_phone() -> None:
     from types import SimpleNamespace
 
-    assert _person_primary_phone_for_overlay(SimpleNamespace(phone="111", mobile_phone="222")) == "111"
+    assert _person_primary_phone_for_overlay(SimpleNamespace(phone="111", mobile_phone="222")) == "222"
     assert _person_primary_phone_for_overlay(SimpleNamespace(phone=None, mobile_phone="222")) == "222"
     assert _person_primary_phone_for_overlay(SimpleNamespace(phone="", mobile_phone="222")) == "222"
+    assert _person_primary_phone_for_overlay(SimpleNamespace(phone="111", mobile_phone=None)) == "111"
 
 
 def test_driver_overlay_license_prefers_people_over_profile() -> None:

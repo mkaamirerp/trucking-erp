@@ -28,13 +28,58 @@ def test_driver_list_out_overlays_people_contact_when_linked() -> None:
         first_name="Canonical",
         last_name="Person",
         email="canonical@example.test",
-        phone="2222222222",
+        phone="3333333333",
+        mobile_phone="2222222222",
     )
     out = driver_row_to_list_out(driver, person=person)
     assert out.first_name == "Canonical"
     assert out.last_name == "Person"
     assert out.email == "canonical@example.test"
     assert out.phone == "2222222222"
+
+
+def test_driver_list_out_prefers_people_license_over_driver_profile() -> None:
+    driver = SimpleNamespace(
+        id=6,
+        person_id=99,
+        first_name="Stale",
+        last_name="Copy",
+        email="stale@example.test",
+        phone=None,
+        hire_date=None,
+        is_active=True,
+        termination_date=None,
+        issuing_country=None,
+        issuing_region="WRONG",
+        license_number="BAD",
+        license_class=None,
+        license_issue_date=None,
+        license_expiry_date=None,
+    )
+    person = SimpleNamespace(
+        first_name="Canonical",
+        last_name="Person",
+        email="canonical@example.test",
+        phone=None,
+        mobile_phone=None,
+        home_phone=None,
+        work_phone=None,
+        driver_license_number="PEOPLE-99",
+        license_region="ON",
+        license_issuing_country="CA",
+        license_issue_date=None,
+        license_expiry=date(2031, 6, 1),
+        cdl_class="A",
+    )
+    profile = SimpleNamespace(
+        license_number="PROFILE-OLD",
+        license_region="TX",
+        license_expiry=date(2030, 1, 15),
+    )
+    out = driver_row_to_list_out(driver, person=person, profile=profile)
+    assert out.license_number == "PEOPLE-99"
+    assert out.issuing_region == "ON"
+    assert out.license_expiry_date == date(2031, 6, 1)
 
 
 def test_driver_list_out_overlays_driver_profile_license_when_linked() -> None:
@@ -60,6 +105,15 @@ def test_driver_list_out_overlays_driver_profile_license_when_linked() -> None:
         last_name="Person",
         email="canonical@example.test",
         phone="2222222222",
+        mobile_phone=None,
+        home_phone=None,
+        work_phone=None,
+        driver_license_number=None,
+        license_region=None,
+        license_issuing_country=None,
+        license_issue_date=None,
+        license_expiry=None,
+        cdl_class=None,
     )
     profile = SimpleNamespace(
         license_number="GOOD",

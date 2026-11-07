@@ -594,6 +594,28 @@ def _dec_str(v: Decimal | None) -> str | None:
     return format(v, "f").rstrip("0").rstrip(".") if "." in format(v, "f") else str(v)
 
 
+PEOPLE_PATCH_NON_NULL_BOOLEAN_FIELDS: frozenset[str] = frozenset(
+    {
+        "is_team_driver",
+        "provides_own_truck",
+        "provides_own_trailer",
+        "insurance_commercial_approved",
+        "agree_info_accurate",
+        "agree_background_check",
+        "agree_dot_compliance",
+    }
+)
+
+
+def validate_people_core_patch_field_value(key: str, new_val: object) -> None:
+    """Map invalid PATCH payloads to stable ValueError codes (router → HTTP 422)."""
+    if key in ("first_name", "last_name"):
+        if new_val is None or (isinstance(new_val, str) and not str(new_val).strip()):
+            raise ValueError(f"{key}_cannot_be_empty")
+    if key in PEOPLE_PATCH_NON_NULL_BOOLEAN_FIELDS and new_val is None:
+        raise ValueError(f"{key}_cannot_be_null")
+
+
 async def sync_driver_profile_license_from_person(
     db: AsyncSession,
     *,

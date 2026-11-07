@@ -10,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
 from app.models.driver_document import DriverDocument
-from app.models.person import DriverProfile
+from app.models.person import DriverProfile, Person
+from app.schemas.people_workspace import PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE
+from app.services.people_workspace import sync_driver_profile_license_from_person
 from app.dependencies.authz import require_tenant_admin
 from app.deps.auth import get_current_user
 from app.deps.tenant import require_tenant
@@ -60,11 +62,29 @@ async def driver_license_confirm(
             detail="license_number and license_expiry_date are required",
         )
 
-    # D2: licence facts live on ``driver_profiles`` when the roster row is People-linked (not on ``drivers``).
+    # People-linked drivers: write licence scalars on ``people`` (SoT), mirror to ``driver_profiles``.
     resp_license_number = payload.license_number
     resp_license_class = payload.license_class
     resp_license_expiry = payload.license_expiry_date
     if driver.person_id is not None:
+        person = await db.scalar(
+            select(Person)
+            .where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
+            .with_for_update()
+        )
+        if person is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Linked person not found",
+            )
+        person.driver_license_number = payload.license_number
+        person.license_region = payload.issuing_region
+        person.license_expiry = payload.license_expiry_date
+        person.license_issuing_country = issuing_country
+        if payload.license_class:
+            person.cdl_class = payload.license_class
+        if payload.license_issue_date:
+            person.license_issue_date = payload.license_issue_date
         prof = await db.scalar(
             select(DriverProfile)
             .where(
@@ -80,12 +100,15 @@ async def driver_license_confirm(
                 is_active=True,
             )
             db.add(prof)
-        prof.license_number = payload.license_number
-        prof.license_region = payload.issuing_region
-        prof.license_expiry = payload.license_expiry_date
-        resp_license_number = prof.license_number
-        resp_license_class = payload.license_class
-        resp_license_expiry = prof.license_expiry
+        await sync_driver_profile_license_from_person(
+            db,
+            tenant_id=tenant_id,
+            person=person,
+            changed_keys=set(PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE),
+        )
+        resp_license_number = person.driver_license_number
+        resp_license_class = person.cdl_class or payload.license_class
+        resp_license_expiry = person.license_expiry
 
     # Optionally enforce single current DRIVER_LICENSE: deactivate others
     await db.execute(

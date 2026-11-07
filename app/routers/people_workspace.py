@@ -54,6 +54,7 @@ from app.services.people_workspace import (
     person_has_active_driver_role,
     set_person_status,
     sync_driver_profile_license_from_person,
+    validate_people_core_patch_field_value,
     sync_operational_drivers_core_from_person,
     write_people_patch_audit,
 )
@@ -626,6 +627,21 @@ async def patch_person_core(
     changed: dict[str, Any] = {}
     for key, new_val in data.items():
         old = getattr(person, key)
+        try:
+            validate_people_core_patch_field_value(key, new_val)
+        except ValueError as exc:
+            code = str(exc)
+            if code.endswith("_cannot_be_empty"):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"{key.replace('_', ' ')} cannot be empty.",
+                ) from exc
+            if code.endswith("_cannot_be_null"):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"{key} must be true or false; it cannot be cleared.",
+                ) from exc
+            raise
         # Normalize email to str for comparison/storage
         if key == "email" and new_val is not None:
             new_val = str(new_val).strip() or None
@@ -664,10 +680,16 @@ async def patch_person_core(
         await db.flush()
     except IntegrityError as exc:
         await db.rollback()
-        if "uq_people_tenant_email_norm" in str(exc.orig or exc):
+        orig = str(exc.orig or exc).lower()
+        if "uq_people_tenant_email_norm" in orig:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Another person in this company already uses this email.",
+            ) from exc
+        if "not-null" in orig or "null value" in orig or "violates not-null" in orig:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid value: a required field cannot be empty.",
             ) from exc
         raise
 

@@ -402,16 +402,13 @@ async def driver_summary(
                 DriverProfile.person_id == driver.person_id,
             )
         )
-    driver_data_base = {
-        "id": driver.id,
-        "license_number": profile.license_number if profile is not None else None,
-        "license_expiry": profile.license_expiry if profile is not None else None,
-        "notes": None,
-        "is_active": driver.is_active,
-    }
     contact = driver_row_to_list_out(driver, person=person, profile=profile)
     driver_data = {
-        **driver_data_base,
+        "id": driver.id,
+        "license_number": contact.license_number,
+        "license_expiry": contact.license_expiry_date,
+        "notes": None,
+        "is_active": driver.is_active,
         "first_name": contact.first_name,
         "last_name": contact.last_name,
         "phone": contact.phone,

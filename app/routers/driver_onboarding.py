@@ -87,6 +87,7 @@ from app.services.people_workspace import (
     normalize_occupational_role_code,
     promote_person_directory_from_application,
     resolve_person_for_application_materialization,
+    set_person_status,
     write_people_patch_audit,
 )
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
@@ -443,6 +444,10 @@ async def _ensure_person_entities_for_application(
     On approval (``activate=True``), copy intake onto ``people`` **only when** ``app.person_id`` was
     unset before materialization (People SoT 3735bea — re-approve must not clobber People workspace
     edits). Document files stay in intake until owner document decision.
+
+    When approval activates a linked person who was SUSPENDED or DISABLED, status returns to ACTIVE
+    via ``set_person_status`` and a required ``people_reactivate`` audit row (same contract as the
+    People workspace lifecycle endpoints).
     """
     data = _person_application_canonical_data(app)
     people_fields = _payload_to_people_fields(data)
@@ -485,7 +490,36 @@ async def _ensure_person_entities_for_application(
     if activate:
         from app.models.person import PEOPLE_STATUS_ACTIVE
 
-        person.status = PEOPLE_STATUS_ACTIVE
+        prior_status = str(person.status or PEOPLE_STATUS_ACTIVE)
+        if prior_status != PEOPLE_STATUS_ACTIVE:
+            reactivate_reason = f"Person application {int(app.id)} approved"
+            status_changed = await set_person_status(
+                db,
+                person=person,
+                new_status=PEOPLE_STATUS_ACTIVE,
+                reason=reactivate_reason,
+            )
+            if status_changed:
+                status_changed["person_application_id"] = {
+                    "before": None,
+                    "after": int(app.id),
+                }
+                if actor_user_id is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail="Onboarding approval requires an authenticated admin actor.",
+                    )
+                await write_people_patch_audit(
+                    db,
+                    tenant_id=app.tenant_id,
+                    person_id=int(person.id),
+                    actor_user_id=actor_user_id,
+                    changed=status_changed,
+                    ip=None,
+                    user_agent=None,
+                    action="people_reactivate",
+                    required=True,
+                )
 
     if not person_already_linked:
         if actor_user_id is None:

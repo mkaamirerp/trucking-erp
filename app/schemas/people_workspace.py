@@ -211,6 +211,16 @@ class PeopleCorePatch(BaseModel):
     agree_dot_compliance: Optional[bool] = None
     notes: Optional[str] = None
 
+    @field_validator("first_name", "last_name", mode="before")
+    @classmethod
+    def v_required_names(cls, v: object) -> Optional[str]:
+        if v is None:
+            return None
+        text = str(v).strip()
+        if not text:
+            raise ValueError("cannot be empty")
+        return text
+
     @field_validator("phone", "mobile_phone", "home_phone", "work_phone", "emergency_contact_phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
