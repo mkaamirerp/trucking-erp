@@ -2947,6 +2947,8 @@ export type PeopleCorePatchPayload = {
   agree_info_accurate?: boolean | null;
   agree_background_check?: boolean | null;
   agree_dot_compliance?: boolean | null;
+  employment_history?: Record<string, string | null>[] | null;
+  personal_references?: Record<string, string | null>[] | null;
   email?: string | null;
   street_address?: string | null;
   city?: string | null;

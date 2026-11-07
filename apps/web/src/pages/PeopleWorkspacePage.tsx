@@ -484,6 +484,130 @@ type FormState = {
   notes: string;
 };
 
+type PeopleJobEntry = {
+  company_name: string;
+  position_title: string;
+  start_date: string;
+  end_date: string;
+  reason_for_leaving: string;
+  supervisor_name: string;
+  supervisor_phone: string;
+  equipment_operated: string;
+  city_state: string;
+  subject_to_fmcsa: string;
+};
+
+type PeopleRefEntry = {
+  full_name: string;
+  relationship: string;
+  company: string;
+  phone: string;
+  email: string;
+  known_duration: string;
+};
+
+const EMPTY_PEOPLE_JOB: PeopleJobEntry = {
+  company_name: "",
+  position_title: "",
+  start_date: "",
+  end_date: "",
+  reason_for_leaving: "",
+  supervisor_name: "",
+  supervisor_phone: "",
+  equipment_operated: "",
+  city_state: "",
+  subject_to_fmcsa: "",
+};
+
+const EMPTY_PEOPLE_REF: PeopleRefEntry = {
+  full_name: "",
+  relationship: "",
+  company: "",
+  phone: "",
+  email: "",
+  known_duration: "",
+};
+
+function jobRowHasContent(j: PeopleJobEntry): boolean {
+  return Object.values(j).some((v) => (v || "").trim().length > 0);
+}
+
+function refRowHasContent(r: PeopleRefEntry): boolean {
+  return Object.values(r).some((v) => (v || "").trim().length > 0);
+}
+
+function parseJobsFromDetail(d: PeopleDetail): PeopleJobEntry[] {
+  const raw = d.employment_history;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [{ ...EMPTY_PEOPLE_JOB }];
+  }
+  return raw.map((row) => {
+    const o = row as Record<string, unknown>;
+    return {
+      company_name: String(o.company_name ?? ""),
+      position_title: String(o.position_title ?? ""),
+      start_date: String(o.start_date ?? ""),
+      end_date: String(o.end_date ?? ""),
+      reason_for_leaving: String(o.reason_for_leaving ?? ""),
+      supervisor_name: String(o.supervisor_name ?? ""),
+      supervisor_phone: String(o.supervisor_phone ?? ""),
+      equipment_operated: String(o.equipment_operated ?? ""),
+      city_state: String(o.city_state ?? ""),
+      subject_to_fmcsa: String(o.subject_to_fmcsa ?? ""),
+    };
+  });
+}
+
+function parseRefsFromDetail(d: PeopleDetail): PeopleRefEntry[] {
+  const raw = d.personal_references;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    return [{ ...EMPTY_PEOPLE_REF }, { ...EMPTY_PEOPLE_REF }];
+  }
+  return raw.map((row) => {
+    const o = row as Record<string, unknown>;
+    return {
+      full_name: String(o.full_name ?? ""),
+      relationship: String(o.relationship ?? ""),
+      company: String(o.company ?? ""),
+      phone: String(o.phone ?? ""),
+      email: String(o.email ?? ""),
+      known_duration: String(o.known_duration ?? ""),
+    };
+  });
+}
+
+function jobsPayloadForPatch(jobs: PeopleJobEntry[]): Record<string, string | null>[] {
+  return jobs
+    .filter(jobRowHasContent)
+    .slice(0, 5)
+    .map((j) => ({
+      company_name: j.company_name.trim() || null,
+      position_title: j.position_title.trim() || null,
+      start_date: j.start_date.trim() || null,
+      end_date: j.end_date.trim() || null,
+      reason_for_leaving: j.reason_for_leaving.trim() || null,
+      supervisor_name: j.supervisor_name.trim() || null,
+      supervisor_phone: j.supervisor_phone.trim() || null,
+      equipment_operated: j.equipment_operated.trim() || null,
+      city_state: j.city_state.trim() || null,
+      subject_to_fmcsa: j.subject_to_fmcsa.trim() || null,
+    }));
+}
+
+function refsPayloadForPatch(refs: PeopleRefEntry[]): Record<string, string | null>[] {
+  return refs
+    .filter(refRowHasContent)
+    .slice(0, 10)
+    .map((r) => ({
+      full_name: r.full_name.trim() || null,
+      relationship: r.relationship.trim() || null,
+      company: r.company.trim() || null,
+      phone: r.phone.trim() || null,
+      email: r.email.trim() || null,
+      known_duration: r.known_duration.trim() || null,
+    }));
+}
+
 function detailToForm(d: PeopleDetail): FormState {
   return {
     first_name: d.first_name ?? "",
@@ -735,6 +859,11 @@ function PersonDetailView() {
 
   const [detail, setDetail] = useState<PeopleDetail | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
+  const [jobs, setJobs] = useState<PeopleJobEntry[]>([{ ...EMPTY_PEOPLE_JOB }]);
+  const [refs, setRefs] = useState<PeopleRefEntry[]>([
+    { ...EMPTY_PEOPLE_REF },
+    { ...EMPTY_PEOPLE_REF },
+  ]);
   const [driverForm, setDriverForm] = useState<DriverFormState | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -764,12 +893,16 @@ function PersonDetailView() {
       const [d, audit] = await Promise.all([getPersonWorkspaceDetail(id), fetchMaintenanceAudit()]);
       setDetail(d);
       setForm(detailToForm(d));
+      setJobs(parseJobsFromDetail(d));
+      setRefs(parseRefsFromDetail(d));
       setDriverForm(detailToDriverForm(d));
       setAuditEntries(audit);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load person.");
       setDetail(null);
       setForm(null);
+      setJobs([{ ...EMPTY_PEOPLE_JOB }]);
+      setRefs([{ ...EMPTY_PEOPLE_REF }, { ...EMPTY_PEOPLE_REF }]);
       setDriverForm(null);
       setAuditEntries([]);
     } finally {
@@ -840,10 +973,14 @@ function PersonDetailView() {
         agree_info_accurate: form.agree_info_accurate,
         agree_background_check: form.agree_background_check,
         agree_dot_compliance: form.agree_dot_compliance,
+        employment_history: jobsPayloadForPatch(jobs),
+        personal_references: refsPayloadForPatch(refs),
         notes: form.notes.trim() || null,
       });
       setDetail(res.person);
       setForm(detailToForm(res.person));
+      setJobs(parseJobsFromDetail(res.person));
+      setRefs(parseRefsFromDetail(res.person));
       setDriverForm(detailToDriverForm(res.person));
       const syncMsg =
         res.linked_operational_driver_ids.length > 0
@@ -1627,13 +1764,237 @@ function PersonDetailView() {
                   Agreed to DOT compliance
                 </label>
               </div>
-              {(detail.employment_history?.length ?? 0) > 0 || (detail.personal_references?.length ?? 0) > 0 ? (
-                <p className="mt-4 text-xs" style={{ color: C.muted }}>
-                  Employment history ({detail.employment_history?.length ?? 0} jobs) and references (
-                  {detail.personal_references?.length ?? 0}) are stored as JSON from onboarding; edit via a future
-                  structured editor.
-                </p>
-              ) : null}
+              <h3 className="mb-3 mt-8 text-sm font-semibold" style={{ color: C.text }}>
+                Employment history
+              </h3>
+              <p className="mb-3 text-xs" style={{ color: C.muted }}>
+                Same shape as onboarding intake (`jobs`). Up to 5 positions; blank rows are dropped on save.
+              </p>
+              <div className="space-y-4">
+                {jobs.map((job, i) => (
+                  <div
+                    key={`job-${i}`}
+                    className="rounded-xl border p-4"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold" style={{ color: C.muted }}>
+                        Job {i + 1}
+                      </span>
+                      {jobs.length > 1 ? (
+                        <button
+                          type="button"
+                          className="text-xs text-rose-500"
+                          onClick={() => setJobs((j) => j.filter((_, idx) => idx !== i))}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="Company">
+                        <input
+                          value={job.company_name}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, company_name: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Position">
+                        <input
+                          value={job.position_title}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, position_title: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Start date">
+                        <input
+                          type="date"
+                          value={job.start_date?.slice(0, 10) ?? ""}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, start_date: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="End date">
+                        <input
+                          type="date"
+                          value={job.end_date?.slice(0, 10) ?? ""}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, end_date: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="City / state">
+                        <input
+                          value={job.city_state}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, city_state: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Subject to FMCSA">
+                        <input
+                          value={job.subject_to_fmcsa}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, subject_to_fmcsa: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                ))}
+                {jobs.length < 5 ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold"
+                    style={{ color: C.accent }}
+                    onClick={() => setJobs((j) => [...j, { ...EMPTY_PEOPLE_JOB }])}
+                  >
+                    + Add job
+                  </button>
+                ) : null}
+              </div>
+
+              <h3 className="mb-3 mt-8 text-sm font-semibold" style={{ color: C.text }}>
+                Personal references
+              </h3>
+              <p className="mb-3 text-xs" style={{ color: C.muted }}>
+                Same shape as onboarding (`refs`). Up to 10 references.
+              </p>
+              <div className="space-y-4">
+                {refs.map((ref, i) => (
+                  <div
+                    key={`ref-${i}`}
+                    className="rounded-xl border p-4"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold" style={{ color: C.muted }}>
+                        Reference {i + 1}
+                      </span>
+                      {refs.length > 1 ? (
+                        <button
+                          type="button"
+                          className="text-xs text-rose-500"
+                          onClick={() => setRefs((r) => r.filter((_, idx) => idx !== i))}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="Full name">
+                        <input
+                          value={ref.full_name}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, full_name: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Relationship">
+                        <input
+                          value={ref.relationship}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, relationship: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Company">
+                        <input
+                          value={ref.company}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, company: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Phone">
+                        <input
+                          value={ref.phone}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, phone: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Email">
+                        <input
+                          value={ref.email}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, email: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Known duration">
+                        <input
+                          value={ref.known_duration}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, known_duration: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                ))}
+                {refs.length < 10 ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold"
+                    style={{ color: C.accent }}
+                    onClick={() => setRefs((r) => [...r, { ...EMPTY_PEOPLE_REF }])}
+                  >
+                    + Add reference
+                  </button>
+                ) : null}
+              </div>
               <div className="mt-6">
                 <button
                   type="button"

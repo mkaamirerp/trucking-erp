@@ -75,6 +75,15 @@ def person_already_linked_before_materialization(app: PersonApplication) -> bool
     return app.person_id is not None
 
 
+def person_primary_phone_for_display(person: Person) -> str | None:
+    """Dispatch/People list hint: prefer ``mobile_phone``, then home/work, then legacy ``phone``."""
+    for attr in ("mobile_phone", "home_phone", "work_phone", "phone"):
+        raw = getattr(person, attr, None)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
+
+
 OPERATIONAL_DRIVER_ROLE_CODE = "DRIVER"
 
 
@@ -785,6 +794,7 @@ async def build_people_list_items_out(
         out.append(
             base.model_copy(
                 update={
+                    "phone": person_primary_phone_for_display(p),
                     "active_role_codes": codes,
                     "primary_role_code": primary,
                     "latest_application": latest_app_summary,
@@ -930,7 +940,7 @@ async def build_people_detail_out(
         date_of_birth=person.date_of_birth,
         sex=person.sex,
         height=person.height,
-        phone=person.phone,
+        phone=person_primary_phone_for_display(person),
         mobile_phone=person.mobile_phone,
         home_phone=person.home_phone,
         work_phone=person.work_phone,

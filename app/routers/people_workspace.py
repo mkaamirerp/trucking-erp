@@ -35,6 +35,8 @@ from app.schemas.people_workspace import (
     PeoplePatchResultOut,
     PeopleReactivateRequest,
     PeopleSuspendRequest,
+    normalize_employment_history_for_storage,
+    normalize_personal_references_for_storage,
 )
 from app.services.driver_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
@@ -621,6 +623,10 @@ async def patch_person_core(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
     data = payload.model_dump(exclude_unset=True)
+    if payload.employment_history is not None:
+        data["employment_history"] = normalize_employment_history_for_storage(payload.employment_history)
+    if payload.personal_references is not None:
+        data["personal_references"] = normalize_personal_references_for_storage(payload.personal_references)
     if not data:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
 

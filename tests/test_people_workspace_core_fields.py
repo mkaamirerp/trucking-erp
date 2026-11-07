@@ -48,6 +48,19 @@ def test_people_core_patch_strips_blank_optional_text() -> None:
     assert p.sex is None
 
 
+def test_person_primary_phone_for_display_matches_overlay_policy() -> None:
+    from types import SimpleNamespace
+
+    from app.services.people_workspace import person_primary_phone_for_display
+
+    assert person_primary_phone_for_display(
+        SimpleNamespace(phone="111", mobile_phone="222", home_phone=None, work_phone=None)
+    ) == "222"
+    assert person_primary_phone_for_display(
+        SimpleNamespace(phone="111", mobile_phone=None, home_phone="333", work_phone=None)
+    ) == "333"
+
+
 def test_person_primary_phone_prefers_mobile_over_legacy_phone() -> None:
     from types import SimpleNamespace
 
@@ -106,6 +119,45 @@ def test_people_core_patch_accepts_batch7_tax_metadata() -> None:
 def test_people_core_patch_rejects_invalid_tax_last4() -> None:
     with pytest.raises(ValueError, match="4 digits"):
         PeopleCorePatch(tax_id_last4="12")
+
+
+def test_people_core_patch_accepts_employment_and_reference_json() -> None:
+    from app.schemas.people_workspace import (
+        PeopleEmploymentHistoryEntry,
+        PeoplePersonalReferenceEntry,
+        normalize_employment_history_for_storage,
+        normalize_personal_references_for_storage,
+    )
+
+    patch = PeopleCorePatch(
+        employment_history=[
+            PeopleEmploymentHistoryEntry(company_name="Acme", position_title="Driver", start_date="2020-01-01")
+        ],
+        personal_references=[PeoplePersonalReferenceEntry(full_name="Jane Doe", phone="5555550100")],
+    )
+    assert patch.employment_history is not None
+    jobs = normalize_employment_history_for_storage(patch.employment_history)
+    assert jobs and jobs[0]["company_name"] == "Acme"
+    refs = normalize_personal_references_for_storage(patch.personal_references)
+    assert refs and refs[0]["full_name"] == "Jane Doe"
+
+
+def test_people_core_patch_rejects_too_many_jobs() -> None:
+    from app.schemas.people_workspace import PeopleEmploymentHistoryEntry
+
+    with pytest.raises(ValueError, match="at most 5"):
+        PeopleCorePatch(
+            employment_history=[PeopleEmploymentHistoryEntry(company_name=f"C{i}") for i in range(6)]
+        )
+
+
+def test_normalize_employment_drops_blank_rows() -> None:
+    from app.schemas.people_workspace import (
+        PeopleEmploymentHistoryEntry,
+        normalize_employment_history_for_storage,
+    )
+
+    assert normalize_employment_history_for_storage([PeopleEmploymentHistoryEntry()]) is None
 
 
 def test_apply_person_directory_promotes_tax_and_license_country() -> None:

@@ -9,6 +9,117 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.core.validators import normalize_phone_number as normalize_phone
 
+PEOPLE_EMPLOYMENT_HISTORY_MAX_ENTRIES = 5
+PEOPLE_PERSONAL_REFERENCES_MAX_ENTRIES = 10
+
+
+def _strip_optional_text(value: object) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+class PeopleEmploymentHistoryEntry(BaseModel):
+    company_name: Optional[str] = Field(None, max_length=200)
+    position_title: Optional[str] = Field(None, max_length=200)
+    start_date: Optional[str] = Field(None, max_length=20)
+    end_date: Optional[str] = Field(None, max_length=20)
+    reason_for_leaving: Optional[str] = Field(None, max_length=500)
+    supervisor_name: Optional[str] = Field(None, max_length=200)
+    supervisor_phone: Optional[str] = None
+    equipment_operated: Optional[str] = Field(None, max_length=200)
+    city_state: Optional[str] = Field(None, max_length=100)
+    subject_to_fmcsa: Optional[str] = Field(None, max_length=20)
+
+    model_config = {"extra": "ignore"}
+
+    @field_validator(
+        "company_name",
+        "position_title",
+        "start_date",
+        "end_date",
+        "reason_for_leaving",
+        "supervisor_name",
+        "equipment_operated",
+        "city_state",
+        "subject_to_fmcsa",
+        mode="before",
+    )
+    @classmethod
+    def v_strip(cls, v: object) -> Optional[str]:
+        return _strip_optional_text(v)
+
+    @field_validator("supervisor_phone")
+    @classmethod
+    def v_supervisor_phone(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_phone(v)
+
+
+class PeoplePersonalReferenceEntry(BaseModel):
+    full_name: Optional[str] = Field(None, max_length=200)
+    relationship: Optional[str] = Field(None, max_length=100)
+    company: Optional[str] = Field(None, max_length=200)
+    phone: Optional[str] = None
+    email: Optional[str] = Field(None, max_length=255)
+    known_duration: Optional[str] = Field(None, max_length=100)
+
+    model_config = {"extra": "ignore"}
+
+    @field_validator("full_name", "relationship", "company", "email", "known_duration", mode="before")
+    @classmethod
+    def v_strip(cls, v: object) -> Optional[str]:
+        return _strip_optional_text(v)
+
+    @field_validator("phone")
+    @classmethod
+    def v_phone(cls, v: Optional[str]) -> Optional[str]:
+        return normalize_phone(v)
+
+
+def employment_history_entry_has_content(entry: PeopleEmploymentHistoryEntry) -> bool:
+    return bool(
+        entry.company_name
+        or entry.position_title
+        or entry.start_date
+        or entry.end_date
+        or entry.reason_for_leaving
+        or entry.supervisor_name
+        or entry.supervisor_phone
+        or entry.equipment_operated
+        or entry.city_state
+        or entry.subject_to_fmcsa
+    )
+
+
+def personal_reference_entry_has_content(entry: PeoplePersonalReferenceEntry) -> bool:
+    return bool(
+        entry.full_name
+        or entry.relationship
+        or entry.company
+        or entry.phone
+        or entry.email
+        or entry.known_duration
+    )
+
+
+def normalize_employment_history_for_storage(
+    entries: list[PeopleEmploymentHistoryEntry] | None,
+) -> list[dict[str, Any]] | None:
+    if entries is None:
+        return None
+    kept = [e.model_dump(mode="json") for e in entries if employment_history_entry_has_content(e)]
+    return kept or None
+
+
+def normalize_personal_references_for_storage(
+    entries: list[PeoplePersonalReferenceEntry] | None,
+) -> list[dict[str, Any]] | None:
+    if entries is None:
+        return None
+    kept = [e.model_dump(mode="json") for e in entries if personal_reference_entry_has_content(e)]
+    return kept or None
+
 
 class PersonRoleSummary(BaseModel):
     id: int
@@ -212,6 +323,8 @@ class PeopleCorePatch(BaseModel):
     tax_id_last4: Optional[str] = Field(None, max_length=4)
     tax_id_type: Optional[str] = Field(None, max_length=10)
     tax_id_country: Optional[str] = Field(None, max_length=10)
+    employment_history: Optional[list[PeopleEmploymentHistoryEntry]] = None
+    personal_references: Optional[list[PeoplePersonalReferenceEntry]] = None
     notes: Optional[str] = None
 
     @field_validator("first_name", "last_name", mode="before")
@@ -298,6 +411,30 @@ class PeopleCorePatch(BaseModel):
         if text not in {"SSN", "SIN"}:
             raise ValueError("tax_id_type must be SSN or SIN")
         return text
+
+    @field_validator("employment_history", mode="before")
+    @classmethod
+    def v_employment_history(cls, v: object) -> Optional[list]:
+        if v is None:
+            return None
+        if not isinstance(v, list):
+            raise ValueError("employment_history must be a list")
+        if len(v) > PEOPLE_EMPLOYMENT_HISTORY_MAX_ENTRIES:
+            raise ValueError(f"employment_history allows at most {PEOPLE_EMPLOYMENT_HISTORY_MAX_ENTRIES} entries")
+        return v
+
+    @field_validator("personal_references", mode="before")
+    @classmethod
+    def v_personal_references(cls, v: object) -> Optional[list]:
+        if v is None:
+            return None
+        if not isinstance(v, list):
+            raise ValueError("personal_references must be a list")
+        if len(v) > PEOPLE_PERSONAL_REFERENCES_MAX_ENTRIES:
+            raise ValueError(
+                f"personal_references allows at most {PEOPLE_PERSONAL_REFERENCES_MAX_ENTRIES} entries"
+            )
+        return v
 
     model_config = {"extra": "forbid"}
 
