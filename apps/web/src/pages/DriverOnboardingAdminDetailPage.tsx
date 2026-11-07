@@ -1601,28 +1601,31 @@ export default function DriverOnboardingAdminDetailPage() {
                     </Grid>
                   </>
                 )}
-                <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-                  <button
-                    type="button"
-                    onClick={() => void saveReviewCorrections()}
-                    disabled={reviewSaving}
-                    style={{
-                      padding: "10px 18px",
-                      borderRadius: 8,
-                      border: "none",
-                      background: C.accent,
-                      color: "var(--trk-surface)",
-                      fontWeight: 700,
-                      fontSize: 12,
-                      cursor: reviewSaving ? "wait" : "pointer",
-                    }}
-                  >
-                    {reviewSaving ? "Saving…" : "Save corrections"}
-                  </button>
-                  {application.status === "APPROVED" && (
-                    <span style={{ fontSize: 11, color: C.muted }}>Saving also refreshes the linked person / driver profile from corrected values.</span>
-                  )}
-                </div>
+                {intakeMutable ? (
+                  <div style={{ marginTop: 16, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() => void saveReviewCorrections()}
+                      disabled={reviewSaving}
+                      style={{
+                        padding: "10px 18px",
+                        borderRadius: 8,
+                        border: "none",
+                        background: C.accent,
+                        color: "var(--trk-surface)",
+                        fontWeight: 700,
+                        fontSize: 12,
+                        cursor: reviewSaving ? "wait" : "pointer",
+                      }}
+                    >
+                      {reviewSaving ? "Saving…" : "Save corrections"}
+                    </button>
+                  </div>
+                ) : application.status === "APPROVED" ? (
+                  <p style={{ marginTop: 16, fontSize: 11, color: C.muted, lineHeight: 1.5 }}>
+                    Hire packet is locked after approval. Update this person on the People page.
+                  </p>
+                ) : null}
                 {(application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0) || (application.intake_review_audit && application.intake_review_audit.length > 0) ? (
                   <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
                     {application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0 && (
