@@ -641,6 +641,16 @@ async def patch_person_core(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                     detail=f"{key} must be true or false; it cannot be cleared.",
                 ) from exc
+            if code == "tax_id_last4_invalid":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Tax ID last 4 must be exactly 4 digits.",
+                ) from exc
+            if code == "tax_id_type_invalid":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Tax ID type must be SSN or SIN.",
+                ) from exc
             raise
         # Normalize email to str for comparison/storage
         if key == "email" and new_val is not None:

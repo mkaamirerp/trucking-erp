@@ -209,6 +209,9 @@ class PeopleCorePatch(BaseModel):
     agree_info_accurate: Optional[bool] = None
     agree_background_check: Optional[bool] = None
     agree_dot_compliance: Optional[bool] = None
+    tax_id_last4: Optional[str] = Field(None, max_length=4)
+    tax_id_type: Optional[str] = Field(None, max_length=10)
+    tax_id_country: Optional[str] = Field(None, max_length=10)
     notes: Optional[str] = None
 
     @field_validator("first_name", "last_name", mode="before")
@@ -245,6 +248,7 @@ class PeopleCorePatch(BaseModel):
         "driver_operating_subtype",
         "team_role_type",
         "equipment_contribution_type",
+        "tax_id_country",
         mode="before",
     )
     @classmethod
@@ -269,6 +273,31 @@ class PeopleCorePatch(BaseModel):
             return None
         text = str(v).strip()
         return text or None
+
+    @field_validator("tax_id_last4", mode="before")
+    @classmethod
+    def v_tax_id_last4(cls, v: object) -> Optional[str]:
+        if v is None:
+            return None
+        text = str(v).strip()
+        if not text:
+            return None
+        digits = "".join(ch for ch in text if ch.isdigit())
+        if len(digits) != 4:
+            raise ValueError("tax_id_last4 must be exactly 4 digits")
+        return digits
+
+    @field_validator("tax_id_type", mode="before")
+    @classmethod
+    def v_tax_id_type(cls, v: object) -> Optional[str]:
+        if v is None:
+            return None
+        text = str(v).strip().upper()
+        if not text:
+            return None
+        if text not in {"SSN", "SIN"}:
+            raise ValueError("tax_id_type must be SSN or SIN")
+        return text
 
     model_config = {"extra": "forbid"}
 

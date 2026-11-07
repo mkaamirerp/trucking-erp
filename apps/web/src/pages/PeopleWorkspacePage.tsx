@@ -450,6 +450,9 @@ type FormState = {
   emergency_contact_relationship: string;
   emergency_contact_phone: string;
   nationality: string;
+  tax_id_last4: string;
+  tax_id_type: string;
+  tax_id_country: string;
   driver_license_number: string;
   license_region: string;
   license_issuing_country: string;
@@ -504,6 +507,9 @@ function detailToForm(d: PeopleDetail): FormState {
     emergency_contact_relationship: d.emergency_contact_relationship ?? "",
     emergency_contact_phone: d.emergency_contact_phone ?? "",
     nationality: d.nationality ?? "",
+    tax_id_last4: d.tax_id_last4 ?? "",
+    tax_id_type: d.tax_id_type ?? "",
+    tax_id_country: d.tax_id_country ?? "",
     driver_license_number: d.driver_license_number ?? "",
     license_region: d.license_region ?? "",
     license_issuing_country: d.license_issuing_country ?? "",
@@ -803,6 +809,9 @@ function PersonDetailView() {
         emergency_contact_relationship: form.emergency_contact_relationship.trim() || null,
         emergency_contact_phone: form.emergency_contact_phone.trim() || null,
         nationality: form.nationality.trim() || null,
+        tax_id_last4: form.tax_id_last4.trim() || null,
+        tax_id_type: form.tax_id_type.trim() || null,
+        tax_id_country: form.tax_id_country.trim() || null,
         driver_license_number: form.driver_license_number.trim() || null,
         license_region: form.license_region.trim() || null,
         license_issuing_country: form.license_issuing_country.trim() || null,
@@ -1259,6 +1268,44 @@ function PersonDetailView() {
                   <input
                     value={form.nationality}
                     onChange={(e) => setForm((f) => (f ? { ...f, nationality: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+              </div>
+              <h3 className="mb-3 mt-6 text-sm font-semibold" style={{ color: C.text }}>
+                Tax identifier (display only)
+              </h3>
+              <p className="mb-3 text-xs" style={{ color: C.muted }}>
+                Last four digits and type for admin reference. Full SSN/SIN is not stored in this form.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <FormField label="Last 4">
+                  <input
+                    value={form.tax_id_last4}
+                    onChange={(e) => setForm((f) => (f ? { ...f, tax_id_last4: e.target.value } : f))}
+                    maxLength={4}
+                    inputMode="numeric"
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Type">
+                  <select
+                    value={form.tax_id_type}
+                    onChange={(e) => setForm((f) => (f ? { ...f, tax_id_type: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  >
+                    <option value="">—</option>
+                    <option value="SSN">SSN</option>
+                    <option value="SIN">SIN</option>
+                  </select>
+                </FormField>
+                <FormField label="Tax country">
+                  <input
+                    value={form.tax_id_country}
+                    onChange={(e) => setForm((f) => (f ? { ...f, tax_id_country: e.target.value } : f))}
                     className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />

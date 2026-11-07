@@ -2916,6 +2916,9 @@ export type PeopleCorePatchPayload = {
   emergency_contact_relationship?: string | null;
   emergency_contact_phone?: string | null;
   nationality?: string | null;
+  tax_id_last4?: string | null;
+  tax_id_type?: string | null;
+  tax_id_country?: string | null;
   driver_license_number?: string | null;
   license_region?: string | null;
   license_issuing_country?: string | null;

@@ -614,6 +614,14 @@ def validate_people_core_patch_field_value(key: str, new_val: object) -> None:
             raise ValueError(f"{key}_cannot_be_empty")
     if key in PEOPLE_PATCH_NON_NULL_BOOLEAN_FIELDS and new_val is None:
         raise ValueError(f"{key}_cannot_be_null")
+    if key == "tax_id_last4" and new_val is not None:
+        digits = _digits_only(str(new_val))
+        if len(digits) != 4:
+            raise ValueError("tax_id_last4_invalid")
+    if key == "tax_id_type" and new_val is not None:
+        norm = str(new_val).strip().upper()
+        if norm and norm not in {"SSN", "SIN"}:
+            raise ValueError("tax_id_type_invalid")
 
 
 async def sync_driver_profile_license_from_person(
@@ -1168,6 +1176,66 @@ def _clean_person_text(value: Any) -> str | None:
     return text or None
 
 
+def _digits_only(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())
+
+
+def _infer_tax_id_type(
+    *,
+    explicit: str | None,
+    country: str | None,
+    used_sin: bool,
+) -> str | None:
+    if explicit:
+        norm = explicit.strip().upper()
+        if norm in {"SSN", "SIN"}:
+            return norm
+    if used_sin:
+        return "SIN"
+    cc = (country or "").strip().upper()
+    if cc in {"CA", "CAN", "CANADA"}:
+        return "SIN"
+    if cc in {"US", "USA", "UNITED STATES"}:
+        return "SSN"
+    return None
+
+
+def apply_person_tax_metadata_from_intake(
+    person: Person,
+    intake: dict[str, Any],
+    *,
+    fallback_country: str | None = None,
+) -> None:
+    """Copy tax display metadata from intake JSON onto ``people`` (never full tax number).
+
+    Full SSN/SIN encryption on ``people.tax_id_encrypted`` requires a dedicated key (not in this batch).
+    """
+    raw_type = _clean_person_text(intake.get("tax_id_type"))
+    raw_country = _clean_person_text(intake.get("tax_id_country")) or _clean_person_text(
+        intake.get("country")
+    )
+    if not raw_country:
+        raw_country = _clean_person_text(fallback_country)
+
+    sin_val = intake.get("sin") or intake.get("tax_id_sin")
+    ssn_val = intake.get("ssn") or intake.get("tax_id") or intake.get("tax_id_number")
+    used_sin = bool(sin_val and str(sin_val).strip())
+    tax_digits = ""
+    if used_sin:
+        tax_digits = _digits_only(str(sin_val))
+    elif ssn_val is not None and str(ssn_val).strip():
+        tax_digits = _digits_only(str(ssn_val))
+
+    if len(tax_digits) >= 4:
+        person.tax_id_last4 = tax_digits[-4:]
+
+    tax_type = _infer_tax_id_type(explicit=raw_type, country=raw_country, used_sin=used_sin)
+    if tax_type:
+        person.tax_id_type = tax_type
+    if raw_country:
+        person.tax_id_country = raw_country[:10]
+
+
 def apply_person_directory_fields_from_application(
     person: Person,
     app: PersonApplication,
@@ -1197,6 +1265,8 @@ def apply_person_directory_fields_from_application(
         or _clean_person_text(intake.get("license_number")),
         "license_region": _clean_person_text(intake.get("license_region"))
         or _clean_person_text(intake.get("license_state")),
+        "license_issuing_country": _clean_person_text(intake.get("license_issuing_country"))
+        or _clean_person_text(intake.get("issuing_country")),
         "cdl_class": _clean_person_text(intake.get("cdl_class"))
         or _clean_person_text(intake.get("license_class")),
         "endorsements": _clean_person_text(intake.get("endorsements")),
@@ -1262,6 +1332,12 @@ def apply_person_directory_fields_from_application(
         and app.submitted_at is not None
     ):
         person.application_compliance_acknowledged_at = app.submitted_at
+
+    apply_person_tax_metadata_from_intake(
+        person,
+        intake,
+        fallback_country=_clean_person_text(app.country) or _clean_person_text(person.country),
+    )
 
 
 def promote_person_directory_from_application(
