@@ -15,3 +15,12 @@ def test_person_not_linked_before_materialization() -> None:
         person_id = None
 
     assert person_already_linked_before_materialization(App()) is False
+
+
+def test_directory_promotion_must_be_gated_when_linked() -> None:
+    """Contract: driver_onboarding calls promote only when person_id was unset before materialize."""
+    from pathlib import Path
+
+    text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
+    assert "if activate and not person_already_linked:" in text
+    assert "promote_person_directory_from_application(" in text

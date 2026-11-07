@@ -461,6 +461,16 @@ type FormState = {
   conditions: string;
   dot_medical_card_expiry: string;
   years_experience: string;
+  total_miles: string;
+  equipment_types: string;
+  accidents_last_3_years: string;
+  violations_last_3_years: string;
+  employment_relationship_type: string;
+  driver_operating_subtype: string;
+  is_team_driver: boolean;
+  team_role_type: string;
+  provides_own_truck: boolean;
+  provides_own_trailer: boolean;
   notes: string;
 };
 
@@ -498,6 +508,16 @@ function detailToForm(d: PeopleDetail): FormState {
     conditions: d.conditions ?? "",
     dot_medical_card_expiry: d.dot_medical_card_expiry?.slice(0, 10) ?? "",
     years_experience: d.years_experience ?? "",
+    total_miles: d.total_miles ?? "",
+    equipment_types: d.equipment_types ?? "",
+    accidents_last_3_years: d.accidents_last_3_years ?? "",
+    violations_last_3_years: d.violations_last_3_years ?? "",
+    employment_relationship_type: d.employment_relationship_type ?? "",
+    driver_operating_subtype: d.driver_operating_subtype ?? "",
+    is_team_driver: Boolean(d.is_team_driver),
+    team_role_type: d.team_role_type ?? "",
+    provides_own_truck: Boolean(d.provides_own_truck),
+    provides_own_trailer: Boolean(d.provides_own_trailer),
     notes: d.notes ?? "",
   };
 }
@@ -773,6 +793,16 @@ function PersonDetailView() {
         conditions: form.conditions.trim() || null,
         dot_medical_card_expiry: form.dot_medical_card_expiry.trim() || null,
         years_experience: form.years_experience.trim() || null,
+        total_miles: form.total_miles.trim() || null,
+        equipment_types: form.equipment_types.trim() || null,
+        accidents_last_3_years: form.accidents_last_3_years.trim() || null,
+        violations_last_3_years: form.violations_last_3_years.trim() || null,
+        employment_relationship_type: form.employment_relationship_type.trim() || null,
+        driver_operating_subtype: form.driver_operating_subtype.trim() || null,
+        is_team_driver: form.is_team_driver,
+        team_role_type: form.team_role_type.trim() || null,
+        provides_own_truck: form.provides_own_truck,
+        provides_own_trailer: form.provides_own_trailer,
         notes: form.notes.trim() || null,
       });
       setDetail(res.person);
@@ -1325,6 +1355,39 @@ function PersonDetailView() {
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
+                <FormField label="Total miles">
+                  <input
+                    value={form.total_miles}
+                    onChange={(e) => setForm((f) => (f ? { ...f, total_miles: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Equipment types">
+                  <textarea
+                    value={form.equipment_types}
+                    onChange={(e) => setForm((f) => (f ? { ...f, equipment_types: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Accidents (last 3 years)">
+                  <input
+                    value={form.accidents_last_3_years}
+                    onChange={(e) => setForm((f) => (f ? { ...f, accidents_last_3_years: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Violations (last 3 years)">
+                  <input
+                    value={form.violations_last_3_years}
+                    onChange={(e) => setForm((f) => (f ? { ...f, violations_last_3_years: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
                 <FormField label="Endorsements">
                   <textarea
                     value={form.endorsements}
@@ -1353,6 +1416,73 @@ function PersonDetailView() {
                   />
                 </FormField>
               </div>
+            </section>
+
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
+                Workforce & equipment (driver)
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Employment relationship">
+                  <input
+                    value={form.employment_relationship_type}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, employment_relationship_type: e.target.value } : f))
+                    }
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Operating subtype">
+                  <input
+                    value={form.driver_operating_subtype}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, driver_operating_subtype: e.target.value } : f))
+                    }
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Team role type">
+                  <input
+                    value={form.team_role_type}
+                    onChange={(e) => setForm((f) => (f ? { ...f, team_role_type: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.is_team_driver}
+                    onChange={(e) => setForm((f) => (f ? { ...f, is_team_driver: e.target.checked } : f))}
+                  />
+                  Team driver
+                </label>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.provides_own_truck}
+                    onChange={(e) => setForm((f) => (f ? { ...f, provides_own_truck: e.target.checked } : f))}
+                  />
+                  Provides own truck
+                </label>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.provides_own_trailer}
+                    onChange={(e) => setForm((f) => (f ? { ...f, provides_own_trailer: e.target.checked } : f))}
+                  />
+                  Provides own trailer
+                </label>
+              </div>
+              {(detail.employment_history?.length ?? 0) > 0 || (detail.personal_references?.length ?? 0) > 0 ? (
+                <p className="mt-4 text-xs" style={{ color: C.muted }}>
+                  Employment history ({detail.employment_history?.length ?? 0} jobs) and references (
+                  {detail.personal_references?.length ?? 0}) are stored as JSON from onboarding; edit via a future
+                  structured editor.
+                </p>
+              ) : null}
               <div className="mt-6">
                 <button
                   type="button"

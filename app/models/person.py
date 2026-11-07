@@ -135,7 +135,7 @@ class Person(Base):
         DateTime(timezone=True), nullable=True
     )
     employment_history: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
-    people_references: Mapped[Any | None] = mapped_column("references", JSONB, nullable=True)
+    personal_references: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(

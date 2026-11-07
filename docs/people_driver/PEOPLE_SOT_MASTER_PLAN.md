@@ -86,7 +86,7 @@ JSON / intake keys are authoritative during workflow; sources include `intake_pa
 | `nationality` | **`people`** |
 | `files` / `documents` in intake (uploaded scans) | **Remain in** `intake_payload` JSON (**`person_documents` held** — owner decision vs `driver_documents`) |
 | `jobs[]` | `people.employment_history` (JSONB list; frozen copy also in application snapshot) |
-| `refs[]` | `people.references` (JSONB list; frozen copy also in application snapshot) |
+| `refs[]` | `people.personal_references` (JSONB; frozen copy also in application snapshot) |
 | Consents / applicant note | Application snapshot; scalar agrees → `people.agree_*` |
 
 ---

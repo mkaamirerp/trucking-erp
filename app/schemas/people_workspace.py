@@ -120,6 +120,18 @@ class PeopleDetailOut(PeopleListItemOut):
     conditions: Optional[str] = None
     dot_medical_card_expiry: Optional[date] = None
     years_experience: Optional[str] = None
+    total_miles: Optional[str] = None
+    equipment_types: Optional[str] = None
+    accidents_last_3_years: Optional[str] = None
+    violations_last_3_years: Optional[str] = None
+    employment_relationship_type: Optional[str] = None
+    driver_operating_subtype: Optional[str] = None
+    is_team_driver: Optional[bool] = None
+    team_role_type: Optional[str] = None
+    provides_own_truck: Optional[bool] = None
+    provides_own_trailer: Optional[bool] = None
+    employment_history: Optional[list] = None
+    personal_references: Optional[list] = None
     street_address: Optional[str] = None
     postal_code: Optional[str] = None
     zip_code: Optional[str] = None
@@ -172,6 +184,16 @@ class PeopleCorePatch(BaseModel):
     conditions: Optional[str] = None
     dot_medical_card_expiry: Optional[date] = None
     years_experience: Optional[str] = Field(None, max_length=50)
+    total_miles: Optional[str] = Field(None, max_length=50)
+    equipment_types: Optional[str] = None
+    accidents_last_3_years: Optional[str] = Field(None, max_length=50)
+    violations_last_3_years: Optional[str] = Field(None, max_length=50)
+    employment_relationship_type: Optional[str] = Field(None, max_length=50)
+    driver_operating_subtype: Optional[str] = Field(None, max_length=50)
+    is_team_driver: Optional[bool] = None
+    team_role_type: Optional[str] = Field(None, max_length=50)
+    provides_own_truck: Optional[bool] = None
+    provides_own_trailer: Optional[bool] = None
     notes: Optional[str] = None
 
     @field_validator("phone", "mobile_phone", "home_phone", "work_phone", "emergency_contact_phone")
@@ -191,10 +213,24 @@ class PeopleCorePatch(BaseModel):
         "license_issuing_country",
         "cdl_class",
         "years_experience",
+        "total_miles",
+        "accidents_last_3_years",
+        "violations_last_3_years",
+        "employment_relationship_type",
+        "driver_operating_subtype",
+        "team_role_type",
         mode="before",
     )
     @classmethod
     def v_optional_text(cls, v: object) -> Optional[str]:
+        if v is None:
+            return None
+        text = str(v).strip()
+        return text or None
+
+    @field_validator("equipment_types", mode="before")
+    @classmethod
+    def v_equipment_types(cls, v: object) -> Optional[str]:
         if v is None:
             return None
         text = str(v).strip()

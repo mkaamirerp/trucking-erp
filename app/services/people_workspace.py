@@ -922,6 +922,18 @@ async def build_people_detail_out(
         conditions=person.conditions,
         dot_medical_card_expiry=person.dot_medical_card_expiry,
         years_experience=person.years_experience,
+        total_miles=person.total_miles,
+        equipment_types=person.equipment_types,
+        accidents_last_3_years=person.accidents_last_3_years,
+        violations_last_3_years=person.violations_last_3_years,
+        employment_relationship_type=person.employment_relationship_type,
+        driver_operating_subtype=person.driver_operating_subtype,
+        is_team_driver=person.is_team_driver,
+        team_role_type=person.team_role_type,
+        provides_own_truck=person.provides_own_truck,
+        provides_own_trailer=person.provides_own_trailer,
+        employment_history=person.employment_history,
+        personal_references=person.personal_references,
         email=person.email,
         city=person.city,
         region=person.region,
@@ -1165,6 +1177,11 @@ def apply_person_directory_fields_from_application(
         "equipment_types": _clean_person_text(intake.get("equipment_types")),
         "accidents_last_3_years": _clean_person_text(intake.get("accidents_last_3_years")),
         "violations_last_3_years": _clean_person_text(intake.get("violations_last_3_years")),
+        "employment_relationship_type": _clean_person_text(intake.get("employment_relationship_type"))
+        or _clean_person_text(intake.get("employment_type")),
+        "driver_operating_subtype": _clean_person_text(intake.get("driver_operating_subtype")),
+        "team_role_type": _clean_person_text(intake.get("team_role_type")),
+        "equipment_contribution_type": _clean_person_text(intake.get("equipment_contribution_type")),
     }
     for field_name, value in optional_strings.items():
         if value is not None and hasattr(person, field_name):
@@ -1185,7 +1202,26 @@ def apply_person_directory_fields_from_application(
         person.employment_history = jobs
     refs = intake.get("refs")
     if isinstance(refs, list) and refs:
-        person.people_references = refs
+        person.personal_references = refs
+
+    for bool_field, intake_key in (
+        ("is_team_driver", "is_team_driver"),
+        ("provides_own_truck", "provides_own_truck"),
+        ("provides_own_trailer", "provides_own_trailer"),
+        ("insurance_commercial_approved", "insurance_commercial_approved"),
+        ("agree_info_accurate", "agree_info_accurate"),
+        ("agree_background_check", "agree_background_check"),
+        ("agree_dot_compliance", "agree_dot_compliance"),
+    ):
+        raw = intake.get(intake_key)
+        if raw is None:
+            continue
+        if isinstance(raw, bool):
+            setattr(person, bool_field, raw)
+        elif isinstance(raw, str) and raw.strip().lower() in {"true", "1", "yes"}:
+            setattr(person, bool_field, True)
+        elif isinstance(raw, str) and raw.strip().lower() in {"false", "0", "no"}:
+            setattr(person, bool_field, False)
 
 
 def promote_person_directory_from_application(
@@ -1194,8 +1230,9 @@ def promote_person_directory_from_application(
     *,
     people_fields_base: dict[str, Any],
 ) -> None:
-    """Copy scalars + jobs/refs JSON onto ``people`` on approve. Onboarding rows unchanged.
+    """Copy scalars + jobs/refs JSON onto ``people`` on first approve only.
 
-    File slots remain in application JSON until ``person_documents`` vs ``driver_documents`` is decided.
+    Caller must gate with ``person_already_linked_before_materialization`` — re-approve must not clobber
+    People workspace edits (People SoT 3735bea).
     """
     apply_person_directory_fields_from_application(person, app, people_fields_base=people_fields_base)

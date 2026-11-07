@@ -1,6 +1,6 @@
 """People Directory expansion — compliance scalars + JSONB repeatables on ``people``.
 
-``jobs[]`` → ``people.employment_history``; ``refs[]`` → ``people.references``.
+``jobs[]`` → ``people.employment_history``; ``refs[]`` → ``people.personal_references`` (not SQL ``references``).
 Additive only. Does not touch ``person_applications`` or onboarding JSON.
 Does not create ``person_documents`` (held until owner decision).
 """
@@ -48,7 +48,7 @@ PEOPLE_EXPANSION_COLUMNS: tuple[tuple[str, sa.Column], ...] = (
         sa.Column("application_compliance_acknowledged_at", sa.DateTime(timezone=True), nullable=True),
     ),
     ("employment_history", sa.Column("employment_history", JSONB, nullable=True)),
-    ("references", sa.Column("references", JSONB, nullable=True)),
+    ("personal_references", sa.Column("personal_references", JSONB, nullable=True)),
 )
 
 

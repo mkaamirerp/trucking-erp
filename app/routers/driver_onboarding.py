@@ -440,8 +440,9 @@ async def _ensure_person_entities_for_application(
     ``activate=True`` only on SUBMITTED -> APPROVED. Pre-approval setup (``activate=False``) does not
     reactivate an existing Person and leaves the operational driver row inactive (not dispatchable).
 
-    On approval (``activate=True``), scalars and all intake file slots are **copied** onto
-    ``people`` scalars + JSON repeatables on approve; onboarding JSON is unchanged; document files held in intake until owner document decision.
+    On approval (``activate=True``), copy intake onto ``people`` **only when** ``app.person_id`` was
+    unset before materialization (People SoT 3735bea — re-approve must not clobber People workspace
+    edits). Document files stay in intake until owner document decision.
     """
     data = _person_application_canonical_data(app)
     people_fields = _payload_to_people_fields(data)
@@ -560,9 +561,10 @@ async def _ensure_person_entities_for_application(
             db.add(driver_profile)
         else:
             driver_profile.is_active = True
-            for field_name, value in driver_profile_fields.items():
-                if value is not None:
-                    setattr(driver_profile, field_name, value)
+            if not person_already_linked:
+                for field_name, value in driver_profile_fields.items():
+                    if value is not None:
+                        setattr(driver_profile, field_name, value)
 
         await db.flush()
         # PersonApplication is intake/review state only; `drivers` is the dispatch roster.
@@ -570,7 +572,7 @@ async def _ensure_person_entities_for_application(
             db, app.tenant_id, person, driver_profile, activate=activate
         )
 
-    if activate:
+    if activate and not person_already_linked:
         promote_person_directory_from_application(
             person,
             app,
