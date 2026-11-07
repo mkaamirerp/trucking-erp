@@ -8,16 +8,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 
-class DriverDocumentFile(Base):
-    __tablename__ = "driver_document_files"
+class PeopleDocumentFile(Base):
+    __tablename__ = "people_document_files"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(
-        Integer, nullable=False, index=True
-    )
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
 
-    driver_document_id: Mapped[int] = mapped_column(
-        ForeignKey("driver_documents.id", ondelete="CASCADE"),
+    people_document_id: Mapped[int] = mapped_column(
+        ForeignKey("people_documents.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
@@ -30,6 +28,8 @@ class DriverDocumentFile(Base):
     sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    deactivated_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
@@ -37,4 +37,4 @@ class DriverDocumentFile(Base):
         server_default=func.now(),
     )
 
-    document = relationship("DriverDocument", back_populates="files")
+    document = relationship("PeopleDocument", back_populates="files")

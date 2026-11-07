@@ -1458,3 +1458,127 @@ def promote_person_directory_from_application(
     People workspace edits (People SoT 3735bea).
     """
     apply_person_directory_fields_from_application(person, app, people_fields_base=people_fields_base)
+
+
+ONBOARDING_INTAKE_DOCUMENT_TYPES: frozenset[str] = frozenset(
+    {
+        "dot_medical",
+        "mvr",
+        "drug_test",
+        "psp_report",
+        "ss_card",
+        "employment_verification",
+        "certificates",
+        "void_cheque",
+    }
+)
+
+
+async def promote_people_documents_from_application(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_slug: str,
+    person: Person,
+    app: PersonApplication,
+    actor_user_id: int,
+) -> list[int]:
+    """Copy intake document slots onto ``people_documents`` (first approve only)."""
+    from app.core.storage import copy_storage_blob_to_person_document
+    from app.models.people_document import PeopleDocument, REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_UPLOADED
+    from app.models.people_document_file import PeopleDocumentFile
+
+    intake = dict(app.intake_payload or {})
+    documents = intake.get("documents") or {}
+    if not isinstance(documents, dict):
+        return []
+
+    created_ids: list[int] = []
+    for doc_type in sorted(ONBOARDING_INTAKE_DOCUMENT_TYPES):
+        slot = documents.get(doc_type)
+        if not isinstance(slot, dict):
+            continue
+        storage_key = slot.get("storage_key") or slot.get("file_id")
+        if not storage_key or not str(storage_key).strip():
+            continue
+
+        workflow = str(slot.get("workflow_status") or "").lower()
+        review_status = REVIEW_STATUS_ACCEPTED if workflow == "accepted" else REVIEW_STATUS_UPLOADED
+        reviewed_at: datetime | None = None
+        reviewed_by: int | None = None
+        if review_status == REVIEW_STATUS_ACCEPTED:
+            accepted_at = slot.get("accepted_at")
+            if isinstance(accepted_at, str):
+                try:
+                    reviewed_at = datetime.fromisoformat(accepted_at.replace("Z", "+00:00"))
+                except ValueError:
+                    reviewed_at = datetime.now(timezone.utc)
+            else:
+                reviewed_at = datetime.now(timezone.utc)
+            if slot.get("accepted_by_member_id") is not None:
+                try:
+                    reviewed_by = int(slot["accepted_by_member_id"])
+                except (TypeError, ValueError):
+                    reviewed_by = actor_user_id
+            else:
+                reviewed_by = actor_user_id
+
+        expiry: date | None = None
+        if doc_type == "dot_medical":
+            expiry = _coerce_optional_date(intake.get("dot_medical_card_expiry"))
+
+        title = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
+
+        doc = PeopleDocument(
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            doc_type=doc_type,
+            title=title,
+            expiry_date=expiry,
+            status="ACTIVE",
+            is_current=True,
+            review_status=review_status,
+            reviewed_at=reviewed_at,
+            reviewed_by_user_id=reviewed_by,
+            source_application_id=int(app.id),
+        )
+        db.add(doc)
+        await db.flush()
+
+        filename_hint = str(slot.get("original_filename") or f"{doc_type}.pdf")
+        stored = await copy_storage_blob_to_person_document(
+            tenant_slug=tenant_slug,
+            person_id=int(person.id),
+            document_id=int(doc.id),
+            source_storage_key=str(storage_key).strip(),
+            source_module="applicant_docs",
+            filename_hint=filename_hint,
+            content_type=None,
+        )
+        db.add(
+            PeopleDocumentFile(
+                tenant_id=tenant_id,
+                people_document_id=int(doc.id),
+                storage_key=stored.storage_key,
+                original_filename=stored.original_filename,
+                content_type=stored.content_type,
+                file_size_bytes=stored.file_size_bytes,
+                sha256=stored.sha256,
+                is_active=True,
+            )
+        )
+        created_ids.append(int(doc.id))
+
+    if created_ids:
+        await write_people_patch_audit(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            actor_user_id=actor_user_id,
+            changed={"onboarding_documents_promoted": {"before": None, "after": created_ids}},
+            ip=None,
+            user_agent=None,
+            action="people_onboarding_documents_promoted",
+            required=True,
+        )
+    return created_ids

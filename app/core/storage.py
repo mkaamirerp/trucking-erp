@@ -520,8 +520,41 @@ def readable_path(storage_key: str, module: str, tenant_slug: str | None = None)
 
 
 async def save_driver_doc_upload(tenant_slug: str, document_id: int, file: UploadFile) -> StoredFile:
+    """Legacy name; stores under ``people_docs``."""
     return await get_storage().save_upload(
-        tenant_slug, "driver_docs", "document", document_id, file
+        tenant_slug, "people_docs", "document", document_id, file
+    )
+
+
+async def save_person_doc_upload(
+    tenant_slug: str, person_id: int, document_id: int, file: UploadFile
+) -> StoredFile:
+    return await get_storage().save_upload(
+        tenant_slug, "people_docs", "person", f"{person_id}/doc/{document_id}", file
+    )
+
+
+async def copy_storage_blob_to_person_document(
+    *,
+    tenant_slug: str,
+    person_id: int,
+    document_id: int,
+    source_storage_key: str,
+    source_module: str,
+    filename_hint: str,
+    content_type: str | None,
+) -> StoredFile:
+    """Copy bytes from applicant (or legacy) storage into a person document slot."""
+    backend = get_storage()
+    body = backend.read_bytes(source_storage_key, source_module, tenant_slug)
+    return await backend.save_bytes(
+        tenant_slug,
+        "people_docs",
+        "person",
+        f"{person_id}/doc/{document_id}",
+        body,
+        filename_hint=filename_hint,
+        content_type=content_type,
     )
 
 

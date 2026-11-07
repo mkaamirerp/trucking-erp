@@ -87,8 +87,12 @@ jobs:
           APPROVED_DROP_DRIVERS_LICENSE_HEADS="$(printf '%s\n' drop_drivers_license_columns_fmp drop_drivers_license_columns_x5 | sort)"
           APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS="$(printf '%s\n' people_directory_scalar_columns_fmp people_directory_scalar_columns_x5 | sort)"
           APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS="$(printf '%s\n' people_directory_expansion_fmp people_directory_expansion_x5 | sort)"
+          APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS="$(printf '%s\n' people_documents_person_scope_fmp people_documents_person_scope_x5 | sort)"
           if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
             echo "Tenant Alembic single head: $OUT"
+          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS" ]; then
+            echo "Tenant Alembic approved people documents person-scope split (2 heads; upgrade head forbidden — pin revision):"
+            echo "$OUT"
           elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS" ]; then
             echo "Tenant Alembic approved People Directory expansion split (2 heads; upgrade head forbidden — pin revision):"
             echo "$OUT"

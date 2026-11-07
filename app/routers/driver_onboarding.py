@@ -86,6 +86,7 @@ from app.services.person_application_onboarding import (
 from app.services.people_workspace import (
     normalize_occupational_role_code,
     promote_person_directory_from_application,
+    promote_people_documents_from_application,
     resolve_person_for_application_materialization,
     set_person_status,
     write_people_patch_audit,
@@ -443,7 +444,7 @@ async def _ensure_person_entities_for_application(
 
     On approval (``activate=True``), copy intake onto ``people`` **only when** ``app.person_id`` was
     unset before materialization (People SoT 3735bea — re-approve must not clobber People workspace
-    edits). Document files stay in intake until owner document decision.
+    edits). On first approve, intake document slots are copied to ``people_documents``; intake stays frozen.
 
     When approval activates a linked person who was SUSPENDED or DISABLED, status returns to ACTIVE
     via ``set_person_status`` and a required ``people_reactivate`` audit row (same contract as the
@@ -612,6 +613,15 @@ async def _ensure_person_entities_for_application(
             app,
             people_fields_base=people_fields,
         )
+        if tenant_slug and actor_user_id is not None:
+            await promote_people_documents_from_application(
+                db,
+                tenant_id=int(app.tenant_id),
+                tenant_slug=tenant_slug,
+                person=person,
+                app=app,
+                actor_user_id=actor_user_id,
+            )
 
     await db.flush()
     return person

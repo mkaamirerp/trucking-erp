@@ -16,7 +16,7 @@ This section **supersedes** earlier text in this document **where they conflict*
 
 ### Principle
 
-**TruckERP Directory.** Everyone is a **person**. There is **no** driver, mechanic, or HR **identity** table. A **role** is something a **person** has (`person_roles`). **Locked slice (2026-11-06 evening):** all **scalar** person facts on **`people`**; onboarding schema/JSON **unchanged**; **`person_credentials` / `person_documents`** **deferred** (licence/medical scalars on **`people`** until a later decision). Upload arrays stay in application JSON.
+**TruckERP Directory.** Everyone is a **person**. There is **no** driver, mechanic, or HR **identity** table. A **role** is something a **person** has (`person_roles`). **Locked slice (2026-11-07):** onboarding upload slots stay frozen in **`person_applications.intake_payload.documents`**; on **first approve** (new person), copies promote to **`people_documents` / `people_document_files`** keyed by **`person_id`** (rename from legacy `driver_documents`). **`person_credentials`** remains deferred; licence/medical scalars stay on **`people`** until a later decision.
 
 ### Summary (see target schema for full columns)
 
@@ -25,7 +25,7 @@ This section **supersedes** earlier text in this document **where they conflict*
 | **`people`** | One row per human; **never hard-deleted** (only SUSPENDED / DISABLED); **`status` varchar(16)**; audited edits; phones **`mobile_phone` / home / work**; **`tax_id_encrypted`**, **`tax_id_last4`**, **`tax_id_type`**, **`tax_id_country`** (SSN/SIN one column); drop **`phone`**, **`zip_code`** |
 | **`person_roles`** | **10** `role_code` values; **unique** per person+role; **rehire = reactivate row**; **`OWNER` not a role**; **`OWNER_OPERATOR` = `employment_type`** |
 | **`person_credentials`** | Licences/certs; **one current CDL** per person; duplicate rule on normalized type+number+region+country; replaces **`driver_profiles`** |
-| **`person_documents`** | Rename from driver docs; **`person_id`**; optional **`credential_id`**; credential expiry wins for CDL proof |
+| **`people_documents`** | Renamed from `driver_documents`; **`person_id`**; **`review_status`**; optional **`source_application_id`**; CDL/DOT proof files; optional future **`credential_id`** |
 | **`person_applications`** | Workflow + JSON; **keep `application_type`** and **`requested_role_code`**; **drop 11** denormalized columns in **step 2** (JSON readers first; demo wiped, no backfill); tax id in **`tax_id_encrypted` / `tax_id_last4`** only, not JSON |
 | **Legacy** | Drop **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`** after re-point; thin **`drivers`** until then |
 | **Payee** | **Payroll checkpoint** only |
@@ -84,7 +84,7 @@ JSON / intake keys are authoritative during workflow; sources include `intake_pa
 | `dot_medical_card_expiry` | **`people`** |
 | `years_experience`, `total_miles`, `equipment_types`, `accidents_last_3_years`, `violations_last_3_years` | **`people`** |
 | `nationality` | **`people`** |
-| `files` / `documents` in intake (uploaded scans) | **Remain in** `intake_payload` JSON (**`person_documents` held** — owner decision vs `driver_documents`) |
+| `files` / `documents` in intake (uploaded scans) | **Frozen copy** in `intake_payload` JSON; **promoted copy** on first approve → **`people_documents`** (+ files) per slot with file |
 | `jobs[]` | `people.employment_history` (JSONB list; frozen copy also in application snapshot) |
 | `refs[]` | `people.personal_references` (JSONB; frozen copy also in application snapshot) |
 | Consents / applicant note | Application snapshot; scalar agrees → `people.agree_*` |

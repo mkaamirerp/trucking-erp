@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
-from app.models.driver_document import DriverDocument
+from app.models.people_document import PeopleDocument
 from app.models.person import DriverProfile, Person
 from app.schemas.people_workspace import PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE
 from app.services.people_workspace import sync_driver_profile_license_from_person
@@ -112,24 +112,24 @@ async def driver_license_confirm(
 
     # Optionally enforce single current DRIVER_LICENSE: deactivate others
     await db.execute(
-        update(DriverDocument)
+        update(PeopleDocument)
         .where(
-            DriverDocument.driver_id == payload.driver_id,
-            DriverDocument.tenant_id == tenant_id,
-            DriverDocument.doc_type == "DRIVER_LICENSE",
-            DriverDocument.is_current.is_(True),
+            PeopleDocument.person_id == driver.person_id,
+            PeopleDocument.tenant_id == tenant_id,
+            PeopleDocument.doc_type == "DRIVER_LICENSE",
+            PeopleDocument.is_current.is_(True),
         )
         .values(is_current=False)
     )
 
-    doc = DriverDocument(
-        driver_id=payload.driver_id,
+    doc = PeopleDocument(
+        person_id=int(driver.person_id),
         tenant_id=tenant_id,
         doc_type="DRIVER_LICENSE",
         doc_subtype=payload.license_class,
         issuing_country_snapshot=issuing_country,
         title="Driver License",
-        issue_date=payload.license_issue_date,
+        document_date=payload.license_issue_date,
         expiry_date=payload.license_expiry_date,
         status="ACTIVE",
         notes=payload.notes or payload.raw_ocr_text,

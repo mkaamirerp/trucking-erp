@@ -337,14 +337,13 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("PATCH", f"{_API}/drivers/{{driver_id}}", "people", "people.drivers", "manage", "write", None),
             _bind("DELETE", f"{_API}/drivers/{{driver_id}}", "people", None, None, "not_a_grant", None, "Handler always returns 405."),
             _bind("GET", f"{_API}/drivers/{{driver_id}}/summary", "people", "people.drivers", "view", "read", None),
-            _bind("POST", f"{_API}/driver-documents", "people", "people.driver_documents", "manage", "write", "driver_documents"),
-            _bind("POST", f"{_API}/driver-documents/{{driver_id}}", "people", "people.driver_documents", "manage", "write", "driver_documents"),
-            _bind("GET", f"{_API}/driver-documents", "people", "people.driver_documents", "view", "read", "driver_documents"),
-            _bind("GET", f"{_API}/driver-documents/{{driver_id}}", "people", "people.driver_documents", "view", "read", "driver_documents"),
-            _bind("POST", f"{_API}/driver-documents/{{document_id}}/deactivate", "people", "people.driver_documents", "manage", "write", "driver_documents"),
-            _bind("POST", f"{_API}/driver-documents/{{document_id}}/files", "people", "people.driver_documents", "manage", "write", "driver_documents"),
-            _bind("GET", f"{_API}/driver-documents/{{document_id}}/files", "people", "people.driver_documents", "view", "read", "driver_documents"),
-            _bind("POST", f"{_API}/driver-documents/{{document_id}}/files/{{file_id}}/deactivate", "people", "people.driver_documents", "manage", "write", "driver_documents"),
+            _bind("GET", f"{_API}/people-documents/{{person_id}}", "people", "people.driver_documents", "view", "read", "driver_documents"),
+            _bind("POST", f"{_API}/people-documents/{{person_id}}", "people", "people.driver_documents", "manage", "write", "driver_documents"),
+            _bind("POST", f"{_API}/people-documents/{{document_id}}/deactivate", "people", "people.driver_documents", "manage", "write", "driver_documents"),
+            _bind("POST", f"{_API}/people-documents/{{document_id}}/review", "people", "people.driver_documents", "manage", "write", "driver_documents"),
+            _bind("POST", f"{_API}/people-documents/{{document_id}}/files", "people", "people.driver_documents", "manage", "write", "driver_documents"),
+            _bind("GET", f"{_API}/people-documents/{{document_id}}/files", "people", "people.driver_documents", "view", "read", "driver_documents"),
+            _bind("GET", f"{_API}/people-documents/{{document_id}}/files/{{file_id}}/download", "people", "people.driver_documents", "view", "read", "driver_documents"),
         )
     )
     return tuple(rows)

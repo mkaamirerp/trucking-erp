@@ -1,29 +1,29 @@
 from __future__ import annotations
 
-from sqlalchemy import String, Date, Boolean, DateTime, Text, ForeignKey, Integer, func, text
+from sqlalchemy import String, Date, Boolean, DateTime, Text, ForeignKey, Integer, BigInteger, func, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
+REVIEW_STATUS_UPLOADED = "UPLOADED"
+REVIEW_STATUS_ACCEPTED = "ACCEPTED"
+REVIEW_STATUS_REJECTED = "REJECTED"
 
-class DriverDocument(Base):
-    __tablename__ = "driver_documents"
+
+class PeopleDocument(Base):
+    __tablename__ = "people_documents"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
 
-    driver_id: Mapped[int] = mapped_column(
-        ForeignKey("drivers.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
+    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
 
     doc_type: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
     doc_subtype: Mapped[str | None] = mapped_column(String(50), nullable=True)
     issuing_country_snapshot: Mapped[str | None] = mapped_column(String(10), nullable=True)
     title: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    issue_date: Mapped[Date | None] = mapped_column(Date, nullable=True)
+    document_date: Mapped[Date | None] = mapped_column(Date, nullable=True)
     expiry_date: Mapped[Date | None] = mapped_column(Date, nullable=True, index=True)
 
     status: Mapped[str] = mapped_column(String(30), nullable=False, default="ACTIVE")
@@ -31,7 +31,13 @@ class DriverDocument(Base):
 
     is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, index=True)
 
-    # Phase 9.7: soft deactivate (pattern copied from driver_phones)
+    review_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default=REVIEW_STATUS_UPLOADED, server_default=text("'UPLOADED'")
+    )
+    reviewed_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reviewed_by_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_application_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -51,7 +57,7 @@ class DriverDocument(Base):
     )
 
     files = relationship(
-        "DriverDocumentFile",
+        "PeopleDocumentFile",
         back_populates="document",
         cascade="all, delete-orphan",
         passive_deletes=True,

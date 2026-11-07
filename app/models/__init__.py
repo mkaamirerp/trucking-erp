@@ -7,8 +7,8 @@ from app.models.trailer import Trailer
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment
 from app.models.fleet_document import FleetDocument
 
-from app.models.driver_document import DriverDocument
-from app.models.driver_document_file import DriverDocumentFile
+from app.models.people_document import PeopleDocument
+from app.models.people_document_file import PeopleDocumentFile
 from app.models.person import Person, PersonRole, DriverProfile
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember

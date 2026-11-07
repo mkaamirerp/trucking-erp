@@ -3047,6 +3047,68 @@ export async function getPersonWorkspaceDetail(personId: number): Promise<People
   return handle<PeopleDetail>(res);
 }
 
+export type PeopleDocumentOut = {
+  id: number;
+  person_id: number;
+  doc_type: string;
+  title: string | null;
+  document_date: string | null;
+  expiry_date: string | null;
+  status: string;
+  review_status: string;
+  reviewed_at: string | null;
+  is_active: boolean;
+};
+
+export type PeopleDocumentFileOut = {
+  id: number;
+  people_document_id: number;
+  storage_key: string;
+  original_filename: string | null;
+  content_type: string | null;
+};
+
+export async function listPeopleDocuments(personId: number): Promise<PeopleDocumentOut[]> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${personId}`);
+  return handle<PeopleDocumentOut[]>(res);
+}
+
+export async function createPeopleDocument(
+  personId: number,
+  payload: { doc_type: string; title?: string; expiry_date?: string },
+): Promise<PeopleDocumentOut> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${personId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PeopleDocumentOut>(res);
+}
+
+export async function uploadPeopleDocumentFile(documentId: number, file: File): Promise<PeopleDocumentFileOut> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/files`, {
+    method: "POST",
+    body: form,
+  });
+  return handle<PeopleDocumentFileOut>(res);
+}
+
+export async function listPeopleDocumentFiles(documentId: number): Promise<PeopleDocumentFileOut[]> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/files`);
+  return handle<PeopleDocumentFileOut[]>(res);
+}
+
+export async function acceptPeopleDocument(documentId: number): Promise<PeopleDocumentOut> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ accepted: true }),
+  });
+  return handle<PeopleDocumentOut>(res);
+}
+
 export async function patchPersonWorkspaceCore(
   personId: number,
   payload: PeopleCorePatchPayload,

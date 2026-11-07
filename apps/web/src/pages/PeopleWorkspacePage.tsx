@@ -16,6 +16,7 @@ import {
 } from "../api";
 import DriverCompensationSetupAdminPanel from "../components/DriverCompensationSetupAdminPanel";
 import DriverPersonExtensionAdminPanel from "../components/DriverPersonExtensionAdminPanel";
+import PeopleDocumentsPanel from "../components/PeopleDocumentsPanel";
 import { OPS } from "../routes";
 
 const C = {
@@ -1250,6 +1251,7 @@ function PersonDetailView() {
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
+            <PeopleDocumentsPanel personId={detail.id} />
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
                 Identity & personal

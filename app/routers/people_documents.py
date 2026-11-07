@@ -1,0 +1,250 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Query, status
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.storage import download_response, save_person_doc_upload
+from app.deps.admin import has_full_access
+from app.deps.auth import CurrentUser, get_current_user
+from app.deps.entitlements import require_entitlement
+from app.deps.tenant import require_tenant, require_tenant_slug
+from app.deps.tenant_db import get_tenant_db
+from app.models.people_document import (
+    PeopleDocument,
+    REVIEW_STATUS_ACCEPTED,
+    REVIEW_STATUS_UPLOADED,
+)
+from app.models.people_document_file import PeopleDocumentFile
+from app.models.person import Person
+from app.schemas.people_documents import (
+    PeopleDocumentCreatePath,
+    PeopleDocumentFileOut,
+    PeopleDocumentOut,
+    PeopleDocumentReviewBody,
+)
+
+router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("driver_documents"))])
+
+
+async def require_full_access_people_documents(
+    user: CurrentUser = Depends(get_current_user),
+) -> None:
+    if not has_full_access(user.role):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Full access role required to create or modify people documents",
+        )
+
+
+_WRITES = [Depends(require_full_access_people_documents)]
+
+
+async def _assert_person_in_tenant(db: AsyncSession, tenant_id: int, person_id: int) -> Person:
+    person = await db.scalar(
+        select(Person).where(Person.id == person_id, Person.tenant_id == tenant_id)
+    )
+    if person is None:
+        raise HTTPException(status_code=404, detail="Person not found")
+    return person
+
+
+async def _list_docs_for_person(
+    db: AsyncSession, tenant_id: int, person_id: int, include_inactive: bool
+) -> list[PeopleDocument]:
+    q = select(PeopleDocument).where(
+        PeopleDocument.person_id == person_id,
+        PeopleDocument.tenant_id == tenant_id,
+    )
+    if not include_inactive:
+        q = q.where(PeopleDocument.is_active.is_(True))
+    res = await db.execute(q.order_by(PeopleDocument.id.desc()))
+    return list(res.scalars().all())
+
+
+@router.get("/people-documents/{person_id}", response_model=list[PeopleDocumentOut])
+async def list_people_documents(
+    person_id: int,
+    tenant_id: int = Depends(require_tenant),
+    include_inactive: bool = Query(False),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    await _assert_person_in_tenant(db, tenant_id, person_id)
+    return await _list_docs_for_person(db, tenant_id, person_id, include_inactive)
+
+
+@router.post("/people-documents/{person_id}", response_model=PeopleDocumentOut, dependencies=_WRITES)
+async def create_people_document_for_person(
+    person_id: int,
+    payload: PeopleDocumentCreatePath,
+    tenant_id: int = Depends(require_tenant),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    await _assert_person_in_tenant(db, tenant_id, person_id)
+    if payload.doc_type in {"CDL", "DRIVER_LICENSE"} and payload.is_current:
+        await db.execute(
+            update(PeopleDocument)
+            .where(
+                PeopleDocument.person_id == person_id,
+                PeopleDocument.tenant_id == tenant_id,
+                PeopleDocument.doc_type == payload.doc_type,
+                PeopleDocument.is_current.is_(True),
+            )
+            .values(is_current=False)
+        )
+
+    doc = PeopleDocument(**payload.model_dump(), person_id=person_id, tenant_id=tenant_id)
+    db.add(doc)
+    await db.commit()
+    await db.refresh(doc)
+    return doc
+
+
+@router.post("/people-documents/{document_id}/deactivate", response_model=PeopleDocumentOut, dependencies=_WRITES)
+async def deactivate_people_document(
+    document_id: int,
+    tenant_id: int = Depends(require_tenant),
+    reason: str | None = None,
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    doc = await db.scalar(
+        select(PeopleDocument).where(PeopleDocument.id == document_id, PeopleDocument.tenant_id == tenant_id)
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="People document not found")
+    if not doc.is_active:
+        return doc
+    doc.is_active = False
+    doc.deactivated_at = datetime.now(timezone.utc)
+    doc.deactivated_reason = reason
+    await db.commit()
+    await db.refresh(doc)
+    return doc
+
+
+@router.post("/people-documents/{document_id}/review", response_model=PeopleDocumentOut, dependencies=_WRITES)
+async def review_people_document(
+    document_id: int,
+    body: PeopleDocumentReviewBody,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    doc = await db.scalar(
+        select(PeopleDocument).where(PeopleDocument.id == document_id, PeopleDocument.tenant_id == tenant_id)
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="People document not found")
+    has_file = await db.scalar(
+        select(PeopleDocumentFile.id)
+        .where(
+            PeopleDocumentFile.people_document_id == document_id,
+            PeopleDocumentFile.tenant_id == tenant_id,
+            PeopleDocumentFile.is_active.is_(True),
+        )
+        .limit(1)
+    )
+    if body.accepted and not has_file:
+        raise HTTPException(status_code=400, detail="No file uploaded for this document")
+    now = datetime.now(timezone.utc)
+    if body.accepted:
+        doc.review_status = REVIEW_STATUS_ACCEPTED
+        doc.reviewed_at = now
+        doc.reviewed_by_user_id = current_user.member_id
+    else:
+        doc.review_status = REVIEW_STATUS_UPLOADED
+        doc.reviewed_at = None
+        doc.reviewed_by_user_id = None
+    await db.commit()
+    await db.refresh(doc)
+    return doc
+
+
+@router.post("/people-documents/{document_id}/files", response_model=PeopleDocumentFileOut, dependencies=_WRITES)
+async def upload_people_document_file(
+    document_id: int,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    doc = await db.scalar(
+        select(PeopleDocument).where(PeopleDocument.id == document_id, PeopleDocument.tenant_id == tenant_id)
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="People document not found")
+    if not doc.is_active:
+        raise HTTPException(status_code=400, detail="People document is inactive")
+
+    stored = await save_person_doc_upload(tenant_slug, int(doc.person_id), document_id, file)
+
+    doc_file = PeopleDocumentFile(
+        people_document_id=document_id,
+        storage_key=stored.storage_key,
+        original_filename=stored.original_filename,
+        content_type=stored.content_type,
+        file_size_bytes=stored.file_size_bytes,
+        sha256=stored.sha256,
+        is_active=True,
+        tenant_id=tenant_id,
+    )
+    db.add(doc_file)
+    if doc.review_status == REVIEW_STATUS_ACCEPTED:
+        doc.review_status = REVIEW_STATUS_UPLOADED
+        doc.reviewed_at = None
+        doc.reviewed_by_user_id = None
+    await db.commit()
+    await db.refresh(doc_file)
+    return doc_file
+
+
+@router.get("/people-documents/{document_id}/files", response_model=list[PeopleDocumentFileOut])
+async def list_people_document_files(
+    document_id: int,
+    tenant_id: int = Depends(require_tenant),
+    include_inactive: bool = Query(False),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    doc = await db.scalar(
+        select(PeopleDocument).where(PeopleDocument.id == document_id, PeopleDocument.tenant_id == tenant_id)
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="People document not found")
+    q = select(PeopleDocumentFile).where(
+        PeopleDocumentFile.people_document_id == document_id,
+        PeopleDocumentFile.tenant_id == tenant_id,
+    )
+    if not include_inactive:
+        q = q.where(PeopleDocumentFile.is_active.is_(True))
+    res = await db.execute(q.order_by(PeopleDocumentFile.id.desc()))
+    return list(res.scalars().all())
+
+
+@router.get("/people-documents/{document_id}/files/{file_id}/download")
+async def download_people_document_file(
+    document_id: int,
+    file_id: int,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    doc_file = await db.scalar(
+        select(PeopleDocumentFile).where(
+            PeopleDocumentFile.id == file_id,
+            PeopleDocumentFile.people_document_id == document_id,
+            PeopleDocumentFile.tenant_id == tenant_id,
+            PeopleDocumentFile.is_active.is_(True),
+        )
+    )
+    if not doc_file:
+        raise HTTPException(status_code=404, detail="File not found")
+    return download_response(
+        doc_file.storage_key,
+        module="people_docs",
+        tenant_slug=tenant_slug,
+        content_type=doc_file.content_type or "application/octet-stream",
+        filename=doc_file.original_filename or "document",
+        disposition="inline",
+    )
