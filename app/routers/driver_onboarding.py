@@ -232,6 +232,13 @@ def _is_driver_workflow_application(app: PersonApplication) -> bool:
 
 
 APPLICATION_LOCKED_DETAIL = "application_locked"
+APPLICATION_CLOSED_MESSAGE = "This application is closed."
+_CLOSED_APPLICATION_STATUSES = frozenset(
+    {
+        DriverOnboardingStatus.APPROVED.value,
+        DriverOnboardingStatus.REJECTED.value,
+    }
+)
 
 
 def _require_unlocked_application_for_mutation(app: PersonApplication) -> None:
@@ -654,6 +661,14 @@ def _token_sha256_hex(raw: str) -> str:
     return hashlib.sha256(raw.strip().encode("utf-8")).hexdigest()
 
 
+def _raise_if_application_closed_for_applicant(app: PersonApplication) -> None:
+    if str(app.status or "") in _CLOSED_APPLICATION_STATUSES:
+        raise HTTPException(
+            status_code=status.HTTP_410_GONE,
+            detail=APPLICATION_CLOSED_MESSAGE,
+        )
+
+
 async def _get_application_and_access_by_token(
     db: AsyncSession,
     tenant_id: int,
@@ -682,10 +697,22 @@ async def _get_application_and_access_by_token(
     clauses.append(ApplicationAccessToken.purpose.in_(purposes))
     access = await db.scalar(select(ApplicationAccessToken).where(*clauses))
     if not access:
+        revoked_clauses = [
+            ApplicationAccessToken.tenant_id == tenant_id,
+            or_(ApplicationAccessToken.token_hash == th, ApplicationAccessToken.token == raw),
+            ApplicationAccessToken.revoked_at.isnot(None),
+        ]
+        revoked_clauses.append(ApplicationAccessToken.purpose.in_(purposes))
+        revoked_access = await db.scalar(select(ApplicationAccessToken).where(*revoked_clauses).limit(1))
+        if revoked_access is not None:
+            closed_app = await db.get(PersonApplication, revoked_access.application_id)
+            if closed_app and closed_app.tenant_id == tenant_id:
+                _raise_if_application_closed_for_applicant(closed_app)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     app = await db.get(PersonApplication, access.application_id)
     if not app or app.tenant_id != tenant_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
+    _raise_if_application_closed_for_applicant(app)
     return app, access
 
 
@@ -2786,6 +2813,7 @@ async def approve_person_application(
     app.status = DriverOnboardingStatus.APPROVED.value
     app.rejection_reason = None
 
+    await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
     await db.commit()
     await db.refresh(app)
     return _person_application_to_out(app, include_review_meta=True)
@@ -2815,6 +2843,7 @@ async def reject_person_application(
     apply_rejection_setup_state(app)
     set_rejected_lane(app)
 
+    await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
     await db.commit()
     await db.refresh(app)
     return _person_application_to_out(app, include_review_meta=True)

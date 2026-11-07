@@ -5,19 +5,20 @@ import {
   listPeopleDocumentFiles,
   listPeopleDocuments,
   requestPeopleDocuments,
+  reviewPeopleDocument,
   uploadPeopleDocumentFile,
   type PeopleDocumentOut,
 } from "../api";
 
-const DOC_META: Record<string, { label: string; icon: string; required?: boolean }> = {
+const DOC_META: Record<string, { label: string; icon: string; required: boolean }> = {
   dot_medical: { label: "DOT Medical Certificate", icon: "🏥", required: true },
-  mvr: { label: "MVR", icon: "📋", required: true },
-  drug_test: { label: "Drug & alcohol test", icon: "🧪", required: true },
-  psp_report: { label: "PSP report", icon: "📄", required: true },
-  ss_card: { label: "SS card", icon: "🪪", required: true },
-  employment_verification: { label: "Employment verification", icon: "✉️" },
-  certificates: { label: "Certificates & training", icon: "🎓" },
-  void_cheque: { label: "Void cheque", icon: "💳" },
+  mvr: { label: "MVR (Motor Vehicle Record)", icon: "🚛", required: true },
+  drug_test: { label: "Drug & Alcohol Test", icon: "🧪", required: true },
+  psp_report: { label: "PSP Report", icon: "🔍", required: true },
+  ss_card: { label: "Social Security Card", icon: "🪪", required: false },
+  employment_verification: { label: "Employment Verification", icon: "📋", required: false },
+  certificates: { label: "Certificates & Training", icon: "🏆", required: false },
+  void_cheque: { label: "Void Cheque / Direct Deposit", icon: "📜", required: false },
 };
 
 const C = {
@@ -26,37 +27,271 @@ const C = {
   muted: "var(--trk-text-muted)",
   card: "var(--trk-surface)",
   accent: "var(--trk-heading)",
+  surf2: "var(--trk-bg)",
+  green: "#2ecc71",
+  red: "#e74c3c",
 };
 
-function statusTag(doc: PeopleDocumentOut | undefined) {
-  if (!doc) return { label: "Missing", color: C.muted };
-  if (doc.review_status === "ACCEPTED") return { label: "Accepted", color: "#86efac" };
-  if (doc.review_status === "REJECTED") return { label: "Rejected", color: "#fda4af" };
-  if (doc.review_status === "REQUESTED") return { label: "Requested", color: "#93c5fd" };
-  return { label: "Uploaded", color: "#fcd34d" };
+type DocRowStatus = "missing" | "requested" | "uploaded" | "accepted" | "rejected";
+
+function peopleDocRowStatus(doc: PeopleDocumentOut | undefined, hasFile: boolean): DocRowStatus {
+  if (!doc) return "missing";
+  if (doc.review_status === "ACCEPTED") return "accepted";
+  if (doc.review_status === "REJECTED") return "rejected";
+  if (doc.review_status === "REQUESTED") return hasFile ? "uploaded" : "requested";
+  if (doc.review_status === "UPLOADED" && hasFile) return "uploaded";
+  return "missing";
 }
 
-function currentDocsByType(docs: PeopleDocumentOut[]): Map<string, PeopleDocumentOut> {
-  const byType = new Map<string, PeopleDocumentOut>();
-  const sorted = [...docs].sort((a, b) => b.id - a.id);
-  for (const d of sorted) {
-    if (!d.is_current) continue;
-    if (!byType.has(d.doc_type)) byType.set(d.doc_type, d);
-  }
-  return byType;
+function StatusTag({ status }: { status: DocRowStatus }) {
+  const map: Record<DocRowStatus, { label: string; color: string }> = {
+    missing: { label: "Missing", color: C.muted },
+    requested: { label: "Requested", color: "#93c5fd" },
+    uploaded: { label: "Uploaded", color: "#fcd34d" },
+    accepted: { label: "Accepted", color: "#86efac" },
+    rejected: { label: "Rejected", color: "#fda4af" },
+  };
+  const s = map[status];
+  return (
+    <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase", color: s.color }}>
+      {s.label}
+    </span>
+  );
+}
+
+function Tag({ label, variant }: { label: string; variant?: "red" | "default" }) {
+  return (
+    <span
+      style={{
+        fontSize: 9,
+        fontWeight: 700,
+        letterSpacing: "0.06em",
+        textTransform: "uppercase",
+        padding: "2px 6px",
+        borderRadius: 4,
+        color: variant === "red" ? C.red : C.muted,
+        border: `1px solid ${variant === "red" ? `${C.red}55` : C.border}`,
+      }}
+    >
+      {label}
+    </span>
+  );
+}
+
+function docsForType(docs: PeopleDocumentOut[], docType: string): PeopleDocumentOut[] {
+  return docs
+    .filter((d) => d.is_active && d.doc_type === docType)
+    .sort((a, b) => b.id - a.id);
+}
+
+function pickCurrent(docs: PeopleDocumentOut[]): PeopleDocumentOut | undefined {
+  return docs.find((d) => d.is_current);
+}
+
+function pickPendingReview(docs: PeopleDocumentOut[]): PeopleDocumentOut | undefined {
+  return docs.find(
+    (d) =>
+      !d.is_current &&
+      (d.review_status === "REQUESTED" || d.review_status === "UPLOADED" || d.review_status === "REJECTED"),
+  );
+}
+
+type DocRowProps = {
+  doc: PeopleDocumentOut | undefined;
+  subtitle?: string;
+  busyKey: string;
+  busy: string | null;
+  setBusy: (k: string | null) => void;
+  setError: (e: string | null) => void;
+  onRefresh: () => Promise<void>;
+};
+
+function DocumentRowActions({
+  doc,
+  docType,
+  personId,
+  metaLabel,
+  subtitle,
+  busyKey,
+  busy,
+  setBusy,
+  setError,
+  onRefresh,
+}: DocRowProps & { docType: string; personId: number; metaLabel: string }) {
+  const [hasFile, setHasFile] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!doc) {
+      setHasFile(false);
+      return;
+    }
+    void (async () => {
+      const files = await listPeopleDocumentFiles(doc.id);
+      if (!cancelled) setHasFile(files.length > 0);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [doc?.id]);
+
+  const status = peopleDocRowStatus(doc, hasFile);
+
+  return (
+    <div style={{ marginTop: subtitle ? 8 : 0, paddingTop: subtitle ? 8 : 0, borderTop: subtitle ? `1px solid ${C.border}` : undefined }}>
+      {subtitle && <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{subtitle}</div>}
+      <StatusTag status={status} />
+      {hasFile && doc && (
+        <button
+          type="button"
+          className="mt-2 block text-[11px] underline"
+          style={{ color: C.accent, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+          onClick={async () => {
+            const files = await listPeopleDocumentFiles(doc.id);
+            const f = files[0];
+            if (!f) return;
+            window.open(`/api/v1/people-documents/${doc.id}/files/${f.id}/download`, "_blank", "noopener");
+          }}
+        >
+          View document →
+        </button>
+      )}
+      <label
+        style={{
+          display: "block",
+          marginTop: 8,
+          fontSize: 10,
+          fontWeight: 700,
+          letterSpacing: "0.06em",
+          textTransform: "uppercase",
+          color: C.muted,
+          border: `1px dashed ${C.border}`,
+          borderRadius: 6,
+          padding: "6px 8px",
+          textAlign: "center",
+          cursor: busy === busyKey ? "wait" : "pointer",
+        }}
+      >
+        <input
+          type="file"
+          accept=".pdf,image/*"
+          className="sr-only"
+          disabled={busy === busyKey}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            if (!file) return;
+            setBusy(busyKey);
+            try {
+              let documentId = doc?.id;
+              if (!documentId) {
+                const created = await createPeopleDocument(personId, {
+                  doc_type: docType,
+                  title: metaLabel,
+                  is_current: false,
+                });
+                documentId = created.id;
+              }
+              await uploadPeopleDocumentFile(documentId, file);
+              await onRefresh();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Upload failed");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        />
+        {busy === busyKey ? "Uploading…" : "Admin upload"}
+      </label>
+      {status === "uploaded" && doc && (
+        <button
+          type="button"
+          disabled={busy === `accept-${doc.id}`}
+          className="mt-2 w-full rounded-md border px-2 py-1 text-[11px] font-semibold"
+          style={{ borderColor: `${C.green}55`, background: "rgba(46,204,113,0.12)", color: C.green }}
+          onClick={async () => {
+            setBusy(`accept-${doc.id}`);
+            try {
+              await acceptPeopleDocument(doc.id);
+              await onRefresh();
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          Mark accepted
+        </button>
+      )}
+      {status === "accepted" && doc && (
+        <button
+          type="button"
+          disabled={busy === `clear-${doc.id}`}
+          className="mt-2 w-full rounded-md border px-2 py-1 text-[11px] font-semibold"
+          style={{ borderColor: C.border, color: C.muted }}
+          onClick={async () => {
+            setBusy(`clear-${doc.id}`);
+            try {
+              await reviewPeopleDocument(doc.id, false);
+              await onRefresh();
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          Clear acceptance
+        </button>
+      )}
+      {status === "uploaded" && doc && !doc.is_current && (
+        <button
+          type="button"
+          disabled={busy === `reject-${doc.id}`}
+          className="mt-2 w-full rounded-md border px-2 py-1 text-[11px] font-semibold"
+          style={{ borderColor: C.border, color: C.muted }}
+          onClick={async () => {
+            setBusy(`reject-${doc.id}`);
+            try {
+              await reviewPeopleDocument(doc.id, false);
+              await onRefresh();
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          Reject upload
+        </button>
+      )}
+      {status === "rejected" && doc && hasFile && (
+        <p style={{ fontSize: 10, color: C.muted, marginTop: 6 }}>Rejected — current accepted file remains on file.</p>
+      )}
+    </div>
+  );
 }
 
 export default function PeopleDocumentsPanel({ personId }: { personId: number }) {
   const [docs, setDocs] = useState<PeopleDocumentOut[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [requestOpen, setRequestOpen] = useState(false);
-  const [picked, setPicked] = useState<Record<string, boolean>>({});
+  const [requestModalOpen, setRequestModalOpen] = useState(false);
+  const [requestSelection, setRequestSelection] = useState<Record<string, boolean>>({});
+  const [requestSubject, setRequestSubject] = useState("Documents needed");
+  const [requestBody, setRequestBody] = useState(
+    "Hello, we need you to upload some documents. Please use the secure link below.\n\nThank you.",
+  );
+  const [fileHints, setFileHints] = useState<Record<number, boolean>>({});
 
   const refresh = useCallback(async () => {
     setError(null);
     try {
-      setDocs(await listPeopleDocuments(personId));
+      const rows = await listPeopleDocuments(personId);
+      setDocs(rows);
+      const hints: Record<number, boolean> = {};
+      await Promise.all(
+        rows.map(async (d) => {
+          const files = await listPeopleDocumentFiles(d.id);
+          hints[d.id] = files.length > 0;
+        }),
+      );
+      setFileHints(hints);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load documents");
     }
@@ -66,15 +301,22 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
     void refresh();
   }, [refresh]);
 
-  const byType = currentDocsByType(docs);
-  const pendingRenewalByType = (() => {
-    const m = new Map<string, PeopleDocumentOut>();
-    for (const d of docs) {
-      if (!d.is_active || d.is_current || d.review_status !== "REQUESTED") continue;
-      if (!m.has(d.doc_type)) m.set(d.doc_type, d);
+  const openRequestModal = () => {
+    const sel: Record<string, boolean> = {};
+    for (const key of Object.keys(DOC_META)) {
+      const dm = DOC_META[key];
+      const typeDocs = docsForType(docs, key);
+      const current = pickCurrent(typeDocs);
+      const pending = pickPendingReview(typeDocs);
+      const curSt = peopleDocRowStatus(current, !!(current && fileHints[current.id]));
+      const pendSt = pending ? peopleDocRowStatus(pending, !!fileHints[pending.id]) : "missing";
+      const needs =
+        dm.required && curSt !== "uploaded" && curSt !== "accepted" && pendSt !== "uploaded" && pendSt !== "accepted";
+      sel[key] = needs;
     }
-    return m;
-  })();
+    setRequestSelection(sel);
+    setRequestModalOpen(true);
+  };
 
   return (
     <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
@@ -86,96 +328,135 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
           type="button"
           className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
           style={{ borderColor: C.border, color: C.text }}
-          onClick={() => {
-            const initial: Record<string, boolean> = {};
-            for (const k of Object.keys(DOC_META)) {
-              initial[k] = !byType.get(k);
-            }
-            setPicked(initial);
-            setRequestOpen(true);
-          }}
+          onClick={openRequestModal}
         >
           Request documents
         </button>
       </div>
-      {requestOpen && (
-        <div className="mb-4 rounded-xl border p-4 text-sm" style={{ borderColor: C.border }}>
-          <p className="mb-2 font-semibold" style={{ color: C.text }}>
-            Select documents to request (renewals create a new current row)
-          </p>
-          <ul className="space-y-1">
-            {Object.entries(DOC_META).map(([key, meta]) => (
-              <li key={key}>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={!!picked[key]}
-                    onChange={(e) => setPicked((p) => ({ ...p, [key]: e.target.checked }))}
-                  />
-                  <span>{meta.label}</span>
-                </label>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
-              style={{ borderColor: C.border, color: C.text }}
-              disabled={busy === "request"}
-              onClick={async () => {
-                const doc_types = Object.keys(picked).filter((k) => picked[k]);
-                if (!doc_types.length) return;
-                setBusy("request");
-                try {
-                  await requestPeopleDocuments(personId, {
-                    doc_types,
-                    subject: "Documents needed for your personnel file",
-                    body: "Please upload the requested documents using the secure link below.",
-                  });
-                  setRequestOpen(false);
-                  await refresh();
-                } catch (err) {
-                  setError(err instanceof Error ? err.message : "Request failed");
-                } finally {
-                  setBusy(null);
-                }
-              }}
-            >
-              {busy === "request" ? "Sending…" : "Send request email"}
-            </button>
-            <button
-              type="button"
-              className="rounded-lg border px-3 py-1.5 text-xs"
-              style={{ borderColor: C.border, color: C.muted }}
-              onClick={() => setRequestOpen(false)}
-            >
-              Cancel
-            </button>
+
+      {requestModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[2900] flex items-center justify-center bg-black/85 p-5"
+          onClick={() => setRequestModalOpen(false)}
+        >
+          <div
+            className="max-h-[90vh] w-full max-w-lg overflow-auto rounded-xl border p-5"
+            style={{ borderColor: C.border, background: C.card }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="text-lg font-semibold" style={{ color: C.text }}>
+              Request documents
+            </h3>
+            <p className="mt-2 text-xs leading-relaxed" style={{ color: C.muted }}>
+              One combined email. Required items that still need follow-up are preselected; add optional items as needed.
+              Each send issues a new secure link for the selected documents; older links remain valid until they expire.
+            </p>
+            <ul className="mt-4 space-y-2">
+              {Object.entries(DOC_META).map(([key, dm]) => (
+                <li key={key}>
+                  <label className="flex cursor-pointer items-start gap-2 text-sm" style={{ color: C.text }}>
+                    <input
+                      type="checkbox"
+                      checked={!!requestSelection[key]}
+                      onChange={(e) => setRequestSelection((p) => ({ ...p, [key]: e.target.checked }))}
+                    />
+                    <span>
+                      <strong>{dm.label}</strong>
+                      {dm.required ? <span style={{ color: C.red, fontSize: 10, marginLeft: 6 }}>REQUIRED</span> : null}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-4">
+              <div className="mb-1 text-[10px] font-bold uppercase" style={{ color: C.muted }}>
+                Email subject
+              </div>
+              <input
+                className="w-full rounded-lg border px-3 py-2 text-sm"
+                style={{ borderColor: C.border, background: C.surf2, color: C.text }}
+                value={requestSubject}
+                onChange={(e) => setRequestSubject(e.target.value)}
+              />
+            </div>
+            <div className="mt-3">
+              <div className="mb-1 text-[10px] font-bold uppercase" style={{ color: C.muted }}>
+                Email body
+              </div>
+              <textarea
+                className="min-h-[120px] w-full rounded-lg border px-3 py-2 text-sm"
+                style={{ borderColor: C.border, background: C.surf2, color: C.text }}
+                value={requestBody}
+                onChange={(e) => setRequestBody(e.target.value)}
+              />
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                type="button"
+                disabled={busy === "request"}
+                className="rounded-lg border px-4 py-2 text-xs font-semibold"
+                style={{ borderColor: C.border, color: C.text }}
+                onClick={async () => {
+                  const doc_types = Object.keys(requestSelection).filter((k) => requestSelection[k]);
+                  if (!doc_types.length) return;
+                  setBusy("request");
+                  try {
+                    await requestPeopleDocuments(personId, {
+                      doc_types,
+                      subject: requestSubject.trim(),
+                      body: requestBody.trim(),
+                    });
+                    setRequestModalOpen(false);
+                    await refresh();
+                  } catch (err) {
+                    setError(err instanceof Error ? err.message : "Request failed");
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              >
+                {busy === "request" ? "Sending…" : "Send email"}
+              </button>
+              <button
+                type="button"
+                className="rounded-lg border px-4 py-2 text-xs"
+                style={{ borderColor: C.border, color: C.muted }}
+                onClick={() => setRequestModalOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </div>
       )}
+
       {error && (
         <p className="mb-3 text-sm text-rose-300" role="alert">
           {error}
         </p>
       )}
+
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
         {Object.entries(DOC_META).map(([key, meta]) => {
-          const doc = byType.get(key);
-          const pendingRenewal = pendingRenewalByType.get(key);
-          const st = statusTag(doc);
+          const typeDocs = docsForType(docs, key);
+          const current = pickCurrent(typeDocs);
+          const pending = pickPendingReview(typeDocs);
+          const primary = current ?? pending;
+          const primaryStatus = peopleDocRowStatus(primary, !!(primary && fileHints[primary.id]));
           const border =
-            doc?.review_status === "ACCEPTED"
+            primaryStatus === "accepted"
               ? "rgba(34, 197, 94, 0.45)"
-              : doc
+              : primaryStatus === "uploaded" || primaryStatus === "requested"
                 ? "rgba(34, 197, 94, 0.25)"
                 : C.border;
+
           return (
             <div
               key={key}
               style={{
-                background: "var(--trk-bg)",
+                background: C.surf2,
                 border: `1px solid ${border}`,
                 borderRadius: 10,
                 padding: "13px 15px",
@@ -185,106 +466,50 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
                 <span style={{ fontSize: 20 }}>{meta.icon}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>{meta.label}</div>
-                  <span
-                    style={{
-                      fontSize: 10,
-                      fontWeight: 700,
-                      letterSpacing: "0.06em",
-                      textTransform: "uppercase",
-                      color: st.color,
-                    }}
-                  >
-                    {st.label}
-                  </span>
-                  {pendingRenewal && (
-                    <div style={{ fontSize: 10, color: "#93c5fd", marginTop: 4 }}>Renewal requested</div>
-                  )}
-                  {doc?.expiry_date && (
-                    <div style={{ fontSize: 10, color: C.muted, marginTop: 5 }}>Expires {doc.expiry_date}</div>
-                  )}
-                  {doc && (
-                    <button
-                      type="button"
-                      className="mt-2 text-[11px] underline"
-                      style={{ color: C.accent, background: "none", border: "none", cursor: "pointer", padding: 0 }}
-                      onClick={async () => {
-                        const files = await listPeopleDocumentFiles(doc.id);
-                        const f = files[0];
-                        if (!f) return;
-                        window.open(
-                          `/api/v1/people-documents/${doc.id}/files/${f.id}/download`,
-                          "_blank",
-                          "noopener",
-                        );
-                      }}
-                    >
-                      View document →
-                    </button>
-                  )}
-                  <label
-                    style={{
-                      display: "block",
-                      marginTop: 10,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      letterSpacing: "0.06em",
-                      textTransform: "uppercase",
-                      color: C.muted,
-                      border: `1px dashed ${C.border}`,
-                      borderRadius: 6,
-                      padding: "6px 8px",
-                      textAlign: "center",
-                      cursor: busy === key ? "wait" : "pointer",
-                    }}
-                  >
-                    <input
-                      type="file"
-                      accept=".pdf,image/*"
-                      className="sr-only"
-                      disabled={busy === key}
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = "";
-                        if (!file) return;
-                        setBusy(key);
-                        try {
-                          let documentId = doc?.id;
-                          if (!documentId) {
-                            const created = await createPeopleDocument(personId, {
-                              doc_type: key,
-                              title: meta.label,
-                            });
-                            documentId = created.id;
-                          }
-                          await uploadPeopleDocumentFile(documentId, file);
-                          await refresh();
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : "Upload failed");
-                        } finally {
-                          setBusy(null);
-                        }
-                      }}
+                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
+                    {meta.required ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
+                    {!current && !pending && <StatusTag status="missing" />}
+                  </div>
+                  {current && (
+                    <DocumentRowActions
+                      doc={current}
+                      subtitle={pending ? "Current on file" : undefined}
+                      docType={key}
+                      personId={personId}
+                      metaLabel={meta.label}
+                      busyKey={`upload-${key}-current`}
+                      busy={busy}
+                      setBusy={setBusy}
+                      setError={setError}
+                      onRefresh={refresh}
                     />
-                    {busy === key ? "Uploading…" : "Upload"}
-                  </label>
-                  {doc && doc.review_status !== "ACCEPTED" && (
-                    <button
-                      type="button"
-                      disabled={busy === `accept-${key}`}
-                      className="mt-2 w-full rounded-md border px-2 py-1 text-[11px] font-semibold"
-                      style={{ borderColor: C.border, color: C.text }}
-                      onClick={async () => {
-                        setBusy(`accept-${key}`);
-                        try {
-                          await acceptPeopleDocument(doc.id);
-                          await refresh();
-                        } finally {
-                          setBusy(null);
-                        }
-                      }}
-                    >
-                      Accept
-                    </button>
+                  )}
+                  {pending && (
+                    <DocumentRowActions
+                      doc={pending}
+                      subtitle={current ? "Awaiting review" : undefined}
+                      docType={key}
+                      personId={personId}
+                      metaLabel={meta.label}
+                      busyKey={`upload-${key}-pending`}
+                      busy={busy}
+                      setBusy={setBusy}
+                      setError={setError}
+                      onRefresh={refresh}
+                    />
+                  )}
+                  {!current && !pending && (
+                    <DocumentRowActions
+                      doc={undefined}
+                      docType={key}
+                      personId={personId}
+                      metaLabel={meta.label}
+                      busyKey={`upload-${key}-new`}
+                      busy={busy}
+                      setBusy={setBusy}
+                      setError={setError}
+                      onRefresh={refresh}
+                    />
                   )}
                 </div>
               </div>

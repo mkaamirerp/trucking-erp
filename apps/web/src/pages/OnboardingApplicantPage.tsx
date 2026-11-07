@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { useSearchParams } from "react-router-dom";
 import {
   getPersonApplicationByOnboardingToken,
+  isApplicationClosedApiError,
   getPersonApplicationFileThumbnail,
   buildApplicantApplicationEventsUrl,
   uploadPersonApplicationDlFile,
@@ -331,6 +332,7 @@ export default function OnboardingApplicantPage() {
   const token = (searchParams.get("token") || "").trim();
 
   const [loading, setLoading] = useState(true);
+  const [applicationClosed, setApplicationClosed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [app, setApp] = useState<PersonApplication | null>(null);
   const [step, setStep] = useState<Step>(0);
@@ -462,8 +464,16 @@ export default function OnboardingApplicantPage() {
             });
           }
         })();
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message || "Could not load onboarding link");
+      } catch (e: unknown) {
+        if (!cancelled) {
+          if (isApplicationClosedApiError(e)) {
+            setApplicationClosed(true);
+            setApp(null);
+            setError(null);
+          } else {
+            setError(e instanceof Error ? e.message : "Could not load onboarding link");
+          }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -829,6 +839,13 @@ export default function OnboardingApplicantPage() {
   function setRef(i: number, key: keyof RefEntry, val: string) { setRefs(r => r.map((x, idx) => idx === i ? { ...x, [key]: val } : x)); }
 
   if (loading) return <div className="min-h-screen bg-gray-900 flex items-center justify-center text-gray-400">Loading…</div>;
+  if (applicationClosed) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
+        <p className="text-center text-lg text-gray-200">This application is closed.</p>
+      </div>
+    );
+  }
 
   const isDriver = (app?.application_type || "DRIVER") === "DRIVER";
   const appTitle = isDriver ? "Driver Onboarding" : `${app?.application_type || "Application"} Application`;

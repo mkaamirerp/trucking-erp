@@ -3075,7 +3075,7 @@ export async function listPeopleDocuments(personId: number): Promise<PeopleDocum
 
 export async function createPeopleDocument(
   personId: number,
-  payload: { doc_type: string; title?: string; expiry_date?: string },
+  payload: { doc_type: string; title?: string; expiry_date?: string; is_current?: boolean },
 ): Promise<PeopleDocumentOut> {
   const res = await fetchWithTenant(`${API_BASE}/people-documents/${personId}`, {
     method: "POST",
@@ -3157,12 +3157,23 @@ export async function uploadPeopleDocumentViaToken(params: {
 }
 
 export async function acceptPeopleDocument(documentId: number): Promise<PeopleDocumentOut> {
+  return reviewPeopleDocument(documentId, true);
+}
+
+export async function reviewPeopleDocument(documentId: number, accepted: boolean): Promise<PeopleDocumentOut> {
   const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accepted: true }),
+    body: JSON.stringify({ accepted }),
   });
   return handle<PeopleDocumentOut>(res);
+}
+
+export function isApplicationClosedApiError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const status = (err as Error & { status?: number }).status;
+  if (status === 410) return true;
+  return /This application is closed/i.test(err.message);
 }
 
 export async function patchPersonWorkspaceCore(
