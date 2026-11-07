@@ -65,6 +65,12 @@ APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS = frozenset(
     {PEOPLE_DOCUMENTS_PERSON_SCOPE_FMP, PEOPLE_DOCUMENTS_PERSON_SCOPE_X5}
 )
 
+PEOPLE_HIRE_PACKETS_FMP = "people_hire_packets_fmp"
+PEOPLE_HIRE_PACKETS_X5 = "people_hire_packets_x5"
+APPROVED_PEOPLE_HIRE_PACKETS_HEADS = frozenset(
+    {PEOPLE_HIRE_PACKETS_FMP, PEOPLE_HIRE_PACKETS_X5}
+)
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -332,6 +338,22 @@ def assert_people_directory_expansion_plan_safe(plan: list[str], *, current: str
     )
     if other in plan or current == other:
         raise RevisionPlanError("refusing people_directory_expansion sibling cross-branch migration")
+
+
+def assert_people_hire_packets_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
+    """Never install both people_hire_packets sibling migrations."""
+    if target not in APPROVED_PEOPLE_HIRE_PACKETS_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_PEOPLE_HIRE_PACKETS_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "people_hire_packets plan must install exactly its own branch revision"
+        )
+    other = (
+        PEOPLE_HIRE_PACKETS_X5 if target == PEOPLE_HIRE_PACKETS_FMP else PEOPLE_HIRE_PACKETS_FMP
+    )
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing people_hire_packets sibling cross-branch migration")
 
 
 def assert_people_documents_person_scope_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
@@ -825,6 +847,16 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
                 "x5 people_documents_person_scope plan crosses into the FMP/DW-1 branch"
             )
         assert_people_documents_person_scope_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_PEOPLE_HIRE_PACKETS_HEADS:
+        if current in APPROVED_PEOPLE_HIRE_PACKETS_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second people_hire_packets revision"
+            )
+        if target == PEOPLE_HIRE_PACKETS_FMP and PEOPLE_HIRE_PACKETS_X5 in plan:
+            raise RevisionPlanError("FMP people_hire_packets plan crosses into the x5 branch")
+        if target == PEOPLE_HIRE_PACKETS_X5 and PEOPLE_HIRE_PACKETS_FMP in plan:
+            raise RevisionPlanError("x5 people_hire_packets plan crosses into the FMP/DW-1 branch")
+        assert_people_hire_packets_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

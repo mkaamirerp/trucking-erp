@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getPeopleHireApplicationSnapshot, type PeopleHireApplicationSnapshot } from "../api";
+import { listPeopleHirePackets, type PeopleHirePacket } from "../api";
 
 const DOC_LABELS: Record<string, string> = {
   dot_medical: "DOT Medical",
@@ -23,7 +23,7 @@ const C = {
 
 export default function PeopleHireApplicationPanel({ personId }: { personId: number }) {
   const [open, setOpen] = useState(false);
-  const [snapshot, setSnapshot] = useState<PeopleHireApplicationSnapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<PeopleHirePacket | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,8 +31,9 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
     setError(null);
     setMissing(false);
     try {
-      const data = await getPeopleHireApplicationSnapshot(personId);
-      setSnapshot(data);
+      const rows = await listPeopleHirePackets(personId);
+      setSnapshot(rows[0] ?? null);
+      if (!rows.length) setMissing(true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       if (msg.includes("404") || msg.toLowerCase().includes("not found")) {
@@ -50,8 +51,10 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
     }
   }, [open, snapshot, missing, load]);
 
-  const docs = (snapshot?.intake_payload?.documents ?? {}) as Record<string, { workflow_status?: string; original_filename?: string; storage_key?: string; file_id?: string }>;
-  const files = (snapshot?.intake_payload?.files ?? {}) as Record<string, { original_filename?: string; storage_key?: string; file_id?: string }>;
+  const intake = (snapshot?.packet?.intake ?? snapshot?.packet ?? {}) as Record<string, unknown>;
+  const docs = (intake.documents ?? {}) as Record<string, { workflow_status?: string; original_filename?: string; storage_key?: string; file_id?: string }>;
+  const files = (intake.files ?? {}) as Record<string, { original_filename?: string; storage_key?: string; file_id?: string }>;
+  const taxLast4 = snapshot?.packet?.tax_id_last4 as string | undefined;
 
   return (
     <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
@@ -78,8 +81,9 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
           {snapshot && (
             <>
               <p className="text-xs" style={{ color: C.muted }}>
-                Application #{snapshot.application_id} · Approved{" "}
+                Application #{snapshot.source_application_id} · Approved{" "}
                 {snapshot.approved_at ? new Date(snapshot.approved_at).toLocaleString() : "—"}
+                {taxLast4 ? ` · Tax ID ····${taxLast4}` : ""}
               </p>
               <ul className="space-y-2">
                 {[...Object.entries(docs), ...Object.entries(files)].map(([key, slot]) => {
@@ -92,7 +96,7 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
                       {fileId ? (
                         <a
                           className="text-xs underline"
-                          href={`/api/v1/people/${personId}/hire-application/file?file_id=${encodeURIComponent(fileId)}`}
+                          href={`/api/v1/people/${personId}/hire-packets/file?file_id=${encodeURIComponent(fileId)}`}
                           target="_blank"
                           rel="noopener noreferrer"
                         >

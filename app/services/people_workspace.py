@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -25,6 +26,7 @@ from app.models.person import (
     Person,
     PersonRole,
 )
+from app.models.people_hire_packet import PeopleHirePacket
 from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenantUserMap, PlatformUser
 from app.models.tenant_auth import TenantUser
@@ -73,6 +75,26 @@ def normalize_occupational_role_code(
 def person_already_linked_before_materialization(app: PersonApplication) -> bool:
     """True when application already references a Person row (intake must not overwrite People)."""
     return app.person_id is not None
+
+
+class OnboardingDocumentPromotionError(Exception):
+    """Raised when approval cannot copy every intake file to People storage."""
+
+    def __init__(self, failures: list[dict[str, str]]):
+        self.failures = failures
+        super().__init__(f"onboarding_document_promotion_failed:{len(failures)}")
+
+
+_INTAKE_TAX_SECRET_KEYS = frozenset(
+    {
+        "ssn",
+        "sin",
+        "tax_id",
+        "tax_id_number",
+        "tax_id_sin",
+        "tax_id_encrypted",
+    }
+)
 
 
 def should_promote_intake_from_application_on_approve(
@@ -861,67 +883,6 @@ def resolve_hire_application_file_from_intake(
     return None
 
 
-async def load_hire_application_snapshot_for_person(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    person_id: int,
-) -> PersonApplication | None:
-    """Latest approved application for this person (frozen hire packet)."""
-    app = await db.scalar(
-        select(PersonApplication)
-        .where(
-            PersonApplication.tenant_id == tenant_id,
-            PersonApplication.person_id == person_id,
-            PersonApplication.status == "APPROVED",
-        )
-        .order_by(PersonApplication.approved_at.desc().nullslast(), PersonApplication.id.desc())
-        .limit(1)
-    )
-    return app
-
-
-def linked_application_summary_from_row(app: PersonApplication) -> LinkedPersonApplicationSummary:
-    """Pass-through from `person_applications` columns (no workflow interpretation)."""
-    lane = getattr(app, "current_workflow_lane", None)
-    return LinkedPersonApplicationSummary(
-        id=int(app.id),
-        status=str(app.status),
-        setup_status=getattr(app, "setup_status", None),
-        current_workflow_lane=str(lane) if lane is not None else None,
-    )
-
-
-async def batch_latest_person_applications_for_people(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    person_ids: list[int],
-) -> dict[int, PersonApplication]:
-    """One query: latest application per person (same ordering as detail: updated_at desc, id desc)."""
-    if not person_ids:
-        return {}
-    app_result = await db.scalars(
-        select(PersonApplication)
-        .where(
-            PersonApplication.tenant_id == tenant_id,
-            PersonApplication.person_id.in_(person_ids),
-            PersonApplication.person_id.isnot(None),
-        )
-        .order_by(
-            PersonApplication.person_id.asc(),
-            PersonApplication.updated_at.desc(),
-            PersonApplication.id.desc(),
-        )
-    )
-    by_pid: dict[int, PersonApplication] = {}
-    for app in app_result.all():
-        pid = int(app.person_id)  # type: ignore[arg-type]
-        if pid not in by_pid:
-            by_pid[pid] = app
-    return by_pid
-
-
 async def build_people_list_items_out(
     db: AsyncSession,
     *,
@@ -943,14 +904,14 @@ async def build_people_list_items_out(
     for pr in role_result.all():
         by_pid.setdefault(int(pr.person_id), []).append(pr)
 
-    apps_by_pid = await batch_latest_person_applications_for_people(db, tenant_id=tenant_id, person_ids=ids)
+    packets_by_pid = await batch_latest_hire_packets_for_people(db, tenant_id=tenant_id, person_ids=ids)
 
     out: list[PeopleListItemOut] = []
     for p in people:
         pid = int(p.id)
         codes, primary = summarize_active_person_roles(by_pid.get(pid, []))
-        app_row = apps_by_pid.get(pid)
-        latest_app_summary = linked_application_summary_from_row(app_row) if app_row is not None else None
+        packet_row = packets_by_pid.get(pid)
+        latest_app_summary = hire_packet_linked_application_summary(packet_row) if packet_row is not None else None
         base = PeopleListItemOut.model_validate(p)
         out.append(
             base.model_copy(
@@ -1079,18 +1040,12 @@ async def build_people_detail_out(
         scheduled_change_effective_from=comp_raw.scheduled_change_effective_from,
     )
 
-    latest_app = await db.scalar(
-        select(PersonApplication)
-        .where(
-            PersonApplication.tenant_id == tenant_id,
-            PersonApplication.person_id == person.id,
-        )
-        .order_by(PersonApplication.updated_at.desc(), PersonApplication.id.desc())
-        .limit(1)
+    hire_packet = await load_people_hire_packet_for_person(
+        db, tenant_id=tenant_id, person_id=int(person.id)
     )
     latest_application: LinkedPersonApplicationSummary | None = None
-    if latest_app:
-        latest_application = linked_application_summary_from_row(latest_app)
+    if hire_packet is not None:
+        latest_application = hire_packet_linked_application_summary(hire_packet)
 
     return PeopleDetailOut(
         id=int(person.id),
@@ -1584,7 +1539,7 @@ async def promote_people_documents_from_application(
 ) -> dict[str, Any]:
     """Copy intake document slots and licence scans onto ``people_documents`` (first approve only).
 
-    Missing storage objects are skipped (approval must not fail). Returns created ids and skip reasons.
+    If any required storage object is missing or copy fails, raises ``OnboardingDocumentPromotionError``.
     """
     from app.core.storage import StorageKeyError, copy_storage_blob_to_person_document, get_storage
 
@@ -1610,8 +1565,9 @@ async def promote_people_documents_from_application(
             promoted_slots.append((side, slot, "applicant_dl"))
 
     created_ids: list[int] = []
-    skipped: list[dict[str, str]] = []
+    people_storage_by_doc_type: dict[str, dict[str, str]] = {}
     storage = get_storage()
+    preflight_failures: list[dict[str, str]] = []
 
     for doc_type, slot, source_module in promoted_slots:
         storage_key = slot.get("storage_key") or slot.get("file_id")
@@ -1628,10 +1584,49 @@ async def promote_people_documents_from_application(
             )
         )
         if existing is not None:
+            existing_file = await db.scalar(
+                select(PeopleDocumentFile.storage_key).where(
+                    PeopleDocumentFile.people_document_id == int(existing),
+                    PeopleDocumentFile.tenant_id == tenant_id,
+                    PeopleDocumentFile.is_active.is_(True),
+                ).limit(1)
+            )
+            if existing_file:
+                people_storage_by_doc_type[doc_type] = {
+                    "storage_key": str(existing_file),
+                    "storage_module": "people_docs",
+                }
             continue
 
         if not storage.exists(storage_key, source_module, tenant_slug):
-            skipped.append({"doc_type": doc_type, "reason": "storage_missing", "storage_key": storage_key})
+            label = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
+            preflight_failures.append(
+                {
+                    "doc_type": doc_type,
+                    "reason": "storage_missing",
+                    "storage_key": storage_key,
+                    "filename": str(label),
+                }
+            )
+
+    if preflight_failures:
+        raise OnboardingDocumentPromotionError(preflight_failures)
+
+    for doc_type, slot, source_module in promoted_slots:
+        storage_key = slot.get("storage_key") or slot.get("file_id")
+        if not storage_key or not str(storage_key).strip():
+            continue
+        storage_key = str(storage_key).strip()
+
+        existing = await db.scalar(
+            select(PeopleDocument.id).where(
+                PeopleDocument.tenant_id == tenant_id,
+                PeopleDocument.person_id == int(person.id),
+                PeopleDocument.source_application_id == int(app.id),
+                PeopleDocument.doc_type == doc_type,
+            )
+        )
+        if existing is not None:
             continue
 
         from app.models.people_document import REVIEW_STATUS_ACCEPTED
@@ -1679,8 +1674,18 @@ async def promote_people_documents_from_application(
         except (FileNotFoundError, OSError, StorageKeyError, KeyError) as exc:
             await db.delete(doc)
             await db.flush()
-            skipped.append({"doc_type": doc_type, "reason": "copy_failed", "detail": type(exc).__name__})
-            continue
+            label = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
+            raise OnboardingDocumentPromotionError(
+                [
+                    {
+                        "doc_type": doc_type,
+                        "reason": "copy_failed",
+                        "storage_key": storage_key,
+                        "filename": str(label),
+                        "detail": type(exc).__name__,
+                    }
+                ]
+            ) from exc
 
         db.add(
             PeopleDocumentFile(
@@ -1695,13 +1700,16 @@ async def promote_people_documents_from_application(
             )
         )
         created_ids.append(int(doc.id))
+        people_storage_by_doc_type[doc_type] = {
+            "storage_key": stored.storage_key,
+            "storage_module": "people_docs",
+            "original_filename": stored.original_filename,
+        }
 
-    if created_ids or skipped:
+    if created_ids:
         changed: dict[str, Any] = {
             "onboarding_documents_promoted": {"before": None, "after": created_ids},
         }
-        if skipped:
-            changed["onboarding_documents_skipped"] = {"before": None, "after": skipped}
         await write_people_patch_audit(
             db,
             tenant_id=tenant_id,
@@ -1713,4 +1721,195 @@ async def promote_people_documents_from_application(
             action="people_onboarding_documents_promoted",
             required=True,
         )
-    return {"created_ids": created_ids, "skipped": skipped}
+    return {"created_ids": created_ids, "people_storage_by_doc_type": people_storage_by_doc_type}
+
+
+def _apply_people_storage_to_intake_snapshot(
+    intake: dict[str, Any],
+    people_storage_by_doc_type: dict[str, dict[str, str]],
+) -> dict[str, Any]:
+    """Return intake copy with document slots pointing at People storage keys."""
+    out = copy.deepcopy(intake)
+    documents = out.get("documents")
+    if isinstance(documents, dict):
+        for doc_type, loc in people_storage_by_doc_type.items():
+            if doc_type in ONBOARDING_INTAKE_LICENSE_FILE_KEYS:
+                continue
+            slot = documents.get(doc_type)
+            if not isinstance(slot, dict):
+                slot = {}
+            slot = dict(slot)
+            slot["storage_key"] = loc.get("storage_key")
+            slot["storage_module"] = loc.get("storage_module", "people_docs")
+            if loc.get("original_filename"):
+                slot["original_filename"] = loc["original_filename"]
+            documents[doc_type] = slot
+        out["documents"] = documents
+    files = out.get("files")
+    if isinstance(files, dict):
+        for side, loc in people_storage_by_doc_type.items():
+            if side not in ONBOARDING_INTAKE_LICENSE_FILE_KEYS:
+                continue
+            slot = files.get(side)
+            if not isinstance(slot, dict):
+                slot = {}
+            slot = dict(slot)
+            slot["storage_key"] = loc.get("storage_key")
+            slot["storage_module"] = loc.get("storage_module", "people_docs")
+            if loc.get("original_filename"):
+                slot["original_filename"] = loc["original_filename"]
+            files[side] = slot
+        out["files"] = files
+    return out
+
+
+def build_people_hire_packet_json(
+    app: PersonApplication,
+    person: Person,
+    *,
+    people_storage_by_doc_type: dict[str, dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Frozen application snapshot for ``people_hire_packets.packet`` (no full tax id)."""
+    intake_raw = app.intake_payload if isinstance(app.intake_payload, dict) else {}
+    intake = _apply_people_storage_to_intake_snapshot(intake_raw, people_storage_by_doc_type or {})
+    for key in _INTAKE_TAX_SECRET_KEYS:
+        intake.pop(key, None)
+    packet: dict[str, Any] = {
+        "intake": intake,
+        "tax_id_last4": person.tax_id_last4,
+        "tax_id_type": person.tax_id_type,
+        "tax_id_country": person.tax_id_country,
+        "employment_history": person.employment_history,
+        "personal_references": person.personal_references,
+        "email": app.email,
+        "application_type": getattr(app, "application_type", None),
+        "requested_role_code": getattr(app, "requested_role_code", None),
+    }
+    return packet
+
+
+async def insert_people_hire_packet_on_approve(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person: Person,
+    app: PersonApplication,
+    packet: dict[str, Any],
+    approved_at: datetime,
+    approved_by_user_id: int,
+) -> PeopleHirePacket:
+    """Idempotent insert — raises if another person owns the same source_application_id."""
+    existing = await db.scalar(
+        select(PeopleHirePacket).where(
+            PeopleHirePacket.tenant_id == tenant_id,
+            PeopleHirePacket.source_application_id == int(app.id),
+        )
+    )
+    if existing is not None:
+        if int(existing.person_id) != int(person.id):
+            raise ValueError("hire_packet_person_mismatch")
+        return existing
+
+    row = PeopleHirePacket(
+        tenant_id=tenant_id,
+        person_id=int(person.id),
+        source_application_id=int(app.id),
+        application_type=getattr(app, "application_type", None),
+        requested_role_code=getattr(app, "requested_role_code", None),
+        submitted_at=getattr(app, "submitted_at", None),
+        approved_at=approved_at,
+        approved_by_user_id=approved_by_user_id,
+        packet=packet,
+    )
+    db.add(row)
+    await db.flush()
+    return row
+
+
+async def load_people_hire_packet_for_person(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+) -> PeopleHirePacket | None:
+    return await db.scalar(
+        select(PeopleHirePacket)
+        .where(
+            PeopleHirePacket.tenant_id == tenant_id,
+            PeopleHirePacket.person_id == person_id,
+        )
+        .order_by(PeopleHirePacket.approved_at.desc().nullslast(), PeopleHirePacket.id.desc())
+        .limit(1)
+    )
+
+
+async def batch_latest_hire_packets_for_people(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_ids: list[int],
+) -> dict[int, PeopleHirePacket]:
+    if not person_ids:
+        return {}
+    result = await db.scalars(
+        select(PeopleHirePacket)
+        .where(
+            PeopleHirePacket.tenant_id == tenant_id,
+            PeopleHirePacket.person_id.in_(person_ids),
+        )
+        .order_by(
+            PeopleHirePacket.person_id.asc(),
+            PeopleHirePacket.approved_at.desc().nullslast(),
+            PeopleHirePacket.id.desc(),
+        )
+    )
+    by_pid: dict[int, PeopleHirePacket] = {}
+    for row in result.all():
+        pid = int(row.person_id)
+        if pid not in by_pid:
+            by_pid[pid] = row
+    return by_pid
+
+
+def hire_packet_linked_application_summary(packet: PeopleHirePacket) -> LinkedPersonApplicationSummary:
+    """People list hint — derived from hire packet only (not ``person_applications``)."""
+    return LinkedPersonApplicationSummary(
+        id=int(packet.source_application_id),
+        status="APPROVED",
+        setup_status=None,
+        current_workflow_lane=None,
+    )
+
+
+def resolve_hire_packet_file(
+    packet: dict[str, Any],
+    file_id: str,
+) -> tuple[str, str, str | None] | None:
+    """Resolve storage key + module + filename from frozen packet JSON."""
+    intake = packet.get("intake") if isinstance(packet.get("intake"), dict) else packet
+    if not isinstance(intake, dict):
+        return None
+
+    def _file_meta_matches(meta: dict, fid: str) -> bool:
+        sk = meta.get("storage_key") or meta.get("file_id")
+        return sk == fid or meta.get("file_id") == fid
+
+    files = intake.get("files") or {}
+    if isinstance(files, dict):
+        for meta in files.values():
+            if isinstance(meta, dict) and _file_meta_matches(meta, file_id):
+                sk = meta.get("storage_key") or meta.get("file_id")
+                if sk:
+                    mod = meta.get("storage_module") if isinstance(meta.get("storage_module"), str) else "people_docs"
+                    fn = meta.get("original_filename") if isinstance(meta.get("original_filename"), str) else None
+                    return str(sk), str(mod), fn
+    documents = intake.get("documents") or {}
+    if isinstance(documents, dict):
+        for meta in documents.values():
+            if isinstance(meta, dict) and _file_meta_matches(meta, file_id):
+                sk = meta.get("storage_key") or meta.get("file_id")
+                if sk:
+                    mod = meta.get("storage_module") if isinstance(meta.get("storage_module"), str) else "people_docs"
+                    fn = meta.get("original_filename") if isinstance(meta.get("original_filename"), str) else None
+                    return str(sk), str(mod), fn
+    return None

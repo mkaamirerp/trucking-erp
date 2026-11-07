@@ -84,6 +84,9 @@ from app.services.person_application_onboarding import (
     setup_status_after_approval,
 )
 from app.services.people_workspace import (
+    OnboardingDocumentPromotionError,
+    build_people_hire_packet_json,
+    insert_people_hire_packet_on_approve,
     normalize_occupational_role_code,
     promote_person_directory_from_application,
     promote_people_documents_from_application,
@@ -153,11 +156,10 @@ DL_CAPTURE_TOKEN_TTL = timedelta(hours=24)
 _DL_CAPTURE_INVALID = "Invalid or expired capture link"
 _NO_APPLICANT_EMAIL = "No applicant email is available for this application."
 
-# Applicant may upload / resubmit documents after initial submit or after approval (admin document request).
+# Applicant may upload / resubmit documents only while SUBMITTED (not after approval).
 _POST_SUBMIT_DOC_RESUME_STATUSES = frozenset(
     {
         DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
     }
 )
 
@@ -229,18 +231,22 @@ def _is_driver_workflow_application(app: PersonApplication) -> bool:
     return _application_workflow_type(app) == "DRIVER"
 
 
-APPLICATION_INTAKE_LOCKED_AFTER_APPROVE = (
-    "Application intake is locked after approval. Manage this person in the People workspace."
-)
+APPLICATION_LOCKED_DETAIL = "application_locked"
 
 
-def _require_submitted_for_intake_mutation(app: PersonApplication) -> None:
-    """Post-approve applications are frozen evidence; hiring admin must not mutate intake."""
+def _require_unlocked_application_for_mutation(app: PersonApplication) -> None:
+    """Approved applications are permanently locked; only SUBMITTED allows hiring mutations."""
+    if app.status == DriverOnboardingStatus.APPROVED.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
     if app.status != DriverOnboardingStatus.SUBMITTED.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=APPLICATION_INTAKE_LOCKED_AFTER_APPROVE,
+            detail="Application intake can only be edited while status is SUBMITTED.",
         )
+
+
+def _require_submitted_for_intake_mutation(app: PersonApplication) -> None:
+    _require_unlocked_application_for_mutation(app)
 
 
 def _require_driver_workflow(app: PersonApplication) -> None:
@@ -447,6 +453,7 @@ async def _ensure_person_entities_for_application(
     activate: bool,
     actor_user_id: int | None = None,
     tenant_slug: str | None = None,
+    promote_intake_on_approve: bool = True,
 ) -> Person:
     """Create/update Person, PersonRole(requested_role_code).
 
@@ -623,7 +630,7 @@ async def _ensure_person_entities_for_application(
             db, app.tenant_id, person, driver_profile, activate=activate
         )
 
-    if should_promote_intake_from_application_on_approve(app, activate=activate):
+    if promote_intake_on_approve and should_promote_intake_from_application_on_approve(app, activate=activate):
         promote_person_directory_from_application(
             person,
             app,
@@ -1304,6 +1311,9 @@ async def save_applicant_intake(
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     incoming = dict(payload.intake_payload or {})
 
+    if app.status == DriverOnboardingStatus.APPROVED.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
+
     if app.status == DriverOnboardingStatus.DRAFT.value:
         merged = _merge_applicant_intake_payload(app.intake_payload, incoming)
         app.intake_payload = _sanitize_intake_for_workflow(app, merged)
@@ -1902,6 +1912,8 @@ async def upload_applicant_document(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"doc_type must be one of {sorted(_ALLOWED_DOC_TYPES)}")
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
     _require_driver_workflow(app)
+    if app.status == DriverOnboardingStatus.APPROVED.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     if purpose not in (TOKEN_PURPOSE_INVITE, TOKEN_PURPOSE_DOCUMENT_RESUME):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid or expired invite link")
@@ -2723,7 +2735,46 @@ async def approve_person_application(
         activate=True,
         actor_user_id=current_user.member_id,
         tenant_slug=tenant_slug,
+        promote_intake_on_approve=False,
     )
+    app.person_id = person.id
+
+    people_fields = _payload_to_people_fields(_person_application_canonical_data(app))
+    if should_promote_intake_from_application_on_approve(app, activate=True):
+        promote_person_directory_from_application(
+            person,
+            app,
+            people_fields_base=people_fields,
+        )
+        try:
+            promo = await promote_people_documents_from_application(
+                db,
+                tenant_id=int(app.tenant_id),
+                tenant_slug=tenant_slug,
+                person=person,
+                app=app,
+                actor_user_id=current_user.member_id,
+            )
+        except OnboardingDocumentPromotionError as exc:
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "approval_document_copy_failed",
+                    "files": exc.failures,
+                },
+            ) from exc
+        storage_map = promo.get("people_storage_by_doc_type") or {}
+        packet_json = build_people_hire_packet_json(app, person, people_storage_by_doc_type=storage_map)
+        await insert_people_hire_packet_on_approve(
+            db,
+            tenant_id=int(app.tenant_id),
+            person=person,
+            app=app,
+            packet=packet_json,
+            approved_at=now,
+            approved_by_user_id=current_user.member_id,
+        )
 
     app.reviewed_at = now
     app.reviewed_by_user_id = current_user.member_id
@@ -2733,7 +2784,6 @@ async def approve_person_application(
     set_lane_after_manager_approve(app, person_setup_ui_mode=ui_mode)
 
     app.status = DriverOnboardingStatus.APPROVED.value
-    app.person_id = person.id
     app.rejection_reason = None
 
     await db.commit()

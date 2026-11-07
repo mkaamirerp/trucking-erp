@@ -4,6 +4,7 @@ import {
   createPeopleDocument,
   listPeopleDocumentFiles,
   listPeopleDocuments,
+  requestPeopleDocuments,
   uploadPeopleDocumentFile,
   type PeopleDocumentOut,
 } from "../api";
@@ -56,9 +57,36 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
 
   return (
     <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-      <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-        Documents
-      </h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold" style={{ color: C.text }}>
+          Documents
+        </h2>
+        <button
+          type="button"
+          className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+          style={{ borderColor: C.border, color: C.text }}
+          disabled={busy === "request"}
+          onClick={async () => {
+            setBusy("request");
+            try {
+              const missing = Object.keys(DOC_META).filter((k) => !byType.get(k));
+              if (!missing.length) return;
+              await requestPeopleDocuments(personId, {
+                doc_types: missing.slice(0, 3),
+                subject: "Documents needed",
+                body: "Please provide the requested documents. Your HR team will upload them to your personnel file.",
+              });
+              await refresh();
+            } catch (err) {
+              setError(err instanceof Error ? err.message : "Request failed");
+            } finally {
+              setBusy(null);
+            }
+          }}
+        >
+          {busy === "request" ? "Requesting…" : "Request missing docs"}
+        </button>
+      </div>
       {error && (
         <p className="mb-3 text-sm text-rose-300" role="alert">
           {error}

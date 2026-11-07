@@ -184,16 +184,30 @@ class LinkedPersonApplicationSummary(BaseModel):
     current_workflow_lane: Optional[str] = None
 
 
-class PeopleHireApplicationSnapshotOut(BaseModel):
-    """Read-only hire packet archived on the person (People workspace — not onboarding mutations)."""
+class PeopleHirePacketOut(BaseModel):
+    """Read-only hire packet from ``people_hire_packets`` (People workspace — no onboarding reads)."""
 
-    application_id: int
-    status: str
+    id: int
+    source_application_id: int
+    application_type: str | None = None
+    requested_role_code: str | None = None
     submitted_at: datetime | None = None
     approved_at: datetime | None = None
     approved_by_user_id: int | None = None
-    intake_payload: dict = Field(default_factory=dict)
+    packet: dict = Field(default_factory=dict)
     locked: bool = True
+
+
+class PeoplePersonDocumentRequest(BaseModel):
+    doc_types: list[str] = Field(..., min_length=1)
+    subject: str = Field(..., min_length=1, max_length=200)
+    body: str = Field(..., min_length=1, max_length=8000)
+
+
+class PeoplePersonDocumentRequestResponse(BaseModel):
+    documents_touched: list[int] = Field(default_factory=list)
+    email_sent: bool = False
+    email_error: str | None = None
 
 
 class PeopleListItemOut(BaseModel):
@@ -211,7 +225,7 @@ class PeopleListItemOut(BaseModel):
     #: Active `person_roles` only; read-only list hint (detail uses full `roles`).
     active_role_codes: list[str] = Field(default_factory=list)
     primary_role_code: Optional[str] = None
-    #: Latest `person_applications` row for this person (same ordering as detail: updated_at, id).
+    #: Hire packet summary (`people_hire_packets` only — not live onboarding state).
     latest_application: Optional[LinkedPersonApplicationSummary] = None
 
     model_config = {"from_attributes": True}

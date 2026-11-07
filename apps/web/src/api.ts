@@ -3100,21 +3100,33 @@ export async function listPeopleDocumentFiles(documentId: number): Promise<Peopl
   return handle<PeopleDocumentFileOut[]>(res);
 }
 
-export type PeopleHireApplicationSnapshot = {
-  application_id: number;
-  status: string;
+export type PeopleHirePacket = {
+  id: number;
+  source_application_id: number;
+  application_type: string | null;
+  requested_role_code: string | null;
   submitted_at: string | null;
   approved_at: string | null;
   approved_by_user_id: number | null;
-  intake_payload: Record<string, unknown>;
+  packet: Record<string, unknown>;
   locked: boolean;
 };
 
-export async function getPeopleHireApplicationSnapshot(
+export async function listPeopleHirePackets(personId: number): Promise<PeopleHirePacket[]> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/hire-packets`);
+  return handle<PeopleHirePacket[]>(res);
+}
+
+export async function requestPeopleDocuments(
   personId: number,
-): Promise<PeopleHireApplicationSnapshot> {
-  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/hire-application`);
-  return handle<PeopleHireApplicationSnapshot>(res);
+  body: { doc_types: string[]; subject: string; body: string },
+): Promise<{ documents_touched: number[]; email_sent: boolean; email_error: string | null }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/request-documents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handle(res);
 }
 
 export async function acceptPeopleDocument(documentId: number): Promise<PeopleDocumentOut> {

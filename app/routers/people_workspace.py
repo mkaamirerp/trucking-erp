@@ -19,7 +19,6 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.platform import PlatformTenantMember, PlatformUser
 from app.models.person import DriverProfile, Person
-from app.models.person_application import PersonApplication
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
 from app.models.person import (
@@ -33,7 +32,9 @@ from app.schemas.people_workspace import (
     PeopleCorePatch,
     PeopleDetailOut,
     PeopleDisableRequest,
-    PeopleHireApplicationSnapshotOut,
+    PeopleHirePacketOut,
+    PeoplePersonDocumentRequest,
+    PeoplePersonDocumentRequestResponse,
     PeopleListItemOut,
     PeoplePatchResultOut,
     PeopleReactivateRequest,
@@ -54,9 +55,9 @@ from app.services.people_workspace import (
     driver_role_attached_config_audit_snapshot,
     driver_role_attached_configuration_audit_diff,
     list_people_maintenance_audit_entries,
-    load_hire_application_snapshot_for_person,
+    load_people_hire_packet_for_person,
     people_active_only_filter,
-    resolve_hire_application_file_from_intake,
+    resolve_hire_packet_file,
     people_search_filter,
     person_has_active_driver_role,
     set_person_status,
@@ -471,55 +472,137 @@ async def get_person_detail(
     return await build_people_detail_out(db, tenant_id=tenant_id, person=person)
 
 
-@router.get("/{person_id}/hire-application", response_model=PeopleHireApplicationSnapshotOut)
-async def get_person_hire_application_snapshot(
+@router.get("/{person_id}/hire-packets", response_model=list[PeopleHirePacketOut])
+async def list_person_hire_packets(
     person_id: int,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Read-only hire packet (frozen ``person_applications`` row). People workspace — not onboarding mutations."""
+    """Read-only hire packets for this person (`people_hire_packets` only)."""
     _require_admin(current_user)
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    app = await load_hire_application_snapshot_for_person(db, tenant_id=tenant_id, person_id=person_id)
-    if app is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No approved hire application for this person")
-    intake = dict(app.intake_payload or {})
-    return PeopleHireApplicationSnapshotOut(
-        application_id=int(app.id),
-        status=str(app.status),
-        submitted_at=app.submitted_at,
-        approved_at=app.approved_at,
-        approved_by_user_id=app.approved_by_user_id,
-        intake_payload=intake,
-        locked=True,
-    )
+    packet = await load_people_hire_packet_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    if packet is None:
+        return []
+    return [
+        PeopleHirePacketOut(
+            id=int(packet.id),
+            source_application_id=int(packet.source_application_id),
+            application_type=packet.application_type,
+            requested_role_code=packet.requested_role_code,
+            submitted_at=packet.submitted_at,
+            approved_at=packet.approved_at,
+            approved_by_user_id=packet.approved_by_user_id,
+            packet=dict(packet.packet or {}),
+            locked=True,
+        )
+    ]
 
 
-@router.get("/{person_id}/hire-application/file")
-async def get_person_hire_application_file(
+@router.get("/{person_id}/hire-packets/file")
+async def get_person_hire_packet_file(
     person_id: int,
-    file_id: str = Query(..., description="Storage key from hire packet intake"),
+    file_id: str = Query(..., description="Storage key from hire packet JSON"),
     tenant_id: int = Depends(require_tenant),
     tenant_slug: str = Depends(require_tenant_slug),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Serve a file from the frozen hire packet without using onboarding mutation routes."""
+    """Serve a file referenced by the frozen hire packet (People storage)."""
     _require_admin(current_user)
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    app = await load_hire_application_snapshot_for_person(db, tenant_id=tenant_id, person_id=person_id)
-    if app is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No approved hire application for this person")
-    resolved = resolve_hire_application_file_from_intake(app.intake_payload, file_id)
+    packet = await load_people_hire_packet_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    if packet is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No hire packet for this person")
+    resolved = resolve_hire_packet_file(dict(packet.packet or {}), file_id)
     if not resolved:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this hire packet")
     storage_key, module, filename = resolved
     return serve_file(storage_key, module, tenant_slug, filename)
+
+
+@router.post(
+    "/{person_id}/request-documents",
+    response_model=PeoplePersonDocumentRequestResponse,
+)
+async def request_person_documents_from_people(
+    person_id: int,
+    payload: PeoplePersonDocumentRequest,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """HR requests documents for an approved person — writes only ``people_documents``."""
+    from datetime import datetime, timezone
+
+    from app.models.people_document import PeopleDocument, REVIEW_STATUS_UPLOADED
+    from app.services.people_workspace import ONBOARDING_INTAKE_DOCUMENT_TYPES
+    from app.utils.email import send_onboarding_document_request_email
+
+    _require_admin(current_user)
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+
+    allowed = set(ONBOARDING_INTAKE_DOCUMENT_TYPES)
+    for dt in payload.doc_types:
+        if dt not in allowed:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown document type: {dt}")
+
+    to_email = (person.email or "").strip()
+    touched: list[int] = []
+    now = datetime.now(timezone.utc)
+    for dt in payload.doc_types:
+        existing = await db.scalar(
+            select(PeopleDocument).where(
+                PeopleDocument.tenant_id == tenant_id,
+                PeopleDocument.person_id == person_id,
+                PeopleDocument.doc_type == dt,
+                PeopleDocument.is_active.is_(True),
+                PeopleDocument.is_current.is_(True),
+            )
+        )
+        if existing is None:
+            doc = PeopleDocument(
+                tenant_id=tenant_id,
+                person_id=person_id,
+                doc_type=dt,
+                title=dt,
+                status="ACTIVE",
+                is_current=True,
+                review_status=REVIEW_STATUS_UPLOADED,
+                notes=f"Requested by HR member {current_user.member_id} at {now.isoformat()}",
+            )
+            db.add(doc)
+            await db.flush()
+            touched.append(int(doc.id))
+        else:
+            existing.notes = (existing.notes or "") + f"\nRe-requested at {now.isoformat()}."
+            touched.append(int(existing.id))
+
+    await db.commit()
+
+    email_sent = False
+    email_error: str | None = None
+    if to_email:
+        try:
+            await send_onboarding_document_request_email(
+                to=to_email, subject=payload.subject, body=payload.body.strip()
+            )
+            email_sent = True
+        except Exception:
+            email_error = "Could not send email. Verify SMTP is configured."
+
+    return PeoplePersonDocumentRequestResponse(
+        documents_touched=touched,
+        email_sent=email_sent,
+        email_error=email_error,
+    )
 
 
 async def _apply_lifecycle_status(

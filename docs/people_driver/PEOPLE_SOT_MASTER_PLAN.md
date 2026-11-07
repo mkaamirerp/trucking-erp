@@ -246,9 +246,11 @@ Keep **one** row per `(tenant_id, normalized email)` (e.g. the person linked to 
 |-------|------|
 | **`people.status`** | ACTIVE, SUSPENDED, DISABLED only — **no APPLICANT** |
 | Applicant pipeline | **`person_applications.status`** (DRAFT, SUBMITTED, APPROVED, REJECTED, …) |
-| On approve | Write important collected fields **once** into **`people`**, **`person_roles`**, and **`credentials`** (and document links as needed) — see **Owner decision — 2026-11-06** |
-| After approve | **No bidirectional sync** — People edits do not change the application; application keeps **frozen submitted snapshot** |
-| After approve | **Onboarding intake locked** (hiring mutations only while `SUBMITTED`); HR uses **People** for live docs; hire packet read at `GET /api/v1/people/{id}/hire-application` |
+| On approve | **One transaction handoff:** validate → person/roles → copy every file to People storage (any failure aborts) → `people` fields → insert **`people_hire_packets`** → set application `APPROVED` (idempotent) |
+| Two modules | **Onboarding** owns `person_applications` until approve; **People/HR** owns `people`, `people_documents`, `people_hire_packets` after. **No cross-reads** after handoff (handoff writers touch both once) |
+| On approve | Insert immutable **`people_hire_packets.packet`** (full intake + docs with People storage keys; **tax id last4/type/country only** — never full SSN/SIN) |
+| After approve | Application **locked** (`409 application_locked` on every write incl. applicant resume/uploads); onboarding UI read-only on `APPROVED` |
+| After approve | HR **request documents** only via People (`POST /api/v1/people/{id}/request-documents` → `people_documents`); hire evidence read-only at `GET /api/v1/people/{id}/hire-packets` |
 | Workforce / employment single-values | **On `people`** (employment type, O/O flags, team fields, …) — see **Owner decision — 2026-11-06** |
 | Frozen evidence | **`intake_submitted_snapshot`**, **`intake_review_audit`**, application columns after submit |
 | People edit history | **`tenant_audit_logs`** |

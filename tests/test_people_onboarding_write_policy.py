@@ -40,7 +40,8 @@ def test_approved_application_intake_mutations_locked() -> None:
 
     text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
     assert "_require_submitted_for_intake_mutation" in text
-    assert "APPLICATION_INTAKE_LOCKED_AFTER_APPROVE" in text
+    assert "application_locked" in text
+    assert "APPLICATION_LOCKED_DETAIL" in text
 
 
 def test_directory_promotion_runs_on_first_approve_not_person_id_null() -> None:
