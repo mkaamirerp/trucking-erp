@@ -4,73 +4,43 @@
 **Branch context:** `people-slice-1` (People Slice 1 lifecycle on **`people.status`** stays; do not revert).  
 **Document type:** Architecture and delivery plan (not a code diff or migration script).
 
+**Table-level target (pending owner review):** [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md) — column lists, drops, re-points.
+
 **Universal vocabulary (all docs and UI):** [`../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md) — *Person = directory; DRIVER / DISPATCHER / MECHANIC / HR = roles, not separate people.*
 
 ---
 
 ## Owner decision — TruckERP Directory (2026-11-06)
 
-This section **supersedes** earlier text in this document **where they conflict**.
+This section **supersedes** earlier text in this document **where they conflict**. **Authoritative columns and rules:** [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md).
 
 ### Principle
 
-**TruckERP Directory.** Everyone is a **person**. There is **no** driver, mechanic, or HR **identity** table. A **role** is something a **person** has. Everything attached to a person lives in the **Directory** (the **`people`** row plus satellite lists: **`person_roles`**, **credentials**, documents).
+**TruckERP Directory.** Everyone is a **person**. There is **no** driver, mechanic, or HR **identity** table. A **role** is something a **person** has (`person_roles`). Everything attached to a person lives in the Directory: **`people`** (single-value facts), **`person_roles`**, **`person_credentials`**, **`person_documents`** (+ files).
 
-### `people` — single-value facts
+### Summary (see target schema for full columns)
 
-The **`people`** row holds **every single-value fact** about the person, including:
+| Surface | Target |
+|---------|--------|
+| **`people`** | One row per human; **never hard-deleted** (SUSPENDED / DISABLED); audited edits; phones **`mobile_phone` / home / work**; workforce flags from extensions; **`tax_id_type` / `tax_id_country`** + encrypted tax id; drop **`phone`**, **`zip_code`** |
+| **`person_roles`** | **10** `role_code` values; **unique** per person+role; **`OWNER` not a role** |
+| **`person_credentials`** | Licences/certs; **one current CDL** per person; duplicate rule on normalized type+number+region+country; replaces **`driver_profiles`** |
+| **`person_documents`** | Rename from driver docs; **`person_id`**; optional **`credential_id`**; credential expiry wins for CDL proof |
+| **`person_applications`** | Workflow + JSON; **keep `application_type`** (form) and **`requested_role_code`** (approve role); **drop 11** denormalized contact columns; SSN in encrypted columns only, not JSON |
+| **Legacy** | Drop **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`** after re-point; thin **`drivers`** until then |
+| **Payee** | **Payroll checkpoint** only |
 
-| Area | Facts (target) |
-|------|----------------|
-| Identity / contact | Name; **email** (unique per company when not empty); address |
-| Phones | **`mobile_phone`**, **`home_phone`**, **`work_phone`** — these **replace** legacy **`people.phone`** and **`driver_phones`** |
-| Status / login link | **`status`** (ACTIVE / SUSPENDED / DISABLED); optional **`platform_user_id`** |
-| Workforce / equipment (single-value) | Employment type (employee / owner-operator / contractor); **provides own truck**; **provides own trailer**; **equipment contribution**; **commercial insurance approved**; **team driver**; **team role** |
+**No `person_engagements` table** in this target (work periods TBD with onboarding design).
 
-**Change history** for these fields uses the **existing People audit log** (old → new, who, when).
+**D2 (`092c296`):** `driver_profiles` was an **intermediate** licence store; **`person_credentials`** is the permanent home.
 
-**There is no `person_engagements` table** in this target model.
-
-### `person_roles` — starting list (10 codes)
-
-`ACCOUNTING`, `DISPATCHER`, `DRIVER`, `HR`, `MANAGER`, `MECHANIC`, `OFFICE_ADMIN`, `OTHER`, `PAYROLL`, `SAFETY`.
-
-**`OWNER` is not a role.** More codes may be added later by product decision.
-
-### Credentials (licences and certificates)
-
-**One list per person** for licences and certificates for **any** role (CDL, mechanic certificate, forklift, …).
-
-Each credential carries: **type**, **number**, **class**, **region**, **country**, **issue date**, **expiry**.  
-
-The **six** licence-related facts that historically lived on **`drivers`** (including **class**, **issue date**, and **issuing country**) have their **permanent home** here—not on **`driver_profiles`**.
-
-**Note on D2 (`092c296`):** that checkpoint moved three licence fields onto **`driver_profiles`** as an **intermediate** step. **Credentials supersedes `driver_profiles` as the long-term licence SoT** once the credentials model is built.
-
-### Documents
-
-Files that **prove** a credential (scanned CDL, medical, …) link to the **person**, not **`drivers`**. **Expiry** for compliance lives on the **credential**; the **document** is **proof** only.
-
-### `person_applications` (onboarding)
-
-**Workflow only.**
-
-- **On approval:** important collected fields are written **once** into **`people`**, **`person_roles`**, and **credentials** (and document links as needed).
-- **After approval:** no bidirectional sync—People edits never change the application; the application keeps a **frozen snapshot** of what was submitted.
-
-### End state — legacy tables dropped
-
-**Drop:** **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`**. Use the **existing checkpoint order** in this document for **when** each drop happens; do not reorder without owner approval.
-
-### Payee link
-
-**Settled in the Payroll checkpoint only.** Not decided in this document.
+**Execution FKs:** `loads`, `trips`, FMP, equipment, fuel → **`person_id`**; payroll tables stay on **`driver_id`** until Payroll.
 
 ---
 
 ## Executive summary
 
-TruckERP grew by **isolated modules**: duplicate name/email/phone and weak links made one human appear as many records. The **target** is the **TruckERP Directory** (see **Owner decision — 2026-11-06** above): **`people`** holds single-value facts; **`person_roles`** holds occupational hats; **credentials** holds licence/certificate rows with all six CDL-style facts; **documents** prove credentials; **`person_applications`** is intake workflow only. There are **no** parallel identity tables for driver/mechanic/HR.
+TruckERP grew by **isolated modules**: duplicate name/email/phone and weak links made one human appear as many records. The **target** is the **TruckERP Directory** (see **Owner decision — 2026-11-06** and [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md)): **`people`** holds single-value facts; **`person_roles`** holds occupational hats; **`person_credentials`** and **`person_documents`** hold licences and proof files; **`person_applications`** is intake workflow only. There are **no** parallel identity tables for driver/mechanic/HR.
 
 **Who runs the workspace / app access** stays as today: **membership** (**Tenant Root Admin**) and **RBAC** — not `person_roles`.
 
@@ -96,8 +66,8 @@ flowchart TB
     Root[TENANT_ROOT_ADMIN membership]
     People[people]
     Roles[person_roles]
-    Cred[credentials]
-    Docs[documents]
+    Cred[person_credentials]
+    Docs[person_documents]
     Payee[payees - Payroll checkpoint]
     App[person_applications]
   end
@@ -262,12 +232,12 @@ Facts from code and database review. **Target** columns describe this plan.
 | Membership roles | TENANT_ADMIN, TENANT_OWNER, break-glass mix | **`TENANT_ROOT_ADMIN`** semantics — RBAC checkpoint |
 | Login ↔ Person | Often missing **`tenant_users.person_id`** | Checkpoint 1A / 1C |
 | Dual auth | **`platform_users`** + **`tenant_users`** via **`tenant_auth_mode`** | Shared Root Admin semantics — §1 |
-| **`person_roles` constraints** | Unique active-role constraint missing on some DBs | Verify in schema STOP |
+| **`person_roles` constraints** | Unique `(tenant_id, person_id, role_code)` + allowed codes | Target schema; migrate off **`OWNER`** seed |
 | Pay wiring | **`drivers.payee_id`**, **`pay_profiles`** on some tenants | **Payroll checkpoint** (§4) — not specified here |
 | Duplicate **`people`** without links | Approve without stable identity keys | Checkpoint 1B; optional admin repair — Checkpoint 2 |
 | ORM vs DB | e.g. **`identity_link_type`** on map | Schema STOP |
 
-On **`tenant_demo`**, multiple **`people`** rows share a contact email — **allowed** under §3.
+On **`tenant_demo`**, multiple **`people`** rows may still share a contact email — **must be repaired** before **`people_email_unique_*`** (§3).
 
 ---
 
@@ -301,9 +271,9 @@ Each capability was built as a **greenfield module** with a **full profile copy*
 
 | Surface | Table(s) | Problem |
 |---------|----------|---------|
-| People page | `people`, `person_roles`, `driver_profiles` (intermediate) | Target: **`credentials`** + documents; legacy profile tables duplicate until dropped |
+| People page | `people`, `person_roles`, `driver_profiles` (intermediate) | Target: **`person_credentials`** + **`person_documents`** |
 | Admin Users | `platform_users`, `tenant_users` | Profile copy; invite often **no `person_id`** |
-| Onboarding | `person_applications` | Late **`person_id`**; duplicate profile columns |
+| Onboarding | `person_applications` | Late **`person_id`**; denormalized columns to drop (JSON is workflow source) |
 | Dispatch / pay (legacy) | `drivers` | Roster and **`payee_id`** on wrong layer |
 | Payroll (partial) | `payees`, `compensation_profiles` | Often reached only via **`drivers.payee_id`** |
 
@@ -319,8 +289,8 @@ flowchart LR
   Invite --> App[person_applications]
   App --> Person[people]
   Approve[Approve] --> Roles[person_roles]
-  Approve --> Cred[credentials]
-  Cred --> Docs[documents proof]
+  Approve --> Cred[person_credentials]
+  Cred --> Docs[person_documents]
   Person --> Roles
   Person --> Cred
   Person --> Payee[payees - Payroll checkpoint]
@@ -336,8 +306,8 @@ flowchart LR
 |-------|--------|----------------|
 | Identity + roster | **`people`**, **`person_roles`** | Who exists; assignment pick lists |
 | Intake | **`person_applications`** | Workflow only; frozen snapshot of submitted data after approve |
-| Licences / certificates | **`credentials`** (target DDL) | All credential facts including **six** CDL-style fields; supersedes **`driver_profiles`** long term |
-| Credential proof | **Documents** (files linked to **`person_id`**) | Proof scans; expiry stays on **credential** |
+| Licences / certificates | **`person_credentials`** | All credential facts; **one current CDL**; supersedes **`driver_profiles`** |
+| Credential proof | **`person_documents`**, **`person_document_files`** | Linked to **`person_id`**; optional **`credential_id`** |
 | Pay (deferred) | **`payees`**, **`compensation_profiles`** | Financial identity — **Payroll checkpoint** |
 | Login | **`platform_users`**, **`tenant_users`**, membership tables | Auth + Root Admin — **§1** |
 | Legacy FK map | **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`** | Temporary until dropped per checkpoints |
@@ -349,17 +319,18 @@ flowchart LR
 | `id`, `tenant_id` | Identity |
 | `platform_user_id` | Optional login link (partial unique per tenant when set) |
 | **`status`** | ACTIVE / SUSPENDED / DISABLED — not login LOCKED |
-| Profile | Name; **email** (unique per tenant when not empty); address |
-| Phones | **`mobile_phone`**, **`home_phone`**, **`work_phone`** — replace legacy **`people.phone`** |
-| Workforce single-values | Employment type; O/O truck/trailer flags; equipment contribution; commercial insurance approved; team driver; team role — see **Owner decision — 2026-11-06** |
-| **Not on `people`** | Root Admin, occupational **role codes** (those live on **`person_roles`**) |
+| Profile / PII | Name (incl. middle); DOB; optional sex/height; **email** (unique per tenant when not empty); address; emergency contact |
+| Phones | **`mobile_phone`**, **`home_phone`**, **`work_phone`** — replace legacy **`people.phone`** and **`driver_phones`** |
+| Tax / SSN | **`tax_id_type`**, **`tax_id_country`**, **`ssn_encrypted`**, **`ssn_last4`** — see target schema |
+| Workforce single-values | Employment type; hire/term; O/O truck/trailer; equipment contribution; insurance; team driver/role — from extensions / drivers migration |
+| **Not on `people`** | Root Admin; occupational **role codes** (`person_roles`); credentials (list table) |
 
 ### On approve (target writers)
 
 1. Resolve **`people`** via **identity links** or **administrator action** (§3).  
 2. Add **`person_roles`** for **`requested_role_code`** (must be one of the **10** occupational codes — no **`OWNER`**).  
-3. Upsert **credentials** from approved intake (licences/certificates — **six** facts per credential where applicable).  
-4. Link **proof documents** to **`person_id`** / credential as designed in Payroll/credentials slice.  
+3. Upsert **`person_credentials`** from approved intake (CDL, DOT medical, …).  
+4. Create **`person_documents`** (+ files) linked to **`person_id`** / **`credential_id`** where applicable.  
 5. Ensure thin **`drivers`** row only if a write still needs **`driver_id`**.  
 6. Write **`tenant_audit_logs`** for canonical People changes.  
 7. Creator path: membership Root Admin — **no** occupational **`OWNER`** seed.
@@ -368,13 +339,13 @@ flowchart LR
 
 ## Quarantine summary
 
-**Quarantine** = legacy column/table may remain temporarily; **Directory** treats **`people`** + **`credentials`** as master for identity and licence facts once implemented. Until then, **`driver_profiles`** may hold **partial** licence data (**D2** / `092c296`) as an intermediate step.
+**Quarantine** = legacy column/table may remain temporarily; **Directory** treats **`people`** + **`person_credentials`** as master once implemented. Until then, **`driver_profiles`** may hold **partial** licence data (**D2** / `092c296`) as an intermediate step.
 
 | Table | Quarantined fields | Stays for now |
 |-------|-------------------|---------------|
 | **`drivers`** | name, contact, hire/term, license copies, **`payee_id`**, roster **`is_active`** | `id`, `tenant_id`, `person_id` until table dropped |
 | **`tenant_users`** | display first/last for workforce | auth, **`person_id`** |
-| **`person_applications`** | live profile after link | workflow, JSON evidence |
+| **`person_applications`** | denormalized name/contact columns (to drop) | workflow, JSON, encrypted SSN during intake |
 
 ---
 
@@ -513,6 +484,7 @@ Rewire execution FKs so **`drivers`** is no longer required; then drop **`driver
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
 - [ ] Checkpoint 2 — optional admin repair  
 - [x] Checkpoint 3 — API/UI rewire *(slices 1–6)*  
+- [ ] **Directory target schema owner sign-off** — [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md)  
 - [ ] **Physical dedupe (accelerated CP4)** — [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md)  
 - [ ] Checkpoint Payroll *(payee link; overlaps dedupe D3 — owner design)*  
 - [ ] Checkpoint 4 — column drops *(fold into physical dedupe on disposable tenants)*  

@@ -6,21 +6,23 @@
 
 **Owner alignment:** [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md) — **TruckERP Directory (2026-11-06)**.
 
+**Table-level target (pending owner review):** [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md).
+
 ---
 
 ## Principles (owner — 2026-11-06)
 
-1. **TruckERP Directory.** Everyone is a **person** (`people`). There is **no** driver / mechanic / HR **identity** table. A **role** is something a person has (`person_roles`). Everything attached to a person lives in the **Directory** (`people` plus role lists, **credentials**, and **documents**).
+1. **TruckERP Directory.** Everyone is a **person** (`people`). There is **no** driver / mechanic / HR **identity** table. A **role** is something a person has (`person_roles`). Everything attached to a person lives in the **Directory** (`people` plus **`person_roles`**, **`person_credentials`**, **`person_documents`**).
 
 2. **`people`** holds **every single-value fact** about the person: name; **email** (unique per company when not empty); address; phones **`mobile_phone`**, **`home_phone`**, **`work_phone`** (these **replace** legacy **`people.phone`** and **`driver_phones`**); **`status`** (ACTIVE / SUSPENDED / DISABLED); **`platform_user_id`**; employment type (employee / owner-operator / contractor); **provides own truck**; **provides own trailer**; **equipment contribution**; **commercial insurance approved**; **team driver**; **team role**. **Change history** uses the **existing People audit log** (old → new, who, when). **No `person_engagements` table.**
 
 3. **`person_roles`** — starting list of **10** codes: **`ACCOUNTING`**, **`DISPATCHER`**, **`DRIVER`**, **`HR`**, **`MANAGER`**, **`MECHANIC`**, **`OFFICE_ADMIN`**, **`OTHER`**, **`PAYROLL`**, **`SAFETY`**. **`OWNER` is not a role.** Additional codes require owner approval.
 
-4. **Credentials** — one list **per person** for licences and certificates for **any** role (CDL, mechanic ticket, forklift, …). Each credential has **type**, **number**, **class**, **region**, **country**, **issue date**, **expiry**. The **six** licence-related fields that lived on **`drivers`** (including class, issue date, and country) belong **here** — this is their **permanent** home.
+4. **`person_credentials`** — one list **per person** for licences and certificates. **One current CDL** per person; other types may have several current rows; no exact duplicate on normalized type+number+region+country. Replaces **`driver_profiles`** and driver licence columns. See target schema.
 
-5. **Documents** — files that **prove** a credential (scanned CDL, medical, …), linked to the **person** (not **`drivers`**). **Licence expiry** lives on the **credential**; the **document** is **proof**.
+5. **`person_documents`** — rename from **`driver_documents`** / **`driver_document_files`**; link **`person_id`** (not **`driver_id`**). CDL proof docs may link **`credential_id`**; credential expiry is authoritative for proved credentials.
 
-6. **`person_applications`** — **workflow only.** On **approval**, important collected fields are written **once** into **`people`**, **`person_roles`**, and **credentials** (and documents as needed). **After approval**, neither side writes to the other: **People** edits never change the application; the application keeps a **frozen snapshot** of what was submitted.
+6. **`person_applications`** — **workflow only**; master contact data in **JSON** (`intake_payload` / snapshot). **Keep `application_type`** (form) and **`requested_role_code`** (approve role). **Drop** denormalized name/contact columns when backfill complete. SSN in **encrypted columns**, not JSON.
 
 7. **End state — these tables are dropped:** **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`**. Use the **existing checkpoint order** in [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md) for **when** each is dropped; **do not reorder** without owner approval.
 
@@ -57,14 +59,19 @@
 |-------|------------------------|-----------|-------|
 | **`people`** | *(canonical Directory)* | **Keep** | Single-value SoT per §2 |
 | **`drivers`** | first/last, email, phone | **Drop columns** then **drop table** | FK map only until CP6 / Directory drop order |
-| **`drivers`** | licence columns (**D2**) | **Dropped** | **Intermediate** read path used `driver_profiles`; **permanent** licence facts → **`credentials`** |
+| **`drivers`** | licence columns (**D2**) | **Dropped** | Interim via `driver_profiles`; permanent → **`person_credentials`** |
 | **`drivers`** | hire/term, payee, roster flags | **Drop / not authoritative** | Employment single-values → **`people`**; payee → **Payroll checkpoint** |
 | **`tenant_users`** | first_name, last_name | **Drop columns** | Join **`people`** for display |
 | **`driver_phones`** | phone via **`driver_id`** | **Drop table** | Replaced by **`people.mobile_phone`** / home / work |
-| **`driver_profiles`** | partial licence copy | **Drop table** | **Superseded** by **`credentials`** |
-| **`driver_person_extensions`** | *(if present)* | **Drop table** | Directory / credentials absorb semantics |
+| **`driver_profiles`** | partial licence copy | **Drop table** | **Superseded** by **`person_credentials`** |
+| **`driver_person_extensions`** | workforce flags | **Drop table** | → **`people`** columns per target schema |
+| **`driver_documents`** | via **`driver_id`** | **Rename** → **`person_documents`** | + **`credential_id`**; drop **`issuing_country_snapshot`** |
+| **`person_applications`** | 11 copied contact columns | **Drop columns** | JSON + encrypted SSN only |
 | **`payees`** | **`display_name`** for person-linked payees | **Person payee:** resolve name from **`people`** | **Company / O/O corp:** `display_name` / legal name stays — **Payroll checkpoint** |
-| **`person_applications`** | name, email, phone, address | **Keep as intake + frozen snapshot** | Not live directory after link; **no** writers overwriting **`people`** post-approve except one-time promote |
+
+## Re-point and drop order (end state)
+
+See [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md). **Re-point** `loads`, `trips`, FMP, equipment, fuel from **`driver_id`** to **`person_id`** before dropping **`drivers`**. **Payroll** tables stay on **`driver_id`** until Payroll checkpoint.
 
 ---
 
@@ -84,7 +91,10 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | Order | Target | Risk / notes |
 |------|--------|--------------|
 | **D1** | **`drivers`** contact columns | High read/write surface; approve sync still writes |
-| **D2** | **`drivers.license_*`** | **Shipped (`092c296`):** stop write/copy; read overlay from **`driver_profiles`**; drop columns via **`drop_drivers_license_columns_{fmp,x5}`** (pin branch revision). **Superseded:** permanent **six** licence facts → **`credentials`**, not **`driver_profiles`.** |
+| **D2** | **`drivers.license_*`** | **Shipped (`092c296`):** interim read via **`driver_profiles`**; drop driver licence columns. **Superseded:** permanent home → **`person_credentials`**. |
+| **D-new** | **`person_credentials` DDL** | Blocked on owner sign-off of target schema |
+| **D-new** | **`person_applications` column drop** | Backfill JSON → drop 11 columns |
+| **D-new** | **`driver_documents` rename** | **`person_documents`** + `person_id` |
 | **D3** | **`drivers.payee_id`** | **Payroll checkpoint** — design STOP until owner decides link |
 | **D4** | **`payees.display_name`** for person payees | Payroll/settlement read audit |
 | **D5** | **`tenant_users`** name columns | Auth sync + admin UI reads |
@@ -97,7 +107,7 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 
 ## Open owner decisions (block migrations until chosen)
 
-1. **Credentials + documents DDL** — table/column names and link from file storage to **person** / credential (separate from Load/Trip work).
+1. **`person_credentials` + `person_documents` DDL** — per [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md); file storage links.
 2. **CDL file row:** operational fields vs proof-only metadata once **`credentials`** is authoritative.
 3. **Payee link** — **`drivers.payee_id`** retirement — **Payroll checkpoint only**.
 
