@@ -1,7 +1,17 @@
 # TruckERP Directory — target schema
 
 **Date:** 2026-11-06 · **Author:** @Amir  
-**Status:** **Pending owner review.** Database design only; **code and migrations follow after approval.**
+**Status:** **Locked slice (2026-11-06 evening)** — see **Owner lock — people-only scalars** below. Earlier `person_credentials` / `person_documents` sections remain **deferred** until a separate owner decision.
+
+### Owner lock — people-only scalars (2026-11-06)
+
+| Rule | Decision |
+|------|----------|
+| **Onboarding** | **`person_applications`** columns + **`intake_payload` JSON** — **no DDL changes** in this slice. |
+| **Directory person** | Every **scalar** fact from onboarding / extensions lives on **`people`** (migration `people_directory_scalar_columns_{fmp,x5}`). |
+| **Driver** | **Mohammad Amir** = one **`people`** row; **DRIVER** = **`person_roles.role_code`**, not a parallel driver identity table. |
+| **Deferred** | **`person_credentials`**, **`person_documents`**, renaming uploads — **not** in this slice; licence/medical scalars are on **`people`** for now. |
+| **Legacy tables** | **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`** may still exist; writers re-point in a **later** checkpoint — **not** dropped here. |
 
 **Navigation:** [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md) (delivery checkpoints) · [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md) (column/table drop order).
 
@@ -28,7 +38,11 @@ One row per human in the company. Holds every fact that has **one value per pers
 | `status` | `varchar(16)` | `ACTIVE` / `SUSPENDED` / `DISABLED` | exists (`ck_people_status_lifecycle`) |
 | `platform_user_id` | `varchar(36)` | unique per company when set | login link; exists |
 | `first_name`, `last_name` | `varchar(100)` | required | exist |
-| `middle_name` | `varchar(100)` | | **new** |
+| `middle_name` | `varchar(100)` | | **added** (`people_directory_scalar_columns_*`) |
+| `nationality` | `varchar(100)` | | **added** (on `people`, not application-only) |
+| `driver_license_number`, `license_region`, `license_issue_date`, `license_expiry`, `cdl_class`, `endorsements`, `restrictions`, `conditions`, `dot_medical_card_expiry` | various | | **added on `people`** (defer separate cred table) |
+| `years_experience`, `total_miles`, `equipment_types`, `accidents_last_3_years`, `violations_last_3_years` | varchar/text | | **added** |
+| `employment_relationship_type`, `driver_operating_subtype`, team/O-O/insurance flags | per extension names | | **added** (from `driver_person_extensions` target) |
 | `date_of_birth` | `date` | | **new** |
 | `sex` | `varchar(20)` | | **new** (optional — drop if not needed) |
 | `height` | `varchar(20)` | | **new** (optional — drop if not needed) |
@@ -44,7 +58,7 @@ One row per human in the company. Holds every fact that has **one value per pers
 | `tax_id_last4` | `varchar(4)` | display only | **new** |
 | `tax_id_type` | `varchar(10)` | `SSN` / `SIN` | **new** |
 | `tax_id_country` | `varchar(10)` | | **new** |
-| `employment_type` | `varchar(30)` | `EMPLOYEE` / `OWNER_OPERATOR` / `CONTRACTOR` | **new**; from `driver_person_extensions` |
+| `employment_relationship_type`, `driver_operating_subtype` | `varchar(50)` | | **added** (replaces interim `employment_type` label; same as `driver_person_extensions` today) |
 | `hire_date`, `termination_date` | `date` | current work period only | **new**; from `drivers`; **overwritten on rehire**; past periods in audit until engagements table |
 | `provides_own_truck`, `provides_own_trailer` | `boolean` | default false | **new**; from extensions |
 | `equipment_contribution_type` | `varchar(50)` | | **new**; from extensions |
