@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,6 +27,9 @@ from app.models.person import (
     PersonRole,
 )
 from app.models.person_application import PersonApplication
+from app.models.person_document import PersonDocument
+from app.models.person_document_file import PersonDocumentFile
+from app.core.storage import copy_blob_to_person_document
 from app.models.platform import PlatformTenantUserMap
 from app.models.tenant_auth import TenantUser
 from app.schemas.people_workspace import (
@@ -221,11 +225,13 @@ def person_application_admin_list_contact(
         text = str(raw).strip()
         return text if text else None
 
+    from app.schemas.driver import _person_primary_phone_for_overlay
+
     return {
         "first_name": _from_person("first_name"),
         "last_name": _from_person("last_name"),
         "email": _from_person("email"),
-        "phone": _from_person("phone"),
+        "phone": _person_primary_phone_for_overlay(person),
     }
 
 
@@ -592,6 +598,35 @@ def _dec_str(v: Decimal | None) -> str | None:
     return format(v, "f").rstrip("0").rstrip(".") if "." in format(v, "f") else str(v)
 
 
+async def sync_driver_profile_license_from_person(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person: Person,
+    changed_keys: set[str],
+) -> bool:
+    """Mirror the three overlapping licence scalars onto ``driver_profiles`` when People core patch changes them."""
+    from app.schemas.people_workspace import PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE
+
+    if not changed_keys & PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE:
+        return False
+    profile = await db.scalar(
+        select(DriverProfile).where(
+            DriverProfile.tenant_id == tenant_id,
+            DriverProfile.person_id == person.id,
+        )
+    )
+    if profile is None:
+        return False
+    if "driver_license_number" in changed_keys:
+        profile.license_number = person.driver_license_number
+    if "license_region" in changed_keys:
+        profile.license_region = person.license_region
+    if "license_expiry" in changed_keys:
+        profile.license_expiry = person.license_expiry
+    return True
+
+
 async def sync_operational_drivers_core_from_person(
     db: AsyncSession,
     *,
@@ -865,7 +900,32 @@ async def build_people_detail_out(
         tenant_id=int(person.tenant_id),
         first_name=person.first_name,
         last_name=person.last_name,
+        middle_name=person.middle_name,
+        date_of_birth=person.date_of_birth,
+        sex=person.sex,
+        height=person.height,
         phone=person.phone,
+        mobile_phone=person.mobile_phone,
+        home_phone=person.home_phone,
+        work_phone=person.work_phone,
+        emergency_contact_name=person.emergency_contact_name,
+        emergency_contact_relationship=person.emergency_contact_relationship,
+        emergency_contact_phone=person.emergency_contact_phone,
+        nationality=person.nationality,
+        tax_id_last4=person.tax_id_last4,
+        tax_id_type=person.tax_id_type,
+        tax_id_country=person.tax_id_country,
+        driver_license_number=person.driver_license_number,
+        license_region=person.license_region,
+        license_issuing_country=person.license_issuing_country,
+        license_issue_date=person.license_issue_date,
+        license_expiry=person.license_expiry,
+        cdl_class=person.cdl_class,
+        endorsements=person.endorsements,
+        restrictions=person.restrictions,
+        conditions=person.conditions,
+        dot_medical_card_expiry=person.dot_medical_card_expiry,
+        years_experience=person.years_experience,
         email=person.email,
         city=person.city,
         region=person.region,
@@ -896,8 +956,12 @@ def people_search_filter(stmt: Any, *, q: str) -> Any:
         or_(
             Person.first_name.ilike(pattern),
             Person.last_name.ilike(pattern),
+            Person.middle_name.ilike(pattern),
             Person.email.ilike(pattern),
             Person.phone.ilike(pattern),
+            Person.mobile_phone.ilike(pattern),
+            Person.home_phone.ilike(pattern),
+            Person.work_phone.ilike(pattern),
         )
     )
 
@@ -1031,3 +1095,205 @@ async def write_people_patch_audit(
         )
     except Exception:
         logger.exception("%s audit_events dual-write failed; continuing", action)
+
+
+def intake_for_directory_promotion(app: PersonApplication) -> dict[str, Any]:
+    """Prefer submitted snapshot; fall back to live intake. Onboarding rows are not mutated."""
+    snap = getattr(app, "intake_submitted_snapshot", None)
+    if isinstance(snap, dict) and snap:
+        return dict(snap)
+    return dict(app.intake_payload or {})
+
+
+def _coerce_optional_date(value: Any) -> date | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, date):
+        return value
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return date.fromisoformat(text[:10])
+        except ValueError:
+            return None
+    return None
+
+
+def _clean_person_text(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def apply_person_directory_fields_from_application(
+    person: Person,
+    app: PersonApplication,
+    *,
+    people_fields_base: dict[str, Any],
+) -> None:
+    """Copy scalar onboarding facts onto ``people`` (onboarding JSON/columns unchanged)."""
+    intake = intake_for_directory_promotion(app)
+    for field_name, value in people_fields_base.items():
+        if value is not None and hasattr(person, field_name):
+            setattr(person, field_name, value)
+
+    optional_strings = {
+        "middle_name": _clean_person_text(intake.get("middle_name")),
+        "sex": _clean_person_text(intake.get("sex")),
+        "height": _clean_person_text(intake.get("height")),
+        "mobile_phone": _clean_person_text(intake.get("phone")),
+        "home_phone": _clean_person_text(intake.get("home_phone")),
+        "work_phone": _clean_person_text(intake.get("work_phone")),
+        "nationality": _clean_person_text(intake.get("nationality")),
+        "emergency_contact_name": _clean_person_text(intake.get("emergency_contact_name")),
+        "emergency_contact_relationship": _clean_person_text(
+            intake.get("emergency_contact_relationship")
+        ),
+        "emergency_contact_phone": _clean_person_text(intake.get("emergency_contact_phone")),
+        "driver_license_number": _clean_person_text(intake.get("driver_license_number"))
+        or _clean_person_text(intake.get("license_number")),
+        "license_region": _clean_person_text(intake.get("license_region"))
+        or _clean_person_text(intake.get("license_state")),
+        "cdl_class": _clean_person_text(intake.get("cdl_class"))
+        or _clean_person_text(intake.get("license_class")),
+        "endorsements": _clean_person_text(intake.get("endorsements")),
+        "restrictions": _clean_person_text(intake.get("restrictions")),
+        "conditions": _clean_person_text(intake.get("conditions")),
+        "years_experience": _clean_person_text(intake.get("years_experience")),
+        "total_miles": _clean_person_text(intake.get("total_miles")),
+        "equipment_types": _clean_person_text(intake.get("equipment_types")),
+        "accidents_last_3_years": _clean_person_text(intake.get("accidents_last_3_years")),
+        "violations_last_3_years": _clean_person_text(intake.get("violations_last_3_years")),
+    }
+    for field_name, value in optional_strings.items():
+        if value is not None and hasattr(person, field_name):
+            setattr(person, field_name, value)
+
+    for field_name, raw in (
+        ("date_of_birth", intake.get("date_of_birth")),
+        ("license_issue_date", intake.get("license_issue_date")),
+        ("license_expiry", intake.get("license_expiry")),
+        ("dot_medical_card_expiry", intake.get("dot_medical_card_expiry")),
+    ):
+        parsed = _coerce_optional_date(raw)
+        if parsed is not None and hasattr(person, field_name):
+            setattr(person, field_name, parsed)
+
+
+def _document_storage_key(meta: dict) -> str | None:
+    for key in ("storage_key", "enh_file_id", "file_id"):
+        raw = meta.get(key)
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
+
+
+def _filename_hint(meta: dict, doc_type: str) -> str:
+    name = meta.get("original_filename")
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    return f"{doc_type}.bin"
+
+
+async def promote_person_documents_from_application(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_slug: str,
+    person_id: int,
+    application_id: int,
+    app: PersonApplication,
+) -> None:
+    """Copy all intake file slots onto person_documents (+ person-scoped storage). Onboarding unchanged."""
+    intake = intake_for_directory_promotion(app)
+    slots: list[tuple[str, dict, str]] = []
+    files = intake.get("files")
+    if isinstance(files, dict):
+        for doc_type, meta in files.items():
+            if not isinstance(meta, dict):
+                continue
+            if not _document_storage_key(meta):
+                continue
+            slots.append((str(doc_type), meta, "applicant_dl"))
+    documents = intake.get("documents")
+    if isinstance(documents, dict):
+        for doc_type, meta in documents.items():
+            if not isinstance(meta, dict):
+                continue
+            if not _document_storage_key(meta):
+                continue
+            slots.append((str(doc_type), meta, "applicant_docs"))
+
+    for doc_type, meta, source_module in slots:
+        source_key = _document_storage_key(meta)
+        if not source_key:
+            continue
+        stored = await copy_blob_to_person_document(
+            tenant_slug,
+            person_id,
+            source_storage_key=source_key,
+            source_module=source_module,
+            filename_hint=_filename_hint(meta, doc_type),
+            content_type=meta.get("content_type") if isinstance(meta.get("content_type"), str) else None,
+        )
+        person_doc = await db.scalar(
+            select(PersonDocument)
+            .options(selectinload(PersonDocument.files))
+            .where(
+                PersonDocument.tenant_id == tenant_id,
+                PersonDocument.person_id == person_id,
+                PersonDocument.doc_type == doc_type,
+            )
+        )
+        if person_doc is None:
+            person_doc = PersonDocument(
+                tenant_id=tenant_id,
+                person_id=person_id,
+                doc_type=doc_type,
+                source_application_id=application_id,
+                is_current=True,
+                status="ACTIVE",
+            )
+            db.add(person_doc)
+            await db.flush()
+        else:
+            person_doc.source_application_id = application_id
+        for existing_file in list(person_doc.files or []):
+            existing_file.is_active = False
+        db.add(
+            PersonDocumentFile(
+                tenant_id=tenant_id,
+                person_document_id=int(person_doc.id),
+                storage_key=stored.storage_key,
+                original_filename=stored.original_filename,
+                content_type=stored.content_type,
+                file_size_bytes=stored.file_size_bytes,
+                sha256=stored.sha256,
+                is_active=True,
+            )
+        )
+
+
+async def promote_person_directory_from_application(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_slug: str,
+    person: Person,
+    app: PersonApplication,
+    people_fields_base: dict[str, Any],
+) -> None:
+    apply_person_directory_fields_from_application(person, app, people_fields_base=people_fields_base)
+    await promote_person_documents_from_application(
+        db,
+        tenant_id=tenant_id,
+        tenant_slug=tenant_slug,
+        person_id=int(person.id),
+        application_id=int(app.id),
+        app=app,
+    )

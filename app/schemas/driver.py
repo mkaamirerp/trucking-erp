@@ -170,7 +170,7 @@ def _apply_driver_profile_license_to_driver_dict(
     attrs: dict,
     profile: object | None,
 ) -> dict:
-    """When linked, driver_profiles is the sole source for licence fields in API output."""
+    """Licence fields from ``driver_profiles`` when no Person overlay is applied."""
     if profile is None:
         return attrs
     attrs["issuing_country"] = None
@@ -180,6 +180,44 @@ def _apply_driver_profile_license_to_driver_dict(
     attrs["license_issue_date"] = None
     attrs["license_expiry_date"] = getattr(profile, "license_expiry", None)
     return attrs
+
+
+def _optional_person_text(person: object, attr: str) -> str | None:
+    raw = getattr(person, attr, None)
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        text = raw.strip()
+        return text or None
+    return str(raw)
+
+
+def _apply_person_canonical_license_to_driver_dict(
+    attrs: dict,
+    person: object,
+    profile: object | None,
+) -> dict:
+    """When linked, ``people`` is primary; ``driver_profiles`` fills gaps for dispatch list API."""
+    prof = profile
+    attrs["issuing_country"] = _optional_person_text(person, "license_issuing_country")
+    region = _optional_person_text(person, "license_region")
+    attrs["issuing_region"] = region or (getattr(prof, "license_region", None) if prof else None)
+    number = _optional_person_text(person, "driver_license_number")
+    attrs["license_number"] = number or (getattr(prof, "license_number", None) if prof else None)
+    attrs["license_class"] = _optional_person_text(person, "cdl_class")
+    attrs["license_issue_date"] = getattr(person, "license_issue_date", None)
+    expiry = getattr(person, "license_expiry", None)
+    attrs["license_expiry_date"] = expiry or (getattr(prof, "license_expiry", None) if prof else None)
+    return attrs
+
+
+def _person_primary_phone_for_overlay(person: object) -> str | None:
+    """Dispatch roster contact: primary `people.phone`, then mobile/home/work."""
+    for attr in ("phone", "mobile_phone", "home_phone", "work_phone"):
+        raw = getattr(person, attr, None)
+        if raw is not None and isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
 
 
 def _apply_person_canonical_contact_to_driver_dict(
@@ -194,10 +232,7 @@ def _apply_person_canonical_contact_to_driver_dict(
     attrs["first_name"] = str(fn or "").strip() or " "
     attrs["last_name"] = str(ln or "").strip() or " "
     attrs["email"] = getattr(person, "email", None)
-    phone = getattr(person, "phone", None)
-    if phone is not None and isinstance(phone, str) and not phone.strip():
-        phone = None
-    attrs["phone"] = phone
+    attrs["phone"] = _person_primary_phone_for_overlay(person)
     email = attrs["email"]
     if email is not None and isinstance(email, str) and not str(email).strip():
         attrs["email"] = None
@@ -216,7 +251,7 @@ def driver_row_to_list_out(
     d = _driver_attrs_to_dict(d)
     d = _apply_person_canonical_contact_to_driver_dict(d, person)
     if person is not None:
-        d = _apply_driver_profile_license_to_driver_dict(d, profile)
+        d = _apply_person_canonical_license_to_driver_dict(d, person, profile)
     if d.get("termination_date") is not None:
         d["is_active"] = False
     return DriverListOut.model_validate(d)
@@ -231,7 +266,7 @@ def driver_row_to_out(
     attrs = _driver_attrs_to_dict(d)
     attrs = _apply_person_canonical_contact_to_driver_dict(attrs, person)
     if person is not None:
-        attrs = _apply_driver_profile_license_to_driver_dict(attrs, profile)
+        attrs = _apply_person_canonical_license_to_driver_dict(attrs, person, profile)
     if attrs.get("termination_date") is not None:
         attrs["is_active"] = False
     return DriverOut.model_validate(attrs)

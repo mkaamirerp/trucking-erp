@@ -95,6 +95,31 @@ class PeopleListItemOut(BaseModel):
 
 
 class PeopleDetailOut(PeopleListItemOut):
+    middle_name: Optional[str] = None
+    date_of_birth: Optional[date] = None
+    sex: Optional[str] = None
+    height: Optional[str] = None
+    mobile_phone: Optional[str] = None
+    home_phone: Optional[str] = None
+    work_phone: Optional[str] = None
+    emergency_contact_name: Optional[str] = None
+    emergency_contact_relationship: Optional[str] = None
+    emergency_contact_phone: Optional[str] = None
+    nationality: Optional[str] = None
+    tax_id_last4: Optional[str] = None
+    tax_id_type: Optional[str] = None
+    tax_id_country: Optional[str] = None
+    driver_license_number: Optional[str] = None
+    license_region: Optional[str] = None
+    license_issuing_country: Optional[str] = None
+    license_issue_date: Optional[date] = None
+    license_expiry: Optional[date] = None
+    cdl_class: Optional[str] = None
+    endorsements: Optional[str] = None
+    restrictions: Optional[str] = None
+    conditions: Optional[str] = None
+    dot_medical_card_expiry: Optional[date] = None
+    years_experience: Optional[str] = None
     street_address: Optional[str] = None
     postal_code: Optional[str] = None
     zip_code: Optional[str] = None
@@ -117,7 +142,18 @@ class PeopleCorePatch(BaseModel):
 
     first_name: Optional[str] = Field(None, min_length=1, max_length=100)
     last_name: Optional[str] = Field(None, min_length=1, max_length=100)
+    middle_name: Optional[str] = Field(None, max_length=100)
+    date_of_birth: Optional[date] = None
+    sex: Optional[str] = Field(None, max_length=20)
+    height: Optional[str] = Field(None, max_length=20)
     phone: Optional[str] = None
+    mobile_phone: Optional[str] = None
+    home_phone: Optional[str] = None
+    work_phone: Optional[str] = None
+    emergency_contact_name: Optional[str] = Field(None, max_length=200)
+    emergency_contact_relationship: Optional[str] = Field(None, max_length=50)
+    emergency_contact_phone: Optional[str] = None
+    nationality: Optional[str] = Field(None, max_length=100)
     email: Optional[EmailStr] = None
     street_address: Optional[str] = None
     city: Optional[str] = Field(None, max_length=100)
@@ -125,14 +161,59 @@ class PeopleCorePatch(BaseModel):
     postal_code: Optional[str] = Field(None, max_length=20)
     zip_code: Optional[str] = Field(None, max_length=20)
     country: Optional[str] = Field(None, max_length=10)
+    driver_license_number: Optional[str] = Field(None, max_length=100)
+    license_region: Optional[str] = Field(None, max_length=100)
+    license_issuing_country: Optional[str] = Field(None, max_length=10)
+    license_issue_date: Optional[date] = None
+    license_expiry: Optional[date] = None
+    cdl_class: Optional[str] = Field(None, max_length=50)
+    endorsements: Optional[str] = None
+    restrictions: Optional[str] = None
+    conditions: Optional[str] = None
+    dot_medical_card_expiry: Optional[date] = None
+    years_experience: Optional[str] = Field(None, max_length=50)
     notes: Optional[str] = None
 
-    @field_validator("phone")
+    @field_validator("phone", "mobile_phone", "home_phone", "work_phone", "emergency_contact_phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
         return normalize_phone(v)
 
+    @field_validator(
+        "middle_name",
+        "sex",
+        "height",
+        "emergency_contact_name",
+        "emergency_contact_relationship",
+        "nationality",
+        "driver_license_number",
+        "license_region",
+        "license_issuing_country",
+        "cdl_class",
+        "years_experience",
+        mode="before",
+    )
+    @classmethod
+    def v_optional_text(cls, v: object) -> Optional[str]:
+        if v is None:
+            return None
+        text = str(v).strip()
+        return text or None
+
+    @field_validator("endorsements", "restrictions", "conditions", mode="before")
+    @classmethod
+    def v_optional_long_text(cls, v: object) -> Optional[str]:
+        if v is None:
+            return None
+        text = str(v).strip()
+        return text or None
+
     model_config = {"extra": "forbid"}
+
+
+PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE = frozenset(
+    {"driver_license_number", "license_region", "license_expiry"}
+)
 
 
 class PeopleSuspendRequest(BaseModel):

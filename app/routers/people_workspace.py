@@ -53,6 +53,7 @@ from app.services.people_workspace import (
     people_search_filter,
     person_has_active_driver_role,
     set_person_status,
+    sync_driver_profile_license_from_person,
     sync_operational_drivers_core_from_person,
     write_people_patch_audit,
 )
@@ -608,7 +609,7 @@ async def patch_person_core(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Update canonical `people` core fields; refresh duplicate contact/name on linked operational `drivers`."""
+    """Update canonical `people` core fields; list linked operational `drivers` ids (contact is not copied)."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person)
@@ -652,6 +653,12 @@ async def patch_person_core(
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
     synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
+    await sync_driver_profile_license_from_person(
+        db,
+        tenant_id=tenant_id,
+        person=person,
+        changed_keys=set(changed.keys()),
+    )
 
     try:
         await db.flush()

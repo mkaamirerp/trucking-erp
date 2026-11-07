@@ -431,7 +431,14 @@ function PeopleListView() {
 type FormState = {
   first_name: string;
   last_name: string;
+  middle_name: string;
+  date_of_birth: string;
+  sex: string;
+  height: string;
   phone: string;
+  mobile_phone: string;
+  home_phone: string;
+  work_phone: string;
   email: string;
   street_address: string;
   city: string;
@@ -439,6 +446,21 @@ type FormState = {
   postal_code: string;
   zip_code: string;
   country: string;
+  emergency_contact_name: string;
+  emergency_contact_relationship: string;
+  emergency_contact_phone: string;
+  nationality: string;
+  driver_license_number: string;
+  license_region: string;
+  license_issuing_country: string;
+  license_issue_date: string;
+  license_expiry: string;
+  cdl_class: string;
+  endorsements: string;
+  restrictions: string;
+  conditions: string;
+  dot_medical_card_expiry: string;
+  years_experience: string;
   notes: string;
 };
 
@@ -446,7 +468,14 @@ function detailToForm(d: PeopleDetail): FormState {
   return {
     first_name: d.first_name ?? "",
     last_name: d.last_name ?? "",
+    middle_name: d.middle_name ?? "",
+    date_of_birth: d.date_of_birth?.slice(0, 10) ?? "",
+    sex: d.sex ?? "",
+    height: d.height ?? "",
     phone: d.phone ?? "",
+    mobile_phone: d.mobile_phone ?? "",
+    home_phone: d.home_phone ?? "",
+    work_phone: d.work_phone ?? "",
     email: d.email ?? "",
     street_address: d.street_address ?? "",
     city: d.city ?? "",
@@ -454,6 +483,21 @@ function detailToForm(d: PeopleDetail): FormState {
     postal_code: d.postal_code ?? "",
     zip_code: d.zip_code ?? "",
     country: d.country ?? "",
+    emergency_contact_name: d.emergency_contact_name ?? "",
+    emergency_contact_relationship: d.emergency_contact_relationship ?? "",
+    emergency_contact_phone: d.emergency_contact_phone ?? "",
+    nationality: d.nationality ?? "",
+    driver_license_number: d.driver_license_number ?? "",
+    license_region: d.license_region ?? "",
+    license_issuing_country: d.license_issuing_country ?? "",
+    license_issue_date: d.license_issue_date?.slice(0, 10) ?? "",
+    license_expiry: d.license_expiry?.slice(0, 10) ?? "",
+    cdl_class: d.cdl_class ?? "",
+    endorsements: d.endorsements ?? "",
+    restrictions: d.restrictions ?? "",
+    conditions: d.conditions ?? "",
+    dot_medical_card_expiry: d.dot_medical_card_expiry?.slice(0, 10) ?? "",
+    years_experience: d.years_experience ?? "",
     notes: d.notes ?? "",
   };
 }
@@ -699,7 +743,14 @@ function PersonDetailView() {
       const res = await patchPersonWorkspaceCore(id, {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
+        middle_name: form.middle_name.trim() || null,
+        date_of_birth: form.date_of_birth.trim() || null,
+        sex: form.sex.trim() || null,
+        height: form.height.trim() || null,
         phone: form.phone.trim() || null,
+        mobile_phone: form.mobile_phone.trim() || null,
+        home_phone: form.home_phone.trim() || null,
+        work_phone: form.work_phone.trim() || null,
         email: form.email.trim() || null,
         street_address: form.street_address.trim() || null,
         city: form.city.trim() || null,
@@ -707,6 +758,21 @@ function PersonDetailView() {
         postal_code: form.postal_code.trim() || null,
         zip_code: form.zip_code.trim() || null,
         country: form.country.trim() || null,
+        emergency_contact_name: form.emergency_contact_name.trim() || null,
+        emergency_contact_relationship: form.emergency_contact_relationship.trim() || null,
+        emergency_contact_phone: form.emergency_contact_phone.trim() || null,
+        nationality: form.nationality.trim() || null,
+        driver_license_number: form.driver_license_number.trim() || null,
+        license_region: form.license_region.trim() || null,
+        license_issuing_country: form.license_issuing_country.trim() || null,
+        license_issue_date: form.license_issue_date.trim() || null,
+        license_expiry: form.license_expiry.trim() || null,
+        cdl_class: form.cdl_class.trim() || null,
+        endorsements: form.endorsements.trim() || null,
+        restrictions: form.restrictions.trim() || null,
+        conditions: form.conditions.trim() || null,
+        dot_medical_card_expiry: form.dot_medical_card_expiry.trim() || null,
+        years_experience: form.years_experience.trim() || null,
         notes: form.notes.trim() || null,
       });
       setDetail(res.person);
@@ -982,7 +1048,7 @@ function PersonDetailView() {
           <div className="space-y-4 lg:col-span-2">
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-                Core contact & address
+                Identity & personal
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="First name">
@@ -1001,10 +1067,75 @@ function PersonDetailView() {
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
-                <FormField label="Phone">
+                <FormField label="Middle name">
+                  <input
+                    value={form.middle_name}
+                    onChange={(e) => setForm((f) => (f ? { ...f, middle_name: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Date of birth">
+                  <input
+                    type="date"
+                    value={form.date_of_birth}
+                    onChange={(e) => setForm((f) => (f ? { ...f, date_of_birth: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Sex">
+                  <input
+                    value={form.sex}
+                    onChange={(e) => setForm((f) => (f ? { ...f, sex: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Height">
+                  <input
+                    value={form.height}
+                    onChange={(e) => setForm((f) => (f ? { ...f, height: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
+                Contact & address
+              </h2>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Primary phone (dispatch)">
                   <input
                     value={form.phone}
                     onChange={(e) => setForm((f) => (f ? { ...f, phone: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Mobile">
+                  <input
+                    value={form.mobile_phone}
+                    onChange={(e) => setForm((f) => (f ? { ...f, mobile_phone: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Home phone">
+                  <input
+                    value={form.home_phone}
+                    onChange={(e) => setForm((f) => (f ? { ...f, home_phone: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Work phone">
+                  <input
+                    value={form.work_phone}
+                    onChange={(e) => setForm((f) => (f ? { ...f, work_phone: e.target.value } : f))}
                     className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
@@ -1066,6 +1197,45 @@ function PersonDetailView() {
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
+                <FormField label="Nationality">
+                  <input
+                    value={form.nationality}
+                    onChange={(e) => setForm((f) => (f ? { ...f, nationality: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+              </div>
+              <h3 className="mb-3 mt-6 text-sm font-semibold" style={{ color: C.text }}>
+                Emergency contact
+              </h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="Name">
+                  <input
+                    value={form.emergency_contact_name}
+                    onChange={(e) => setForm((f) => (f ? { ...f, emergency_contact_name: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Relationship">
+                  <input
+                    value={form.emergency_contact_relationship}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, emergency_contact_relationship: e.target.value } : f))
+                    }
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Phone">
+                  <input
+                    value={form.emergency_contact_phone}
+                    onChange={(e) => setForm((f) => (f ? { ...f, emergency_contact_phone: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
               </div>
               <div className="mt-4">
                 <FormField label="Notes">
@@ -1073,6 +1243,111 @@ function PersonDetailView() {
                     value={form.notes}
                     onChange={(e) => setForm((f) => (f ? { ...f, notes: e.target.value } : f))}
                     rows={3}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h2 className="mb-1 font-semibold" style={{ color: C.text }}>
+                License & driving experience
+              </h2>
+              <p className="mb-4 text-xs" style={{ color: C.muted }}>
+                Canonical on <span className="font-mono">people</span>; dispatch list reads these fields (with driver profile fallback).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="License number">
+                  <input
+                    value={form.driver_license_number}
+                    onChange={(e) => setForm((f) => (f ? { ...f, driver_license_number: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="License state / region">
+                  <input
+                    value={form.license_region}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_region: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Issuing country">
+                  <input
+                    value={form.license_issuing_country}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_issuing_country: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="CDL class">
+                  <input
+                    value={form.cdl_class}
+                    onChange={(e) => setForm((f) => (f ? { ...f, cdl_class: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Issue date">
+                  <input
+                    type="date"
+                    value={form.license_issue_date}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_issue_date: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Expiry">
+                  <input
+                    type="date"
+                    value={form.license_expiry}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_expiry: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="DOT medical card expiry">
+                  <input
+                    type="date"
+                    value={form.dot_medical_card_expiry}
+                    onChange={(e) => setForm((f) => (f ? { ...f, dot_medical_card_expiry: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Years experience">
+                  <input
+                    value={form.years_experience}
+                    onChange={(e) => setForm((f) => (f ? { ...f, years_experience: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Endorsements">
+                  <textarea
+                    value={form.endorsements}
+                    onChange={(e) => setForm((f) => (f ? { ...f, endorsements: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Restrictions">
+                  <textarea
+                    value={form.restrictions}
+                    onChange={(e) => setForm((f) => (f ? { ...f, restrictions: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Conditions">
+                  <textarea
+                    value={form.conditions}
+                    onChange={(e) => setForm((f) => (f ? { ...f, conditions: e.target.value } : f))}
+                    rows={2}
                     className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
@@ -1086,7 +1361,7 @@ function PersonDetailView() {
                   className="rounded-lg px-6 py-2.5 text-sm font-bold text-[var(--trk-bg)] disabled:opacity-50"
                   style={{ background: C.accent }}
                 >
-                  {saving ? "Saving…" : "Save core fields"}
+                  {saving ? "Saving…" : "Save person fields"}
                 </button>
               </div>
             </section>

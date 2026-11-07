@@ -103,6 +103,28 @@ def test_operational_driver_payee_display_name_uses_people() -> None:
     assert operational_driver_payee_display_name(driver, person) == "Canonical Person"
 
 
+def test_operational_driver_contact_uses_mobile_when_primary_phone_blank() -> None:
+    from types import SimpleNamespace
+
+    from app.services.people_workspace import operational_driver_contact_for_read_model
+
+    driver = SimpleNamespace(
+        id=7,
+        person_id=99,
+    )
+    person = SimpleNamespace(
+        first_name="Canonical",
+        last_name="Person",
+        email="canonical@example.test",
+        phone=None,
+        mobile_phone="5555550199",
+        home_phone=None,
+        work_phone=None,
+    )
+    out = operational_driver_contact_for_read_model(driver, person)
+    assert out["phone"] == "5555550199"
+
+
 def test_operational_driver_contact_for_read_model_matches_driver_api() -> None:
     from types import SimpleNamespace
 
