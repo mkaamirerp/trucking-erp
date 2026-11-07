@@ -231,7 +231,7 @@ function DocumentRowActions({
           onClick={async () => {
             setBusy(`clear-${doc.id}`);
             try {
-              await reviewPeopleDocument(doc.id, false);
+              await reviewPeopleDocument(doc.id, "CLEAR");
               await onRefresh();
             } finally {
               setBusy(null);
@@ -250,7 +250,7 @@ function DocumentRowActions({
           onClick={async () => {
             setBusy(`reject-${doc.id}`);
             try {
-              await reviewPeopleDocument(doc.id, false);
+              await reviewPeopleDocument(doc.id, "REJECT");
               await onRefresh();
             } finally {
               setBusy(null);

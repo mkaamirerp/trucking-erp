@@ -3156,15 +3156,20 @@ export async function uploadPeopleDocumentViaToken(params: {
   return handle(res);
 }
 
+export type PeopleDocumentReviewAction = "ACCEPT" | "CLEAR" | "REJECT";
+
 export async function acceptPeopleDocument(documentId: number): Promise<PeopleDocumentOut> {
-  return reviewPeopleDocument(documentId, true);
+  return reviewPeopleDocument(documentId, "ACCEPT");
 }
 
-export async function reviewPeopleDocument(documentId: number, accepted: boolean): Promise<PeopleDocumentOut> {
+export async function reviewPeopleDocument(
+  documentId: number,
+  action: PeopleDocumentReviewAction,
+): Promise<PeopleDocumentOut> {
   const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/review`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ accepted }),
+    body: JSON.stringify({ action }),
   });
   return handle<PeopleDocumentOut>(res);
 }

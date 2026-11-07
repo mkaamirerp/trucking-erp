@@ -199,11 +199,13 @@ async def review_people_document(
         )
         .limit(1)
     )
-    if body.accepted and not has_file:
-        raise HTTPException(status_code=400, detail="No file uploaded for this document")
+    action = body.action
     prior = doc.review_status
     now = datetime.now(timezone.utc)
-    if body.accepted:
+
+    if action == "ACCEPT":
+        if not has_file:
+            raise HTTPException(status_code=400, detail="No file uploaded for this document")
         doc.review_status = REVIEW_STATUS_ACCEPTED
         doc.reviewed_at = now
         doc.reviewed_by_user_id = current_user.member_id
@@ -214,19 +216,42 @@ async def review_people_document(
             doc_type=str(doc.doc_type),
             document_id=int(doc.id),
         )
-    else:
+        audit_action = "people_document_review_accept"
+    elif action == "CLEAR":
+        if prior != REVIEW_STATUS_ACCEPTED:
+            raise HTTPException(
+                status_code=400,
+                detail="Clear acceptance only applies to accepted documents",
+            )
+        doc.review_status = REVIEW_STATUS_UPLOADED
+        doc.reviewed_at = None
+        doc.reviewed_by_user_id = None
+        audit_action = "people_document_review_clear"
+    elif action == "REJECT":
+        if not has_file:
+            raise HTTPException(status_code=400, detail="No file uploaded for this document")
+        if prior == REVIEW_STATUS_ACCEPTED and doc.is_current:
+            raise HTTPException(
+                status_code=400,
+                detail="Use clear acceptance to undo acceptance on the current document",
+            )
         doc.review_status = REVIEW_STATUS_REJECTED
         doc.reviewed_at = now
         doc.reviewed_by_user_id = current_user.member_id
+        audit_action = "people_document_review_reject"
+    else:
+        raise HTTPException(status_code=400, detail="Invalid review action")
+
     await _audit_people_document(
         db,
         tenant_id=tenant_id,
         person_id=int(doc.person_id),
         actor_user_id=current_user.member_id,
-        action="people_document_review",
+        action=audit_action,
         changed={
             "people_document_id": {"before": document_id, "after": document_id},
             "review_status": {"before": prior, "after": doc.review_status},
+            "review_action": {"before": None, "after": action},
         },
     )
     await db.commit()

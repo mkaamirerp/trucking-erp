@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class PeopleDocumentCreatePath(BaseModel):
@@ -56,8 +57,25 @@ class PeopleDocumentFileOut(BaseModel):
         from_attributes = True
 
 
+PeopleDocumentReviewAction = Literal["ACCEPT", "CLEAR", "REJECT"]
+
+
 class PeopleDocumentReviewBody(BaseModel):
-    accepted: bool = True
+    action: PeopleDocumentReviewAction | None = None
+    accepted: bool | None = Field(
+        default=None,
+        description="Deprecated. Maps to ACCEPT or REJECT only; use action=CLEAR to clear acceptance.",
+    )
+
+    @model_validator(mode="after")
+    def _resolve_action(self) -> "PeopleDocumentReviewBody":
+        if self.action is not None:
+            return self
+        if self.accepted is not None:
+            object.__setattr__(self, "action", "ACCEPT" if self.accepted else "REJECT")
+            return self
+        object.__setattr__(self, "action", "ACCEPT")
+        return self
 
 
 class PeopleDocumentUploadSessionItem(BaseModel):
