@@ -75,6 +75,21 @@ def person_already_linked_before_materialization(app: PersonApplication) -> bool
     return app.person_id is not None
 
 
+def should_promote_intake_from_application_on_approve(
+    app: PersonApplication,
+    *,
+    activate: bool,
+) -> bool:
+    """True on the SUBMITTED → APPROVED transition (including combined-mode early ``person_id``).
+
+    Combined setup materializes ``person_id`` before approve; promotion must still run once on approve.
+    Re-approve is blocked earlier in the router when ``app.status`` is already APPROVED.
+    """
+    if not activate:
+        return False
+    return str(app.status or "") != "APPROVED"
+
+
 def person_primary_phone_for_display(person: Person) -> str | None:
     """Dispatch/People list hint: prefer ``mobile_phone``, then home/work, then legacy ``phone``."""
     for attr in ("mobile_phone", "home_phone", "work_phone", "phone"):
@@ -1473,6 +1488,40 @@ ONBOARDING_INTAKE_DOCUMENT_TYPES: frozenset[str] = frozenset(
     }
 )
 
+ONBOARDING_INTAKE_LICENSE_FILE_KEYS: frozenset[str] = frozenset({"CDL_FRONT", "CDL_BACK"})
+
+
+def _review_status_from_intake_slot(slot: dict) -> tuple[str, datetime | None, int | None]:
+    from app.models.people_document import (
+        REVIEW_STATUS_ACCEPTED,
+        REVIEW_STATUS_REJECTED,
+        REVIEW_STATUS_UPLOADED,
+    )
+
+    workflow = str(slot.get("workflow_status") or "").lower()
+    if workflow == "accepted" or slot.get("accepted_at"):
+        review_status = REVIEW_STATUS_ACCEPTED
+    elif workflow in {"requested", "rejected"}:
+        review_status = REVIEW_STATUS_REJECTED
+    else:
+        review_status = REVIEW_STATUS_UPLOADED
+
+    reviewed_at: datetime | None = None
+    reviewed_by: int | None = None
+    if review_status == REVIEW_STATUS_ACCEPTED:
+        accepted_at = slot.get("accepted_at")
+        if isinstance(accepted_at, str):
+            try:
+                reviewed_at = datetime.fromisoformat(accepted_at.replace("Z", "+00:00"))
+            except ValueError:
+                reviewed_at = datetime.now(timezone.utc)
+        if slot.get("accepted_by_member_id") is not None:
+            try:
+                reviewed_by = int(slot["accepted_by_member_id"])
+            except (TypeError, ValueError):
+                reviewed_by = None
+    return review_status, reviewed_at, reviewed_by
+
 
 async def promote_people_documents_from_application(
     db: AsyncSession,
@@ -1482,46 +1531,67 @@ async def promote_people_documents_from_application(
     person: Person,
     app: PersonApplication,
     actor_user_id: int,
-) -> list[int]:
-    """Copy intake document slots onto ``people_documents`` (first approve only)."""
-    from app.core.storage import copy_storage_blob_to_person_document
-    from app.models.people_document import PeopleDocument, REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_UPLOADED
+) -> dict[str, Any]:
+    """Copy intake document slots and licence scans onto ``people_documents`` (first approve only).
+
+    Missing storage objects are skipped (approval must not fail). Returns created ids and skip reasons.
+    """
+    from app.core.storage import StorageKeyError, copy_storage_blob_to_person_document, get_storage
+
+    from app.models.people_document import PeopleDocument
     from app.models.people_document_file import PeopleDocumentFile
 
     intake = dict(app.intake_payload or {})
     documents = intake.get("documents") or {}
+    files = intake.get("files") or {}
     if not isinstance(documents, dict):
-        return []
+        documents = {}
+    if not isinstance(files, dict):
+        files = {}
 
-    created_ids: list[int] = []
+    promoted_slots: list[tuple[str, dict, str]] = []
     for doc_type in sorted(ONBOARDING_INTAKE_DOCUMENT_TYPES):
         slot = documents.get(doc_type)
-        if not isinstance(slot, dict):
-            continue
+        if isinstance(slot, dict):
+            promoted_slots.append((doc_type, slot, "applicant_docs"))
+    for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
+        slot = files.get(side)
+        if isinstance(slot, dict):
+            promoted_slots.append((side, slot, "applicant_dl"))
+
+    created_ids: list[int] = []
+    skipped: list[dict[str, str]] = []
+    storage = get_storage()
+
+    for doc_type, slot, source_module in promoted_slots:
         storage_key = slot.get("storage_key") or slot.get("file_id")
         if not storage_key or not str(storage_key).strip():
             continue
+        storage_key = str(storage_key).strip()
 
-        workflow = str(slot.get("workflow_status") or "").lower()
-        review_status = REVIEW_STATUS_ACCEPTED if workflow == "accepted" else REVIEW_STATUS_UPLOADED
-        reviewed_at: datetime | None = None
-        reviewed_by: int | None = None
+        existing = await db.scalar(
+            select(PeopleDocument.id).where(
+                PeopleDocument.tenant_id == tenant_id,
+                PeopleDocument.person_id == int(person.id),
+                PeopleDocument.source_application_id == int(app.id),
+                PeopleDocument.doc_type == doc_type,
+            )
+        )
+        if existing is not None:
+            continue
+
+        if not storage.exists(storage_key, source_module, tenant_slug):
+            skipped.append({"doc_type": doc_type, "reason": "storage_missing", "storage_key": storage_key})
+            continue
+
+        from app.models.people_document import REVIEW_STATUS_ACCEPTED
+
+        review_status, reviewed_at, reviewed_by = _review_status_from_intake_slot(slot)
         if review_status == REVIEW_STATUS_ACCEPTED:
-            accepted_at = slot.get("accepted_at")
-            if isinstance(accepted_at, str):
-                try:
-                    reviewed_at = datetime.fromisoformat(accepted_at.replace("Z", "+00:00"))
-                except ValueError:
-                    reviewed_at = datetime.now(timezone.utc)
-            else:
-                reviewed_at = datetime.now(timezone.utc)
-            if slot.get("accepted_by_member_id") is not None:
-                try:
-                    reviewed_by = int(slot["accepted_by_member_id"])
-                except (TypeError, ValueError):
-                    reviewed_by = actor_user_id
-            else:
+            if reviewed_by is None:
                 reviewed_by = actor_user_id
+            if reviewed_at is None:
+                reviewed_at = datetime.now(timezone.utc)
 
         expiry: date | None = None
         if doc_type == "dot_medical":
@@ -1546,15 +1616,22 @@ async def promote_people_documents_from_application(
         await db.flush()
 
         filename_hint = str(slot.get("original_filename") or f"{doc_type}.pdf")
-        stored = await copy_storage_blob_to_person_document(
-            tenant_slug=tenant_slug,
-            person_id=int(person.id),
-            document_id=int(doc.id),
-            source_storage_key=str(storage_key).strip(),
-            source_module="applicant_docs",
-            filename_hint=filename_hint,
-            content_type=None,
-        )
+        try:
+            stored = await copy_storage_blob_to_person_document(
+                tenant_slug=tenant_slug,
+                person_id=int(person.id),
+                document_id=int(doc.id),
+                source_storage_key=storage_key,
+                source_module=source_module,
+                filename_hint=filename_hint,
+                content_type=None,
+            )
+        except (FileNotFoundError, OSError, StorageKeyError, KeyError) as exc:
+            await db.delete(doc)
+            await db.flush()
+            skipped.append({"doc_type": doc_type, "reason": "copy_failed", "detail": type(exc).__name__})
+            continue
+
         db.add(
             PeopleDocumentFile(
                 tenant_id=tenant_id,
@@ -1569,16 +1646,21 @@ async def promote_people_documents_from_application(
         )
         created_ids.append(int(doc.id))
 
-    if created_ids:
+    if created_ids or skipped:
+        changed: dict[str, Any] = {
+            "onboarding_documents_promoted": {"before": None, "after": created_ids},
+        }
+        if skipped:
+            changed["onboarding_documents_skipped"] = {"before": None, "after": skipped}
         await write_people_patch_audit(
             db,
             tenant_id=tenant_id,
             person_id=int(person.id),
             actor_user_id=actor_user_id,
-            changed={"onboarding_documents_promoted": {"before": None, "after": created_ids}},
+            changed=changed,
             ip=None,
             user_agent=None,
             action="people_onboarding_documents_promoted",
             required=True,
         )
-    return created_ids
+    return {"created_ids": created_ids, "skipped": skipped}

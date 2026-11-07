@@ -15,8 +15,10 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.people_document import (
     PeopleDocument,
     REVIEW_STATUS_ACCEPTED,
+    REVIEW_STATUS_REJECTED,
     REVIEW_STATUS_UPLOADED,
 )
+from app.services.people_workspace import write_people_patch_audit
 from app.models.people_document_file import PeopleDocumentFile
 from app.models.person import Person
 from app.schemas.people_documents import (
@@ -40,6 +42,28 @@ async def require_full_access_people_documents(
 
 
 _WRITES = [Depends(require_full_access_people_documents)]
+
+
+async def _audit_people_document(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+    actor_user_id: int | None,
+    action: str,
+    changed: dict,
+) -> None:
+    await write_people_patch_audit(
+        db,
+        tenant_id=tenant_id,
+        person_id=person_id,
+        actor_user_id=actor_user_id,
+        changed=changed,
+        ip=None,
+        user_agent=None,
+        action=action,
+        required=True,
+    )
 
 
 async def _assert_person_in_tenant(db: AsyncSession, tenant_id: int, person_id: int) -> Person:
@@ -80,6 +104,7 @@ async def create_people_document_for_person(
     person_id: int,
     payload: PeopleDocumentCreatePath,
     tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     await _assert_person_in_tenant(db, tenant_id, person_id)
@@ -97,6 +122,15 @@ async def create_people_document_for_person(
 
     doc = PeopleDocument(**payload.model_dump(), person_id=person_id, tenant_id=tenant_id)
     db.add(doc)
+    await db.flush()
+    await _audit_people_document(
+        db,
+        tenant_id=tenant_id,
+        person_id=person_id,
+        actor_user_id=current_user.member_id,
+        action="people_document_create",
+        changed={"people_document_id": {"before": None, "after": doc.id}, "doc_type": {"before": None, "after": payload.doc_type}},
+    )
     await db.commit()
     await db.refresh(doc)
     return doc
@@ -107,6 +141,7 @@ async def deactivate_people_document(
     document_id: int,
     tenant_id: int = Depends(require_tenant),
     reason: str | None = None,
+    current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     doc = await db.scalar(
@@ -119,6 +154,14 @@ async def deactivate_people_document(
     doc.is_active = False
     doc.deactivated_at = datetime.now(timezone.utc)
     doc.deactivated_reason = reason
+    await _audit_people_document(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(doc.person_id),
+        actor_user_id=current_user.member_id,
+        action="people_document_deactivate",
+        changed={"people_document_id": {"before": document_id, "after": document_id}, "reason": {"before": None, "after": reason}},
+    )
     await db.commit()
     await db.refresh(doc)
     return doc
@@ -148,15 +191,27 @@ async def review_people_document(
     )
     if body.accepted and not has_file:
         raise HTTPException(status_code=400, detail="No file uploaded for this document")
+    prior = doc.review_status
     now = datetime.now(timezone.utc)
     if body.accepted:
         doc.review_status = REVIEW_STATUS_ACCEPTED
         doc.reviewed_at = now
         doc.reviewed_by_user_id = current_user.member_id
     else:
-        doc.review_status = REVIEW_STATUS_UPLOADED
-        doc.reviewed_at = None
-        doc.reviewed_by_user_id = None
+        doc.review_status = REVIEW_STATUS_REJECTED
+        doc.reviewed_at = now
+        doc.reviewed_by_user_id = current_user.member_id
+    await _audit_people_document(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(doc.person_id),
+        actor_user_id=current_user.member_id,
+        action="people_document_review",
+        changed={
+            "people_document_id": {"before": document_id, "after": document_id},
+            "review_status": {"before": prior, "after": doc.review_status},
+        },
+    )
     await db.commit()
     await db.refresh(doc)
     return doc
@@ -168,6 +223,7 @@ async def upload_people_document_file(
     tenant_id: int = Depends(require_tenant),
     tenant_slug: str = Depends(require_tenant_slug),
     file: UploadFile = File(...),
+    current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     doc = await db.scalar(
@@ -191,10 +247,22 @@ async def upload_people_document_file(
         tenant_id=tenant_id,
     )
     db.add(doc_file)
+    await db.flush()
     if doc.review_status == REVIEW_STATUS_ACCEPTED:
         doc.review_status = REVIEW_STATUS_UPLOADED
         doc.reviewed_at = None
         doc.reviewed_by_user_id = None
+    await _audit_people_document(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(doc.person_id),
+        actor_user_id=current_user.member_id,
+        action="people_document_upload",
+        changed={
+            "people_document_id": {"before": document_id, "after": document_id},
+            "file_id": {"before": None, "after": int(doc_file.id)},
+        },
+    )
     await db.commit()
     await db.refresh(doc_file)
     return doc_file

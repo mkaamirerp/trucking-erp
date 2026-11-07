@@ -1,6 +1,9 @@
 """Onboarding → People write policy (People SoT)."""
 
-from app.services.people_workspace import person_already_linked_before_materialization
+from app.services.people_workspace import (
+    person_already_linked_before_materialization,
+    should_promote_intake_from_application_on_approve,
+)
 
 
 def test_person_already_linked_before_materialization_uses_app_person_id() -> None:
@@ -17,12 +20,26 @@ def test_person_not_linked_before_materialization() -> None:
     assert person_already_linked_before_materialization(App()) is False
 
 
-def test_directory_promotion_must_be_gated_when_linked() -> None:
-    """Contract: driver_onboarding calls promote only when person_id was unset before materialize."""
+def test_combined_mode_still_promotes_intake_on_first_approve() -> None:
+    class App:
+        person_id = 99
+        status = "SUBMITTED"
+
+    assert person_already_linked_before_materialization(App()) is True
+    assert should_promote_intake_from_application_on_approve(App(), activate=True) is True
+
+    class Approved:
+        person_id = 99
+        status = "APPROVED"
+
+    assert should_promote_intake_from_application_on_approve(Approved(), activate=True) is False
+
+
+def test_directory_promotion_runs_on_first_approve_not_person_id_null() -> None:
     from pathlib import Path
 
     text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
-    assert "if activate and not person_already_linked:" in text
+    assert "should_promote_intake_from_application_on_approve" in text
     assert "promote_person_directory_from_application(" in text
 
 

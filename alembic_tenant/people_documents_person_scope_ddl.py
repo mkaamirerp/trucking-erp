@@ -177,6 +177,16 @@ def downgrade_people_documents_person_scope() -> None:
             """
         )
     )
+    conn.execute(
+        sa.text(
+            """
+            DELETE FROM driver_document_files f
+            USING driver_documents dd
+            WHERE f.driver_document_id = dd.id AND dd.driver_id IS NULL
+            """
+        )
+    )
+    conn.execute(sa.text("DELETE FROM driver_documents WHERE driver_id IS NULL"))
     op.alter_column(DOC_TABLE_OLD, "driver_id", nullable=False, schema="public")
     op.drop_column(DOC_TABLE_OLD, "person_id", schema="public")
 

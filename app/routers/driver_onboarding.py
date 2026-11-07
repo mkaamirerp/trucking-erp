@@ -88,6 +88,7 @@ from app.services.people_workspace import (
     promote_person_directory_from_application,
     promote_people_documents_from_application,
     resolve_person_for_application_materialization,
+    should_promote_intake_from_application_on_approve,
     set_person_status,
     write_people_patch_audit,
 )
@@ -442,9 +443,10 @@ async def _ensure_person_entities_for_application(
     ``activate=True`` only on SUBMITTED -> APPROVED. Pre-approval setup (``activate=False``) does not
     reactivate an existing Person and leaves the operational driver row inactive (not dispatchable).
 
-    On approval (``activate=True``), copy intake onto ``people`` **only when** ``app.person_id`` was
-    unset before materialization (People SoT 3735bea — re-approve must not clobber People workspace
-    edits). On first approve, intake document slots are copied to ``people_documents``; intake stays frozen.
+    On approval (``activate=True``), copy intake onto ``people`` on the **first** SUBMITTED → APPROVED
+    transition (``should_promote_intake_from_application_on_approve``), including combined-mode early
+    ``person_id``. Re-approve must not clobber People workspace edits. Intake document slots copy to
+    ``people_documents`` on the same gate; intake stays frozen.
 
     When approval activates a linked person who was SUSPENDED or DISABLED, status returns to ACTIVE
     via ``set_person_status`` and a required ``people_reactivate`` audit row (same contract as the
@@ -607,7 +609,7 @@ async def _ensure_person_entities_for_application(
             db, app.tenant_id, person, driver_profile, activate=activate
         )
 
-    if activate and not person_already_linked:
+    if should_promote_intake_from_application_on_approve(app, activate=activate):
         promote_person_directory_from_application(
             person,
             app,
