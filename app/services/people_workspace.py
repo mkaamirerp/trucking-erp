@@ -1921,130 +1921,61 @@ def _people_document_upload_token_sha256(raw: str) -> str:
     return hashlib.sha256(raw.strip().encode("utf-8")).hexdigest()
 
 
-async def create_people_document_request_batch(
+async def people_document_has_active_file(
     db: AsyncSession,
     *,
     tenant_id: int,
-    person_id: int,
-    doc_types: list[str],
-    actor_user_id: int,
-    expiry_days: int,
-) -> tuple[list[int], str, list[str]]:
-    """Create REQUESTED rows (renewal-safe), rotate upload token; returns doc ids, raw token, doc types."""
-    import secrets
-    from datetime import timedelta
+    document_id: int,
+) -> bool:
+    from app.models.people_document_file import PeopleDocumentFile
 
-    from sqlalchemy import update
-
-    from app.models.people_document import PeopleDocument, REVIEW_STATUS_REQUESTED
-    from app.models.people_document_upload_token import PeopleDocumentUploadToken
-
-    now = datetime.now(timezone.utc)
-    created_ids: list[int] = []
-    requested_types: list[str] = []
-
-    for dt in doc_types:
-        await db.execute(
-            update(PeopleDocument)
-            .where(
-                PeopleDocument.tenant_id == tenant_id,
-                PeopleDocument.person_id == person_id,
-                PeopleDocument.doc_type == dt,
-                PeopleDocument.is_active.is_(True),
-                PeopleDocument.is_current.is_(True),
-            )
-            .values(is_current=False)
-        )
-        doc = PeopleDocument(
-            tenant_id=tenant_id,
-            person_id=person_id,
-            doc_type=dt,
-            title=dt,
-            status="ACTIVE",
-            is_current=True,
-            is_active=True,
-            review_status=REVIEW_STATUS_REQUESTED,
-            notes=f"Requested by HR member {actor_user_id} at {now.isoformat()}",
-        )
-        db.add(doc)
-        await db.flush()
-        created_ids.append(int(doc.id))
-        requested_types.append(dt)
-
-    await db.execute(
-        update(PeopleDocumentUploadToken)
-        .where(
-            PeopleDocumentUploadToken.tenant_id == tenant_id,
-            PeopleDocumentUploadToken.person_id == person_id,
-            PeopleDocumentUploadToken.revoked_at.is_(None),
-        )
-        .values(revoked_at=now)
-    )
-
-    raw = secrets.token_urlsafe(32)
-    th = _people_document_upload_token_sha256(raw)
-    db.add(
-        PeopleDocumentUploadToken(
-            tenant_id=tenant_id,
-            person_id=person_id,
-            token_hash=th,
-            expires_at=now + timedelta(days=expiry_days),
-            revoked_at=None,
-            document_ids=created_ids,
-            created_by_user_id=actor_user_id,
-        )
-    )
-    await db.flush()
-
-    await write_people_patch_audit(
-        db,
-        tenant_id=tenant_id,
-        person_id=person_id,
-        actor_user_id=actor_user_id,
-        changed={
-            "people_documents_requested": {
-                "before": None,
-                "after": {
-                    "document_ids": created_ids,
-                    "doc_types": requested_types,
-                },
-            }
-        },
-        ip=None,
-        user_agent=None,
-        action="people_documents_requested",
-        required=True,
-    )
-    return created_ids, raw, requested_types
-
-
-async def resolve_people_document_upload_token(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    raw_token: str,
-) -> PeopleDocumentUploadToken:
-    from app.models.people_document_upload_token import PeopleDocumentUploadToken
-
-    th = _people_document_upload_token_sha256(raw_token)
-    now = datetime.now(timezone.utc)
     row = await db.scalar(
-        select(PeopleDocumentUploadToken).where(
-            PeopleDocumentUploadToken.tenant_id == tenant_id,
-            PeopleDocumentUploadToken.token_hash == th,
-            PeopleDocumentUploadToken.revoked_at.is_(None),
-            PeopleDocumentUploadToken.expires_at > now,
+        select(PeopleDocumentFile.id)
+        .where(
+            PeopleDocumentFile.tenant_id == tenant_id,
+            PeopleDocumentFile.people_document_id == document_id,
+            PeopleDocumentFile.is_active.is_(True),
+        )
+        .limit(1)
+    )
+    return row is not None
+
+
+async def activate_people_document_as_current_on_upload(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+    doc_type: str,
+    document_id: int,
+) -> None:
+    """After upload: new row becomes current; prior same-type current rows are superseded."""
+    from sqlalchemy import update
+
+    from app.models.people_document import REVIEW_STATUS_UPLOADED
+
+    await db.execute(
+        update(PeopleDocument)
+        .where(
+            PeopleDocument.tenant_id == tenant_id,
+            PeopleDocument.person_id == person_id,
+            PeopleDocument.doc_type == doc_type,
+            PeopleDocument.is_active.is_(True),
+            PeopleDocument.is_current.is_(True),
+            PeopleDocument.id != document_id,
+        )
+        .values(is_current=False)
+    )
+    doc = await db.scalar(
+        select(PeopleDocument).where(
+            PeopleDocument.tenant_id == tenant_id,
+            PeopleDocument.id == document_id,
         )
     )
-    if row is None:
-        raise ValueError("invalid_or_expired_token")
-    return row
-
-
-def _people_document_upload_token_sha256(raw: str) -> str:
-    import hashlib
-
-    return hashlib.sha256(raw.strip().encode("utf-8")).hexdigest()
+    if doc is None:
+        return
+    doc.is_current = True
+    doc.review_status = REVIEW_STATUS_UPLOADED
 
 
 async def create_people_document_request_batch(
@@ -2052,12 +1983,11 @@ async def create_people_document_request_batch(
     *,
     tenant_id: int,
     person_id: int,
-    person: Person,
     doc_types: list[str],
     actor_user_id: int,
     expiry_days: int,
 ) -> tuple[list[int], str, list[str]]:
-    """Create REQUESTED rows (renewal-safe), rotate upload token; returns doc ids, raw token, doc types."""
+    """Open REQUESTED rows (non-current until upload). Reuses open requests; does not revoke older links."""
     import secrets
     from datetime import timedelta
 
@@ -2071,6 +2001,26 @@ async def create_people_document_request_batch(
     requested_types: list[str] = []
 
     for dt in doc_types:
+        open_req = await db.scalar(
+            select(PeopleDocument)
+            .where(
+                PeopleDocument.tenant_id == tenant_id,
+                PeopleDocument.person_id == person_id,
+                PeopleDocument.doc_type == dt,
+                PeopleDocument.is_active.is_(True),
+                PeopleDocument.review_status == REVIEW_STATUS_REQUESTED,
+            )
+            .order_by(PeopleDocument.id.desc())
+            .limit(1)
+        )
+        if open_req is not None and not await people_document_has_active_file(
+            db, tenant_id=tenant_id, document_id=int(open_req.id)
+        ):
+            open_req.notes = (open_req.notes or "") + f"\nRe-requested at {now.isoformat()}."
+            created_ids.append(int(open_req.id))
+            requested_types.append(dt)
+            continue
+
         await db.execute(
             update(PeopleDocument)
             .where(
@@ -2078,17 +2028,19 @@ async def create_people_document_request_batch(
                 PeopleDocument.person_id == person_id,
                 PeopleDocument.doc_type == dt,
                 PeopleDocument.is_active.is_(True),
-                PeopleDocument.is_current.is_(True),
+                PeopleDocument.review_status == REVIEW_STATUS_REQUESTED,
+                PeopleDocument.is_current.is_(False),
             )
-            .values(is_current=False)
+            .values(is_active=False, deactivated_at=now, deactivated_reason="superseded_by_new_request")
         )
+
         doc = PeopleDocument(
             tenant_id=tenant_id,
             person_id=person_id,
             doc_type=dt,
             title=dt,
             status="ACTIVE",
-            is_current=True,
+            is_current=False,
             is_active=True,
             review_status=REVIEW_STATUS_REQUESTED,
             notes=f"Requested by HR member {actor_user_id} at {now.isoformat()}",
@@ -2097,16 +2049,6 @@ async def create_people_document_request_batch(
         await db.flush()
         created_ids.append(int(doc.id))
         requested_types.append(dt)
-
-    await db.execute(
-        update(PeopleDocumentUploadToken)
-        .where(
-            PeopleDocumentUploadToken.tenant_id == tenant_id,
-            PeopleDocumentUploadToken.person_id == person_id,
-            PeopleDocumentUploadToken.revoked_at.is_(None),
-        )
-        .values(revoked_at=now)
-    )
 
     raw = secrets.token_urlsafe(32)
     th = _people_document_upload_token_sha256(raw)

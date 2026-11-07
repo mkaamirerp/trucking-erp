@@ -32,7 +32,10 @@ from app.schemas.people_documents import (
     PeopleDocumentUploadSessionOut,
 )
 from app.deps.entitlements import require_tenant_subscription_active
-from app.services.people_workspace import resolve_people_document_upload_token
+from app.services.people_workspace import (
+    activate_people_document_as_current_on_upload,
+    resolve_people_document_upload_token,
+)
 
 router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("driver_documents"))])
 
@@ -254,10 +257,17 @@ async def upload_people_document_file(
     )
     db.add(doc_file)
     await db.flush()
-    if doc.review_status in {REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_REQUESTED}:
+    if doc.review_status == REVIEW_STATUS_ACCEPTED:
         doc.review_status = REVIEW_STATUS_UPLOADED
         doc.reviewed_at = None
         doc.reviewed_by_user_id = None
+    await activate_people_document_as_current_on_upload(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(doc.person_id),
+        doc_type=str(doc.doc_type),
+        document_id=int(doc.id),
+    )
     await _audit_people_document(
         db,
         tenant_id=tenant_id,
@@ -423,9 +433,15 @@ async def upload_people_document_via_token(
         tenant_id=tenant_id,
     )
     db.add(doc_file)
-    doc.review_status = REVIEW_STATUS_UPLOADED
     doc.reviewed_at = None
     doc.reviewed_by_user_id = None
+    await activate_people_document_as_current_on_upload(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(doc.person_id),
+        doc_type=str(doc.doc_type),
+        document_id=int(doc.id),
+    )
     await db.flush()
     await _audit_people_document(
         db,

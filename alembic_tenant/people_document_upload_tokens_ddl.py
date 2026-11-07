@@ -36,7 +36,7 @@ def upgrade_people_document_upload_tokens() -> None:
             ["tenant_id", "person_id"],
             ["people.tenant_id", "people.id"],
             name="fk_people_document_upload_tokens_person",
-            ondelete="CASCADE",
+            ondelete="RESTRICT",
         ),
         sa.UniqueConstraint("token_hash", name="uq_people_document_upload_tokens_token_hash"),
         schema="public",

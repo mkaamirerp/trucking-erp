@@ -67,6 +67,14 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
   }, [refresh]);
 
   const byType = currentDocsByType(docs);
+  const pendingRenewalByType = (() => {
+    const m = new Map<string, PeopleDocumentOut>();
+    for (const d of docs) {
+      if (!d.is_active || d.is_current || d.review_status !== "REQUESTED") continue;
+      if (!m.has(d.doc_type)) m.set(d.doc_type, d);
+    }
+    return m;
+  })();
 
   return (
     <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
@@ -155,6 +163,7 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
         {Object.entries(DOC_META).map(([key, meta]) => {
           const doc = byType.get(key);
+          const pendingRenewal = pendingRenewalByType.get(key);
           const st = statusTag(doc);
           const border =
             doc?.review_status === "ACCEPTED"
@@ -187,6 +196,9 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
                   >
                     {st.label}
                   </span>
+                  {pendingRenewal && (
+                    <div style={{ fontSize: 10, color: "#93c5fd", marginTop: 4 }}>Renewal requested</div>
+                  )}
                   {doc?.expiry_date && (
                     <div style={{ fontSize: 10, color: C.muted, marginTop: 5 }}>Expires {doc.expiry_date}</div>
                   )}
