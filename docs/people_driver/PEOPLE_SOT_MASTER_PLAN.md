@@ -22,11 +22,11 @@ This section **supersedes** earlier text in this document **where they conflict*
 
 | Surface | Target |
 |---------|--------|
-| **`people`** | One row per human; **never hard-deleted** (SUSPENDED / DISABLED); audited edits; phones **`mobile_phone` / home / work**; workforce flags from extensions; **`tax_id_type` / `tax_id_country`** + encrypted tax id; drop **`phone`**, **`zip_code`** |
-| **`person_roles`** | **10** `role_code` values; **unique** per person+role; **`OWNER` not a role** |
+| **`people`** | One row per human; **never hard-deleted** (only SUSPENDED / DISABLED); **`status` varchar(16)**; audited edits; phones **`mobile_phone` / home / work**; **`tax_id_encrypted`**, **`tax_id_last4`**, **`tax_id_type`**, **`tax_id_country`** (SSN/SIN one column); drop **`phone`**, **`zip_code`** |
+| **`person_roles`** | **10** `role_code` values; **unique** per person+role; **rehire = reactivate row**; **`OWNER` not a role**; **`OWNER_OPERATOR` = `employment_type`** |
 | **`person_credentials`** | Licences/certs; **one current CDL** per person; duplicate rule on normalized type+number+region+country; replaces **`driver_profiles`** |
 | **`person_documents`** | Rename from driver docs; **`person_id`**; optional **`credential_id`**; credential expiry wins for CDL proof |
-| **`person_applications`** | Workflow + JSON; **keep `application_type`** (form) and **`requested_role_code`** (approve role); **drop 11** denormalized contact columns; SSN in encrypted columns only, not JSON |
+| **`person_applications`** | Workflow + JSON; **keep `application_type`** and **`requested_role_code`**; **drop 11** denormalized columns in **step 2** (JSON readers first; demo wiped, no backfill); tax id in **`tax_id_encrypted` / `tax_id_last4`** only, not JSON |
 | **Legacy** | Drop **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`** after re-point; thin **`drivers`** until then |
 | **Payee** | **Payroll checkpoint** only |
 
@@ -34,7 +34,56 @@ This section **supersedes** earlier text in this document **where they conflict*
 
 **D2 (`092c296`):** `driver_profiles` was an **intermediate** licence store; **`person_credentials`** is the permanent home.
 
-**Execution FKs:** `loads`, `trips`, FMP, equipment, fuel → **`person_id`**; payroll tables stay on **`driver_id`** until Payroll.
+**Execution FKs:** `loads`, `trips`, FMP, equipment, fuel → **`person_id`** (**fail-closed** re-point); payroll tables stay on **`driver_id`** until Payroll.
+
+---
+
+## Target schema (delivery)
+
+**Column authority:** [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md).
+
+### Part 1 — Owner decisions (locked 2026-11-06)
+
+| Topic | Decision |
+|--------|----------|
+| Tax ID | `tax_id_encrypted`, `tax_id_last4`, `tax_id_type` (`SSN`/`SIN`), `tax_id_country` on `people`; US SSN and CA SIN share one encrypted column; dedicated encryption key |
+| Phones on approve | JSON `phone` → `mobile_phone`; `home_phone` / `work_phone` only if in JSON |
+| `person_roles` | Unique per person+role; **rehire reactivates** same row; history in **audit log**; never second row |
+| Invalid `role_code` (e.g. `OWNER`) | Migration **stops and reports**; owner cleans, then retry |
+| `person_applications` column drop | **Step 2:** code reads JSON first; **no backfill** (demo wiped); then drop 11 columns |
+| `person_documents` rename | **Step 2:** one pinned **FMP/x5** sibling pair per revision |
+| Fuel / re-point | **Fail-closed:** migration stops and names rows if `person_id` cannot be resolved |
+| Hire / termination | **Current period only** on `people`; **overwrite on rehire**; past periods in audit until engagements table |
+| Compliance / payroll | Work history, violations, etc. stay on **frozen application**; payroll does **not** need them on `people` |
+
+### Part 2 — Migration steps
+
+| Step | Contents |
+|------|-----------|
+| **Step 1** | Plan + **tenant DDL** for Directory target (`people` extensions, `person_credentials`, constraints, …) — **one commit** with this master plan update (no docs-only commit). |
+| **Step 2** | Application readers → JSON; drop `person_applications` copies; `driver_documents` → `person_documents` rename; execution **re-points** per target schema. |
+
+### Part 3 — Onboarding field map (approve → Directory)
+
+JSON / intake keys are authoritative during workflow; sources include `intake_payload`, `intake_submitted_snapshot`, and encrypted tax columns on the application row.
+
+| Source (intake / application) | Target |
+|-------------------------------|--------|
+| `first_name`, `last_name`, `middle_name` | `people` |
+| `date_of_birth`, `sex`, `height` | `people` |
+| `email` | `people.email` |
+| `phone` | `people.mobile_phone` |
+| `home_phone`, `work_phone` (if present) | `people` |
+| `address_street` / `address_line`, `address_city`, `address_region`, `address_postal`, `zip_code`, `address_country` | `people` address fields (`postal_code` absorbs zip) |
+| `emergency_contact_*` (as defined in onboarding forms) | `people` emergency contact columns |
+| `tax_id_encrypted`, `tax_id_last4`, `tax_id_type`, `tax_id_country` | `people` (from application encrypted columns at approve) |
+| `employment_type`, O/O truck/trailer, equipment contribution, insurance, team fields | `people` |
+| `hire_date`, `termination_date` (when collected on approve) | `people` (current period) |
+| `requested_role_code` | `person_roles` (**reactivate** if row exists) |
+| `driver_license_number` / `license_number`, `cdl_class`, `license_region`/`license_state`, issuing country, `license_issue_date`, `license_expiry`, `endorsements`, `restrictions`, `conditions` | `person_credentials` (`CDL`, …) |
+| DOT medical card fields (when present in intake) | `person_credentials` (`DOT_MEDICAL_CARD`) |
+| `files` / `documents` in intake (uploaded scans) | `person_documents` + `person_document_files` |
+| Work history, references, experience, accidents, violations, consents, nationality, applicant note | **Remain on** `person_applications` (frozen snapshot) |
 
 ---
 
@@ -321,8 +370,8 @@ flowchart LR
 | **`status`** | ACTIVE / SUSPENDED / DISABLED — not login LOCKED |
 | Profile / PII | Name (incl. middle); DOB; optional sex/height; **email** (unique per tenant when not empty); address; emergency contact |
 | Phones | **`mobile_phone`**, **`home_phone`**, **`work_phone`** — replace legacy **`people.phone`** and **`driver_phones`** |
-| Tax / SSN | **`tax_id_type`**, **`tax_id_country`**, **`ssn_encrypted`**, **`ssn_last4`** — see target schema |
-| Workforce single-values | Employment type; hire/term; O/O truck/trailer; equipment contribution; insurance; team driver/role — from extensions / drivers migration |
+| Tax ID | **`tax_id_encrypted`**, **`tax_id_last4`**, **`tax_id_type`**, **`tax_id_country`** — see target schema |
+| Workforce single-values | Employment type (`EMPLOYEE` / `OWNER_OPERATOR` / `CONTRACTOR`); hire/term (current period, overwrite on rehire); O/O and team flags — from extensions / drivers migration |
 | **Not on `people`** | Root Admin; occupational **role codes** (`person_roles`); credentials (list table) |
 
 ### On approve (target writers)

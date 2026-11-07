@@ -19,13 +19,13 @@ Everyone is a **person**. A **role** is something a person has. Everything attac
 
 ## `people`
 
-One row per human in the company. Holds every fact that has **one value per person**. **Never deleted:** people are **Suspended** or **Disabled**. Every edit is audited (old → new, who, when), including employment type, hire date, and related single-value fields.
+One row per human in the company. Holds every fact that has **one value per person**. **Never hard-deleted** — lifecycle is **ACTIVE**, **SUSPENDED**, or **DISABLED** only. Every edit is audited (old → new, who, when), including employment type, hire date, and related single-value fields.
 
 | Column | Type | Rule | Note |
 |--------|------|------|------|
 | `id` | `bigint` | primary key | |
 | `tenant_id` | `int` | required | |
-| `status` | `varchar(20)` | `ACTIVE` / `SUSPENDED` / `DISABLED` | exists |
+| `status` | `varchar(16)` | `ACTIVE` / `SUSPENDED` / `DISABLED` | exists (`ck_people_status_lifecycle`) |
 | `platform_user_id` | `varchar(36)` | unique per company when set | login link; exists |
 | `first_name`, `last_name` | `varchar(100)` | required | exist |
 | `middle_name` | `varchar(100)` | | **new** |
@@ -40,12 +40,12 @@ One row per human in the company. Holds every fact that has **one value per pers
 | `emergency_contact_name` | `varchar(200)` | | **new** |
 | `emergency_contact_relationship` | `varchar(50)` | | **new** |
 | `emergency_contact_phone` | `varchar(50)` | | **new** |
-| `ssn_encrypted` | `bytea` | encrypted; never returned in full | **new** |
-| `ssn_last4` | `varchar(4)` | display only | **new** |
-| `tax_id_type` | `varchar(10)` | e.g. `SSN`, `SIN` | **new** (see tax note below) |
+| `tax_id_encrypted` | `bytea` | encrypted; never returned in full | **new**; US SSN and CA SIN share this column |
+| `tax_id_last4` | `varchar(4)` | display only | **new** |
+| `tax_id_type` | `varchar(10)` | `SSN` / `SIN` | **new** |
 | `tax_id_country` | `varchar(10)` | | **new** |
 | `employment_type` | `varchar(30)` | `EMPLOYEE` / `OWNER_OPERATOR` / `CONTRACTOR` | **new**; from `driver_person_extensions` |
-| `hire_date`, `termination_date` | `date` | | **new**; from `drivers` |
+| `hire_date`, `termination_date` | `date` | current work period only | **new**; from `drivers`; **overwritten on rehire**; past periods in audit until engagements table |
 | `provides_own_truck`, `provides_own_trailer` | `boolean` | default false | **new**; from extensions |
 | `equipment_contribution_type` | `varchar(50)` | | **new**; from extensions |
 | `commercial_insurance_approved` | `boolean` | default false | **new**; from extensions |
@@ -56,7 +56,7 @@ One row per human in the company. Holds every fact that has **one value per pers
 
 **Removed from `people`:** `phone` (→ `mobile_phone`), `zip_code` (→ `postal_code`).
 
-**Personal tax number:** Encrypted with a **dedicated key** (not email-integration keys). Who may view it and retention policy are decided **before** production use.
+**Personal tax number:** `tax_id_encrypted` + `tax_id_last4` + `tax_id_type` + `tax_id_country`. Encrypted with a **dedicated key** (not email-integration keys). View/retention policy before production use.
 
 ---
 
@@ -75,8 +75,9 @@ What the person **does**. A person can hold several roles. Table **exists today*
 
 **New rules:**
 
-- **Unique** `(tenant_id, person_id, role_code)` — same role cannot be assigned twice; **reactivate** the existing row instead of inserting a second.
-- **`role_code`** must be from the list above. **`OWNER` is not a role**; workspace ownership lives on **membership**.
+- **Unique** `(tenant_id, person_id, role_code)` — same role cannot be assigned twice; **rehire reactivates the same row** (`is_active`); **audit log** holds history — **never** a second row.
+- **`role_code`** must be from the list above. **`OWNER` is not a role**; workspace ownership lives on **membership**. **`OWNER_OPERATOR` is `employment_type` on `people`, not a role.**
+- Migration: any existing **`OWNER`** (or other invalid) `role_code` **fails the check**; migration **stops and reports**; owner cleans data before retry.
 
 ---
 
@@ -152,9 +153,9 @@ Unchanged except **`driver_document_id`** → **`person_document_id`**.
 | `submitted_at`, `reviewed_at`, `approved_at`, `onboarded_at` | `timestamptz` | |
 | `reviewed_by_user_id`, `approved_by_user_id`, `onboarded_by_user_id` | `bigint` | |
 | `rejection_reason` | `text` | |
-| `ssn_encrypted`, `ssn_last4` | `bytea`, `varchar(4)` | intake only; moves to `people` on approval |
-| `intake_payload` | `jsonb` | form in progress; **no SSN** |
-| `intake_submitted_snapshot` | `jsonb` | frozen at submit; **no SSN** |
+| `tax_id_encrypted`, `tax_id_last4` | `bytea`, `varchar(4)` | intake only; moves to `people` on approval (with `tax_id_type`, `tax_id_country`) |
+| `intake_payload` | `jsonb` | form in progress; **no tax id** |
+| `intake_submitted_snapshot` | `jsonb` | frozen at submit; **no tax id** |
 | `intake_review_audit` | `jsonb` | admin corrections log |
 | `created_at`, `updated_at` | `timestamptz` | |
 
@@ -167,22 +168,14 @@ Unchanged except **`driver_document_id`** → **`person_document_id`**.
 
 ## What approval moves
 
-Full field list: **Onboarding Field Map** (separate doc — path TBD). Summary:
-
-| From application | To |
-|------------------|-----|
-| Name, middle name, DOB, sex, height, email, phones, address, emergency contact, SSN | `people` |
-| `requested_role_code` | `person_roles` |
-| Licence (number, class, region, issue, expiry, endorsements, restrictions, conditions), DOT medical card | `person_credentials` |
-| Uploaded files | `person_documents` |
-| Work history, references, experience, accidents/violations, consents, nationality, applicant note | **stay on application** |
+**Full field list:** [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md) — **Target schema → Part 3: Onboarding field map**.
 
 **Rules:**
 
 1. Approval writes into the Directory **once**, at approve time.
-2. After approval, **no bidirectional sync** — People edits never change the application; the application keeps its **frozen snapshot**.
+2. After approval, **no bidirectional sync** — People edits never change the application; the application keeps its **frozen snapshot** (compliance record for work history, violations, etc.; **Payroll does not** copy those onto `people`).
 
-**Phone mapping:** intake JSON `phone` / mobile fields map to **`people.mobile_phone`** on approve unless the field map specifies home/work.
+**Phone mapping (locked):** JSON **`phone`** → **`people.mobile_phone`**. **`home_phone`** and **`work_phone`** on `people` only when present in JSON.
 
 ---
 
@@ -211,15 +204,15 @@ Full field list: **Onboarding Field Map** (separate doc — path TBD). Summary:
 
 Composite FK `(tenant_id, person_id)` → `people`, delete blocked.
 
-| Table | Column today |
-|-------|----------------|
-| `loads` | `driver_id` |
-| `trips` | `driver_id` |
-| `future_movement_plans` | `driver_id` |
-| `driver_equipment_defaults` | `driver_id` |
-| `equipment_current_attachments` | `driver_id` |
-| `fuel_transactions` | `driver_id` (often unlinked today) |
-| `fuel_card_account_assignments` | `driver_id` (often unlinked today) |
+| Table | Column today | Re-point rule |
+|-------|----------------|---------------|
+| `loads` | `driver_id` | → `person_id` |
+| `trips` | `driver_id` | → `person_id` |
+| `future_movement_plans` | `driver_id` | → `person_id` |
+| `driver_equipment_defaults` | `driver_id` | → `person_id` |
+| `equipment_current_attachments` | `driver_id` | → `person_id` |
+| `fuel_transactions` | `driver_id` | → `person_id`; **fail-closed** if unresolved |
+| `fuel_card_account_assignments` | `driver_id` | → `person_id`; **fail-closed** if unresolved |
 
 **Not re-pointed yet (Payroll checkpoint):** `pay_profiles`, `pay_entries`, `pay_run_items` remain on **`driver_id`**.
 
@@ -227,7 +220,7 @@ Composite FK `(tenant_id, person_id)` → `people`, delete blocked.
 
 ## Not decided in this document
 
-- **Work periods (engagements):** deferred to onboarding design. Employment type, hire/term, O/O flags, insurance, team driver on **`people`** for now; may move later.
+- **Work periods (engagements) table:** deferred; hire/term on **`people`** until then.
 - **Role-driven requirements:** which credentials/documents each role needs — with onboarding work.
 - **Payee link** and payroll tables — **Payroll checkpoint**.
 - **`platform_users`** — parked.
@@ -236,12 +229,13 @@ Composite FK `(tenant_id, person_id)` → `people`, delete blocked.
 
 ---
 
-## Open items (reconciliation / migration — owner)
+## Migration sequencing (owner — locked)
 
-Tracked for DDL review; resolve before migrations:
+| Step | Scope |
+|------|--------|
+| **Step 1** | Target DDL on `people` / new tables / role constraints — **bundled with plan update** in one commit (see master plan). |
+| **Step 2** | **Code reads JSON first**, then drop **`person_applications`** denormalized columns (**no backfill** — demo data wiped). |
+| **Step 2** | Rename **`driver_documents`** → **`person_documents`** (+ files FK): **one pinned FMP/x5 pair** per step, same as other tenant migrations. |
+| **Re-point** | **`fuel_*` and others:** **fail-closed** — migration **stops** and **lists rows** when `person_id` cannot be resolved (no nullable escape hatch, no manual queue). |
 
-1. **`tax_id_*` + encryption** naming and retention vs application `ssn_*` columns.
-2. **Backfill** then drop **`person_applications`** denormalized columns.
-3. **`fuel_*` `person_id`** when `drivers.person_id` is null — repair vs fail-closed.
-4. **Expand invite `application_type`** values to match all **10** roles (today code allows 8).
-5. **Rehire:** `hire_date` / `termination_date` on `people` — overwrite vs audit-only history.
+**Invites / forms:** expand to all **10** roles during **onboarding work** (not necessarily step 1 DDL alone).
