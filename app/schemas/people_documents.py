@@ -74,8 +74,7 @@ class PeopleDocumentReviewBody(BaseModel):
         if self.accepted is not None:
             object.__setattr__(self, "action", "ACCEPT" if self.accepted else "REJECT")
             return self
-        object.__setattr__(self, "action", "ACCEPT")
-        return self
+        raise ValueError("action is required (ACCEPT, CLEAR, or REJECT)")
 
 
 class PeopleDocumentUploadSessionItem(BaseModel):

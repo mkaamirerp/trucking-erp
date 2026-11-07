@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from pydantic import ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -40,6 +41,11 @@ def test_review_body_action_clear() -> None:
 def test_review_body_legacy_accepted_false_is_reject_not_clear() -> None:
     body = PeopleDocumentReviewBody(accepted=False)
     assert body.action == "REJECT"
+
+
+def test_review_body_rejects_missing_action_and_accepted() -> None:
+    with pytest.raises(ValidationError):
+        PeopleDocumentReviewBody()
 
 
 def _tenant_async_url() -> str | None:
