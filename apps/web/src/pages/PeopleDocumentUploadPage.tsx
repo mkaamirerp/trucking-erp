@@ -42,7 +42,7 @@ export default function PeopleDocumentUploadPage() {
   }, [load]);
 
   const openItems = useMemo(
-    () => (session?.items ?? []).filter((i) => i.review_status === "REQUESTED" || i.review_status === "UPLOADED"),
+    () => (session?.items ?? []).filter((i) => i.review_status === "REQUESTED"),
     [session],
   );
 
