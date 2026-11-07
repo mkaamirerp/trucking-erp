@@ -290,7 +290,7 @@ Facts from code and database review. **Target** columns describe this plan.
 | Duplicate **`people`** without links | Approve without stable identity keys | Checkpoint 1B; optional admin repair — Checkpoint 2 |
 | ORM vs DB | e.g. **`identity_link_type`** on map | Schema STOP |
 
-On **`tenant_demo`**, multiple **`people`** rows may still share a contact email — **must be repaired** before **`people_email_unique_*`** (§3).
+On **`tenant_demo`**, duplicate contact emails were **repaired** (Checkpoint 2 A2 — §3); index `uq_people_tenant_email_norm` is present. Other tenants still need an approved map before **`people_email_unique_*`**.
 
 ---
 
@@ -535,7 +535,7 @@ Rewire execution FKs so **`drivers`** is no longer required; then drop **`driver
 - [x] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` in 1B; login/invite accept fills **null** `tenant_users.person_id` from existing `people.platform_user_id` only — **no** unaudited People writes)*  
 - [x] Checkpoint 1D — driver quarantine *(linked GET `/drivers`, approve sync, load/trip/pay/board read overlay; column quarantine → CP4)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
-- [ ] Checkpoint 2 — optional admin repair  
+- [x] Checkpoint 2 — optional admin repair *(laptop `tenant_demo` A2 survivor map; see [`CHECKPOINT_2_DATA_REPAIR.md`](./CHECKPOINT_2_DATA_REPAIR.md))*  
 - [x] Checkpoint 3 — API/UI rewire *(slices 1–6)*  
 - [ ] **Directory target schema owner sign-off** — [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md)  
 - [ ] **Physical dedupe (accelerated CP4)** — [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md)  
