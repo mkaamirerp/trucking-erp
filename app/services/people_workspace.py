@@ -26,7 +26,7 @@ from app.models.person import (
     PersonRole,
 )
 from app.models.person_application import PersonApplication
-from app.models.platform import PlatformTenantUserMap
+from app.models.platform import PlatformTenantUserMap, PlatformUser
 from app.models.tenant_auth import TenantUser
 from app.schemas.people_workspace import (
     CompensationSummary,
@@ -440,6 +440,102 @@ async def reconcile_workspace_identity_links_for_auth(
         tenant_user_id=tenant_user_id,
         platform_user_id=platform_user_id,
     )
+
+
+def _workspace_invite_person_name_parts(platform_user: PlatformUser) -> tuple[str, str]:
+    first = (platform_user.first_name or "").strip()
+    last = (platform_user.last_name or "").strip()
+    if not first and not last:
+        local = (platform_user.email or "").split("@", 1)[0].strip()
+        first = local or "User"
+        last = "Invited"
+    elif not first:
+        first = last
+        last = "Invited"
+    elif not last:
+        last = "User"
+    return first, last
+
+
+async def ensure_person_linked_for_workspace_user_invite(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_user: TenantUser,
+    platform_user: PlatformUser,
+    actor_user_id: int | None,
+) -> Person:
+    """Checkpoint 1B: find-or-create ``people`` by ``platform_user_id`` on admin workspace invite.
+
+    Links ``tenant_users.person_id`` when null. Never merges by email alone. Raises
+    ``ValueError('people_email_duplicate')`` or ``ValueError('identity_link_conflict')``.
+    """
+    uid = str(platform_user.id)
+    person = await db.scalar(
+        select(Person).where(
+            Person.tenant_id == tenant_id,
+            Person.platform_user_id == uid,
+        )
+    )
+    created = False
+    if person is None:
+        first_name, last_name = _workspace_invite_person_name_parts(platform_user)
+        email = (platform_user.email or "").strip() or None
+        await assert_people_email_unique_within_tenant(
+            db,
+            tenant_id=tenant_id,
+            email=email,
+            exclude_person_id=None,
+        )
+        person = Person(
+            tenant_id=tenant_id,
+            platform_user_id=uid,
+            first_name=first_name,
+            last_name=last_name,
+            email=email,
+            status=PEOPLE_STATUS_ACTIVE,
+        )
+        db.add(person)
+        try:
+            await db.flush()
+        except IntegrityError as exc:
+            if "uq_people_tenant_email_norm" in str(exc.orig or exc):
+                raise ValueError("people_email_duplicate") from exc
+            raise
+        created = True
+        if actor_user_id is not None:
+            created_snapshot = {
+                "platform_user_id": {"before": None, "after": uid},
+                "first_name": {"before": None, "after": first_name},
+                "last_name": {"before": None, "after": last_name},
+                "email": {"before": None, "after": email},
+            }
+            await write_people_patch_audit(
+                db,
+                tenant_id=tenant_id,
+                person_id=int(person.id),
+                actor_user_id=actor_user_id,
+                changed=created_snapshot,
+                ip=None,
+                user_agent=None,
+                action="people_workspace_user_invite_person_created",
+                required=True,
+            )
+
+    if tenant_user.person_id is None:
+        tenant_user.person_id = int(person.id)
+        await db.flush()
+    elif int(tenant_user.person_id) != int(person.id):
+        raise ValueError("identity_link_conflict")
+
+    if not created:
+        await reconcile_tenant_user_person_id_from_platform_user(
+            db,
+            tenant_id=tenant_id,
+            tenant_user_id=int(tenant_user.id),
+            platform_user_id=uid,
+        )
+    return person
 
 
 # People workspace: audit diff for role-attached driver configuration (`driver_person_extensions`).

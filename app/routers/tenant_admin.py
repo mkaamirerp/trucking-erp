@@ -51,6 +51,7 @@ from app.utils.email import send_user_invite_email
 from app.utils.password import hash_password
 
 from app.constants.person_onboarding import normalize_person_setup_ui_mode
+from app.services.people_workspace import ensure_person_linked_for_workspace_user_invite
 from app.services.person_application_onboarding import (
     reconcile_person_application_lanes_for_tenant_ui_mode,
     set_tenant_person_setup_ui_mode,
@@ -327,6 +328,49 @@ def _hash_token(token: str) -> str:
 INVITE_EXPIRY_HOURS = 24
 
 
+def _invite_identity_http_error(exc: ValueError) -> HTTPException:
+    code = str(exc)
+    if code == "people_email_duplicate":
+        return HTTPException(
+            status_code=409,
+            detail="Another person in this company already uses this login email. Link them in People before inviting.",
+        )
+    if code == "identity_link_conflict":
+        return HTTPException(
+            status_code=409,
+            detail="This workspace user is already linked to a different person record.",
+        )
+    raise exc
+
+
+async def _ensure_invited_tenant_user_person_link(
+    tdb: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant_user_id: int,
+    platform_user: PlatformUser,
+    actor_user_id: int | None,
+) -> None:
+    tu = await tdb.scalar(
+        select(TenantUser).where(
+            TenantUser.tenant_id == int(tenant_id),
+            TenantUser.id == int(tenant_user_id),
+        )
+    )
+    if tu is None:
+        return
+    try:
+        await ensure_person_linked_for_workspace_user_invite(
+            tdb,
+            tenant_id=int(tenant_id),
+            tenant_user=tu,
+            platform_user=platform_user,
+            actor_user_id=actor_user_id,
+        )
+    except ValueError as exc:
+        raise _invite_identity_http_error(exc) from exc
+
+
 async def _perform_invite_resend(
     db: AsyncSession,
     *,
@@ -335,6 +379,7 @@ async def _perform_invite_resend(
     user: PlatformUser,
     inviter_user_id: str,
     request: Request,
+    actor_user_id: int | None = None,
 ) -> dict:
     """Invalidate unconsumed invites for this user+tenant, create a new token, send email, commit."""
     now = datetime.now(timezone.utc)
@@ -390,6 +435,13 @@ async def _perform_invite_resend(
                     expires_at=expires_at,
                 )
                 tdb.add(tinv)
+                await _ensure_invited_tenant_user_person_link(
+                    tdb,
+                    tenant_id=int(tenant_id),
+                    tenant_user_id=int(pmap_u.tenant_user_id),
+                    platform_user=user,
+                    actor_user_id=actor_user_id,
+                )
                 await tdb.commit()
                 break
 
@@ -745,6 +797,7 @@ async def invite_user(
                 user=user,
                 inviter_user_id=current_user.user.id,
                 request=request,
+                actor_user_id=current_user.tenant_local_member_id or current_user.member_id,
             )
 
         raise HTTPException(
@@ -831,6 +884,13 @@ async def invite_user(
                 expires_at=expires_at,
             )
             tdb.add(tinv)
+            await _ensure_invited_tenant_user_person_link(
+                tdb,
+                tenant_id=int(tenant_id),
+                tenant_user_id=int(tu.id),
+                platform_user=user,
+                actor_user_id=current_user.tenant_local_member_id or current_user.member_id,
+            )
             await tdb.commit()
             tenant_uid = int(tu.id)
             break

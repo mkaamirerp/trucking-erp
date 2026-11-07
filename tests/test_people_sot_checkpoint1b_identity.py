@@ -66,6 +66,15 @@ def test_normalize_occupational_role_code_unknown_becomes_other() -> None:
     assert normalize_occupational_role_code("NOT_A_REAL_ROLE") == "OTHER"
 
 
+def test_workspace_invite_person_name_parts_from_email() -> None:
+    from types import SimpleNamespace
+
+    from app.services.people_workspace import _workspace_invite_person_name_parts
+
+    pu = SimpleNamespace(first_name=None, last_name=None, email="sam@example.test")
+    assert _workspace_invite_person_name_parts(pu) == ("sam", "Invited")
+
+
 @pytest.mark.asyncio
 @pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
 @pytest.mark.skipif(REQUIRES_TENANT_DB, reason="tenant DB URL required")
