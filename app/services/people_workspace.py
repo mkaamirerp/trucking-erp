@@ -1941,7 +1941,17 @@ async def people_document_has_active_file(
     return row is not None
 
 
-async def activate_people_document_as_current_on_upload(
+def mark_people_document_uploaded_pending_review(doc: PeopleDocument) -> None:
+    """After upload: awaiting HR review — ``is_current`` unchanged (renewal keeps prior accepted current)."""
+    from app.models.people_document import REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_REQUESTED, REVIEW_STATUS_UPLOADED
+
+    if doc.review_status in {REVIEW_STATUS_REQUESTED, REVIEW_STATUS_ACCEPTED}:
+        doc.review_status = REVIEW_STATUS_UPLOADED
+        doc.reviewed_at = None
+        doc.reviewed_by_user_id = None
+
+
+async def promote_people_document_to_current_on_accept(
     db: AsyncSession,
     *,
     tenant_id: int,
@@ -1949,10 +1959,10 @@ async def activate_people_document_as_current_on_upload(
     doc_type: str,
     document_id: int,
 ) -> None:
-    """After upload: new row becomes current; prior same-type current rows are superseded."""
+    """On HR accept: this row becomes the current slot for ``doc_type``; older current rows are demoted."""
     from sqlalchemy import update
 
-    from app.models.people_document import REVIEW_STATUS_UPLOADED
+    from app.models.people_document import PeopleDocument
 
     await db.execute(
         update(PeopleDocument)
@@ -1975,7 +1985,6 @@ async def activate_people_document_as_current_on_upload(
     if doc is None:
         return
     doc.is_current = True
-    doc.review_status = REVIEW_STATUS_UPLOADED
 
 
 async def create_people_document_request_batch(

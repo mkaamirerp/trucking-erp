@@ -33,7 +33,8 @@ from app.schemas.people_documents import (
 )
 from app.deps.entitlements import require_tenant_subscription_active
 from app.services.people_workspace import (
-    activate_people_document_as_current_on_upload,
+    mark_people_document_uploaded_pending_review,
+    promote_people_document_to_current_on_accept,
     resolve_people_document_upload_token,
 )
 
@@ -206,6 +207,13 @@ async def review_people_document(
         doc.review_status = REVIEW_STATUS_ACCEPTED
         doc.reviewed_at = now
         doc.reviewed_by_user_id = current_user.member_id
+        await promote_people_document_to_current_on_accept(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(doc.person_id),
+            doc_type=str(doc.doc_type),
+            document_id=int(doc.id),
+        )
     else:
         doc.review_status = REVIEW_STATUS_REJECTED
         doc.reviewed_at = now
@@ -257,17 +265,7 @@ async def upload_people_document_file(
     )
     db.add(doc_file)
     await db.flush()
-    if doc.review_status == REVIEW_STATUS_ACCEPTED:
-        doc.review_status = REVIEW_STATUS_UPLOADED
-        doc.reviewed_at = None
-        doc.reviewed_by_user_id = None
-    await activate_people_document_as_current_on_upload(
-        db,
-        tenant_id=tenant_id,
-        person_id=int(doc.person_id),
-        doc_type=str(doc.doc_type),
-        document_id=int(doc.id),
-    )
+    mark_people_document_uploaded_pending_review(doc)
     await _audit_people_document(
         db,
         tenant_id=tenant_id,
@@ -433,15 +431,7 @@ async def upload_people_document_via_token(
         tenant_id=tenant_id,
     )
     db.add(doc_file)
-    doc.reviewed_at = None
-    doc.reviewed_by_user_id = None
-    await activate_people_document_as_current_on_upload(
-        db,
-        tenant_id=tenant_id,
-        person_id=int(doc.person_id),
-        doc_type=str(doc.doc_type),
-        document_id=int(doc.id),
-    )
+    mark_people_document_uploaded_pending_review(doc)
     await db.flush()
     await _audit_people_document(
         db,
