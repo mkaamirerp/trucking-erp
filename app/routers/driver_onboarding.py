@@ -91,6 +91,7 @@ from app.services.people_workspace import (
     normalize_occupational_role_code,
     promote_person_directory_from_application,
     promote_people_documents_from_application,
+    person_already_linked_before_materialization,
     resolve_person_for_application_materialization,
     should_promote_intake_from_application_on_approve,
     set_person_status,
