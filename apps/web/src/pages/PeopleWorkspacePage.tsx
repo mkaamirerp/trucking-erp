@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router-dom";
 import {
   disablePersonWorkspace,
@@ -17,7 +17,6 @@ import {
 import DriverCompensationSetupAdminPanel from "../components/DriverCompensationSetupAdminPanel";
 import DriverPersonExtensionAdminPanel from "../components/DriverPersonExtensionAdminPanel";
 import PeopleDocumentsPanel from "../components/PeopleDocumentsPanel";
-import PeopleDriverLicenseImages from "../components/PeopleDriverLicenseImages";
 import PeopleHireApplicationPanel from "../components/PeopleHireApplicationPanel";
 import { OPS } from "../routes";
 
@@ -1265,110 +1264,20 @@ function PersonDetailView() {
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
-            {hasActiveDriverRole(detail) ? (
-              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-                <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-                  Step 1 — Driver&apos;s License
-                </h2>
-                <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="License number">
-                  <input
-                    value={form.driver_license_number}
-                    onChange={(e) => setForm((f) => (f ? { ...f, driver_license_number: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Issuing region">
-                  <input
-                    value={form.license_region}
-                    onChange={(e) => setForm((f) => (f ? { ...f, license_region: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Issuing country">
-                  <input
-                    value={form.license_issuing_country}
-                    onChange={(e) => setForm((f) => (f ? { ...f, license_issuing_country: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Expiry date">
-                  <input
-                    type="date"
-                    value={form.license_expiry}
-                    onChange={(e) => setForm((f) => (f ? { ...f, license_expiry: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Issue date">
-                  <input
-                    type="date"
-                    value={form.license_issue_date}
-                    onChange={(e) => setForm((f) => (f ? { ...f, license_issue_date: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="CDL class">
-                  <input
-                    value={form.cdl_class}
-                    onChange={(e) => setForm((f) => (f ? { ...f, cdl_class: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Endorsements">
-                  <textarea
-                    value={form.endorsements}
-                    onChange={(e) => setForm((f) => (f ? { ...f, endorsements: e.target.value } : f))}
-                    rows={2}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Restrictions">
-                  <textarea
-                    value={form.restrictions}
-                    onChange={(e) => setForm((f) => (f ? { ...f, restrictions: e.target.value } : f))}
-                    rows={2}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Conditions">
-                  <textarea
-                    value={form.conditions}
-                    onChange={(e) => setForm((f) => (f ? { ...f, conditions: e.target.value } : f))}
-                    rows={2}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="DOT medical card expiry">
-                  <input
-                    type="date"
-                    value={form.dot_medical_card_expiry}
-                    onChange={(e) => setForm((f) => (f ? { ...f, dot_medical_card_expiry: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                </div>
-                <PeopleDriverLicenseImages personId={detail.id} />
-              </section>
-            ) : null}
-
+            <PeopleDocumentsPanel
+              personId={detail.id}
+              hasDriverRole={hasActiveDriverRole(detail)}
+              agreements={{
+                agree_info_accurate: detail.agree_info_accurate,
+                agree_background_check: detail.agree_background_check,
+                agree_dot_compliance: detail.agree_dot_compliance,
+              }}
+            />
+            <PeopleHireApplicationPanel personId={detail.id} />
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-                {hasActiveDriverRole(detail) ? "Step 2 — Personal Information" : "Personal information"}
+                Identity & personal
               </h2>
-              <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
-                Basic info
-              </h3>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="First name">
                   <input
@@ -1419,18 +1328,13 @@ function PersonDetailView() {
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
-                <FormField label="Nationality">
-                  <input
-                    value={form.nationality}
-                    onChange={(e) => setForm((f) => (f ? { ...f, nationality: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
               </div>
-              <h3 className="mb-4 mt-6 text-sm font-semibold" style={{ color: C.text }}>
-                Contact &amp; address
-              </h3>
+            </section>
+
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
+                Contact & address
+              </h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Primary phone (dispatch)">
                   <input
@@ -1521,9 +1425,17 @@ function PersonDetailView() {
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
+                <FormField label="Nationality">
+                  <input
+                    value={form.nationality}
+                    onChange={(e) => setForm((f) => (f ? { ...f, nationality: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
               </div>
               <h3 className="mb-3 mt-6 text-sm font-semibold" style={{ color: C.text }}>
-                Tax identifier
+                Tax identifier (display only)
               </h3>
               <p className="mb-3 text-xs" style={{ color: C.muted }}>
                 Last four digits and type for admin reference. Full SSN/SIN is not stored in this form.
@@ -1560,56 +1472,6 @@ function PersonDetailView() {
                   />
                 </FormField>
               </div>
-              {hasActiveDriverRole(detail) ? (
-                <>
-                  <h3 className="mb-3 mt-6 text-sm font-semibold" style={{ color: C.text }}>
-                    Driving background
-                  </h3>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <FormField label="Years experience">
-                      <input
-                        value={form.years_experience}
-                        onChange={(e) => setForm((f) => (f ? { ...f, years_experience: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <FormField label="Total miles">
-                      <input
-                        value={form.total_miles}
-                        onChange={(e) => setForm((f) => (f ? { ...f, total_miles: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <FormField label="Equipment types">
-                      <textarea
-                        value={form.equipment_types}
-                        onChange={(e) => setForm((f) => (f ? { ...f, equipment_types: e.target.value } : f))}
-                        rows={2}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <FormField label="Accidents (last 3 years)">
-                      <input
-                        value={form.accidents_last_3_years}
-                        onChange={(e) => setForm((f) => (f ? { ...f, accidents_last_3_years: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <FormField label="Violations (last 3 years)">
-                      <input
-                        value={form.violations_last_3_years}
-                        onChange={(e) => setForm((f) => (f ? { ...f, violations_last_3_years: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                  </div>
-                </>
-              ) : null}
               <h3 className="mb-3 mt-6 text-sm font-semibold" style={{ color: C.text }}>
                 Emergency contact
               </h3>
@@ -1654,319 +1516,143 @@ function PersonDetailView() {
               </div>
             </section>
 
-            {hasActiveDriverRole(detail) ? (
-              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-                <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-                  Step 3 — Work History ({jobs.filter(jobRowHasContent).length} employers)
-                </h2>
-                <p className="mb-3 text-xs" style={{ color: C.muted }}>
-                  Same shape as onboarding intake (`jobs`). Up to 5 positions; blank rows are dropped on save.
-                </p>
-                <div className="space-y-4">
-                  {jobs.map((job, i) => (
-                    <div
-                      key={`job-${i}`}
-                      className="rounded-xl border p-4"
-                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
-                    >
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold" style={{ color: C.muted }}>
-                          Job {i + 1}
-                        </span>
-                        {jobs.length > 1 ? (
-                          <button
-                            type="button"
-                            className="text-xs text-rose-500"
-                            onClick={() => setJobs((j) => j.filter((_, idx) => idx !== i))}
-                          >
-                            Remove
-                          </button>
-                        ) : null}
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <FormField label="Company">
-                          <input
-                            value={job.company_name}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, company_name: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Position">
-                          <input
-                            value={job.position_title}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, position_title: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Start date">
-                          <input
-                            type="date"
-                            value={job.start_date?.slice(0, 10) ?? ""}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, start_date: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="End date">
-                          <input
-                            type="date"
-                            value={job.end_date?.slice(0, 10) ?? ""}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, end_date: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="City / state">
-                          <input
-                            value={job.city_state}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, city_state: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Supervisor name">
-                          <input
-                            value={job.supervisor_name}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, supervisor_name: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Supervisor phone">
-                          <input
-                            value={job.supervisor_phone}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, supervisor_phone: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Reason for leaving">
-                          <input
-                            value={job.reason_for_leaving}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, reason_for_leaving: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Subject to FMCSA">
-                          <input
-                            value={job.subject_to_fmcsa}
-                            onChange={(e) =>
-                              setJobs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, subject_to_fmcsa: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                      </div>
-                    </div>
-                  ))}
-                  {jobs.length < 5 ? (
-                    <button
-                      type="button"
-                      className="text-xs font-semibold"
-                      style={{ color: C.accent }}
-                      onClick={() => setJobs((j) => [...j, { ...EMPTY_PEOPLE_JOB }])}
-                    >
-                      + Add job
-                    </button>
-                  ) : null}
-                </div>
-              </section>
-            ) : null}
-
-            {hasActiveDriverRole(detail) ? (
-              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-                <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-                  Step 3 — Professional References ({refs.filter(refRowHasContent).length})
-                </h2>
-                <p className="mb-3 text-xs" style={{ color: C.muted }}>
-                  Same shape as onboarding (`refs`). Up to 10 references.
-                </p>
-                <div className="space-y-4">
-                  {refs.map((ref, i) => (
-                    <div
-                      key={`ref-${i}`}
-                      className="rounded-xl border p-4"
-                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
-                    >
-                      <div className="mb-3 flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold" style={{ color: C.muted }}>
-                          Reference {i + 1}
-                        </span>
-                        {refs.length > 1 ? (
-                          <button
-                            type="button"
-                            className="text-xs text-rose-500"
-                            onClick={() => setRefs((r) => r.filter((_, idx) => idx !== i))}
-                          >
-                            Remove
-                          </button>
-                        ) : null}
-                      </div>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <FormField label="Full name">
-                          <input
-                            value={ref.full_name}
-                            onChange={(e) =>
-                              setRefs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, full_name: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Relationship">
-                          <input
-                            value={ref.relationship}
-                            onChange={(e) =>
-                              setRefs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, relationship: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Company">
-                          <input
-                            value={ref.company}
-                            onChange={(e) =>
-                              setRefs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, company: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Phone">
-                          <input
-                            value={ref.phone}
-                            onChange={(e) =>
-                              setRefs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, phone: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Email">
-                          <input
-                            value={ref.email}
-                            onChange={(e) =>
-                              setRefs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, email: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                        <FormField label="Known duration">
-                          <input
-                            value={ref.known_duration}
-                            onChange={(e) =>
-                              setRefs((list) =>
-                                list.map((row, idx) => (idx === i ? { ...row, known_duration: e.target.value } : row)),
-                              )
-                            }
-                            className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                            style={{ borderColor: C.border, background: C.card, color: C.text }}
-                          />
-                        </FormField>
-                      </div>
-                    </div>
-                  ))}
-                  {refs.length < 10 ? (
-                    <button
-                      type="button"
-                      className="text-xs font-semibold"
-                      style={{ color: C.accent }}
-                      onClick={() => setRefs((r) => [...r, { ...EMPTY_PEOPLE_REF }])}
-                    >
-                      + Add reference
-                    </button>
-                  ) : null}
-                </div>
-              </section>
-            ) : null}
-
-            <PeopleDocumentsPanel personId={detail.id} />
-
-            {hasActiveDriverRole(detail) ? (
-              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-                <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
-                  Step 4 — Agreements &amp; Certifications
-                </h2>
-                <div className="flex flex-col gap-3">
-                  <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                    <input
-                      type="checkbox"
-                      checked={form.agree_info_accurate}
-                      onChange={(e) => setForm((f) => (f ? { ...f, agree_info_accurate: e.target.checked } : f))}
-                    />
-                    Certified all information is accurate and complete
-                  </label>
-                  <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                    <input
-                      type="checkbox"
-                      checked={form.agree_background_check}
-                      onChange={(e) =>
-                        setForm((f) => (f ? { ...f, agree_background_check: e.target.checked } : f))
-                      }
-                    />
-                    Authorized company to run background / MVR / PSP checks
-                  </label>
-                  <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                    <input
-                      type="checkbox"
-                      checked={form.agree_dot_compliance}
-                      onChange={(e) => setForm((f) => (f ? { ...f, agree_dot_compliance: e.target.checked } : f))}
-                    />
-                    Agreed to comply with DOT regulations and company policies
-                  </label>
-                </div>
-              </section>
-            ) : null}
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h2 className="mb-1 font-semibold" style={{ color: C.text }}>
+                License & driving experience
+              </h2>
+              <p className="mb-4 text-xs" style={{ color: C.muted }}>
+                Canonical on <span className="font-mono">people</span>; dispatch list reads these fields (with driver profile fallback).
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField label="License number">
+                  <input
+                    value={form.driver_license_number}
+                    onChange={(e) => setForm((f) => (f ? { ...f, driver_license_number: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="License state / region">
+                  <input
+                    value={form.license_region}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_region: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Issuing country">
+                  <input
+                    value={form.license_issuing_country}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_issuing_country: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="CDL class">
+                  <input
+                    value={form.cdl_class}
+                    onChange={(e) => setForm((f) => (f ? { ...f, cdl_class: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Issue date">
+                  <input
+                    type="date"
+                    value={form.license_issue_date}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_issue_date: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Expiry">
+                  <input
+                    type="date"
+                    value={form.license_expiry}
+                    onChange={(e) => setForm((f) => (f ? { ...f, license_expiry: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="DOT medical card expiry">
+                  <input
+                    type="date"
+                    value={form.dot_medical_card_expiry}
+                    onChange={(e) => setForm((f) => (f ? { ...f, dot_medical_card_expiry: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Years experience">
+                  <input
+                    value={form.years_experience}
+                    onChange={(e) => setForm((f) => (f ? { ...f, years_experience: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Total miles">
+                  <input
+                    value={form.total_miles}
+                    onChange={(e) => setForm((f) => (f ? { ...f, total_miles: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Equipment types">
+                  <textarea
+                    value={form.equipment_types}
+                    onChange={(e) => setForm((f) => (f ? { ...f, equipment_types: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Accidents (last 3 years)">
+                  <input
+                    value={form.accidents_last_3_years}
+                    onChange={(e) => setForm((f) => (f ? { ...f, accidents_last_3_years: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Violations (last 3 years)">
+                  <input
+                    value={form.violations_last_3_years}
+                    onChange={(e) => setForm((f) => (f ? { ...f, violations_last_3_years: e.target.value } : f))}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Endorsements">
+                  <textarea
+                    value={form.endorsements}
+                    onChange={(e) => setForm((f) => (f ? { ...f, endorsements: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Restrictions">
+                  <textarea
+                    value={form.restrictions}
+                    onChange={(e) => setForm((f) => (f ? { ...f, restrictions: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+                <FormField label="Conditions">
+                  <textarea
+                    value={form.conditions}
+                    onChange={(e) => setForm((f) => (f ? { ...f, conditions: e.target.value } : f))}
+                    rows={2}
+                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
+                  />
+                </FormField>
+              </div>
+            </section>
 
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
@@ -2075,6 +1761,299 @@ function PersonDetailView() {
                 <p className="text-xs sm:col-span-2" style={{ color: C.muted }}>
                   Compliance acknowledged at: {fmtDateTime(detail.application_compliance_acknowledged_at)}
                 </p>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.agree_info_accurate}
+                    onChange={(e) => setForm((f) => (f ? { ...f, agree_info_accurate: e.target.checked } : f))}
+                  />
+                  Agreed info is accurate
+                </label>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.agree_background_check}
+                    onChange={(e) =>
+                      setForm((f) => (f ? { ...f, agree_background_check: e.target.checked } : f))
+                    }
+                  />
+                  Agreed to background check
+                </label>
+                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
+                  <input
+                    type="checkbox"
+                    checked={form.agree_dot_compliance}
+                    onChange={(e) => setForm((f) => (f ? { ...f, agree_dot_compliance: e.target.checked } : f))}
+                  />
+                  Agreed to DOT compliance
+                </label>
+              </div>
+              <h3 className="mb-3 mt-8 text-sm font-semibold" style={{ color: C.text }}>
+                Employment history
+              </h3>
+              <p className="mb-3 text-xs" style={{ color: C.muted }}>
+                Same shape as onboarding intake (`jobs`). Up to 5 positions; blank rows are dropped on save.
+              </p>
+              <div className="space-y-4">
+                {jobs.map((job, i) => (
+                  <div
+                    key={`job-${i}`}
+                    className="rounded-xl border p-4"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold" style={{ color: C.muted }}>
+                        Job {i + 1}
+                      </span>
+                      {jobs.length > 1 ? (
+                        <button
+                          type="button"
+                          className="text-xs text-rose-500"
+                          onClick={() => setJobs((j) => j.filter((_, idx) => idx !== i))}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="Company">
+                        <input
+                          value={job.company_name}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, company_name: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Position">
+                        <input
+                          value={job.position_title}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, position_title: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Start date">
+                        <input
+                          type="date"
+                          value={job.start_date?.slice(0, 10) ?? ""}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, start_date: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="End date">
+                        <input
+                          type="date"
+                          value={job.end_date?.slice(0, 10) ?? ""}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, end_date: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="City / state">
+                        <input
+                          value={job.city_state}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, city_state: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Supervisor name">
+                        <input
+                          value={job.supervisor_name}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, supervisor_name: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Supervisor phone">
+                        <input
+                          value={job.supervisor_phone}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, supervisor_phone: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Reason for leaving">
+                        <input
+                          value={job.reason_for_leaving}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, reason_for_leaving: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Subject to FMCSA">
+                        <input
+                          value={job.subject_to_fmcsa}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, subject_to_fmcsa: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                ))}
+                {jobs.length < 5 ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold"
+                    style={{ color: C.accent }}
+                    onClick={() => setJobs((j) => [...j, { ...EMPTY_PEOPLE_JOB }])}
+                  >
+                    + Add job
+                  </button>
+                ) : null}
+              </div>
+
+              <h3 className="mb-3 mt-8 text-sm font-semibold" style={{ color: C.text }}>
+                Personal references
+              </h3>
+              <p className="mb-3 text-xs" style={{ color: C.muted }}>
+                Same shape as onboarding (`refs`). Up to 10 references.
+              </p>
+              <div className="space-y-4">
+                {refs.map((ref, i) => (
+                  <div
+                    key={`ref-${i}`}
+                    className="rounded-xl border p-4"
+                    style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                  >
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold" style={{ color: C.muted }}>
+                        Reference {i + 1}
+                      </span>
+                      {refs.length > 1 ? (
+                        <button
+                          type="button"
+                          className="text-xs text-rose-500"
+                          onClick={() => setRefs((r) => r.filter((_, idx) => idx !== i))}
+                        >
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField label="Full name">
+                        <input
+                          value={ref.full_name}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, full_name: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Relationship">
+                        <input
+                          value={ref.relationship}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, relationship: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Company">
+                        <input
+                          value={ref.company}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, company: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Phone">
+                        <input
+                          value={ref.phone}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, phone: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Email">
+                        <input
+                          value={ref.email}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, email: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Known duration">
+                        <input
+                          value={ref.known_duration}
+                          onChange={(e) =>
+                            setRefs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, known_duration: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                    </div>
+                  </div>
+                ))}
+                {refs.length < 10 ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold"
+                    style={{ color: C.accent }}
+                    onClick={() => setRefs((r) => [...r, { ...EMPTY_PEOPLE_REF }])}
+                  >
+                    + Add reference
+                  </button>
+                ) : null}
               </div>
               <div className="mt-6">
                 <button
@@ -2088,13 +2067,74 @@ function PersonDetailView() {
                 </button>
               </div>
             </section>
-
-            <PeopleHireApplicationPanel personId={detail.id} />
           </div>
 
           <div className="space-y-4">
             <PeopleRolesReadOnlySection detail={detail} />
 
+            {jobs.filter(jobRowHasContent).length > 0 ? (
+              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+                <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
+                  Work history (from hire)
+                </h3>
+                <div className="space-y-3">
+                  {jobs.filter(jobRowHasContent).map((job, i) => (
+                    <div
+                      key={`ro-job-${i}`}
+                      className="rounded-lg border p-3 text-xs"
+                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                    >
+                      <p className="font-semibold" style={{ color: C.text }}>
+                        {[job.company_name, job.position_title].filter(Boolean).join(" · ") || `Job ${i + 1}`}
+                      </p>
+                      <p className="mt-1" style={{ color: C.muted }}>
+                        {[job.start_date?.slice(0, 10), job.end_date?.slice(0, 10)].filter(Boolean).join(" → ") || "—"}
+                        {job.city_state ? ` · ${job.city_state}` : ""}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Supervisor: {[job.supervisor_name, job.supervisor_phone].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Reason for leaving: {job.reason_for_leaving?.trim() || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Subject to FMCSA: {fmtFmcsa(job.subject_to_fmcsa)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {refs.filter(refRowHasContent).length > 0 ? (
+              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+                <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
+                  References (from hire)
+                </h3>
+                <div className="space-y-3">
+                  {refs.filter(refRowHasContent).map((ref, i) => (
+                    <div
+                      key={`ro-ref-${i}`}
+                      className="rounded-lg border p-3 text-xs"
+                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                    >
+                      <p className="font-semibold" style={{ color: C.text }}>
+                        {ref.full_name?.trim() || `Reference ${i + 1}`}
+                      </p>
+                      <p className="mt-1" style={{ color: C.muted }}>
+                        {[ref.relationship, ref.company].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        {[ref.phone, ref.email].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Known: {ref.known_duration?.trim() || "—"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>

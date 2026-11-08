@@ -12,18 +12,11 @@ import {
   type PeopleDocumentOut,
 } from "../api";
 
-const UPLOADED_DOC_ORDER = [
-  "dot_medical",
-  "mvr",
-  "drug_test",
-  "psp_report",
-  "ss_card",
-  "employment_verification",
-  "certificates",
-  "void_cheque",
-] as const;
-
-const LICENSE_DOC_TYPES = new Set(["CDL_FRONT", "CDL_BACK", "DRIVER_LICENSE"]);
+const LICENSE_SIDES = ["CDL_FRONT", "CDL_BACK"] as const;
+const LICENSE_SIDE_LABELS: Record<(typeof LICENSE_SIDES)[number], string> = {
+  CDL_FRONT: "Front",
+  CDL_BACK: "Back",
+};
 
 const DOC_META: Record<string, { label: string; icon: string; required: boolean }> = {
   dot_medical: { label: "DOT Medical Certificate", icon: "🏥", required: true },
@@ -35,6 +28,16 @@ const DOC_META: Record<string, { label: string; icon: string; required: boolean 
   certificates: { label: "Certificates & Training", icon: "🏆", required: false },
   void_cheque: { label: "Void Cheque / Direct Deposit", icon: "📜", required: false },
 };
+
+/** Required hire-packet types (Step 4) — shown after DL, not mixed with optional. */
+const REQUIRED_DOC_KEYS = ["dot_medical", "mvr", "drug_test", "psp_report"] as const;
+/** Optional Step 4 uploads — own section at the bottom (same order as application review). */
+const OPTIONAL_DOC_KEYS = [
+  "ss_card",
+  "employment_verification",
+  "certificates",
+  "void_cheque",
+] as const;
 
 const C = {
   border: "var(--trk-border)",
@@ -389,7 +392,21 @@ function DocumentRowActions({
 
 const STANDARD_DOC_TYPES = new Set(Object.keys(DOC_META));
 
-export default function PeopleDocumentsPanel({ personId }: { personId: number }) {
+type PeopleDocumentAgreements = {
+  agree_info_accurate?: boolean | null;
+  agree_background_check?: boolean | null;
+  agree_dot_compliance?: boolean | null;
+};
+
+export default function PeopleDocumentsPanel({
+  personId,
+  hasDriverRole = false,
+  agreements,
+}: {
+  personId: number;
+  hasDriverRole?: boolean;
+  agreements?: PeopleDocumentAgreements | null;
+}) {
   const [docs, setDocs] = useState<PeopleDocumentOut[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -520,7 +537,10 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
     });
 
   const otherDocuments = docs.filter(
-    (d) => d.is_active && !STANDARD_DOC_TYPES.has(d.doc_type) && !LICENSE_DOC_TYPES.has(d.doc_type),
+    (d) =>
+      d.is_active &&
+      !STANDARD_DOC_TYPES.has(d.doc_type) &&
+      !LICENSE_SIDES.includes(d.doc_type as (typeof LICENSE_SIDES)[number]),
   );
 
   const openRequestModal = () => {
@@ -544,7 +564,7 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
     <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold" style={{ color: C.text }}>
-          Step 4 — Uploaded Documents
+          Documents
         </h2>
         <button
           type="button"
@@ -660,49 +680,235 @@ export default function PeopleDocumentsPanel({ personId }: { personId: number })
         </p>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-        {renderDocTypeCards(UPLOADED_DOC_ORDER)}
+      <div
+        style={{
+          background: C.surf2,
+          border: `1px solid ${C.border}`,
+          borderRadius: 10,
+          padding: "13px 15px",
+        }}
+      >
+        <div style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
+          <span style={{ fontSize: 20 }}>🪪</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>
+              Driver&apos;s Licence
+            </div>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+              {hasDriverRole ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: 12,
+              }}
+            >
+              {LICENSE_SIDES.map((side) => {
+                const typeDocs = docsForType(docs, side);
+                const current = pickCurrent(typeDocs);
+                const pending = pickPendingReview(typeDocs);
+                return (
+                  <div
+                    key={side}
+                    style={{
+                      border: `1px solid ${C.border}`,
+                      borderRadius: 8,
+                      padding: "10px 12px",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 600, color: C.text, marginBottom: 6 }}>
+                      {LICENSE_SIDE_LABELS[side]}
+                    </div>
+                    {current && (
+                      <DocumentRowActions
+                        doc={current}
+                        subtitle={pending ? "Current on file" : undefined}
+                        docType={side}
+                        personId={personId}
+                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                        busyKey={`upload-${side}-current`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                        showImagePreview
+                      />
+                    )}
+                    {pending && (
+                      <DocumentRowActions
+                        doc={pending}
+                        subtitle={current ? "Awaiting review" : undefined}
+                        docType={side}
+                        personId={personId}
+                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                        busyKey={`upload-${side}-pending`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                        showImagePreview
+                      />
+                    )}
+                    {!current && !pending && (
+                      <DocumentRowActions
+                        doc={undefined}
+                        docType={side}
+                        personId={personId}
+                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                        busyKey={`upload-${side}-new`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       </div>
 
-      {otherDocuments.length > 0 ? (
-        <div className="mt-4">
-          <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
-            Additional uploads
-          </h3>
-          <ul className="space-y-2">
-            {otherDocuments.map((doc) => {
-              const hasFile = !!fileHints[doc.id];
-              const st = peopleDocRowStatus(doc, hasFile);
-              return (
-                <li
-                  key={doc.id}
-                  className="rounded-lg border px-3 py-2"
-                  style={{ borderColor: C.border, background: C.surf2 }}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium" style={{ color: C.text }}>
-                      {doc.title?.trim() || doc.doc_type}
-                    </span>
-                    <StatusTag status={st} />
-                  </div>
-                  <DocumentRowActions
-                    doc={doc}
-                    docType={doc.doc_type}
-                    personId={personId}
-                    metaLabel={doc.title?.trim() || doc.doc_type}
-                    busyKey={`other-${doc.id}`}
-                    busy={busy}
-                    setBusy={setBusy}
-                    setError={setError}
-                    onRefresh={refresh}
-                    onViewFile={handleViewFile}
-                  />
-                </li>
-              );
-            })}
-          </ul>
+      <div
+        style={{
+          marginTop: 32,
+          paddingTop: 24,
+          borderTop: `1px solid ${C.border}`,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+            fontSize: 12,
+            fontWeight: 600,
+            color: C.text,
+          }}
+        >
+          <span style={{ fontSize: 18 }} aria-hidden>
+            📁
+          </span>
+          <span>Step 4 — Uploaded documents (required)</span>
         </div>
-      ) : null}
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
+          {renderDocTypeCards(REQUIRED_DOC_KEYS)}
+        </div>
+
+        <div style={{ marginTop: 28 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginBottom: 12,
+              fontSize: 12,
+              fontWeight: 600,
+              color: C.text,
+            }}
+          >
+            <span style={{ fontSize: 18 }} aria-hidden>
+              📁
+            </span>
+            <span>Other documents</span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
+            {renderDocTypeCards(OPTIONAL_DOC_KEYS)}
+          </div>
+
+          {otherDocuments.length > 0 ? (
+            <div className="mt-4">
+              <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
+                Additional uploads
+              </h3>
+              <ul className="space-y-2">
+                {otherDocuments.map((doc) => {
+                  const hasFile = !!fileHints[doc.id];
+                  const st = peopleDocRowStatus(doc, hasFile);
+                  return (
+                    <li
+                      key={doc.id}
+                      className="rounded-lg border px-3 py-2"
+                      style={{ borderColor: C.border, background: C.surf2 }}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium" style={{ color: C.text }}>
+                          {doc.title?.trim() || doc.doc_type}
+                        </span>
+                        <span className="font-mono text-[10px]" style={{ color: C.muted }}>
+                          {doc.doc_type}
+                        </span>
+                        <StatusTag status={st} />
+                      </div>
+                      <DocumentRowActions
+                        doc={doc}
+                        docType={doc.doc_type}
+                        personId={personId}
+                        metaLabel={doc.title?.trim() || doc.doc_type}
+                        busyKey={`other-${doc.id}`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
+        </div>
+
+        {hasDriverRole && agreements ? (
+          <div
+            style={{
+              marginTop: 28,
+              background: C.surf2,
+              border: `1px solid ${C.border}`,
+              borderRadius: 10,
+              padding: "13px 15px",
+            }}
+          >
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+              <span style={{ fontSize: 18 }} aria-hidden>
+                ✍️
+              </span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
+                Step 4 — Agreements &amp; Certifications
+              </span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {[
+                {
+                  value: agreements.agree_info_accurate,
+                  label: "Certified all information is accurate and complete",
+                },
+                {
+                  value: agreements.agree_background_check,
+                  label: "Authorized company to run background / MVR / PSP checks",
+                },
+                {
+                  value: agreements.agree_dot_compliance,
+                  label: "Agreed to comply with DOT regulations and company policies",
+                },
+              ].map((a, i) => (
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ fontSize: 17 }}>{a.value ? "✅" : "⬜"}</span>
+                  <span style={{ fontSize: 13, color: a.value ? C.text : C.muted }}>{a.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {fileViewer && (
         <div
