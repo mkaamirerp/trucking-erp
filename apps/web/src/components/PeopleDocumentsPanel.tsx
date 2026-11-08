@@ -774,7 +774,13 @@ export default function PeopleDocumentsPanel({
         </div>
       </div>
 
-      <div style={{ marginTop: 20 }}>
+      <div
+        style={{
+          marginTop: 32,
+          paddingTop: 24,
+          borderTop: `1px solid ${C.border}`,
+        }}
+      >
         <div
           style={{
             display: "flex",
@@ -789,121 +795,120 @@ export default function PeopleDocumentsPanel({
           <span style={{ fontSize: 18 }} aria-hidden>
             📁
           </span>
-          <span>Step 4 — Required documents</span>
+          <span>Step 4 — Uploaded documents (required)</span>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
           {renderDocTypeCards(REQUIRED_DOC_KEYS)}
         </div>
-      </div>
 
-      <div style={{ marginTop: 28 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 12,
-            fontSize: 12,
-            fontWeight: 600,
-            color: C.text,
-          }}
-        >
-          <span style={{ fontSize: 18 }} aria-hidden>
-            📁
-          </span>
-          <span>Other documents</span>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-          {renderDocTypeCards(OPTIONAL_DOC_KEYS)}
-        </div>
-
-      {otherDocuments.length > 0 ? (
-        <div className="mt-4">
-          <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
-            Additional uploads
-          </h3>
-          <ul className="space-y-2">
-            {otherDocuments.map((doc) => {
-              const hasFile = !!fileHints[doc.id];
-              const st = peopleDocRowStatus(doc, hasFile);
-              return (
-                <li
-                  key={doc.id}
-                  className="rounded-lg border px-3 py-2"
-                  style={{ borderColor: C.border, background: C.surf2 }}
-                >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium" style={{ color: C.text }}>
-                      {doc.title?.trim() || doc.doc_type}
-                    </span>
-                    <span className="font-mono text-[10px]" style={{ color: C.muted }}>
-                      {doc.doc_type}
-                    </span>
-                    <StatusTag status={st} />
-                  </div>
-                  <DocumentRowActions
-                    doc={doc}
-                    docType={doc.doc_type}
-                    personId={personId}
-                    metaLabel={doc.title?.trim() || doc.doc_type}
-                    busyKey={`other-${doc.id}`}
-                    busy={busy}
-                    setBusy={setBusy}
-                    setError={setError}
-                    onRefresh={refresh}
-                    onViewFile={handleViewFile}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ) : null}
-      </div>
-
-      {hasDriverRole && agreements ? (
-        <div
-          style={{
-            marginTop: 20,
-            background: C.surf2,
-            border: `1px solid ${C.border}`,
-            borderRadius: 10,
-            padding: "13px 15px",
-          }}
-        >
-          <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <div style={{ marginTop: 28 }}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              marginBottom: 12,
+              fontSize: 12,
+              fontWeight: 600,
+              color: C.text,
+            }}
+          >
             <span style={{ fontSize: 18 }} aria-hidden>
-              ✍️
+              📁
             </span>
-            <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>Agreements &amp; Certifications</span>
+            <span>Other documents</span>
           </div>
-          <p style={{ fontSize: 11, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
-            Recorded at onboarding (read-only). Same certifications as application Step 4.
-          </p>
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {[
-              {
-                value: agreements.agree_info_accurate,
-                label: "Certified all information is accurate and complete",
-              },
-              {
-                value: agreements.agree_background_check,
-                label: "Authorized company to run background / MVR / PSP checks",
-              },
-              {
-                value: agreements.agree_dot_compliance,
-                label: "Agreed to comply with DOT regulations and company policies",
-              },
-            ].map((a, i) => (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <span style={{ fontSize: 17 }}>{a.value ? "✅" : "⬜"}</span>
-                <span style={{ fontSize: 13, color: a.value ? C.text : C.muted }}>{a.label}</span>
-              </div>
-            ))}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
+            {renderDocTypeCards(OPTIONAL_DOC_KEYS)}
           </div>
+
+          {otherDocuments.length > 0 ? (
+            <div className="mt-4">
+              <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
+                Additional uploads
+              </h3>
+              <ul className="space-y-2">
+                {otherDocuments.map((doc) => {
+                  const hasFile = !!fileHints[doc.id];
+                  const st = peopleDocRowStatus(doc, hasFile);
+                  return (
+                    <li
+                      key={doc.id}
+                      className="rounded-lg border px-3 py-2"
+                      style={{ borderColor: C.border, background: C.surf2 }}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium" style={{ color: C.text }}>
+                          {doc.title?.trim() || doc.doc_type}
+                        </span>
+                        <span className="font-mono text-[10px]" style={{ color: C.muted }}>
+                          {doc.doc_type}
+                        </span>
+                        <StatusTag status={st} />
+                      </div>
+                      <DocumentRowActions
+                        doc={doc}
+                        docType={doc.doc_type}
+                        personId={personId}
+                        metaLabel={doc.title?.trim() || doc.doc_type}
+                        busyKey={`other-${doc.id}`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
         </div>
-      ) : null}
+
+        {hasDriverRole && agreements ? (
+          <div
+            style={{
+              marginTop: 28,
+              background: C.surf2,
+              border: `1px solid ${C.border}`,
+              borderRadius: 10,
+              padding: "13px 15px",
+            }}
+          >
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+              <span style={{ fontSize: 18 }} aria-hidden>
+                ✍️
+              </span>
+              <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
+                Step 4 — Agreements &amp; Certifications
+              </span>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {[
+                {
+                  value: agreements.agree_info_accurate,
+                  label: "Certified all information is accurate and complete",
+                },
+                {
+                  value: agreements.agree_background_check,
+                  label: "Authorized company to run background / MVR / PSP checks",
+                },
+                {
+                  value: agreements.agree_dot_compliance,
+                  label: "Agreed to comply with DOT regulations and company policies",
+                },
+              ].map((a, i) => (
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <span style={{ fontSize: 17 }}>{a.value ? "✅" : "⬜"}</span>
+                  <span style={{ fontSize: 13, color: a.value ? C.text : C.muted }}>{a.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
 
       {fileViewer && (
         <div
