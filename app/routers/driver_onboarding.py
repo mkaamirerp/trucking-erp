@@ -567,7 +567,13 @@ async def _ensure_person_entities_for_application(
         if str(exc) == "people_email_duplicate":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Another person in this company already uses this email.",
+                detail={
+                    "code": "people_email_duplicate",
+                    "message": (
+                        "Another person in this company already uses this email. "
+                        "Change the email in review corrections, then approve again."
+                    ),
+                },
             ) from exc
         raise
 

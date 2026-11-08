@@ -1008,6 +1008,24 @@ export default function DriverOnboardingAdminDetailPage() {
     fontSize: 13,
   };
 
+  function approveErrorMessage(err: unknown): string {
+    if (!(err instanceof Error) || !err.message?.trim()) {
+      return "Unable to approve application.";
+    }
+    try {
+      const parsed = JSON.parse(err.message) as { detail?: string | { code?: string; message?: string } };
+      const d = parsed.detail;
+      if (typeof d === "string" && d.trim()) return d;
+      if (d && typeof d === "object" && typeof d.message === "string" && d.message.trim()) {
+        return d.message;
+      }
+    } catch {
+      /* raw text */
+    }
+    const raw = err.message.trim();
+    return raw.length <= 220 ? raw : "Unable to approve application.";
+  }
+
   const showNotice = (type: "success" | "error", message: string) => {
     setActionNotice({ type, message });
     window.setTimeout(() => {
@@ -1063,8 +1081,9 @@ export default function DriverOnboardingAdminDetailPage() {
       setShowReject(false);
       setRejectReason("");
       showNotice("success", "Application approved.");
-    } catch (err: any) {
-      showNotice("error", err?.message || "Unable to approve application.");
+    } catch (err: unknown) {
+      setApproveConfirmOpen(false);
+      showNotice("error", approveErrorMessage(err));
     } finally {
       setActionLoading(false);
     }
