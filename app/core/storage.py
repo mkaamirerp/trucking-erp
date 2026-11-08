@@ -555,8 +555,13 @@ async def promote_applicant_blob_to_durable(
     tenant_slug: str,
     filename_hint: str,
     content_type: str | None = None,
+    delete_staging_after: bool = False,
 ) -> StoredFile:
-    """Move in-progress applicant bytes to durable storage (S3 when configured), keeping the same key."""
+    """Move in-progress applicant bytes to durable storage (S3 when configured), keeping the same key.
+
+    Staging objects are removed only when ``delete_staging_after=True``. Callers should delete after
+    the database transaction commits (see ``delete_applicant_staging_blobs``).
+    """
     if module not in APPLICANT_INTAKE_MODULES:
         raise ValueError("invalid applicant module")
     body = read_applicant_bytes(storage_key, module, tenant_slug)
@@ -570,13 +575,29 @@ async def promote_applicant_blob_to_durable(
         allow_overwrite=True,
         backend=get_durable_storage(),
     )
+    if delete_staging_after:
+        delete_applicant_staging_blob(storage_key, module, tenant_slug)
+    return stored
+
+
+def delete_applicant_staging_blob(
+    storage_key: str,
+    module: str,
+    tenant_slug: str | None,
+) -> None:
     staging = get_staging_storage()
     try:
         if staging.exists(storage_key, module, tenant_slug):
             staging.delete(storage_key, module, tenant_slug)
     except StorageKeyError:
         pass
-    return stored
+
+
+def delete_applicant_staging_blobs(
+    blobs: list[tuple[str, str, str | None]],
+) -> None:
+    for storage_key, module, tenant_slug in blobs:
+        delete_applicant_staging_blob(storage_key, module, tenant_slug)
 
 
 def resolve_storage_path(storage_key: str, default_dir: Path | None = None) -> Path:

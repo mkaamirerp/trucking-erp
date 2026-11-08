@@ -1496,6 +1496,38 @@ ONBOARDING_INTAKE_DOCUMENT_TYPES: frozenset[str] = frozenset(
 ONBOARDING_INTAKE_LICENSE_FILE_KEYS: frozenset[str] = frozenset({"CDL_FRONT", "CDL_BACK"})
 
 
+def _patch_intake_file_meta(meta: dict, *, storage_key: str, module: str, original_filename: str | None) -> dict:
+    out = dict(meta)
+    out["storage_key"] = storage_key
+    out["storage_module"] = module
+    if original_filename:
+        out["original_filename"] = original_filename
+    if out.get("file_id"):
+        out["file_id"] = storage_key
+    if out.get("enh_file_id") is not None:
+        out["enh_file_id"] = storage_key
+    return out
+
+
+def _intake_approved_dl_storage_key(intake: dict, side: str) -> str | None:
+    """Bytes the applicant confirmed (processed/enhanced preview), not the raw camera upload."""
+    files = intake.get("files") or {}
+    if not isinstance(files, dict):
+        return None
+    side_meta = files.get(side)
+    proc_meta = files.get(f"{side}_PROCESSED")
+    for candidate in (
+        side_meta.get("enh_file_id") if isinstance(side_meta, dict) else None,
+        proc_meta.get("storage_key") if isinstance(proc_meta, dict) else None,
+        proc_meta.get("file_id") if isinstance(proc_meta, dict) else None,
+        proc_meta.get("enh_file_id") if isinstance(proc_meta, dict) else None,
+        side_meta.get("storage_key") if isinstance(side_meta, dict) else None,
+    ):
+        if isinstance(candidate, str) and candidate.strip():
+            return candidate.strip()
+    return None
+
+
 def _review_status_from_intake_slot(slot: dict) -> tuple[str, datetime | None, int | None]:
     from app.models.people_document import (
         REVIEW_STATUS_ACCEPTED,
@@ -1559,30 +1591,60 @@ async def promote_people_documents_from_application(
     if not isinstance(files, dict):
         files = {}
 
-    promoted_slots: list[tuple[str, dict, str]] = []
-    for doc_type in sorted(ONBOARDING_INTAKE_DOCUMENT_TYPES):
-        slot = documents.get(doc_type)
-        if isinstance(slot, dict):
-            promoted_slots.append((doc_type, slot, "applicant_docs"))
-    for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
-        slot = files.get(side)
-        if isinstance(slot, dict):
-            promoted_slots.append((side, slot, "applicant_dl"))
-
-    created_ids: list[int] = []
-    people_storage_by_doc_type: dict[str, dict[str, str]] = {}
-    application_storage_by_doc_type: dict[str, dict[str, str]] = {}
-    preflight_failures: list[dict[str, str]] = []
-
     def _slot_storage_key(slot: dict) -> str | None:
         raw = slot.get("storage_key") or slot.get("file_id")
         if not raw or not str(raw).strip():
             return None
         return str(raw).strip()
 
+    storage_promote_slots: list[tuple[str, dict, str]] = []
+    people_doc_slots: list[tuple[str, dict, str]] = []
+
+    for doc_type in sorted(ONBOARDING_INTAKE_DOCUMENT_TYPES):
+        slot = documents.get(doc_type)
+        if isinstance(slot, dict):
+            storage_promote_slots.append((doc_type, slot, "applicant_docs"))
+            people_doc_slots.append((doc_type, slot, "applicant_docs"))
+
+    for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
+        slot = files.get(side)
+        if isinstance(slot, dict):
+            approved_key = _intake_approved_dl_storage_key(intake, side)
+            slot_people = dict(slot)
+            if approved_key:
+                slot_people["storage_key"] = approved_key
+                slot_people["file_id"] = approved_key
+                slot_people["enh_file_id"] = approved_key
+            storage_promote_slots.append((side, slot_people, "applicant_dl"))
+            people_doc_slots.append((side, slot_people, "applicant_dl"))
+            raw_key = _slot_storage_key(slot)
+            proc = files.get(f"{side}_PROCESSED")
+            proc_key = _slot_storage_key(proc) if isinstance(proc, dict) else None
+            if proc_key and proc_key != approved_key:
+                storage_promote_slots.append((f"{side}_PROCESSED", dict(proc), "applicant_dl"))
+            if raw_key and approved_key and raw_key not in {approved_key, proc_key}:
+                storage_promote_slots.append((f"{side}__raw", dict(slot), "applicant_dl"))
+        else:
+            proc = files.get(f"{side}_PROCESSED")
+            if isinstance(proc, dict) and _slot_storage_key(proc):
+                storage_promote_slots.append((f"{side}_PROCESSED", dict(proc), "applicant_dl"))
+
+    created_ids: list[int] = []
+    people_storage_by_doc_type: dict[str, dict[str, str]] = {}
+    application_storage_by_doc_type: dict[str, dict[str, str]] = {}
+    staging_cleanup: list[tuple[str, str, str | None]] = []
+    preflight_failures: list[dict[str, str]] = []
+
     intake_mut = copy.deepcopy(intake)
 
-    for doc_type, slot, source_module in promoted_slots:
+    unique_promote: dict[tuple[str, str], tuple[str, dict, str]] = {}
+    for doc_type, slot, source_module in storage_promote_slots:
+        sk = _slot_storage_key(slot)
+        if not sk:
+            continue
+        unique_promote[(sk, source_module)] = (doc_type, slot, source_module)
+
+    for doc_type, slot, source_module in unique_promote.values():
         storage_key = _slot_storage_key(slot)
         if not storage_key:
             continue
@@ -1602,7 +1664,7 @@ async def promote_people_documents_from_application(
         raise OnboardingDocumentPromotionError(preflight_failures)
 
     durable_key_by_doc_type: dict[str, tuple[str, str]] = {}
-    for doc_type, slot, source_module in promoted_slots:
+    for doc_type, slot, source_module in unique_promote.values():
         storage_key = _slot_storage_key(slot)
         if not storage_key:
             continue
@@ -1629,33 +1691,68 @@ async def promote_people_documents_from_application(
                 ]
             ) from exc
 
-        durable_key_by_doc_type[doc_type] = (durable_app.storage_key, source_module)
+        if not doc_type.endswith("__raw"):
+            durable_key_by_doc_type[doc_type.removesuffix("_PROCESSED")] = (
+                durable_app.storage_key,
+                source_module,
+            )
         application_storage_by_doc_type[doc_type] = {
             "storage_key": durable_app.storage_key,
             "storage_module": source_module,
             "original_filename": durable_app.original_filename or filename_hint,
         }
-        slot_mut = dict(slot)
-        slot_mut["storage_key"] = durable_app.storage_key
-        slot_mut["storage_module"] = source_module
-        if durable_app.original_filename:
-            slot_mut["original_filename"] = durable_app.original_filename
-        if doc_type in ONBOARDING_INTAKE_LICENSE_FILE_KEYS:
-            files_map = intake_mut.get("files")
-            if not isinstance(files_map, dict):
-                files_map = {}
-            files_map[doc_type] = slot_mut
-            intake_mut["files"] = files_map
-        else:
+        staging_cleanup.append((storage_key, source_module, tenant_slug))
+
+        if doc_type in ONBOARDING_INTAKE_DOCUMENT_TYPES:
             documents_map = intake_mut.get("documents")
             if not isinstance(documents_map, dict):
                 documents_map = {}
-            documents_map[doc_type] = slot_mut
+            documents_map[doc_type] = _patch_intake_file_meta(
+                dict(slot),
+                storage_key=durable_app.storage_key,
+                module=source_module,
+                original_filename=durable_app.original_filename,
+            )
             intake_mut["documents"] = documents_map
+        elif doc_type.endswith("_PROCESSED"):
+            side = doc_type[: -len("_PROCESSED")]
+            files_map = intake_mut.get("files")
+            if not isinstance(files_map, dict):
+                files_map = {}
+            files_map[doc_type] = _patch_intake_file_meta(
+                dict(slot),
+                storage_key=durable_app.storage_key,
+                module=source_module,
+                original_filename=durable_app.original_filename,
+            )
+            if side in ONBOARDING_INTAKE_LICENSE_FILE_KEYS:
+                side_entry = dict(files_map.get(side) or {})
+                side_entry["enh_file_id"] = durable_app.storage_key
+                files_map[side] = side_entry
+            intake_mut["files"] = files_map
+        elif doc_type in ONBOARDING_INTAKE_LICENSE_FILE_KEYS:
+            files_map = intake_mut.get("files")
+            if not isinstance(files_map, dict):
+                files_map = {}
+            files_map[doc_type] = _patch_intake_file_meta(
+                dict(slot),
+                storage_key=durable_app.storage_key,
+                module=source_module,
+                original_filename=durable_app.original_filename,
+            )
+            proc_name = f"{doc_type}_PROCESSED"
+            if isinstance(files_map.get(proc_name), dict):
+                files_map[proc_name] = _patch_intake_file_meta(
+                    files_map[proc_name],
+                    storage_key=durable_app.storage_key,
+                    module=source_module,
+                    original_filename=durable_app.original_filename,
+                )
+            intake_mut["files"] = files_map
 
     app.intake_payload = intake_mut
 
-    for doc_type, slot, source_module in promoted_slots:
+    for doc_type, slot, source_module in people_doc_slots:
         durable = durable_key_by_doc_type.get(doc_type)
         if not durable:
             continue
@@ -1780,6 +1877,7 @@ async def promote_people_documents_from_application(
         "created_ids": created_ids,
         "people_storage_by_doc_type": people_storage_by_doc_type,
         "application_storage_by_doc_type": application_storage_by_doc_type,
+        "staging_cleanup": staging_cleanup,
     }
 
 

@@ -2814,7 +2814,14 @@ async def approve_person_application(
     app.rejection_reason = None
 
     await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
+    staging_cleanup: list[tuple[str, str, str | None]] = []
+    if "promo" in locals():
+        staging_cleanup = list(promo.get("staging_cleanup") or [])
     await db.commit()
+    if staging_cleanup:
+        from app.core.storage import delete_applicant_staging_blobs
+
+        delete_applicant_staging_blobs(staging_cleanup)
     await db.refresh(app)
     return _person_application_to_out(app, include_review_meta=True)
 

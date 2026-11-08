@@ -49,7 +49,9 @@ When an application is **approved** and document promotion runs, **both** of the
    - `{tenant_slug}/applicant_docs/application/{application_id}/…` (W-9, medical, etc.)  
    Intake `files` / `documents` slots on `person_applications` must be **updated** to these durable keys (and modules) in the same transaction as approve. Admin “View document” on the closed application reads **this** prefix, not staging and not People-only pointers.
 
-**Approve transaction (target):** for each intake blob — read from in-progress local staging (if needed) → **PutObject** to the application-folder key on S3 → **PutObject** (or server-side copy) to the `people_docs` key → persist DB + frozen intake JSON → delete local staging only after commit.
+**Approve transaction (target):** for each intake blob — read from in-progress local staging (if needed) → **PutObject** to the application-folder key on S3 → **PutObject** (or server-side copy) to the `people_docs` key → persist DB + frozen intake JSON → **delete local staging only after DB commit**.
+
+**Driver licence:** promote the **applicant-confirmed processed** image (`enh_file_id` / `CDL_*_PROCESSED`), not only the raw upload; both processed and raw keys may exist on durable storage when they differ.
 
 Copying only into `people_docs` while leaving `applicant_*` on server disk or staging is **not** compliant.
 

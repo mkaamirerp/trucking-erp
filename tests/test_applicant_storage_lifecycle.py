@@ -51,8 +51,12 @@ async def test_promote_moves_staging_to_durable_local(tmp_path: Path) -> None:
         )
         assert stored.storage_key == key
         assert (durable_root / key).read_bytes() == body
-        assert not (staging_root / key).exists()
+        assert (staging_root / key).exists()
         assert read_applicant_bytes(key, "applicant_docs", "demo") == body
+        from app.core.storage import delete_applicant_staging_blobs
+
+        delete_applicant_staging_blobs([(key, "applicant_docs", "demo")])
+        assert not (staging_root / key).exists()
 
 
 def test_applicant_modules_frozen() -> None:
