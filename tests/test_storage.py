@@ -197,6 +197,17 @@ class TestGetStorage:
                 assert isinstance(backend, S3StorageBackend)
 
 
+def test_storage_provider_policy_requires_s3_outside_tests() -> None:
+    from app.core.config import Settings, enforce_storage_provider_policy
+
+    bad = Settings(environment="production", storage_provider="local", jwt_secret="x" * 32)
+    with pytest.raises(RuntimeError, match="STORAGE_PROVIDER must be 's3'"):
+        enforce_storage_provider_policy(bad)
+
+    ok = Settings(environment="test", storage_provider="local", jwt_secret="test-secret")
+    enforce_storage_provider_policy(ok)
+
+
 def _local_backend(tmp_path: Path, *, company_docs_dir: str | None = None) -> LocalStorageBackend:
     patcher = patch("app.core.storage.settings")
     mock_settings = patcher.start()

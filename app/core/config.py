@@ -159,8 +159,8 @@ class Settings(BaseSettings):
     # Step 4: stored RBAC matrix enforcement on pilot-gated routes. Default off.
     rbac_policy_enforcement: bool = False
 
-    # Storage (S3 or local)
-    storage_provider: str = "local"
+    # Durable committed tenant documents: S3 only (local durable allowed in test/ci only).
+    storage_provider: str = "s3"
     aws_region: str = "us-east-1"
     s3_bucket: str = "truckerp-015421055625-us-east-1-an"
     s3_prefix: str = ""
@@ -209,6 +209,40 @@ def enforce_jwt_secret_policy(cfg: Settings | None = None) -> None:
 
 
 enforce_jwt_secret_policy(settings)
+
+
+def durable_storage_allows_local(cfg: Settings | None = None) -> bool:
+    """Local ``LocalStorageBackend`` for durable bytes is pytest/CI only — not deploy runtimes."""
+    s = cfg or settings
+    env = (s.environment or "").lower().strip()
+    return env in TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS
+
+
+def enforce_storage_provider_policy(cfg: Settings | None = None) -> None:
+    """
+    Fail closed unless durable storage is S3 (owner policy).
+    ``STORAGE_PROVIDER=local`` is permitted only when ENVIRONMENT is test|testing|ci.
+    Staging scratch remains on local disk via ``get_staging_storage()`` regardless.
+    """
+    s = cfg or settings
+    provider = (s.storage_provider or "").lower().strip()
+    if provider == "s3":
+        return
+    if provider == "local" and durable_storage_allows_local(s):
+        return
+    if durable_storage_allows_local(s):
+        raise RuntimeError(
+            "STORAGE_PROVIDER must be 's3' or 'local' when ENVIRONMENT is test|testing|ci "
+            f"(got {s.storage_provider!r})."
+        )
+    raise RuntimeError(
+        "STORAGE_PROVIDER must be 's3' in this environment. "
+        "Local durable storage is not permitted outside automated tests "
+        f"(ENVIRONMENT={s.environment!r}, STORAGE_PROVIDER={s.storage_provider!r})."
+    )
+
+
+enforce_storage_provider_policy(settings)
 
 
 def enforce_test_bypass_auth_policy(cfg: Settings | None = None) -> None:

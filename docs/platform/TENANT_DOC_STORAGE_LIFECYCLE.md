@@ -15,7 +15,7 @@
 
 Durable objects are always **`{tenant_slug}/{module}/…`**, never a single flat folder.
 
-Prod default: **`STORAGE_PROVIDER=s3`** for committed bytes. Staging is always local (or a dedicated scratch volume).
+**Durable committed bytes:** **`STORAGE_PROVIDER=s3`** only (`enforce_storage_provider_policy` at API startup; default `s3`). `local` durable is allowed only when `ENVIRONMENT` is `test`|`testing`|`ci` (pytest). Staging is always local scratch (or a dedicated volume), not durable storage.
 
 ---
 

@@ -501,16 +501,23 @@ def get_staging_storage() -> LocalStorageBackend:
 def get_durable_storage() -> StorageBackend:
     global _durable_engine
     if _durable_engine is None:
-        provider = (settings.storage_provider or "local").lower()
+        from app.core.config import durable_storage_allows_local, enforce_storage_provider_policy
+
+        enforce_storage_provider_policy()
+        provider = (settings.storage_provider or "s3").lower()
         if provider == "s3":
             _durable_engine = S3StorageBackend()
-        else:
+        elif provider == "local" and durable_storage_allows_local():
             _durable_engine = LocalStorageBackend()
+        else:
+            raise RuntimeError(
+                f"Durable storage provider {provider!r} is not permitted in this environment."
+            )
     return _durable_engine
 
 
 def get_storage() -> StorageBackend:
-    """Durable tenant documents (local root or S3 per ``storage_provider``)."""
+    """Durable tenant documents on S3 (local durable allowed in test/ci only)."""
     return get_durable_storage()
 
 
