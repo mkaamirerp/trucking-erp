@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { listPeopleHirePackets, type PeopleHirePacket } from "../api";
+import {
+  getPeopleHirePacketFileObjectUrl,
+  listPeopleHirePackets,
+  type PeopleHirePacket,
+} from "../api";
 
 const DOC_LABELS: Record<string, string> = {
   dot_medical: "DOT Medical",
@@ -19,6 +23,8 @@ const C = {
   text: "var(--trk-text)",
   muted: "var(--trk-text-muted)",
   card: "var(--trk-surface)",
+  surf2: "var(--trk-bg)",
+  accent: "var(--trk-heading)",
 };
 
 export default function PeopleHireApplicationPanel({ personId }: { personId: number }) {
@@ -26,6 +32,12 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
   const [snapshot, setSnapshot] = useState<PeopleHirePacket | null>(null);
   const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fileViewer, setFileViewer] = useState<{
+    url: string;
+    title: string;
+    isPdf: boolean;
+    isImage: boolean;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -51,9 +63,32 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
     }
   }, [open, snapshot, missing, load]);
 
+  const closeFileViewer = useCallback(() => {
+    if (fileViewer?.url) URL.revokeObjectURL(fileViewer.url);
+    setFileViewer(null);
+  }, [fileViewer?.url]);
+
+  const handleViewFile = async (fileId: string, filename?: string) => {
+    try {
+      const url = await getPeopleHirePacketFileObjectUrl(personId, fileId);
+      const lower = (filename || fileId).toLowerCase();
+      const isPdf = lower.endsWith(".pdf");
+      const isImage = /\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(filename || "");
+      setFileViewer({ url, title: filename || "Document", isPdf, isImage });
+    } catch {
+      setError("Could not load file.");
+    }
+  };
+
   const intake = (snapshot?.packet?.intake ?? snapshot?.packet ?? {}) as Record<string, unknown>;
-  const docs = (intake.documents ?? {}) as Record<string, { workflow_status?: string; original_filename?: string; storage_key?: string; file_id?: string }>;
-  const files = (intake.files ?? {}) as Record<string, { original_filename?: string; storage_key?: string; file_id?: string }>;
+  const docs = (intake.documents ?? {}) as Record<
+    string,
+    { workflow_status?: string; original_filename?: string; storage_key?: string; file_id?: string }
+  >;
+  const files = (intake.files ?? {}) as Record<
+    string,
+    { original_filename?: string; storage_key?: string; file_id?: string }
+  >;
   const taxLast4 = snapshot?.packet?.tax_id_last4 as string | undefined;
 
   return (
@@ -89,19 +124,20 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
                 {[...Object.entries(docs), ...Object.entries(files)].map(([key, slot]) => {
                   const fileId = slot?.storage_key || slot?.file_id;
                   const wf = slot?.workflow_status;
+                  const filename = slot?.original_filename;
                   return (
                     <li key={key} className="flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2" style={{ borderColor: C.border }}>
                       <span className="font-medium">{DOC_LABELS[key] ?? key}</span>
                       {wf && <span className="text-[10px] uppercase text-[var(--trk-text-muted)]">{wf}</span>}
                       {fileId ? (
-                        <a
+                        <button
+                          type="button"
                           className="text-xs underline"
-                          href={`/api/v1/people/${personId}/hire-packets/file?file_id=${encodeURIComponent(fileId)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          style={{ color: C.accent, background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                          onClick={() => void handleViewFile(fileId, filename)}
                         >
-                          View file
-                        </a>
+                          View document →
+                        </button>
                       ) : (
                         <span className="text-xs" style={{ color: C.muted }}>
                           No file
@@ -113,6 +149,47 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
               </ul>
             </>
           )}
+        </div>
+      )}
+
+      {fileViewer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="File preview"
+          className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/90 p-6"
+          onClick={closeFileViewer}
+        >
+          <div
+            className="relative max-h-[95vh] max-w-[95vw] overflow-auto rounded-xl"
+            style={{ background: C.card, boxShadow: "0 8px 48px rgba(0,0,0,0.6)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={closeFileViewer}
+              aria-label="Close"
+              className="absolute right-3 top-3 z-[1] flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border text-lg"
+              style={{ borderColor: C.border, background: C.surf2, color: C.text }}
+            >
+              ✕
+            </button>
+            <div className="p-6 pt-12">
+              {fileViewer.isImage ? (
+                <img
+                  src={fileViewer.url}
+                  alt={fileViewer.title}
+                  style={{ maxWidth: "100%", maxHeight: "85vh", objectFit: "contain", display: "block" }}
+                />
+              ) : (
+                <iframe
+                  src={fileViewer.url}
+                  title={fileViewer.title}
+                  style={{ width: "min(85vw, 900px)", height: "85vh", border: "none", borderRadius: 8 }}
+                />
+              )}
+            </div>
+          </div>
         </div>
       )}
     </section>

@@ -3119,6 +3119,18 @@ export async function getPeopleDocumentFileObjectUrl(
   return URL.createObjectURL(blob);
 }
 
+/** Archived hire packet file (authenticated blob URL for in-app preview). */
+export async function getPeopleHirePacketFileObjectUrl(personId: number, fileId: string): Promise<string> {
+  const url = new URL(`${API_BASE}/people/${personId}/hire-packets/file`, window.location.origin);
+  url.searchParams.set("file_id", fileId);
+  const res = await fetchWithTenant(url.toString());
+  if (!res.ok) {
+    throw new Error("File not found");
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 export type PeopleHirePacket = {
   id: number;
   source_application_id: number;

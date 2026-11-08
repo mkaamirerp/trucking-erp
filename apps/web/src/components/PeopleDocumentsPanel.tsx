@@ -365,12 +365,20 @@ function DocumentRowActions({
 
 const STANDARD_DOC_TYPES = new Set(Object.keys(DOC_META));
 
+type PeopleDocumentAgreements = {
+  agree_info_accurate?: boolean | null;
+  agree_background_check?: boolean | null;
+  agree_dot_compliance?: boolean | null;
+};
+
 export default function PeopleDocumentsPanel({
   personId,
   hasDriverRole = false,
+  agreements,
 }: {
   personId: number;
   hasDriverRole?: boolean;
+  agreements?: PeopleDocumentAgreements | null;
 }) {
   const [docs, setDocs] = useState<PeopleDocumentOut[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -801,9 +809,9 @@ export default function PeopleDocumentsPanel({
                     busy={busy}
                     setBusy={setBusy}
                     setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
+                    onRefresh={refresh}
+                    onViewFile={handleViewFile}
+                  />
                 </li>
               );
             })}
@@ -811,6 +819,49 @@ export default function PeopleDocumentsPanel({
         </div>
       ) : null}
       </div>
+
+      {hasDriverRole && agreements ? (
+        <div
+          style={{
+            marginTop: 20,
+            background: C.surf2,
+            border: `1px solid ${C.border}`,
+            borderRadius: 10,
+            padding: "13px 15px",
+          }}
+        >
+          <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+            <span style={{ fontSize: 18 }} aria-hidden>
+              ✍️
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>Agreements &amp; Certifications</span>
+          </div>
+          <p style={{ fontSize: 11, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
+            Recorded at onboarding (read-only). Same certifications as application Step 4.
+          </p>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {[
+              {
+                value: agreements.agree_info_accurate,
+                label: "Certified all information is accurate and complete",
+              },
+              {
+                value: agreements.agree_background_check,
+                label: "Authorized company to run background / MVR / PSP checks",
+              },
+              {
+                value: agreements.agree_dot_compliance,
+                label: "Agreed to comply with DOT regulations and company policies",
+              },
+            ].map((a, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 17 }}>{a.value ? "✅" : "⬜"}</span>
+                <span style={{ fontSize: 13, color: a.value ? C.text : C.muted }}>{a.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {fileViewer && (
         <div
