@@ -1690,7 +1690,11 @@ async def reconcile_people_documents_accepted_from_approved_applications(
     person_id: int,
 ) -> int:
     """Backfill: hire-packet rows from APPROVED applications should not re-prompt Mark accepted on People."""
-    from app.models.people_document import REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_UPLOADED
+    from app.models.people_document import (
+        PeopleDocument,
+        REVIEW_STATUS_ACCEPTED,
+        REVIEW_STATUS_UPLOADED,
+    )
     from app.models.person_application import PersonApplication
 
     rows = (
