@@ -34,14 +34,26 @@ Draft-first is an **ops** rule, not a stored `draft` status on every screen.
 
 `person_applications` stays a **separate, locked application record** (audit / compliance). Approval does **not** delete or merge away the application; it freezes the intake JSON and links `person_id`.
 
-### 3.1 Two durable copies at approval
+### 3.1 Two durable copies at approval (owner approved — application folder on S3)
+
+**Owner decision (2026-11-07):** On approve, hire-packet bytes live in S3 under the **per-application folder** (same key layout as today’s storage helpers). People get a second copy under **`people_docs`**.
 
 When an application is **approved** and document promotion runs, **both** of the following must end on **S3** (when `STORAGE_PROVIDER=s3`):
 
-1. **People operational docs** — new rows under module **`people_docs`** (`people_documents` / `people_document_files`), as today via `copy_storage_blob_to_person_document`.
-2. **Application record** — the **same hire packet** must remain viewable on the **locked application** (admin review, re-open closed application, litigation): intake `documents` / `files` slots must point at **durable** keys (typically still under **`applicant_dl`** / **`applicant_docs`**, but bytes on S3), not forever on ephemeral server disk.
+1. **People operational docs** — module **`people_docs`**:  
+   `{tenant_slug}/people_docs/person/{person_id}/doc/{people_document_id}/…`  
+   Created via `copy_storage_blob_to_person_document` (or equivalent promote from staging source).
 
-Copying only into `people_docs` while leaving `applicant_*` on local staging is **not** compliant: the application’s own “View document” and any approve-time read of intake keys must use durable storage.
+2. **Locked application record** — modules **`applicant_dl`** and **`applicant_docs`**, **scoped by application id** (the **application folder** on S3):  
+   - `{tenant_slug}/applicant_dl/application/{application_id}/…` (license front/back, etc.)  
+   - `{tenant_slug}/applicant_docs/application/{application_id}/…` (W-9, medical, etc.)  
+   Intake `files` / `documents` slots on `person_applications` must be **updated** to these durable keys (and modules) in the same transaction as approve. Admin “View document” on the closed application reads **this** prefix, not staging and not People-only pointers.
+
+**Approve transaction (target):** for each intake blob — read from in-progress local staging (if needed) → **PutObject** to the application-folder key on S3 → **PutObject** (or server-side copy) to the `people_docs` key → persist DB + frozen intake JSON → delete local staging only after commit.
+
+Copying only into `people_docs` while leaving `applicant_*` on server disk or staging is **not** compliant.
+
+**Physical files:** Two objects on S3 at approval (application folder + people_docs). Keys differ; content is the same bytes unless a future owner decision allows shared object + dual pointers (not approved now).
 
 ### 3.2 While in progress (before approve)
 
@@ -109,7 +121,7 @@ Do not re-enable that pattern without §8.
 
 Before turning on staging/durable routing in any shared or production environment:
 
-1. **Onboarding approve** — atomic promote: `people_docs` **and** update application intake keys to durable `applicant_*` S3 objects (two copies or shared key policy documented; both views must work).
+1. **Onboarding approve** — atomic promote: **`people_docs`** copy **and** **`applicant_*/application/{application_id}/`** folder on S3 with intake JSON key rewrite (owner approved layout). Both views must work after approve.
 2. **Backfill / read fallback** — one-time migration or dual-path read (old key location + new staging root) for existing `storage_key` values; prove on disposable DB + cloned blobs.
 3. **Create load** — promote workspace draft PDF (and revised RCs) to durable load commercial module on create; update retention class / keys.
 4. **Fuel/toll stage** — promote on Process/Save + purge stage (existing module split, wired to promote).
@@ -127,6 +139,7 @@ Recommended delivery: **platform checkpoint** on an owner-named branch; **not** 
 | `96c033b1` | Implemented module→staging/durable routing + `_staging` root (**not authorized** as docs-only task; broke existing keys). |
 | `c1566153` | Revert of `96c033b1`. |
 | This file | Canonical spec replacing the 17-line stub. |
+| — (doc) | Owner: application-folder S3 layout on approve (§3.1). |
 
 ---
 
