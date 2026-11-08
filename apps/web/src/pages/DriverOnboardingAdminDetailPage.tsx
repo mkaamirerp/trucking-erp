@@ -73,6 +73,7 @@ type IntakePayload = {
   middle_name?: string;
   date_of_birth?: string;
   ssn?: string;
+  tax_id_last4?: string;
   nationality?: string;
   license_issue_date?: string;
   sex?: string;
@@ -214,11 +215,19 @@ function yesNoTag(v?: string) {
   return "—";
 }
 
-function last4(ssn?: string) {
-  if (!ssn) return "—";
-  const digits = ssn.replace(/\D/g, "");
-  if (!digits) return "—";
-  return `•••-••-${digits.slice(-4)}`;
+function maskTaxLast4(digits?: string | null) {
+  if (!digits || !String(digits).trim()) return "—";
+  const d = String(digits).replace(/\D/g, "");
+  if (d.length < 4) return `•••-••-${d}`;
+  return `•••-••-${d.slice(-4)}`;
+}
+
+function adminSsnDisplay(application: ApplicantApplication, p: IntakePayload) {
+  const fromApp = application.tax_id_last4;
+  if (fromApp) return maskTaxLast4(fromApp);
+  const fromIntake = typeof p.tax_id_last4 === "string" ? p.tax_id_last4 : undefined;
+  if (fromIntake) return maskTaxLast4(fromIntake);
+  return maskTaxLast4(p.ssn);
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -1702,7 +1711,7 @@ export default function DriverOnboardingAdminDetailPage() {
                     <Field label="Middle Name" value={fmt(p.middle_name)} />
                     <Field label="Last Name" value={fmt(application.last_name)} />
                     <Field label="Date of Birth" value={fmtDate(p.date_of_birth)} />
-                    <Field label="SSN" value={last4(p.ssn)} mono />
+                    <Field label="SSN" value={adminSsnDisplay(application, p)} mono />
                     <Field label="Nationality" value={fmt(p.nationality)} />
                     <Field label="Sex" value={fmt(p.sex)} />
                     <Field label="Height" value={fmt(p.height)} />

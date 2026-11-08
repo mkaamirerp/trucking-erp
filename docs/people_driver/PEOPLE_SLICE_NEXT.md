@@ -15,7 +15,7 @@ Track deferred work here so GitHub review and the agent todo list stay aligned.
 5. **Pytest** in `truckerp-api` with `TRUCKERP_DEV_PLAYGROUND=1` + demo host for people documents / onboarding tests.
 6. Update [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md) status lines when done.
 
-**Prereqs on laptop:** API @ `d63a892c+`, tenant @ `drop_person_applications_contact_columns_fmp`, nginx rebuilt from `apps/web/dist`.
+**Prereqs on laptop:** API @ `people-slice-1` head, tenant @ `person_application_tax_pii_fmp` (after contact drop), `PII_ENCRYPTION_KEY` in `local.env` / SSM, nginx rebuilt from `apps/web/dist`.
 
 ---
 

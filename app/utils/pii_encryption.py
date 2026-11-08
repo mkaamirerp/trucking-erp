@@ -13,21 +13,30 @@ from app.core.config import settings
 _fernet: Fernet | None = None
 
 
+class PiiEncryptionKeyMissingError(RuntimeError):
+    """Raised when tax id must be encrypted but PII_ENCRYPTION_KEY is unset or invalid."""
+
+
+def pii_encryption_configured() -> bool:
+    env_key = (getattr(settings, "pii_encryption_key", None) or "").strip()
+    return bool(env_key) and len(env_key) == 44
+
+
 def _get_pii_fernet() -> Fernet:
     global _fernet
     if _fernet is not None:
         return _fernet
     env_key = (getattr(settings, "pii_encryption_key", None) or "").strip()
     if not env_key or len(env_key) != 44:
-        raise RuntimeError(
-            "PII_ENCRYPTION_KEY must be set (44-char Fernet key). "
-            'Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"'
+        raise PiiEncryptionKeyMissingError(
+            "Tax ID storage is not configured (PII_ENCRYPTION_KEY missing or invalid). "
+            "Contact your administrator."
         )
     try:
         _fernet = Fernet(env_key.encode("utf-8"))
         return _fernet
     except Exception as e:
-        raise RuntimeError(f"PII_ENCRYPTION_KEY invalid: {e}") from e
+        raise PiiEncryptionKeyMissingError(f"PII_ENCRYPTION_KEY invalid: {e}") from e
 
 
 def encrypt_tax_identifier(plaintext: str) -> bytes:

@@ -42,6 +42,16 @@ def test_sanitize_intake_tax_for_api_strips_secrets() -> None:
     assert out.get("first_name") == "A"
 
 
+def test_backfill_encrypts_legacy_plaintext() -> None:
+    app = PersonApplication(tenant_id=1, application_type="DRIVER", requested_role_code="DRIVER", status="DRAFT")
+    app.intake_payload = {"ssn": "123-45-6789", "first_name": "Legacy"}
+    from app.services.person_application_tax_pii import backfill_person_application_tax_pii
+
+    assert backfill_person_application_tax_pii(app) is True
+    assert app.tax_id_encrypted is not None
+    assert "ssn" not in (app.intake_payload or {})
+
+
 def test_transfer_moves_ciphertext_to_person_and_scrubs_app_intake() -> None:
     app = PersonApplication(tenant_id=1, application_type="DRIVER", requested_role_code="DRIVER", status="SUBMITTED")
     app.tax_id_encrypted = b"cipher"

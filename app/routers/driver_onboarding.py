@@ -282,9 +282,24 @@ def _sanitize_intake_for_workflow(app: PersonApplication, intake: dict | None) -
 def _finalize_intake_payload(app: PersonApplication, intake: dict) -> dict:
     """Encrypt tax PII on the application row; scrub plain tax numbers from stored intake JSON."""
     from app.services.person_application_tax_pii import persist_tax_on_application_from_intake
+    from app.utils.pii_encryption import PiiEncryptionKeyMissingError
 
-    persisted = persist_tax_on_application_from_intake(app, dict(intake))
+    try:
+        persisted = persist_tax_on_application_from_intake(app, dict(intake))
+    except PiiEncryptionKeyMissingError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     return _sanitize_intake_for_workflow(app, persisted) or {}
+
+
+async def _maybe_backfill_application_tax_pii(
+    db: AsyncSession,
+    app: PersonApplication,
+) -> None:
+    from app.services.person_application_tax_pii import backfill_person_application_tax_pii
+
+    if backfill_person_application_tax_pii(app):
+        await db.commit()
+        await db.refresh(app)
 
 
 async def _get_person_application_admin_or_404(
@@ -1251,9 +1266,11 @@ def _person_application_to_out(
 ) -> ApplicantApplicationOut:
     from app.services.person_application_tax_pii import sanitize_intake_tax_for_api
 
-    intake = sanitize_intake_tax_for_api(
-        _sanitize_intake_for_workflow(app, dict(app.intake_payload or {})) or {}
-    ) or {}
+    from app.services.person_application_tax_pii import application_tax_last4_for_display
+
+    base_intake = _sanitize_intake_for_workflow(app, dict(app.intake_payload or {})) or {}
+    intake = sanitize_intake_tax_for_api(base_intake) or {}
+    tax_last4 = application_tax_last4_for_display(app, base_intake)
     first_name = intake_payload_scalar(intake, "first_name")
     last_name = intake_payload_scalar(intake, "last_name")
     phone = intake_payload_scalar(intake, "phone")
@@ -1307,6 +1324,10 @@ def _person_application_to_out(
         created_at=app.created_at,
         updated_at=app.updated_at,
         intake_payload=intake,
+        tax_id_last4=tax_last4,
+        tax_id_type=getattr(app, "tax_id_type", None),
+        tax_id_country=getattr(app, "tax_id_country", None),
+        tax_id_on_file=bool(getattr(app, "tax_id_encrypted", None) or tax_last4),
         document_resume_active=document_resume_active,
     )
     if include_review_meta:
@@ -1331,6 +1352,7 @@ async def get_applicant_application(
 ):
     """Get person application by invite token (no session required)."""
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
+    await _maybe_backfill_application_tax_pii(db, app)
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     intake = dict(app.intake_payload or {})
     followup_done = bool(intake.get("document_followup_completed_at"))
@@ -1510,7 +1532,11 @@ async def reset_applicant_application(
     if "step" not in preserved_intake:
         preserved_intake["step"] = "dl_upload" if _is_driver_workflow_application(app) else "common"
 
-    app.intake_payload = _finalize_intake_payload(app, preserved_intake)
+    from app.services.person_application_tax_pii import wipe_application_tax_secrets
+
+    wipe_application_tax_secrets(app, keep_last4_in_intake=False)
+    app.intake_payload = _sanitize_intake_for_workflow(app, preserved_intake) or {}
+    app.intake_submitted_snapshot = None
 
     await db.commit()
     await db.refresh(app)
@@ -2355,6 +2381,7 @@ async def get_person_application_admin(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    await _maybe_backfill_application_tax_pii(db, app)
     return _person_application_to_out(app, include_review_meta=True)
 
 

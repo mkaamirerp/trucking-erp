@@ -134,6 +134,16 @@ class ApplicantApplicationOut(BaseModel):
     submitted_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
+    tax_id_last4: Optional[str] = Field(
+        None,
+        description="Last four digits of SSN/SIN for display only (never the full number).",
+    )
+    tax_id_type: Optional[str] = Field(None, description="SSN or SIN when known.")
+    tax_id_country: Optional[str] = Field(None, description="Tax id country context when known.")
+    tax_id_on_file: bool = Field(
+        default=False,
+        description="True when a tax identifier is stored encrypted on the application (applicant need not re-enter).",
+    )
     intake_payload: Optional[dict[str, Any]] = None
     #: Admin-only: frozen applicant intake at submit (omit on applicant-facing responses if unset).
     intake_submitted_snapshot: Optional[dict[str, Any]] = None

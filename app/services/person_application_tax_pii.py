@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from copy import deepcopy
 from typing import Any
 
@@ -12,9 +13,10 @@ from app.services.people_workspace import (
     _clean_person_text,
     _digits_only,
     _infer_tax_id_type,
-    intake_payload_scalar,
 )
-from app.utils.pii_encryption import encrypt_tax_identifier
+from app.utils.pii_encryption import PiiEncryptionKeyMissingError, encrypt_tax_identifier, pii_encryption_configured
+
+logger = logging.getLogger(__name__)
 
 _PLAIN_TAX_INTAKE_KEYS = frozenset(
     {
@@ -39,6 +41,10 @@ def extract_plain_tax_digits_from_intake(intake: dict[str, Any]) -> tuple[str, b
     return "", False
 
 
+def intake_has_plain_tax_keys(intake: dict[str, Any]) -> bool:
+    return any(k in intake for k in _PLAIN_TAX_INTAKE_KEYS)
+
+
 def scrub_plain_tax_from_intake(intake: dict[str, Any]) -> dict[str, Any]:
     out = dict(intake)
     for key in _PLAIN_TAX_INTAKE_KEYS:
@@ -46,12 +52,41 @@ def scrub_plain_tax_from_intake(intake: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def application_tax_last4_for_display(
+    app: PersonApplication,
+    intake: dict[str, Any] | None = None,
+) -> str | None:
+    if getattr(app, "tax_id_last4", None):
+        return str(app.tax_id_last4)
+    i = intake or {}
+    last4 = _clean_person_text(i.get("tax_id_last4"))
+    if not last4:
+        return None
+    digits = _digits_only(last4)
+    return digits[-4:] if len(digits) >= 4 else digits or None
+
+
+def _scrub_tax_dict_preserving_last4(data: dict[str, Any], last4: str | None) -> dict[str, Any]:
+    cleaned = scrub_plain_tax_from_intake(data)
+    if last4:
+        cleaned["tax_id_last4"] = last4
+    return cleaned
+
+
 def persist_tax_on_application_from_intake(app: PersonApplication, intake: dict[str, Any]) -> dict[str, Any]:
     """Encrypt full tax id on the application row; return intake with plain tax keys removed."""
     digits, used_sin = extract_plain_tax_digits_from_intake(intake)
     cleaned = scrub_plain_tax_from_intake(intake)
     if not digits:
+        if app.tax_id_last4 and "tax_id_last4" not in cleaned:
+            cleaned["tax_id_last4"] = app.tax_id_last4
         return scrub_plain_tax_from_intake(cleaned)
+
+    if not pii_encryption_configured():
+        raise PiiEncryptionKeyMissingError(
+            "Tax ID storage is not configured (PII_ENCRYPTION_KEY missing or invalid). "
+            "Contact your administrator."
+        )
 
     encrypted = encrypt_tax_identifier(digits)
     app.tax_id_encrypted = encrypted
@@ -71,6 +106,41 @@ def persist_tax_on_application_from_intake(app: PersonApplication, intake: dict[
     if raw_country:
         app.tax_id_country = raw_country[:10]
     return cleaned
+
+
+def backfill_person_application_tax_pii(app: PersonApplication) -> bool:
+    """Encrypt legacy plain tax in intake JSON and scrub snapshots. Returns True if the row was mutated."""
+    changed = False
+    intake = dict(app.intake_payload or {}) if isinstance(app.intake_payload, dict) else {}
+    digits, _ = extract_plain_tax_digits_from_intake(intake)
+    if digits:
+        if not pii_encryption_configured():
+            logger.warning(
+                "person_application_tax_pii_backfill_skipped application_id=%s reason=no_pii_key",
+                getattr(app, "id", None),
+            )
+        else:
+            app.intake_payload = persist_tax_on_application_from_intake(app, intake)
+            changed = True
+    elif intake_has_plain_tax_keys(intake):
+        app.intake_payload = _scrub_tax_dict_preserving_last4(intake, getattr(app, "tax_id_last4", None))
+        changed = True
+
+    snap = getattr(app, "intake_submitted_snapshot", None)
+    if isinstance(snap, dict):
+        snap_dict = dict(snap)
+        snap_digits, _ = extract_plain_tax_digits_from_intake(snap_dict)
+        last4 = application_tax_last4_for_display(app, dict(app.intake_payload or {}))
+        if snap_digits:
+            if pii_encryption_configured() and not getattr(app, "tax_id_encrypted", None):
+                persist_tax_on_application_from_intake(app, snap_dict)
+            app.intake_submitted_snapshot = _scrub_tax_dict_preserving_last4(snap_dict, last4)
+            changed = True
+        elif intake_has_plain_tax_keys(snap_dict):
+            app.intake_submitted_snapshot = _scrub_tax_dict_preserving_last4(snap_dict, last4)
+            changed = True
+
+    return changed
 
 
 def wipe_application_tax_secrets(app: PersonApplication, *, keep_last4_in_intake: bool = True) -> None:
@@ -106,7 +176,8 @@ def transfer_application_tax_to_person_on_approve(
         app.intake_payload = cleaned
         snapshot = getattr(app, "intake_submitted_snapshot", None)
         if isinstance(snapshot, dict):
-            app.intake_submitted_snapshot = scrub_plain_tax_from_intake(deepcopy(snapshot))
+            last4 = person.tax_id_last4
+            app.intake_submitted_snapshot = _scrub_tax_dict_preserving_last4(deepcopy(snapshot), last4)
 
 
 def sanitize_intake_tax_for_api(intake: dict[str, Any] | None) -> dict[str, Any] | None:

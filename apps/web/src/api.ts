@@ -2671,6 +2671,10 @@ export type ApplicantApplication = {
   submitted_at?: string | null;
   created_at: string;
   updated_at: string;
+  tax_id_last4?: string | null;
+  tax_id_type?: string | null;
+  tax_id_country?: string | null;
+  tax_id_on_file?: boolean;
   intake_payload?: Record<string, unknown> | null;
   /** Admin GET: frozen intake JSON at applicant submit (evidence). */
   intake_submitted_snapshot?: Record<string, unknown> | null;

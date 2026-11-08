@@ -348,6 +348,7 @@ export default function OnboardingApplicantPage() {
 
   // Step 2 local state
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [taxIdOnFileLast4, setTaxIdOnFileLast4] = useState<string | null>(null);
 
   // Step 3 local state
   const [jobs, setJobs] = useState<JobEntry[]>([{ ...EMPTY_JOB }]);
@@ -386,6 +387,7 @@ export default function OnboardingApplicantPage() {
         const data = await getPersonApplicationByOnboardingToken(token);
         if (cancelled) return;
         setApp(data);
+        setTaxIdOnFileLast4(data.tax_id_last4?.trim() || null);
         const intake = (data.intake_payload as any) || {};
         setForm((f) =>
           hydrateOnboardingFormFromIntake(
@@ -639,6 +641,7 @@ export default function OnboardingApplicantPage() {
       const resetApp = await resetPersonApplicationDraft({ appId: app.id, onboardingToken: token });
       const intake = (resetApp.intake_payload as Record<string, any>) || {};
       setApp(resetApp);
+      setTaxIdOnFileLast4(resetApp.tax_id_last4?.trim() || null);
       setForm(hydrateOnboardingFormFromIntake({ ...EMPTY_FORM }, intake, "initial"));
       setJobs([{ ...EMPTY_JOB }]);
       setRefs([{ ...EMPTY_REF }, { ...EMPTY_REF }]);
@@ -1221,8 +1224,11 @@ export default function OnboardingApplicantPage() {
                 <Field label="Date of Birth">
                   <input className={`${inp} ${dlReviewAccent(sources.date_of_birth, edited.date_of_birth, form.date_of_birth)}`} type="date" value={form.date_of_birth} onChange={e => setF("date_of_birth", e.target.value)} />
                 </Field>
-                <Field label="SSN (last 4 optional)">
+                <Field label="SSN">
                   <input className={inp} value={form.ssn} onChange={e => setF("ssn", e.target.value)} placeholder="XXX-XX-XXXX" />
+                  {taxIdOnFileLast4 && !(form.ssn || "").trim() ? (
+                    <p className="mt-1 text-xs text-gray-400">On file: •••-••-{taxIdOnFileLast4.replace(/\D/g, "").slice(-4)}</p>
+                  ) : null}
                 </Field>
                 <Field label="Nationality">
                   <input className={inp} value={form.nationality} onChange={e => setF("nationality", e.target.value)} placeholder="e.g. US Citizen" />
