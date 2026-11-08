@@ -22,6 +22,7 @@ from app.core.storage import (
     purge_fuel_bvd_stage_files,
     purge_fuel_nationwide_import_files,
     purge_fuel_nationwide_stage_files,
+    reset_storage_backends_for_tests,
     serve_file,
 )
 
@@ -167,39 +168,55 @@ class TestLocalStorageBackend:
 
 class TestGetStorage:
     def test_local_by_default(self) -> None:
-        import app.core.storage as storage_mod
-        orig_engine = storage_mod._engine
-        try:
-            storage_mod._engine = None
-            with patch("app.core.storage.settings") as mock:
-                mock.storage_provider = "local"
-                mock.local_storage_dir = None
-                mock.company_docs_dir = None
-                backend = get_storage()
-                assert isinstance(backend, LocalStorageBackend)
-        finally:
-            storage_mod._engine = orig_engine
+        reset_storage_backends_for_tests()
+        with patch("app.core.storage.settings") as mock:
+            mock.storage_provider = "local"
+            mock.local_storage_dir = None
+            mock.staging_local_storage_dir = None
+            mock.company_docs_dir = None
+            backend = get_storage("people_docs")
+            assert isinstance(backend, LocalStorageBackend)
 
     def test_s3_when_configured(self) -> None:
         try:
             import boto3  # noqa: F401
         except ImportError:
             pytest.skip("boto3 not installed")
-        import app.core.storage as storage_mod
-        orig_engine = storage_mod._engine
+        reset_storage_backends_for_tests()
+        with patch("app.core.storage.settings") as mock:
+            mock.storage_provider = "s3"
+            mock.aws_region = "us-east-1"
+            mock.s3_bucket = "test-bucket"
+            mock.s3_prefix = ""
+            mock.staging_local_storage_dir = None
+            mock.local_storage_dir = None
+            mock.company_docs_dir = None
+            with patch("boto3.client") as mock_client:
+                mock_client.return_value = MagicMock()
+                backend = get_storage("people_docs")
+                assert isinstance(backend, S3StorageBackend)
+
+    def test_staging_stays_local_when_durable_is_s3(self) -> None:
         try:
-            storage_mod._engine = None
-            with patch("app.core.storage.settings") as mock:
-                mock.storage_provider = "s3"
-                mock.aws_region = "us-east-1"
-                mock.s3_bucket = "test-bucket"
-                mock.s3_prefix = ""
-                with patch("boto3.client") as mock_client:
-                    mock_client.return_value = MagicMock()
-                    backend = get_storage()
-                    assert isinstance(backend, S3StorageBackend)
-        finally:
-            storage_mod._engine = orig_engine
+            import boto3  # noqa: F401
+        except ImportError:
+            pytest.skip("boto3 not installed")
+        reset_storage_backends_for_tests()
+        with patch("app.core.storage.settings") as mock:
+            mock.storage_provider = "s3"
+            mock.aws_region = "us-east-1"
+            mock.s3_bucket = "test-bucket"
+            mock.s3_prefix = ""
+            mock.staging_local_storage_dir = None
+            mock.local_storage_dir = None
+            mock.company_docs_dir = None
+            with patch("boto3.client") as mock_client:
+                mock_client.return_value = MagicMock()
+                assert isinstance(get_storage("applicant_dl"), LocalStorageBackend)
+                assert isinstance(get_storage("fuel_bvd_stage"), LocalStorageBackend)
+                assert isinstance(get_storage("load_workspace_drafts"), LocalStorageBackend)
+                assert isinstance(get_storage("people_docs"), S3StorageBackend)
+                assert isinstance(get_storage("fuel_bvd"), S3StorageBackend)
 
 
 def _local_backend(tmp_path: Path, *, company_docs_dir: str | None = None) -> LocalStorageBackend:
@@ -299,14 +316,11 @@ class TestLocalPathTraversal:
         finally:
             _stop_backend(backend)
 
-    def test_serve_file_traversal_is_404(self, tmp_path: Path) -> None:
-        import app.core.storage as storage_mod
-
+    def test_serve_file_traversal_is_404(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         secret = tmp_path / "secret.txt"
         secret.write_bytes(b"TOP-SECRET")
         backend = _local_backend(tmp_path)
-        orig = storage_mod._engine
-        storage_mod._engine = backend
+        monkeypatch.setattr("app.core.storage.get_storage", lambda module=None: backend)
         try:
             with pytest.raises(HTTPException) as exc:
                 serve_file("../secret.txt", "applicant_dl", "pytest")
@@ -315,7 +329,6 @@ class TestLocalPathTraversal:
                 serve_file(str(secret), "driver_docs", "pytest")
             assert exc_abs.value.status_code == 404
         finally:
-            storage_mod._engine = orig
             _stop_backend(backend)
 
 
@@ -352,7 +365,7 @@ class TestS3KeyAuthorization:
         backend = MagicMock()
         backend.exists.return_value = True
         backend.stream_chunks.return_value = iter([b"owned-bytes"])
-        monkeypatch.setattr(storage_mod, "get_storage", lambda: backend)
+        monkeypatch.setattr(storage_mod, "get_storage", lambda module=None: backend)
         response = serve_file(
             "pytest/applicant_docs/application/4/abc.pdf",
             "applicant_docs",
@@ -383,8 +396,6 @@ class TestS3KeyAuthorization:
 
         listed = self._backend()
         listed._client.list_objects_v2.return_value = {"Contents": [], "IsTruncated": False}
-        orig = storage_mod._engine
-        storage_mod._engine = listed
         cases = (
             (purge_applicant_dl_application, ("tenant-a", 12), "tenant-a/applicant_dl/application/12/"),
             (
@@ -408,6 +419,8 @@ class TestS3KeyAuthorization:
                 "tenant-a/fuel_bvd/import/import-1/",
             ),
         )
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setattr(storage_mod, "get_storage", lambda module=None: listed)
         try:
             for fn, args, prefix in cases:
                 listed._client.list_objects_v2.reset_mock()
@@ -416,4 +429,4 @@ class TestS3KeyAuthorization:
                 assert fn(*args) == 0
                 assert listed._client.list_objects_v2.call_args.kwargs["Prefix"] == prefix
         finally:
-            storage_mod._engine = orig
+            monkeypatch.undo()

@@ -414,7 +414,7 @@ async def upload_pdf_to_intake_thread(
     if not fn.lower().endswith(".pdf"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be a PDF")
 
-    stored = await get_storage().save_upload(tenant_slug, "email_intake", "thread", thread_id, file)
+    stored = await get_storage("email_intake").save_upload(tenant_slug, "email_intake", "thread", thread_id, file)
 
     now = datetime.now(timezone.utc)
     ext_mid = f"web-upload:{uuid.uuid4().hex}"

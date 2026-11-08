@@ -150,7 +150,7 @@ async def test_load_rate_confirmation_pdf_armstrong_selectable_text(
             )
             draft_id = draft.id
 
-        stored = await get_storage().save_bytes(
+        stored = await get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).save_bytes(
             tenant_slug,
             LOAD_WORKSPACE_DRAFT_PDF_MODULE,
             "workspace_draft",
@@ -248,7 +248,7 @@ async def test_workspace_draft_rate_confirmation_pdf_content_disposition_inline(
             )
             draft_id = draft.id
 
-        stored = await get_storage().save_bytes(
+        stored = await get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).save_bytes(
             integration_tenant_slug(),
             LOAD_WORKSPACE_DRAFT_PDF_MODULE,
             "workspace_draft",
@@ -330,7 +330,7 @@ async def test_load_rate_confirmation_pdf_sha256_mismatch_refused(override_auth_
             )
             draft_id = draft.id
 
-        stored = await get_storage().save_bytes(
+        stored = await get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).save_bytes(
             tenant_slug,
             LOAD_WORKSPACE_DRAFT_PDF_MODULE,
             "workspace_draft",

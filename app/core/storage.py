@@ -29,6 +29,31 @@ DEFAULT_PAY_DOCS_DIR = STORAGE_ROOT / "pay_documents"
 DEFAULT_COMPANY_DOCS_DIR = STORAGE_ROOT / "company_docs"
 DEFAULT_APPLICANT_DL_DIR = DEFAULT_LOCAL_DIR / "applicant_dl"
 
+# In-review uploads (local). Commit paths use durable storage (S3 when configured).
+STAGING_STORAGE_MODULES: frozenset[str] = frozenset(
+    {
+        "applicant_dl",
+        "applicant_docs",
+        "fuel_bvd_stage",
+        "fuel_nationwide_stage",
+        "fuel_manual_entry_stage",
+        "load_workspace_drafts",
+        "load_workspace_draft",
+    }
+)
+
+
+def is_staging_storage_module(module: str | None) -> bool:
+    return (module or "").strip() in STAGING_STORAGE_MODULES
+
+
+def staging_storage_root() -> Path:
+    raw = (settings.staging_local_storage_dir or "").strip()
+    if raw:
+        return Path(raw).resolve()
+    base = Path(settings.local_storage_dir or str(STORAGE_ROOT)).resolve()
+    return base / "_staging"
+
 
 @dataclass(frozen=True)
 class StoredFile:
@@ -165,7 +190,12 @@ class StorageBackend(ABC):
 
 
 class LocalStorageBackend(StorageBackend):
+    def __init__(self, *, storage_root: Path | str | None = None) -> None:
+        self._root_override = Path(storage_root).resolve() if storage_root else None
+
     def _storage_root(self) -> Path:
+        if self._root_override is not None:
+            return self._root_override
         return Path(settings.local_storage_dir or str(STORAGE_ROOT)).resolve()
 
     def _module_dir(self, module: str) -> Path:
@@ -464,38 +494,62 @@ class S3StorageBackend(StorageBackend):
             pass
 
 
-_engine: StorageBackend | None = None
+_durable_engine: StorageBackend | None = None
+_staging_engine: StorageBackend | None = None
 
 
-def get_storage() -> StorageBackend:
-    global _engine
-    if _engine is None:
+def reset_storage_backends_for_tests() -> None:
+    """Clear cached backends (unit tests only)."""
+    global _durable_engine, _staging_engine
+    _durable_engine = None
+    _staging_engine = None
+
+
+def get_staging_storage() -> LocalStorageBackend:
+    global _staging_engine
+    if _staging_engine is None:
+        root = staging_storage_root()
+        root.mkdir(parents=True, exist_ok=True)
+        _staging_engine = LocalStorageBackend(storage_root=root)
+    return _staging_engine
+
+
+def get_durable_storage() -> StorageBackend:
+    global _durable_engine
+    if _durable_engine is None:
         provider = (settings.storage_provider or "local").lower()
         if provider == "s3":
-            _engine = S3StorageBackend()
+            _durable_engine = S3StorageBackend()
         else:
-            _engine = LocalStorageBackend()
-    return _engine
+            _durable_engine = LocalStorageBackend()
+    return _durable_engine
+
+
+def get_storage(module: str | None = None) -> StorageBackend:
+    """Route by module: staging paths stay local; committed tenant docs use durable (S3 when set)."""
+    if is_staging_storage_module(module):
+        return get_staging_storage()
+    return get_durable_storage()
 
 
 def resolve_storage_path(storage_key: str, default_dir: Path | None = None) -> Path:
     """Resolve storage key to local path. Local backend only; use stream_for_download for S3."""
-    backend = get_storage()
+    mod = "pay_documents" if (default_dir and DEFAULT_PAY_DOCS_DIR == default_dir) else "driver_docs"
+    backend = get_storage(mod)
     if isinstance(backend, LocalStorageBackend):
-        mod = "pay_documents" if (default_dir and DEFAULT_PAY_DOCS_DIR == default_dir) else "driver_docs"
         return backend._key_to_path(storage_key, mod, None)
     raise RuntimeError("resolve_storage_path only supported for local storage")
 
 
 def resolve_applicant_dl_path(storage_key: str) -> Path:
-    backend = get_storage()
+    backend = get_storage("applicant_dl")
     if isinstance(backend, LocalStorageBackend):
         return backend._key_to_path(storage_key, "applicant_dl", None)
     raise RuntimeError("resolve_applicant_dl_path only supported for local storage (PDF417)")
 
 
 def resolve_applicant_doc_path(storage_key: str) -> Path:
-    backend = get_storage()
+    backend = get_storage("applicant_docs")
     if isinstance(backend, LocalStorageBackend):
         return backend._key_to_path(storage_key, "applicant_docs", None)
     raise RuntimeError("resolve_applicant_doc_path only supported for local storage")
@@ -504,7 +558,7 @@ def resolve_applicant_doc_path(storage_key: str) -> Path:
 @contextmanager
 def readable_path(storage_key: str, module: str, tenant_slug: str | None = None):
     """Yield a Path for reading. For S3, uses temp file (auto-cleaned)."""
-    backend = get_storage()
+    backend = get_storage(module)
     if isinstance(backend, LocalStorageBackend):
         yield backend._key_to_path(storage_key, module, tenant_slug)
         return
@@ -521,7 +575,7 @@ def readable_path(storage_key: str, module: str, tenant_slug: str | None = None)
 
 async def save_driver_doc_upload(tenant_slug: str, document_id: int, file: UploadFile) -> StoredFile:
     """Legacy name; stores under ``people_docs``."""
-    return await get_storage().save_upload(
+    return await get_storage("people_docs").save_upload(
         tenant_slug, "people_docs", "document", document_id, file
     )
 
@@ -529,7 +583,7 @@ async def save_driver_doc_upload(tenant_slug: str, document_id: int, file: Uploa
 async def save_person_doc_upload(
     tenant_slug: str, person_id: int, document_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_storage().save_upload(
+    return await get_storage("people_docs").save_upload(
         tenant_slug, "people_docs", "person", f"{person_id}/doc/{document_id}", file
     )
 
@@ -545,9 +599,9 @@ async def copy_storage_blob_to_person_document(
     content_type: str | None,
 ) -> StoredFile:
     """Copy bytes from applicant (or legacy) storage into a person document slot."""
-    backend = get_storage()
-    body = backend.read_bytes(source_storage_key, source_module, tenant_slug)
-    return await backend.save_bytes(
+    src = get_storage(source_module)
+    body = src.read_bytes(source_storage_key, source_module, tenant_slug)
+    return await get_storage("people_docs").save_bytes(
         tenant_slug,
         "people_docs",
         "person",
@@ -561,7 +615,7 @@ async def copy_storage_blob_to_person_document(
 async def save_applicant_dl_upload(
     tenant_slug: str, application_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_storage().save_upload(
+    return await get_storage("applicant_dl").save_upload(
         tenant_slug, "applicant_dl", "application", application_id, file
     )
 
@@ -574,7 +628,7 @@ async def save_applicant_dl_processed_bytes(
     original_storage_key: str,
 ) -> StoredFile:
     stem = Path(original_storage_key).name.rsplit(".", 1)[0]
-    return await get_storage().save_bytes(
+    return await get_storage("applicant_dl").save_bytes(
         tenant_slug,
         "applicant_dl",
         "application",
@@ -622,7 +676,7 @@ def purge_applicant_dl_application(
         raise StorageKeyError("invalid storage key")
     if int(application_id) <= 0:
         raise StorageKeyError("invalid storage key")
-    backend = get_storage()
+    backend = get_storage(module)
     prefix = f"{tenant_slug}/{module}/application/{int(application_id)}/"
     if isinstance(backend, LocalStorageBackend):
         dir_path = backend._key_to_path(f"{prefix}__purge__", module, tenant_slug).parent
@@ -656,13 +710,13 @@ def purge_applicant_dl_application(
 async def save_applicant_doc_upload(
     tenant_slug: str, application_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_storage().save_upload(
+    return await get_storage("applicant_docs").save_upload(
         tenant_slug, "applicant_docs", "application", application_id, file
     )
 
 
 async def save_company_doc_upload(tenant_slug: str, company_id: int, file: UploadFile) -> StoredFile:
-    return await get_storage().save_upload(
+    return await get_storage("company_docs").save_upload(
         tenant_slug, "company_docs", "company", company_id, file
     )
 
@@ -675,7 +729,7 @@ async def save_fuel_bvd_import_bytes(
     filename_hint: str,
 ) -> StoredFile:
     """Store original BVD PDF for Implementation 1 extraction review."""
-    return await get_storage().save_bytes(
+    return await get_storage("fuel_bvd").save_bytes(
         tenant_slug,
         "fuel_bvd",
         "import",
@@ -693,7 +747,7 @@ async def save_fuel_nationwide_import_bytes(
     *,
     filename_hint: str,
 ) -> StoredFile:
-    return await get_storage().save_bytes(
+    return await get_storage("fuel_nationwide").save_bytes(
         tenant_slug,
         "fuel_nationwide",
         "import",
@@ -712,7 +766,7 @@ async def save_fuel_nationwide_stage_bytes(
     filename_hint: str,
     content_type: str = "application/pdf",
 ) -> StoredFile:
-    return await get_storage().save_bytes(
+    return await get_storage("fuel_nationwide_stage").save_bytes(
         tenant_slug,
         "fuel_nationwide_stage",
         "stage",
@@ -726,7 +780,7 @@ async def save_fuel_nationwide_stage_bytes(
 def purge_fuel_nationwide_stage_files(tenant_slug: str, stage_id: str) -> int:
     import shutil
 
-    backend = get_storage()
+    backend = get_storage("fuel_nationwide_stage")
     prefix = f"{tenant_slug}/fuel_nationwide_stage/stage/{stage_id}/"
     if isinstance(backend, LocalStorageBackend):
         dir_path = backend._key_to_path(f"{prefix}__purge__", "fuel_nationwide_stage", tenant_slug).parent
@@ -760,7 +814,7 @@ def purge_fuel_nationwide_stage_files(tenant_slug: str, stage_id: str) -> int:
 def purge_fuel_nationwide_import_files(tenant_slug: str, import_id: str) -> int:
     import shutil
 
-    backend = get_storage()
+    backend = get_storage("fuel_nationwide")
     prefix = f"{tenant_slug}/fuel_nationwide/import/{import_id}/"
     if isinstance(backend, LocalStorageBackend):
         dir_path = backend._key_to_path(f"{prefix}__purge__", "fuel_nationwide", tenant_slug).parent
@@ -800,7 +854,7 @@ async def save_fuel_bvd_stage_bytes(
     content_type: str = "application/pdf",
 ) -> StoredFile:
     """Temporary BVD source file before Process commits permanent evidence."""
-    return await get_storage().save_bytes(
+    return await get_storage("fuel_bvd_stage").save_bytes(
         tenant_slug,
         "fuel_bvd_stage",
         "stage",
@@ -815,7 +869,7 @@ def purge_fuel_bvd_stage_files(tenant_slug: str, stage_id: str) -> int:
     """Delete all objects under fuel_bvd_stage/stage/{stage_id}/ (idempotent)."""
     import shutil
 
-    backend = get_storage()
+    backend = get_storage("fuel_bvd_stage")
     prefix = f"{tenant_slug}/fuel_bvd_stage/stage/{stage_id}/"
     if isinstance(backend, LocalStorageBackend):
         dir_path = backend._key_to_path(f"{prefix}__purge__", "fuel_bvd_stage", tenant_slug).parent
@@ -850,7 +904,7 @@ def purge_fuel_bvd_import_files(tenant_slug: str, import_id: str) -> int:
     """Best-effort delete permanent import objects (orphan cleanup on failed commit)."""
     import shutil
 
-    backend = get_storage()
+    backend = get_storage("fuel_bvd")
     prefix = f"{tenant_slug}/fuel_bvd/import/{import_id}/"
     if isinstance(backend, LocalStorageBackend):
         dir_path = backend._key_to_path(f"{prefix}__purge__", "fuel_bvd", tenant_slug).parent
@@ -902,7 +956,7 @@ def serve_file(
 ) -> Response:
     """Serve a file (inline display). Works for local and S3. Streams for large files."""
     from fastapi import HTTPException
-    backend = get_storage()
+    backend = get_storage(module)
     ct = content_type or _content_type_from_suffix(storage_key)
     fname = filename or Path(storage_key).name or "file"
     try:
@@ -939,7 +993,7 @@ async def save_toll_csv_file_bytes(
     filename_hint: str,
 ) -> StoredFile:
     """Store original Toll CSV FILE bytes. Pointer goes on toll_source_batches.source_storage_ref."""
-    return await get_storage().save_bytes(
+    return await get_storage("toll").save_bytes(
         tenant_slug,
         "toll",
         "csv",
@@ -956,7 +1010,7 @@ def delete_toll_csv_file(
     tenant_slug: str | None = None,
 ) -> None:
     """Remove one Toll CSV object previously saved by save_toll_csv_file_bytes."""
-    get_storage().delete(storage_key, module="toll", tenant_slug=tenant_slug)
+    get_storage("toll").delete(storage_key, module="toll", tenant_slug=tenant_slug)
 
 
 async def save_toll_pdf_file_bytes(
@@ -967,7 +1021,7 @@ async def save_toll_pdf_file_bytes(
     filename_hint: str,
 ) -> StoredFile:
     """Store original Toll PDF FILE bytes. Pointer stays on toll_source_batches.source_storage_ref."""
-    return await get_storage().save_bytes(
+    return await get_storage("toll").save_bytes(
         tenant_slug,
         "toll",
         "pdf",
@@ -984,7 +1038,7 @@ def delete_toll_pdf_file(
     tenant_slug: str | None = None,
 ) -> None:
     """Remove one Toll PDF object previously saved by save_toll_pdf_file_bytes."""
-    get_storage().delete(storage_key, module="toll", tenant_slug=tenant_slug)
+    get_storage("toll").delete(storage_key, module="toll", tenant_slug=tenant_slug)
 
 
 async def put_bytes_at_storage_key(
@@ -1004,7 +1058,7 @@ async def put_bytes_at_storage_key(
     """
     if not storage_key or ".." in storage_key or storage_key.startswith("/"):
         raise ValueError("invalid storage_key")
-    backend = get_storage()
+    backend = get_storage(module)
     if not allow_overwrite and backend.exists(storage_key, module, tenant_slug):
         raise FileExistsError(f"storage key already exists: {storage_key}")
     original = _safe_filename(filename_hint)
@@ -1039,7 +1093,7 @@ async def save_fuel_manual_entry_stage_bytes(
     content_type: str = "application/pdf",
 ) -> StoredFile:
     """Receipt attachment for manual fuel entry draft (pre-Process evidence)."""
-    return await get_storage().save_bytes(
+    return await get_storage("fuel_manual_entry_stage").save_bytes(
         tenant_slug,
         "fuel_manual_entry_stage",
         "stage",
@@ -1060,7 +1114,7 @@ def download_response(
 ) -> Response:
     """Return FileResponse (local) or StreamingResponse (S3) for document download. Streams for large files."""
     from fastapi import HTTPException
-    backend = get_storage()
+    backend = get_storage(module)
     fname = filename or Path(storage_key).name or "document.pdf"
     if disposition not in ("attachment", "inline"):
         disposition = "attachment"

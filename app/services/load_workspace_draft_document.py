@@ -1571,7 +1571,7 @@ async def parse_and_attach_workspace_draft_pdf(
     ctx["workspace_draft_id"] = str(draft_id)
     parse = parse.model_copy(update={"context": ctx})
 
-    stored = await get_storage().save_bytes(
+    stored = await get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).save_bytes(
         tenant_slug,
         LOAD_WORKSPACE_DRAFT_PDF_MODULE,
         "workspace_draft",
@@ -1613,7 +1613,7 @@ async def parse_and_attach_workspace_draft_pdf(
     updated = result.scalar_one_or_none()
     if updated is None:
         await db.rollback()
-        get_storage().delete(
+        get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).delete(
             stored.storage_key,
             module=LOAD_WORKSPACE_DRAFT_PDF_MODULE,
             tenant_slug=tenant_slug,
@@ -1629,7 +1629,7 @@ async def parse_and_attach_workspace_draft_pdf(
         await db.refresh(updated)
     except Exception:
         await db.rollback()
-        get_storage().delete(
+        get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).delete(
             stored.storage_key,
             module=LOAD_WORKSPACE_DRAFT_PDF_MODULE,
             tenant_slug=tenant_slug,
@@ -1637,7 +1637,7 @@ async def parse_and_attach_workspace_draft_pdf(
         raise
 
     if previous_key and previous_key != stored.storage_key:
-        get_storage().delete(
+        get_storage(LOAD_WORKSPACE_DRAFT_PDF_MODULE).delete(
             previous_key,
             module=LOAD_WORKSPACE_DRAFT_PDF_MODULE,
             tenant_slug=tenant_slug,

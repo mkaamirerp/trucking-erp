@@ -414,8 +414,9 @@ async def process_nationwide_stage_to_permanent(
             },
         )
 
-    storage = get_storage()
-    pdf_bytes = storage.read_bytes(stage.source_storage_ref, module="fuel_nationwide_stage", tenant_slug=tenant_slug)
+    pdf_bytes = get_storage("fuel_nationwide_stage").read_bytes(
+        stage.source_storage_ref, module="fuel_nationwide_stage", tenant_slug=tenant_slug
+    )
     from app.services.fuel_nationwide_extraction import FuelNationwideExtractedRow
 
     dup_rows = [

@@ -118,7 +118,9 @@ async def delete_ephemeral_workspace_draft_pdf(
         return
     if await storage_key_referenced_by_commercial_evidence(db, tenant_id, key):
         return
-    get_storage().delete(key, module=_LOAD_WORKSPACE_DRAFT_PDF_MODULE, tenant_slug=tenant_slug)
+    get_storage(_LOAD_WORKSPACE_DRAFT_PDF_MODULE).delete(
+        key, module=_LOAD_WORKSPACE_DRAFT_PDF_MODULE, tenant_slug=tenant_slug
+    )
 
 
 async def discard_workspace_draft(

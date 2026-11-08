@@ -83,7 +83,7 @@ async def upload_load_pod_evidence(
     filename_hint = file.filename or f"pod{_ext}"
     sha256 = hashlib.sha256(data).hexdigest()
 
-    stored = await get_storage().save_bytes(
+    stored = await get_storage(LOAD_POD_MODULE).save_bytes(
         tenant_slug,
         LOAD_POD_MODULE,
         "load",
@@ -131,7 +131,7 @@ async def upload_load_pod_evidence(
         await db.commit()
     except Exception:
         await db.rollback()
-        get_storage().delete(stored.storage_key, module=LOAD_POD_MODULE, tenant_slug=tenant_slug)
+        get_storage(LOAD_POD_MODULE).delete(stored.storage_key, module=LOAD_POD_MODULE, tenant_slug=tenant_slug)
         raise
 
     await db.refresh(row)
