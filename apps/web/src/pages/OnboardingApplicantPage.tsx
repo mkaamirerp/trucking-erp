@@ -209,10 +209,26 @@ function dlReviewAccentAny(
   return "";
 }
 
+function parseApiDetailMessage(raw: string): string | null {
+  if (!raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as { detail?: string | { code?: string; message?: string } };
+    const d = parsed.detail;
+    if (typeof d === "string" && d.trim()) return d;
+    if (d && typeof d === "object" && typeof d.message === "string" && d.message.trim()) {
+      return d.message;
+    }
+  } catch {
+    /* not JSON */
+  }
+  return null;
+}
+
 function userFacingErrorMessage(error: unknown, fallback: string): string {
   const raw = typeof error === "string" ? error : (error as any)?.message;
   const status = Number((error as any)?.status);
-  const message = typeof raw === "string" ? raw.trim() : "";
+  const parsedDetail = typeof raw === "string" ? parseApiDetailMessage(raw) : null;
+  const message = parsedDetail || (typeof raw === "string" ? raw.trim() : "");
   if (status === 413) {
     return "This image file is too large. Please upload a smaller image.";
   }
@@ -802,8 +818,8 @@ export default function OnboardingApplicantPage() {
       setApp(updated);
       setStep(nextStep);
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e: any) {
-      setError(e?.message || "Failed to save. Please try again.");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Failed to save. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -830,8 +846,8 @@ export default function OnboardingApplicantPage() {
       setApp(updated);
       setSubmitted(updated.status === "SUBMITTED" || updated.status === "APPROVED");
       setDocumentResumeActive(!!(updated as { document_resume_active?: boolean }).document_resume_active);
-    } catch (e: any) {
-      setError(e?.message || "Submit failed");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Submit failed"));
     } finally {
       setSaving(false);
     }
@@ -901,8 +917,8 @@ export default function OnboardingApplicantPage() {
       };
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
-    } catch (e: any) {
-      setError(e?.message || "Failed to save.");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Failed to save."));
     } finally {
       setSaving(false);
     }
@@ -935,8 +951,8 @@ export default function OnboardingApplicantPage() {
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
       setSubmitted(true);
-    } catch (e: any) {
-      setError(e?.message || "Submit failed");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Submit failed"));
     } finally {
       setSaving(false);
     }

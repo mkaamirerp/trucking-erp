@@ -89,6 +89,8 @@ from app.services.people_workspace import (
     insert_people_hire_packet_on_approve,
     intake_payload_scalar,
     normalize_occupational_role_code,
+    APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE,
+    assert_applicant_intake_email_available_for_application,
     promote_person_directory_from_application,
     promote_people_documents_from_application,
     person_already_linked_before_materialization,
@@ -290,6 +292,34 @@ def _finalize_intake_payload(app: PersonApplication, intake: dict) -> dict:
     except PiiEncryptionKeyMissingError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     return _sanitize_intake_for_workflow(app, persisted) or {}
+
+
+async def _guard_applicant_intake_email(
+    db: AsyncSession,
+    app: PersonApplication,
+    intake: dict,
+) -> None:
+    email = intake_payload_scalar(intake, "email")
+    if not (email or "").strip():
+        return
+    try:
+        await assert_applicant_intake_email_available_for_application(
+            db,
+            tenant_id=int(app.tenant_id),
+            application_id=int(app.id),
+            email=email,
+            linked_person_id=app.person_id,
+        )
+    except ValueError as exc:
+        if str(exc) != "applicant_email_in_use":
+            raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "applicant_email_in_use",
+                "message": APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE,
+            },
+        ) from exc
 
 
 async def _maybe_backfill_application_tax_pii(
@@ -1440,6 +1470,7 @@ async def update_applicant_application(
             intake["license_expiry"] = data["license_expiry"]
     if data.get("zip_code") is not None:
         intake["zip_code"] = data["zip_code"]
+    await _guard_applicant_intake_email(db, app, intake)
     app.intake_payload = _finalize_intake_payload(app, intake)
     if submit:
         app.status = DriverOnboardingStatus.SUBMITTED.value
@@ -1469,6 +1500,7 @@ async def save_applicant_intake(
 
     if app.status == DriverOnboardingStatus.DRAFT.value:
         merged = _merge_applicant_intake_payload(app.intake_payload, incoming)
+        await _guard_applicant_intake_email(db, app, merged)
         app.intake_payload = _finalize_intake_payload(app, merged)
         if payload.submit:
             app.status = DriverOnboardingStatus.SUBMITTED.value

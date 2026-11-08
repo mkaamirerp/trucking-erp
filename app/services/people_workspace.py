@@ -340,6 +340,48 @@ async def overlay_nested_drivers_on_load_responses(
         out.append(item.model_copy(update={"driver": nd}))
     return out
 
+APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE = (
+    "This email is already in use. If you have already applied, please contact us for help."
+)
+
+
+async def assert_applicant_intake_email_available_for_application(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    application_id: int,
+    email: str | None,
+    linked_person_id: int | None = None,
+) -> None:
+    """Block applicant save when email belongs to another person or open application (People SoT)."""
+    norm = normalize_auth_email(email)
+    if not norm:
+        return
+
+    person_stmt = select(Person.id).where(
+        Person.tenant_id == tenant_id,
+        func.lower(func.trim(Person.email)) == norm,
+    )
+    if linked_person_id is not None:
+        person_stmt = person_stmt.where(Person.id != linked_person_id)
+    if await db.scalar(person_stmt.limit(1)) is not None:
+        raise ValueError("applicant_email_in_use")
+
+    intake_email_norm = func.lower(func.trim(PersonApplication.intake_payload["email"].astext))
+    app_stmt = (
+        select(PersonApplication.id)
+        .where(
+            PersonApplication.tenant_id == tenant_id,
+            PersonApplication.id != application_id,
+            PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
+            intake_email_norm == norm,
+        )
+        .limit(1)
+    )
+    if await db.scalar(app_stmt) is not None:
+        raise ValueError("applicant_email_in_use")
+
+
 async def assert_people_email_unique_within_tenant(
     db: AsyncSession,
     *,
