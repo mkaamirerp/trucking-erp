@@ -222,7 +222,8 @@ function DocumentRowActions({
   setError,
   onRefresh,
   onViewFile,
-}: DocRowProps & { docType: string; personId: number; metaLabel: string }) {
+  showImagePreview = false,
+}: DocRowProps & { docType: string; personId: number; metaLabel: string; showImagePreview?: boolean }) {
   const [hasFile, setHasFile] = useState(false);
   const [primaryFile, setPrimaryFile] = useState<PeopleDocumentFileOut | null>(null);
 
@@ -251,7 +252,23 @@ function DocumentRowActions({
     <div style={{ marginTop: subtitle ? 8 : 0, paddingTop: subtitle ? 8 : 0, borderTop: subtitle ? `1px solid ${C.border}` : undefined }}>
       {subtitle && <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{subtitle}</div>}
       <StatusTag status={status} />
-      {hasFile && doc && primaryFile && <DocumentFilePreview documentId={doc.id} file={primaryFile} />}
+      {showImagePreview && hasFile && doc && primaryFile && (
+        <DocumentFilePreview documentId={doc.id} file={primaryFile} />
+      )}
+      {!showImagePreview && hasFile && primaryFile?.original_filename && (
+        <div
+          style={{
+            fontSize: 10,
+            color: C.muted,
+            marginTop: 5,
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {primaryFile.original_filename}
+        </div>
+      )}
       {hasFile && doc && primaryFile && (
         <button
           type="button"
@@ -714,9 +731,10 @@ export default function PeopleDocumentsPanel({
                         busy={busy}
                         setBusy={setBusy}
                         setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                        showImagePreview
+                      />
                     )}
                     {pending && (
                       <DocumentRowActions
@@ -729,9 +747,10 @@ export default function PeopleDocumentsPanel({
                         busy={busy}
                         setBusy={setBusy}
                         setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                        showImagePreview
+                      />
                     )}
                     {!current && !pending && (
                       <DocumentRowActions
@@ -743,9 +762,9 @@ export default function PeopleDocumentsPanel({
                         busy={busy}
                         setBusy={setBusy}
                         setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
+                        onRefresh={refresh}
+                        onViewFile={handleViewFile}
+                      />
                     )}
                   </div>
                 );
