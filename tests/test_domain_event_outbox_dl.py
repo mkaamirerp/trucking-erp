@@ -312,8 +312,7 @@ async def _make_draft_driver_app_with_invite(
         status=DriverOnboardingStatus.DRAFT.value,
         requested_role_code="DRIVER",
         application_type="DRIVER",
-        email=f"evt.{suffix}@test.invalid",
-        intake_payload={"step": "dl_upload"},
+        intake_payload={"step": "dl_upload", "email": f"evt.{suffix}@test.invalid"},
     )
     tenant_session.add(app_row)
     await tenant_session.flush()

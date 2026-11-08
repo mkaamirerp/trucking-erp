@@ -98,18 +98,14 @@ async def test_resolve_person_never_merges_by_email(
         application_type="DISPATCHER",
         requested_role_code="DISPATCHER",
         status="SUBMITTED",
-        email=shared_email,
-        first_name="Alex",
-        last_name="One",
+        intake_payload={"email": shared_email, "first_name": "Alex", "last_name": "One"},
     )
     app_b = PersonApplication(
         tenant_id=tenant_id,
         application_type="DISPATCHER",
         requested_role_code="DISPATCHER",
         status="SUBMITTED",
-        email=shared_email,
-        first_name="Alex",
-        last_name="Two",
+        intake_payload={"email": shared_email, "first_name": "Alex", "last_name": "Two"},
     )
     tenant_session.add_all([app_a, app_b])
     await tenant_session.flush()

@@ -142,11 +142,11 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
-            first_name="Jane",
-            last_name=f"Test{suffix}",
-            email=email,
-            phone="+15555550201",
             intake_payload={
+                "first_name": "Jane",
+                "last_name": f"Test{suffix}",
+                "email": email,
+                "phone": "+15555550201",
                 "driver_license_number": f"DL-{suffix}",
                 "license_region": "TX",
                 "license_expiry": "2031-06-15",
@@ -303,10 +303,13 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
-            first_name="Idem",
-            last_name=f"P{suffix}",
-            email=email,
-            intake_payload={"driver_license_number": f"I-{suffix}", "license_region": "OK"},
+            intake_payload={
+                "first_name": "Idem",
+                "last_name": f"P{suffix}",
+                "email": email,
+                "driver_license_number": f"I-{suffix}",
+                "license_region": "OK",
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.commit()
@@ -369,10 +372,11 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DISPATCHER",
             application_type="DRIVER",
-            first_name="Pat",
-            last_name=f"HR{suffix}",
-            email=email,
-            intake_payload={},
+            intake_payload={
+                "first_name": "Pat",
+                "last_name": f"HR{suffix}",
+                "email": email,
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.commit()
@@ -411,10 +415,12 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.DRAFT.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
-            first_name="Drafty",
-            last_name=f"Mc{suffix}",
-            email=email,
-            intake_payload={"driver_license_number": f"D-{suffix}"},
+            intake_payload={
+                "first_name": "Drafty",
+                "last_name": f"Mc{suffix}",
+                "email": email,
+                "driver_license_number": f"D-{suffix}",
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.commit()
@@ -466,11 +472,11 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
-            first_name="NewFirst",
-            last_name=f"LN{suffix}",
-            email=email,
-            phone="+15555550333",
             intake_payload={
+                "first_name": "NewFirst",
+                "last_name": f"LN{suffix}",
+                "email": email,
+                "phone": "+15555550333",
                 "driver_license_number": f"NEW-{suffix}",
                 "license_region": "NY",
                 "license_expiry": "2032-03-20",
@@ -558,10 +564,10 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
-            first_name="Dup",
-            last_name=f"P{suffix}",
-            email=email,
             intake_payload={
+                "first_name": "Dup",
+                "last_name": f"P{suffix}",
+                "email": email,
                 "driver_license_number": f"DUP-CANON-{suffix}",
                 "license_region": "OK",
                 "license_expiry": "2033-01-10",
@@ -653,10 +659,13 @@ class TestOperationalDriverOnApproval:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
-            first_name="App",
-            last_name=f"X{suffix}",
-            phone="+15555550666",
-            intake_payload={"driver_license_number": f"T-{suffix}", "license_region": "TX"},
+            intake_payload={
+                "first_name": "App",
+                "last_name": f"X{suffix}",
+                "phone": "+15555550666",
+                "driver_license_number": f"T-{suffix}",
+                "license_region": "TX",
+            },
         )
         session.add(row)
         await session.commit()

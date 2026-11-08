@@ -95,6 +95,15 @@ async def create_invite_link(
     requested_role_code = application_type
 
     # Create person_application as DRAFT; application_type controls form, requested_role_code used on approval
+    invite_intake: dict[str, object] = {
+        "step": "dl_upload" if application_type == "DRIVER" else "common",
+        "form_country_default": tenant_country,
+        "form_region_default": tenant_region,
+    }
+    if (body.email or "").strip():
+        invite_intake["email"] = (body.email or "").strip()
+    if (body.phone or "").strip():
+        invite_intake["phone"] = (body.phone or "").strip()
     app = PersonApplication(
         tenant_id=tenant_id,
         application_type=application_type,
@@ -102,13 +111,7 @@ async def create_invite_link(
         status=DriverOnboardingStatus.DRAFT.value,
         current_workflow_lane=WORKFLOW_LANE_PROCESSING,
         source="invite_link",
-        email=(body.email or "").strip() or None,
-        phone=(body.phone or "").strip() or None,
-        intake_payload={
-            "step": "dl_upload" if application_type == "DRIVER" else "common",
-            "form_country_default": tenant_country,
-            "form_region_default": tenant_region,
-        },
+        intake_payload=invite_intake,
     )
     db.add(app)
     await db.flush()

@@ -77,6 +77,12 @@ APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS = frozenset(
     {PEOPLE_DOCUMENT_UPLOAD_TOKENS_FMP, PEOPLE_DOCUMENT_UPLOAD_TOKENS_X5}
 )
 
+DROP_PERSON_APPLICATIONS_CONTACT_FMP = "drop_person_applications_contact_columns_fmp"
+DROP_PERSON_APPLICATIONS_CONTACT_X5 = "drop_person_applications_contact_columns_x5"
+APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS = frozenset(
+    {DROP_PERSON_APPLICATIONS_CONTACT_FMP, DROP_PERSON_APPLICATIONS_CONTACT_X5}
+)
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -361,6 +367,25 @@ def assert_people_document_upload_tokens_plan_safe(plan: list[str], *, current: 
     )
     if other in plan or current == other:
         raise RevisionPlanError("refusing people_document_upload_tokens sibling cross-branch migration")
+
+
+def assert_drop_person_applications_contact_plan_safe(
+    plan: list[str], *, current: str | None, target: str
+) -> None:
+    if target not in APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "drop_person_applications_contact plan must install exactly its own branch revision"
+        )
+    other = (
+        DROP_PERSON_APPLICATIONS_CONTACT_X5
+        if target == DROP_PERSON_APPLICATIONS_CONTACT_FMP
+        else DROP_PERSON_APPLICATIONS_CONTACT_FMP
+    )
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing drop_person_applications_contact sibling cross-branch migration")
 
 
 def assert_people_hire_packets_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
@@ -890,6 +915,20 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
         if target == PEOPLE_DOCUMENT_UPLOAD_TOKENS_X5 and PEOPLE_DOCUMENT_UPLOAD_TOKENS_FMP in plan:
             raise RevisionPlanError("x5 people_document_upload_tokens plan crosses into the FMP/DW-1 branch")
         assert_people_document_upload_tokens_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS:
+        if current in APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second drop_person_applications_contact revision"
+            )
+        if target == DROP_PERSON_APPLICATIONS_CONTACT_FMP and DROP_PERSON_APPLICATIONS_CONTACT_X5 in plan:
+            raise RevisionPlanError(
+                "FMP drop_person_applications_contact plan crosses into the x5 branch"
+            )
+        if target == DROP_PERSON_APPLICATIONS_CONTACT_X5 and DROP_PERSON_APPLICATIONS_CONTACT_FMP in plan:
+            raise RevisionPlanError(
+                "x5 drop_person_applications_contact plan crosses into the FMP/DW-1 branch"
+            )
+        assert_drop_person_applications_contact_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

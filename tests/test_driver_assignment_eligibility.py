@@ -136,8 +136,7 @@ class _Fixtures:
                     status=app_status,
                     requested_role_code="DRIVER",
                     application_type="DRIVER",
-                    first_name="Elig",
-                    last_name=f"T{sfx}",
+                    intake_payload={"first_name": "Elig", "last_name": f"T{sfx}"},
                 )
             )
         drv = Driver(

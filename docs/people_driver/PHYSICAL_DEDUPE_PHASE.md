@@ -93,7 +93,7 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | **D1** | **`drivers`** contact columns | High read/write surface; approve sync still writes |
 | **D2** | **`drivers.license_*`** | **Shipped (`092c296`):** interim read via **`driver_profiles`**; drop driver licence columns. **Superseded:** permanent home → **`person_credentials`**. |
 | **D-new** | **`person_credentials` DDL** | Blocked on owner sign-off of target schema |
-| **D-new** | **`person_applications` column drop** | **Step 2:** JSON readers first; **no backfill** (demo wiped); drop 11 columns |
+| **D-new** | **`person_applications` column drop** | **In progress:** code reads JSON only; migrations `drop_person_applications_contact_columns_{fmp,x5}` |
 | **D-new** | **`driver_documents` rename** | **Step 2:** **`person_documents`** + `person_id`; one **FMP/x5** pair |
 | **D3** | **`drivers.payee_id`** | **Payroll checkpoint** — design STOP until owner decides link |
 | **D4** | **`payees.display_name`** for person payees | Payroll/settlement read audit |

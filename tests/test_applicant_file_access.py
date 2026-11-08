@@ -163,8 +163,7 @@ async def _add_app(
         status=status,
         requested_role_code="DRIVER",
         application_type="DRIVER",
-        email=f"fileaccess.{suffix}@test.invalid",
-        intake_payload=intake or {"step": "dl_upload"},
+        intake_payload={**(intake or {"step": "dl_upload"}), "email": f"fileaccess.{suffix}@test.invalid"},
     )
     session.add(row)
     await session.flush()

@@ -61,11 +61,11 @@ def test_person_application_admin_list_contact_keeps_intake_when_unlinked() -> N
 
     app = SimpleNamespace(
         person_id=None,
-        first_name="App",
-        last_name="Only",
-        email=None,
-        phone=None,
-        intake_payload={"email": "intake@example.test"},
+        intake_payload={
+            "first_name": "App",
+            "last_name": "Only",
+            "email": "intake@example.test",
+        },
     )
     out = person_application_admin_list_contact(app, None)
     assert out["first_name"] == "App"

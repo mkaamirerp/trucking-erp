@@ -87,12 +87,14 @@ from app.services.people_workspace import (
     OnboardingDocumentPromotionError,
     build_people_hire_packet_json,
     insert_people_hire_packet_on_approve,
+    intake_payload_scalar,
     normalize_occupational_role_code,
     promote_person_directory_from_application,
     promote_people_documents_from_application,
     resolve_person_for_application_materialization,
     should_promote_intake_from_application_on_approve,
     set_person_status,
+    workflow_intake_dict,
     write_people_patch_audit,
 )
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
@@ -363,21 +365,50 @@ def _coerce_optional_date(value) -> date | None:
     return None
 
 
+def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
+    """Persist applicant common fields in workflow JSON only (no denormalized columns)."""
+    out = dict(intake)
+    pairs = (
+        ("first_name", "first_name"),
+        ("last_name", "last_name"),
+        ("phone", "phone"),
+        ("email", "email"),
+        ("address_street", "address_street"),
+        ("address_city", "address_city"),
+        ("address_region", "address_region"),
+        ("address_postal", "address_postal"),
+        ("zip_code", "zip_code"),
+        ("address_country", "address_country"),
+        ("notes", "notes"),
+    )
+    for intake_key, data_key in pairs:
+        if data_key not in data:
+            continue
+        val = data[data_key]
+        if val is None or (isinstance(val, str) and not str(val).strip()):
+            out.pop(intake_key, None)
+        else:
+            out[intake_key] = val
+    return out
+
+
 def _person_application_canonical_data(app: PersonApplication) -> dict:
     """Extract canonical data for Person/DriverProfile promotion. Shared fields + driver-only when DRIVER."""
-    intake = app.intake_payload or {}
+    intake = workflow_intake_dict(app)
     data = {
-        "first_name": _clean_text(app.first_name) or _clean_text(intake.get("first_name")),
-        "last_name": _clean_text(app.last_name) or _clean_text(intake.get("last_name")),
-        "phone": _clean_text(app.phone) or _clean_text(intake.get("phone")),
-        "email": _clean_text(app.email) or _clean_text(intake.get("email")),
-        "address_street": _clean_text(app.street_address) or _clean_text(intake.get("address_street")) or _clean_text(intake.get("address_line")),
-        "address_city": _clean_text(app.city) or _clean_text(intake.get("address_city")),
-        "address_region": _clean_text(app.region) or _clean_text(intake.get("address_region")) or _clean_text(intake.get("license_region")) or _clean_text(intake.get("license_state")),
-        "address_postal": _clean_text(app.postal_code) or _clean_text(intake.get("address_postal")),
-        "zip_code": _clean_text(app.zip_code) or _clean_text(intake.get("zip_code")),
-        "address_country": _clean_text(app.country) or _clean_text(intake.get("address_country")),
-        "notes": _clean_text(app.notes) or _clean_text(intake.get("notes")),
+        "first_name": _clean_text(intake_payload_scalar(intake, "first_name")),
+        "last_name": _clean_text(intake_payload_scalar(intake, "last_name")),
+        "phone": _clean_text(intake_payload_scalar(intake, "phone")),
+        "email": _clean_text(intake_payload_scalar(intake, "email")),
+        "address_street": _clean_text(intake_payload_scalar(intake, "address_street", "address_line")),
+        "address_city": _clean_text(intake_payload_scalar(intake, "address_city")),
+        "address_region": _clean_text(
+            intake_payload_scalar(intake, "address_region", "license_region", "license_state")
+        ),
+        "address_postal": _clean_text(intake_payload_scalar(intake, "address_postal")),
+        "zip_code": _clean_text(intake_payload_scalar(intake, "zip_code")),
+        "address_country": _clean_text(intake_payload_scalar(intake, "address_country")),
+        "notes": _clean_text(intake_payload_scalar(intake, "notes")),
         "driver_license_number": _clean_text(intake.get("driver_license_number")) or _clean_text(intake.get("license_number")),
         "license_region": _clean_text(intake.get("license_region")) or _clean_text(intake.get("license_state")),
         "license_expiry": _coerce_optional_date(intake.get("license_expiry")),
@@ -1213,17 +1244,17 @@ def _person_application_to_out(
     document_resume_active: bool = False,
 ) -> ApplicantApplicationOut:
     intake = _sanitize_intake_for_workflow(app, dict(app.intake_payload or {})) or {}
-    first_name = app.first_name or intake.get("first_name")
-    last_name = app.last_name or intake.get("last_name")
-    phone = app.phone or intake.get("phone")
-    email = app.email or intake.get("email")
-    address_street = app.street_address or intake.get("address_street") or intake.get("address_line")
-    address_city = app.city or intake.get("address_city")
-    address_region = app.region or intake.get("address_region")
-    address_postal = app.postal_code or intake.get("address_postal")
-    zip_code = app.zip_code or intake.get("zip_code")
-    address_country = app.country or intake.get("address_country")
-    notes = app.notes or intake.get("notes")
+    first_name = intake_payload_scalar(intake, "first_name")
+    last_name = intake_payload_scalar(intake, "last_name")
+    phone = intake_payload_scalar(intake, "phone")
+    email = intake_payload_scalar(intake, "email")
+    address_street = intake_payload_scalar(intake, "address_street", "address_line")
+    address_city = intake_payload_scalar(intake, "address_city")
+    address_region = intake_payload_scalar(intake, "address_region")
+    address_postal = intake_payload_scalar(intake, "address_postal")
+    zip_code = intake_payload_scalar(intake, "zip_code")
+    address_country = intake_payload_scalar(intake, "address_country")
+    notes = intake_payload_scalar(intake, "notes")
     ap_norm, z_norm = _normalize_postal_zip_for_country(address_country, address_postal, zip_code)
     address_postal, zip_code = ap_norm, z_norm
     if (_clean_text(address_country) or "").upper() == "CA":
@@ -1358,18 +1389,7 @@ async def update_applicant_application(
         )
     data = payload.model_dump(exclude={"submit"})
     submit = payload.submit
-    app.first_name = data.get("first_name") or app.first_name
-    app.last_name = data.get("last_name") or app.last_name
-    app.phone = data.get("phone")
-    app.email = data.get("email")
-    app.street_address = data.get("address_street")
-    app.city = data.get("address_city")
-    app.region = data.get("address_region")
-    app.postal_code = data.get("address_postal")
-    app.zip_code = data.get("zip_code")
-    app.country = data.get("address_country")
-    app.notes = data.get("notes")
-    intake = dict(app.intake_payload or {})
+    intake = _merge_applicant_common_into_intake(dict(app.intake_payload or {}), data)
     if _is_driver_workflow_application(app):
         if data.get("driver_license_number") is not None:
             intake["driver_license_number"] = data["driver_license_number"]
@@ -1478,17 +1498,6 @@ async def reset_applicant_application(
     if "step" not in preserved_intake:
         preserved_intake["step"] = "dl_upload" if _is_driver_workflow_application(app) else "common"
 
-    app.first_name = None
-    app.last_name = None
-    app.phone = None
-    app.email = None
-    app.street_address = None
-    app.city = None
-    app.region = None
-    app.postal_code = None
-    app.zip_code = None
-    app.country = None
-    app.notes = None
     app.intake_payload = _sanitize_intake_for_workflow(app, preserved_intake)
 
     await db.commit()
@@ -1894,7 +1903,7 @@ async def email_applicant_dl_capture_link(
     tenant_id: int = Depends(require_tenant),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Issue one active restricted capture token and email it to PersonApplication.email."""
+    """Issue one active restricted capture token and email it to the applicant address in intake_payload."""
     app = await _require_applicant_may_issue_dl_capture(db, tenant_id, token)
     applicant_email = _applicant_email_for_capture(app)
     if not applicant_email:
@@ -2420,22 +2429,16 @@ def _apply_person_application_review_patch(
             intake["license_issue_date"] = _date_to_intake(patch["license_issue_date"])
             mark("license_issue_date")
 
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
-    mi = app.intake_payload or {}
-    ap = _clean_text(app.postal_code) or _clean_text(mi.get("address_postal"))
-    zc = _clean_text(app.zip_code) or _clean_text(mi.get("zip_code"))
-    co = _clean_text(app.country) or _clean_text(mi.get("address_country"))
+    mi = dict(intake)
+    ap = _clean_text(mi.get("address_postal"))
+    zc = _clean_text(mi.get("zip_code"))
+    co = _clean_text(mi.get("address_country"))
     ap2, zc2 = _normalize_postal_zip_for_country(co, ap, zc)
-    app.postal_code = ap2
-    app.zip_code = zc2
-    if (_clean_text(app.country) or "").upper() == "CA":
-        app.zip_code = None
-    intake2 = dict(mi)
-    if (_clean_text(app.country) or "").upper() == "CA":
-        intake2.pop("zip_code", None)
-    elif app.zip_code:
-        intake2["zip_code"] = app.zip_code
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake2)
+    mi["address_postal"] = ap2
+    mi["zip_code"] = zc2
+    if (co or "").upper() == "CA":
+        mi.pop("zip_code", None)
+    app.intake_payload = _sanitize_intake_for_workflow(app, mi)
 
     if not changed:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No applicable fields to update for this workflow")
@@ -2528,7 +2531,7 @@ async def request_person_application_documents(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown document type: {dt}")
 
     intake_mi = app.intake_payload or {}
-    to_email = (app.email or "").strip() or (_clean_text(intake_mi.get("email")) or "")
+    to_email = (intake_payload_scalar(intake_mi, "email") or "").strip()
     if not to_email:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Applicant has no email address on file")
 

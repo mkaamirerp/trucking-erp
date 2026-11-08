@@ -238,26 +238,38 @@ def operational_driver_contact_for_read_model(
     }
 
 
+def workflow_intake_dict(app: PersonApplication) -> dict:
+    raw = app.intake_payload
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def intake_payload_scalar(intake: dict, *keys: str) -> str | None:
+    for key in keys:
+        raw = intake.get(key)
+        if raw is None:
+            continue
+        text = str(raw).strip()
+        if text:
+            return text
+    return None
+
+
 def person_application_admin_list_contact(
     app: PersonApplication,
     person: Person | None,
 ) -> dict[str, str | None]:
     """Admin application queue: show canonical People contact when ``person_id`` is linked."""
-    intake = app.intake_payload if isinstance(app.intake_payload, dict) else {}
+    intake = workflow_intake_dict(app)
 
-    def _from_app(field: str) -> str | None:
-        raw = getattr(app, field, None) or intake.get(field)
-        if raw is None:
-            return None
-        text = str(raw).strip()
-        return text or None
+    def _from_intake(*keys: str) -> str | None:
+        return intake_payload_scalar(intake, *keys)
 
     if app.person_id is None or person is None:
         return {
-            "first_name": _from_app("first_name"),
-            "last_name": _from_app("last_name"),
-            "email": _from_app("email"),
-            "phone": _from_app("phone"),
+            "first_name": _from_intake("first_name"),
+            "last_name": _from_intake("last_name"),
+            "email": _from_intake("email"),
+            "phone": _from_intake("phone"),
         }
 
     def _from_person(field: str) -> str | None:
@@ -1462,7 +1474,8 @@ def apply_person_directory_fields_from_application(
     apply_person_tax_metadata_from_intake(
         person,
         intake,
-        fallback_country=_clean_person_text(app.country) or _clean_person_text(person.country),
+        fallback_country=intake_payload_scalar(intake, "address_country")
+        or _clean_person_text(person.country),
     )
 
 
@@ -1894,7 +1907,7 @@ def build_people_hire_packet_json(
         "tax_id_country": person.tax_id_country,
         "employment_history": person.employment_history,
         "personal_references": person.personal_references,
-        "email": app.email,
+        "email": intake_payload_scalar(workflow_intake_dict(app), "email"),
         "application_type": getattr(app, "application_type", None),
         "requested_role_code": getattr(app, "requested_role_code", None),
     }

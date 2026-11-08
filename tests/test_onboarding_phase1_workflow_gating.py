@@ -132,10 +132,8 @@ async def _make_tokenized_application(
         status=DriverOnboardingStatus.DRAFT.value,
         requested_role_code=requested_role_code,
         application_type=application_type,
-        first_name=None,
-        last_name=None,
-        email=email,
         intake_payload={
+            "email": email,
             "step": "dl_upload" if application_type == "DRIVER" else "common",
             "form_country_default": "US",
             "form_region_default": "TX",
@@ -231,8 +229,11 @@ class TestOnboardingPhase1ApplicantGating:
             status=DriverOnboardingStatus.DRAFT.value,
             requested_role_code="OTHER",
             application_type="OTHER",
-            email=f"rst.{suffix}@phase1-test.invalid",
-            intake_payload={"step": "common", "first_name": "Temp"},
+            intake_payload={
+                "step": "common",
+                "first_name": "Temp",
+                "email": f"rst.{suffix}@phase1-test.invalid",
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.flush()
@@ -282,11 +283,12 @@ class TestOnboardingPhase1ApprovalDriverEntities:
             status=DriverOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DISPATCHER",
-            first_name="Sam",
-            last_name=f"M{suffix}",
-            email=email,
-            phone="+15555550111",
-            intake_payload={"first_name": "Sam"},
+            intake_payload={
+                "first_name": "Sam",
+                "last_name": f"M{suffix}",
+                "email": email,
+                "phone": "+15555550111",
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.commit()

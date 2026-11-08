@@ -74,17 +74,7 @@ class PersonApplication(Base):
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
-    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    street_address: Mapped[str | None] = mapped_column(Text, nullable=True)
-    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    region: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    zip_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
-    country: Mapped[str | None] = mapped_column(String(10), nullable=True)
-    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    #: Applicant contact and address live only in ``intake_payload`` (workflow JSON).
     intake_payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     #: Frozen copy of structured intake when applicant submitted (evidence; not overwritten by admin edits).
     intake_submitted_snapshot: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
