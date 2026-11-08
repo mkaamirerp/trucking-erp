@@ -51,7 +51,7 @@ When an application is **approved** and document promotion runs, **both** of the
 
 **Approve transaction (target):** for each intake blob — read from in-progress local staging (if needed) → **PutObject** to the application-folder key on S3 → **PutObject** (or server-side copy) to the `people_docs` key → persist DB + frozen intake JSON → **delete local staging only after DB commit**.
 
-**Driver licence:** promote the **applicant-confirmed processed** image (`enh_file_id` / `CDL_*_PROCESSED`), not only the raw upload; both processed and raw keys may exist on durable storage when they differ.
+**Driver licence:** promote **every** `applicant_dl` key referenced in intake `files` (original `storage_key`, `CDL_*_PROCESSED`, and `enh_file_id` when distinct). **People** copy uses the **original** upload per side when present; processed only if the original key is missing.
 
 Copying only into `people_docs` while leaving `applicant_*` on server disk or staging is **not** compliant.
 
