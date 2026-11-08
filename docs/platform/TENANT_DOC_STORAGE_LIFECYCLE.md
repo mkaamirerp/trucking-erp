@@ -1,6 +1,6 @@
 # Tenant document storage lifecycle
 
-**Status:** Owner specification (target behavior). **Not implemented** as of `people-slice-1` after revert of commit `96c033b1` (see §9).
+**Status:** Owner specification. **Onboarding approve (§3.1) implemented** on `people-slice-1` (applicant staging, dual durable copy at approve). Fuel/load routing remain future checkpoints (§4, §8).
 
 **Authority:** Product intent from owner discussion (2026-11-07). Engineering must not ship module routing or a separate `_staging` root until the gates in §8 pass.
 
@@ -97,11 +97,13 @@ Routing **without** promote handlers and **without** backfill is unsafe (see §7
 
 ---
 
-## 6. Current code (pre-routing; after revert)
+## 6. Current code
 
-- One global **`storage_provider`** (`local` or `s3`) in `app.core.storage.get_storage()` for **all** modules.
-- **Approve → People** copies blobs via `promote_people_documents_from_application` / `copy_storage_blob_to_person_document` onto whatever backend is active (does **not** yet enforce dual S3 promotion for application intake keys).
-- **Create load** RC promotion to durable commercial storage is **not** complete as a strict local→S3 handoff; workspace draft PDFs can remain on local paths until promote is built.
+- **`applicant_dl` / `applicant_docs` uploads** → local **staging** (`{_staging}/…` same key shape).
+- **Reads** → staging, then **durable** fallback (legacy keys on main local root or S3 keep working).
+- **Approve** → `promote_applicant_blob_to_durable` (application folder on durable/S3) + `copy_storage_blob_to_person_document` (`people_docs`); `person_applications.intake_payload` keeps **`applicant_*`** module keys; hire packet uses that intake (not `people_docs` pointers).
+- **Other modules** — single **`get_storage()`** / durable backend (no stage split yet).
+- **Create load** RC promotion — still **not** implemented (§8.3).
 
 ---
 
@@ -138,8 +140,8 @@ Recommended delivery: **platform checkpoint** on an owner-named branch; **not** 
 |--------|--------|
 | `96c033b1` | Implemented module→staging/durable routing + `_staging` root (**not authorized** as docs-only task; broke existing keys). |
 | `c1566153` | Revert of `96c033b1`. |
-| This file | Canonical spec replacing the 17-line stub. |
-| — (doc) | Owner: application-folder S3 layout on approve (§3.1). |
+| `2c6c00a1` | Owner: application-folder S3 layout on approve (§3.1) — doc only. |
+| (follow-up) | Onboarding staging + approve dual-promote in `app.core.storage` + `promote_people_documents_from_application`. |
 
 ---
 

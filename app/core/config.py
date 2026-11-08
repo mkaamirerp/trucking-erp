@@ -165,6 +165,7 @@ class Settings(BaseSettings):
     s3_bucket: str = "truckerp-015421055625-us-east-1-an"
     s3_prefix: str = ""
     local_storage_dir: str | None = None
+    staging_local_storage_dir: str | None = None
     company_docs_dir: str | None = None
 
     model_config = SettingsConfigDict(extra="ignore")

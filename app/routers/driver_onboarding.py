@@ -821,10 +821,10 @@ async def _bake_manual_rotate_into_processed(
             status_code=status.HTTP_409_CONFLICT,
             detail="Processed image is required before confirming this side",
         )
-    from app.core.storage import get_storage, save_applicant_dl_processed_bytes
+    from app.core.storage import read_applicant_bytes, save_applicant_dl_processed_bytes
     from app.services.applicant_dl_preprocess import rotate_processed_dl_jpeg_bytes
 
-    raw = get_storage().read_bytes(processed_key, "applicant_dl", tenant_slug)
+    raw = read_applicant_bytes(processed_key, "applicant_dl", tenant_slug)
     try:
         rotated = await asyncio.to_thread(
             rotate_processed_dl_jpeg_bytes, raw, rotate_cw_deg

@@ -1541,7 +1541,12 @@ async def promote_people_documents_from_application(
 
     If any required storage object is missing or copy fails, raises ``OnboardingDocumentPromotionError``.
     """
-    from app.core.storage import StorageKeyError, copy_storage_blob_to_person_document, get_storage
+    from app.core.storage import (
+        StorageKeyError,
+        applicant_blob_exists,
+        copy_storage_blob_to_person_document,
+        promote_applicant_blob_to_durable,
+    )
 
     from app.models.people_document import PeopleDocument
     from app.models.people_document_file import PeopleDocumentFile
@@ -1566,14 +1571,95 @@ async def promote_people_documents_from_application(
 
     created_ids: list[int] = []
     people_storage_by_doc_type: dict[str, dict[str, str]] = {}
-    storage = get_storage()
+    application_storage_by_doc_type: dict[str, dict[str, str]] = {}
     preflight_failures: list[dict[str, str]] = []
 
+    def _slot_storage_key(slot: dict) -> str | None:
+        raw = slot.get("storage_key") or slot.get("file_id")
+        if not raw or not str(raw).strip():
+            return None
+        return str(raw).strip()
+
+    intake_mut = copy.deepcopy(intake)
+
     for doc_type, slot, source_module in promoted_slots:
-        storage_key = slot.get("storage_key") or slot.get("file_id")
-        if not storage_key or not str(storage_key).strip():
+        storage_key = _slot_storage_key(slot)
+        if not storage_key:
             continue
-        storage_key = str(storage_key).strip()
+
+        if not applicant_blob_exists(storage_key, source_module, tenant_slug):
+            label = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
+            preflight_failures.append(
+                {
+                    "doc_type": doc_type,
+                    "reason": "storage_missing",
+                    "storage_key": storage_key,
+                    "filename": str(label),
+                }
+            )
+
+    if preflight_failures:
+        raise OnboardingDocumentPromotionError(preflight_failures)
+
+    durable_key_by_doc_type: dict[str, tuple[str, str]] = {}
+    for doc_type, slot, source_module in promoted_slots:
+        storage_key = _slot_storage_key(slot)
+        if not storage_key:
+            continue
+        filename_hint = str(slot.get("original_filename") or f"{doc_type}.pdf")
+        try:
+            durable_app = await promote_applicant_blob_to_durable(
+                storage_key=storage_key,
+                module=source_module,
+                tenant_slug=tenant_slug,
+                filename_hint=filename_hint,
+                content_type=slot.get("content_type") if isinstance(slot.get("content_type"), str) else None,
+            )
+        except (FileNotFoundError, OSError, StorageKeyError) as exc:
+            label = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
+            raise OnboardingDocumentPromotionError(
+                [
+                    {
+                        "doc_type": doc_type,
+                        "reason": "application_folder_promote_failed",
+                        "storage_key": storage_key,
+                        "filename": str(label),
+                        "detail": type(exc).__name__,
+                    }
+                ]
+            ) from exc
+
+        durable_key_by_doc_type[doc_type] = (durable_app.storage_key, source_module)
+        application_storage_by_doc_type[doc_type] = {
+            "storage_key": durable_app.storage_key,
+            "storage_module": source_module,
+            "original_filename": durable_app.original_filename or filename_hint,
+        }
+        slot_mut = dict(slot)
+        slot_mut["storage_key"] = durable_app.storage_key
+        slot_mut["storage_module"] = source_module
+        if durable_app.original_filename:
+            slot_mut["original_filename"] = durable_app.original_filename
+        if doc_type in ONBOARDING_INTAKE_LICENSE_FILE_KEYS:
+            files_map = intake_mut.get("files")
+            if not isinstance(files_map, dict):
+                files_map = {}
+            files_map[doc_type] = slot_mut
+            intake_mut["files"] = files_map
+        else:
+            documents_map = intake_mut.get("documents")
+            if not isinstance(documents_map, dict):
+                documents_map = {}
+            documents_map[doc_type] = slot_mut
+            intake_mut["documents"] = documents_map
+
+    app.intake_payload = intake_mut
+
+    for doc_type, slot, source_module in promoted_slots:
+        durable = durable_key_by_doc_type.get(doc_type)
+        if not durable:
+            continue
+        storage_key, source_module = durable
 
         existing = await db.scalar(
             select(PeopleDocument.id).where(
@@ -1596,37 +1682,6 @@ async def promote_people_documents_from_application(
                     "storage_key": str(existing_file),
                     "storage_module": "people_docs",
                 }
-            continue
-
-        if not storage.exists(storage_key, source_module, tenant_slug):
-            label = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
-            preflight_failures.append(
-                {
-                    "doc_type": doc_type,
-                    "reason": "storage_missing",
-                    "storage_key": storage_key,
-                    "filename": str(label),
-                }
-            )
-
-    if preflight_failures:
-        raise OnboardingDocumentPromotionError(preflight_failures)
-
-    for doc_type, slot, source_module in promoted_slots:
-        storage_key = slot.get("storage_key") or slot.get("file_id")
-        if not storage_key or not str(storage_key).strip():
-            continue
-        storage_key = str(storage_key).strip()
-
-        existing = await db.scalar(
-            select(PeopleDocument.id).where(
-                PeopleDocument.tenant_id == tenant_id,
-                PeopleDocument.person_id == int(person.id),
-                PeopleDocument.source_application_id == int(app.id),
-                PeopleDocument.doc_type == doc_type,
-            )
-        )
-        if existing is not None:
             continue
 
         from app.models.people_document import REVIEW_STATUS_ACCEPTED
@@ -1721,7 +1776,11 @@ async def promote_people_documents_from_application(
             action="people_onboarding_documents_promoted",
             required=True,
         )
-    return {"created_ids": created_ids, "people_storage_by_doc_type": people_storage_by_doc_type}
+    return {
+        "created_ids": created_ids,
+        "people_storage_by_doc_type": people_storage_by_doc_type,
+        "application_storage_by_doc_type": application_storage_by_doc_type,
+    }
 
 
 def _apply_people_storage_to_intake_snapshot(
@@ -1769,9 +1828,14 @@ def build_people_hire_packet_json(
     *,
     people_storage_by_doc_type: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Frozen application snapshot for ``people_hire_packets.packet`` (no full tax id)."""
+    """Frozen application snapshot for ``people_hire_packets.packet`` (no full tax id).
+
+    Document slots reference the **application folder** (``applicant_*`` keys on durable storage),
+    not ``people_docs`` — see ``docs/platform/TENANT_DOC_STORAGE_LIFECYCLE.md`` §3.1.
+    """
+    _ = people_storage_by_doc_type
     intake_raw = app.intake_payload if isinstance(app.intake_payload, dict) else {}
-    intake = _apply_people_storage_to_intake_snapshot(intake_raw, people_storage_by_doc_type or {})
+    intake = copy.deepcopy(intake_raw)
     for key in _INTAKE_TAX_SECRET_KEYS:
         intake.pop(key, None)
     packet: dict[str, Any] = {
