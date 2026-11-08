@@ -595,14 +595,16 @@ async def _ensure_person_entities_for_application(
                 detail="Application is linked to a missing tenant person record",
             ) from exc
         if str(exc) == "people_email_duplicate":
+            conflict_email = _clean_text(people_fields.get("email")) or "(none on file)"
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
                     "code": "people_email_duplicate",
                     "message": (
-                        "Another person in this company already uses this email. "
-                        "Change the email in review corrections, then approve again."
+                        f"Another person in this company already uses {conflict_email}. "
+                        "Open Admin · Review corrections, set a unique email, click Save corrections, then approve."
                     ),
+                    "intake_email": conflict_email if conflict_email != "(none on file)" else None,
                 },
             ) from exc
         raise
@@ -2450,25 +2452,32 @@ def _apply_person_application_review_patch(
         if key not in changed:
             changed.append(key)
 
-    col_text = {
-        "first_name": "first_name",
-        "last_name": "last_name",
-        "phone": "phone",
-        "email": "email",
-        "address_street": "street_address",
-        "address_city": "city",
-        "address_region": "region",
-        "address_postal": "postal_code",
-        "zip_code": "zip_code",
-        "address_country": "country",
-        "notes": "notes",
-    }
-    for pk, attr in col_text.items():
+    # Contact/address SoT is intake_payload only (see PersonApplication model).
+    intake_contact_keys = (
+        "first_name",
+        "last_name",
+        "phone",
+        "email",
+        "address_street",
+        "address_city",
+        "address_region",
+        "address_postal",
+        "zip_code",
+        "address_country",
+        "notes",
+    )
+    for pk in intake_contact_keys:
         if pk not in patch:
             continue
         raw = patch[pk]
-        val = _clean_text(raw) if pk != "email" else (_clean_text(str(raw)) if raw is not None else None)
-        setattr(app, attr, val)
+        if pk == "email":
+            val = _clean_text(str(raw)) if raw is not None else None
+        else:
+            val = _clean_text(raw)
+        if val:
+            intake[pk] = val
+        else:
+            intake.pop(pk, None)
         mark(pk)
 
     if _is_driver_workflow_application(app):
@@ -2554,10 +2563,12 @@ async def patch_person_application_review_fields(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     _require_submitted_for_intake_mutation(app)
+    # Apply intake corrections before combined-mode early materialization (uses canonical email).
+    _apply_person_application_review_patch(app, payload, actor_member_id=current_user.member_id)
+    await _guard_applicant_intake_email(db, app, workflow_intake_dict(app))
     await _maybe_ensure_person_for_combined_admin_setup(
         db, platform_db, tenant_id, app, actor_user_id=current_user.member_id
     )
-    _apply_person_application_review_patch(app, payload, actor_member_id=current_user.member_id)
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await db.commit()
     await db.refresh(app)

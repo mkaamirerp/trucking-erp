@@ -1652,6 +1652,12 @@ def _review_status_from_intake_slot(slot: dict) -> tuple[str, datetime | None, i
         REVIEW_STATUS_UPLOADED,
     )
 
+    if slot.get("dl_user_confirmed") is True:
+        review_status = REVIEW_STATUS_ACCEPTED
+        reviewed_at = datetime.now(timezone.utc)
+        reviewed_by = None
+        return review_status, reviewed_at, reviewed_by
+
     workflow = str(slot.get("workflow_status") or "").lower()
     if workflow == "accepted" or slot.get("accepted_at"):
         review_status = REVIEW_STATUS_ACCEPTED
@@ -1675,6 +1681,44 @@ def _review_status_from_intake_slot(slot: dict) -> tuple[str, datetime | None, i
             except (TypeError, ValueError):
                 reviewed_by = None
     return review_status, reviewed_at, reviewed_by
+
+
+async def reconcile_people_documents_accepted_from_approved_applications(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+) -> int:
+    """Backfill: hire-packet rows from APPROVED applications should not re-prompt Mark accepted on People."""
+    from app.models.people_document import REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_UPLOADED
+    from app.models.person_application import PersonApplication
+
+    rows = (
+        await db.scalars(
+            select(PeopleDocument)
+            .join(
+                PersonApplication,
+                (PersonApplication.id == PeopleDocument.source_application_id)
+                & (PersonApplication.tenant_id == PeopleDocument.tenant_id),
+            )
+            .where(
+                PeopleDocument.tenant_id == tenant_id,
+                PeopleDocument.person_id == int(person_id),
+                PeopleDocument.review_status == REVIEW_STATUS_UPLOADED,
+                PeopleDocument.is_active.is_(True),
+                PersonApplication.status == "APPROVED",
+            )
+        )
+    ).all()
+    if not rows:
+        return 0
+    now = datetime.now(timezone.utc)
+    for doc in rows:
+        doc.review_status = REVIEW_STATUS_ACCEPTED
+        if doc.reviewed_at is None:
+            doc.reviewed_at = now
+    await db.flush()
+    return len(rows)
 
 
 async def promote_people_documents_from_application(
@@ -1854,6 +1898,11 @@ async def promote_people_documents_from_application(
                 reviewed_by = actor_user_id
             if reviewed_at is None:
                 reviewed_at = datetime.now(timezone.utc)
+        elif review_status == REVIEW_STATUS_UPLOADED:
+            # First approve copies the hire packet; admin already reviewed on the application.
+            review_status = REVIEW_STATUS_ACCEPTED
+            reviewed_at = datetime.now(timezone.utc)
+            reviewed_by = actor_user_id
 
         expiry: date | None = None
         if doc_type == "dot_medical":

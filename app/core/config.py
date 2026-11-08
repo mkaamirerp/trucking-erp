@@ -214,10 +214,18 @@ enforce_jwt_secret_policy(settings)
 
 
 def durable_storage_allows_local(cfg: Settings | None = None) -> bool:
-    """Local ``LocalStorageBackend`` for durable bytes is pytest/CI only — not deploy runtimes."""
+    """Local ``LocalStorageBackend`` for durable bytes.
+
+    Permitted in pytest/CI and in explicit on-disk dev labs (``ENVIRONMENT=development`` with
+    ``LOCAL_STORAGE_DIR`` set — Windows docker-compose.windows.yml pattern). Not for EC2/prod.
+    """
     s = cfg or settings
     env = (s.environment or "").lower().strip()
-    return env in TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS
+    if env in TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS:
+        return True
+    if env == "development" and (s.local_storage_dir or "").strip():
+        return True
+    return False
 
 
 def enforce_storage_provider_policy(cfg: Settings | None = None) -> None:

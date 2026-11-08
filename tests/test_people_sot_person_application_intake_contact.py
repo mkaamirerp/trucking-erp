@@ -7,8 +7,10 @@ from types import SimpleNamespace
 from app.models.person_application import PersonApplication
 from app.routers.driver_onboarding import (
     _applicant_email_for_capture,
+    _apply_person_application_review_patch,
     _person_application_canonical_data,
 )
+from app.schemas.driver_onboarding import PersonApplicationReviewPatch
 from app.services.people_workspace import person_application_admin_list_contact
 
 
@@ -72,6 +74,29 @@ def test_canonical_data_address_region_only_from_address_region() -> None:
     )
     data = _person_application_canonical_data(app)
     assert data.get("address_region") in (None, "")
+
+
+def test_review_patch_updates_intake_email_for_canonical_data() -> None:
+    app = PersonApplication(
+        tenant_id=1,
+        application_type="DRIVER",
+        requested_role_code="DRIVER",
+        status="SUBMITTED",
+        intake_payload={
+            "first_name": "Alex",
+            "last_name": "River",
+            "email": "duplicate@example.test",
+            "phone": "+15555550101",
+        },
+    )
+    _apply_person_application_review_patch(
+        app,
+        PersonApplicationReviewPatch(email="unique.correction@example.test"),
+        actor_member_id=99,
+    )
+    data = _person_application_canonical_data(app)
+    assert data["email"] == "unique.correction@example.test"
+    assert app.intake_payload["email"] == "unique.correction@example.test"
 
 
 def test_admin_list_contact_unlinked_uses_intake() -> None:

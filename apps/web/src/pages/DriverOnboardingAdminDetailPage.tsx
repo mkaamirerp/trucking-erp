@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -800,6 +800,10 @@ export default function DriverOnboardingAdminDetailPage() {
   const [personSetupUiMode, setPersonSetupUiMode] = useState<"combined" | "segmented" | null>(null);
   const [reviewDraft, setReviewDraft] = useState<PersonApplicationReviewPatchPayload | null>(null);
   const [reviewBaseline, setReviewBaseline] = useState<PersonApplicationReviewPatchPayload | null>(null);
+  const reviewDraftRef = useRef(reviewDraft);
+  const reviewBaselineRef = useRef(reviewBaseline);
+  reviewDraftRef.current = reviewDraft;
+  reviewBaselineRef.current = reviewBaseline;
   const [reviewSaving, setReviewSaving] = useState(false);
   const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
@@ -864,14 +868,21 @@ export default function DriverOnboardingAdminDetailPage() {
       setReviewBaseline(null);
       return;
     }
-    if (application.status === "SUBMITTED" || application.status === "APPROVED") {
-      const d = buildReviewDraft(application);
-      setReviewDraft(d);
-      setReviewBaseline(d);
-    } else {
+    if (application.status !== "SUBMITTED" && application.status !== "APPROVED") {
       setReviewDraft(null);
       setReviewBaseline(null);
+      return;
     }
+    const pending = diffReviewPatch(
+      reviewBaselineRef.current ?? ({} as PersonApplicationReviewPatchPayload),
+      reviewDraftRef.current ?? ({} as PersonApplicationReviewPatchPayload),
+    );
+    if (Object.keys(pending).length > 0) {
+      return;
+    }
+    const d = buildReviewDraft(application);
+    setReviewDraft(d);
+    setReviewBaseline(d);
   }, [application]);
 
   useEffect(() => {
@@ -1008,9 +1019,9 @@ export default function DriverOnboardingAdminDetailPage() {
     fontSize: 13,
   };
 
-  function approveErrorMessage(err: unknown): string {
+  function apiDetailErrorMessage(err: unknown, fallback: string): string {
     if (!(err instanceof Error) || !err.message?.trim()) {
-      return "Unable to approve application.";
+      return fallback;
     }
     try {
       const parsed = JSON.parse(err.message) as { detail?: string | { code?: string; message?: string } };
@@ -1023,7 +1034,7 @@ export default function DriverOnboardingAdminDetailPage() {
       /* raw text */
     }
     const raw = err.message.trim();
-    return raw.length <= 220 ? raw : "Unable to approve application.";
+    return raw.length <= 220 ? raw : fallback;
   }
 
   const showNotice = (type: "success" | "error", message: string) => {
@@ -1031,6 +1042,16 @@ export default function DriverOnboardingAdminDetailPage() {
     window.setTimeout(() => {
       setActionNotice((current) => (current?.message === message ? null : current));
     }, 3500);
+  };
+
+  const persistReviewCorrections = async (patch: PersonApplicationReviewPatchPayload) => {
+    if (!application || Object.keys(patch).length === 0) return application;
+    const next = await patchPersonApplicationReviewFields(application.id, patch);
+    const d = buildReviewDraft(next);
+    setReviewDraft(d);
+    setReviewBaseline(d);
+    setApplication(next);
+    return next;
   };
 
   const saveReviewCorrections = async () => {
@@ -1042,11 +1063,10 @@ export default function DriverOnboardingAdminDetailPage() {
     }
     setReviewSaving(true);
     try {
-      const next = await patchPersonApplicationReviewFields(application.id, patch);
-      setApplication(next);
+      await persistReviewCorrections(patch);
       showNotice("success", "Corrections saved.");
     } catch (err: unknown) {
-      showNotice("error", err instanceof Error ? err.message : "Save failed");
+      showNotice("error", apiDetailErrorMessage(err, "Save failed."));
     } finally {
       setReviewSaving(false);
     }
@@ -1074,6 +1094,12 @@ export default function DriverOnboardingAdminDetailPage() {
     setActionLoading(true);
     setActionNotice(null);
     try {
+      if (reviewDraft && reviewBaseline) {
+        const pending = diffReviewPatch(reviewBaseline, reviewDraft);
+        if (Object.keys(pending).length > 0) {
+          await persistReviewCorrections(pending);
+        }
+      }
       const next = await approvePersonApplicationForAdmin(application.id);
       setApproveConfirmOpen(false);
       setApplication(next);
@@ -1083,7 +1109,7 @@ export default function DriverOnboardingAdminDetailPage() {
       showNotice("success", "Application approved.");
     } catch (err: unknown) {
       setApproveConfirmOpen(false);
-      showNotice("error", approveErrorMessage(err));
+      showNotice("error", apiDetailErrorMessage(err, "Unable to approve application."));
     } finally {
       setActionLoading(false);
     }
@@ -1551,6 +1577,9 @@ export default function DriverOnboardingAdminDetailPage() {
                   <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Email</span>
                     <input value={reviewDraft.email ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, email: e.target.value } : d))} style={ri} />
+                    <span style={{ fontSize: 11, color: C.muted2, lineHeight: 1.45 }}>
+                      Must be unique in your company (not already on another person). Use Save corrections or Approve — unsaved edits are saved automatically on approve.
+                    </span>
                   </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Street</span>

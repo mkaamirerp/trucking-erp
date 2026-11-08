@@ -3104,6 +3104,21 @@ export async function listPeopleDocumentFiles(documentId: number): Promise<Peopl
   return handle<PeopleDocumentFileOut[]>(res);
 }
 
+/** Authenticated download for People document file preview (tenant cookie + Host header). */
+export async function getPeopleDocumentFileObjectUrl(
+  documentId: number,
+  fileId: number,
+): Promise<string> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/people-documents/${documentId}/files/${fileId}/download`,
+  );
+  if (!res.ok) {
+    throw new Error("File not found");
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
 export type PeopleHirePacket = {
   id: number;
   source_application_id: number;

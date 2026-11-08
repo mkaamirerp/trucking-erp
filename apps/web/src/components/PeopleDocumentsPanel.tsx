@@ -3,10 +3,12 @@ import {
   acceptPeopleDocument,
   createPeopleDocument,
   listPeopleDocumentFiles,
+  getPeopleDocumentFileObjectUrl,
   listPeopleDocuments,
   requestPeopleDocuments,
   reviewPeopleDocument,
   uploadPeopleDocumentFile,
+  type PeopleDocumentFileOut,
   type PeopleDocumentOut,
 } from "../api";
 
@@ -94,6 +96,91 @@ function pickCurrent(docs: PeopleDocumentOut[]): PeopleDocumentOut | undefined {
   return docs.find((d) => d.is_current);
 }
 
+function isLikelyImageFile(file: PeopleDocumentFileOut | undefined): boolean {
+  if (!file) return false;
+  const ct = (file.content_type || "").toLowerCase();
+  if (ct.startsWith("image/")) return true;
+  const name = (file.original_filename || file.storage_key || "").toLowerCase();
+  return /\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(name);
+}
+
+function DocumentFilePreview({
+  documentId,
+  file,
+}: {
+  documentId: number;
+  file: PeopleDocumentFileOut;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isLikelyImageFile(file)) {
+      setUrl(null);
+      setFailed(false);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl: string | null = null;
+    void (async () => {
+      try {
+        objectUrl = await getPeopleDocumentFileObjectUrl(documentId, file.id);
+        if (!cancelled) {
+          setUrl(objectUrl);
+          setFailed(false);
+        }
+      } catch {
+        if (!cancelled) {
+          setUrl(null);
+          setFailed(true);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [documentId, file.id, file.content_type, file.original_filename, file.storage_key]);
+
+  if (!isLikelyImageFile(file)) return null;
+  if (failed) {
+    return (
+      <p style={{ fontSize: 10, color: C.muted, marginTop: 8 }} role="status">
+        Preview unavailable — use View document.
+      </p>
+    );
+  }
+  if (!url) {
+    return (
+      <div
+        style={{
+          marginTop: 8,
+          height: 120,
+          borderRadius: 8,
+          border: `1px solid ${C.border}`,
+          background: C.surf2,
+        }}
+        aria-hidden
+      />
+    );
+  }
+  return (
+    <img
+      src={url}
+      alt={file.original_filename || "Document preview"}
+      style={{
+        marginTop: 8,
+        width: "100%",
+        maxHeight: 180,
+        objectFit: "contain",
+        borderRadius: 8,
+        border: `1px solid ${C.border}`,
+        background: "#0a0a0a",
+      }}
+    />
+  );
+}
+
 function pickPendingReview(docs: PeopleDocumentOut[]): PeopleDocumentOut | undefined {
   return docs.find(
     (d) =>
@@ -110,6 +197,7 @@ type DocRowProps = {
   setBusy: (k: string | null) => void;
   setError: (e: string | null) => void;
   onRefresh: () => Promise<void>;
+  onViewFile: (documentId: number, fileId: number, filename?: string | null) => void;
 };
 
 function DocumentRowActions({
@@ -123,18 +211,24 @@ function DocumentRowActions({
   setBusy,
   setError,
   onRefresh,
+  onViewFile,
 }: DocRowProps & { docType: string; personId: number; metaLabel: string }) {
   const [hasFile, setHasFile] = useState(false);
+  const [primaryFile, setPrimaryFile] = useState<PeopleDocumentFileOut | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     if (!doc) {
       setHasFile(false);
+      setPrimaryFile(null);
       return;
     }
     void (async () => {
       const files = await listPeopleDocumentFiles(doc.id);
-      if (!cancelled) setHasFile(files.length > 0);
+      if (!cancelled) {
+        setHasFile(files.length > 0);
+        setPrimaryFile(files[0] ?? null);
+      }
     })();
     return () => {
       cancelled = true;
@@ -147,17 +241,13 @@ function DocumentRowActions({
     <div style={{ marginTop: subtitle ? 8 : 0, paddingTop: subtitle ? 8 : 0, borderTop: subtitle ? `1px solid ${C.border}` : undefined }}>
       {subtitle && <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{subtitle}</div>}
       <StatusTag status={status} />
-      {hasFile && doc && (
+      {hasFile && doc && primaryFile && <DocumentFilePreview documentId={doc.id} file={primaryFile} />}
+      {hasFile && doc && primaryFile && (
         <button
           type="button"
           className="mt-2 block text-[11px] underline"
           style={{ color: C.accent, background: "none", border: "none", cursor: "pointer", padding: 0 }}
-          onClick={async () => {
-            const files = await listPeopleDocumentFiles(doc.id);
-            const f = files[0];
-            if (!f) return;
-            window.open(`/api/v1/people-documents/${doc.id}/files/${f.id}/download`, "_blank", "noopener");
-          }}
+          onClick={() => onViewFile(doc.id, primaryFile.id, primaryFile.original_filename)}
         >
           View document →
         </button>
@@ -292,6 +382,32 @@ export default function PeopleDocumentsPanel({
     "Hello, we need you to upload some documents. Please use the secure link below.\n\nThank you.",
   );
   const [fileHints, setFileHints] = useState<Record<number, boolean>>({});
+  const [fileViewer, setFileViewer] = useState<{
+    url: string;
+    title: string;
+    isPdf: boolean;
+    isImage: boolean;
+  } | null>(null);
+
+  const handleViewFile = useCallback(
+    async (documentId: number, fileId: number, filename?: string | null) => {
+      try {
+        const url = await getPeopleDocumentFileObjectUrl(documentId, fileId);
+        const lower = (filename || "").toLowerCase();
+        const isPdf = lower.endsWith(".pdf");
+        const isImage = /\.(jpe?g|png|gif|webp|bmp|heic)$/i.test(lower);
+        setFileViewer({ url, title: filename?.trim() || "Document", isPdf, isImage });
+      } catch {
+        setError("Could not load document.");
+      }
+    },
+    [],
+  );
+
+  const closeFileViewer = useCallback(() => {
+    if (fileViewer?.url) URL.revokeObjectURL(fileViewer.url);
+    setFileViewer(null);
+  }, [fileViewer?.url]);
 
   const refresh = useCallback(async () => {
     setError(null);
@@ -459,97 +575,117 @@ export default function PeopleDocumentsPanel({
         </p>
       )}
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-        <div
-          style={{
-            background: C.surf2,
-            border: `1px solid ${C.border}`,
-            borderRadius: 10,
-            padding: "13px 15px",
-            gridColumn: "1 / -1",
-          }}
-        >
-          <div style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
-            <span style={{ fontSize: 20 }}>🪪</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>
-                Driver&apos;s Licence
-              </div>
-              <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
-                {hasDriverRole ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
-              </div>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                  gap: 12,
-                }}
-              >
-                {LICENSE_SIDES.map((side) => {
-                  const typeDocs = docsForType(docs, side);
-                  const current = pickCurrent(typeDocs);
-                  const pending = pickPendingReview(typeDocs);
-                  return (
-                    <div
-                      key={side}
-                      style={{
-                        border: `1px solid ${C.border}`,
-                        borderRadius: 8,
-                        padding: "10px 12px",
-                      }}
-                    >
-                      <div style={{ fontSize: 11, fontWeight: 600, color: C.text, marginBottom: 6 }}>
-                        {LICENSE_SIDE_LABELS[side]}
-                      </div>
-                      {current && (
-                        <DocumentRowActions
-                          doc={current}
-                          subtitle={pending ? "Current on file" : undefined}
-                          docType={side}
-                          personId={personId}
-                          metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
-                          busyKey={`upload-${side}-current`}
-                          busy={busy}
-                          setBusy={setBusy}
-                          setError={setError}
-                          onRefresh={refresh}
-                        />
-                      )}
-                      {pending && (
-                        <DocumentRowActions
-                          doc={pending}
-                          subtitle={current ? "Awaiting review" : undefined}
-                          docType={side}
-                          personId={personId}
-                          metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
-                          busyKey={`upload-${side}-pending`}
-                          busy={busy}
-                          setBusy={setBusy}
-                          setError={setError}
-                          onRefresh={refresh}
-                        />
-                      )}
-                      {!current && !pending && (
-                        <DocumentRowActions
-                          doc={undefined}
-                          docType={side}
-                          personId={personId}
-                          metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
-                          busyKey={`upload-${side}-new`}
-                          busy={busy}
-                          setBusy={setBusy}
-                          setError={setError}
-                          onRefresh={refresh}
-                        />
-                      )}
+      <div
+        style={{
+          background: C.surf2,
+          border: `1px solid ${C.border}`,
+          borderRadius: 10,
+          padding: "13px 15px",
+        }}
+      >
+        <div style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
+          <span style={{ fontSize: 20 }}>🪪</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>
+              Driver&apos;s Licence
+            </div>
+            <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 10 }}>
+              {hasDriverRole ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
+            </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                gap: 12,
+              }}
+            >
+              {LICENSE_SIDES.map((side) => {
+                const typeDocs = docsForType(docs, side);
+                const current = pickCurrent(typeDocs);
+                const pending = pickPendingReview(typeDocs);
+                return (
+                  <div
+                    key={side}
+                    style={{
+                      border: `1px solid ${C.border}`,
+                      borderRadius: 8,
+                      padding: "10px 12px",
+                    }}
+                  >
+                    <div style={{ fontSize: 11, fontWeight: 600, color: C.text, marginBottom: 6 }}>
+                      {LICENSE_SIDE_LABELS[side]}
                     </div>
-                  );
-                })}
-              </div>
+                    {current && (
+                      <DocumentRowActions
+                        doc={current}
+                        subtitle={pending ? "Current on file" : undefined}
+                        docType={side}
+                        personId={personId}
+                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                        busyKey={`upload-${side}-current`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
+                    )}
+                    {pending && (
+                      <DocumentRowActions
+                        doc={pending}
+                        subtitle={current ? "Awaiting review" : undefined}
+                        docType={side}
+                        personId={personId}
+                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                        busyKey={`upload-${side}-pending`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
+                    )}
+                    {!current && !pending && (
+                      <DocumentRowActions
+                        doc={undefined}
+                        docType={side}
+                        personId={personId}
+                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                        busyKey={`upload-${side}-new`}
+                        busy={busy}
+                        setBusy={setBusy}
+                        setError={setError}
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
+      </div>
 
+      <div style={{ marginTop: 20 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+            fontSize: 12,
+            fontWeight: 600,
+            color: C.text,
+          }}
+        >
+          <span style={{ fontSize: 18 }} aria-hidden>
+            📁
+          </span>
+          <span>Uploaded documents</span>
+        </div>
+
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
         {Object.entries(DOC_META).map(([key, meta]) => {
           const typeDocs = docsForType(docs, key);
           const current = pickCurrent(typeDocs);
@@ -592,8 +728,9 @@ export default function PeopleDocumentsPanel({
                       busy={busy}
                       setBusy={setBusy}
                       setError={setError}
-                      onRefresh={refresh}
-                    />
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
                   )}
                   {pending && (
                     <DocumentRowActions
@@ -606,8 +743,9 @@ export default function PeopleDocumentsPanel({
                       busy={busy}
                       setBusy={setBusy}
                       setError={setError}
-                      onRefresh={refresh}
-                    />
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
                   )}
                   {!current && !pending && (
                     <DocumentRowActions
@@ -619,18 +757,19 @@ export default function PeopleDocumentsPanel({
                       busy={busy}
                       setBusy={setBusy}
                       setError={setError}
-                      onRefresh={refresh}
-                    />
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
                   )}
                 </div>
               </div>
             </div>
           );
         })}
-      </div>
+        </div>
 
       {otherDocuments.length > 0 ? (
-        <div className="mt-6">
+        <div className="mt-4">
           <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
             Other documents
           </h3>
@@ -662,14 +801,57 @@ export default function PeopleDocumentsPanel({
                     busy={busy}
                     setBusy={setBusy}
                     setError={setError}
-                    onRefresh={refresh}
-                  />
+                          onRefresh={refresh}
+                          onViewFile={handleViewFile}
+                        />
                 </li>
               );
             })}
           </ul>
         </div>
       ) : null}
+      </div>
+
+      {fileViewer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="File preview"
+          className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/90 p-6"
+          onClick={closeFileViewer}
+        >
+          <div
+            className="relative max-h-[95vh] max-w-[95vw] overflow-auto rounded-xl"
+            style={{ background: C.card, boxShadow: "0 8px 48px rgba(0,0,0,0.6)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={closeFileViewer}
+              aria-label="Close"
+              className="absolute right-3 top-3 z-[1] flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border text-lg"
+              style={{ borderColor: C.border, background: C.surf2, color: C.text }}
+            >
+              ✕
+            </button>
+            <div className="p-6 pt-12">
+              {fileViewer.isImage ? (
+                <img
+                  src={fileViewer.url}
+                  alt={fileViewer.title}
+                  style={{ maxWidth: "100%", maxHeight: "85vh", objectFit: "contain", display: "block" }}
+                />
+              ) : (
+                <iframe
+                  src={fileViewer.url}
+                  title={fileViewer.title}
+                  style={{ width: "min(85vw, 900px)", height: "85vh", border: "none", borderRadius: 8 }}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

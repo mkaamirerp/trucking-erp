@@ -106,6 +106,13 @@ async def list_people_documents(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     await _assert_person_in_tenant(db, tenant_id, person_id)
+    from app.services.people_workspace import reconcile_people_documents_accepted_from_approved_applications
+
+    updated = await reconcile_people_documents_accepted_from_approved_applications(
+        db, tenant_id=tenant_id, person_id=person_id
+    )
+    if updated:
+        await db.commit()
     return await _list_docs_for_person(db, tenant_id, person_id, include_inactive)
 
 
@@ -347,11 +354,15 @@ async def download_people_document_file(
     )
     if not doc_file:
         raise HTTPException(status_code=404, detail="File not found")
+    import mimetypes
+
+    guessed, _ = mimetypes.guess_type(doc_file.original_filename or "")
+    content_type = doc_file.content_type or guessed or "application/octet-stream"
     return download_response(
         doc_file.storage_key,
         module="people_docs",
         tenant_slug=tenant_slug,
-        content_type=doc_file.content_type or "application/octet-stream",
+        content_type=content_type,
         filename=doc_file.original_filename or "document",
         disposition="inline",
     )
