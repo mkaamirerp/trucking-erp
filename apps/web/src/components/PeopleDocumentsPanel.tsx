@@ -29,6 +29,16 @@ const DOC_META: Record<string, { label: string; icon: string; required: boolean 
   void_cheque: { label: "Void Cheque / Direct Deposit", icon: "📜", required: false },
 };
 
+/** Required hire-packet types (Step 4) — shown after DL, not mixed with optional. */
+const REQUIRED_DOC_KEYS = ["dot_medical", "mvr", "drug_test", "psp_report"] as const;
+/** Optional Step 4 uploads — own section at the bottom (same order as application review). */
+const OPTIONAL_DOC_KEYS = [
+  "ss_card",
+  "employment_verification",
+  "certificates",
+  "void_cheque",
+] as const;
+
 const C = {
   border: "var(--trk-border)",
   text: "var(--trk-text)",
@@ -439,6 +449,76 @@ export default function PeopleDocumentsPanel({
     void refresh();
   }, [refresh]);
 
+  const renderDocTypeCards = (docKeys: readonly string[]) =>
+    docKeys.map((key) => {
+      const meta = DOC_META[key];
+      if (!meta) return null;
+      const typeDocs = docsForType(docs, key);
+      const current = pickCurrent(typeDocs);
+      const pending = pickPendingReview(typeDocs);
+      const primary = current ?? pending;
+      const primaryStatus = peopleDocRowStatus(primary, !!(primary && fileHints[primary.id]));
+      const border =
+        primaryStatus === "accepted"
+          ? "rgba(34, 197, 94, 0.45)"
+          : primaryStatus === "uploaded" || primaryStatus === "requested"
+            ? "rgba(34, 197, 94, 0.25)"
+            : C.border;
+
+      const rowProps = {
+        docType: key,
+        personId,
+        metaLabel: meta.label,
+        busy,
+        setBusy,
+        setError,
+        onRefresh: refresh,
+        onViewFile: handleViewFile,
+      };
+
+      return (
+        <div
+          key={key}
+          style={{
+            background: C.surf2,
+            border: `1px solid ${border}`,
+            borderRadius: 10,
+            padding: "13px 15px",
+          }}
+        >
+          <div style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
+            <span style={{ fontSize: 20 }}>{meta.icon}</span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>{meta.label}</div>
+              <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
+                {meta.required ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
+                {!current && !pending && <StatusTag status="missing" />}
+              </div>
+              {current && (
+                <DocumentRowActions
+                  doc={current}
+                  subtitle={pending ? "Current on file" : undefined}
+                  busyKey={`upload-${key}-current`}
+                  {...rowProps}
+                />
+              )}
+              {pending && (
+                <DocumentRowActions
+                  doc={pending}
+                  subtitle={current ? "Awaiting review" : undefined}
+                  busyKey={`upload-${key}-pending`}
+                  {...rowProps}
+                />
+              )}
+              {!current && !pending && (
+                <DocumentRowActions doc={undefined} busyKey={`upload-${key}-new`} {...rowProps} />
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    });
+
   const otherDocuments = docs.filter(
     (d) =>
       d.is_active &&
@@ -690,96 +770,39 @@ export default function PeopleDocumentsPanel({
           <span style={{ fontSize: 18 }} aria-hidden>
             📁
           </span>
-          <span>Uploaded documents</span>
+          <span>Step 4 — Required documents</span>
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-        {Object.entries(DOC_META).map(([key, meta]) => {
-          const typeDocs = docsForType(docs, key);
-          const current = pickCurrent(typeDocs);
-          const pending = pickPendingReview(typeDocs);
-          const primary = current ?? pending;
-          const primaryStatus = peopleDocRowStatus(primary, !!(primary && fileHints[primary.id]));
-          const border =
-            primaryStatus === "accepted"
-              ? "rgba(34, 197, 94, 0.45)"
-              : primaryStatus === "uploaded" || primaryStatus === "requested"
-                ? "rgba(34, 197, 94, 0.25)"
-                : C.border;
+          {renderDocTypeCards(REQUIRED_DOC_KEYS)}
+        </div>
+      </div>
 
-          return (
-            <div
-              key={key}
-              style={{
-                background: C.surf2,
-                border: `1px solid ${border}`,
-                borderRadius: 10,
-                padding: "13px 15px",
-              }}
-            >
-              <div style={{ display: "flex", gap: 11, alignItems: "flex-start" }}>
-                <span style={{ fontSize: 20 }}>{meta.icon}</span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>{meta.label}</div>
-                  <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
-                    {meta.required ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
-                    {!current && !pending && <StatusTag status="missing" />}
-                  </div>
-                  {current && (
-                    <DocumentRowActions
-                      doc={current}
-                      subtitle={pending ? "Current on file" : undefined}
-                      docType={key}
-                      personId={personId}
-                      metaLabel={meta.label}
-                      busyKey={`upload-${key}-current`}
-                      busy={busy}
-                      setBusy={setBusy}
-                      setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
-                  )}
-                  {pending && (
-                    <DocumentRowActions
-                      doc={pending}
-                      subtitle={current ? "Awaiting review" : undefined}
-                      docType={key}
-                      personId={personId}
-                      metaLabel={meta.label}
-                      busyKey={`upload-${key}-pending`}
-                      busy={busy}
-                      setBusy={setBusy}
-                      setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
-                  )}
-                  {!current && !pending && (
-                    <DocumentRowActions
-                      doc={undefined}
-                      docType={key}
-                      personId={personId}
-                      metaLabel={meta.label}
-                      busyKey={`upload-${key}-new`}
-                      busy={busy}
-                      setBusy={setBusy}
-                      setError={setError}
-                          onRefresh={refresh}
-                          onViewFile={handleViewFile}
-                        />
-                  )}
-                </div>
-              </div>
-            </div>
-          );
-        })}
+      <div style={{ marginTop: 28 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+            fontSize: 12,
+            fontWeight: 600,
+            color: C.text,
+          }}
+        >
+          <span style={{ fontSize: 18 }} aria-hidden>
+            📁
+          </span>
+          <span>Other documents</span>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
+          {renderDocTypeCards(OPTIONAL_DOC_KEYS)}
         </div>
 
       {otherDocuments.length > 0 ? (
         <div className="mt-4">
           <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
-            Other documents
+            Additional uploads
           </h3>
           <ul className="space-y-2">
             {otherDocuments.map((doc) => {
