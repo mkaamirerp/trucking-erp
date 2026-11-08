@@ -1510,45 +1510,29 @@ def _patch_intake_file_meta(meta: dict, *, storage_key: str, module: str, origin
 
 
 def _applicant_dl_blob_entries(intake: dict) -> list[tuple[str, str, dict]]:
-    """Every distinct applicant_dl storage key referenced under intake ``files`` (incl. *_PROCESSED, enh_file_id)."""
+    """Promote precisely one confirmed JPEG per license side, not original/older versions."""
     files = intake.get("files") if isinstance(intake.get("files"), dict) else {}
-    seen: set[str] = set()
-    rows: list[tuple[str, str, dict]] = []
-    for slot_name in sorted(files.keys()):
-        meta = files.get(slot_name)
-        if not isinstance(meta, dict):
-            continue
-        if slot_name not in ONBOARDING_INTAKE_LICENSE_FILE_KEYS and not slot_name.endswith("_PROCESSED"):
-            continue
-        for field in ("storage_key", "file_id", "enh_file_id"):
-            raw = meta.get(field)
-            if not isinstance(raw, str) or not raw.strip():
-                continue
-            key = raw.strip()
-            if key in seen:
-                continue
-            seen.add(key)
-            meta_for_key = {**meta, "storage_key": key, "file_id": key}
-            if meta.get("enh_file_id") == key:
-                meta_for_key["enh_file_id"] = key
-            rows.append((key, slot_name, meta_for_key))
-    return rows
+    result: list[tuple[str, str, dict]] = []
+    for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
+        selected = _license_people_copy_source(files, side)
+        if selected is not None:
+            key, slot = selected
+            result.append((key, side, dict(slot)))
+    return result
 
 
 def _license_people_copy_source(files: dict, side: str) -> tuple[str, dict] | None:
-    """People copy uses the original upload; processed only when no original key is present."""
+    """The applicant-confirmed processed JPEG is the sole People copy source."""
     slot = files.get(side)
-    if isinstance(slot, dict):
-        raw = (slot.get("storage_key") or slot.get("file_id") or "").strip()
-        if raw:
-            return raw, slot
-    proc = files.get(f"{side}_PROCESSED")
-    if isinstance(proc, dict):
-        proc_key = (proc.get("storage_key") or proc.get("file_id") or "").strip()
-        if proc_key:
-            return proc_key, proc
-    return None
-
+    if not isinstance(slot, dict):
+        return None
+    if slot.get("dl_user_confirmed") is not True or slot.get("dl_preprocess_status") != "PROCESSED":
+        return None
+    values = [slot.get(f) for f in ("storage_key", "file_id", "enh_file_id")]
+    if not all(isinstance(k, str) and k.strip() for k in values):
+        return None
+    distinct = {k.strip() for k in values}
+    return (next(iter(distinct)), slot) if len(distinct) == 1 else None
 
 def _sync_intake_applicant_dl_modules(intake_mut: dict, *, module: str = "applicant_dl") -> None:
     files = intake_mut.get("files")
@@ -1651,6 +1635,10 @@ async def promote_people_documents_from_application(
     application_storage_by_doc_type: dict[str, dict[str, str]] = {}
     staging_cleanup: list[tuple[str, str, str | None]] = []
     preflight_failures: list[dict[str, str]] = []
+    if str(getattr(app, "application_type", "DRIVER") or "DRIVER").strip().upper() == "DRIVER":
+        for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
+            if _license_people_copy_source(files, side) is None:
+                preflight_failures.append({"doc_type": side, "reason": "not_confirmed", "filename": side})
 
     intake_mut = copy.deepcopy(intake)
 

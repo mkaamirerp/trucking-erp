@@ -51,7 +51,7 @@ When an application is **approved** and document promotion runs, **both** of the
 
 **Approve transaction (target):** for each intake blob — read from in-progress local staging (if needed) → **PutObject** to the application-folder key on S3 → **PutObject** (or server-side copy) to the `people_docs` key → persist DB + frozen intake JSON → **delete local staging only after DB commit**.
 
-**Driver licence:** promote **every** `applicant_dl` key referenced in intake `files` (original `storage_key`, `CDL_*_PROCESSED`, and `enh_file_id` when distinct). **People** copy uses the **original** upload per side when present; processed only if the original key is missing.
+**Driver licence (owner decision):** keep only the applicant-confirmed processed JPEG from **Use This Photo**. Both side and `*_PROCESSED` metadata refer to the same single storage key (`storage_key`, `file_id`, `enh_file_id`). Delete original/older processed staging keys after confirmation commits, including prior retakes. On approval promote that one image per side to the durable application folder and copy the same bytes to `people_docs`; refuse approval for unconfirmed DRIVER sides. Previews and PDF417 use that confirmed image.
 
 Copying only into `people_docs` while leaving `applicant_*` on server disk or staging is **not** compliant.
 

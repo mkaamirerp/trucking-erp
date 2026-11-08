@@ -763,6 +763,64 @@ def _dl_processed_storage_key(intake: dict, side: str) -> str | None:
     return None
 
 
+def _dl_side_staging_keys(intake: dict, side: str) -> set[str]:
+    """All current and retained retake blobs for one license side."""
+    files = intake.get("files") or {}
+    if not isinstance(files, dict):
+        return set()
+    keys: set[str] = set()
+    for name in (side, f"{side}_PROCESSED"):
+        meta = files.get(name)
+        if not isinstance(meta, dict):
+            continue
+        for field in ("storage_key", "file_id", "enh_file_id"):
+            key = meta.get(field)
+            if isinstance(key, str) and key.strip():
+                keys.add(key.strip())
+        pending = meta.get("dl_pending_cleanup_keys")
+        if isinstance(pending, list):
+            keys.update(k.strip() for k in pending if isinstance(k, str) and k.strip())
+    return keys
+
+
+def _confirmed_dl_key(intake: dict, side: str) -> str | None:
+    """Return only a confirmed processed image with all three pointers identical."""
+    if not _dl_side_user_confirmed(intake, side):
+        return None
+    slot = (intake.get("files") or {}).get(side)
+    if not isinstance(slot, dict):
+        return None
+    keys = [slot.get(f) for f in ("storage_key", "file_id", "enh_file_id")]
+    if not all(isinstance(k, str) and k.strip() for k in keys):
+        return None
+    unique = {k.strip() for k in keys}
+    return next(iter(unique)) if len(unique) == 1 else None
+
+
+def _point_dl_side_at_confirmed_image(intake: dict, side: str, key: str) -> dict:
+    """Keep metadata aliases for readers, but only one physical processed JPEG."""
+    result = dict(intake)
+    files = dict(result.get("files") or {})
+    slot = dict(files.get(side) or {})
+    slot.update({
+        "storage_key": key, "file_id": key, "enh_file_id": key,
+        "dl_preprocess_status": "PROCESSED", "dl_user_confirmed": True,
+        "upload_status": "READY",
+    })
+    slot.pop("dl_pending_cleanup_keys", None)
+    files[side] = slot
+    alias = f"{side}_PROCESSED"
+    proc = dict(files.get(alias) or {})
+    proc.update({
+        "storage_key": key, "file_id": key, "enh_file_id": key,
+        "dl_preprocess_status": "PROCESSED", "dl_user_confirmed": True,
+        "upload_status": "READY",
+    })
+    files[alias] = proc
+    result["files"] = files
+    return result
+
+
 _ALLOWED_MANUAL_ROTATE_CW = frozenset({0, 90, 180, 270})
 
 
@@ -939,7 +997,7 @@ async def _confirm_applicant_dl_side(
     doc_type: str,
     rotate_cw_deg: int = 0,
 ) -> PersonApplication:
-    """Mark a PROCESSED side confirmed. CDL_BACK PDF417 reads processed first, original as fallback."""
+    """Confirm the processed image and prune obsolete staging only after commit."""
     intake = dict(app.intake_payload or {})
     if _dl_side_status(intake, doc_type) != "PROCESSED":
         raise HTTPException(
@@ -947,66 +1005,68 @@ async def _confirm_applicant_dl_side(
             detail="Processed image is required before confirming this side",
         )
 
+    obsolete_keys = _dl_side_staging_keys(intake, doc_type)
     already_confirmed = _dl_side_user_confirmed(intake, doc_type)
     if not already_confirmed:
         intake = await _bake_manual_rotate_into_processed(
-            intake,
-            tenant_slug=tenant_slug,
-            application_id=app.id,
-            doc_type=doc_type,
-            rotate_cw_deg=rotate_cw_deg,
+            intake, tenant_slug=tenant_slug, application_id=app.id,
+            doc_type=doc_type, rotate_cw_deg=rotate_cw_deg,
         )
-        intake = _mark_dl_side_user_confirmed(intake, doc_type)
+    confirmed_key = _dl_processed_storage_key(intake, doc_type)
+    if not isinstance(confirmed_key, str) or not confirmed_key.strip():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"{doc_type} is missing a processed image to confirm",
+        )
+    confirmed_key = confirmed_key.strip()
+    intake = _point_dl_side_at_confirmed_image(intake, doc_type, confirmed_key)
 
     extract_status: str | None = None
     if pdf417_enabled_for_doc_type(doc_type):
         prior_status = intake.get("license_extract_status")
-        should_decode = (not already_confirmed) or prior_status in (
-            None,
-            "FAILED",
-            "NO_FIELDS_FOUND",
-        )
-        if should_decode:
-            processed_key = _dl_processed_storage_key(intake, doc_type)
-            back_meta = (intake.get("files") or {}).get(doc_type)
-            original_key = (
-                back_meta.get("storage_key")
-                if isinstance(back_meta, dict)
-                else None
-            )
+        if (not already_confirmed) or prior_status in (None, "FAILED", "NO_FIELDS_FOUND"):
+            # Same confirmed JPEG for PDF417. Raw camera image is not a fallback.
             intake = await apply_stored_cdl_back_pdf417(
-                intake,
-                processed_key,
-                tenant_slug,
-                original_storage_key=original_key if isinstance(original_key, str) else None,
+                intake, confirmed_key, tenant_slug, original_storage_key=confirmed_key,
             )
         extract_status = intake.get("license_extract_status")
 
     app.intake_payload = intake
-
     from app.services.domain_event_outbox import build_dl_confirm_domain_events
 
     both_confirmed = _dl_side_user_confirmed(intake, "CDL_FRONT") and _dl_side_user_confirmed(
         intake, "CDL_BACK"
     )
     await _enqueue_dl_domain_events(
-        db,
-        tenant_id=app.tenant_id,
-        application_id=app.id,
+        db, tenant_id=app.tenant_id, application_id=app.id,
         events=build_dl_confirm_domain_events(
-            doc_type=doc_type,
-            both_confirmed=both_confirmed,
+            doc_type=doc_type, both_confirmed=both_confirmed,
             extract_status=extract_status if isinstance(extract_status, str) else None,
         ),
     )
     await db.commit()
     await db.refresh(app)
 
-    from app.services.domain_event_delivery import get_domain_event_dispatcher
+    other_side = "CDL_BACK" if doc_type == "CDL_FRONT" else "CDL_FRONT"
+    other_keys = _dl_side_staging_keys(intake, other_side)
+    from app.core.storage import delete_applicant_staging_blob
+    for obsolete in sorted(obsolete_keys - {confirmed_key} - other_keys):
+        if _storage_key_bound_to_application(
+            obsolete, tenant_slug=tenant_slug,
+            application_id=int(app.id), module="applicant_dl",
+        ) is None:
+            logger.warning("dl_confirm_skipped_unowned_staging_key application_id=%s", app.id)
+            continue
+        try:
+            delete_applicant_staging_blob(obsolete, "applicant_dl", tenant_slug)
+        except OSError:
+            logger.exception(
+                "dl_confirm_staging_cleanup_failed application_id=%s side=%s", app.id, doc_type
+            )
 
+    from app.services.domain_event_delivery import get_domain_event_dispatcher
     get_domain_event_dispatcher().wake(app.tenant_id)
     return app
-
 
 async def _maybe_complete_dl_capture_token(
     db: AsyncSession,
@@ -1055,6 +1115,7 @@ async def _apply_applicant_dl_upload(
     intake_before = dict(app.intake_payload or {})
     old_front = _dl_side_status(intake_before, "CDL_FRONT")
     old_back = _dl_side_status(intake_before, "CDL_BACK")
+    previous_side_keys = _dl_side_staging_keys(intake_before, doc_type)
 
     stored = await save_applicant_dl_upload(tenant_slug, app.id, file)
     intake = dict(app.intake_payload or {})
@@ -1101,6 +1162,9 @@ async def _apply_applicant_dl_upload(
     }
     if ocr_storage_key:
         files[doc_type]["enh_file_id"] = ocr_storage_key
+    if previous_side_keys:
+        # On retake, retain prior staging references until next Use This Photo.
+        files[doc_type]["dl_pending_cleanup_keys"] = sorted(previous_side_keys)
 
     intake["files"] = files
     if pdf417_enabled_for_doc_type(doc_type):
@@ -2755,6 +2819,23 @@ async def approve_person_application(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=_combined_approve_guard_http_detail(str(exc)),
             ) from exc
+
+    if _is_driver_workflow_application(app):
+        incomplete = [
+            side for side in ("CDL_FRONT", "CDL_BACK")
+            if _confirmed_dl_key(dict(app.intake_payload or {}), side) is None
+        ]
+        if incomplete:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "approval_document_copy_failed",
+                    "files": [
+                        {"doc_type": side, "reason": "not_confirmed", "filename": side}
+                        for side in incomplete
+                    ],
+                },
+            )
 
     person = await _ensure_person_entities_for_application(
         db,
