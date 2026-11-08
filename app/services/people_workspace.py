@@ -1318,6 +1318,38 @@ def _digits_only(value: str) -> str:
     return "".join(ch for ch in value if ch.isdigit())
 
 
+_US_STATES = frozenset(
+    {
+        "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
+        "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
+        "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+        "WI", "WY", "DC",
+    }
+)
+_CA_PROVINCES = frozenset(
+    {"AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"}
+)
+
+
+def derive_license_issuing_country_from_intake(intake: dict[str, Any]) -> str | None:
+    explicit = _clean_person_text(intake.get("license_issuing_country")) or _clean_person_text(
+        intake.get("issuing_country")
+    )
+    if explicit:
+        return explicit[:10]
+    region = _clean_person_text(intake.get("license_region")) or _clean_person_text(
+        intake.get("license_state")
+    )
+    if not region:
+        return None
+    code = region.strip().upper()
+    if code in _US_STATES:
+        return "US"
+    if code in _CA_PROVINCES:
+        return "CA"
+    return None
+
+
 def _infer_tax_id_type(
     *,
     explicit: str | None,
@@ -1342,35 +1374,42 @@ def apply_person_tax_metadata_from_intake(
     person: Person,
     intake: dict[str, Any],
     *,
+    app: PersonApplication | None = None,
     fallback_country: str | None = None,
 ) -> None:
-    """Copy tax display metadata from intake JSON onto ``people`` (never full tax number).
+    """Copy tax display metadata from intake JSON onto ``people`` when not already on person."""
+    if person.tax_id_encrypted is not None:
+        return
+    if app is not None:
+        if getattr(app, "tax_id_last4", None):
+            person.tax_id_last4 = app.tax_id_last4
+        if getattr(app, "tax_id_type", None):
+            person.tax_id_type = app.tax_id_type
+        if getattr(app, "tax_id_country", None):
+            person.tax_id_country = app.tax_id_country
 
-    Full SSN/SIN encryption on ``people.tax_id_encrypted`` requires a dedicated key (not in this batch).
-    """
-    raw_type = _clean_person_text(intake.get("tax_id_type"))
+    raw_type = _clean_person_text(intake.get("tax_id_type")) or (
+        person.tax_id_type if person.tax_id_type else None
+    )
     raw_country = _clean_person_text(intake.get("tax_id_country")) or _clean_person_text(
         intake.get("country")
     )
     if not raw_country:
         raw_country = _clean_person_text(fallback_country)
+    if not raw_country and person.tax_id_country:
+        raw_country = person.tax_id_country
 
-    sin_val = intake.get("sin") or intake.get("tax_id_sin")
-    ssn_val = intake.get("ssn") or intake.get("tax_id") or intake.get("tax_id_number")
-    used_sin = bool(sin_val and str(sin_val).strip())
-    tax_digits = ""
-    if used_sin:
-        tax_digits = _digits_only(str(sin_val))
-    elif ssn_val is not None and str(ssn_val).strip():
-        tax_digits = _digits_only(str(ssn_val))
+    last4 = _clean_person_text(intake.get("tax_id_last4"))
+    if last4:
+        digits = _digits_only(last4)
+        if len(digits) >= 4 and not person.tax_id_last4:
+            person.tax_id_last4 = digits[-4:]
 
-    if len(tax_digits) >= 4:
-        person.tax_id_last4 = tax_digits[-4:]
-
+    used_sin = (person.tax_id_type or raw_type or "").upper() == "SIN"
     tax_type = _infer_tax_id_type(explicit=raw_type, country=raw_country, used_sin=used_sin)
-    if tax_type:
+    if tax_type and not person.tax_id_type:
         person.tax_id_type = tax_type
-    if raw_country:
+    if raw_country and not person.tax_id_country:
         person.tax_id_country = raw_country[:10]
 
 
@@ -1403,8 +1442,7 @@ def apply_person_directory_fields_from_application(
         or _clean_person_text(intake.get("license_number")),
         "license_region": _clean_person_text(intake.get("license_region"))
         or _clean_person_text(intake.get("license_state")),
-        "license_issuing_country": _clean_person_text(intake.get("license_issuing_country"))
-        or _clean_person_text(intake.get("issuing_country")),
+        "license_issuing_country": derive_license_issuing_country_from_intake(intake),
         "cdl_class": _clean_person_text(intake.get("cdl_class"))
         or _clean_person_text(intake.get("license_class")),
         "endorsements": _clean_person_text(intake.get("endorsements")),
@@ -1437,12 +1475,25 @@ def apply_person_directory_fields_from_application(
         if parsed is not None and hasattr(person, field_name):
             setattr(person, field_name, parsed)
 
+    from app.schemas.people_workspace import (
+        PeopleEmploymentHistoryEntry,
+        PeoplePersonalReferenceEntry,
+        normalize_employment_history_for_storage,
+        normalize_personal_references_for_storage,
+    )
+
     jobs = intake.get("jobs")
     if isinstance(jobs, list) and jobs:
-        person.employment_history = jobs
+        parsed_jobs = [
+            PeopleEmploymentHistoryEntry.model_validate(row) for row in jobs if isinstance(row, dict)
+        ]
+        person.employment_history = normalize_employment_history_for_storage(parsed_jobs)
     refs = intake.get("refs")
     if isinstance(refs, list) and refs:
-        person.personal_references = refs
+        parsed_refs = [
+            PeoplePersonalReferenceEntry.model_validate(row) for row in refs if isinstance(row, dict)
+        ]
+        person.personal_references = normalize_personal_references_for_storage(parsed_refs)
 
     for bool_field, intake_key in (
         ("is_team_driver", "is_team_driver"),
@@ -1474,6 +1525,7 @@ def apply_person_directory_fields_from_application(
     apply_person_tax_metadata_from_intake(
         person,
         intake,
+        app=app,
         fallback_country=intake_payload_scalar(intake, "address_country")
         or _clean_person_text(person.country),
     )
@@ -1490,7 +1542,14 @@ def promote_person_directory_from_application(
     Caller must gate with ``person_already_linked_before_materialization`` — re-approve must not clobber
     People workspace edits (People SoT 3735bea).
     """
+    from app.services.person_application_tax_pii import transfer_application_tax_to_person_on_approve
+
     apply_person_directory_fields_from_application(person, app, people_fields_base=people_fields_base)
+    transfer_application_tax_to_person_on_approve(
+        person,
+        app,
+        intake=dict(app.intake_payload or {}) if isinstance(app.intake_payload, dict) else {},
+    )
 
 
 ONBOARDING_INTAKE_DOCUMENT_TYPES: frozenset[str] = frozenset(

@@ -101,6 +101,8 @@ class Settings(BaseSettings):
 
     # Integration secrets (email mailbox OAuth/IMAP credentials in platform DB)
     integration_secret_encryption_key: str | None = None
+    # Applicant / people SSN-SIN (separate Fernet key from integration secrets)
+    pii_encryption_key: str | None = None
 
     # Google OAuth for Gmail (fixed platform callback; no wildcard redirect URIs)
     google_client_id: str | None = None

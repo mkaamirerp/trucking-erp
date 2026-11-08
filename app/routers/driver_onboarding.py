@@ -279,6 +279,14 @@ def _sanitize_intake_for_workflow(app: PersonApplication, intake: dict | None) -
     return out
 
 
+def _finalize_intake_payload(app: PersonApplication, intake: dict) -> dict:
+    """Encrypt tax PII on the application row; scrub plain tax numbers from stored intake JSON."""
+    from app.services.person_application_tax_pii import persist_tax_on_application_from_intake
+
+    persisted = persist_tax_on_application_from_intake(app, dict(intake))
+    return _sanitize_intake_for_workflow(app, persisted) or {}
+
+
 async def _get_person_application_admin_or_404(
     db: AsyncSession, tenant_id: int, application_id: int
 ) -> PersonApplication:
@@ -402,9 +410,7 @@ def _person_application_canonical_data(app: PersonApplication) -> dict:
         "email": _clean_text(intake_payload_scalar(intake, "email")),
         "address_street": _clean_text(intake_payload_scalar(intake, "address_street", "address_line")),
         "address_city": _clean_text(intake_payload_scalar(intake, "address_city")),
-        "address_region": _clean_text(
-            intake_payload_scalar(intake, "address_region", "license_region", "license_state")
-        ),
+        "address_region": _clean_text(intake_payload_scalar(intake, "address_region")),
         "address_postal": _clean_text(intake_payload_scalar(intake, "address_postal")),
         "zip_code": _clean_text(intake_payload_scalar(intake, "zip_code")),
         "address_country": _clean_text(intake_payload_scalar(intake, "address_country")),
@@ -1063,7 +1069,7 @@ async def _confirm_applicant_dl_side(
             )
         extract_status = intake.get("license_extract_status")
 
-    app.intake_payload = intake
+    app.intake_payload = _finalize_intake_payload(app, intake)
     from app.services.domain_event_outbox import build_dl_confirm_domain_events
 
     both_confirmed = _dl_side_user_confirmed(intake, "CDL_FRONT") and _dl_side_user_confirmed(
@@ -1201,7 +1207,7 @@ async def _apply_applicant_dl_upload(
     intake["files"] = files
     if pdf417_enabled_for_doc_type(doc_type):
         intake = clear_pdf417_extract_from_intake(intake)
-    app.intake_payload = intake
+    app.intake_payload = _finalize_intake_payload(app, intake)
 
     new_front = _dl_side_status(intake, "CDL_FRONT")
     new_back = _dl_side_status(intake, "CDL_BACK")
@@ -1243,7 +1249,11 @@ def _person_application_to_out(
     include_review_meta: bool = False,
     document_resume_active: bool = False,
 ) -> ApplicantApplicationOut:
-    intake = _sanitize_intake_for_workflow(app, dict(app.intake_payload or {})) or {}
+    from app.services.person_application_tax_pii import sanitize_intake_tax_for_api
+
+    intake = sanitize_intake_tax_for_api(
+        _sanitize_intake_for_workflow(app, dict(app.intake_payload or {})) or {}
+    ) or {}
     first_name = intake_payload_scalar(intake, "first_name")
     last_name = intake_payload_scalar(intake, "last_name")
     phone = intake_payload_scalar(intake, "phone")
@@ -1304,7 +1314,9 @@ def _person_application_to_out(
         aud = getattr(app, "intake_review_audit", None)
         return out.model_copy(
             update={
-                "intake_submitted_snapshot": dict(snap) if isinstance(snap, dict) else None,
+                "intake_submitted_snapshot": sanitize_intake_tax_for_api(dict(snap))
+                if isinstance(snap, dict)
+                else None,
                 "intake_review_audit": list(aud) if isinstance(aud, list) else [],
             }
         )
@@ -1399,7 +1411,7 @@ async def update_applicant_application(
             intake["license_expiry"] = data["license_expiry"]
     if data.get("zip_code") is not None:
         intake["zip_code"] = data["zip_code"]
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    app.intake_payload = _finalize_intake_payload(app, intake)
     if submit:
         app.status = DriverOnboardingStatus.SUBMITTED.value
         app.submitted_at = _utcnow()
@@ -1428,7 +1440,7 @@ async def save_applicant_intake(
 
     if app.status == DriverOnboardingStatus.DRAFT.value:
         merged = _merge_applicant_intake_payload(app.intake_payload, incoming)
-        app.intake_payload = _sanitize_intake_for_workflow(app, merged)
+        app.intake_payload = _finalize_intake_payload(app, merged)
         if payload.submit:
             app.status = DriverOnboardingStatus.SUBMITTED.value
             app.submitted_at = _utcnow()
@@ -1456,7 +1468,7 @@ async def save_applicant_intake(
                 )
             merged["document_followup_completed_at"] = _utcnow().isoformat()
             app.submitted_at = _utcnow()
-        app.intake_payload = _sanitize_intake_for_workflow(app, merged)
+        app.intake_payload = _finalize_intake_payload(app, merged)
     else:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1498,7 +1510,7 @@ async def reset_applicant_application(
     if "step" not in preserved_intake:
         preserved_intake["step"] = "dl_upload" if _is_driver_workflow_application(app) else "common"
 
-    app.intake_payload = _sanitize_intake_for_workflow(app, preserved_intake)
+    app.intake_payload = _finalize_intake_payload(app, preserved_intake)
 
     await db.commit()
     await db.refresh(app)
@@ -2037,7 +2049,7 @@ async def upload_applicant_document(
         uploaded_by="applicant",
     )
     intake["documents"] = documents
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    app.intake_payload = _finalize_intake_payload(app, intake)
     await db.commit()
     await db.refresh(app)
     intake_after = dict(app.intake_payload or {})
@@ -2439,7 +2451,7 @@ def _apply_person_application_review_patch(
     mi["zip_code"] = zc2
     if (co or "").upper() == "CA":
         mi.pop("zip_code", None)
-    app.intake_payload = _sanitize_intake_for_workflow(app, mi)
+    app.intake_payload = _finalize_intake_payload(app, mi)
 
     if not changed:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No applicable fields to update for this workflow")
@@ -2548,7 +2560,7 @@ async def request_person_application_documents(
         docs[dt] = prev
     intake["documents"] = docs
     intake.pop("document_followup_completed_at", None)
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    app.intake_payload = _finalize_intake_payload(app, intake)
     ensure_processing_lane_if_submitted_admin_engaged(app)
 
     tenant_cfg = await platform_db.get(PlatformTenant, int(tenant_id))
@@ -2623,7 +2635,7 @@ async def set_person_application_document_acceptance(
             slot.pop("workflow_status", None)
     docs[body.doc_type] = slot
     intake["documents"] = docs
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    app.intake_payload = _finalize_intake_payload(app, intake)
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await db.commit()
     await db.refresh(app)
@@ -2662,7 +2674,7 @@ async def admin_upload_person_application_document(
         uploaded_by_member_id=current_user.member_id,
     )
     intake["documents"] = documents
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    app.intake_payload = _finalize_intake_payload(app, intake)
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await db.commit()
     await db.refresh(app)
@@ -2935,6 +2947,20 @@ async def reject_person_application(
     app.rejection_reason = payload.rejection_reason
     apply_rejection_setup_state(app)
     set_rejected_lane(app)
+
+    from app.services.person_application_tax_pii import scrub_plain_tax_from_intake, wipe_application_tax_secrets
+
+    wipe_application_tax_secrets(app, keep_last4_in_intake=True)
+    intake = scrub_plain_tax_from_intake(dict(app.intake_payload or {}))
+    if app.tax_id_last4:
+        intake["tax_id_last4"] = app.tax_id_last4
+    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    snap = getattr(app, "intake_submitted_snapshot", None)
+    if isinstance(snap, dict):
+        scrubbed = scrub_plain_tax_from_intake(copy.deepcopy(snap))
+        if app.tax_id_last4:
+            scrubbed["tax_id_last4"] = app.tax_id_last4
+        app.intake_submitted_snapshot = scrubbed
 
     await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
     await db.commit()

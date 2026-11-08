@@ -16,6 +16,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -73,6 +74,11 @@ class PersonApplication(Base):
         String(32), nullable=False, server_default="processing", default="processing"
     )
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    tax_id_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    tax_id_last4: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    tax_id_type: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    tax_id_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
     #: Applicant contact and address live only in ``intake_payload`` (workflow JSON).
     intake_payload: Mapped[dict | None] = mapped_column(JSONB, nullable=True)

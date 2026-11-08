@@ -59,6 +59,21 @@ def test_applicant_email_for_capture_empty_without_intake_email() -> None:
     assert _applicant_email_for_capture(app) is None
 
 
+def test_canonical_data_address_region_only_from_address_region() -> None:
+    app = PersonApplication(
+        tenant_id=1,
+        application_type="DRIVER",
+        requested_role_code="DRIVER",
+        status="SUBMITTED",
+        intake_payload={
+            "license_region": "CA",
+            "address_city": "Los Angeles",
+        },
+    )
+    data = _person_application_canonical_data(app)
+    assert data.get("address_region") in (None, "")
+
+
 def test_admin_list_contact_unlinked_uses_intake() -> None:
     app = SimpleNamespace(
         person_id=None,
