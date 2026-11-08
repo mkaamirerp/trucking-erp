@@ -5,7 +5,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.models.person_application import PersonApplication
-from app.routers.driver_onboarding import _person_application_canonical_data
+from app.routers.driver_onboarding import (
+    _applicant_email_for_capture,
+    _person_application_canonical_data,
+)
 from app.services.people_workspace import person_application_admin_list_contact
 
 
@@ -32,6 +35,28 @@ def test_canonical_data_reads_intake_only() -> None:
     assert data["last_name"] == "River"
     assert data["email"] == "alex@example.test"
     assert data["address_street"] == "1 Main"
+
+
+def test_applicant_email_for_capture_reads_intake_payload() -> None:
+    app = PersonApplication(
+        tenant_id=1,
+        application_type="DRIVER",
+        requested_role_code="DRIVER",
+        status="DRAFT",
+        intake_payload={"email": "capture@example.test", "step": "dl_upload"},
+    )
+    assert _applicant_email_for_capture(app) == "capture@example.test"
+
+
+def test_applicant_email_for_capture_empty_without_intake_email() -> None:
+    app = PersonApplication(
+        tenant_id=1,
+        application_type="DRIVER",
+        requested_role_code="DRIVER",
+        status="DRAFT",
+        intake_payload={"step": "dl_upload"},
+    )
+    assert _applicant_email_for_capture(app) is None
 
 
 def test_admin_list_contact_unlinked_uses_intake() -> None:

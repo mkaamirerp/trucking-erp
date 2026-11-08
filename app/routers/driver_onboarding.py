@@ -1867,7 +1867,8 @@ async def issue_applicant_dl_capture_link(
 
 
 def _applicant_email_for_capture(app: PersonApplication) -> str | None:
-    raw = (getattr(app, "email", None) or "").strip()
+    intake = workflow_intake_dict(app)
+    raw = (_clean_text(intake_payload_scalar(intake, "email")) or "").strip()
     return raw or None
 
 

@@ -3655,7 +3655,7 @@ export async function issueApplicantDlCaptureLink(onboardingToken: string): Prom
   return handle<DlCaptureLinkResult>(res);
 }
 
-/** Issue a new restricted capture token and email it to PersonApplication.email. */
+/** Issue a new restricted capture token and email it to the applicant address in intake_payload. */
 export async function emailApplicantDlCaptureLink(onboardingToken: string): Promise<DlCaptureLinkResult> {
   const url = new URL(
     `${API_BASE}/driver-onboarding/applicant/application/dl-capture-link/email`,

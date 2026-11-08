@@ -22,7 +22,7 @@
 
 5. **`person_documents`** — rename from **`driver_documents`** / **`driver_document_files`**; link **`person_id`** (not **`driver_id`**). CDL proof docs may link **`credential_id`**; credential expiry is authoritative for proved credentials.
 
-6. **`person_applications`** — **workflow only**; master contact data in **JSON** (`intake_payload` / snapshot). **Keep `application_type`** (form) and **`requested_role_code`** (approve role). **Drop** denormalized name/contact columns when backfill complete. SSN in **encrypted columns**, not JSON.
+6. **`person_applications`** — **workflow only**; master contact data in **JSON** (`intake_payload` / snapshot). **Keep `application_type`** (form) and **`requested_role_code`** (approve role). **Dropped** denormalized name/contact columns (owner: **no backfill** — deploy code before migration; demo may wipe stale column-only values). SSN in **encrypted columns**, not JSON.
 
 7. **End state — these tables are dropped:** **`drivers`**, **`driver_profiles`**, **`driver_person_extensions`**, **`driver_phones`**. Use the **existing checkpoint order** in [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md) for **when** each is dropped; **do not reorder** without owner approval.
 
@@ -93,7 +93,7 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 | **D1** | **`drivers`** contact columns | High read/write surface; approve sync still writes |
 | **D2** | **`drivers.license_*`** | **Shipped (`092c296`):** interim read via **`driver_profiles`**; drop driver licence columns. **Superseded:** permanent home → **`person_credentials`**. |
 | **D-new** | **`person_credentials` DDL** | Blocked on owner sign-off of target schema |
-| **D-new** | **`person_applications` column drop** | **In progress:** code reads JSON only; migrations `drop_person_applications_contact_columns_{fmp,x5}` |
+| **D-new** | **`person_applications` column drop** | **Code pushed (`880ff43b+`):** JSON SoT; pin migrations `drop_person_applications_contact_columns_{fmp,x5}` after API; no column backfill |
 | **D-new** | **`driver_documents` rename** | **Step 2:** **`person_documents`** + `person_id`; one **FMP/x5** pair |
 | **D3** | **`drivers.payee_id`** | **Payroll checkpoint** — design STOP until owner decides link |
 | **D4** | **`payees.display_name`** for person payees | Payroll/settlement read audit |

@@ -82,7 +82,7 @@ async def test_resolve_person_never_merges_by_email(
     tenant_session,
     demo_tenant_id: int,
 ) -> None:
-    """Two applications with the same contact email must yield two people rows when unlinked."""
+    """Same email on two apps must not merge rows; second materialize hits people email unique."""
     from sqlalchemy import delete, func, select
 
     from app.models.person import Person
@@ -119,18 +119,18 @@ async def test_resolve_person_never_merges_by_email(
             "email": shared_email,
         },
     )
-    person_b = await resolve_person_for_application_materialization(
-        tenant_session,
-        app_b,
-        people_fields={
-            "first_name": "Alex",
-            "last_name": "Two",
-            "email": shared_email,
-        },
-    )
+    with pytest.raises(ValueError, match="people_email_duplicate"):
+        await resolve_person_for_application_materialization(
+            tenant_session,
+            app_b,
+            people_fields={
+                "first_name": "Alex",
+                "last_name": "Two",
+                "email": shared_email,
+            },
+        )
     await tenant_session.flush()
 
-    assert person_a.id != person_b.id
     dup_count = await tenant_session.scalar(
         select(func.count())
         .select_from(Person)
@@ -139,7 +139,8 @@ async def test_resolve_person_never_merges_by_email(
             Person.email == shared_email,
         )
     )
-    assert int(dup_count or 0) >= 2
+    assert int(dup_count or 0) == 1
+    assert person_a.email == shared_email
 
     await tenant_session.execute(
         delete(PersonApplication).where(
