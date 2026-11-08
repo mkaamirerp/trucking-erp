@@ -19,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.db_url import to_async_pg_url
+import app.models.application_access_token  # noqa: F401 — ORM registry for PersonApplication relationships
 from app.models.person_application import PersonApplication
 from app.services.person_application_tax_pii import backfill_person_application_tax_pii
 from app.utils.pii_encryption import pii_encryption_configured
