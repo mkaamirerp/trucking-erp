@@ -1509,20 +1509,8 @@ def _patch_intake_file_meta(meta: dict, *, storage_key: str, module: str, origin
     return out
 
 
-def _applicant_dl_blob_entries(intake: dict) -> list[tuple[str, str, dict]]:
-    """Promote precisely one confirmed JPEG per license side, not original/older versions."""
-    files = intake.get("files") if isinstance(intake.get("files"), dict) else {}
-    result: list[tuple[str, str, dict]] = []
-    for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
-        selected = _license_people_copy_source(files, side)
-        if selected is not None:
-            key, slot = selected
-            result.append((key, side, dict(slot)))
-    return result
-
-
 def _license_people_copy_source(files: dict, side: str) -> tuple[str, dict] | None:
-    """The applicant-confirmed processed JPEG is the sole People copy source."""
+    """Applicant-confirmed processed JPEG only (same key for application folder and People copy)."""
     slot = files.get(side)
     if not isinstance(slot, dict):
         return None
@@ -1614,6 +1602,7 @@ async def promote_people_documents_from_application(
 
     storage_promote_slots: list[tuple[str, dict, str]] = []
     people_doc_slots: list[tuple[str, dict, str]] = []
+    preflight_failures: list[dict[str, str]] = []
 
     for doc_type in sorted(ONBOARDING_INTAKE_DOCUMENT_TYPES):
         slot = documents.get(doc_type)
@@ -1621,24 +1610,28 @@ async def promote_people_documents_from_application(
             storage_promote_slots.append((doc_type, slot, "applicant_docs"))
             people_doc_slots.append((doc_type, slot, "applicant_docs"))
 
-    for storage_key, slot_name, meta in _applicant_dl_blob_entries(intake):
-        storage_promote_slots.append((slot_name, meta, "applicant_dl"))
-
     for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
         copy_src = _license_people_copy_source(files, side)
-        if copy_src:
-            _key, slot_meta = copy_src
-            people_doc_slots.append((side, dict(slot_meta), "applicant_dl"))
+        if copy_src is None:
+            if str(getattr(app, "application_type", "DRIVER") or "DRIVER").strip().upper() == "DRIVER":
+                preflight_failures.append(
+                    {"doc_type": side, "reason": "license_not_confirmed", "filename": side}
+                )
+            continue
+        key, slot_meta = copy_src
+        slot_norm = {
+            **dict(slot_meta),
+            "storage_key": key,
+            "file_id": key,
+            "enh_file_id": key,
+        }
+        storage_promote_slots.append((side, slot_norm, "applicant_dl"))
+        people_doc_slots.append((side, dict(slot_norm), "applicant_dl"))
 
     created_ids: list[int] = []
     people_storage_by_doc_type: dict[str, dict[str, str]] = {}
     application_storage_by_doc_type: dict[str, dict[str, str]] = {}
     staging_cleanup: list[tuple[str, str, str | None]] = []
-    preflight_failures: list[dict[str, str]] = []
-    if str(getattr(app, "application_type", "DRIVER") or "DRIVER").strip().upper() == "DRIVER":
-        for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
-            if _license_people_copy_source(files, side) is None:
-                preflight_failures.append({"doc_type": side, "reason": "not_confirmed", "filename": side})
 
     intake_mut = copy.deepcopy(intake)
 

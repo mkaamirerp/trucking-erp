@@ -12,8 +12,10 @@ from app.core.storage import (
 from app.models.people_document_file import PeopleDocumentFile
 from app.routers import driver_onboarding as ro
 from app.services.people_workspace import (
-    OnboardingDocumentPromotionError, _applicant_dl_blob_entries,
-    build_people_hire_packet_json, promote_people_documents_from_application,
+    OnboardingDocumentPromotionError,
+    _license_people_copy_source,
+    build_people_hire_packet_json,
+    promote_people_documents_from_application,
 )
 
 
@@ -49,7 +51,7 @@ async def test_upload_rotate_confirm_promotes_only_confirmed_images(tmp_path: Pa
             write_staging(slug, key, body)
 
         app = SimpleNamespace(
-            id=42, tenant_id=1, application_type="DRIVER",
+            id=42, tenant_id=1, application_type="DRIVER", email="driver@example.com",
             intake_payload={"files": {
                 "CDL_FRONT": {
                     "storage_key": raw, "file_id": raw, "enh_file_id": processed,
@@ -105,7 +107,9 @@ async def test_upload_rotate_confirm_promotes_only_confirmed_images(tmp_path: Pa
         assert not staging.exists(processed, "applicant_dl", slug)
         assert staging.exists(rotated, "applicant_dl", slug)
         assert staging.exists(back, "applicant_dl", slug)
-        assert len(_applicant_dl_blob_entries(app.intake_payload)) == 2
+        files = app.intake_payload.get("files") or {}
+        assert _license_people_copy_source(files, "CDL_FRONT") is not None
+        assert _license_people_copy_source(files, "CDL_BACK") is not None
 
         person = SimpleNamespace(
             id=99, tax_id_last4=None, tax_id_type=None, tax_id_country=None,

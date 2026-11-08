@@ -1007,11 +1007,12 @@ async def _confirm_applicant_dl_side(
 
     obsolete_keys = _dl_side_staging_keys(intake, doc_type)
     already_confirmed = _dl_side_user_confirmed(intake, doc_type)
-    if not already_confirmed:
+    if not already_confirmed or rotate_cw_deg != 0:
         intake = await _bake_manual_rotate_into_processed(
             intake, tenant_slug=tenant_slug, application_id=app.id,
             doc_type=doc_type, rotate_cw_deg=rotate_cw_deg,
         )
+        obsolete_keys |= _dl_side_staging_keys(intake, doc_type)
     confirmed_key = _dl_processed_storage_key(intake, doc_type)
     if not isinstance(confirmed_key, str) or not confirmed_key.strip():
         raise HTTPException(
