@@ -1122,7 +1122,7 @@ async def _sync_verified_parse_json(
     if revised_pdf_bytes is not None:
         if not tenant_slug:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Tenant is required to store the PDF")
-        stored = await get_storage(STORAGE_MODULE).save_bytes(
+        stored = await get_storage().save_bytes(
             tenant_slug,
             STORAGE_MODULE,
             "load_revised_rc",
@@ -1233,7 +1233,7 @@ async def attach_revised_rate_confirmation_pdf(
         )
 
     prior_json = copy.deepcopy(row.accepted_parse_json)
-    stored = await get_storage(STORAGE_MODULE).save_bytes(
+    stored = await get_storage().save_bytes(
         tenant_slug,
         STORAGE_MODULE,
         "load_revised_rc",

@@ -91,7 +91,7 @@ async def _fetch_email_pdf_attachment_bytes(
     if getattr(att, "storage_key", None):
         from app.core.storage import get_storage
 
-        return get_storage("email_intake").read_bytes(att.storage_key, "email_intake", None)
+        return get_storage().read_bytes(att.storage_key, "email_intake", None)
     return await _fetch_gmail_pdf_attachment_bytes(
         gmail_access_token, msg.external_message_id, att.external_attachment_id
     )

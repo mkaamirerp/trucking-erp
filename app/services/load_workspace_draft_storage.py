@@ -127,7 +127,7 @@ def object_exists(
 ) -> bool:
     if not storage_key:
         return False
-    return get_storage(STORAGE_MODULE).exists(storage_key, module=STORAGE_MODULE, tenant_slug=tenant_slug)
+    return get_storage().exists(storage_key, module=STORAGE_MODULE, tenant_slug=tenant_slug)
 
 
 def read_object_bytes(
@@ -138,7 +138,7 @@ def read_object_bytes(
 ) -> bytes:
     if not storage_key:
         raise LoadWorkspaceDraftStorageError("missing storage_key")
-    backend = get_storage(STORAGE_MODULE)
+    backend = get_storage()
     if not backend.exists(storage_key, module=STORAGE_MODULE, tenant_slug=tenant_slug):
         raise LoadWorkspaceDraftStorageError("object not found")
     body = backend.read_bytes(storage_key, module=STORAGE_MODULE, tenant_slug=tenant_slug)
@@ -154,7 +154,7 @@ def _delete_object_if_present(
     """Low-level delete — not for direct use; see ``attempt_safe_delete_pdf_object``."""
     if not storage_key:
         return False
-    backend = get_storage(STORAGE_MODULE)
+    backend = get_storage()
     if not backend.exists(storage_key, module=STORAGE_MODULE, tenant_slug=tenant_slug):
         return False
     backend.delete(storage_key, module=STORAGE_MODULE, tenant_slug=tenant_slug)

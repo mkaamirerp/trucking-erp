@@ -1566,6 +1566,7 @@ async def promote_people_documents_from_application(
 
     created_ids: list[int] = []
     people_storage_by_doc_type: dict[str, dict[str, str]] = {}
+    storage = get_storage()
     preflight_failures: list[dict[str, str]] = []
 
     for doc_type, slot, source_module in promoted_slots:
@@ -1597,7 +1598,7 @@ async def promote_people_documents_from_application(
                 }
             continue
 
-        if not get_storage(source_module).exists(storage_key, source_module, tenant_slug):
+        if not storage.exists(storage_key, source_module, tenant_slug):
             label = slot.get("original_filename") if isinstance(slot.get("original_filename"), str) else doc_type
             preflight_failures.append(
                 {

@@ -738,9 +738,8 @@ async def process_stage_to_permanent(
     if not stage.source_storage_ref:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Stage PDF missing")
 
-    pdf_bytes = get_storage("fuel_bvd_stage").read_bytes(
-        stage.source_storage_ref, module="fuel_bvd_stage", tenant_slug=tenant_slug
-    )
+    storage = get_storage()
+    pdf_bytes = storage.read_bytes(stage.source_storage_ref, module="fuel_bvd_stage", tenant_slug=tenant_slug)
 
     identity = document_identity_from_extracted_rows(
         [

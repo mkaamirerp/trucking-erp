@@ -165,9 +165,6 @@ class Settings(BaseSettings):
     s3_bucket: str = "truckerp-015421055625-us-east-1-an"
     s3_prefix: str = ""
     local_storage_dir: str | None = None
-    """Committed tenant documents (S3 when storage_provider=s3)."""
-    staging_local_storage_dir: str | None = None
-    """Draft/review blobs (always local). Defaults to {local_storage_dir}/_staging."""
     company_docs_dir: str | None = None
 
     model_config = SettingsConfigDict(extra="ignore")
