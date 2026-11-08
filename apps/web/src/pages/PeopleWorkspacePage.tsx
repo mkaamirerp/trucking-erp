@@ -543,7 +543,7 @@ function parseJobsFromDetail(d: PeopleDetail): PeopleJobEntry[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return [{ ...EMPTY_PEOPLE_JOB }];
   }
-  return raw.map((row) => {
+  const rows = raw.map((row) => {
     const o = row as Record<string, unknown>;
     return {
       company_name: String(o.company_name ?? ""),
@@ -558,6 +558,8 @@ function parseJobsFromDetail(d: PeopleDetail): PeopleJobEntry[] {
       subject_to_fmcsa: String(o.subject_to_fmcsa ?? ""),
     };
   });
+  const filled = rows.filter(jobRowHasContent);
+  return filled.length ? filled : [{ ...EMPTY_PEOPLE_JOB }];
 }
 
 function parseRefsFromDetail(d: PeopleDetail): PeopleRefEntry[] {
@@ -565,7 +567,7 @@ function parseRefsFromDetail(d: PeopleDetail): PeopleRefEntry[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return [{ ...EMPTY_PEOPLE_REF }, { ...EMPTY_PEOPLE_REF }];
   }
-  return raw.map((row) => {
+  const rows = raw.map((row) => {
     const o = row as Record<string, unknown>;
     return {
       full_name: String(o.full_name ?? ""),
@@ -576,6 +578,16 @@ function parseRefsFromDetail(d: PeopleDetail): PeopleRefEntry[] {
       known_duration: String(o.known_duration ?? ""),
     };
   });
+  const filled = rows.filter(refRowHasContent);
+  return filled.length ? filled : [{ ...EMPTY_PEOPLE_REF }, { ...EMPTY_PEOPLE_REF }];
+}
+
+function fmtFmcsa(value: string): string {
+  const v = (value || "").trim().toLowerCase();
+  if (!v) return "—";
+  if (v === "yes" || v === "true" || v === "1") return "Yes";
+  if (v === "no" || v === "false" || v === "0") return "No";
+  return value;
 }
 
 function jobsPayloadForPatch(jobs: PeopleJobEntry[]): Record<string, string | null>[] {
@@ -1252,7 +1264,7 @@ function PersonDetailView() {
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
-            <PeopleDocumentsPanel personId={detail.id} />
+            <PeopleDocumentsPanel personId={detail.id} hasDriverRole={hasActiveDriverRole(detail)} />
             <PeopleHireApplicationPanel personId={detail.id} />
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
@@ -1858,6 +1870,42 @@ function PersonDetailView() {
                           style={{ borderColor: C.border, background: C.card, color: C.text }}
                         />
                       </FormField>
+                      <FormField label="Supervisor name">
+                        <input
+                          value={job.supervisor_name}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, supervisor_name: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Supervisor phone">
+                        <input
+                          value={job.supervisor_phone}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, supervisor_phone: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
+                      <FormField label="Reason for leaving">
+                        <input
+                          value={job.reason_for_leaving}
+                          onChange={(e) =>
+                            setJobs((list) =>
+                              list.map((row, idx) => (idx === i ? { ...row, reason_for_leaving: e.target.value } : row)),
+                            )
+                          }
+                          className="w-full rounded-lg border px-3 py-2 text-sm outline-none sm:col-span-2"
+                          style={{ borderColor: C.border, background: C.card, color: C.text }}
+                        />
+                      </FormField>
                       <FormField label="Subject to FMCSA">
                         <input
                           value={job.subject_to_fmcsa}
@@ -2015,6 +2063,70 @@ function PersonDetailView() {
 
           <div className="space-y-4">
             <PeopleRolesReadOnlySection detail={detail} />
+
+            {jobs.filter(jobRowHasContent).length > 0 ? (
+              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+                <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
+                  Work history (from hire)
+                </h3>
+                <div className="space-y-3">
+                  {jobs.filter(jobRowHasContent).map((job, i) => (
+                    <div
+                      key={`ro-job-${i}`}
+                      className="rounded-lg border p-3 text-xs"
+                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                    >
+                      <p className="font-semibold" style={{ color: C.text }}>
+                        {[job.company_name, job.position_title].filter(Boolean).join(" · ") || `Job ${i + 1}`}
+                      </p>
+                      <p className="mt-1" style={{ color: C.muted }}>
+                        {[job.start_date?.slice(0, 10), job.end_date?.slice(0, 10)].filter(Boolean).join(" → ") || "—"}
+                        {job.city_state ? ` · ${job.city_state}` : ""}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Supervisor: {[job.supervisor_name, job.supervisor_phone].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Reason for leaving: {job.reason_for_leaving?.trim() || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Subject to FMCSA: {fmtFmcsa(job.subject_to_fmcsa)}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
+            {refs.filter(refRowHasContent).length > 0 ? (
+              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+                <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
+                  References (from hire)
+                </h3>
+                <div className="space-y-3">
+                  {refs.filter(refRowHasContent).map((ref, i) => (
+                    <div
+                      key={`ro-ref-${i}`}
+                      className="rounded-lg border p-3 text-xs"
+                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
+                    >
+                      <p className="font-semibold" style={{ color: C.text }}>
+                        {ref.full_name?.trim() || `Reference ${i + 1}`}
+                      </p>
+                      <p className="mt-1" style={{ color: C.muted }}>
+                        {[ref.relationship, ref.company].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        {[ref.phone, ref.email].filter(Boolean).join(" · ") || "—"}
+                      </p>
+                      <p className="mt-1" style={{ color: C.text }}>
+                        Known: {ref.known_duration?.trim() || "—"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
