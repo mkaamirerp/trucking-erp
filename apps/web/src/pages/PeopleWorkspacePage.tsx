@@ -887,6 +887,8 @@ function PersonDetailView() {
   const [auditEntries, setAuditEntries] = useState<PeopleAuditLogEntry[]>([]);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [lifecycleAction, setLifecycleAction] = useState<"suspend" | "disable" | null>(null);
+  const [peopleDocsSync, setPeopleDocsSync] = useState(0);
+  const bumpPeopleDocs = useCallback(() => setPeopleDocsSync((n) => n + 1), []);
   const [lifecycleReason, setLifecycleReason] = useState("");
 
   const fetchMaintenanceAudit = useCallback(async (): Promise<PeopleAuditLogEntry[]> => {
@@ -1265,13 +1267,11 @@ function PersonDetailView() {
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
             <PeopleDocumentsPanel
+              key={`people-docs-license-${peopleDocsSync}`}
               personId={detail.id}
               hasDriverRole={hasActiveDriverRole(detail)}
-              agreements={{
-                agree_info_accurate: detail.agree_info_accurate,
-                agree_background_check: detail.agree_background_check,
-                agree_dot_compliance: detail.agree_dot_compliance,
-              }}
+              section="license"
+              onDocumentsMutated={bumpPeopleDocs}
             />
             <PeopleHireApplicationPanel personId={detail.id} />
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
@@ -2055,6 +2055,18 @@ function PersonDetailView() {
                   </button>
                 ) : null}
               </div>
+              <PeopleDocumentsPanel
+                key={`people-docs-step4-${peopleDocsSync}`}
+                personId={detail.id}
+                hasDriverRole={hasActiveDriverRole(detail)}
+                section="step4"
+                onDocumentsMutated={bumpPeopleDocs}
+                agreements={{
+                  agree_info_accurate: detail.agree_info_accurate,
+                  agree_background_check: detail.agree_background_check,
+                  agree_dot_compliance: detail.agree_dot_compliance,
+                }}
+              />
               <div className="mt-6">
                 <button
                   type="button"

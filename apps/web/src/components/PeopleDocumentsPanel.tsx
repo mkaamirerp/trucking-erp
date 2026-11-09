@@ -398,14 +398,22 @@ type PeopleDocumentAgreements = {
   agree_dot_compliance?: boolean | null;
 };
 
+export type PeopleDocumentsPanelSection = "license" | "step4";
+
 export default function PeopleDocumentsPanel({
   personId,
   hasDriverRole = false,
   agreements,
+  section = "license",
+  onDocumentsMutated,
 }: {
   personId: number;
   hasDriverRole?: boolean;
   agreements?: PeopleDocumentAgreements | null;
+  /** `license` = header, request, DL. `step4` = hire-packet uploads + agreements (page footer). */
+  section?: PeopleDocumentsPanelSection;
+  /** Called after upload/review/request so paired instances can resync. */
+  onDocumentsMutated?: () => void;
 }) {
   const [docs, setDocs] = useState<PeopleDocumentOut[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -466,6 +474,11 @@ export default function PeopleDocumentsPanel({
     void refresh();
   }, [refresh]);
 
+  const refreshAfterMutation = useCallback(async () => {
+    await refresh();
+    onDocumentsMutated?.();
+  }, [refresh, onDocumentsMutated]);
+
   const renderDocTypeCards = (docKeys: readonly string[]) =>
     docKeys.map((key) => {
       const meta = DOC_META[key];
@@ -489,7 +502,7 @@ export default function PeopleDocumentsPanel({
         busy,
         setBusy,
         setError,
-        onRefresh: refresh,
+        onRefresh: refreshAfterMutation,
         onViewFile: handleViewFile,
       };
 
@@ -560,23 +573,157 @@ export default function PeopleDocumentsPanel({
     setRequestModalOpen(true);
   };
 
-  return (
-    <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold" style={{ color: C.text }}>
-          Documents
-        </h2>
-        <button
-          type="button"
-          className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
-          style={{ borderColor: C.border, color: C.text }}
-          onClick={openRequestModal}
-        >
-          Request documents
-        </button>
+  const step4Block = (
+    <div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          marginBottom: 12,
+          fontSize: 12,
+          fontWeight: 600,
+          color: C.text,
+        }}
+      >
+        <span style={{ fontSize: 18 }} aria-hidden>
+          📁
+        </span>
+        <span>Step 4 — Uploaded documents (required)</span>
       </div>
 
-      {requestModalOpen && (
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
+        {renderDocTypeCards(REQUIRED_DOC_KEYS)}
+      </div>
+
+      <div style={{ marginTop: 28 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 12,
+            fontSize: 12,
+            fontWeight: 600,
+            color: C.text,
+          }}
+        >
+          <span style={{ fontSize: 18 }} aria-hidden>
+            📁
+          </span>
+          <span>Other documents</span>
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
+          {renderDocTypeCards(OPTIONAL_DOC_KEYS)}
+        </div>
+
+        {otherDocuments.length > 0 ? (
+          <div className="mt-4">
+            <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
+              Additional uploads
+            </h3>
+            <ul className="space-y-2">
+              {otherDocuments.map((doc) => {
+                const hasFile = !!fileHints[doc.id];
+                const st = peopleDocRowStatus(doc, hasFile);
+                return (
+                  <li
+                    key={doc.id}
+                    className="rounded-lg border px-3 py-2"
+                    style={{ borderColor: C.border, background: C.surf2 }}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-medium" style={{ color: C.text }}>
+                        {doc.title?.trim() || doc.doc_type}
+                      </span>
+                      <span className="font-mono text-[10px]" style={{ color: C.muted }}>
+                        {doc.doc_type}
+                      </span>
+                      <StatusTag status={st} />
+                    </div>
+                    <DocumentRowActions
+                      doc={doc}
+                      docType={doc.doc_type}
+                      personId={personId}
+                      metaLabel={doc.title?.trim() || doc.doc_type}
+                      busyKey={`other-${doc.id}`}
+                      busy={busy}
+                      setBusy={setBusy}
+                      setError={setError}
+                      onRefresh={refreshAfterMutation}
+                      onViewFile={handleViewFile}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+
+      {hasDriverRole && agreements ? (
+        <div
+          style={{
+            marginTop: 28,
+            background: C.surf2,
+            border: `1px solid ${C.border}`,
+            borderRadius: 10,
+            padding: "13px 15px",
+          }}
+        >
+          <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+            <span style={{ fontSize: 18 }} aria-hidden>
+              ✍️
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
+              Step 4 — Agreements &amp; Certifications
+            </span>
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {[
+              {
+                value: agreements.agree_info_accurate,
+                label: "Certified all information is accurate and complete",
+              },
+              {
+                value: agreements.agree_background_check,
+                label: "Authorized company to run background / MVR / PSP checks",
+              },
+              {
+                value: agreements.agree_dot_compliance,
+                label: "Agreed to comply with DOT regulations and company policies",
+              },
+            ].map((a, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <span style={{ fontSize: 17 }}>{a.value ? "✅" : "⬜"}</span>
+                <span style={{ fontSize: 13, color: a.value ? C.text : C.muted }}>{a.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  return (
+    <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+      {section === "license" ? (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold" style={{ color: C.text }}>
+            Documents
+          </h2>
+          <button
+            type="button"
+            className="rounded-lg border px-3 py-1.5 text-xs font-semibold"
+            style={{ borderColor: C.border, color: C.text }}
+            onClick={openRequestModal}
+          >
+            Request documents
+          </button>
+        </div>
+      ) : null}
+
+      {requestModalOpen && section === "license" && (
         <div
           role="dialog"
           aria-modal="true"
@@ -651,7 +798,7 @@ export default function PeopleDocumentsPanel({
                       body: requestBody.trim(),
                     });
                     setRequestModalOpen(false);
-                    await refresh();
+                    await refreshAfterMutation();
                   } catch (err) {
                     setError(err instanceof Error ? err.message : "Request failed");
                   } finally {
@@ -680,6 +827,7 @@ export default function PeopleDocumentsPanel({
         </p>
       )}
 
+      {section === "license" ? (
       <div
         style={{
           background: C.surf2,
@@ -731,7 +879,7 @@ export default function PeopleDocumentsPanel({
                         busy={busy}
                         setBusy={setBusy}
                         setError={setError}
-                        onRefresh={refresh}
+                        onRefresh={refreshAfterMutation}
                         onViewFile={handleViewFile}
                         showImagePreview
                       />
@@ -747,7 +895,7 @@ export default function PeopleDocumentsPanel({
                         busy={busy}
                         setBusy={setBusy}
                         setError={setError}
-                        onRefresh={refresh}
+                        onRefresh={refreshAfterMutation}
                         onViewFile={handleViewFile}
                         showImagePreview
                       />
@@ -762,7 +910,7 @@ export default function PeopleDocumentsPanel({
                         busy={busy}
                         setBusy={setBusy}
                         setError={setError}
-                        onRefresh={refresh}
+                        onRefresh={refreshAfterMutation}
                         onViewFile={handleViewFile}
                       />
                     )}
@@ -773,142 +921,9 @@ export default function PeopleDocumentsPanel({
           </div>
         </div>
       </div>
+      ) : null}
 
-      <div
-        style={{
-          marginTop: 32,
-          paddingTop: 24,
-          borderTop: `1px solid ${C.border}`,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 12,
-            fontSize: 12,
-            fontWeight: 600,
-            color: C.text,
-          }}
-        >
-          <span style={{ fontSize: 18 }} aria-hidden>
-            📁
-          </span>
-          <span>Step 4 — Uploaded documents (required)</span>
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-          {renderDocTypeCards(REQUIRED_DOC_KEYS)}
-        </div>
-
-        <div style={{ marginTop: 28 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              marginBottom: 12,
-              fontSize: 12,
-              fontWeight: 600,
-              color: C.text,
-            }}
-          >
-            <span style={{ fontSize: 18 }} aria-hidden>
-              📁
-            </span>
-            <span>Other documents</span>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-            {renderDocTypeCards(OPTIONAL_DOC_KEYS)}
-          </div>
-
-          {otherDocuments.length > 0 ? (
-            <div className="mt-4">
-              <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
-                Additional uploads
-              </h3>
-              <ul className="space-y-2">
-                {otherDocuments.map((doc) => {
-                  const hasFile = !!fileHints[doc.id];
-                  const st = peopleDocRowStatus(doc, hasFile);
-                  return (
-                    <li
-                      key={doc.id}
-                      className="rounded-lg border px-3 py-2"
-                      style={{ borderColor: C.border, background: C.surf2 }}
-                    >
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm font-medium" style={{ color: C.text }}>
-                          {doc.title?.trim() || doc.doc_type}
-                        </span>
-                        <span className="font-mono text-[10px]" style={{ color: C.muted }}>
-                          {doc.doc_type}
-                        </span>
-                        <StatusTag status={st} />
-                      </div>
-                      <DocumentRowActions
-                        doc={doc}
-                        docType={doc.doc_type}
-                        personId={personId}
-                        metaLabel={doc.title?.trim() || doc.doc_type}
-                        busyKey={`other-${doc.id}`}
-                        busy={busy}
-                        setBusy={setBusy}
-                        setError={setError}
-                        onRefresh={refresh}
-                        onViewFile={handleViewFile}
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ) : null}
-        </div>
-
-        {hasDriverRole && agreements ? (
-          <div
-            style={{
-              marginTop: 28,
-              background: C.surf2,
-              border: `1px solid ${C.border}`,
-              borderRadius: 10,
-              padding: "13px 15px",
-            }}
-          >
-            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
-              <span style={{ fontSize: 18 }} aria-hidden>
-                ✍️
-              </span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: C.text }}>
-                Step 4 — Agreements &amp; Certifications
-              </span>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {[
-                {
-                  value: agreements.agree_info_accurate,
-                  label: "Certified all information is accurate and complete",
-                },
-                {
-                  value: agreements.agree_background_check,
-                  label: "Authorized company to run background / MVR / PSP checks",
-                },
-                {
-                  value: agreements.agree_dot_compliance,
-                  label: "Agreed to comply with DOT regulations and company policies",
-                },
-              ].map((a, i) => (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <span style={{ fontSize: 17 }}>{a.value ? "✅" : "⬜"}</span>
-                  <span style={{ fontSize: 13, color: a.value ? C.text : C.muted }}>{a.label}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : null}
-      </div>
+      {section === "step4" ? step4Block : null}
 
       {fileViewer && (
         <div
