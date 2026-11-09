@@ -92,8 +92,12 @@ jobs:
           APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS="$(printf '%s\n' people_document_upload_tokens_fmp people_document_upload_tokens_x5 | sort)"
           APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS="$(printf '%s\n' drop_person_applications_contact_columns_fmp drop_person_applications_contact_columns_x5 | sort)"
           APPROVED_PERSON_APPLICATION_TAX_PII_HEADS="$(printf '%s\n' person_application_tax_pii_fmp person_application_tax_pii_x5 | sort)"
+          APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS="$(printf '%s\n' people_employee_number_fmp people_employee_number_x5 | sort)"
           if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
             echo "Tenant Alembic single head: $OUT"
+          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS" ]; then
+            echo "Tenant Alembic approved people employee_number split (2 heads; upgrade head forbidden — pin revision):"
+            echo "$OUT"
           elif [ "$HEAD_IDS" = "$APPROVED_PERSON_APPLICATION_TAX_PII_HEADS" ]; then
             echo "Tenant Alembic approved person_application tax PII split (2 heads; upgrade head forbidden — pin revision):"
             echo "$OUT"

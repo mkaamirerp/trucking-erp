@@ -348,6 +348,9 @@ function PeopleListView() {
                   Name
                 </th>
                 <th className="px-4 py-3 font-mono text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>
+                  Employee ID
+                </th>
+                <th className="px-4 py-3 font-mono text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>
                   Email
                 </th>
                 <th className="px-4 py-3 font-mono text-[11px] uppercase tracking-wider" style={{ color: C.muted }}>
@@ -370,7 +373,7 @@ function PeopleListView() {
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center" style={{ color: C.muted }}>
+                  <td colSpan={8} className="px-4 py-8 text-center" style={{ color: C.muted }}>
                     Loading…
                   </td>
                 </tr>
@@ -384,6 +387,9 @@ function PeopleListView() {
                       <Link className="font-medium hover:underline" style={{ color: C.accent }} to={OPS.PEOPLE_DETAIL(p.id)}>
                         {[p.first_name, p.last_name].filter(Boolean).join(" ") || `Person #${p.id}`}
                       </Link>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs" style={{ color: C.muted }}>
+                      {p.employee_number != null ? p.employee_number : "—"}
                     </td>
                     <td className="px-4 py-3 font-mono text-xs" style={{ color: C.muted }}>
                       {fmt(p.email)}
@@ -417,7 +423,7 @@ function PeopleListView() {
                 })}
               {!loading && emptyMessage && (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center" style={{ color: C.muted }}>
+                  <td colSpan={8} className="px-4 py-8 text-center" style={{ color: C.muted }}>
                     {emptyMessage}
                   </td>
                 </tr>
@@ -1123,6 +1129,7 @@ function PersonDetailView() {
             </h1>
             <p className="mt-1 font-mono text-xs" style={{ color: C.muted }}>
               Person #{id}
+              {detail.employee_number != null ? ` · Employee ID ${detail.employee_number}` : ""}
               {detail.platform_user_id ? ` · platform user ${detail.platform_user_id}` : ""}
             </p>
             {(() => {

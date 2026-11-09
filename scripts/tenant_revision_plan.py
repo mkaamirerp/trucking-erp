@@ -89,6 +89,12 @@ APPROVED_PERSON_APPLICATION_TAX_PII_HEADS = frozenset(
     {PERSON_APPLICATION_TAX_PII_FMP, PERSON_APPLICATION_TAX_PII_X5}
 )
 
+PEOPLE_EMPLOYEE_NUMBER_FMP = "people_employee_number_fmp"
+PEOPLE_EMPLOYEE_NUMBER_X5 = "people_employee_number_x5"
+APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS = frozenset(
+    {PEOPLE_EMPLOYEE_NUMBER_FMP, PEOPLE_EMPLOYEE_NUMBER_X5}
+)
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -392,6 +398,25 @@ def assert_person_application_tax_pii_plan_safe(
     )
     if other in plan or current == other:
         raise RevisionPlanError("refusing person_application_tax_pii sibling cross-branch migration")
+
+
+def assert_people_employee_number_plan_safe(
+    plan: list[str], *, current: str | None, target: str
+) -> None:
+    if target not in APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "people_employee_number plan must install exactly its own branch revision"
+        )
+    other = (
+        PEOPLE_EMPLOYEE_NUMBER_X5
+        if target == PEOPLE_EMPLOYEE_NUMBER_FMP
+        else PEOPLE_EMPLOYEE_NUMBER_FMP
+    )
+    if other in plan or current == other:
+        raise RevisionPlanError("refusing people_employee_number sibling cross-branch migration")
 
 
 def assert_drop_person_applications_contact_plan_safe(
@@ -950,6 +975,16 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
         if target == PERSON_APPLICATION_TAX_PII_X5 and PERSON_APPLICATION_TAX_PII_FMP in plan:
             raise RevisionPlanError("x5 person_application_tax_pii plan crosses into the FMP/DW-1 branch")
         assert_person_application_tax_pii_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS:
+        if current in APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second people_employee_number revision"
+            )
+        if target == PEOPLE_EMPLOYEE_NUMBER_FMP and PEOPLE_EMPLOYEE_NUMBER_X5 in plan:
+            raise RevisionPlanError("FMP people_employee_number plan crosses into the x5 branch")
+        if target == PEOPLE_EMPLOYEE_NUMBER_X5 and PEOPLE_EMPLOYEE_NUMBER_FMP in plan:
+            raise RevisionPlanError("x5 people_employee_number plan crosses into the FMP/DW-1 branch")
+        assert_people_employee_number_plan_safe(plan, current=current, target=target)
     if target in APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS:
         if current in APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS and current != target:
             raise RevisionPlanError(

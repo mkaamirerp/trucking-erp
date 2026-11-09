@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -110,6 +110,63 @@ def should_promote_intake_from_application_on_approve(
     if not activate:
         return False
     return str(app.status or "") != "APPROVED"
+
+
+EMPLOYEE_NUMBER_ELIGIBLE_RELATIONSHIPS = frozenset({"company_driver", "owner_operator"})
+
+
+def application_qualifies_for_employee_number(app: PersonApplication, person: Person) -> bool:
+    """Company drivers and owner-operators on DRIVER onboarding approve only."""
+    if str(app.application_type or "").strip().upper() != "DRIVER":
+        return False
+    if str(app.requested_role_code or "").strip().upper() != "DRIVER":
+        return False
+    ert = (person.employment_relationship_type or "").strip().lower()
+    if not ert:
+        intake = app.intake_payload if isinstance(app.intake_payload, dict) else {}
+        raw = intake.get("employment_relationship_type") or intake.get("employment_type")
+        ert = str(raw or "").strip().lower()
+    return ert in EMPLOYEE_NUMBER_ELIGIBLE_RELATIONSHIPS
+
+
+async def assign_employee_number_on_first_approve(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person: Person,
+    app: PersonApplication,
+    actor_user_id: int,
+) -> int | None:
+    """Mint from ``people_employee_number_seq`` once; idempotent when already set."""
+    if person.employee_number is not None:
+        return int(person.employee_number)
+    if not application_qualifies_for_employee_number(app, person):
+        return None
+    locked = await db.scalar(
+        select(Person)
+        .where(Person.tenant_id == tenant_id, Person.id == person.id)
+        .with_for_update()
+    )
+    if locked is None:
+        raise ValueError("person_missing_for_employee_number")
+    if locked.employee_number is not None:
+        person.employee_number = locked.employee_number
+        return int(locked.employee_number)
+    next_val = int((await db.execute(text("SELECT nextval('people_employee_number_seq')"))).scalar_one())
+    locked.employee_number = next_val
+    person.employee_number = next_val
+    await write_people_patch_audit(
+        db,
+        tenant_id=tenant_id,
+        person_id=int(locked.id),
+        actor_user_id=actor_user_id,
+        changed={"employee_number": {"before": None, "after": next_val}},
+        ip=None,
+        user_agent=None,
+        action="people_employee_number_mint",
+        required=True,
+    )
+    return next_val
 
 
 def person_primary_phone_for_display(person: Person) -> str | None:
@@ -1176,20 +1233,22 @@ async def build_people_detail_out(
 
 
 def people_search_filter(stmt: Any, *, q: str) -> Any:
-    """Apply case-insensitive search on name / email / phone."""
-    pattern = f"%{q.strip()}%"
-    return stmt.where(
-        or_(
-            Person.first_name.ilike(pattern),
-            Person.last_name.ilike(pattern),
-            Person.middle_name.ilike(pattern),
-            Person.email.ilike(pattern),
-            Person.phone.ilike(pattern),
-            Person.mobile_phone.ilike(pattern),
-            Person.home_phone.ilike(pattern),
-            Person.work_phone.ilike(pattern),
-        )
-    )
+    """Apply case-insensitive search on name / email / phone; exact match on employee_number."""
+    term = q.strip()
+    pattern = f"%{term}%"
+    clauses = [
+        Person.first_name.ilike(pattern),
+        Person.last_name.ilike(pattern),
+        Person.middle_name.ilike(pattern),
+        Person.email.ilike(pattern),
+        Person.phone.ilike(pattern),
+        Person.mobile_phone.ilike(pattern),
+        Person.home_phone.ilike(pattern),
+        Person.work_phone.ilike(pattern),
+    ]
+    if term.isdigit():
+        clauses.append(Person.employee_number == int(term))
+    return stmt.where(or_(*clauses))
 
 
 def people_default_list_filter(stmt: Any) -> Any:
@@ -2064,6 +2123,7 @@ def build_people_hire_packet_json(
         "email": intake_payload_scalar(workflow_intake_dict(app), "email"),
         "application_type": getattr(app, "application_type", None),
         "requested_role_code": getattr(app, "requested_role_code", None),
+        "employee_number": person.employee_number,
     }
     return packet
 

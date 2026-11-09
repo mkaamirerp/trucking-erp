@@ -123,8 +123,14 @@ APPROVED_PEOPLE_HIRE_PACKETS_HEADS="$(printf '%s\n' people_hire_packets_fmp peop
 APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS="$(printf '%s\n' people_document_upload_tokens_fmp people_document_upload_tokens_x5 | sort)"
 APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS="$(printf '%s\n' drop_person_applications_contact_columns_fmp drop_person_applications_contact_columns_x5 | sort)"
 APPROVED_PERSON_APPLICATION_TAX_PII_HEADS="$(printf '%s\n' person_application_tax_pii_fmp person_application_tax_pii_x5 | sort)"
+APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS="$(printf '%s\n' people_employee_number_fmp people_employee_number_x5 | sort)"
 if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
   echo "  tenant heads: 1"
+elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS" ]; then
+  echo "  tenant heads: 2 (approved people employee_number split: FMP and x5)"
+  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
+  echo "    FMP line:         people_employee_number_fmp"
+  echo "    x5 / POD-x5 line: people_employee_number_x5"
 elif [ "$HEAD_IDS" = "$APPROVED_PERSON_APPLICATION_TAX_PII_HEADS" ]; then
   echo "  tenant heads: 2 (approved person_application tax PII split: FMP and x5)"
   echo "  upgrade head is forbidden. Pin the revision after owner approval:"

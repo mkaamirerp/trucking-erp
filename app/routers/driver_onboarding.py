@@ -87,6 +87,7 @@ from app.services.people_workspace import (
     OnboardingDocumentPromotionError,
     build_people_hire_packet_json,
     insert_people_hire_packet_on_approve,
+    assign_employee_number_on_first_approve,
     intake_payload_scalar,
     normalize_occupational_role_code,
     APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE,
@@ -2947,6 +2948,13 @@ async def approve_person_application(
             person,
             app,
             people_fields_base=people_fields,
+        )
+        await assign_employee_number_on_first_approve(
+            db,
+            tenant_id=int(app.tenant_id),
+            person=person,
+            app=app,
+            actor_user_id=current_user.member_id,
         )
         try:
             promo = await promote_people_documents_from_application(
