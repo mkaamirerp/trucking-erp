@@ -94,7 +94,8 @@ export const USER = {
 export const ADMIN = {
   ROOT: "/admin",
   COMPANY_PROFILE: "/admin/company-profile",
-  USERS: "/admin/users",
+  /** @deprecated Legacy URL; redirects to People list. */
+  USERS: "/operations/people",
   ROLES: "/admin/roles",
   PAYROLL: "/admin/payroll",
   DISPATCH_NUMBERING: "/admin/dispatch-numbering",

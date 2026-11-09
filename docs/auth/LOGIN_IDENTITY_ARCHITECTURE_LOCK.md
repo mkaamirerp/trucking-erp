@@ -134,7 +134,7 @@ Target workspace login (`{tenant}.truckerp.me/login`):
 
 1. Resolve tenant from host.
 2. Normalize submitted email.
-3. Load `TenantUser` by `(tenant_id, email_norm)` and require active `TenantWorkspaceMember`.
+3. Load `TenantUser` by `(tenant_id, email_norm)` and require active workspace access (`tenant_users.workspace_status = active`).
 4. Inspect `PlatformTenantUserMap` for that exact tenant user.
 5. If there is a **trusted** platform link, load the exact mapped `PlatformUser` by ID and verify the platform credential/session authority.
 6. If there is **no** platform link, verify the tenant-local credential/session authority.
@@ -207,7 +207,7 @@ There must be no ambiguous interpretation of the same `sub` value as sometimes p
 
 ## 10. Membership and access
 
-Every user who operates inside a tenant must have an active tenant workspace access record (`TenantWorkspaceMember` or its eventual canonical equivalent).
+Every user who operates inside a tenant must have an active tenant workspace access record on `tenant_users` (`workspace_status`, `workspace_role`).
 
 Platform-linked users may additionally have platform membership/control-plane rows for global workspace discovery, subscription ownership, or platform access.
 

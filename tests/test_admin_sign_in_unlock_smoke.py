@@ -2,7 +2,7 @@
 Canonical admin unlock + sign-in security panel smoke (backend).
 
 Protected behavior:
-  - `GET /api/v1/admin/users/{id}/sign-in-security` returns `sign_in_status` in
+  - `GET /api/v1/people/{person_id}/account/sign-in-security` returns `sign_in_status` in
     `clear` | `locked` | `verification_on_next_sign_in` (API uses `clear` when no block — not `no_lock`).
   - Wrong passwords move the panel from `clear` → `locked` (workspace+email / streak signals).
   - `POST .../unlock-sign-in` clears streak + tenant-email throttle buckets; sets one-shot step-up pending
@@ -47,6 +47,22 @@ async def _platform_user_id(email: str) -> str:
     return str(pu.id)
 
 
+async def _person_id_for_admin_client(admin_ac, platform_user_id: str) -> int:
+    r = await admin_ac.get(f"/api/v1/people/resolve-login-user/{platform_user_id}")
+    assert r.status_code == 200, r.text
+    person_id = r.json().get("person_id")
+    assert person_id is not None, "expected workspace signup to link owner person"
+    return int(person_id)
+
+
+def _sign_in_security_path(person_id: int) -> str:
+    return f"/api/v1/people/{person_id}/account/sign-in-security"
+
+
+def _unlock_sign_in_path(person_id: int) -> str:
+    return f"/api/v1/people/{person_id}/account/unlock-sign-in"
+
+
 @pytest.mark.asyncio
 @pytest.mark.skipif(SKIP_NO_DB, reason="DATABASE_URL required")
 async def test_smoke_sign_in_security_panel_status_contract_locked_unlock_verification():
@@ -77,8 +93,9 @@ async def test_smoke_sign_in_security_panel_status_contract_locked_unlock_verifi
             )
             assert login_ok.status_code == 200, login_ok.text
             access_token = access_token_from_login_response(login_ok)
+            person_id = await _person_id_for_admin_client(admin_ac, user_id)
 
-            clear_panel = await admin_ac.get(f"/api/v1/admin/users/{user_id}/sign-in-security")
+            clear_panel = await admin_ac.get(_sign_in_security_path(person_id))
             assert clear_panel.status_code == 200, clear_panel.text
             clear_body = clear_panel.json()
             assert clear_body.get("sign_in_status") == "clear"
@@ -96,7 +113,8 @@ async def test_smoke_sign_in_security_panel_status_contract_locked_unlock_verifi
             base_url=origin,
             headers={"Authorization": f"Bearer {access_token}"},
         ) as admin_ac:
-            locked_panel = await admin_ac.get(f"/api/v1/admin/users/{user_id}/sign-in-security")
+            person_id = await _person_id_for_admin_client(admin_ac, user_id)
+            locked_panel = await admin_ac.get(_sign_in_security_path(person_id))
             assert locked_panel.status_code == 200, locked_panel.text
             locked_body = locked_panel.json()
             assert locked_body.get("sign_in_status") == "locked"
@@ -104,7 +122,7 @@ async def test_smoke_sign_in_security_panel_status_contract_locked_unlock_verifi
             assert locked_body.get("reasons"), locked_body
             assert locked_body.get("restriction_summary")
 
-            unlock = await admin_ac.post(f"/api/v1/admin/users/{user_id}/unlock-sign-in")
+            unlock = await admin_ac.post(_unlock_sign_in_path(person_id))
             assert unlock.status_code == 200, unlock.text
             uj = unlock.json()
             assert uj.get("ok") is True
@@ -113,7 +131,7 @@ async def test_smoke_sign_in_security_panel_status_contract_locked_unlock_verifi
             st = uj.get("state_after") or {}
             assert st.get("post_unlock_step_up_pending") is True
 
-            ver_panel = await admin_ac.get(f"/api/v1/admin/users/{user_id}/sign-in-security")
+            ver_panel = await admin_ac.get(_sign_in_security_path(person_id))
             assert ver_panel.status_code == 200, ver_panel.text
             vb = ver_panel.json()
             assert vb.get("sign_in_status") == "verification_on_next_sign_in"
@@ -170,7 +188,8 @@ async def test_smoke_post_unlock_login_step_up_clears_trust_cookie():
             base_url=origin,
             headers={"Authorization": f"Bearer {token}"},
         ) as admin_ac:
-            un = await admin_ac.post(f"/api/v1/admin/users/{user_id}/unlock-sign-in")
+            person_id = await _person_id_for_admin_client(admin_ac, user_id)
+            un = await admin_ac.post(_unlock_sign_in_path(person_id))
             assert un.status_code == 200, un.text
 
     async with AsyncClient(
@@ -218,8 +237,9 @@ async def test_smoke_unlock_when_already_clear_does_not_mandate_step_up():
             assert login_ok.status_code == 200, login_ok.text
             access_token = access_token_from_login_response(login_ok)
 
+            person_id = await _person_id_for_admin_client(admin_ac, user_id)
             unlock = await admin_ac.post(
-                "/api/v1/admin/users/{}/unlock-sign-in".format(user_id),
+                _unlock_sign_in_path(person_id),
                 headers={"Authorization": f"Bearer {access_token}"},
             )
             assert unlock.status_code == 200, unlock.text

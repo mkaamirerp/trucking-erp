@@ -57,7 +57,7 @@ Email is **normalized** once (`normalize_auth_email`) and reused for all checks.
 
 1. Load `TenantUser` for `(tenant_id, email_norm)`. Missing / wrong mapping → **401** `"Invalid email or password"` (anti-enumeration).
 2. User must be **ACTIVE**; inactive → **403** (explicit deactivation message).
-3. Must have **active** `TenantWorkspaceMember`; else **401** generic.
+3. Must have **active** tenant login row (`tenant_users.workspace_status = active` after the workspace-members merge); else **401** generic.
 4. If no `password_hash` on tenant user → **401** with message to use **Forgot password** (explicit; distinct from generic failure).
 5. **Turnstile gate** (§4): `assert_login_human_verification_if_armed` — may raise **403** with `detail: "Additional verification required."` **without** `login_challenge_id`.
 6. Verify password. On failure → record password fail streak (§4.3), audit log, **401** generic.

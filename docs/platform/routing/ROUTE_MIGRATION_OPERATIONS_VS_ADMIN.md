@@ -38,7 +38,7 @@ Legacy `/admin/driver-onboarding` and `/admin/driver-onboarding/:id` redirect to
 ### Admin (tenant config)
 - `/admin` → redirects to `/admin/company-profile`
 - `/admin/company-profile`
-- `/admin/users`
+- `/admin/users` → redirects to `/operations/people` (workspace login on person detail)
 - `/admin/roles`
 - `/admin/payroll`
 - `/admin/integrations/smtp`, `/admin/integrations/eld`, `/admin/integrations/fuel`

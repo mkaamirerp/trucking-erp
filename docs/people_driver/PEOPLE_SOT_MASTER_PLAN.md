@@ -164,7 +164,7 @@ Target meaning is **`TENANT_ROOT_ADMIN`**. Today’s role strings are transition
 |-------|----------|---------------|--------|
 | `platform_tenant_members` | Platform | Workspace `role` (e.g. TENANT_ADMIN, TENANT_OWNER) | Root Admin authority |
 | `tenant_memberships` | Platform | Access gate: `status`, `is_break_glass_owner` | Gate + creator / break-glass alignment |
-| `tenant_workspace_members` | Tenant | Role/status with `tenant_users` when auth is tenant-local | Same access semantics as platform path |
+| `tenant_users.workspace_role` / `tenant_users.workspace_status` | Tenant | Workspace role/status on `tenant_users` when auth is tenant-local | Same access semantics as platform path |
 | `tenant_auth_mode` | Platform | `platform` vs tenant JWT | Both paths share Root Admin semantics |
 | `platform_tenant_user_map` | Platform | `platform_user_id` ↔ `tenant_user_id` | Cross-DB identity bridge |
 | `tenant_users` | Tenant | Login; optional `person_id` | Account security; link to `people` for workforce |

@@ -63,7 +63,7 @@ def test_four_admin_roles_match_on_fuel_and_invites(role: str) -> None:
     invite = _eval(
         role,
         "POST",
-        "/api/v1/admin/users/invite",
+        "/api/v1/people/account/invite",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
     assert fuel.outcome is ShadowOutcome.MATCH
@@ -94,10 +94,10 @@ def test_tenant_member_read_only_label_uses_member_role() -> None:
     listed = _eval(
         TENANT_MEMBER_ROLE,
         "GET",
-        "/api/v1/admin/users",
+        "/api/v1/people/1/account",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
-    invite = _eval(TENANT_MEMBER_ROLE, "POST", "/api/v1/admin/users/invite")
+    invite = _eval(TENANT_MEMBER_ROLE, "POST", "/api/v1/people/account/invite")
     assert listed.outcome is ShadowOutcome.MATCH
     assert listed.existing is ExistingCode.ALLOW
     assert invite.outcome is ShadowOutcome.MATCH
@@ -203,7 +203,7 @@ def test_existing_allow_versus_prospective_deny(tmp_path: Path) -> None:
     result = _eval(
         TENANT_MEMBER_ROLE,
         "GET",
-        "/api/v1/admin/users",
+        "/api/v1/people/1/account",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
         enforcer=enforcer,
     )

@@ -27,12 +27,12 @@
 
 - Rebuilt **truckerp-api** and **truckerp-nginx** from this repo (owner-approved for this task).
 - Verified running nginx bundle includes user hub copy (`Back to Users` in `index-Bv02UmNc.js`).
-- Opened **http://demo.localhost:8080/admin/users** in automation: **redirected to Sign in** (no session cookie). Screenshot: `docs/mockups/rbac_step5_proof/00-login-required-for-session.png`.
+- Opened **http://demo.localhost:8080/operations/people** in automation: **redirected to Sign in** (no session cookie). Screenshot: `docs/mockups/rbac_step5_proof/00-login-required-for-session.png`.
 - **Not executed in browser (blocked):** policy add/remove/reload, limit + effective table, roles audit tail, linked/unlinked Their record — requires owner login; credentials are not in repo and `local.env` was not read.
 
 ## Reasonable readings (unattended)
 
-1. **RBAC member for a platform user:** match `GET /admin/rbac/members` row where `member_source=platform` and email equals `GET /admin/users` email (case-insensitive). Users list API unchanged.
+1. **RBAC member for a platform user:** match `GET /admin/rbac/members` row where `member_source=platform` and email equals `GET /api/v1/people/{person_id}/account` email (case-insensitive).
 2. **Invite “starting policy”:** optional dropdown; after successful invite, client calls `PUT .../policies` when the new member appears on the members list (no invite/auth backend change). Access level dropdown kept for workspace role.
 3. **Link to person:** disabled + tooltip; write path documented in `docs/rbac/USER_HUB_LINK_PROPOSAL.md` (STOP until owner approves People writes).
 

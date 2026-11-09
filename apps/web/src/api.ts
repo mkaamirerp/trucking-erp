@@ -3821,7 +3821,7 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
   return handle<CompanyProfile>(res);
 }
 
-// ---- Tenant admin: users (list, invite, suspend, reactivate, send-password-reset) ----
+// ---- People: workspace login account (person-scoped; was /admin/users) ----
 
 export type UserMember = {
   user_id: string;
@@ -3831,6 +3831,8 @@ export type UserMember = {
   access_level: string;  // READ_ONLY | FULL_ACCESS
   membership_status: string;
   joined_at: string;
+  person_id?: number;
+  workforce_display_name?: string | null;
 };
 
 export type SignInSecurity = {
@@ -3844,13 +3846,22 @@ export type SignInSecurity = {
   note: string;
 };
 
-export async function listTenantUsers(): Promise<UserMember[]> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users`);
-  return handle<UserMember[]>(res);
+export async function resolvePersonFromPlatformUser(
+  platformUserId: string,
+): Promise<{ person_id: number | null }> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/people/resolve-login-user/${encodeURIComponent(platformUserId)}`,
+  );
+  return handle<{ person_id: number | null }>(res);
 }
 
-export async function getTenantUserSignInSecurity(userId: string): Promise<SignInSecurity> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/sign-in-security`);
+export async function getPersonWorkspaceAccount(personId: number): Promise<UserMember> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account`);
+  return handle<UserMember>(res);
+}
+
+export async function getPersonSignInSecurity(personId: number): Promise<SignInSecurity> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/sign-in-security`);
   return handle<SignInSecurity>(res);
 }
 
@@ -3868,7 +3879,7 @@ export async function inviteTenantUser(payload: InviteUserPayload): Promise<{
   message: string;
   email_sent?: boolean;
 }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/invite`, {
+  const res = await fetchWithTenant(`${API_BASE}/people/account/invite`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -3882,14 +3893,14 @@ export async function inviteTenantUser(payload: InviteUserPayload): Promise<{
   }>(res);
 }
 
-export async function unlockTenantUserSignIn(userId: string): Promise<{
+export async function unlockPersonSignIn(personId: number): Promise<{
   ok: boolean;
   cleared: unknown;
   state_after: unknown;
   note: string;
   operator_message?: string;
 }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/unlock-sign-in`, {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/unlock-sign-in`, {
     method: "POST",
   });
   return handle<{
@@ -3901,37 +3912,49 @@ export async function unlockTenantUserSignIn(userId: string): Promise<{
   }>(res);
 }
 
-export async function suspendTenantUser(userId: string): Promise<{ ok: boolean; status: string }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/suspend`, {
+export async function suspendPersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; status: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/suspend`, {
     method: "POST",
   });
   return handle<{ ok: boolean; status: string }>(res);
 }
 
-export async function reactivateTenantUser(userId: string): Promise<{ ok: boolean; status: string }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/reactivate`, {
+export async function reactivatePersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; status: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/reactivate`, {
     method: "POST",
   });
   return handle<{ ok: boolean; status: string }>(res);
 }
 
-export async function resendTenantUserInvite(userId: string): Promise<{
+export async function resendPersonWorkspaceInvite(personId: number): Promise<{
   ok: boolean;
   email: string;
   message: string;
   email_sent?: boolean;
 }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/resend-invite`, {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/resend-invite`, {
     method: "POST",
   });
   return handle<{ ok: boolean; email: string; message: string; email_sent?: boolean }>(res);
 }
 
-export async function removeTenantUserFromWorkspace(userId: string): Promise<{ ok: boolean; message: string }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}`, {
-    method: "DELETE",
+export async function removePersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; message: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/remove-workspace-access`, {
+    method: "POST",
   });
   return handle<{ ok: boolean; message: string }>(res);
+}
+
+export async function patchPersonWorkspaceAccessLevel(
+  personId: number,
+  access_level: string,
+): Promise<{ ok: boolean; access_level: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/access-level`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ access_level }),
+  });
+  return handle<{ ok: boolean; access_level: string }>(res);
 }
 
 // ---- Tenant admin: email config (primary mailbox) ----

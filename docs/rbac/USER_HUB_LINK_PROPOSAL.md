@@ -7,7 +7,7 @@ Phase 1 ships the **Their record** tab read-only. The mockup’s **Link to perso
 1. Admin picks an existing **Person** row from the tenant directory (search by name; no email auto-match for login linking).
 2. System records the association between the workspace member and that person:
    - **Platform auth:** set `people.platform_user_id` to the member’s `platform_users.id` (only when currently null, or with explicit relink audit).
-   - **Tenant auth:** set `tenant_users.person_id` for the mapped `tenant_users` row (via `tenant_workspace_members.tenant_user_id`).
+   - **Tenant auth:** set `tenant_users.person_id` for the mapped `tenant_users` row (via `platform_tenant_user_map.tenant_user_id`).
 3. No field copy from login into People; the person row remains authoritative for HR data.
 
 ## Files / writers likely touched (after approval)

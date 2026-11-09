@@ -155,11 +155,10 @@ async def test_forgot_password_workspace_host_uses_tenant_slug_origin():
 async def test_forgot_password_tenant_auth_still_mirrors_token_and_uses_workspace_origin():
     tenant_row = SimpleNamespace(id=7, tenant_auth_mode="tenant")
     tu = SimpleNamespace(id=101, tenant_id=7)
-    twm = SimpleNamespace(id=1)
     pmap = SimpleNamespace(platform_user_id="plat-1")
     user = SimpleNamespace(id="plat-1", email="owner@example.com")
     tdb = MagicMock()
-    tdb.scalar = AsyncMock(side_effect=[tu, twm])
+    tdb.scalar = AsyncMock(return_value=tu)
     tdb.commit = AsyncMock()
 
     async def fake_open(_tid: int):

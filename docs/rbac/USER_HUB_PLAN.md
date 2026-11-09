@@ -22,7 +22,7 @@ TruckERP mixes three related identities:
 `DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`  
 (`app/models/person_application.py`, `APPLICATION_TYPES`).
 
-**Workspace membership role** (login gate, JWT / `CurrentUser.role`) is stored separately on `platform_tenant_members.role` or `tenant_workspace_members.role` (`app/deps/admin.py`: `TENANT_OWNER`, `TENANT_ADMIN`, `TENANT_MEMBER`, plus test/custom strings like `DISPATCHER` in RBAC tests—not the full HR role catalog).
+**Workspace membership role** (login gate, JWT / `CurrentUser.role`) is stored separately on `platform_tenant_members.role` or `tenant_users.workspace_role` (`app/deps/admin.py`: `TENANT_OWNER`, `TENANT_ADMIN`, `TENANT_MEMBER`, plus test/custom strings like `DISPATCHER` in RBAC tests—not the full HR role catalog).
 
 The sections below map **data by person kind**. Non-drivers still get `people` + `person_roles`; only **DRIVER workflow + DRIVER approval role** materialize `driver_profiles`, `drivers`, and driver-document surfaces (`app/routers/driver_onboarding.py`, `_ensure_person_entities_for_application`).
 
@@ -48,7 +48,7 @@ All routes below assume **Host / tenant context** resolves `request.state.tenant
 | Driver license (maintained) | People | `driver_profiles` | People detail `driver_profile`; patch via `PATCH …/driver-profile` | same | **p_prof** | — |
 | Emergency contact | Onboarding intake | `person_applications.intake_payload` / columns on application | Admin UI reads intake on `GET /api/v1/driver-onboarding/applications/{id}` | `tenant_id` | **p_prof** (onboarding) | **Not copied to `people` on approval**; **no field on `GET /api/v1/people/{id}`** — hub must link to onboarding app or new read aggregator |
 | Operational name/contact (dispatch copy) | Drivers (projection) | `drivers` | `GET /drivers`, `GET /drivers/{driver_id}` | `tenant_id` | **p_names** → `people.drivers` view | PATCH blocked for canonical fields when `person_id` set (`people_first_operational_projection`) |
-| Login profile (username display) | Admin / Users | `platform_users` (+ membership) | `GET /api/v1/admin/users` | platform + `tenant_id` filter on members | **a_users** → `tenant.users` list | No `person_id` on user list payload |
+| Login profile (username display) | People account | `platform_users` (+ membership) | `GET /api/v1/people/{person_id}/account` | platform + `tenant_id` filter on members | **a_users** → `tenant.users` list | Person-scoped account payload |
 
 ### 3.2 Documents (DL, medical, MVR, etc.)
 
@@ -112,9 +112,9 @@ Allowed onboarding doc type keys: `app/routers/driver_onboarding.py` `_ALLOWED_D
 
 | Data | Owning module | Table(s) | Read API(s) | RBAC | Gaps |
 |------|---------------|----------|-------------|------|------|
-| Workspace user list | Admin | `platform_users`, `platform_tenant_members`, `tenant_memberships` | `GET /api/v1/admin/users` | **a_users** (`tenant.users` list) | Documented as visible to **all members** (capability catalog); UI is admin page |
-| Sign-in lockout / step-up panel | Admin + platform auth | `platform_login_password_fail_streaks`, `platform_login_unlock_step_up_pending`, buckets (via services) | `GET /api/v1/admin/users/{user_id}/sign-in-security` | **a_set** → `tenant.signin_security` view | Platform-side; not tenant DB |
-| Unlock sign-in | Admin | (mutates streak/buckets) | `POST /api/v1/admin/users/{user_id}/unlock-sign-in` | **a_users** edit | Write |
+| Workspace account (per person) | People | `platform_users`, `platform_tenant_members`, `tenant_memberships` | `GET /api/v1/people/{person_id}/account` | **a_users** (`tenant.users` list) | Lives on People workspace, not `/admin/users` |
+| Sign-in lockout / step-up panel | People + platform auth | `platform_login_password_fail_streaks`, `platform_login_unlock_step_up_pending`, buckets (via services) | `GET /api/v1/people/{person_id}/account/sign-in-security` | **a_set** → `tenant.signin_security` view | Platform-side; not tenant DB |
+| Unlock sign-in | People | (mutates streak/buckets) | `POST /api/v1/people/{person_id}/account/unlock-sign-in` | **a_users** edit | Write |
 | Login failure events | Platform auth | `platform_login_failure_events` | **No tenant admin list route found** in `tenant_admin.py` | — | **GAP for hub audit** unless ops uses platform tools |
 | People maintenance audit | People | `audit_events` (module `people`), legacy `tenant_audit_log` | `GET /api/v1/people/{person_id}/audit-log` | **a_audit** → `people.audit` view | Person-scoped, not login-user-scoped |
 | RBAC policy audit | RBAC admin | `audit_events` module `rbac` | `GET /api/v1/admin/rbac/audit` | **a_roles** / **a_audit** | Keyed by RBAC actions, not user hub |
@@ -176,7 +176,7 @@ Two parallel systems:
 
 | Mechanism | What it changes | Where |
 |-----------|-----------------|--------|
-| **Workspace access level** | `platform_tenant_members.role`: `TENANT_ADMIN` vs `TENANT_MEMBER` via `access_level_to_role` | `POST /api/v1/admin/users/invite` (`app/routers/tenant_admin.py`); updates existing member role if re-invited (`existing_ptm.role = role`). **No dedicated PATCH /users/{id}/role** |
+| **Workspace access level** | `platform_tenant_members.role`: `TENANT_ADMIN` vs `TENANT_MEMBER` via `access_level_to_role` | `POST /api/v1/people/account/invite`, `PATCH /api/v1/people/{person_id}/account/access-level` (`app/routers/people_account.py`) |
 | **RBAC stored policies** | `rbac_member_policies` for platform member | `PUT /api/v1/admin/rbac/members/platform/{member_id}/policies` (`app/routers/rbac_admin.py`) — **matrix policies**, not HR `person_roles` |
 | **HR person role** | `person_roles.role_code` | Onboarding approval (`requested_role_code`); People workspace does not expose a simple “change role code” route in grep—maintenance likely admin/onboarding flows |
 
@@ -202,7 +202,7 @@ Combined setup mode can materialize person **before** approve via `POST …/mate
 
 **Usable today (read-through, with module gates):**
 
-- `GET /api/v1/admin/users`, `GET /api/v1/admin/users/{user_id}/sign-in-security`
+- `GET /api/v1/people/{person_id}/account`, `GET /api/v1/people/{person_id}/account/sign-in-security`
 - `GET /api/v1/people`, `GET /api/v1/people/{person_id}`, `GET …/compensation-setup`, `GET …/audit-log`
 - `GET /api/v1/driver-onboarding/applications`, `GET …/applications/{id}`, file download routes
 - `GET /api/v1/driver-documents`, `GET …/{driver_id}`, file lists
@@ -254,7 +254,7 @@ Enforcement: stored RBAC optional via `RBAC_POLICY_ENFORCEMENT`; many people rou
 
 | Surface | Route | API owner |
 |---------|-------|-----------|
-| Admin users | `/admin/users` (`AdminUsersPage.tsx`) | `GET /api/v1/admin/users` |
+| People workspace account | `/operations/people/:personId` (`PeoplePersonAccountSections`) | `GET /api/v1/people/{person_id}/account` |
 | People workspace | People module (links to `/api/v1/people/{id}`) | People router |
 | Driver onboarding admin | `/admin/onboarding/…` | `/api/v1/driver-onboarding/…` |
 | Roles & permissions | `/admin/roles` | `/api/v1/admin/rbac/…` |

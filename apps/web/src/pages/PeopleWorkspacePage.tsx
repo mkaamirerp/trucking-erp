@@ -18,6 +18,7 @@ import DriverCompensationSetupAdminPanel from "../components/DriverCompensationS
 import DriverPersonExtensionAdminPanel from "../components/DriverPersonExtensionAdminPanel";
 import PeopleDocumentsPanel from "../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../components/PeopleHireApplicationPanel";
+import PeoplePersonAccountSections from "../components/PeoplePersonAccountSections";
 import { OPS } from "../routes";
 
 const C = {
@@ -1270,6 +1271,10 @@ function PersonDetailView() {
             {notice}
           </div>
         )}
+
+        <div className="mb-6">
+          <PeoplePersonAccountSections personId={id} />
+        </div>
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">

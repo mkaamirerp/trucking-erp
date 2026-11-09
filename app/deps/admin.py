@@ -8,7 +8,7 @@ from __future__ import annotations
 TENANT_ADMIN_ROLES = frozenset({"OWNER", "ADMIN", "TENANT_ADMIN", "TENANT_OWNER"})
 
 # Roles with FULL_ACCESS: can invite/create, suspend, reactivate. READ_ONLY = all others.
-# Approved temporary access levels for /admin/users.
+# Approved temporary access levels for workspace login (People account API).
 FULL_ACCESS_ROLES = frozenset({"OWNER", "ADMIN", "TENANT_ADMIN", "TENANT_OWNER"})
 
 

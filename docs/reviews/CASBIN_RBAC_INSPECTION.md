@@ -424,7 +424,7 @@ All routers are **statically** imported in `app/main.py:128-173`. `dev_tools` / 
 | Mode | `sub` claim | Role source | Extra checks |
 |------|-------------|-------------|--------------|
 | Platform (`tenant_auth_mode=platform`) | `platform_users.id` | JWT `roles[0]` overridden by `PlatformTenantMember.role` (`197-198`) | User `ACTIVE`, `session_version`, membership (`188-195`) |
-| Tenant DB (`tenant_auth_mode=tenant`) | `tenant_users.id` | `TenantWorkspaceMember.role` (`145-146`) | Tenant user `ACTIVE`, workspace member `active`, `PlatformTenantUserMap` required (`155-159`) |
+| Tenant DB (`tenant_auth_mode=tenant`) | `tenant_users.id` | `tenant_users.workspace_role` | Tenant user `ACTIVE`, `workspace_status=active`, `PlatformTenantUserMap` required |
 
 **Cross-tenant:** JWT `tenant_id` must match `request.state.tenant_id` (`99-103`).
 

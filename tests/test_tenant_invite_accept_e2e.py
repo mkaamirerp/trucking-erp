@@ -173,9 +173,9 @@ async def test_invite_accept_platform_auth_mode_end_to_end():
             assert lr.status_code == 200, lr.text
             token = access_token_from_login_response(lr)
 
-            with patch("app.routers.tenant_admin.secrets.token_urlsafe", return_value=fixed):
+            with patch("app.routers.people_account.secrets.token_urlsafe", return_value=fixed):
                 inv = await ac.post(
-                    "/api/v1/admin/users/invite",
+                    "/api/v1/people/account/invite",
                     json={
                         "username": invited_email.split("@")[0],
                         "email": invited_email,
@@ -258,9 +258,9 @@ async def test_invite_accept_tenant_auth_mode_end_to_end():
             assert lr.status_code == 200, lr.text
             token = access_token_from_login_response(lr)
 
-            with patch("app.routers.tenant_admin.secrets.token_urlsafe", return_value=fixed):
+            with patch("app.routers.people_account.secrets.token_urlsafe", return_value=fixed):
                 inv = await ac.post(
-                    "/api/v1/admin/users/invite",
+                    "/api/v1/people/account/invite",
                     json={
                         "username": invited_email.split("@")[0],
                         "email": invited_email,

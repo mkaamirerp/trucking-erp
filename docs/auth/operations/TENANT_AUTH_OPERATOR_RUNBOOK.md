@@ -26,7 +26,7 @@ Do **not** skip steps or flip `tenant_auth_mode` until the verify gate passes.
 
 ## 1. Seed / sync (platform → tenant auth)
 
-Idempotent: aligns `tenant_users`, `tenant_workspace_members`, and `platform_tenant_user_map` from `PlatformUser` + memberships.
+Idempotent: aligns `tenant_users` (including `workspace_role` / `workspace_status`), and `platform_tenant_user_map` from `PlatformUser` + memberships.
 
 ```bash
 docker exec truckerp-api bash -lc \

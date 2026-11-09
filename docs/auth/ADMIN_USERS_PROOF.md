@@ -30,7 +30,7 @@
 **Setup**: Log in as tenant admin (TENANT_ADMIN or TENANT_OWNER).
 
 **Steps**:
-- Go to `/admin/users`
+- Go to `/operations/people` and open a person with workspace login
 - Invite form is enabled
 - Submit invite (email, first_name, last_name)
 - Expect: `200` and "Invite sent"
@@ -38,7 +38,7 @@
 **API**:
 ```bash
 # With valid admin session (access_token cookie)
-curl -X POST "https://demo.truckerp.me/api/v1/admin/users/invite" \
+curl -X POST "https://demo.truckerp.me/api/v1/people/account/invite" \
   -H "Content-Type: application/json" \
   -H "Cookie: access_token=..." \
   -d '{"username":"New User","email":"new@example.com","phone":"+1234567890","access_level":"READ_ONLY"}'
@@ -50,7 +50,7 @@ Expect: `200 OK`.
 **Setup**: Log in as tenant member (TENANT_MEMBER).
 
 **Steps**:
-- Go to `/admin/users`
+- Go to `/operations/people` and open a person with workspace login
 - Invite form is disabled with "(Read-only: invite disabled)"
 - Submit button is disabled
 - If POST is forced (e.g. via devtools), expect `403` with:
@@ -59,7 +59,7 @@ Expect: `200 OK`.
 **API**:
 ```bash
 # With TENANT_MEMBER session
-curl -X POST "https://demo.truckerp.me/api/v1/admin/users/invite" \
+curl -X POST "https://demo.truckerp.me/api/v1/people/account/invite" \
   -H "Content-Type: application/json" \
   -d '{"username":"X Y","email":"x@example.com","access_level":"READ_ONLY"}'
 ```
@@ -75,9 +75,9 @@ Expect: `403 Forbidden`, body contains "Full access required to invite users".
 - Suspend/Reactivate buttons are hidden
 - User list is visible (read-only)
 
-### 3b. TENANT_MEMBER limited to /admin/users only
+### 3b. Legacy `/admin/users` redirects
 
-**Verify**: TENANT_MEMBER who accesses /admin (or /admin/company-profile, /admin/roles, etc.) is redirected to dashboard. Only /admin/users is reachable.
+**Verify**: `/admin/users` and `/admin/users/:id` redirect to People (`/operations/people`). Admin shell requires tenant admin roles (no member-only users page).
 
 ### 4. Suspend/Reactivate changes membership only
 

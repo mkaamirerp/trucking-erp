@@ -43,6 +43,10 @@ p, OWNER, *, tenant.users, unlock_sign_in, allow
 p, ADMIN, *, tenant.users, unlock_sign_in, allow
 p, TENANT_ADMIN, *, tenant.users, unlock_sign_in, allow
 p, TENANT_OWNER, *, tenant.users, unlock_sign_in, allow
+p, OWNER, *, tenant.users, update_access_level, allow
+p, ADMIN, *, tenant.users, update_access_level, allow
+p, TENANT_ADMIN, *, tenant.users, update_access_level, allow
+p, TENANT_OWNER, *, tenant.users, update_access_level, allow
 p, OWNER, *, tenant.signin_security, view, allow
 p, ADMIN, *, tenant.signin_security, view, allow
 p, TENANT_ADMIN, *, tenant.signin_security, view, allow

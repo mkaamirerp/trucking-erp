@@ -133,7 +133,7 @@ No `g` grouping in V1. A user id is never a policy subject.
 | Auth mode | Role loaded into `CurrentUser.role` | Casbin `sub` |
 |-----------|--------------------------------------|--------------|
 | Platform (`tenant_auth_mode=platform`) | `PlatformTenantMember.role` overrides the JWT role (`app/deps/auth.py:197-198`) | That role, uppercased |
-| Tenant-local (`tenant_uses_tenant_db_auth`) | `TenantWorkspaceMember.role` where `status == "active"` (`app/deps/auth.py:133-146`) | That role, uppercased |
+| Tenant-local (`tenant_uses_tenant_db_auth`) | `tenant_users.workspace_role` where `workspace_status == "active"` (`app/deps/auth.py`) | That role, uppercased |
 
 Empty role, unrecognized role, or inactive membership: do not call a default allow. Unknown `sub` matches no `p` row, so the effect is deny.
 
@@ -263,7 +263,7 @@ Do not run these against production. Use the existing isolated tenant test DB on
 
 | Case | Platform mode | Tenant-local mode |
 |------|----------------|-------------------|
-| Role source | `PlatformTenantMember.role` | `TenantWorkspaceMember.role` |
+| Role source | `PlatformTenantMember.role` | `tenant_users.workspace_role` |
 | `OWNER`, `ADMIN`, `TENANT_ADMIN`, `TENANT_OWNER` | Same allow for a current admin capability | Same allow |
 | `TENANT_MEMBER` on a current admin capability | 403 once enforced | 403 once enforced |
 | Inactive user / inactive membership / session version mismatch | Existing 401/403 from `get_current_user` (`app/deps/auth.py:127-146` and `:182-195`) | Same |

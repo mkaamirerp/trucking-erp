@@ -152,7 +152,7 @@ def test_unresolved_list_and_report_are_owner_review_not_live_tests() -> None:
 
 def test_mixed_entitlement_names_are_not_one_display_string() -> None:
     routes = (
-        binding_for("GET", "/api/v1/admin/users"),
+        binding_for("GET", "/api/v1/people/{person_id}/account"),
         binding_for("GET", "/api/v1/payroll/pay-runs"),
     )
     assert routes[0].entitlement == "admin_sensitive"
