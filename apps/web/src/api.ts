@@ -2633,6 +2633,7 @@ export type PersonApplicationListItem = {
   current_workflow_lane?: string;
   /** Set when admin opens detail / starts review (SUBMITTED only until approve/reject). */
   reviewed_at?: string | null;
+  rehire_person_id?: number | null;
 };
 
 export type ApplicantApplication = {
@@ -2682,6 +2683,8 @@ export type ApplicantApplication = {
   intake_review_audit?: Array<{ at?: string; by_user_id?: number; changed_keys?: string[] }> | null;
   /** When true, applicant may upload step-4 documents after submit (document-resume token). */
   document_resume_active?: boolean;
+  rehire_person_id?: number | null;
+  reopened_from_rejection_at?: string | null;
 };
 
 /** Used by OnboardingApplicantPage (same shape as ApplicantApplication). */
@@ -3766,6 +3769,80 @@ export async function uploadPersonApplicationDocument(params: {
     body: form,
   });
   return handle<PersonApplication>(res);
+}
+
+export type InviteCheckPerson = {
+  id: number;
+  name: string;
+  employee_number?: number | null;
+  status: string;
+  termination_date?: string | null;
+};
+
+export type InviteCheckApplication = {
+  id: number;
+  status: string;
+  rejection_reason?: string | null;
+  reviewed_at?: string | null;
+  submitted_at?: string | null;
+};
+
+export type InviteCheckResponse = {
+  result: "clear" | "active_person" | "former_person" | "open_application" | "rejected_application";
+  person?: InviteCheckPerson | null;
+  application?: InviteCheckApplication | null;
+};
+
+/** Parse 409 detail from create-invite when lookup blocks after a race. */
+export function parseInviteCreateConflict(error: unknown): InviteCheckResponse | null {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  const trimmed = msg.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const outer = JSON.parse(trimmed) as { detail?: unknown };
+    const detail = outer.detail;
+    if (detail && typeof detail === "object" && detail !== null && "result" in detail) {
+      return detail as InviteCheckResponse;
+    }
+    if (typeof detail === "string" && detail.trim().startsWith("{")) {
+      return JSON.parse(detail) as InviteCheckResponse;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function inviteCheck(params: {
+  email?: string | null;
+  phone?: string | null;
+}): Promise<InviteCheckResponse> {
+  const res = await fetch("/api/v1/admin/onboarding/invite-check", {
+    method: "POST",
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ email: params.email ?? null, phone: params.phone ?? null }),
+  });
+  return handle<InviteCheckResponse>(res);
+}
+
+export async function resendInviteLink(applicationId: number): Promise<OnboardingInviteLinkResponse> {
+  const res = await fetch(`/api/v1/admin/onboarding/applications/${applicationId}/resend-link`, {
+    method: "POST",
+    headers: authHeaders(),
+  });
+  return handle<OnboardingInviteLinkResponse>(res);
+}
+
+export async function rejectApplicationAgain(
+  applicationId: number,
+  rejectionReason: string
+): Promise<{ application_id: number; status: string; rejection_reason: string }> {
+  const res = await fetch(`/api/v1/admin/onboarding/applications/${applicationId}/reject-again`, {
+    method: "POST",
+    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    body: JSON.stringify({ rejection_reason: rejectionReason }),
+  });
+  return handle(res);
 }
 
 /** Create onboarding invite link (admin). Returns link and optional email_sent/email_error. */

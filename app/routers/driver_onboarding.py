@@ -237,6 +237,14 @@ def _is_driver_workflow_application(app: PersonApplication) -> bool:
     return _application_workflow_type(app) == "DRIVER"
 
 
+def _rehire_person_id(app: PersonApplication) -> int | None:
+    raw = (app.intake_payload or {}).get("rehire_person_id")
+    try:
+        return int(raw) if raw is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 APPLICATION_LOCKED_DETAIL = "application_locked"
 APPLICATION_CLOSED_MESSAGE = "This application is closed."
 _CLOSED_APPLICATION_STATUSES = frozenset(
@@ -309,7 +317,7 @@ async def _guard_applicant_intake_email(
             tenant_id=int(app.tenant_id),
             application_id=int(app.id),
             email=email,
-            linked_person_id=app.person_id,
+            linked_person_id=app.person_id or _rehire_person_id(app),
         )
     except ValueError as exc:
         if str(exc) != "applicant_email_in_use":
@@ -1373,12 +1381,15 @@ def _person_application_to_out(
     if include_review_meta:
         snap = getattr(app, "intake_submitted_snapshot", None)
         aud = getattr(app, "intake_review_audit", None)
+        intake_raw = dict(app.intake_payload or {})
         return out.model_copy(
             update={
                 "intake_submitted_snapshot": sanitize_intake_tax_for_api(dict(snap))
                 if isinstance(snap, dict)
                 else None,
                 "intake_review_audit": list(aud) if isinstance(aud, list) else [],
+                "rehire_person_id": _rehire_person_id(app),
+                "reopened_from_rejection_at": intake_raw.get("reopened_from_rejection_at"),
             }
         )
     return out
@@ -2379,6 +2390,7 @@ async def list_person_applications(
                 source=app.source,
                 created_at=app.created_at,
                 reviewed_at=getattr(app, "reviewed_at", None),
+                rehire_person_id=_rehire_person_id(app),
             )
         )
     return items
@@ -2809,6 +2821,11 @@ async def materialize_person_for_combined_setup(
             detail="Person materialization for setup is only used when tenant person setup mode is combined.",
         )
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
+    if _rehire_person_id(app) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is a rehire of a former employee. Rehire approval is handled by HR and is not built yet.",
+        )
     _require_driver_workflow(app)
     if not is_driver_driver_person_application(app):
         raise HTTPException(
@@ -2892,6 +2909,11 @@ async def approve_person_application(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
+    if _rehire_person_id(app) is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This is a rehire of a former employee. Rehire approval is handled by HR and is not built yet.",
+        )
     if app.status not in {
         DriverOnboardingStatus.SUBMITTED.value,
         DriverOnboardingStatus.APPROVED.value,

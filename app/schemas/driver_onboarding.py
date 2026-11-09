@@ -151,6 +151,10 @@ class ApplicantApplicationOut(BaseModel):
     intake_review_audit: Optional[list[dict[str, Any]]] = None
     #: True when the applicant request used a document-resume token (post-submit uploads).
     document_resume_active: bool = False
+    #: Admin-only: former employee being rehired via invite.
+    rehire_person_id: Optional[int] = None
+    #: Admin-only: set when a rejected application was reopened for resubmission.
+    reopened_from_rejection_at: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -222,6 +226,10 @@ class PersonApplicationListItem(BaseModel):
     reviewed_at: Optional[datetime] = Field(
         default=None,
         description="First admin engagement (detail open / review started). Used to split Submitted vs Processing on the admin queue.",
+    )
+    rehire_person_id: Optional[int] = Field(
+        default=None,
+        description="Set when invite targets a DISABLED former employee (rehire tag).",
     )
 
     model_config = ConfigDict(from_attributes=True)

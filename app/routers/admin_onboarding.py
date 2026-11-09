@@ -9,21 +9,28 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.constants.person_application_workflow import WORKFLOW_LANE_PROCESSING
 from app.core.database import get_db
+from app.deps.admin import is_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 from app.models.application_access_token import ApplicationAccessToken
+from app.models.person import (
+    PEOPLE_STATUS_ACTIVE,
+    PEOPLE_STATUS_DISABLED,
+    PEOPLE_STATUS_SUSPENDED,
+    Person,
+)
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
 from app.models.platform import OnboardingTokenLookup, PlatformTenant
 from app.schemas.driver_onboarding import DriverOnboardingStatus
-from app.deps.admin import is_tenant_admin
+from app.utils.auth_identity import normalize_auth_email
 from app.utils.email import send_onboarding_invite_email
 
 logger = logging.getLogger(__name__)
@@ -33,6 +40,128 @@ router = APIRouter(
     tags=["Admin Onboarding"],
     dependencies=[Depends(require_entitlement("admin_sensitive"))],
 )
+
+
+def _phone_digits(raw: str | None) -> str:
+    d = "".join(ch for ch in (raw or "") if ch.isdigit())
+    return d[-10:] if len(d) >= 10 else ""
+
+
+def _sql_phone_last10(col):
+    return func.right(func.regexp_replace(col, "[^0-9]", "", "g"), 10)
+
+
+class InviteCheckRequest(BaseModel):
+    email: str | None = None
+    phone: str | None = None
+
+
+class InviteCheckPerson(BaseModel):
+    id: int
+    name: str
+    employee_number: int | None = None
+    status: str
+    termination_date: str | None = None
+
+
+class InviteCheckApplication(BaseModel):
+    id: int
+    status: str
+    rejection_reason: str | None = None
+    reviewed_at: str | None = None
+    submitted_at: str | None = None
+
+
+class InviteCheckResponse(BaseModel):
+    result: str
+    person: InviteCheckPerson | None = None
+    application: InviteCheckApplication | None = None
+
+
+def _app_brief(a: PersonApplication) -> InviteCheckApplication:
+    return InviteCheckApplication(
+        id=int(a.id),
+        status=str(a.status),
+        rejection_reason=a.rejection_reason,
+        reviewed_at=a.reviewed_at.isoformat() if a.reviewed_at else None,
+        submitted_at=a.submitted_at.isoformat() if a.submitted_at else None,
+    )
+
+
+async def _invite_lookup(
+    db: AsyncSession, tenant_id: int, email: str | None, phone: str | None
+) -> InviteCheckResponse:
+    em = normalize_auth_email(email) if (email or "").strip() else None
+    ph = _phone_digits(phone)
+    if not em and not ph:
+        return InviteCheckResponse(result="clear")
+
+    person_match: list = []
+    if em:
+        person_match.append(func.lower(func.trim(Person.email)) == em)
+    if ph:
+        for col in (Person.phone, Person.mobile_phone, Person.home_phone, Person.work_phone):
+            person_match.append(_sql_phone_last10(col) == ph)
+    if person_match:
+        person = await db.scalar(
+            select(Person)
+            .where(Person.tenant_id == tenant_id, or_(*person_match))
+            .order_by(Person.id.asc())
+            .limit(1)
+        )
+        if person is not None:
+            st = str(person.status)
+            p = InviteCheckPerson(
+                id=int(person.id),
+                name=f"{person.first_name or ''} {person.last_name or ''}".strip(),
+                employee_number=person.employee_number,
+                status=st,
+                termination_date=person.termination_date.isoformat() if person.termination_date else None,
+            )
+            if st in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED):
+                return InviteCheckResponse(result="active_person", person=p)
+            if st == PEOPLE_STATUS_DISABLED:
+                return InviteCheckResponse(result="former_person", person=p)
+
+    app_match: list = []
+    if em:
+        app_match.append(func.lower(func.trim(PersonApplication.intake_payload["email"].astext)) == em)
+    if ph:
+        app_match.append(_sql_phone_last10(PersonApplication.intake_payload["phone"].astext) == ph)
+    if not app_match:
+        return InviteCheckResponse(result="clear")
+
+    base = select(PersonApplication).where(PersonApplication.tenant_id == tenant_id, or_(*app_match))
+
+    open_app = await db.scalar(
+        base.where(PersonApplication.status.in_(("DRAFT", "SUBMITTED")))
+        .order_by(PersonApplication.id.desc())
+        .limit(1)
+    )
+    if open_app is not None:
+        return InviteCheckResponse(result="open_application", application=_app_brief(open_app))
+
+    rejected = await db.scalar(
+        base.where(PersonApplication.status == "REJECTED")
+        .order_by(PersonApplication.reviewed_at.desc().nullslast(), PersonApplication.id.desc())
+        .limit(1)
+    )
+    if rejected is not None:
+        return InviteCheckResponse(result="rejected_application", application=_app_brief(rejected))
+
+    return InviteCheckResponse(result="clear")
+
+
+@router.post("/invite-check", response_model=InviteCheckResponse)
+async def invite_check(
+    body: InviteCheckRequest,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return await _invite_lookup(db, tenant_id, body.email, body.phone)
 
 
 class InviteLinkRequest(BaseModel):
@@ -63,60 +192,17 @@ class InviteLinkResponse(BaseModel):
     token: str
     link: str
     email_sent: bool = False
-    email_error: str | None = None  # Safe message when send failed (e.g. SMTP not configured)
+    email_error: str | None = None
 
 
-@router.post("/invite-link", response_model=InviteLinkResponse)
-async def create_invite_link(
+async def _issue_invite_link(
     request: Request,
-    body: InviteLinkRequest,
-    tenant_id: int = Depends(require_tenant),
-    current_user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_tenant_db),
-    platform_db: AsyncSession = Depends(get_db),
-):
-    if not is_tenant_admin(current_user.role):
-        raise HTTPException(status_code=403, detail="Admin role required")
-
-    tenant = await platform_db.scalar(
-        select(PlatformTenant)
-        .options(selectinload(PlatformTenant.company_profile))
-        .where(PlatformTenant.id == tenant_id)
-    )
-    tenant_country = (
-        (tenant.company_profile.address_country if tenant and tenant.company_profile else None)
-        or (tenant.country_code if tenant else None)
-        or "US"
-    )
-    tenant_region = tenant.company_profile.address_region if tenant and tenant.company_profile else None
-
-    # Workflow (form) vs approval role: distinct columns. MVP default assigns the same string to both.
-    application_type = body.application_type
-    requested_role_code = application_type
-
-    # Create person_application as DRAFT; application_type controls form, requested_role_code used on approval
-    invite_intake: dict[str, object] = {
-        "step": "dl_upload" if application_type == "DRIVER" else "common",
-        "form_country_default": tenant_country,
-        "form_region_default": tenant_region,
-    }
-    if (body.email or "").strip():
-        invite_intake["email"] = (body.email or "").strip()
-    if (body.phone or "").strip():
-        invite_intake["phone"] = (body.phone or "").strip()
-    app = PersonApplication(
-        tenant_id=tenant_id,
-        application_type=application_type,
-        requested_role_code=requested_role_code,
-        status=DriverOnboardingStatus.DRAFT.value,
-        current_workflow_lane=WORKFLOW_LANE_PROCESSING,
-        source="invite_link",
-        intake_payload=invite_intake,
-    )
-    db.add(app)
-    await db.flush()
-
-    # Token: secure, unique; store hash in tenant DB only; return raw token once (for link + optional platform bridge)
+    db: AsyncSession,
+    platform_db: AsyncSession,
+    tenant_id: int,
+    app: PersonApplication,
+    email: str | None,
+) -> InviteLinkResponse:
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     expires_at = datetime.now(timezone.utc) + timedelta(days=60)
@@ -143,8 +229,6 @@ async def create_invite_link(
         access.revoked_at,
     )
 
-    # Platform: optional bridge for redirect-only (e.g. map token -> slug); applicant auth is tenant DB only.
-    # Stores the SHA-256 hex digest, never the raw token.
     platform_db.add(
         OnboardingTokenLookup(
             token=token_hash,
@@ -155,15 +239,14 @@ async def create_invite_link(
     )
     await platform_db.commit()
 
-    # Link using current host (e.g. xyz.truckerp.me)
     base = str(request.base_url).rstrip("/")
     link = f"{base}/onboarding?token={token}"
 
     email_sent = False
     email_error: str | None = None
-    if body.email and (email := (body.email or "").strip()):
+    if (email or "").strip():
         try:
-            await send_onboarding_invite_email(to=email, invite_link=link)
+            await send_onboarding_invite_email(to=email.strip(), invite_link=link)
             email_sent = True
         except Exception as exc:
             logger.exception("Invite link email failed to %s: %s", email, exc)
@@ -173,5 +256,179 @@ async def create_invite_link(
             )
 
     return InviteLinkResponse(
-        application_id=app.id, token=token, link=link, email_sent=email_sent, email_error=email_error
+        application_id=app.id,
+        token=token,
+        link=link,
+        email_sent=email_sent,
+        email_error=email_error,
     )
+
+
+@router.post("/invite-link", response_model=InviteLinkResponse)
+async def create_invite_link(
+    request: Request,
+    body: InviteLinkRequest,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+
+    found = await _invite_lookup(db, tenant_id, body.email, body.phone)
+    if found.result in ("active_person", "open_application", "rejected_application"):
+        raise HTTPException(status_code=409, detail=found.model_dump())
+    rehire_person_id = found.person.id if found.result == "former_person" and found.person else None
+
+    tenant = await platform_db.scalar(
+        select(PlatformTenant)
+        .options(selectinload(PlatformTenant.company_profile))
+        .where(PlatformTenant.id == tenant_id)
+    )
+    tenant_country = (
+        (tenant.company_profile.address_country if tenant and tenant.company_profile else None)
+        or (tenant.country_code if tenant else None)
+        or "US"
+    )
+    tenant_region = tenant.company_profile.address_region if tenant and tenant.company_profile else None
+
+    application_type = body.application_type
+    requested_role_code = application_type
+
+    invite_intake: dict[str, object] = {
+        "step": "dl_upload" if application_type == "DRIVER" else "common",
+        "form_country_default": tenant_country,
+        "form_region_default": tenant_region,
+    }
+    if (body.email or "").strip():
+        invite_intake["email"] = (body.email or "").strip()
+    if (body.phone or "").strip():
+        invite_intake["phone"] = (body.phone or "").strip()
+    if rehire_person_id is not None:
+        invite_intake["rehire_person_id"] = rehire_person_id
+
+    app = PersonApplication(
+        tenant_id=tenant_id,
+        application_type=application_type,
+        requested_role_code=requested_role_code,
+        status=DriverOnboardingStatus.DRAFT.value,
+        current_workflow_lane=WORKFLOW_LANE_PROCESSING,
+        source="invite_link",
+        intake_payload=invite_intake,
+    )
+    db.add(app)
+    await db.flush()
+
+    return await _issue_invite_link(request, db, platform_db, tenant_id, app, body.email)
+
+
+@router.post("/applications/{application_id}/resend-link", response_model=InviteLinkResponse)
+async def resend_invite_link(
+    application_id: int,
+    request: Request,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    app = await db.scalar(
+        select(PersonApplication)
+        .where(PersonApplication.tenant_id == tenant_id, PersonApplication.id == application_id)
+        .with_for_update()
+    )
+    if app is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+    st = str(app.status)
+    if st not in ("DRAFT", "REJECTED"):
+        raise HTTPException(status_code=409, detail="Only a draft or rejected application can get a new link.")
+
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        update(ApplicationAccessToken)
+        .where(
+            ApplicationAccessToken.tenant_id == tenant_id,
+            ApplicationAccessToken.application_id == app.id,
+            ApplicationAccessToken.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+
+    if st == "REJECTED":
+        app.intake_review_audit = [
+            *list(app.intake_review_audit or []),
+            {
+                "at": now.isoformat(),
+                "by_user_id": current_user.member_id,
+                "event": "reopened_after_rejection",
+                "previous_rejection_reason": app.rejection_reason,
+                "previous_reviewed_at": app.reviewed_at.isoformat() if app.reviewed_at else None,
+            },
+        ]
+        intake = dict(app.intake_payload or {})
+        intake["reopened_from_rejection_at"] = now.isoformat()
+        app.intake_payload = intake
+        app.status = "DRAFT"
+        app.current_workflow_lane = WORKFLOW_LANE_PROCESSING
+        app.setup_status = "pending"
+        app.submitted_at = None
+
+    email = (app.intake_payload or {}).get("email")
+    email_str = email if isinstance(email, str) else None
+    await db.flush()
+    return await _issue_invite_link(request, db, platform_db, tenant_id, app, email_str)
+
+
+class RejectAgainRequest(BaseModel):
+    rejection_reason: str
+
+    @field_validator("rejection_reason")
+    @classmethod
+    def _need_reason(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("A reason is required.")
+        return v
+
+
+@router.post("/applications/{application_id}/reject-again")
+async def reject_again(
+    application_id: int,
+    body: RejectAgainRequest,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    app = await db.scalar(
+        select(PersonApplication)
+        .where(PersonApplication.tenant_id == tenant_id, PersonApplication.id == application_id)
+        .with_for_update()
+    )
+    if app is None:
+        raise HTTPException(status_code=404, detail="Application not found")
+    if str(app.status) != "REJECTED":
+        raise HTTPException(status_code=409, detail="Application is not rejected.")
+    now = datetime.now(timezone.utc)
+    app.intake_review_audit = [
+        *list(app.intake_review_audit or []),
+        {
+            "at": now.isoformat(),
+            "by_user_id": current_user.member_id,
+            "event": "rejected_again",
+            "previous_rejection_reason": app.rejection_reason,
+            "rejection_reason": body.rejection_reason,
+        },
+    ]
+    app.rejection_reason = body.rejection_reason
+    app.reviewed_at = now
+    app.reviewed_by_user_id = current_user.member_id
+    await db.commit()
+    return {
+        "application_id": int(app.id),
+        "status": "REJECTED",
+        "rejection_reason": app.rejection_reason,
+    }

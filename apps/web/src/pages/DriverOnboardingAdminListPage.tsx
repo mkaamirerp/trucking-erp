@@ -4,7 +4,14 @@ import {
   listPersonApplicationsForAdmin,
   createOnboardingInviteLink,
   PersonApplicationListItem,
+  inviteCheck,
+  resendInviteLink,
+  rejectApplicationAgain,
+  parseInviteCreateConflict,
+  type InviteCheckResponse,
+  type OnboardingInviteLinkResponse,
 } from "../api";
+import { OPS } from "../routes";
 
 /** Matches API person_applications.current_workflow_lane (complete rows omitted from list). */
 type QueueTab = "ALL" | "SUBMITTED" | "PROCESSING" | "HR_PAYROLL" | "REJECTED";
@@ -80,6 +87,164 @@ function initials(item: PersonApplicationListItem) {
   return parts.slice(0, 2).map((part) => part[0]?.toUpperCase() || "").join("");
 }
 
+function formatInviteAppStatus(status: string) {
+  const s = (status || "").toUpperCase();
+  if (s === "DRAFT") return "Draft";
+  if (s === "SUBMITTED") return "Submitted";
+  return status;
+}
+
+function formatInviteDay(iso?: string | null) {
+  if (!iso) return "—";
+  return iso.slice(0, 10);
+}
+
+function InviteLookupBox({
+  check,
+  rejectAgainOpen,
+  rejectAgainReason,
+  onRejectAgainOpen,
+  onRejectAgainReason,
+  onRejectAgainCancel,
+  onResend,
+  onRejectAgainConfirm,
+  inviteLoading,
+}: {
+  check: InviteCheckResponse;
+  rejectAgainOpen: boolean;
+  rejectAgainReason: string;
+  onRejectAgainOpen: () => void;
+  onRejectAgainReason: (v: string) => void;
+  onRejectAgainCancel: () => void;
+  onResend: (applicationId: number, fromRejected: boolean) => void;
+  onRejectAgainConfirm: (applicationId: number) => void;
+  inviteLoading: boolean;
+}) {
+  const isRed = check.result === "active_person";
+  const boxClass = isRed
+    ? "rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-3 text-sm text-rose-200"
+    : "rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-3 text-sm text-amber-100";
+
+  if (check.result === "active_person" && check.person) {
+    const p = check.person;
+    return (
+      <div className={boxClass}>
+        <p>
+          Already in People: {p.name} · Employee ID {p.employee_number ?? "—"} · {p.status}
+        </p>
+        <Link
+          to={OPS.PEOPLE_DETAIL(p.id)}
+          className="mt-2 inline-block rounded border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/20"
+        >
+          Open person
+        </Link>
+      </div>
+    );
+  }
+
+  if (check.result === "former_person" && check.person) {
+    const p = check.person;
+    return (
+      <div className={boxClass}>
+        <p>
+          Former employee: {p.name} · Employee ID {p.employee_number ?? "—"} · left{" "}
+          {formatInviteDay(p.termination_date)}. This goes to HR as a rehire.
+        </p>
+      </div>
+    );
+  }
+
+  if (check.result === "open_application" && check.application) {
+    const a = check.application;
+    const isDraft = (a.status || "").toUpperCase() === "DRAFT";
+    return (
+      <div className={boxClass}>
+        <p>
+          Application #{a.id} is already open ({formatInviteAppStatus(a.status)}).
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {isDraft && (
+            <button
+              type="button"
+              disabled={inviteLoading}
+              onClick={() => onResend(a.id, false)}
+              className="rounded border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              Resend link
+            </button>
+          )}
+          <Link
+            to={`/operations/driver-onboarding-review/${a.id}`}
+            className="inline-block rounded border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-500/20"
+          >
+            Open application
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (check.result === "rejected_application" && check.application) {
+    const a = check.application;
+    return (
+      <div className={boxClass}>
+        <p>
+          This person was rejected on {formatInviteDay(a.reviewed_at)}. Reason: {a.rejection_reason || "—"}
+        </p>
+        {rejectAgainOpen ? (
+          <div className="mt-3 space-y-2">
+            <label className="block text-xs font-medium text-amber-100">Rejection reason (required)</label>
+            <textarea
+              value={rejectAgainReason}
+              onChange={(e) => onRejectAgainReason(e.target.value)}
+              rows={2}
+              className="w-full rounded border border-amber-400/30 bg-[var(--trk-bg)] px-2 py-1.5 text-sm text-[var(--trk-text)]"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={inviteLoading}
+                onClick={() => onRejectAgainConfirm(a.id)}
+                className="rounded border border-amber-400/30 bg-amber-500/20 px-3 py-1.5 text-xs font-medium text-amber-50 disabled:opacity-50"
+              >
+                Confirm reject again
+              </button>
+              <button
+                type="button"
+                onClick={onRejectAgainCancel}
+                className="rounded border border-transparent px-3 py-1.5 text-xs text-amber-200/80 hover:text-amber-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={inviteLoading}
+              onClick={onRejectAgainOpen}
+              className="rounded border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              Reject again
+            </button>
+            <button
+              type="button"
+              disabled={inviteLoading}
+              onClick={() => onResend(a.id, true)}
+              className="rounded border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-500/20 disabled:opacity-50"
+            >
+              Resend to update
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return null;
+}
+
 function queueBadgeClass(bucket: QueueBucket) {
   switch (bucket) {
     case "SUBMITTED":
@@ -112,6 +277,18 @@ export default function DriverOnboardingAdminListPage() {
   const [inviteEmailError, setInviteEmailError] = useState<string | null>(null);
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteCheckResult, setInviteCheckResult] = useState<InviteCheckResponse | null>(null);
+  const [inviteCheckLoading, setInviteCheckLoading] = useState(false);
+  const [rejectAgainOpen, setRejectAgainOpen] = useState(false);
+  const [rejectAgainReason, setRejectAgainReason] = useState("");
+  const [resendUpdateNote, setResendUpdateNote] = useState(false);
+  const [pageToast, setPageToast] = useState<string | null>(null);
+
+  const applyInviteLinkResult = (res: OnboardingInviteLinkResponse) => {
+    setInviteLink(res.link);
+    setInviteEmailSent(res.email_sent);
+    setInviteEmailError(res.email_error ?? null);
+  };
 
   const openInviteModal = () => {
     setInviteModalOpen(true);
@@ -122,13 +299,63 @@ export default function DriverOnboardingAdminListPage() {
     setInviteApplicationType("DRIVER");
     setInviteEmail("");
     setInvitePhone("");
+    setInviteCheckResult(null);
+    setRejectAgainOpen(false);
+    setRejectAgainReason("");
+    setResendUpdateNote(false);
   };
 
   const closeInviteModal = () => {
     setInviteModalOpen(false);
     setInviteLink(null);
     setInviteError(null);
+    setInviteCheckResult(null);
+    setRejectAgainOpen(false);
+    setRejectAgainReason("");
+    setResendUpdateNote(false);
   };
+
+  useEffect(() => {
+    if (!inviteModalOpen || inviteLink) return;
+    const email = inviteEmail.trim();
+    const phone = invitePhone.trim();
+    if (!email && !phone) {
+      setInviteCheckResult(null);
+      setInviteCheckLoading(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        setInviteCheckLoading(true);
+        try {
+          const r = await inviteCheck({ email: email || null, phone: phone || null });
+          if (!cancelled) setInviteCheckResult(r);
+        } catch {
+          if (!cancelled) setInviteCheckResult(null);
+        } finally {
+          if (!cancelled) setInviteCheckLoading(false);
+        }
+      })();
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [inviteEmail, invitePhone, inviteModalOpen, inviteLink]);
+
+  useEffect(() => {
+    if (!pageToast) return;
+    const t = window.setTimeout(() => setPageToast(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [pageToast]);
+
+  const canGenerateInvite =
+    (!!inviteEmail.trim() || !!invitePhone.trim()) &&
+    (!inviteCheckResult || inviteCheckResult.result === "clear" || inviteCheckResult.result === "former_person");
+
+  const generateButtonLabel =
+    inviteCheckResult?.result === "former_person" ? "Send rehire link" : "Generate link";
 
   const handleGenerateLink = async () => {
     const email = inviteEmail.trim() || null;
@@ -147,11 +374,52 @@ export default function DriverOnboardingAdminListPage() {
     setInviteLink(null);
     try {
       const res = await createOnboardingInviteLink({ email, phone, application_type: inviteApplicationType });
-      setInviteLink(res.link);
-      setInviteEmailSent(res.email_sent);
-      if (res.email_error) setInviteEmailError(res.email_error);
-    } catch (err: any) {
-      setInviteError(err?.message || "Failed to generate link.");
+      applyInviteLinkResult(res);
+    } catch (err: unknown) {
+      const blocked = parseInviteCreateConflict(err);
+      if (blocked) {
+        setInviteCheckResult(blocked);
+        setInviteError(null);
+      } else {
+        const msg = err instanceof Error ? err.message : "Failed to generate link.";
+        setInviteError(msg);
+      }
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const handleResendInvite = async (applicationId: number, fromRejected = false) => {
+    setInviteLoading(true);
+    setInviteError(null);
+    setInviteEmailError(null);
+    setResendUpdateNote(fromRejected);
+    try {
+      const res = await resendInviteLink(applicationId);
+      applyInviteLinkResult(res);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to resend link.";
+      setInviteError(msg);
+    } finally {
+      setInviteLoading(false);
+    }
+  };
+
+  const handleRejectAgainConfirm = async (applicationId: number) => {
+    const reason = rejectAgainReason.trim();
+    if (!reason) {
+      setInviteError("A reason is required.");
+      return;
+    }
+    setInviteLoading(true);
+    setInviteError(null);
+    try {
+      await rejectApplicationAgain(applicationId, reason);
+      closeInviteModal();
+      setPageToast("Rejected again");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Failed to reject again.";
+      setInviteError(msg);
     } finally {
       setInviteLoading(false);
     }
@@ -369,14 +637,11 @@ export default function DriverOnboardingAdminListPage() {
                   disabled={!!inviteLink}
                 >
                   {APPLICATION_TYPES.map((t) => (
-                    <option key={t} value={t} disabled={t !== "DRIVER"}>
-                      {t === "DRIVER" ? t : `${t} — not available yet`}
+                    <option key={t} value={t}>
+                      {t}
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-xs text-[var(--trk-text-muted)]">
-                  Only driver onboarding is available. Other roles are disabled until their workflow is built.
-                </p>
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium text-[var(--trk-text)]">Email</label>
@@ -400,10 +665,34 @@ export default function DriverOnboardingAdminListPage() {
                   disabled={!!inviteLink}
                 />
               </div>
+              {!inviteLink && inviteCheckLoading && (
+                <p className="text-xs text-[var(--trk-text-muted)]">Checking…</p>
+              )}
+              {!inviteLink && inviteCheckResult && inviteCheckResult.result !== "clear" && (
+                <InviteLookupBox
+                  check={inviteCheckResult}
+                  rejectAgainOpen={rejectAgainOpen}
+                  rejectAgainReason={rejectAgainReason}
+                  onRejectAgainOpen={() => setRejectAgainOpen(true)}
+                  onRejectAgainReason={setRejectAgainReason}
+                  onRejectAgainCancel={() => {
+                    setRejectAgainOpen(false);
+                    setRejectAgainReason("");
+                  }}
+                  onResend={(appId, fromRejected) => void handleResendInvite(appId, fromRejected)}
+                  onRejectAgainConfirm={(appId) => void handleRejectAgainConfirm(appId)}
+                  inviteLoading={inviteLoading}
+                />
+              )}
               {inviteError && (
                 <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-300">
                   {inviteError}
                 </div>
+              )}
+              {inviteLink && resendUpdateNote && (
+                <p className="text-xs text-[var(--trk-text-muted)]">
+                  Same application reopens with their old information. When they submit, it comes back as new.
+                </p>
               )}
               {inviteLink && (
                 <div className="space-y-2 rounded-lg border border-[var(--trk-surface-2)] bg-[var(--trk-bg)] p-3 text-sm">
@@ -452,15 +741,21 @@ export default function DriverOnboardingAdminListPage() {
                     <button
                       type="button"
                       onClick={handleGenerateLink}
-                      disabled={inviteLoading}
+                      disabled={inviteLoading || !canGenerateInvite}
                       className="rounded-lg bg-[var(--trk-heading)] px-4 py-2 text-sm font-bold text-[var(--trk-bg)] hover:opacity-90 disabled:opacity-50"
                     >
-                      {inviteLoading ? "Generating…" : "Generate link"}
+                      {inviteLoading ? "Generating…" : generateButtonLabel}
                     </button>
                   </>
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {pageToast && (
+          <div className="mb-5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+            {pageToast}
           </div>
         )}
 
@@ -534,7 +829,14 @@ export default function DriverOnboardingAdminListPage() {
                         </div>
                       </td>
                       <td className="px-4 py-4">
-                        <span className="font-mono text-xs text-[var(--trk-text-muted)]">{item.application_type || "DRIVER"}</span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-xs text-[var(--trk-text-muted)]">{item.application_type || "DRIVER"}</span>
+                          {item.rehire_person_id != null && (
+                            <span className="rounded border border-violet-400/25 bg-violet-500/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-violet-200">
+                              REHIRE
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-4">
                         <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[11px] uppercase tracking-[0.08em] ${queueBadgeClass(bucket)}`}>

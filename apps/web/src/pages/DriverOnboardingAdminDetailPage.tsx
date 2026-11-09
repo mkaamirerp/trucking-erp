@@ -591,7 +591,8 @@ function DocsGrid({
               : status === "requested"
                 ? `${C.accent}66`
                 : C.border;
-        const statusTag =
+        const hasFile = Boolean(fileId);
+        const statusTag = hasFile ? (
           status === "accepted" ? (
             <Tag label="Accepted" variant="green" />
           ) : status === "uploaded" ? (
@@ -599,8 +600,13 @@ function DocsGrid({
           ) : status === "requested" ? (
             <Tag label="Requested" variant="orange" />
           ) : (
-            <Tag label="Missing" variant={meta.required ? "red" : "default"} />
-          );
+            <Tag label="Uploaded" variant="green" />
+          )
+        ) : meta.required ? (
+          <Tag label="Required" variant="red" />
+        ) : (
+          <Tag label="Optional" />
+        );
         return (
           <div
             key={key}
@@ -610,40 +616,40 @@ function DocsGrid({
               borderRadius: 10,
               padding: "13px 15px",
               display: "flex",
-              alignItems: "flex-start",
-              gap: 11,
+              flexDirection: "column",
+              gap: 10,
+              minHeight: 132,
             }}
           >
-            <span style={{ fontSize: 20, flexShrink: 0 }}>{meta.icon}</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 5 }}>{meta.label}</div>
-              <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
-                {meta.required ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
-                {statusTag}
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 11, flex: 1 }}>
+              <span style={{ fontSize: 20, flexShrink: 0 }}>{meta.icon}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 6 }}>{meta.label}</div>
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>{statusTag}</div>
               </div>
-              {slot?.original_filename && (
-                <div style={{ fontSize: 10, color: C.muted, marginTop: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {slot.original_filename}
-                </div>
-              )}
-              {fileId && (
-                <button
-                  type="button"
-                  onClick={() => onViewFile(applicationId, fileId, slot?.original_filename)}
-                  style={{
-                    marginTop: 8,
-                    fontSize: 11,
-                    color: C.accent,
-                    background: "none",
-                    border: "none",
-                    cursor: "pointer",
-                    padding: 0,
-                    textDecoration: "underline",
-                  }}
-                >
-                  View document →
-                </button>
-              )}
+            </div>
+            {fileId ? (
+              <button
+                type="button"
+                onClick={() => onViewFile(applicationId, fileId, slot?.original_filename)}
+                style={{
+                  width: "100%",
+                  marginTop: "auto",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: C.text,
+                  background: `linear-gradient(135deg, rgba(245,166,35,0.22), rgba(245,166,35,0.08))`,
+                  border: `1px solid ${C.accent}`,
+                  borderRadius: 8,
+                  cursor: "pointer",
+                  padding: "9px 12px",
+                  letterSpacing: "0.02em",
+                }}
+              >
+                View document
+              </button>
+            ) : null}
+            <div style={{ flex: 1, minWidth: 0, display: canAdminAct ? "block" : "none" }}>
               {canAdminAct && (
                 <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
                   <label
@@ -1482,6 +1488,23 @@ export default function DriverOnboardingAdminDetailPage() {
               {[application.first_name, p.middle_name, application.last_name].filter(Boolean).join(" ") || "Unnamed applicant"}
             </DriverSetupTabBtn>
             <StatusBadge status={application.status} />
+            {application.rehire_person_id != null && (
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  letterSpacing: 1.2,
+                  textTransform: "uppercase",
+                  color: "#c4b5fd",
+                  border: "1px solid rgba(167, 139, 250, 0.35)",
+                  background: "rgba(139, 92, 246, 0.12)",
+                  borderRadius: 999,
+                  padding: "3px 8px",
+                }}
+              >
+                REHIRE
+              </span>
+            )}
             {showCombinedSetupChrome && (
               <DriverSetupTabBtn active={pageTab === "configure"} onClick={() => setPageTab("configure")}>
                 Configure
@@ -1545,6 +1568,14 @@ export default function DriverOnboardingAdminDetailPage() {
 
         {pageTab === "application" && (
         <>
+        {application.reopened_from_rejection_at && application.rejection_reason && application.status !== "REJECTED" && (
+          <div style={{ background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.35)", borderRadius: 10, padding: "14px 18px", marginBottom: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1, color: "#fbbf24", marginBottom: 6 }}>
+              Previously rejected
+            </div>
+            <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6 }}>— {application.rejection_reason}</div>
+          </div>
+        )}
         {application.status === "REJECTED" && application.rejection_reason && (
           <div style={{ background: "rgba(232,56,13,0.08)", border: `1px solid ${C.red}44`, borderRadius: 10, padding: "14px 18px", marginBottom: 16 }}>
             <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 12, letterSpacing: 2, color: C.red, marginBottom: 4 }}>Rejection Reason</div>
@@ -1556,11 +1587,6 @@ export default function DriverOnboardingAdminDetailPage() {
           <div>
             {reviewWorkspaceOpen && reviewDraft && (
               <Panel title="Admin · Review corrections" icon="✏️" defaultOpen>
-                <div style={{ fontSize: 12, color: C.muted2, lineHeight: 1.55, marginBottom: 14 }}>
-                  Correct structured fields before or after approval. Uploaded files, agreements, work history, and
-                  references stay as the applicant submitted them. A frozen snapshot is kept when the applicant first
-                  submitted (or on first admin edit for older records); each save appends an audit entry.
-                </div>
                 <Grid>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>First name</span>
@@ -1577,9 +1603,6 @@ export default function DriverOnboardingAdminDetailPage() {
                   <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Email</span>
                     <input value={reviewDraft.email ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, email: e.target.value } : d))} style={ri} />
-                    <span style={{ fontSize: 11, color: C.muted2, lineHeight: 1.45 }}>
-                      Must be unique in your company (not already on another person). Use Save corrections or Approve — unsaved edits are saved automatically on approve.
-                    </span>
                   </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Street</span>
@@ -1677,37 +1700,6 @@ export default function DriverOnboardingAdminDetailPage() {
                     >
                       {reviewSaving ? "Saving…" : "Save corrections"}
                     </button>
-                  </div>
-                ) : application.status === "APPROVED" ? (
-                  <p style={{ marginTop: 16, fontSize: 11, color: C.muted, lineHeight: 1.5 }}>
-                    Hire packet is locked after approval. Update this person on the People page.
-                  </p>
-                ) : null}
-                {(application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0) || (application.intake_review_audit && application.intake_review_audit.length > 0) ? (
-                  <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
-                    {application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0 && (
-                      <details style={{ fontSize: 12, color: C.muted2 }}>
-                        <summary style={{ cursor: "pointer", color: C.muted }}>Original submission snapshot (frozen JSON)</summary>
-                        <pre style={{ marginTop: 8, padding: 10, background: C.bg, borderRadius: 8, overflow: "auto", maxHeight: 220, fontSize: 11, color: C.text }}>
-                          {JSON.stringify(application.intake_submitted_snapshot, null, 2)}
-                        </pre>
-                      </details>
-                    )}
-                    {application.intake_review_audit && application.intake_review_audit.length > 0 && (
-                      <details style={{ fontSize: 12, color: C.muted2 }}>
-                        <summary style={{ cursor: "pointer", color: C.muted }}>Review edit audit ({application.intake_review_audit.length})</summary>
-                        <ul style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: 1.5 }}>
-                          {application.intake_review_audit.slice(-8).map((row, i) => (
-                            <li key={i}>
-                              {(row.at || "").replace("T", " ").slice(0, 19)} — user #{row.by_user_id ?? "?"}{" "}
-                              {Array.isArray(row.changed_keys) && row.changed_keys.length > 0
-                                ? `(${row.changed_keys.join(", ")})`
-                                : ""}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
                   </div>
                 ) : null}
               </Panel>
@@ -1813,13 +1805,16 @@ export default function DriverOnboardingAdminDetailPage() {
 
             {isDriver && (
             <>
-            <Panel title={`Step 3 — Work History (${p.jobs?.length ?? 0} employers)`} icon="🏢">
+            <Panel
+              title={`Step 3 — Work history & references`}
+              icon="🏢"
+            >
+              <SectionLabel>Work history ({p.jobs?.length ?? 0} employers)</SectionLabel>
               {(p.jobs?.length ?? 0) > 0
                 ? p.jobs!.map((e, i) => <WorkCard key={i} e={e} i={i} />)
-                : <div style={{ fontSize: 13, color: C.muted2, padding: "6px 0" }}>No employment history recorded.</div>}
-            </Panel>
-
-            <Panel title={`Step 3 — Professional References (${p.refs?.length ?? 0})`} icon="👥">
+                : <div style={{ fontSize: 13, color: C.muted2, padding: "6px 0 14px" }}>No employment history recorded.</div>}
+              <Divider />
+              <SectionLabel>Professional references ({p.refs?.length ?? 0})</SectionLabel>
               {(p.refs?.length ?? 0) > 0
                 ? p.refs!.map((e, i) => <RefCard key={i} e={e} i={i} />)
                 : <div style={{ fontSize: 13, color: C.muted2, padding: "6px 0" }}>No references recorded.</div>}
@@ -1851,12 +1846,6 @@ export default function DriverOnboardingAdminDetailPage() {
                 ) : null
               }
             >
-              {application.status === "APPROVED" && (
-                <p style={{ fontSize: 12, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
-                  This hire packet is locked after approval. View files here for reference only — accept or upload documents on the
-                  People page for this person.
-                </p>
-              )}
               <DocsGrid
                 docs={p.documents}
                 applicationId={application.id}
