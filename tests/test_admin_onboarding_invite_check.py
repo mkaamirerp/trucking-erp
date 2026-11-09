@@ -7,9 +7,14 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from fastapi import HTTPException
 
 from app.models.person import PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED
 from app.routers.admin_onboarding import (
+    InviteCheckApplication,
+    InviteCheckPerson,
+    InviteCheckResponse,
+    InviteLinkRequest,
     RejectAgainRequest,
     _invite_lookup,
     _phone_digits,
@@ -61,11 +66,76 @@ async def test_invite_lookup_former_person() -> None:
         termination_date=datetime(2024, 6, 1, tzinfo=timezone.utc).date(),
     )
     db = AsyncMock()
-    db.scalar = AsyncMock(return_value=person)
+    db.scalar = AsyncMock(side_effect=[person, None])
     r = await _invite_lookup(db, 1, "bob@example.com", None)
     assert r.result == "former_person"
     assert r.person is not None
     assert r.person.termination_date == "2024-06-01"
+    assert db.scalar.await_count == 2
+
+
+@pytest.mark.asyncio
+async def test_invite_lookup_disabled_with_open_rehire_application() -> None:
+    person = SimpleNamespace(
+        id=3,
+        first_name="Bob",
+        last_name="Driver",
+        employee_number=9,
+        status=PEOPLE_STATUS_DISABLED,
+        termination_date=datetime(2024, 6, 1, tzinfo=timezone.utc).date(),
+    )
+    open_rehire = SimpleNamespace(
+        id=88,
+        status="DRAFT",
+        rejection_reason=None,
+        reviewed_at=None,
+        submitted_at=None,
+    )
+    db = AsyncMock()
+    db.scalar = AsyncMock(side_effect=[person, open_rehire])
+    r = await _invite_lookup(db, 1, "bob@example.com", None)
+    assert r.result == "open_application"
+    assert r.person is not None
+    assert r.person.id == 3
+    assert r.application is not None
+    assert r.application.id == 88
+
+
+@pytest.mark.asyncio
+async def test_create_invite_link_409_when_open_rehire_application(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.routers import admin_onboarding as mod
+
+    async def fake_lookup(*_args, **_kwargs):
+        return InviteCheckResponse(
+            result="open_application",
+            person=InviteCheckPerson(
+                id=3,
+                name="Bob Driver",
+                employee_number=9,
+                status=PEOPLE_STATUS_DISABLED,
+                termination_date="2024-06-01",
+            ),
+            application=InviteCheckApplication(id=88, status="DRAFT"),
+        )
+
+    monkeypatch.setattr(mod, "_invite_lookup", fake_lookup)
+    request = MagicMock()
+    request.base_url = "http://demo.localhost:8080/"
+    body = InviteLinkRequest(email="bob@example.com", application_type="DRIVER")
+    current_user = SimpleNamespace(role="TENANT_ADMIN", member_id=1)
+
+    with pytest.raises(HTTPException) as exc:
+        await mod.create_invite_link(
+            request,
+            body,
+            tenant_id=1,
+            current_user=current_user,
+            db=AsyncMock(),
+            platform_db=AsyncMock(),
+        )
+    assert exc.value.status_code == 409
+    assert isinstance(exc.value.detail, dict)
+    assert exc.value.detail.get("result") == "open_application"
 
 
 @pytest.mark.asyncio

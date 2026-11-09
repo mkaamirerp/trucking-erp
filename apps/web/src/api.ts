@@ -3817,19 +3817,19 @@ export async function inviteCheck(params: {
   email?: string | null;
   phone?: string | null;
 }): Promise<InviteCheckResponse> {
-  const res = await fetch("/api/v1/admin/onboarding/invite-check", {
+  const res = await fetchWithTenant(`${API_BASE}/admin/onboarding/invite-check`, {
     method: "POST",
-    headers: { ...authHeaders(), "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email: params.email ?? null, phone: params.phone ?? null }),
   });
   return handle<InviteCheckResponse>(res);
 }
 
 export async function resendInviteLink(applicationId: number): Promise<OnboardingInviteLinkResponse> {
-  const res = await fetch(`/api/v1/admin/onboarding/applications/${applicationId}/resend-link`, {
-    method: "POST",
-    headers: authHeaders(),
-  });
+  const res = await fetchWithTenant(
+    `${API_BASE}/admin/onboarding/applications/${applicationId}/resend-link`,
+    { method: "POST" }
+  );
   return handle<OnboardingInviteLinkResponse>(res);
 }
 
@@ -3837,11 +3837,14 @@ export async function rejectApplicationAgain(
   applicationId: number,
   rejectionReason: string
 ): Promise<{ application_id: number; status: string; rejection_reason: string }> {
-  const res = await fetch(`/api/v1/admin/onboarding/applications/${applicationId}/reject-again`, {
-    method: "POST",
-    headers: { ...authHeaders(), "Content-Type": "application/json" },
-    body: JSON.stringify({ rejection_reason: rejectionReason }),
-  });
+  const res = await fetchWithTenant(
+    `${API_BASE}/admin/onboarding/applications/${applicationId}/reject-again`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rejection_reason: rejectionReason }),
+    }
+  );
   return handle(res);
 }
 

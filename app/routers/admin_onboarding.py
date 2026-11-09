@@ -121,6 +121,20 @@ async def _invite_lookup(
             if st in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED):
                 return InviteCheckResponse(result="active_person", person=p)
             if st == PEOPLE_STATUS_DISABLED:
+                open_rehire = await db.scalar(
+                    select(PersonApplication)
+                    .where(
+                        PersonApplication.tenant_id == tenant_id,
+                        PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
+                        PersonApplication.intake_payload["rehire_person_id"].astext == str(person.id),
+                    )
+                    .order_by(PersonApplication.id.desc())
+                    .limit(1)
+                )
+                if open_rehire is not None:
+                    return InviteCheckResponse(
+                        result="open_application", person=p, application=_app_brief(open_rehire)
+                    )
                 return InviteCheckResponse(result="former_person", person=p)
 
     app_match: list = []

@@ -591,8 +591,7 @@ function DocsGrid({
               : status === "requested"
                 ? `${C.accent}66`
                 : C.border;
-        const hasFile = Boolean(fileId);
-        const statusTag = hasFile ? (
+        const statusTag =
           status === "accepted" ? (
             <Tag label="Accepted" variant="green" />
           ) : status === "uploaded" ? (
@@ -600,13 +599,8 @@ function DocsGrid({
           ) : status === "requested" ? (
             <Tag label="Requested" variant="orange" />
           ) : (
-            <Tag label="Uploaded" variant="green" />
-          )
-        ) : meta.required ? (
-          <Tag label="Required" variant="red" />
-        ) : (
-          <Tag label="Optional" />
-        );
+            <Tag label="Missing" variant={meta.required ? "red" : "default"} />
+          );
         return (
           <div
             key={key}
@@ -625,7 +619,15 @@ function DocsGrid({
               <span style={{ fontSize: 20, flexShrink: 0 }}>{meta.icon}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 6 }}>{meta.label}</div>
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>{statusTag}</div>
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+                  {meta.required ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
+                  {statusTag}
+                </div>
+                {slot?.original_filename && (
+                  <div style={{ fontSize: 10, color: C.muted, marginTop: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {slot.original_filename}
+                  </div>
+                )}
               </div>
             </div>
             {fileId ? (
@@ -1587,6 +1589,11 @@ export default function DriverOnboardingAdminDetailPage() {
           <div>
             {reviewWorkspaceOpen && reviewDraft && (
               <Panel title="Admin · Review corrections" icon="✏️" defaultOpen>
+                <div style={{ fontSize: 12, color: C.muted2, lineHeight: 1.55, marginBottom: 14 }}>
+                  Correct structured fields before or after approval. Uploaded files, agreements, work history, and
+                  references stay as the applicant submitted them. A frozen snapshot is kept when the applicant first
+                  submitted (or on first admin edit for older records); each save appends an audit entry.
+                </div>
                 <Grid>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>First name</span>
@@ -1603,6 +1610,9 @@ export default function DriverOnboardingAdminDetailPage() {
                   <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Email</span>
                     <input value={reviewDraft.email ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, email: e.target.value } : d))} style={ri} />
+                    <span style={{ fontSize: 11, color: C.muted2, lineHeight: 1.45 }}>
+                      Must be unique in your company (not already on another person). Use Save corrections or Approve — unsaved edits are saved automatically on approve.
+                    </span>
                   </label>
                   <label style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Street</span>
@@ -1700,6 +1710,48 @@ export default function DriverOnboardingAdminDetailPage() {
                     >
                       {reviewSaving ? "Saving…" : "Save corrections"}
                     </button>
+                  </div>
+                ) : application.status === "APPROVED" ? (
+                  <p style={{ marginTop: 16, fontSize: 11, color: C.muted, lineHeight: 1.5 }}>
+                    Hire packet is locked after approval. Update this person on the People page.
+                  </p>
+                ) : null}
+                {(application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0) || (application.intake_review_audit && application.intake_review_audit.length > 0) ? (
+                  <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
+                    {application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0 && (
+                      <details style={{ fontSize: 12, color: C.muted2 }}>
+                        <summary style={{ cursor: "pointer", color: C.muted }}>Original submission snapshot (frozen JSON)</summary>
+                        <pre style={{ marginTop: 8, padding: 10, background: C.bg, borderRadius: 8, overflow: "auto", maxHeight: 220, fontSize: 11, color: C.text }}>
+                          {JSON.stringify(application.intake_submitted_snapshot, null, 2)}
+                        </pre>
+                      </details>
+                    )}
+                    {application.intake_review_audit && application.intake_review_audit.length > 0 && (
+                      <details style={{ fontSize: 12, color: C.muted2 }}>
+                        <summary style={{ cursor: "pointer", color: C.muted }}>Review edit audit ({application.intake_review_audit.length})</summary>
+                        <ul style={{ margin: "8px 0 0", paddingLeft: 18, lineHeight: 1.5 }}>
+                          {application.intake_review_audit.slice(-8).map((row, i) => {
+                            const audit = row as typeof row & {
+                              event?: string;
+                              rejection_reason?: string | null;
+                              previous_rejection_reason?: string | null;
+                            };
+                            return (
+                            <li key={i}>
+                              {(audit.at || "").replace("T", " ").slice(0, 19)} — user #{audit.by_user_id ?? "?"}{" "}
+                              {audit.event === "rejected_again"
+                                ? `rejected again: “${audit.rejection_reason ?? ""}” (before: “${audit.previous_rejection_reason ?? ""}”)`
+                                : audit.event === "reopened_after_rejection"
+                                  ? `reopened for update (was rejected: “${audit.previous_rejection_reason ?? ""}”)`
+                                  : Array.isArray(audit.changed_keys) && audit.changed_keys.length > 0
+                                    ? `(${audit.changed_keys.join(", ")})`
+                                    : ""}
+                            </li>
+                            );
+                          })}
+                        </ul>
+                      </details>
+                    )}
                   </div>
                 ) : null}
               </Panel>
@@ -1846,6 +1898,12 @@ export default function DriverOnboardingAdminDetailPage() {
                 ) : null
               }
             >
+              {application.status === "APPROVED" && (
+                <p style={{ fontSize: 12, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
+                  This hire packet is locked after approval. View files here for reference only — accept or upload documents on the
+                  People page for this person.
+                </p>
+              )}
               <DocsGrid
                 docs={p.documents}
                 applicationId={application.id}

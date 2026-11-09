@@ -159,6 +159,12 @@ function InviteLookupBox({
     const isDraft = (a.status || "").toUpperCase() === "DRAFT";
     return (
       <div className={boxClass}>
+        {check.person && (
+          <p className="mb-2">
+            Former employee: {check.person.name} · Employee ID {check.person.employee_number ?? "—"} — a rehire
+            application is already open.
+          </p>
+        )}
         <p>
           Application #{a.id} is already open ({formatInviteAppStatus(a.status)}).
         </p>
@@ -330,9 +336,16 @@ export default function DriverOnboardingAdminListPage() {
         setInviteCheckLoading(true);
         try {
           const r = await inviteCheck({ email: email || null, phone: phone || null });
-          if (!cancelled) setInviteCheckResult(r);
-        } catch {
-          if (!cancelled) setInviteCheckResult(null);
+          if (!cancelled) {
+            setInviteCheckResult(r);
+            setInviteError(null);
+          }
+        } catch (err: unknown) {
+          if (!cancelled) {
+            setInviteCheckResult(null);
+            const msg = err instanceof Error ? err.message : "Invite check failed.";
+            setInviteError(msg.includes("Not authenticated") ? "Session expired — sign in again." : msg);
+          }
         } finally {
           if (!cancelled) setInviteCheckLoading(false);
         }
@@ -637,11 +650,14 @@ export default function DriverOnboardingAdminListPage() {
                   disabled={!!inviteLink}
                 >
                   {APPLICATION_TYPES.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
+                    <option key={t} value={t} disabled={t !== "DRIVER"}>
+                      {t === "DRIVER" ? t : `${t} — not available yet`}
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-xs text-[var(--trk-text-muted)]">
+                  Only driver onboarding is available. Other roles are disabled until their workflow is built.
+                </p>
               </div>
               <div>
                 <label className="mb-1 block text-sm font-medium text-[var(--trk-text)]">Email</label>
