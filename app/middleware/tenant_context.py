@@ -457,7 +457,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                     )
                 mode = getattr(row, "tenant_auth_mode", None) or "platform"
                 if tenant_uses_tenant_db_auth(mode):
-                    # JWT `sub` is tenant_users.id; TenantWorkspaceMember + session parity are enforced in
+                    # JWT `sub` is tenant_users.id; workspace_status + session parity are enforced in
                     # get_current_user (same tenant DB session as credential lookup). Avoid a second tenant
                     # session here that can race or drift from deps.
                     try:

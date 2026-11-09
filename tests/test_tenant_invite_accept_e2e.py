@@ -38,7 +38,7 @@ from app.models.platform import (
     TenantMembership,
     UserInvite,
 )
-from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember
+from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.utils.auth_identity import normalize_auth_email
 from tests.support.auth_cookies import access_token_from_login_response
 
@@ -129,12 +129,6 @@ async def cleanup_invite_e2e_artifacts(tenant_id: int, invited_email: str) -> No
                 tuid = int(tu.id)
                 await tdb.execute(
                     delete(TenantUserInvite).where(TenantUserInvite.tenant_user_id == tuid)
-                )
-                await tdb.execute(
-                    delete(TenantWorkspaceMember).where(
-                        TenantWorkspaceMember.tenant_id == int(tenant_id),
-                        TenantWorkspaceMember.tenant_user_id == tuid,
-                    )
                 )
                 await tdb.execute(delete(TenantUser).where(TenantUser.id == tuid))
             await tdb.commit()
@@ -302,13 +296,7 @@ async def test_invite_accept_tenant_auth_mode_end_to_end():
                 select(TenantUser).where(TenantUser.tenant_id == tid, TenantUser.email_norm == invited_email)
             )
             assert tu is not None
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == tid,
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                )
-            )
-            assert twm and (twm.status or "").lower() == "active"
+            assert (tu.workspace_status or "").lower() == WORKSPACE_STATUS_ACTIVE
             tinv = await tdb.scalar(
                 select(TenantUserInvite).where(TenantUserInvite.tenant_user_id == tu.id)
             )

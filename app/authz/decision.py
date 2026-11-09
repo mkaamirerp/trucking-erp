@@ -49,7 +49,7 @@ def membership_role_for_decision(auth_mode: str, membership_role: str | None) ->
     the label ``platform`` or ``tenant_local``. Both labels return
     ``membership_role`` unchanged. Platform callers will eventually pass
     ``PlatformTenantMember.role``. Tenant-local callers will pass
-    ``TenantWorkspaceMember.role``. The JWT ``roles`` claim is not an input.
+    tenant-local ``tenant_users.workspace_role``. The JWT ``roles`` claim is not an input.
     """
     if auth_mode not in AUTH_MODES:
         raise ValueError(f"unsupported auth mode: {auth_mode}")

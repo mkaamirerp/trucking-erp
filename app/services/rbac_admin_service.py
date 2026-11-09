@@ -22,7 +22,7 @@ from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser
 from app.models.rbac_policy import RbacMemberLimit, RbacMemberPolicy, RbacPolicy, RbacPolicyCell
 from app.models.tenant import AuditEvent
-from app.models.tenant_auth import TenantUser, TenantWorkspaceMember
+from app.models.tenant_auth import TenantUser
 from app.services.audit_events import write_audit_event
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
@@ -377,19 +377,19 @@ async def _member_role_platform(
 
 async def _member_role_tenant_local(
     tenant_db: AsyncSession, tenant_id: int, member_id: int
-) -> TenantWorkspaceMember:
-    twm = await tenant_db.scalar(
-        select(TenantWorkspaceMember).where(
-            TenantWorkspaceMember.tenant_id == tenant_id,
-            TenantWorkspaceMember.id == member_id,
+) -> TenantUser:
+    tu = await tenant_db.scalar(
+        select(TenantUser).where(
+            TenantUser.tenant_id == tenant_id,
+            TenantUser.id == member_id,
         )
     )
-    if twm is None:
+    if tu is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Member not found", "code": "MEMBER_NOT_FOUND"},
         )
-    return twm
+    return tu
 
 
 async def list_rbac_members(
@@ -446,18 +446,16 @@ async def list_rbac_members(
             }
         )
     if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        twms = (
-            await tenant_db.scalars(
-                select(TenantWorkspaceMember).where(TenantWorkspaceMember.tenant_id == tenant_id)
-            )
+        tenant_users = (
+            await tenant_db.scalars(select(TenantUser).where(TenantUser.tenant_id == tenant_id))
         ).all()
-        for twm in twms:
+        for tu in tenant_users:
             policy_ids = list(
                 await tenant_db.scalars(
                     select(RbacMemberPolicy.policy_id).where(
                         RbacMemberPolicy.tenant_id == tenant_id,
                         RbacMemberPolicy.member_source == "tenant",
-                        RbacMemberPolicy.member_id == twm.id,
+                        RbacMemberPolicy.member_id == tu.id,
                     )
                 )
             )
@@ -466,18 +464,23 @@ async def list_rbac_members(
                     select(RbacMemberLimit).where(
                         RbacMemberLimit.tenant_id == tenant_id,
                         RbacMemberLimit.member_source == "tenant",
-                        RbacMemberLimit.member_id == twm.id,
+                        RbacMemberLimit.member_id == tu.id,
                     )
                 )
             ).all()
             limits = {row.item_id: row.cap for row in limits_rows}
-            role = twm.role
+            role = tu.workspace_role
+            display = (
+                f"{(tu.first_name or '')} {(tu.last_name or '')}".strip()
+                or tu.email_norm
+                or f"Tenant user {tu.id}"
+            )
             out.append(
                 {
                     "member_source": "tenant",
-                    "member_id": int(twm.id),
-                    "name": f"Tenant user {twm.tenant_user_id}",
-                    "email": "",
+                    "member_id": int(tu.id),
+                    "name": display,
+                    "email": tu.email_norm or "",
                     "role": role,
                     "bypass": is_tenant_admin(role),
                     "policy_ids": [int(x) for x in policy_ids],
@@ -502,8 +505,8 @@ async def set_member_policies(
         ptm, _user = await _member_role_platform(platform_db, tenant_id, member_id)
         role = ptm.role
     elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        role = twm.role
+        tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        role = tu.workspace_role
     else:
         raise HTTPException(status_code=422, detail="Invalid member_source")
     if is_tenant_admin(role) and not policy_ids:
@@ -576,8 +579,8 @@ async def set_member_limits(
         ptm, _ = await _member_role_platform(platform_db, tenant_id, member_id)
         role = ptm.role
     elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        role = twm.role
+        tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        role = tu.workspace_role
     else:
         raise HTTPException(status_code=422, detail="Invalid member_source")
     if is_tenant_admin(role):
@@ -642,8 +645,8 @@ async def get_member_effective(
         ptm, _ = await _member_role_platform(platform_db, tenant_id, member_id)
         role = ptm.role
     elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        role = twm.role
+        tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        role = tu.workspace_role
     else:
         raise HTTPException(status_code=422, detail="Invalid member_source")
     attach = (
@@ -893,14 +896,8 @@ async def get_member_person_link(
         if person is not None:
             how = "platform_user_id"
     elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        tenant_user = await tenant_db.scalar(
-            select(TenantUser).where(
-                TenantUser.tenant_id == tenant_id,
-                TenantUser.id == twm.tenant_user_id,
-            )
-        )
-        if tenant_user is not None and tenant_user.person_id is not None:
+        tenant_user = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        if tenant_user.person_id is not None:
             person = await tenant_db.scalar(
                 select(Person).where(
                     Person.tenant_id == tenant_id,

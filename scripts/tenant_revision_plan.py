@@ -95,6 +95,12 @@ APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS = frozenset(
     {PEOPLE_EMPLOYEE_NUMBER_FMP, PEOPLE_EMPLOYEE_NUMBER_X5}
 )
 
+MERGE_TENANT_WORKSPACE_INTO_USERS_FMP = "merge_tenant_workspace_into_users_fmp"
+MERGE_TENANT_WORKSPACE_INTO_USERS_X5 = "merge_tenant_workspace_into_users_x5"
+APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS = frozenset(
+    {MERGE_TENANT_WORKSPACE_INTO_USERS_FMP, MERGE_TENANT_WORKSPACE_INTO_USERS_X5}
+)
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -379,6 +385,27 @@ def assert_people_document_upload_tokens_plan_safe(plan: list[str], *, current: 
     )
     if other in plan or current == other:
         raise RevisionPlanError("refusing people_document_upload_tokens sibling cross-branch migration")
+
+
+def assert_merge_tenant_workspace_into_users_plan_safe(
+    plan: list[str], *, current: str | None, target: str
+) -> None:
+    if target not in APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS:
+        return
+    steps = [rev for rev in plan if rev in APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS]
+    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
+        raise RevisionPlanError(
+            "merge_tenant_workspace_into_users plan must install exactly its own branch revision"
+        )
+    other = (
+        MERGE_TENANT_WORKSPACE_INTO_USERS_X5
+        if target == MERGE_TENANT_WORKSPACE_INTO_USERS_FMP
+        else MERGE_TENANT_WORKSPACE_INTO_USERS_FMP
+    )
+    if other in plan or current == other:
+        raise RevisionPlanError(
+            "refusing merge_tenant_workspace_into_users sibling cross-branch migration"
+        )
 
 
 def assert_person_application_tax_pii_plan_safe(
@@ -999,6 +1026,20 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
                 "x5 drop_person_applications_contact plan crosses into the FMP/DW-1 branch"
             )
         assert_drop_person_applications_contact_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS:
+        if current in APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second merge_tenant_workspace_into_users revision"
+            )
+        if target == MERGE_TENANT_WORKSPACE_INTO_USERS_FMP and MERGE_TENANT_WORKSPACE_INTO_USERS_X5 in plan:
+            raise RevisionPlanError(
+                "FMP merge_tenant_workspace_into_users plan crosses into the x5 branch"
+            )
+        if target == MERGE_TENANT_WORKSPACE_INTO_USERS_X5 and MERGE_TENANT_WORKSPACE_INTO_USERS_FMP in plan:
+            raise RevisionPlanError(
+                "x5 merge_tenant_workspace_into_users plan crosses into the FMP/DW-1 branch"
+            )
+        assert_merge_tenant_workspace_into_users_plan_safe(plan, current=current, target=target)
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

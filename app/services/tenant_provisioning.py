@@ -303,7 +303,7 @@ async def _seed_tenant_creator(
     session_version: int = 1,
 ) -> int | None:
     """
-    Insert creator as people (linked by platform_user_id), tenant_users, tenant_workspace_members (active admin).
+    Insert creator as people (linked by platform_user_id), tenant_users (active admin workspace fields).
     Idempotent: upserts tenant auth rows; creates person only if missing.
     Does not seed occupational ``person_roles`` — Root Admin is membership/RBAC (People SoT plan §1–§2).
     Returns tenant_users.id, or None if email_norm is empty.
@@ -372,10 +372,12 @@ async def _seed_tenant_creator(
             text(
                 """
                 INSERT INTO tenant_users (
-                    tenant_id, email_norm, first_name, last_name, password_hash, session_version, status, person_id, created_at, updated_at
+                    tenant_id, email_norm, first_name, last_name, password_hash, session_version,
+                    status, workspace_status, workspace_role, person_id, created_at, updated_at
                 )
                 VALUES (
-                    :tenant_id, :email_norm, :first_name, :last_name, :password_hash, :session_version, 'ACTIVE', :person_id, now(), now()
+                    :tenant_id, :email_norm, :first_name, :last_name, :password_hash, :session_version,
+                    'ACTIVE', 'active', 'TENANT_ADMIN', :person_id, now(), now()
                 )
                 ON CONFLICT (tenant_id, email_norm)
                 DO UPDATE SET
@@ -384,6 +386,8 @@ async def _seed_tenant_creator(
                     password_hash = COALESCE(EXCLUDED.password_hash, tenant_users.password_hash),
                     session_version = EXCLUDED.session_version,
                     person_id = COALESCE(EXCLUDED.person_id, tenant_users.person_id),
+                    workspace_status = 'active',
+                    workspace_role = EXCLUDED.workspace_role,
                     updated_at = now()
                 RETURNING id
                 """
@@ -399,25 +403,6 @@ async def _seed_tenant_creator(
             },
         )
         tenant_user_id = int(tu_res.scalar_one())
-
-        await conn.execute(
-            text(
-                """
-                INSERT INTO tenant_workspace_members (
-                    tenant_id, tenant_user_id, status, role, created_at, updated_at
-                )
-                VALUES (
-                    :tenant_id, :tenant_user_id, 'active', 'TENANT_ADMIN', now(), now()
-                )
-                ON CONFLICT (tenant_id, tenant_user_id)
-                DO UPDATE SET
-                    status = 'active',
-                    role = EXCLUDED.role,
-                    updated_at = now()
-                """
-            ),
-            {"tenant_id": tenant_id, "tenant_user_id": tenant_user_id},
-        )
 
     await engine.dispose()
     return tenant_user_id

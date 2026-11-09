@@ -129,7 +129,7 @@ def test_platform_and_tenant_local_modes_agree() -> None:
 
 def test_tenant_local_without_workspace_member_is_rejected() -> None:
     member = _member("TENANT_ADMIN", mode="tenant", with_tenant_user=False)
-    with pytest.raises(ShadowContextError, match="TenantWorkspaceMember"):
+    with pytest.raises(ShadowContextError, match="tenant_users"):
         principal_from_member(member)
 
 

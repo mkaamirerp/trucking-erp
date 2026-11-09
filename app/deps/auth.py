@@ -13,7 +13,7 @@ from app.models.platform import (
     PlatformTenantUserMap,
     PlatformUser,
 )
-from app.models.tenant_auth import TenantUser, TenantWorkspaceMember
+from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.utils.jwt_auth import TokenType, decode_token, extract_sv, get_token_from_request
 
@@ -130,20 +130,13 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
             if int(getattr(tu, "session_version", 1) or 1) != int(sv):
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
 
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu_id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
+            if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="User does not have access to this tenant",
                 )
-            if twm.role:
-                role = twm.role
+            if tu.workspace_role:
+                role = tu.workspace_role
             break
 
         pmap = await db.scalar(
@@ -173,7 +166,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
             role=role,
             member_id=ptm.id if ptm else None,
             tenant_user=tu,
-            tenant_local_member_id=twm.id,
+            tenant_local_member_id=int(tu.id),
         )
 
     user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(user_id_sub)))

@@ -142,7 +142,7 @@ def test_user_without_membership_in_host_tenant_forbidden(
 def test_tenant_auth_mode_requires_workspace_member(
     middleware: TenantContextMiddleware,
 ) -> None:
-    """tenant_auth_mode=tenant: no active TenantWorkspaceMember → 403 (no bypass)."""
+    """tenant_auth_mode=tenant: no active workspace on tenant_users → 403 (no bypass)."""
     row = SimpleNamespace(
         id=10,
         slug="alpha",
@@ -186,7 +186,7 @@ def test_tenant_auth_mode_requires_workspace_member(
 def test_tenant_auth_mode_active_workspace_member_allowed(
     middleware: TenantContextMiddleware,
 ) -> None:
-    """tenant_auth_mode=tenant: active TenantWorkspaceMember → allowed."""
+    """tenant_auth_mode=tenant: active workspace on tenant_users → allowed."""
     row = SimpleNamespace(
         id=10,
         slug="alpha",
@@ -199,8 +199,9 @@ def test_tenant_auth_mode_active_workspace_member_allowed(
     tenant_session = AsyncMock()
     tenant_session.scalar = AsyncMock(
         side_effect=[
-            SimpleNamespace(id=42, tenant_id=10, status="ACTIVE"),
-            SimpleNamespace(id=1, tenant_user_id=42, status="active", role="TENANT_ADMIN"),
+            SimpleNamespace(
+                id=42, tenant_id=10, status="ACTIVE", workspace_status="active", workspace_role="TENANT_ADMIN"
+            ),
         ]
     )
 

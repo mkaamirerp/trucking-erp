@@ -25,7 +25,7 @@ from app.models.platform import (
     UserInvite,
     PlatformTenantUserMap,
 )
-from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember
+from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.routers.me import _account_setup_missing
 from app.core.database import get_db
 from app.utils.auth_identity import normalize_auth_email
@@ -230,16 +230,9 @@ async def refresh(request: Request, response: Response, db=Depends(get_db)):
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
             if int(getattr(tu, "session_version", 1) or 1) != int(sv):
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu_id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
+            if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
                 raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-            roles_for_tokens = [twm.role] if twm.role else []
+            roles_for_tokens = [tu.workspace_role] if tu.workspace_role else []
             sub = tu.id
             sv_out = int(tu.session_version)
             break
@@ -425,14 +418,6 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
                     )
                 )
                 if not tu:
-                    return ok_msg
-                twm_any = await tdb.scalar(
-                    select(TenantWorkspaceMember).where(
-                        TenantWorkspaceMember.tenant_id == int(tenant_id),
-                        TenantWorkspaceMember.tenant_user_id == tu.id,
-                    )
-                )
-                if not twm_any:
                     return ok_msg
                 tu.password_reset_token_hash = token_hash
                 tu.password_reset_expires_at = expires_at
@@ -654,14 +639,6 @@ async def accept_invite(
             )
             if not tu:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                )
-            )
-            if not twm:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
             pmap = await db.scalar(
                 select(PlatformTenantUserMap).where(
                     PlatformTenantUserMap.tenant_id == int(tenant_id),
@@ -678,7 +655,7 @@ async def accept_invite(
                 defer_tenant_commit=True,
             )
             tinv.consumed_at = now
-            twm.status = "active"
+            tu.workspace_status = WORKSPACE_STATUS_ACTIVE
             if pmap:
                 await _attempt_workspace_person_link_reconcile(
                     tdb,
@@ -725,7 +702,7 @@ async def accept_invite(
             if tm:
                 tm.status = "active"
             await db.commit()
-            roles = [twm.role] if twm and twm.role else []
+            roles = [tu.workspace_role] if tu.workspace_role else []
             sv_out = int(tu.session_version)
             sub = tu.id
             break
@@ -853,14 +830,7 @@ async def _resolve_tenant_id_for_apex_login(request: Request, db, payload: Login
             )
             if not tu or (tu.status or "").upper() != "ACTIVE":
                 break
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == tid,
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
+            if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
                 break
             if not tu.password_hash:
                 raise HTTPException(
@@ -1006,14 +976,7 @@ async def login(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Account is deactivated. Contact your workspace admin or support.",
                 )
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
+            if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
                 await log_and_persist_login_failure(
                     request=request,
                     tenant_id=tenant_id,
@@ -1091,7 +1054,7 @@ async def login(
                 tenant_user_id=int(tu.id),
                 platform_user_id=str(pmap.platform_user_id),
             )
-            roles = [twm.role] if twm.role else []
+            roles = [tu.workspace_role] if tu.workspace_role else []
             sv_out = int(getattr(tu, "session_version", 1) or 1)
             sub = tu.id
             break

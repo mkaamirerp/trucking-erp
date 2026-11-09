@@ -81,7 +81,7 @@ def principal_from_member(member: Any) -> ShadowPrincipal:
     """Read the role and tenant already stored on an authenticated member.
 
     Platform mode uses ``PlatformTenantMember.role`` via ``CurrentUser.role``.
-    Tenant-local mode uses ``TenantWorkspaceMember.role`` via the same field,
+    Tenant-local mode uses ``tenant_users.workspace_role`` via ``CurrentUser.role``,
     and requires the tenant-local user object authentication attaches.
     This function does not read a request body or a JWT claim.
     """
@@ -102,7 +102,7 @@ def principal_from_member(member: Any) -> ShadowPrincipal:
         auth_mode = "tenant_local"
         if getattr(member, "tenant_user", None) is None:
             raise ShadowContextError(
-                "tenant-local role was not loaded from TenantWorkspaceMember"
+                "tenant-local role was not loaded from tenant_users"
             )
     elif str(raw_mode).lower() == "platform":
         auth_mode = "platform"

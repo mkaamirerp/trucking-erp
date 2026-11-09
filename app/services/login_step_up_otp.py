@@ -20,7 +20,7 @@ from app.models.platform import (
     PlatformOTPToken,
     PlatformUser,
 )
-from app.models.tenant_auth import TenantUser, TenantWorkspaceMember
+from app.models.tenant_auth import TenantUser
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.services.login_failure_audit import email_fingerprint
 from app.services.login_password_abuse import login_password_otp_step_up_armed

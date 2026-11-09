@@ -36,7 +36,7 @@ from app.models.platform import (
     TenantMembership,
     UserInvite,
 )
-from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember
+from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, WORKSPACE_STATUS_SUSPENDED, TenantUser, TenantUserInvite
 from app.models.person import Person
 from app.services.load_parser_tenant_identity_exclusion import (
     invalidate_load_parser_tenant_identity_cache,
@@ -866,16 +866,11 @@ async def invite_user(
                 last_name=user.last_name,
                 password_hash=None,
                 status="ACTIVE",
+                workspace_status="invited",
+                workspace_role=role,
             )
             tdb.add(tu)
             await tdb.flush()
-            twm = TenantWorkspaceMember(
-                tenant_id=int(tenant_id),
-                tenant_user_id=tu.id,
-                status="invited",
-                role=role,
-            )
-            tdb.add(twm)
             tinv = TenantUserInvite(
                 tenant_id=int(tenant_id),
                 token_hash=token_hash,
@@ -980,14 +975,14 @@ async def suspend_user(
         )
         if pmap:
             async for tdb in open_tenant_session_by_id(int(tenant_id)):
-                twm = await tdb.scalar(
-                    select(TenantWorkspaceMember).where(
-                        TenantWorkspaceMember.tenant_id == int(tenant_id),
-                        TenantWorkspaceMember.tenant_user_id == int(pmap.tenant_user_id),
+                tu = await tdb.scalar(
+                    select(TenantUser).where(
+                        TenantUser.tenant_id == int(tenant_id),
+                        TenantUser.id == int(pmap.tenant_user_id),
                     )
                 )
-                if twm:
-                    twm.status = "suspended"
+                if tu:
+                    tu.workspace_status = WORKSPACE_STATUS_SUSPENDED
                 await tdb.commit()
                 break
     await db.commit()
@@ -1027,14 +1022,14 @@ async def reactivate_user(
         )
         if pmap:
             async for tdb in open_tenant_session_by_id(int(tenant_id)):
-                twm = await tdb.scalar(
-                    select(TenantWorkspaceMember).where(
-                        TenantWorkspaceMember.tenant_id == int(tenant_id),
-                        TenantWorkspaceMember.tenant_user_id == int(pmap.tenant_user_id),
+                tu = await tdb.scalar(
+                    select(TenantUser).where(
+                        TenantUser.tenant_id == int(tenant_id),
+                        TenantUser.id == int(pmap.tenant_user_id),
                     )
                 )
-                if twm:
-                    twm.status = "active"
+                if tu:
+                    tu.workspace_status = WORKSPACE_STATUS_ACTIVE
                 await tdb.commit()
                 break
     await db.commit()

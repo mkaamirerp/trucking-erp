@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.platform import PlatformTenantMember, PlatformTenantUserMap, PlatformUser, TenantMembership
-from app.models.tenant_auth import TenantUser, TenantWorkspaceMember
+from app.models.tenant_auth import TenantUser
 
 
 async def collect_tenant_auth_cutover_errors(tenant_id: int) -> list[str]:
@@ -57,24 +57,12 @@ async def collect_tenant_auth_cutover_errors(tenant_id: int) -> list[str]:
             )
             or 0
         )
-        n_twm = int(
-            (
-                await tdb.scalar(
-                    select(func.count())
-                    .select_from(TenantWorkspaceMember)
-                    .where(TenantWorkspaceMember.tenant_id == int(tenant_id))
-                )
-            )
-            or 0
-        )
         break
 
     if n_map != n_ptm:
         errors.append(f"platform_tenant_user_map count {n_map} != platform_tenant_members {n_ptm}")
     if n_tu < n_ptm:
         errors.append(f"tenant_users {n_tu} < platform members {n_ptm}")
-    if n_twm < n_ptm:
-        errors.append(f"tenant_workspace_members {n_twm} < platform members {n_ptm}")
 
     async with AsyncSessionLocal() as pdb:
         members = (

@@ -4,7 +4,7 @@ Idempotent platform → tenant auth sync for cutover (run before tenant_auth_mod
 Usage (inside API container with secrets):
   python -m app.scripts.sync_tenant_auth_from_platform --tenant-id=53
 
-Copies each workspace member's PlatformUser into tenant_users + tenant_workspace_members
+Copies each workspace member's PlatformUser into tenant_users (workspace_role/status)
 and ensures platform_tenant_user_map rows exist. Preserves password_hash and session_version.
 """
 from __future__ import annotations
