@@ -20,6 +20,9 @@ import PeopleDocumentsPanel from "../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../components/PeopleHireApplicationPanel";
 import PeoplePersonAccountSections from "../components/PeoplePersonAccountSections";
 import { OPS } from "../routes";
+import PeopleDirectoryRoutes from "./people-directory/PeopleDirectoryRoutes";
+import { showPersonDirectoryTab } from "./people-directory/personTabVisibility";
+import type { PersonTabId } from "./people-directory/constants";
 
 const C = {
   bg: "var(--trk-bg)",
@@ -873,7 +876,12 @@ function detailToDriverForm(d: PeopleDetail): DriverFormState {
   };
 }
 
-function PersonDetailView() {
+export type PersonDetailViewProps = {
+  embedInDirectory?: boolean;
+  directoryTab?: string;
+};
+
+export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetailViewProps = {}) {
   const { personId } = useParams<{ personId: string }>();
   const navigate = useNavigate();
   const id = personId ? Number(personId) : NaN;
@@ -1097,7 +1105,7 @@ function PersonDetailView() {
 
   if (!Number.isFinite(id)) {
     return (
-      <div className="p-8 text-rose-300" style={{ background: C.bg, margin: -24 }}>
+      <div className="p-8 text-rose-300" style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24 }}>
         Invalid person id.
       </div>
     );
@@ -1105,24 +1113,35 @@ function PersonDetailView() {
 
   if (loading || !form || !detail || !driverForm) {
     return (
-      <div className="min-h-screen p-8" style={{ background: C.bg, margin: -24, color: C.muted }}>
+      <div
+        className={embedInDirectory ? "p-4" : "min-h-screen p-8"}
+        style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24, color: C.muted }}
+      >
         {error ? <div className="text-rose-300">{error}</div> : "Loading…"}
       </div>
     );
   }
 
-  return (
-    <div className="min-h-screen overflow-x-hidden pb-12 text-[var(--trk-text)]" style={{ background: C.bg, margin: -24 }}>
-      <div className="relative px-8 py-8">
-        <button
-          type="button"
-          onClick={() => navigate(OPS.PEOPLE)}
-          className="mb-6 text-sm hover:underline"
-          style={{ color: C.accent }}
-        >
-          ← Back to People
-        </button>
+  const show = (keys: PersonTabId[]) => showPersonDirectoryTab(directoryTab, keys);
 
+  return (
+    <div
+      className={embedInDirectory ? "overflow-x-hidden pb-6 text-[var(--trk-text)]" : "min-h-screen overflow-x-hidden pb-12 text-[var(--trk-text)]"}
+      style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24 }}
+    >
+      <div className={embedInDirectory ? "relative" : "relative px-8 py-8"}>
+        {!embedInDirectory ? (
+          <button
+            type="button"
+            onClick={() => navigate(OPS.PEOPLE)}
+            className="mb-6 text-sm hover:underline"
+            style={{ color: C.accent }}
+          >
+            ← Back to People
+          </button>
+        ) : null}
+
+        {!embedInDirectory ? (
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-4">
           <div>
             <h1 className="font-['Barlow_Condensed',sans-serif] text-3xl font-bold" style={{ color: C.text }}>
@@ -1206,8 +1225,49 @@ function PersonDetailView() {
             )}
           </div>
         </div>
+        ) : show(["employment", "overview"]) ? (
+          <div className="mb-4 flex flex-wrap gap-2">
+            {detail.status === "ACTIVE" ? (
+              <>
+                <button
+                  type="button"
+                  disabled={lifecycleBusy}
+                  onClick={() => {
+                    setLifecycleReason("");
+                    setLifecycleAction("suspend");
+                  }}
+                  className="pd-btn"
+                  style={{ borderColor: "rgba(245, 158, 11, 0.45)", color: "#fcd34d" }}
+                >
+                  Suspend
+                </button>
+                <button
+                  type="button"
+                  disabled={lifecycleBusy}
+                  onClick={() => {
+                    setLifecycleReason("");
+                    setLifecycleAction("disable");
+                  }}
+                  className="pd-btn"
+                  style={{ borderColor: "rgba(244, 63, 94, 0.45)", color: "#fda4af" }}
+                >
+                  Disable
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={lifecycleBusy}
+                onClick={() => void onReactivate()}
+                className="pd-btn pd-btn-primary"
+              >
+                Reactivate
+              </button>
+            )}
+          </div>
+        ) : null}
 
-        {lifecycleAction && (
+        {show(["employment", "overview", "classic"]) && lifecycleAction && (
           <div
             className="mb-4 rounded-2xl border p-4"
             style={{
@@ -1272,20 +1332,26 @@ function PersonDetailView() {
           </div>
         )}
 
-        <div className="mb-6">
-          <PeoplePersonAccountSections personId={id} />
-        </div>
+        {show(["security", "overview", "classic"]) ? (
+          <div className="mb-6">
+            <PeoplePersonAccountSections personId={id} />
+          </div>
+        ) : null}
 
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
-            <PeopleDocumentsPanel
-              key={`people-docs-license-${peopleDocsSync}`}
-              personId={detail.id}
-              hasDriverRole={hasActiveDriverRole(detail)}
-              section="license"
-              onDocumentsMutated={bumpPeopleDocs}
-            />
-            <PeopleHireApplicationPanel personId={detail.id} />
+            {show(["documents", "compliance", "overview", "classic"]) ? (
+              <PeopleDocumentsPanel
+                key={`people-docs-license-${peopleDocsSync}`}
+                personId={detail.id}
+                hasDriverRole={hasActiveDriverRole(detail)}
+                section="license"
+                onDocumentsMutated={bumpPeopleDocs}
+              />
+            ) : null}
+            {show(["application", "overview", "classic"]) ? <PeopleHireApplicationPanel personId={detail.id} /> : null}
+            {show(["personal", "overview", "classic"]) ? (
+            <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
                 Identity & personal
@@ -1527,7 +1593,11 @@ function PersonDetailView() {
                 </FormField>
               </div>
             </section>
+            </>
+            ) : null}
 
+            {show(["compliance", "employment", "work", "personal", "agreements", "overview", "classic"]) ? (
+            <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-1 font-semibold" style={{ color: C.text }}>
                 License & driving experience
@@ -2091,12 +2161,14 @@ function PersonDetailView() {
                 </button>
               </div>
             </section>
+            </>
+            ) : null}
           </div>
 
           <div className="space-y-4">
-            <PeopleRolesReadOnlySection detail={detail} />
+            {show(["access", "overview", "classic"]) ? <PeopleRolesReadOnlySection detail={detail} /> : null}
 
-            {jobs.filter(jobRowHasContent).length > 0 ? (
+            {show(["work", "overview", "classic"]) && jobs.filter(jobRowHasContent).length > 0 ? (
               <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
                 <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                   Work history (from hire)
@@ -2130,7 +2202,7 @@ function PersonDetailView() {
               </section>
             ) : null}
 
-            {refs.filter(refRowHasContent).length > 0 ? (
+            {show(["work", "overview", "classic"]) && refs.filter(refRowHasContent).length > 0 ? (
               <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
                 <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                   References (from hire)
@@ -2324,6 +2396,7 @@ function PersonDetailView() {
               )}
             </section>
 
+            {show(["activity", "overview", "classic"]) ? (
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
                 Correction history
@@ -2381,6 +2454,13 @@ function PersonDetailView() {
                 </div>
               )}
             </section>
+            ) : null}
+
+            {show(["groups"]) && embedInDirectory ? (
+              <div className="pd-card pd-sub">
+                <p style={{ margin: 0 }}>Person groups are not configured in this tenant. No groups table exists yet.</p>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
@@ -2388,11 +2468,21 @@ function PersonDetailView() {
   );
 }
 
-export default function PeopleWorkspacePage() {
+/** Classic list + detail without Directory shell (parity reference until cutover). */
+export function LegacyPeopleWorkspaceRoutes() {
   return (
     <Routes>
       <Route index element={<PeopleListView />} />
       <Route path=":personId" element={<PersonDetailView />} />
+    </Routes>
+  );
+}
+
+export default function PeopleWorkspacePage() {
+  return (
+    <Routes>
+      <Route path="legacy/*" element={<LegacyPeopleWorkspaceRoutes />} />
+      <Route path="*" element={<PeopleDirectoryRoutes />} />
     </Routes>
   );
 }
