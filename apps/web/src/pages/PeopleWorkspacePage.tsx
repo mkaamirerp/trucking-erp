@@ -1373,72 +1373,113 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
 
         {show(["overview"]) ? (
           <div className="mb-6 space-y-4">
-            <div className="pd-tiles">
-              <button
-                type="button"
-                className="pd-tile"
-                disabled={!embedInDirectory}
-                title={embedInDirectory ? undefined : "Not available yet"}
-                onClick={() => embedInDirectory && navigate(PEOPLE_DIR.person(id, "employment"))}
-              >
-                <span>Person status</span>
-                <b>{detail.status || "ACTIVE"}</b>
-                <small className="pd-sub">
-                  {detail.termination_date ? `Ended ${detail.termination_date}` : detail.hire_date ? `Since ${detail.hire_date}` : "—"}
-                </small>
-              </button>
-              <button type="button" className="pd-tile" disabled title="Not available yet">
-                <span>Login</span>
-                <b>{detail.platform_user_id ? "Linked" : "None"}</b>
-                <small className="pd-sub">—</small>
-              </button>
-              <button
-                type="button"
-                className="pd-tile"
-                disabled={!embedInDirectory}
-                onClick={() => embedInDirectory && navigate(PEOPLE_DIR.person(id, "access"))}
-              >
-                <span>Access</span>
-                <b>{(detail.active_role_codes ?? []).length ? "Roles on file" : "No roles"}</b>
-                <small className="pd-sub">Workspace policy not wired</small>
-              </button>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+              {[
+                {
+                  label: "ELD",
+                  icon: (
+                    <>
+                      <rect x="3" y="5" width="18" height="12" rx="2" />
+                      <path d="M8 21h8" />
+                      <path d="M12 17v4" />
+                    </>
+                  ),
+                },
+                {
+                  label: "E-ZPass",
+                  icon: (
+                    <>
+                      <rect x="4" y="7" width="16" height="10" rx="2" />
+                      <path d="M8 12h3" />
+                      <circle cx="16" cy="12" r="1.5" />
+                    </>
+                  ),
+                },
+                {
+                  label: "Fuel card",
+                  icon: (
+                    <>
+                      <rect x="3" y="6" width="18" height="12" rx="2" />
+                      <path d="M3 10h18" />
+                      <path d="M7 15h4" />
+                    </>
+                  ),
+                },
+              ].map((b) => (
+                <div
+                  key={b.label}
+                  style={{
+                    background: "var(--pd-panel)",
+                    border: "1px dashed var(--pd-line2)",
+                    borderRadius: 11,
+                    padding: "14px 16px",
+                    minHeight: 96,
+                    boxSizing: "border-box",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 5,
+                  }}
+                >
+                  <span className="pd-sub" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+                    <svg
+                      aria-hidden="true"
+                      width="16"
+                      height="16"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      {b.icon}
+                    </svg>
+                    {b.label}
+                  </span>
+                  <b style={{ fontSize: 18, fontWeight: 600 }}>—</b>
+                  <small className="pd-sub" style={{ fontSize: 12 }}>
+                    Not assigned · not available yet
+                  </small>
+                </div>
+              ))}
             </div>
-            <div className="pd-card">
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Contact</h2>
-              <div className="pd-kv">
-                <div>
-                  <span className="pd-sub">Mobile</span>
-                  <b>{fmt(firstNonEmptyPhone(phoneRows))}</b>
-                </div>
-                <div>
-                  <span className="pd-sub">Email</span>
-                  <b>{fmt(form.email)}</b>
-                </div>
-                <div>
-                  <span className="pd-sub">City</span>
-                  <b>{[form.city, form.region].filter(Boolean).join(", ") || "—"}</b>
-                </div>
-                <div>
-                  <span className="pd-sub">Emergency</span>
-                  <b>{fmt(form.emergency_contact_name)}</b>
-                </div>
+
+            <div className="pd-card" style={{ gap: 4 }}>
+              <div style={{ display: "flex", alignItems: "center", marginBottom: 6 }}>
+                <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Recent activity</h2>
+                <button
+                  type="button"
+                  className="pd-link"
+                  style={{ marginLeft: "auto", fontSize: 13 }}
+                  onClick={() => embedInDirectory && navigate(PEOPLE_DIR.person(id, "activity"))}
+                >
+                  View all
+                </button>
               </div>
-            </div>
-            <div className="pd-card">
-              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Recent changes</h2>
               {auditEntries.length === 0 ? (
                 <p className="pd-sub" style={{ margin: 0 }}>
-                  No recorded maintenance changes yet.
+                  No recorded changes yet.
                 </p>
               ) : (
-                <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
-                  {auditEntries.slice(0, 3).map((a) => (
-                    <li key={a.id} className="pd-sub" style={{ padding: "6px 0", borderBottom: "1px solid var(--pd-line)" }}>
-                      <b style={{ color: C.text }}>{peopleMaintenanceAuditActionLabel(a.action)}</b>
-                      <span> · {new Date(a.created_at).toLocaleString()}</span>
-                    </li>
-                  ))}
-                </ul>
+                auditEntries.slice(0, 5).map((a, i, arr) => (
+                  <div
+                    key={a.id}
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "4px 12px",
+                      padding: "8px 0",
+                      fontSize: 13,
+                      borderBottom: i < arr.length - 1 ? "1px solid var(--pd-line)" : undefined,
+                    }}
+                  >
+                    <b>{peopleMaintenanceAuditActionLabel(a.action)}</b>
+                    {a.actor_email ? <span className="pd-sub">by {a.actor_email}</span> : null}
+                    <span className="pd-sub" style={{ marginLeft: "auto" }}>
+                      {new Date(a.created_at).toLocaleString()}
+                    </span>
+                  </div>
+                ))
               )}
             </div>
           </div>
@@ -1456,7 +1497,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
             {show(["compliance"]) ? (
               <PersonComplianceChecklist detail={detail} hasDriverRole={hasActiveDriverRole(detail)} />
             ) : null}
-            {show(["compliance", "classic"]) ? (
+            {show(["compliance", "documents", "classic"]) ? (
               <PeopleDocumentsPanel
                 key={`people-docs-license-${peopleDocsSync}`}
                 personId={detail.id}
@@ -1475,7 +1516,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
               />
             ) : null}
             {show(["agreements"]) ? <PersonAgreementsReadOnlySection detail={detail} /> : null}
-            {show(["application"]) ? <PeopleHireApplicationPanel personId={detail.id} /> : null}
+            {show(["application"]) ? <PeopleHireApplicationPanel personId={detail.id} variant="tab" /> : null}
             {show(["personal", "classic"]) ? (
             <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
@@ -1965,9 +2006,6 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
               <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                 Employment history
               </h3>
-              <p className="mb-3 text-xs" style={{ color: C.muted }}>
-                Same shape as onboarding intake (`jobs`). Up to 5 positions; blank rows are dropped on save.
-              </p>
               <div className="space-y-4">
                 {jobs.map((job, i) => (
                   <div
@@ -2270,70 +2308,6 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                   </button>
                 </div>
               </>
-            ) : null}
-
-            {show(["work", "classic"]) && jobs.filter(jobRowHasContent).length > 0 ? (
-              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-                <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
-                  Work history (from hire)
-                </h3>
-                <div className="space-y-3">
-                  {jobs.filter(jobRowHasContent).map((job, i) => (
-                    <div
-                      key={`ro-job-${i}`}
-                      className="rounded-lg border p-3 text-xs"
-                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
-                    >
-                      <p className="font-semibold" style={{ color: C.text }}>
-                        {[job.company_name, job.position_title].filter(Boolean).join(" · ") || `Job ${i + 1}`}
-                      </p>
-                      <p className="mt-1" style={{ color: C.muted }}>
-                        {[job.start_date?.slice(0, 10), job.end_date?.slice(0, 10)].filter(Boolean).join(" → ") || "—"}
-                        {job.city_state ? ` · ${job.city_state}` : ""}
-                      </p>
-                      <p className="mt-1" style={{ color: C.text }}>
-                        Supervisor: {[job.supervisor_name, job.supervisor_phone].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                      <p className="mt-1" style={{ color: C.text }}>
-                        Reason for leaving: {job.reason_for_leaving?.trim() || "—"}
-                      </p>
-                      <p className="mt-1" style={{ color: C.text }}>
-                        Subject to FMCSA: {fmtFmcsa(job.subject_to_fmcsa)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-
-            {show(["work", "classic"]) && refs.filter(refRowHasContent).length > 0 ? (
-              <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-                <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
-                  References (from hire)
-                </h3>
-                <div className="space-y-3">
-                  {refs.filter(refRowHasContent).map((ref, i) => (
-                    <div
-                      key={`ro-ref-${i}`}
-                      className="rounded-lg border p-3 text-xs"
-                      style={{ borderColor: C.border, background: "var(--trk-bg)" }}
-                    >
-                      <p className="font-semibold" style={{ color: C.text }}>
-                        {ref.full_name?.trim() || `Reference ${i + 1}`}
-                      </p>
-                      <p className="mt-1" style={{ color: C.muted }}>
-                        {[ref.relationship, ref.company].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                      <p className="mt-1" style={{ color: C.text }}>
-                        {[ref.phone, ref.email].filter(Boolean).join(" · ") || "—"}
-                      </p>
-                      <p className="mt-1" style={{ color: C.text }}>
-                        Known: {ref.known_duration?.trim() || "—"}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </section>
             ) : null}
 
             {show(["employment", "classic"]) ? (

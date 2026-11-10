@@ -2,22 +2,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   disablePersonWorkspace,
+  getPersonSignInSecurity,
   getPersonWorkspaceDetail,
   reactivatePersonWorkspace,
   suspendPersonWorkspace,
   type PeopleDetail,
+  type SignInSecurity,
 } from "../../api";
 import { PersonDetailView } from "../PeopleWorkspacePage";
 import { PEOPLE_DIR, PERSON_TABS, type PersonTabId } from "./constants";
 import { computePersonAttentionDots } from "./personAttentionDots";
-import { lifecycleLabel, lifecyclePillClass, personDisplayName, personInitials } from "./peopleDirectoryUtils";
+import { lifecycleLabel, lifecyclePillClass, personDisplayName } from "./peopleDirectoryUtils";
 
 const RESERVED = new Set(PERSON_TABS.map((t) => t.id));
-
-function loginPill(detail: PeopleDetail): { label: string; cls: string } {
-  if (detail.platform_user_id) return { label: "Has login", cls: "pd-pill-info" };
-  return { label: "No login", cls: "pd-pill-off" };
-}
 
 export default function PeopleDirectoryPersonPage() {
   const { personId, tab } = useParams<{ personId: string; tab?: string }>();
@@ -30,6 +27,7 @@ export default function PeopleDirectoryPersonPage() {
   const [error, setError] = useState<string | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
   const [detailNonce, setDetailNonce] = useState(0);
+  const [signIn, setSignIn] = useState<SignInSecurity | null>(null);
 
   const load = useCallback(async () => {
     if (!Number.isFinite(id)) return;
@@ -49,6 +47,14 @@ export default function PeopleDirectoryPersonPage() {
   useEffect(() => {
     void load();
   }, [load, detailNonce]);
+
+  useEffect(() => {
+    if (!detail?.platform_user_id) {
+      setSignIn(null);
+      return;
+    }
+    getPersonSignInSecurity(detail.id).then(setSignIn).catch(() => setSignIn(null));
+  }, [detail?.id, detail?.platform_user_id, detailNonce]);
 
   const dots = useMemo(() => computePersonAttentionDots(detail), [detail]);
 
@@ -112,43 +118,161 @@ export default function PeopleDirectoryPersonPage() {
   }
 
   const d = detail!;
-  const login = loginPill(d);
-  const roleCodes = d.active_role_codes ?? d.roles.filter((r) => r.is_active).map((r) => r.role_code);
-  const empType = d.employment_relationship_type?.trim() || "—";
+
+  const signInPill = !d.platform_user_id
+    ? { label: "No login", cls: "pd-pill-off" }
+    : signIn && !signIn.all_clear
+      ? { label: "Sign-in blocked", cls: "pd-pill-warn" }
+      : { label: "Can sign in", cls: "pd-pill-info" };
+
+  const humanize = (v?: string | null) =>
+    v ? v.toLowerCase().replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "—";
+  const dateOnly = (v?: string | null) => (v ? v.slice(0, 10) : "—");
+  const roleNames = d.roles.filter((r) => r.is_active).map((r) => humanize(r.role_code));
 
   return (
     <>
-      <div className="pd-phead">
-        <div className="pd-avatar" aria-hidden="true">
-          {personInitials(d)}
+      <div
+        className="pd-card"
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: "18px 24px",
+          marginBottom: 14,
+        }}
+      >
+        <div style={{ position: "relative", width: 88, height: 88, flexShrink: 0 }}>
+          <div
+            role="img"
+            aria-label="Profile photo"
+            style={{
+              width: 88,
+              height: 88,
+              borderRadius: "50%",
+              background: "var(--pd-hover)",
+              border: "2px solid var(--pd-line2)",
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "center",
+              overflow: "hidden",
+              boxSizing: "border-box",
+            }}
+          >
+            <svg aria-hidden="true" width="70" height="70" viewBox="0 0 24 24" fill="#3a4b6e">
+              <circle cx="12" cy="9" r="4.2" />
+              <path d="M3.5 23c0-5 3.8-8.2 8.5-8.2s8.5 3.2 8.5 8.2z" />
+            </svg>
+          </div>
+          <button
+            type="button"
+            disabled
+            title="Not available yet"
+            aria-label="Change photo"
+            style={{
+              position: "absolute",
+              right: -2,
+              bottom: -2,
+              width: 30,
+              height: 30,
+              borderRadius: "50%",
+              border: "2px solid var(--pd-bg)",
+              background: "var(--pd-accent)",
+              color: "var(--pd-accent-ink)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 0,
+            }}
+          >
+            <svg
+              aria-hidden="true"
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+          </button>
         </div>
-        <div style={{ minWidth: 0, flex: 1 }}>
-          <h1 className="pd-title" style={{ fontSize: 22, marginBottom: 6 }}>
+
+        <div style={{ minWidth: 0, flex: "0 1 300px" }}>
+          <h1 className="pd-title" style={{ fontSize: 22, margin: "0 0 2px" }}>
             {personDisplayName(d)}
           </h1>
+          <div className="pd-sub" style={{ marginBottom: 8 }}>
+            {d.email || "—"}
+          </div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 8 }}>
+            <span className="pd-sub" style={{ fontSize: 12 }}>
+              Roles
+            </span>
+            {roleNames.length === 0 ? (
+              <span className="pd-sub">—</span>
+            ) : (
+              roleNames.map((r) => (
+                <span
+                  key={r}
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 600,
+                    padding: "3px 10px",
+                    borderRadius: 999,
+                    background: "var(--pd-accent-soft)",
+                    color: "#f0a35e",
+                    border: "1px solid rgba(213,106,23,0.4)",
+                  }}
+                >
+                  {r}
+                </span>
+              ))
+            )}
+          </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
             <span className={`pd-pill ${lifecyclePillClass(d.status)}`}>{lifecycleLabel(d.status)}</span>
-            <span className={`pd-pill ${login.cls}`}>{login.label}</span>
-            <span className="pd-sub">
-              Employee ID <b style={{ fontFamily: "var(--pd-mono)", color: "var(--pd-fg)" }}>{d.employee_number ?? "—"}</b>
-            </span>
-            {roleCodes.map((c) => (
-              <span key={c} className="pd-chip">
-                {c}
-              </span>
-            ))}
-            <span className="pd-sub">{empType}</span>
+            <span className={`pd-pill ${signInPill.cls}`}>{signInPill.label}</span>
           </div>
-          <p className="pd-sub" style={{ margin: "8px 0 0" }}>
-            {d.latest_application
-              ? `Linked application #${d.latest_application.id}`
-              : "Added directly (no application on file)"}
-            {d.hire_date ? ` · Hired ${d.hire_date}` : ""}
-            {d.platform_user_id ? " · workspace login linked" : " · no login yet"}
-          </p>
-          <Link to={PEOPLE_DIR.legacyPerson(id)} className="pd-link" style={{ fontSize: 12 }}>
-            Open full classic layout (parity reference)
-          </Link>
+        </div>
+
+        <div
+          style={{
+            flex: "1 1 520px",
+            minWidth: 0,
+            borderLeft: "1px solid var(--pd-line)",
+            paddingLeft: 24,
+            display: "grid",
+            gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+            gap: "14px 20px",
+          }}
+        >
+          {(
+            [
+              ["Employee ID", d.employee_number != null ? String(d.employee_number) : "—", true],
+              ["Mobile", d.mobile_phone || "—"],
+              ["Terminal", "—"],
+              ["Truck assigned", "—"],
+              ["Employment type", humanize(d.employment_relationship_type)],
+              ["Start date", d.hire_date || "—"],
+              ["Last sign-in", "—"],
+              ["Created", dateOnly(d.created_at)],
+              ["Last changed", dateOnly(d.updated_at)],
+              ["Access policy", "—"],
+              ["Groups", "—"],
+            ] as const
+          ).map(([label, value, mono]) => (
+            <div key={label} style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+              <span className="pd-sub" style={{ fontSize: 12 }}>
+                {label}
+              </span>
+              <b style={mono ? { fontFamily: "var(--pd-mono)" } : undefined}>{value}</b>
+            </div>
+          ))}
         </div>
       </div>
 
