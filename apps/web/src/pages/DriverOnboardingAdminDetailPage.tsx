@@ -591,16 +591,20 @@ function DocsGrid({
               : status === "requested"
                 ? `${C.accent}66`
                 : C.border;
-        const statusTag =
+        const hasFile = Boolean(fileId);
+        const statusTag = hasFile ? (
           status === "accepted" ? (
             <Tag label="Accepted" variant="green" />
-          ) : status === "uploaded" ? (
-            <Tag label="Uploaded" variant="green" />
           ) : status === "requested" ? (
             <Tag label="Requested" variant="orange" />
           ) : (
-            <Tag label="Missing" variant={meta.required ? "red" : "default"} />
-          );
+            <Tag label="Uploaded" variant="green" />
+          )
+        ) : meta.required ? (
+          <Tag label="Required" variant="red" />
+        ) : (
+          <Tag label="Optional" />
+        );
         return (
           <div
             key={key}
@@ -619,15 +623,7 @@ function DocsGrid({
               <span style={{ fontSize: 20, flexShrink: 0 }}>{meta.icon}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 12, fontWeight: 600, color: C.text, marginBottom: 6 }}>{meta.label}</div>
-                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
-                  {meta.required ? <Tag label="Required" variant="red" /> : <Tag label="Optional" />}
-                  {statusTag}
-                </div>
-                {slot?.original_filename && (
-                  <div style={{ fontSize: 10, color: C.muted, marginTop: 5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {slot.original_filename}
-                  </div>
-                )}
+                <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>{statusTag}</div>
               </div>
             </div>
             {fileId ? (
@@ -1898,12 +1894,6 @@ export default function DriverOnboardingAdminDetailPage() {
                 ) : null
               }
             >
-              {application.status === "APPROVED" && (
-                <p style={{ fontSize: 12, color: C.muted, marginBottom: 12, lineHeight: 1.5 }}>
-                  This hire packet is locked after approval. View files here for reference only — accept or upload documents on the
-                  People page for this person.
-                </p>
-              )}
               <DocsGrid
                 docs={p.documents}
                 applicationId={application.id}
