@@ -24,7 +24,7 @@ export const PERSON_TABS = [
   { id: "agreements", label: "Agreements", group: "" },
   { id: "employment", label: "Employment & lifecycle", group: "HR" },
   { id: "security", label: "Account & security", group: "Sign-in & access" },
-  { id: "access", label: "Job roles", group: "" },
+  { id: "access", label: "Roles & access", group: "" },
   { id: "groups", label: "Groups", group: "" },
   { id: "activity", label: "Activity", group: "History" },
   { id: "application", label: "Application", group: "" },

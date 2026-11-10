@@ -519,3 +519,114 @@
   margin: 0 !important;
   min-height: auto !important;
 }
+
+.people-directory .pd-cmd {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--pd-line);
+  border-radius: 8px;
+  background: var(--pd-panel);
+  margin-bottom: 14px;
+}
+
+.people-directory .pd-cmd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.people-directory .pd-cmd-btn:hover:not(:disabled) {
+  background: var(--pd-hover);
+}
+
+.people-directory .pd-cmd-btn:disabled {
+  color: var(--pd-faint);
+  cursor: not-allowed;
+}
+
+.people-directory .pd-cmd-good {
+  color: var(--pd-ok);
+}
+
+.people-directory .pd-cmd-danger {
+  color: var(--pd-bad);
+}
+
+.people-directory .pd-cmd-sep {
+  width: 1px;
+  background: var(--pd-line);
+  margin: 4px;
+}
+
+.people-directory .pd-selbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--pd-line2);
+  border-radius: 8px;
+  background: var(--pd-accent-soft);
+}
+
+.people-directory .pd-sort button {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.people-directory .pd-sort button:hover {
+  color: var(--pd-fg);
+}
+
+.people-directory .pd-table tbody tr.pd-sel {
+  background: var(--pd-accent-soft);
+}
+
+.people-directory .pd-nav-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.people-directory .pd-nav-dot-bad {
+  background: var(--pd-bad);
+}
+
+.people-directory .pd-nav-dot-warn {
+  background: var(--pd-warn);
+}
+
+.people-directory .pd-nav-dot-info {
+  background: var(--pd-info);
+}
+
+.people-directory .pd-pill-info {
+  color: var(--pd-info);
+  background: var(--pd-info-bg);
+}
+
+.people-directory .pd-kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 14px 20px;
+}
+
+.people-directory .pd-kv div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}

@@ -22,7 +22,8 @@ import PeoplePersonAccountSections from "../components/PeoplePersonAccountSectio
 import { OPS } from "../routes";
 import PeopleDirectoryRoutes from "./people-directory/PeopleDirectoryRoutes";
 import { showPersonDirectoryTab } from "./people-directory/personTabVisibility";
-import type { PersonTabId } from "./people-directory/constants";
+import { PEOPLE_DIR, type PersonTabId } from "./people-directory/constants";
+import PersonComplianceChecklist from "./people-directory/PersonComplianceChecklist";
 
 const C = {
   bg: "var(--trk-bg)",
@@ -865,6 +866,58 @@ function formatAuditValue(v: unknown): string {
   return String(v);
 }
 
+function PersonAgreementsReadOnlySection({ detail }: { detail: PeopleDetail }) {
+  const rows = [
+    { key: "agree_info_accurate", label: "Certified all information is accurate and complete" },
+    { key: "agree_background_check", label: "Authorized background / MVR / PSP checks" },
+    { key: "agree_dot_compliance", label: "Agreed to DOT regulations and company policies" },
+  ] as const;
+  return (
+    <section className="pd-card" style={{ borderColor: C.border, background: C.card }}>
+      <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: C.text }}>
+        Agreements &amp; certifications
+      </h2>
+      <p className="pd-sub" style={{ margin: "6px 0 12px" }}>
+        Read-only acknowledgements stored on the person record. Editable in classic layout or Employment when wired.
+      </p>
+      <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 10 }}>
+        {rows.map((r) => {
+          const on = Boolean(detail[r.key]);
+          return (
+            <li key={r.key} style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13 }}>
+              <span aria-hidden="true">{on ? "✅" : "⬜"}</span>
+              <span style={{ color: on ? C.text : C.muted }}>{r.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="pd-sub" style={{ margin: "12px 0 0", fontSize: 11 }}>
+        Acknowledged at: {fmtDateTime(detail.application_compliance_acknowledged_at)}
+      </p>
+    </section>
+  );
+}
+
+function SavePersonCoreButton({
+  saving,
+  onSave,
+}: {
+  saving: boolean;
+  onSave: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      disabled={saving}
+      onClick={() => void onSave()}
+      className="rounded-lg px-6 py-2.5 text-sm font-bold text-[var(--trk-bg)] disabled:opacity-50"
+      style={{ background: C.accent }}
+    >
+      {saving ? "Saving…" : "Save person fields"}
+    </button>
+  );
+}
+
 function detailToDriverForm(d: PeopleDetail): DriverFormState {
   const dp = d.driver_profile;
   const exp = dp?.license_expiry;
@@ -1122,7 +1175,8 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
     );
   }
 
-  const show = (keys: PersonTabId[]) => showPersonDirectoryTab(directoryTab, keys);
+  const show = (keys: PersonTabId[]) => showPersonDirectoryTab(directoryTab, keys, embedInDirectory);
+  const hideGridPanels = embedInDirectory && directoryTab === "overview";
 
   return (
     <div
@@ -1225,49 +1279,9 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
             )}
           </div>
         </div>
-        ) : show(["employment", "overview"]) ? (
-          <div className="mb-4 flex flex-wrap gap-2">
-            {detail.status === "ACTIVE" ? (
-              <>
-                <button
-                  type="button"
-                  disabled={lifecycleBusy}
-                  onClick={() => {
-                    setLifecycleReason("");
-                    setLifecycleAction("suspend");
-                  }}
-                  className="pd-btn"
-                  style={{ borderColor: "rgba(245, 158, 11, 0.45)", color: "#fcd34d" }}
-                >
-                  Suspend
-                </button>
-                <button
-                  type="button"
-                  disabled={lifecycleBusy}
-                  onClick={() => {
-                    setLifecycleReason("");
-                    setLifecycleAction("disable");
-                  }}
-                  className="pd-btn"
-                  style={{ borderColor: "rgba(244, 63, 94, 0.45)", color: "#fda4af" }}
-                >
-                  Disable
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                disabled={lifecycleBusy}
-                onClick={() => void onReactivate()}
-                className="pd-btn pd-btn-primary"
-              >
-                Reactivate
-              </button>
-            )}
-          </div>
         ) : null}
 
-        {show(["employment", "overview", "classic"]) && lifecycleAction && (
+        {show(["employment", "classic"]) && lifecycleAction && (
           <div
             className="mb-4 rounded-2xl border p-4"
             style={{
@@ -1332,15 +1346,92 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
           </div>
         )}
 
-        {show(["security", "overview", "classic"]) ? (
+        {show(["overview"]) ? (
+          <div className="mb-6 space-y-4">
+            <div className="pd-tiles">
+              <button
+                type="button"
+                className="pd-tile"
+                disabled={!embedInDirectory}
+                title={embedInDirectory ? undefined : "Not available yet"}
+                onClick={() => embedInDirectory && navigate(PEOPLE_DIR.person(id, "employment"))}
+              >
+                <span>Person status</span>
+                <b>{detail.status || "ACTIVE"}</b>
+                <small className="pd-sub">
+                  {detail.termination_date ? `Ended ${detail.termination_date}` : detail.hire_date ? `Since ${detail.hire_date}` : "—"}
+                </small>
+              </button>
+              <button type="button" className="pd-tile" disabled title="Not available yet">
+                <span>Login</span>
+                <b>{detail.platform_user_id ? "Linked" : "None"}</b>
+                <small className="pd-sub">—</small>
+              </button>
+              <button
+                type="button"
+                className="pd-tile"
+                disabled={!embedInDirectory}
+                onClick={() => embedInDirectory && navigate(PEOPLE_DIR.person(id, "access"))}
+              >
+                <span>Access</span>
+                <b>{(detail.active_role_codes ?? []).length ? "Roles on file" : "No roles"}</b>
+                <small className="pd-sub">Workspace policy not wired</small>
+              </button>
+            </div>
+            <div className="pd-card">
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Contact</h2>
+              <div className="pd-kv">
+                <div>
+                  <span className="pd-sub">Mobile</span>
+                  <b>{fmt(form.mobile_phone || form.phone)}</b>
+                </div>
+                <div>
+                  <span className="pd-sub">Email</span>
+                  <b>{fmt(form.email)}</b>
+                </div>
+                <div>
+                  <span className="pd-sub">City</span>
+                  <b>{[form.city, form.region].filter(Boolean).join(", ") || "—"}</b>
+                </div>
+                <div>
+                  <span className="pd-sub">Emergency</span>
+                  <b>{fmt(form.emergency_contact_name)}</b>
+                </div>
+              </div>
+            </div>
+            <div className="pd-card">
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>Recent changes</h2>
+              {auditEntries.length === 0 ? (
+                <p className="pd-sub" style={{ margin: 0 }}>
+                  No recorded maintenance changes yet.
+                </p>
+              ) : (
+                <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+                  {auditEntries.slice(0, 3).map((a) => (
+                    <li key={a.id} className="pd-sub" style={{ padding: "6px 0", borderBottom: "1px solid var(--pd-line)" }}>
+                      <b style={{ color: C.text }}>{peopleMaintenanceAuditActionLabel(a.action)}</b>
+                      <span> · {new Date(a.created_at).toLocaleString()}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        ) : null}
+
+        {show(["security"]) ? (
           <div className="mb-6">
             <PeoplePersonAccountSections personId={id} />
           </div>
         ) : null}
 
+        {!hideGridPanels ? (
         <div className="grid gap-6 lg:grid-cols-3">
           <div className="space-y-4 lg:col-span-2">
-            {show(["documents", "compliance", "overview", "classic"]) ? (
+            {show(["compliance"]) ? (
+              <PersonComplianceChecklist detail={detail} hasDriverRole={hasActiveDriverRole(detail)} />
+            ) : null}
+            {show(["compliance", "classic"]) ? (
               <PeopleDocumentsPanel
                 key={`people-docs-license-${peopleDocsSync}`}
                 personId={detail.id}
@@ -1349,8 +1440,18 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                 onDocumentsMutated={bumpPeopleDocs}
               />
             ) : null}
-            {show(["application", "overview", "classic"]) ? <PeopleHireApplicationPanel personId={detail.id} /> : null}
-            {show(["personal", "overview", "classic"]) ? (
+            {show(["documents", "classic"]) ? (
+              <PeopleDocumentsPanel
+                key={`people-docs-step4-tab-${peopleDocsSync}`}
+                personId={detail.id}
+                hasDriverRole={hasActiveDriverRole(detail)}
+                section="step4"
+                onDocumentsMutated={bumpPeopleDocs}
+              />
+            ) : null}
+            {show(["agreements"]) ? <PersonAgreementsReadOnlySection detail={detail} /> : null}
+            {show(["application"]) ? <PeopleHireApplicationPanel personId={detail.id} /> : null}
+            {show(["personal", "classic"]) ? (
             <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
@@ -1596,7 +1697,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
             </>
             ) : null}
 
-            {show(["compliance", "employment", "work", "personal", "agreements", "overview", "classic"]) ? (
+            {show(["compliance", "classic"]) ? (
             <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-1 font-semibold" style={{ color: C.text }}>
@@ -1734,8 +1835,15 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                   />
                 </FormField>
               </div>
+              <div className="mt-6">
+                <SavePersonCoreButton saving={saving} onSave={onSave} />
+              </div>
             </section>
+            </>
+            ) : null}
 
+            {show(["employment", "classic"]) ? (
+            <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h2 className="mb-4 font-semibold" style={{ color: C.text }}>
                 Workforce & equipment (driver)
@@ -1843,34 +1951,17 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                 <p className="text-xs sm:col-span-2" style={{ color: C.muted }}>
                   Compliance acknowledged at: {fmtDateTime(detail.application_compliance_acknowledged_at)}
                 </p>
-                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                  <input
-                    type="checkbox"
-                    checked={form.agree_info_accurate}
-                    onChange={(e) => setForm((f) => (f ? { ...f, agree_info_accurate: e.target.checked } : f))}
-                  />
-                  Agreed info is accurate
-                </label>
-                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                  <input
-                    type="checkbox"
-                    checked={form.agree_background_check}
-                    onChange={(e) =>
-                      setForm((f) => (f ? { ...f, agree_background_check: e.target.checked } : f))
-                    }
-                  />
-                  Agreed to background check
-                </label>
-                <label className="flex items-center gap-2 text-sm" style={{ color: C.text }}>
-                  <input
-                    type="checkbox"
-                    checked={form.agree_dot_compliance}
-                    onChange={(e) => setForm((f) => (f ? { ...f, agree_dot_compliance: e.target.checked } : f))}
-                  />
-                  Agreed to DOT compliance
-                </label>
               </div>
-              <h3 className="mb-3 mt-8 text-sm font-semibold" style={{ color: C.text }}>
+              <div className="mt-6">
+                <SavePersonCoreButton saving={saving} onSave={onSave} />
+              </div>
+            </section>
+            </>
+            ) : null}
+
+            {show(["work", "classic"]) ? (
+            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
+              <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                 Employment history
               </h3>
               <p className="mb-3 text-xs" style={{ color: C.muted }}>
@@ -2137,38 +2228,50 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                   </button>
                 ) : null}
               </div>
-              <PeopleDocumentsPanel
-                key={`people-docs-step4-${peopleDocsSync}`}
-                personId={detail.id}
-                hasDriverRole={hasActiveDriverRole(detail)}
-                section="step4"
-                onDocumentsMutated={bumpPeopleDocs}
-                agreements={{
-                  agree_info_accurate: detail.agree_info_accurate,
-                  agree_background_check: detail.agree_background_check,
-                  agree_dot_compliance: detail.agree_dot_compliance,
-                }}
-              />
               <div className="mt-6">
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void onSave()}
-                  className="rounded-lg px-6 py-2.5 text-sm font-bold text-[var(--trk-bg)] disabled:opacity-50"
-                  style={{ background: C.accent }}
-                >
-                  {saving ? "Saving…" : "Save person fields"}
-                </button>
+                <SavePersonCoreButton saving={saving} onSave={onSave} />
               </div>
             </section>
-            </>
+            ) : null}
+            {show(["classic"]) ? (
+              <>
+                <PeopleDocumentsPanel
+                  key={`people-docs-step4-classic-${peopleDocsSync}`}
+                  personId={detail.id}
+                  hasDriverRole={hasActiveDriverRole(detail)}
+                  section="step4"
+                  onDocumentsMutated={bumpPeopleDocs}
+                  agreements={{
+                    agree_info_accurate: detail.agree_info_accurate,
+                    agree_background_check: detail.agree_background_check,
+                    agree_dot_compliance: detail.agree_dot_compliance,
+                  }}
+                />
+                <PersonAgreementsReadOnlySection detail={detail} />
+              </>
+            ) : null}
+            {show(["personal"]) ? (
+              <div className="mt-4">
+                <SavePersonCoreButton saving={saving} onSave={onSave} />
+              </div>
             ) : null}
           </div>
 
           <div className="space-y-4">
-            {show(["access", "overview", "classic"]) ? <PeopleRolesReadOnlySection detail={detail} /> : null}
+            {show(["access", "classic"]) ? (
+              <>
+                <PeopleRolesReadOnlySection detail={detail} />
+                <div className="pd-card pd-sub">
+                  <h3 style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 600, color: C.text }}>Access policy</h3>
+                  <p style={{ margin: 0 }}>Workspace access policy preview is not wired. Use Admin → Roles &amp; Permissions.</p>
+                  <button type="button" className="pd-btn" disabled title="Not available yet" style={{ marginTop: 10 }}>
+                    Change access
+                  </button>
+                </div>
+              </>
+            ) : null}
 
-            {show(["work", "overview", "classic"]) && jobs.filter(jobRowHasContent).length > 0 ? (
+            {show(["work", "classic"]) && jobs.filter(jobRowHasContent).length > 0 ? (
               <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
                 <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                   Work history (from hire)
@@ -2202,7 +2305,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
               </section>
             ) : null}
 
-            {show(["work", "overview", "classic"]) && refs.filter(refRowHasContent).length > 0 ? (
+            {show(["work", "classic"]) && refs.filter(refRowHasContent).length > 0 ? (
               <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
                 <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                   References (from hire)
@@ -2232,6 +2335,8 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
               </section>
             ) : null}
 
+            {show(["employment", "classic"]) ? (
+            <>
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                 Driver profile (license)
@@ -2395,8 +2500,10 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                 </Link>
               )}
             </section>
+            </>
+            ) : null}
 
-            {show(["activity", "overview", "classic"]) ? (
+            {show(["activity", "classic"]) ? (
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h3 className="mb-2 text-sm font-semibold" style={{ color: C.text }}>
                 Correction history
@@ -2456,13 +2563,14 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
             </section>
             ) : null}
 
-            {show(["groups"]) && embedInDirectory ? (
+            {show(["groups", "classic"]) ? (
               <div className="pd-card pd-sub">
                 <p style={{ margin: 0 }}>Person groups are not configured in this tenant. No groups table exists yet.</p>
               </div>
             ) : null}
           </div>
         </div>
+        ) : null}
       </div>
     </div>
   );
