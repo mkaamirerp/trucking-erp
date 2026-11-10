@@ -50,7 +50,7 @@ const C = {
   red: "#e74c3c",
 };
 
-type DocRowStatus = "missing" | "requested" | "uploaded" | "accepted" | "rejected";
+type DocRowStatus = "missing" | "requested" | "uploaded" | "accepted" | "rejected" | "on_file";
 
 function peopleDocRowStatus(doc: PeopleDocumentOut | undefined, hasFile: boolean): DocRowStatus {
   if (!doc) return "missing";
@@ -67,6 +67,7 @@ function StatusTag({ status }: { status: DocRowStatus }) {
     requested: { label: "Requested", color: "#93c5fd" },
     uploaded: { label: "Uploaded", color: "#fcd34d" },
     accepted: { label: "Accepted", color: "#86efac" },
+    on_file: { label: "On file", color: "#86efac" },
     rejected: { label: "Rejected", color: "#fda4af" },
   };
   const s = map[status];
@@ -104,6 +105,18 @@ function docsForType(docs: PeopleDocumentOut[], docType: string): PeopleDocument
 
 function pickCurrent(docs: PeopleDocumentOut[]): PeopleDocumentOut | undefined {
   return docs.find((d) => d.is_current);
+}
+
+function pickEmployeeLicenseDoc(
+  docs: PeopleDocumentOut[],
+  hasFileHint: (id: number) => boolean,
+): PeopleDocumentOut | undefined {
+  const active = docs.filter((d) => d.is_active);
+  const current = active.find((d) => d.is_current);
+  if (current) return current;
+  const withFile = active.find((d) => hasFileHint(d.id));
+  if (withFile) return withFile;
+  return active[0];
 }
 
 function isLikelyImageFile(file: PeopleDocumentFileOut | undefined): boolean {
@@ -223,7 +236,14 @@ function DocumentRowActions({
   onRefresh,
   onViewFile,
   showImagePreview = false,
-}: DocRowProps & { docType: string; personId: number; metaLabel: string; showImagePreview?: boolean }) {
+  simpleEmployeeLicense = false,
+}: DocRowProps & {
+  docType: string;
+  personId: number;
+  metaLabel: string;
+  showImagePreview?: boolean;
+  simpleEmployeeLicense?: boolean;
+}) {
   const [hasFile, setHasFile] = useState(false);
   const [primaryFile, setPrimaryFile] = useState<PeopleDocumentFileOut | null>(null);
 
@@ -237,8 +257,9 @@ function DocumentRowActions({
     void (async () => {
       const files = await listPeopleDocumentFiles(doc.id);
       if (!cancelled) {
-        setHasFile(files.length > 0);
-        setPrimaryFile(files[0] ?? null);
+        const sorted = [...files].sort((a, b) => b.id - a.id);
+        setHasFile(sorted.length > 0);
+        setPrimaryFile(sorted[0] ?? null);
       }
     })();
     return () => {
@@ -246,11 +267,17 @@ function DocumentRowActions({
     };
   }, [doc?.id]);
 
-  const status = peopleDocRowStatus(doc, hasFile);
+  const status = simpleEmployeeLicense
+    ? hasFile
+      ? ("on_file" as DocRowStatus)
+      : ("missing" as DocRowStatus)
+    : peopleDocRowStatus(doc, hasFile);
 
   return (
     <div style={{ marginTop: subtitle ? 8 : 0, paddingTop: subtitle ? 8 : 0, borderTop: subtitle ? `1px solid ${C.border}` : undefined }}>
-      {subtitle && <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{subtitle}</div>}
+      {subtitle && !simpleEmployeeLicense && (
+        <div style={{ fontSize: 10, color: C.muted, marginBottom: 4 }}>{subtitle}</div>
+      )}
       <StatusTag status={status} />
       {showImagePreview && hasFile && doc && primaryFile && (
         <DocumentFilePreview documentId={doc.id} file={primaryFile} />
@@ -311,7 +338,7 @@ function DocumentRowActions({
                 const created = await createPeopleDocument(personId, {
                   doc_type: docType,
                   title: metaLabel,
-                  is_current: false,
+                  is_current: simpleEmployeeLicense,
                 });
                 documentId = created.id;
               }
@@ -324,9 +351,15 @@ function DocumentRowActions({
             }
           }}
         />
-        {busy === busyKey ? "Uploading…" : "Admin upload"}
+        {busy === busyKey
+          ? "Uploading…"
+          : simpleEmployeeLicense
+            ? hasFile
+              ? "Replace"
+              : "Upload"
+            : "Admin upload"}
       </label>
-      {status === "uploaded" && doc && (
+      {!simpleEmployeeLicense && status === "uploaded" && doc && (
         <button
           type="button"
           disabled={busy === `accept-${doc.id}`}
@@ -345,7 +378,7 @@ function DocumentRowActions({
           Mark accepted
         </button>
       )}
-      {status === "accepted" && doc && (
+      {!simpleEmployeeLicense && status === "accepted" && doc && (
         <button
           type="button"
           disabled={busy === `clear-${doc.id}`}
@@ -364,7 +397,7 @@ function DocumentRowActions({
           Clear acceptance
         </button>
       )}
-      {status === "uploaded" && doc && !doc.is_current && (
+      {!simpleEmployeeLicense && status === "uploaded" && doc && !doc.is_current && (
         <button
           type="button"
           disabled={busy === `reject-${doc.id}`}
@@ -383,7 +416,7 @@ function DocumentRowActions({
           Reject upload
         </button>
       )}
-      {status === "rejected" && doc && hasFile && (
+      {!simpleEmployeeLicense && status === "rejected" && doc && hasFile && (
         <p style={{ fontSize: 10, color: C.muted, marginTop: 6 }}>Rejected — current accepted file remains on file.</p>
       )}
     </div>
@@ -854,8 +887,7 @@ export default function PeopleDocumentsPanel({
             >
               {LICENSE_SIDES.map((side) => {
                 const typeDocs = docsForType(docs, side);
-                const current = pickCurrent(typeDocs);
-                const pending = pickPendingReview(typeDocs);
+                const licenseDoc = pickEmployeeLicenseDoc(typeDocs, (id) => !!fileHints[id]);
                 return (
                   <div
                     key={side}
@@ -868,52 +900,20 @@ export default function PeopleDocumentsPanel({
                     <div style={{ fontSize: 11, fontWeight: 600, color: C.text, marginBottom: 6 }}>
                       {LICENSE_SIDE_LABELS[side]}
                     </div>
-                    {current && (
-                      <DocumentRowActions
-                        doc={current}
-                        subtitle={pending ? "Current on file" : undefined}
-                        docType={side}
-                        personId={personId}
-                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
-                        busyKey={`upload-${side}-current`}
-                        busy={busy}
-                        setBusy={setBusy}
-                        setError={setError}
-                        onRefresh={refreshAfterMutation}
-                        onViewFile={handleViewFile}
-                        showImagePreview
-                      />
-                    )}
-                    {pending && (
-                      <DocumentRowActions
-                        doc={pending}
-                        subtitle={current ? "Awaiting review" : undefined}
-                        docType={side}
-                        personId={personId}
-                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
-                        busyKey={`upload-${side}-pending`}
-                        busy={busy}
-                        setBusy={setBusy}
-                        setError={setError}
-                        onRefresh={refreshAfterMutation}
-                        onViewFile={handleViewFile}
-                        showImagePreview
-                      />
-                    )}
-                    {!current && !pending && (
-                      <DocumentRowActions
-                        doc={undefined}
-                        docType={side}
-                        personId={personId}
-                        metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
-                        busyKey={`upload-${side}-new`}
-                        busy={busy}
-                        setBusy={setBusy}
-                        setError={setError}
-                        onRefresh={refreshAfterMutation}
-                        onViewFile={handleViewFile}
-                      />
-                    )}
+                    <DocumentRowActions
+                      doc={licenseDoc}
+                      docType={side}
+                      personId={personId}
+                      metaLabel={`Driver's licence — ${LICENSE_SIDE_LABELS[side]}`}
+                      busyKey={`upload-${side}`}
+                      busy={busy}
+                      setBusy={setBusy}
+                      setError={setError}
+                      onRefresh={refreshAfterMutation}
+                      onViewFile={handleViewFile}
+                      showImagePreview
+                      simpleEmployeeLicense
+                    />
                   </div>
                 );
               })}

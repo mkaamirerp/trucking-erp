@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, Query, status
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import download_response, save_person_doc_upload
+from app.core.storage import StoredFile, download_response, get_durable_storage, readable_path, save_person_doc_upload
 from app.deps.admin import has_full_access
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.entitlements import require_entitlement
@@ -33,12 +34,88 @@ from app.schemas.people_documents import (
 )
 from app.deps.entitlements import require_tenant_subscription_active
 from app.services.people_workspace import (
+    deactivate_replaced_people_document_files,
+    mark_employee_driver_license_on_file_after_upload,
     mark_people_document_uploaded_pending_review,
     promote_people_document_to_current_on_accept,
     resolve_people_document_upload_token,
+    retire_superseded_people_dl_documents,
 )
 
 router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("driver_documents"))])
+
+_PEOPLE_DL_DOC_TYPES = frozenset({"CDL_FRONT", "CDL_BACK"})
+
+
+async def _replace_people_dl_file_with_preprocess_if_possible(
+    *,
+    tenant_slug: str,
+    person_id: int,
+    document_id: int,
+    doc_type: str,
+    stored: StoredFile,
+    doc_file: PeopleDocumentFile,
+) -> None:
+    """Run onboarding OpenCV dewarp on People DL uploads; store processed JPEG when successful."""
+    if doc_type not in _PEOPLE_DL_DOC_TYPES:
+        return
+    from app.services.applicant_dl_preprocess import run_applicant_dl_opencv
+
+    with readable_path(stored.storage_key, "people_docs", tenant_slug) as image_path:
+        processed = await asyncio.to_thread(run_applicant_dl_opencv, str(image_path), doc_type)
+    if not (processed.success and processed.jpeg_bytes):
+        return
+    durable = get_durable_storage()
+    stored_processed = await durable.save_bytes(
+        tenant_slug,
+        "people_docs",
+        "person",
+        f"{person_id}/doc/{document_id}",
+        processed.jpeg_bytes,
+        filename_hint=f"{doc_type.lower()}_processed.jpg",
+        content_type="image/jpeg",
+    )
+    doc_file.storage_key = stored_processed.storage_key
+    doc_file.original_filename = stored_processed.original_filename or f"{doc_type}_processed.jpg"
+    doc_file.content_type = "image/jpeg"
+    doc_file.file_size_bytes = len(processed.jpeg_bytes)
+    if stored_processed.sha256:
+        doc_file.sha256 = stored_processed.sha256
+
+
+async def _finalize_people_document_upload(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    doc: PeopleDocument,
+    doc_file: PeopleDocumentFile,
+    actor_user_id: int | None,
+) -> None:
+    doc_type = str(doc.doc_type)
+    if doc_type in _PEOPLE_DL_DOC_TYPES:
+        await deactivate_replaced_people_document_files(
+            db,
+            tenant_id=tenant_id,
+            document_id=int(doc.id),
+            keep_file_id=int(doc_file.id),
+        )
+        mark_employee_driver_license_on_file_after_upload(doc, reviewed_by_user_id=actor_user_id)
+        await promote_people_document_to_current_on_accept(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(doc.person_id),
+            doc_type=doc_type,
+            document_id=int(doc.id),
+        )
+        await retire_superseded_people_dl_documents(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(doc.person_id),
+            doc_type=doc_type,
+            keep_document_id=int(doc.id),
+        )
+        return
+    mark_people_document_uploaded_pending_review(doc)
 
 
 async def require_full_access_people_documents(
@@ -295,9 +372,23 @@ async def upload_people_document_file(
         is_active=True,
         tenant_id=tenant_id,
     )
+    await _replace_people_dl_file_with_preprocess_if_possible(
+        tenant_slug=tenant_slug,
+        person_id=int(doc.person_id),
+        document_id=document_id,
+        doc_type=str(doc.doc_type),
+        stored=stored,
+        doc_file=doc_file,
+    )
     db.add(doc_file)
     await db.flush()
-    mark_people_document_uploaded_pending_review(doc)
+    await _finalize_people_document_upload(
+        db,
+        tenant_id=tenant_id,
+        doc=doc,
+        doc_file=doc_file,
+        actor_user_id=current_user.member_id,
+    )
     await _audit_people_document(
         db,
         tenant_id=tenant_id,
@@ -466,9 +557,23 @@ async def upload_people_document_via_token(
         is_active=True,
         tenant_id=tenant_id,
     )
+    await _replace_people_dl_file_with_preprocess_if_possible(
+        tenant_slug=tenant_slug,
+        person_id=int(doc.person_id),
+        document_id=document_id,
+        doc_type=str(doc.doc_type),
+        stored=stored,
+        doc_file=doc_file,
+    )
     db.add(doc_file)
-    mark_people_document_uploaded_pending_review(doc)
     await db.flush()
+    await _finalize_people_document_upload(
+        db,
+        tenant_id=tenant_id,
+        doc=doc,
+        doc_file=doc_file,
+        actor_user_id=None,
+    )
     await _audit_people_document(
         db,
         tenant_id=tenant_id,

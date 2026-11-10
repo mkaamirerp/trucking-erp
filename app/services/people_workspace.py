@@ -1530,9 +1530,11 @@ def apply_person_directory_fields_from_application(
         "middle_name": _clean_person_text(intake.get("middle_name")),
         "sex": _clean_person_text(intake.get("sex")),
         "height": _clean_person_text(intake.get("height")),
-        "mobile_phone": _clean_person_text(intake.get("phone")),
+        "mobile_phone": _clean_person_text(intake.get("mobile_phone"))
+        or _clean_person_text(intake.get("phone")),
         "home_phone": _clean_person_text(intake.get("home_phone")),
         "work_phone": _clean_person_text(intake.get("work_phone")),
+        "phone": _clean_person_text(intake.get("whatsapp_phone")),
         "nationality": _clean_person_text(intake.get("nationality")),
         "emergency_contact_name": _clean_person_text(intake.get("emergency_contact_name")),
         "emergency_contact_relationship": _clean_person_text(
@@ -2289,6 +2291,77 @@ def mark_people_document_uploaded_pending_review(doc: PeopleDocument) -> None:
         doc.review_status = REVIEW_STATUS_UPLOADED
         doc.reviewed_at = None
         doc.reviewed_by_user_id = None
+
+
+def mark_employee_driver_license_on_file_after_upload(
+    doc: PeopleDocument,
+    *,
+    reviewed_by_user_id: int | None = None,
+) -> None:
+    """Company person DL (not applicant queue): upload immediately becomes on-file current."""
+    from app.models.people_document import REVIEW_STATUS_ACCEPTED
+
+    if str(doc.doc_type) not in {"CDL_FRONT", "CDL_BACK"}:
+        return
+    doc.review_status = REVIEW_STATUS_ACCEPTED
+    doc.is_current = True
+    doc.reviewed_at = datetime.now(timezone.utc)
+    doc.reviewed_by_user_id = reviewed_by_user_id
+
+
+async def deactivate_replaced_people_document_files(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    document_id: int,
+    keep_file_id: int | None,
+) -> None:
+    from sqlalchemy import update
+
+    from app.models.people_document_file import PeopleDocumentFile
+
+    now = datetime.now(timezone.utc)
+    q = (
+        update(PeopleDocumentFile)
+        .where(
+            PeopleDocumentFile.tenant_id == tenant_id,
+            PeopleDocumentFile.people_document_id == document_id,
+            PeopleDocumentFile.is_active.is_(True),
+        )
+        .values(is_active=False, deactivated_at=now, deactivated_reason="replaced")
+    )
+    if keep_file_id is not None:
+        q = q.where(PeopleDocumentFile.id != keep_file_id)
+    await db.execute(q)
+
+
+async def retire_superseded_people_dl_documents(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+    doc_type: str,
+    keep_document_id: int,
+) -> None:
+    """One active DL slot per side per person after admin replace."""
+    from sqlalchemy import update
+
+    from app.models.people_document import PeopleDocument
+
+    if doc_type not in {"CDL_FRONT", "CDL_BACK"}:
+        return
+    now = datetime.now(timezone.utc)
+    await db.execute(
+        update(PeopleDocument)
+        .where(
+            PeopleDocument.tenant_id == tenant_id,
+            PeopleDocument.person_id == person_id,
+            PeopleDocument.doc_type == doc_type,
+            PeopleDocument.is_active.is_(True),
+            PeopleDocument.id != keep_document_id,
+        )
+        .values(is_active=False, deactivated_at=now, deactivated_reason="replaced")
+    )
 
 
 async def promote_people_document_to_current_on_accept(
