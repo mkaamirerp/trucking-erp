@@ -1375,7 +1375,7 @@ def _person_application_to_out(
         tax_id_last4=tax_last4,
         tax_id_type=getattr(app, "tax_id_type", None),
         tax_id_country=getattr(app, "tax_id_country", None),
-        tax_id_on_file=bool(getattr(app, "tax_id_encrypted", None) or tax_last4),
+        tax_id_on_file=bool(getattr(app, "tax_id_encrypted", None)),
         document_resume_active=document_resume_active,
     )
     if include_review_meta:
@@ -1487,11 +1487,19 @@ async def update_applicant_application(
     await _guard_applicant_intake_email(db, app, intake)
     app.intake_payload = _finalize_intake_payload(app, intake)
     if submit:
+        from app.services.person_application_tax_pii import (
+            assert_application_has_stored_tax_for_submit,
+            freeze_intake_submitted_snapshot,
+        )
+
+        try:
+            assert_application_has_stored_tax_for_submit(app)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
         app.status = DriverOnboardingStatus.SUBMITTED.value
         app.submitted_at = _utcnow()
         set_submitted_lane_on_applicant_submit(app)
-        if getattr(app, "intake_submitted_snapshot", None) is None:
-            app.intake_submitted_snapshot = copy.deepcopy(app.intake_payload or {})
+        freeze_intake_submitted_snapshot(app)
     await db.commit()
     await db.refresh(app)
     return _person_application_to_out(app)
@@ -1517,11 +1525,19 @@ async def save_applicant_intake(
         await _guard_applicant_intake_email(db, app, merged)
         app.intake_payload = _finalize_intake_payload(app, merged)
         if payload.submit:
+            from app.services.person_application_tax_pii import (
+                assert_application_has_stored_tax_for_submit,
+                freeze_intake_submitted_snapshot,
+            )
+
+            try:
+                assert_application_has_stored_tax_for_submit(app)
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
             app.status = DriverOnboardingStatus.SUBMITTED.value
             app.submitted_at = _utcnow()
             set_submitted_lane_on_applicant_submit(app)
-            if getattr(app, "intake_submitted_snapshot", None) is None:
-                app.intake_submitted_snapshot = copy.deepcopy(app.intake_payload or {})
+            freeze_intake_submitted_snapshot(app)
     elif (
         app.status in _POST_SUBMIT_DOC_RESUME_STATUSES
         and purpose == TOKEN_PURPOSE_DOCUMENT_RESUME

@@ -1720,7 +1720,7 @@ export default function DriverOnboardingAdminDetailPage() {
                   <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
                     {application.intake_submitted_snapshot && Object.keys(application.intake_submitted_snapshot).length > 0 && (
                       <details style={{ fontSize: 12, color: C.muted2 }}>
-                        <summary style={{ cursor: "pointer", color: C.muted }}>Original submission snapshot (frozen JSON)</summary>
+                        <summary style={{ cursor: "pointer", color: C.muted }}>Submission snapshot (latest submit, frozen JSON)</summary>
                         <pre style={{ marginTop: 8, padding: 10, background: C.bg, borderRadius: 8, overflow: "auto", maxHeight: 220, fontSize: 11, color: C.text }}>
                           {JSON.stringify(application.intake_submitted_snapshot, null, 2)}
                         </pre>

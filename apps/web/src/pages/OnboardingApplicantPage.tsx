@@ -364,6 +364,7 @@ export default function OnboardingApplicantPage() {
 
   // Step 2 local state
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [taxIdOnFile, setTaxIdOnFile] = useState(false);
   const [taxIdOnFileLast4, setTaxIdOnFileLast4] = useState<string | null>(null);
 
   // Step 3 local state
@@ -403,7 +404,7 @@ export default function OnboardingApplicantPage() {
         const data = await getPersonApplicationByOnboardingToken(token);
         if (cancelled) return;
         setApp(data);
-        setTaxIdOnFileLast4(data.tax_id_last4?.trim() || null);
+        applyTaxIdFromApplication(data);
         const intake = (data.intake_payload as any) || {};
         setForm((f) =>
           hydrateOnboardingFormFromIntake(
@@ -503,8 +504,15 @@ export default function OnboardingApplicantPage() {
   const sources = useMemo(() => (intake.field_sources || {}) as Record<string, any>, [intake]);
   const edited = useMemo(() => (intake.user_edited_fields || {}) as Record<string, boolean>, [intake]);
 
+  function applyTaxIdFromApplication(data: PersonApplication) {
+    const onFile = !!data.tax_id_on_file;
+    setTaxIdOnFile(onFile);
+    setTaxIdOnFileLast4(onFile ? data.tax_id_last4?.trim() || null : null);
+  }
+
   function handlePhoneApplicationUpdated(data: PersonApplication) {
     setApp(data);
+    applyTaxIdFromApplication(data);
     const { dlState: nextDlState } = applyApplicationDlRefresh(data, token, setPreviewUrl);
     setDlState(nextDlState);
     const extract = (data.intake_payload as Record<string, unknown> | undefined)?.license_extract_status;
@@ -657,7 +665,7 @@ export default function OnboardingApplicantPage() {
       const resetApp = await resetPersonApplicationDraft({ appId: app.id, onboardingToken: token });
       const intake = (resetApp.intake_payload as Record<string, any>) || {};
       setApp(resetApp);
-      setTaxIdOnFileLast4(resetApp.tax_id_last4?.trim() || null);
+      applyTaxIdFromApplication(resetApp);
       setForm(hydrateOnboardingFormFromIntake({ ...EMPTY_FORM }, intake, "initial"));
       setJobs([{ ...EMPTY_JOB }]);
       setRefs([{ ...EMPTY_REF }, { ...EMPTY_REF }]);
@@ -708,6 +716,11 @@ export default function OnboardingApplicantPage() {
     return `Please upload both sides of your driver license and complete all license detail fields before continuing. Missing: ${missing.join(", ")}.`;
   }
 
+  function taxIdSatisfied(): boolean {
+    if (taxIdOnFile) return true;
+    return (form.ssn || "").replace(/\D/g, "").length === 9;
+  }
+
   function canProceedStep1(): boolean {
     const trim = (s: string) => (s || "").trim();
     const cc = trim(form.address_country).toUpperCase();
@@ -725,7 +738,8 @@ export default function OnboardingApplicantPage() {
       trim(form.address_street).length > 0 &&
       trim(form.address_city).length > 0 &&
       (trim(form.address_region).length > 0 || hasPostalOrZip) &&
-      trim(form.address_country).length > 0
+      trim(form.address_country).length > 0 &&
+      taxIdSatisfied()
     );
   }
 
@@ -754,6 +768,7 @@ export default function OnboardingApplicantPage() {
       );
     }
     if (!(form.address_country || "").trim()) missing.push("Country");
+    if (!taxIdSatisfied()) missing.push("SSN or SIN (9 digits)");
     return `Please complete all required personal information fields before continuing. Missing: ${missing.join(", ")}.`;
   }
 
@@ -816,6 +831,7 @@ export default function OnboardingApplicantPage() {
       );
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
+      applyTaxIdFromApplication(updated);
       setStep(nextStep);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e: unknown) {
@@ -844,6 +860,7 @@ export default function OnboardingApplicantPage() {
       );
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
+      applyTaxIdFromApplication(updated);
       setSubmitted(updated.status === "SUBMITTED" || updated.status === "APPROVED");
       setDocumentResumeActive(!!(updated as { document_resume_active?: boolean }).document_resume_active);
     } catch (e: unknown) {
@@ -950,6 +967,7 @@ export default function OnboardingApplicantPage() {
       };
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
+      applyTaxIdFromApplication(updated);
       setSubmitted(true);
     } catch (e: unknown) {
       setError(userFacingErrorMessage(e, "Submit failed"));
@@ -1240,9 +1258,14 @@ export default function OnboardingApplicantPage() {
                 <Field label="Date of Birth">
                   <input className={`${inp} ${dlReviewAccent(sources.date_of_birth, edited.date_of_birth, form.date_of_birth)}`} type="date" value={form.date_of_birth} onChange={e => setF("date_of_birth", e.target.value)} />
                 </Field>
-                <Field label="SSN">
-                  <input className={inp} value={form.ssn} onChange={e => setF("ssn", e.target.value)} placeholder="XXX-XX-XXXX" />
-                  {taxIdOnFileLast4 && !(form.ssn || "").trim() ? (
+                <Field label={taxIdOnFile ? "SSN" : "SSN (required)"}>
+                  <input
+                    className={`${inp} ${showValidationStep1 && !taxIdSatisfied() ? inpErr : ""}`}
+                    value={form.ssn}
+                    onChange={e => setF("ssn", e.target.value)}
+                    placeholder="XXX-XX-XXXX"
+                  />
+                  {taxIdOnFile && taxIdOnFileLast4 && !(form.ssn || "").trim() ? (
                     <p className="mt-1 text-xs text-gray-400">On file: •••-••-{taxIdOnFileLast4.replace(/\D/g, "").slice(-4)}</p>
                   ) : null}
                 </Field>

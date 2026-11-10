@@ -9,6 +9,8 @@ from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.routers.driver_onboarding import _person_application_canonical_data
 from app.services.person_application_tax_pii import (
+    assert_application_has_stored_tax_for_submit,
+    freeze_intake_submitted_snapshot,
     persist_tax_on_application_from_intake,
     sanitize_intake_tax_for_api,
     transfer_application_tax_to_person_on_approve,
@@ -23,6 +25,30 @@ def _pii_key(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.utils import pii_encryption
 
     pii_encryption._fernet = Fernet(key.encode("utf-8"))
+
+
+def test_persist_tax_last4_without_ciphertext_does_not_claim_on_file_intake() -> None:
+    app = PersonApplication(tenant_id=1, application_type="DRIVER", requested_role_code="DRIVER", status="DRAFT")
+    app.tax_id_last4 = "6789"
+    intake = {"first_name": "Pat"}
+    cleaned = persist_tax_on_application_from_intake(app, intake)
+    assert app.tax_id_encrypted is None
+    assert cleaned.get("tax_id_last4") is None
+
+
+def test_assert_tax_required_when_not_encrypted() -> None:
+    app = PersonApplication(tenant_id=1, application_type="DRIVER", requested_role_code="DRIVER", status="DRAFT")
+    app.tax_id_last4 = "6789"
+    with pytest.raises(ValueError, match="required before submitting"):
+        assert_application_has_stored_tax_for_submit(app)
+
+
+def test_freeze_snapshot_replaces_prior() -> None:
+    app = PersonApplication(tenant_id=1, application_type="DRIVER", requested_role_code="DRIVER", status="DRAFT")
+    app.intake_submitted_snapshot = {"first_name": "Old"}
+    app.intake_payload = {"first_name": "New"}
+    freeze_intake_submitted_snapshot(app)
+    assert app.intake_submitted_snapshot == {"first_name": "New"}
 
 
 def test_persist_tax_encrypts_and_scrubs_plaintext() -> None:

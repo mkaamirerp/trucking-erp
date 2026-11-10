@@ -73,12 +73,30 @@ def _scrub_tax_dict_preserving_last4(data: dict[str, Any], last4: str | None) ->
     return cleaned
 
 
+def application_has_encrypted_tax(app: PersonApplication) -> bool:
+    return bool(getattr(app, "tax_id_encrypted", None))
+
+
+def freeze_intake_submitted_snapshot(app: PersonApplication) -> None:
+    """Replace submitted snapshot with current intake (each applicant submit)."""
+    app.intake_submitted_snapshot = deepcopy(app.intake_payload or {})
+
+
+def assert_application_has_stored_tax_for_submit(app: PersonApplication) -> None:
+    """Require encrypted tax on the application row before SUBMITTED."""
+    if application_has_encrypted_tax(app):
+        return
+    raise ValueError(
+        "A full Social Security number or SIN is required before submitting."
+    )
+
+
 def persist_tax_on_application_from_intake(app: PersonApplication, intake: dict[str, Any]) -> dict[str, Any]:
     """Encrypt full tax id on the application row; return intake with plain tax keys removed."""
     digits, used_sin = extract_plain_tax_digits_from_intake(intake)
     cleaned = scrub_plain_tax_from_intake(intake)
     if not digits:
-        if app.tax_id_last4 and "tax_id_last4" not in cleaned:
+        if application_has_encrypted_tax(app) and app.tax_id_last4 and "tax_id_last4" not in cleaned:
             cleaned["tax_id_last4"] = app.tax_id_last4
         return scrub_plain_tax_from_intake(cleaned)
 
