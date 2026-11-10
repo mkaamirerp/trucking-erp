@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import {
   PERSON_PHONE_KIND_LABEL,
   PERSON_PHONE_KINDS,
@@ -6,6 +7,12 @@ import {
   type PersonPhoneKind,
   type PersonPhoneRow,
 } from "./personPhoneNumbers";
+
+const defaultFieldStyle: CSSProperties = {
+  borderColor: "var(--trk-border)",
+  background: "var(--trk-bg)",
+  color: "var(--trk-text)",
+};
 
 type PersonPhoneNumbersEditorProps = {
   rows: PersonPhoneRow[];
@@ -16,6 +23,8 @@ type PersonPhoneNumbersEditorProps = {
   removeButtonClassName?: string;
   showValidation?: boolean;
   label?: string;
+  /** Applied to type dropdown and number input (People workspace theme). */
+  fieldStyle?: CSSProperties;
 };
 
 export default function PersonPhoneNumbersEditor({
@@ -27,7 +36,10 @@ export default function PersonPhoneNumbersEditor({
   removeButtonClassName = "",
   showValidation = false,
   label = "Phone numbers",
+  fieldStyle,
 }: PersonPhoneNumbersEditorProps) {
+  const controlStyle =
+    fieldStyle === undefined ? undefined : { ...defaultFieldStyle, ...fieldStyle };
   const hasAnyNumber = rows.some((r) => r.number.trim().length > 0);
   const showRequiredError = showValidation && !hasAnyNumber;
 
@@ -49,9 +61,9 @@ export default function PersonPhoneNumbersEditor({
 
   return (
     <div className="space-y-2 sm:col-span-2">
-      <div className="text-sm font-medium" style={{ color: "var(--trk-text, inherit)" }}>
+      <span className="mb-1 block text-xs font-medium" style={{ color: "var(--trk-text-muted, var(--trk-text))" }}>
         {label}
-      </div>
+      </span>
       <div className="space-y-2">
         {rows.map((row) => {
           const used = usedPhoneKinds(rows, row.id);
@@ -59,7 +71,8 @@ export default function PersonPhoneNumbersEditor({
           return (
             <div key={row.id} className="flex flex-wrap items-center gap-2">
               <select
-                className={selectClassName}
+                className={selectClassName || "min-w-[7.5rem] shrink-0 rounded-lg border px-2 py-2 text-sm outline-none"}
+                style={controlStyle ? { ...controlStyle, colorScheme: "dark" } : { colorScheme: "dark" }}
                 value={row.kind}
                 onChange={(e) => updateRow(row.id, { kind: e.target.value as PersonPhoneKind })}
                 aria-label="Phone type"
@@ -72,7 +85,8 @@ export default function PersonPhoneNumbersEditor({
               </select>
               <input
                 type="tel"
-                className={`${inputClassName}${rowErr ? " ring-2 ring-red-500" : ""}`}
+                className={`${inputClassName || "min-w-[10rem] flex-1 rounded-lg border px-3 py-2 text-sm outline-none"}${rowErr ? " ring-2 ring-red-500" : ""}`}
+                style={controlStyle ?? undefined}
                 value={row.number}
                 onChange={(e) => updateRow(row.id, { number: e.target.value })}
                 placeholder="(555) 000-0000"

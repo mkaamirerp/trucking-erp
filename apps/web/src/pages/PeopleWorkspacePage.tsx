@@ -1544,8 +1544,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                   rows={phoneRows}
                   onChange={setPhoneRows}
                   label="Phone numbers"
-                  inputClassName="min-w-[10rem] flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
-                  selectClassName="rounded-lg border px-2 py-2 text-sm outline-none"
+                  fieldStyle={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   addButtonClassName="text-sm font-medium text-orange-500 hover:underline"
                   removeButtonClassName="text-sm text-red-500 hover:underline"
                 />
