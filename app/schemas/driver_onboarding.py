@@ -9,6 +9,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from app.core.validators import normalize_optional_phone
 from app.core.validators import normalize_phone_number as normalize_phone
 
 
@@ -45,7 +46,7 @@ class ApplicantApplicationUpdate(BaseModel):
     @field_validator("phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
-        return normalize_phone(v)
+        return normalize_optional_phone(v)
 
 
 class ApplicantIntakeRequest(BaseModel):
@@ -84,7 +85,7 @@ class PersonApplicationReviewPatch(BaseModel):
     @field_validator("phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
-        return normalize_phone(v)
+        return normalize_optional_phone(v)
 
 
 class ApplicantApplicationOut(BaseModel):

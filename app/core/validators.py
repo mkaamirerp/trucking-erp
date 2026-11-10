@@ -18,6 +18,16 @@ def normalize_country_code(value: str) -> str:
     return v
 
 
+def normalize_optional_phone(value: Optional[str]) -> Optional[str]:
+    """Empty / null optional phones stay cleared; non-empty values are normalized."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    return normalize_phone_number(text)
+
+
 def normalize_phone_number(value: str) -> str:
     v = (value or "").strip()
     if not v:

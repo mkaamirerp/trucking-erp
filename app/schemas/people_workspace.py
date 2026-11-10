@@ -7,6 +7,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
+from app.core.validators import normalize_optional_phone
 from app.core.validators import normalize_phone_number as normalize_phone
 
 PEOPLE_EMPLOYMENT_HISTORY_MAX_ENTRIES = 5
@@ -53,7 +54,7 @@ class PeopleEmploymentHistoryEntry(BaseModel):
     @field_validator("supervisor_phone")
     @classmethod
     def v_supervisor_phone(cls, v: Optional[str]) -> Optional[str]:
-        return normalize_phone(v)
+        return normalize_optional_phone(v)
 
 
 class PeoplePersonalReferenceEntry(BaseModel):
@@ -74,7 +75,7 @@ class PeoplePersonalReferenceEntry(BaseModel):
     @field_validator("phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
-        return normalize_phone(v)
+        return normalize_optional_phone(v)
 
 
 def employment_history_entry_has_content(entry: PeopleEmploymentHistoryEntry) -> bool:
@@ -368,7 +369,7 @@ class PeopleCorePatch(BaseModel):
     @field_validator("phone", "mobile_phone", "home_phone", "work_phone", "emergency_contact_phone")
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
-        return normalize_phone(v)
+        return normalize_optional_phone(v)
 
     @field_validator(
         "middle_name",

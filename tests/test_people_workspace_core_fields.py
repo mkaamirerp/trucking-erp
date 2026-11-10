@@ -13,6 +13,12 @@ from app.schemas.people_workspace import PeopleCorePatch
 from app.services.people_workspace import validate_people_core_patch_field_value
 
 
+def test_people_core_patch_accepts_null_optional_phones() -> None:
+    p = PeopleCorePatch(home_phone=None, work_phone=None, mobile_phone=None, phone=None)
+    assert p.home_phone is None
+    assert p.work_phone is None
+
+
 def test_people_core_patch_accepts_identity_and_phone_fields() -> None:
     p = PeopleCorePatch(
         middle_name="Q",

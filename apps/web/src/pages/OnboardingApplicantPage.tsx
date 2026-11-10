@@ -13,6 +13,13 @@ import {
   type PersonApplication,
 } from "../api";
 import DLUploadStep from "../components/DLUploadStep";
+import PersonPhoneNumbersEditor from "../components/PersonPhoneNumbersEditor";
+import {
+  applicantIntakePhonesFromRows,
+  firstNonEmptyPhone,
+  phoneRowsFromIntake,
+  type PersonPhoneRow,
+} from "../components/personPhoneNumbers";
 import {
   cleanIntakeText,
   hydrateOnboardingFormFromIntake,
@@ -364,6 +371,7 @@ export default function OnboardingApplicantPage() {
 
   // Step 2 local state
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [phoneRows, setPhoneRows] = useState<PersonPhoneRow[]>(() => phoneRowsFromIntake({ phone: "" }));
   const [taxIdOnFile, setTaxIdOnFile] = useState(false);
   const [taxIdOnFileLast4, setTaxIdOnFileLast4] = useState<string | null>(null);
 
@@ -406,16 +414,24 @@ export default function OnboardingApplicantPage() {
         setApp(data);
         applyTaxIdFromApplication(data);
         const intake = (data.intake_payload as any) || {};
-        setForm((f) =>
-          hydrateOnboardingFormFromIntake(
-            {
-              ...f,
-              email: data.email || cleanIntakeText(intake.email) || f.email,
-              phone: data.phone || cleanIntakeText(intake.phone) || f.phone,
-            },
-            intake,
-            "initial",
-          ),
+        const hydrated = hydrateOnboardingFormFromIntake(
+          {
+            ...EMPTY_FORM,
+            email: data.email || cleanIntakeText(intake.email) || "",
+            phone: data.phone || cleanIntakeText(intake.phone) || "",
+          },
+          intake,
+          "initial",
+        );
+        setForm(hydrated);
+        setPhoneRows(
+          phoneRowsFromIntake({
+            phone: hydrated.phone || cleanIntakeText(intake.phone) || data.phone,
+            mobile_phone: cleanIntakeText(intake.mobile_phone),
+            home_phone: cleanIntakeText(intake.home_phone),
+            work_phone: cleanIntakeText(intake.work_phone),
+            whatsapp_phone: cleanIntakeText(intake.whatsapp_phone),
+          }),
         );
         setPreviewUrl((prev) => {
           (["CDL_FRONT", "CDL_BACK"] as DocType[]).forEach((docType) => {
@@ -734,7 +750,7 @@ export default function OnboardingApplicantPage() {
       trim(form.first_name).length > 0 &&
       trim(form.last_name).length > 0 &&
       trim(form.email).length > 0 &&
-      trim(form.phone).length > 0 &&
+      firstNonEmptyPhone(phoneRows).length > 0 &&
       trim(form.address_street).length > 0 &&
       trim(form.address_city).length > 0 &&
       (trim(form.address_region).length > 0 || hasPostalOrZip) &&
@@ -748,7 +764,7 @@ export default function OnboardingApplicantPage() {
     if (!(form.first_name || "").trim()) missing.push("First Name");
     if (!(form.last_name || "").trim()) missing.push("Last Name");
     if (!(form.email || "").trim()) missing.push("Email");
-    if (!(form.phone || "").trim()) missing.push("Phone");
+    if (!firstNonEmptyPhone(phoneRows)) missing.push("Phone");
     if (!(form.address_street || "").trim()) missing.push("Street Address");
     if (!(form.address_city || "").trim()) missing.push("City");
     const cc = (form.address_country || "").trim().toUpperCase();
@@ -819,7 +835,7 @@ export default function OnboardingApplicantPage() {
     try {
       const payload = mergeIntakeForSave(
         ((app.intake_payload as any) || {}) as Record<string, unknown>,
-        form,
+        { ...form, phone: firstNonEmptyPhone(phoneRows) },
         {
           jobs,
           refs,
@@ -827,6 +843,7 @@ export default function OnboardingApplicantPage() {
           agree_background_check: agree2,
           agree_dot_compliance: agree3,
           onboarding_step: nextStep,
+          ...applicantIntakePhonesFromRows(phoneRows),
         },
       );
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
@@ -849,13 +866,14 @@ export default function OnboardingApplicantPage() {
     try {
       const payload = mergeIntakeForSave(
         ((app.intake_payload as any) || {}) as Record<string, unknown>,
-        form,
+        { ...form, phone: firstNonEmptyPhone(phoneRows) },
         {
           jobs,
           refs,
           agree_info_accurate: agree1,
           agree_background_check: agree2,
           agree_dot_compliance: agree3,
+          ...applicantIntakePhonesFromRows(phoneRows),
         },
       );
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
@@ -922,7 +940,6 @@ export default function OnboardingApplicantPage() {
       const payload = {
         first_name: form.first_name,
         last_name: form.last_name,
-        phone: form.phone,
         email: form.email,
         address_street: form.address_street,
         address_city: form.address_city,
@@ -931,6 +948,7 @@ export default function OnboardingApplicantPage() {
         zip_code: form.zip_code,
         address_country: form.address_country,
         notes: form.notes,
+        ...applicantIntakePhonesFromRows(phoneRows),
       };
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
@@ -955,7 +973,6 @@ export default function OnboardingApplicantPage() {
       const payload = {
         first_name: form.first_name,
         last_name: form.last_name,
-        phone: form.phone,
         email: form.email,
         address_street: form.address_street,
         address_city: form.address_city,
@@ -964,6 +981,7 @@ export default function OnboardingApplicantPage() {
         zip_code: form.zip_code,
         address_country: form.address_country,
         notes: form.notes,
+        ...applicantIntakePhonesFromRows(phoneRows),
       };
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
@@ -999,9 +1017,18 @@ export default function OnboardingApplicantPage() {
               <Field label="Email">
                 <input className={`${inp} ${showValidationStep1 && !(form.email || "").trim() ? inpErr : ""}`} type="email" value={form.email} onChange={e => setF("email", e.target.value)} placeholder="you@email.com" />
               </Field>
-              <Field label="Phone">
-                <input className={`${inp} ${showValidationStep1 && !(form.phone || "").trim() ? inpErr : ""}`} type="tel" value={form.phone} onChange={e => setF("phone", e.target.value)} placeholder="(555) 000-0000" />
-              </Field>
+              <div className="col-span-2">
+                <PersonPhoneNumbersEditor
+                  rows={phoneRows}
+                  onChange={setPhoneRows}
+                  label="Phone numbers"
+                  showValidation={showValidationStep1}
+                  inputClassName={inp}
+                  selectClassName={sel}
+                  addButtonClassName="text-sm font-medium text-orange-400 hover:underline"
+                  removeButtonClassName="text-sm text-red-400 hover:underline"
+                />
+              </div>
               <div className="col-span-2">
                 <Field label="Street Address">
                   <input className={`${inp} ${showValidationStep1 && !(form.address_street || "").trim() ? inpErr : ""}`} value={form.address_street} onChange={e => setF("address_street", e.target.value)} placeholder="Street Address" />
@@ -1296,9 +1323,18 @@ export default function OnboardingApplicantPage() {
                 <Field label="Email">
                   <input className={`${inp} ${showValidationStep1 && !(form.email || "").trim() ? inpErr : ""}`} type="email" value={form.email} onChange={e => setF("email", e.target.value)} placeholder="you@email.com" />
                 </Field>
-                <Field label="Phone">
-                  <input className={`${inp} ${showValidationStep1 && !(form.phone || "").trim() ? inpErr : ""}`} type="tel" value={form.phone} onChange={e => setF("phone", e.target.value)} placeholder="(555) 000-0000" />
-                </Field>
+                <div className="col-span-2">
+                  <PersonPhoneNumbersEditor
+                    rows={phoneRows}
+                    onChange={setPhoneRows}
+                    label="Phone numbers"
+                    showValidation={showValidationStep1}
+                    inputClassName={inp}
+                    selectClassName={sel}
+                    addButtonClassName="text-sm font-medium text-orange-400 hover:underline"
+                    removeButtonClassName="text-sm text-red-400 hover:underline"
+                  />
+                </div>
                 <div className="col-span-2">
                   <Field label="Street Address">
                     <input className={`${inp} ${showValidationStep1 && !(form.address_street || "").trim() ? inpErr : ""}`} value={form.address_street} onChange={e => setF("address_street", e.target.value)} placeholder="Street Address" />

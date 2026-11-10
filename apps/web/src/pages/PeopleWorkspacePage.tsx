@@ -24,6 +24,13 @@ import PeopleDirectoryRoutes from "./people-directory/PeopleDirectoryRoutes";
 import { showPersonDirectoryTab } from "./people-directory/personTabVisibility";
 import { PEOPLE_DIR, type PersonTabId } from "./people-directory/constants";
 import PersonComplianceChecklist from "./people-directory/PersonComplianceChecklist";
+import PersonPhoneNumbersEditor from "../components/PersonPhoneNumbersEditor";
+import {
+  fieldsFromPhoneRows,
+  firstNonEmptyPhone,
+  phoneRowsFromFields,
+  type PersonPhoneRow,
+} from "../components/personPhoneNumbers";
 
 const C = {
   bg: "var(--trk-bg)",
@@ -941,6 +948,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
 
   const [detail, setDetail] = useState<PeopleDetail | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
+  const [phoneRows, setPhoneRows] = useState<PersonPhoneRow[]>(() => phoneRowsFromFields({}));
   const [jobs, setJobs] = useState<PeopleJobEntry[]>([{ ...EMPTY_PEOPLE_JOB }]);
   const [refs, setRefs] = useState<PeopleRefEntry[]>([
     { ...EMPTY_PEOPLE_REF },
@@ -977,6 +985,14 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
       const [d, audit] = await Promise.all([getPersonWorkspaceDetail(id), fetchMaintenanceAudit()]);
       setDetail(d);
       setForm(detailToForm(d));
+      setPhoneRows(
+        phoneRowsFromFields({
+          phone: d.phone,
+          mobile_phone: d.mobile_phone,
+          home_phone: d.home_phone,
+          work_phone: d.work_phone,
+        }),
+      );
       setJobs(parseJobsFromDetail(d));
       setRefs(parseRefsFromDetail(d));
       setDriverForm(detailToDriverForm(d));
@@ -1004,6 +1020,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
     setError(null);
     setNotice(null);
     try {
+      const phones = fieldsFromPhoneRows(phoneRows);
       const res = await patchPersonWorkspaceCore(id, {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
@@ -1011,10 +1028,10 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
         date_of_birth: form.date_of_birth.trim() || null,
         sex: form.sex.trim() || null,
         height: form.height.trim() || null,
-        phone: form.phone.trim() || null,
-        mobile_phone: form.mobile_phone.trim() || null,
-        home_phone: form.home_phone.trim() || null,
-        work_phone: form.work_phone.trim() || null,
+        phone: phones.phone,
+        mobile_phone: phones.mobile_phone,
+        home_phone: phones.home_phone,
+        work_phone: phones.work_phone,
         email: form.email.trim() || null,
         street_address: form.street_address.trim() || null,
         city: form.city.trim() || null,
@@ -1063,6 +1080,14 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
       });
       setDetail(res.person);
       setForm(detailToForm(res.person));
+      setPhoneRows(
+        phoneRowsFromFields({
+          phone: res.person.phone,
+          mobile_phone: res.person.mobile_phone,
+          home_phone: res.person.home_phone,
+          work_phone: res.person.work_phone,
+        }),
+      );
       setJobs(parseJobsFromDetail(res.person));
       setRefs(parseRefsFromDetail(res.person));
       setDriverForm(detailToDriverForm(res.person));
@@ -1383,7 +1408,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
               <div className="pd-kv">
                 <div>
                   <span className="pd-sub">Mobile</span>
-                  <b>{fmt(form.mobile_phone || form.phone)}</b>
+                  <b>{fmt(firstNonEmptyPhone(phoneRows))}</b>
                 </div>
                 <div>
                   <span className="pd-sub">Email</span>
@@ -1515,38 +1540,15 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                 Contact & address
               </h2>
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Primary phone (dispatch)">
-                  <input
-                    value={form.phone}
-                    onChange={(e) => setForm((f) => (f ? { ...f, phone: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Mobile">
-                  <input
-                    value={form.mobile_phone}
-                    onChange={(e) => setForm((f) => (f ? { ...f, mobile_phone: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Home phone">
-                  <input
-                    value={form.home_phone}
-                    onChange={(e) => setForm((f) => (f ? { ...f, home_phone: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="Work phone">
-                  <input
-                    value={form.work_phone}
-                    onChange={(e) => setForm((f) => (f ? { ...f, work_phone: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
+                <PersonPhoneNumbersEditor
+                  rows={phoneRows}
+                  onChange={setPhoneRows}
+                  label="Phone numbers"
+                  inputClassName="min-w-[10rem] flex-1 rounded-lg border px-3 py-2 text-sm outline-none"
+                  selectClassName="rounded-lg border px-2 py-2 text-sm outline-none"
+                  addButtonClassName="text-sm font-medium text-orange-500 hover:underline"
+                  removeButtonClassName="text-sm text-red-500 hover:underline"
+                />
                 <FormField label="Email">
                   <input
                     type="email"
