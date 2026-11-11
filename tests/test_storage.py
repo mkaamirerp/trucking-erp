@@ -197,15 +197,48 @@ class TestGetStorage:
                 assert isinstance(backend, S3StorageBackend)
 
 
-def test_storage_provider_policy_requires_s3_outside_tests() -> None:
+def test_storage_provider_policy_local_with_storage_dir() -> None:
     from app.core.config import Settings, enforce_storage_provider_policy
 
-    bad = Settings(environment="production", storage_provider="local", jwt_secret="x" * 32)
-    with pytest.raises(RuntimeError, match="STORAGE_PROVIDER must be 's3'"):
+    db = "postgresql://u:p@truckerp-postgres:5432/trucking_erp"
+    ok = Settings(
+        environment="production",
+        storage_provider="local",
+        local_storage_dir="/app/storage_persistent",
+        jwt_secret="x" * 32,
+        database_url=db,
+    )
+    enforce_storage_provider_policy(ok)
+
+    ok_test = Settings(environment="test", storage_provider="local", jwt_secret="test-secret", database_url=db)
+    enforce_storage_provider_policy(ok_test)
+
+
+def test_storage_provider_policy_local_without_storage_dir_in_production() -> None:
+    from app.core.config import Settings, enforce_storage_provider_policy
+
+    bad = Settings(
+        environment="production",
+        storage_provider="local",
+        local_storage_dir=None,
+        jwt_secret="x" * 32,
+        database_url="postgresql://u:p@truckerp-postgres:5432/trucking_erp",
+    )
+    with pytest.raises(RuntimeError, match="STORAGE_PROVIDER=local requires LOCAL_STORAGE_DIR"):
         enforce_storage_provider_policy(bad)
 
-    ok = Settings(environment="test", storage_provider="local", jwt_secret="test-secret")
-    enforce_storage_provider_policy(ok)
+
+def test_storage_provider_policy_unknown_provider() -> None:
+    from app.core.config import Settings, enforce_storage_provider_policy
+
+    bad = Settings(
+        environment="production",
+        storage_provider="azure",
+        jwt_secret="x" * 32,
+        database_url="postgresql://u:p@truckerp-postgres:5432/trucking_erp",
+    )
+    with pytest.raises(RuntimeError, match="Unknown STORAGE_PROVIDER"):
+        enforce_storage_provider_policy(bad)
 
 
 def _local_backend(tmp_path: Path, *, company_docs_dir: str | None = None) -> LocalStorageBackend:

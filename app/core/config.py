@@ -161,8 +161,8 @@ class Settings(BaseSettings):
     # Step 4: stored RBAC matrix enforcement on pilot-gated routes. Default off.
     rbac_policy_enforcement: bool = False
 
-    # Durable committed tenant documents: S3 only (local durable allowed in test/ci only).
-    storage_provider: str = "s3"
+    # Durable committed tenant documents: local by default; S3 when explicitly configured.
+    storage_provider: str = "local"
     aws_region: str = "us-east-1"
     s3_bucket: str = "truckerp-015421055625-us-east-1-an"
     s3_prefix: str = ""
@@ -216,39 +216,33 @@ enforce_jwt_secret_policy(settings)
 def durable_storage_allows_local(cfg: Settings | None = None) -> bool:
     """Local ``LocalStorageBackend`` for durable bytes.
 
-    Permitted in pytest/CI and in explicit on-disk dev labs (``ENVIRONMENT=development`` with
-    ``LOCAL_STORAGE_DIR`` set — Windows docker-compose.windows.yml pattern). Not for EC2/prod.
+    Permitted in pytest/CI and whenever ``LOCAL_STORAGE_DIR`` is set (any ``ENVIRONMENT``).
     """
     s = cfg or settings
     env = (s.environment or "").lower().strip()
     if env in TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS:
         return True
-    if env == "development" and (s.local_storage_dir or "").strip():
+    if (s.local_storage_dir or "").strip():
         return True
     return False
 
 
 def enforce_storage_provider_policy(cfg: Settings | None = None) -> None:
-    """
-    Fail closed unless durable storage is S3 (owner policy).
-    ``STORAGE_PROVIDER=local`` is permitted only when ENVIRONMENT is test|testing|ci.
-    Staging scratch remains on local disk via ``get_staging_storage()`` regardless.
-    """
+    """``STORAGE_PROVIDER=local`` when ``durable_storage_allows_local()``; fail on unknown provider."""
     s = cfg or settings
     provider = (s.storage_provider or "").lower().strip()
     if provider == "s3":
         return
     if provider == "local" and durable_storage_allows_local(s):
         return
-    if durable_storage_allows_local(s):
+    if provider == "local":
         raise RuntimeError(
-            "STORAGE_PROVIDER must be 's3' or 'local' when ENVIRONMENT is test|testing|ci "
-            f"(got {s.storage_provider!r})."
+            "STORAGE_PROVIDER=local requires LOCAL_STORAGE_DIR or ENVIRONMENT in "
+            f"{sorted(TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS)!r} "
+            f"(ENVIRONMENT={s.environment!r})."
         )
     raise RuntimeError(
-        "STORAGE_PROVIDER must be 's3' in this environment. "
-        "Local durable storage is not permitted outside automated tests "
-        f"(ENVIRONMENT={s.environment!r}, STORAGE_PROVIDER={s.storage_provider!r})."
+        f"Unknown STORAGE_PROVIDER {s.storage_provider!r}; use 's3' or 'local'."
     )
 
 
