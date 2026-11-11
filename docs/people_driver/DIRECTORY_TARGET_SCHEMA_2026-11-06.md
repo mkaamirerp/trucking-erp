@@ -95,9 +95,9 @@ What the person **does**. A person can hold several roles. Table **exists today*
 
 ---
 
-## `person_credentials` (new)
+## `person_credentials` (new) — **built 2026-11-10**
 
-Licences and certificates for **any** role. Replaces **`driver_profiles`** and licence columns that were on **`drivers`**.
+Licences and certificates for **any** role. Replaces **`driver_profiles`** and licence columns that were on **`drivers`** and **`people`** (licence/medical scalars removed from `people` on laptop line `drop_people_licence_columns_*`).
 
 | Column | Type | Rule |
 |--------|------|------|
@@ -122,7 +122,7 @@ Licences and certificates for **any** role. Replaces **`driver_profiles`** and l
 
 ---
 
-## `person_documents` and `person_document_files`
+## `people_documents` and `people_document_files`
 
 Renamed from **`driver_documents`** / **`driver_document_files`**. Linked to **`person_id`**, not **`driver_id`**.
 

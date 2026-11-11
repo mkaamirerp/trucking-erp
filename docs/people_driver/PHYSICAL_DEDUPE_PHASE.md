@@ -92,9 +92,9 @@ Each row is: **inventory writers → inventory readers → stop writes → migra
 |------|--------|--------------|
 | **D1** | **`drivers`** contact columns | High read/write surface; approve sync still writes |
 | **D2** | **`drivers.license_*`** | **Shipped (`092c296`):** interim read via **`driver_profiles`**; drop driver licence columns. **Superseded:** permanent home → **`person_credentials`**. |
-| **D-new** | **`person_credentials` DDL** | Blocked on owner sign-off of target schema |
+| **D-new** | **`person_credentials` DDL** | **Built 2026-11-10:** `person_credentials_{fmp,x5}` + copy; licence/medical scalars dropped from `people` via `drop_people_licence_columns_{fmp,x5}` |
 | **D-new** | **`person_applications` column drop** | **Code pushed (`880ff43b+`):** JSON SoT; pin migrations `drop_person_applications_contact_columns_{fmp,x5}` after API; no column backfill |
-| **D-new** | **`driver_documents` rename** | **Step 2:** **`person_documents`** + `person_id`; one **FMP/x5** pair |
+| **D-new** | **`people_documents` rename** | **Done:** table is **`people_documents`** / **`people_document_files`** (person-scoped) |
 | **D3** | **`drivers.payee_id`** | **Payroll checkpoint** — design STOP until owner decides link |
 | **D4** | **`payees.display_name`** for person payees | Payroll/settlement read audit |
 | **D5** | **`tenant_users`** name columns | Auth sync + admin UI reads |
