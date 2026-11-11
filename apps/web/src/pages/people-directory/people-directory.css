@@ -22,32 +22,65 @@
   --pd-info-bg: #0f2240;
   --pd-shade: rgba(4, 8, 16, 0.62);
   --pd-mono: ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
+  /* Main workspace gutter (matches person profile). */
+  --pd-gutter-x: 12px;
+  --pd-gutter-x-end: 16px;
+  --pd-gutter-y-top: 12px;
+  --pd-gutter-y-bottom: 48px;
+  --pd-section-gap: 12px;
+  --pd-blade-gap: 10px;
   color: var(--pd-fg);
   font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-  margin: -24px;
-  min-height: calc(100vh - 56px);
+  margin: 0;
+  min-height: calc(100vh - var(--trk-topnav-height, 3.5rem));
 }
 
 .people-directory .pd-app {
   display: flex;
-  min-height: calc(100vh - 56px);
+  flex-direction: column;
+  min-height: calc(100vh - var(--trk-topnav-height, 3.5rem));
+}
+
+.people-directory .pd-head {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  align-items: stretch;
+  min-height: 52px;
+  border-bottom: 1px solid var(--pd-line);
+  background: var(--pd-panel);
+}
+
+.people-directory .pd-body {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }
 
 .people-directory .pd-rail {
-  width: 246px;
+  width: 232px;
   flex-shrink: 0;
   background: var(--pd-panel);
   border-right: 1px solid var(--pd-line);
-  padding: 20px 12px 12px;
+  padding: 8px 6px 12px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 1px;
 }
 
 .people-directory .pd-brand {
-  margin: 2px 0 16px;
-  padding: 4px 11px 17px;
-  border-bottom: 1px solid var(--pd-line);
+  margin: 0;
+  width: 232px;
+  flex-shrink: 0;
+  padding: 8px var(--pd-gutter-x);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-right: 1px solid var(--pd-line);
+  border-bottom: 0;
 }
 
 .people-directory .pd-brand b {
@@ -65,14 +98,14 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--pd-faint);
-  padding: 14px 10px 6px;
+  padding: 10px 8px 4px;
 }
 
 .people-directory .pd-rail a {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: 8px;
   color: var(--pd-muted);
   text-decoration: none;
@@ -105,16 +138,17 @@
 }
 
 .people-directory .pd-top {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  position: relative;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--pd-line);
-  background: var(--pd-panel);
-  min-height: 66px;
+  padding: 0 var(--pd-gutter-x);
+  border-bottom: 0;
+  background: transparent;
+  min-height: 52px;
+  box-sizing: border-box;
+  min-width: 0;
 }
 
 .people-directory .pd-crumbs {
@@ -163,14 +197,47 @@
 }
 
 .people-directory .pd-content {
-  padding: 25px 28px 70px;
+  padding: var(--pd-gutter-y-top) var(--pd-gutter-x-end) var(--pd-gutter-y-bottom) var(--pd-gutter-x);
   display: flex;
   flex-direction: column;
-  gap: 17px;
+  gap: var(--pd-section-gap);
   min-width: 0;
-  max-width: 1670px;
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
+  box-sizing: border-box;
+}
+
+/* Person detail: vertical rhythm via .pd-person-stack, not content gap */
+.people-directory .pd-content:has(.pd-person-stack) {
+  gap: 0;
+}
+
+.people-directory .pd-person-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.people-directory .pd-person-stack > .pd-cmd {
+  margin-bottom: 0;
+  padding: 2px 4px;
+  gap: 0;
+}
+
+.people-directory .pd-person-stack > .pd-cmd .pd-cmd-btn {
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+.people-directory .pd-person-stack > .pd-cmd .pd-cmd-sep {
+  margin: 2px 4px;
+}
+
+.people-directory .pd-person-stack > .pd-blade {
+  gap: var(--pd-blade-gap);
 }
 
 .people-directory h1.pd-title {
@@ -198,7 +265,7 @@
   background: var(--pd-panel);
   border: 1px solid var(--pd-line);
   border-radius: 12px;
-  padding: 19px 20px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -369,7 +436,7 @@
 
 .people-directory .pd-blade {
   display: flex;
-  gap: 16px;
+  gap: var(--pd-blade-gap);
   align-items: flex-start;
   flex-wrap: wrap;
 }
@@ -447,9 +514,9 @@
   background: linear-gradient(110deg, var(--pd-panel), var(--pd-panel) 53%, var(--pd-accent-soft));
   border: 1px solid var(--pd-line);
   border-radius: 14px;
-  padding: 21px 24px;
+  padding: 16px 18px;
   display: flex;
-  gap: 20px;
+  gap: 14px;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
@@ -506,7 +573,8 @@
   }
 
   .people-directory .pd-content {
-    padding: 18px 12px 50px;
+    padding: var(--pd-gutter-y-top) var(--pd-gutter-x) 40px;
+    gap: var(--pd-section-gap);
   }
 }
 
@@ -524,11 +592,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 5px;
+  padding: 4px;
   border: 1px solid var(--pd-line);
   border-radius: 8px;
   background: var(--pd-panel);
-  margin-bottom: 14px;
+  margin-bottom: 0;
 }
 
 .people-directory .pd-cmd-btn {

@@ -197,6 +197,14 @@
   max-width: none;
 }
 
+/* People Directory — edge-to-edge workspace (same intent as dispatch home). */
+.trk-app-main:has(.people-directory) {
+  gap: 0;
+  padding: 0;
+  overflow: auto;
+  max-width: none;
+}
+
 .trk-page--dense {
   width: 100%;
   max-width: 100%;

@@ -73,45 +73,13 @@ function ShellInner() {
   return (
     <div className="people-directory">
       <div className="pd-app">
-        <nav className={`pd-rail${railOpen ? " pd-open" : ""}`} aria-label="Directory">
+        <header className="pd-head">
           <div className="pd-brand">
             <b>
               TruckERP <span style={{ color: "var(--pd-accent)" }}>Directory</span>
             </b>
             <div className="pd-workspace">People · universal directory</div>
           </div>
-          <NavLink to={PEOPLE_DIR.overview} end className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Overview
-          </NavLink>
-          <div className="pd-grp">Manage</div>
-          <NavLink to={PEOPLE_DIR.directory} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            All people
-          </NavLink>
-          <NavLink to={PEOPLE_DIR.newHires} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            New hires
-          </NavLink>
-          <NavLink to={PEOPLE_DIR.groups} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Groups
-          </NavLink>
-          <NavLink to={PEOPLE_DIR.roles} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Roles &amp; access
-          </NavLink>
-          <NavLink to={PEOPLE_DIR.terminated} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Employment ended
-          </NavLink>
-          <div className="pd-grp">Monitor</div>
-          <NavLink to={PEOPLE_DIR.audit} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Audit log
-          </NavLink>
-          <NavLink to={PEOPLE_DIR.signIns} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Sign-in log
-          </NavLink>
-          <div className="pd-grp">Until parity verified</div>
-          <NavLink to={PEOPLE_DIR.legacy} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Classic people UI
-          </NavLink>
-        </nav>
-        <div className="pd-main">
           <div className="pd-top">
             <button type="button" className="pd-btn pd-menu-btn" aria-label="Open menu" onClick={() => setRailOpen((v) => !v)}>
               Menu
@@ -144,9 +112,45 @@ function ShellInner() {
               </label>
             </form>
           </div>
+        </header>
+        <div className="pd-body">
+        <nav className={`pd-rail${railOpen ? " pd-open" : ""}`} aria-label="Directory">
+          <NavLink to={PEOPLE_DIR.overview} end className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Overview
+          </NavLink>
+          <div className="pd-grp">Manage</div>
+          <NavLink to={PEOPLE_DIR.directory} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            All people
+          </NavLink>
+          <NavLink to={PEOPLE_DIR.newHires} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            New hires
+          </NavLink>
+          <NavLink to={PEOPLE_DIR.groups} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Groups
+          </NavLink>
+          <NavLink to={PEOPLE_DIR.roles} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Roles &amp; access
+          </NavLink>
+          <NavLink to={PEOPLE_DIR.terminated} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Employment ended
+          </NavLink>
+          <div className="pd-grp">Monitor</div>
+          <NavLink to={PEOPLE_DIR.audit} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Audit log
+          </NavLink>
+          <NavLink to={PEOPLE_DIR.signIns} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Sign-in log
+          </NavLink>
+          <div className="pd-grp">Until parity verified</div>
+          <NavLink to={PEOPLE_DIR.legacy} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
+            Classic people UI
+          </NavLink>
+        </nav>
+        <div className="pd-main">
           <div className="pd-content">
             <Outlet />
           </div>
+        </div>
         </div>
       </div>
     </div>

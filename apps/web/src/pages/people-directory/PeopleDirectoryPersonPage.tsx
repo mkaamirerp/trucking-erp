@@ -131,112 +131,202 @@ export default function PeopleDirectoryPersonPage() {
   const roleNames = d.roles.filter((r) => r.is_active).map((r) => humanize(r.role_code));
 
   return (
-    <>
+    <div className="pd-person-stack">
       <div
         className="pd-card"
         style={{
           flexDirection: "row",
           flexWrap: "wrap",
-          alignItems: "center",
-          gap: "18px 24px",
-          marginBottom: 14,
+          alignItems: "flex-start",
+          gap: "12px 16px",
         }}
       >
-        <div style={{ position: "relative", width: 88, height: 88, flexShrink: 0 }}>
-          <div
-            role="img"
-            aria-label="Profile photo"
-            style={{
-              width: 88,
-              height: 88,
-              borderRadius: "50%",
-              background: "var(--pd-hover)",
-              border: "2px solid var(--pd-line2)",
-              display: "flex",
-              alignItems: "flex-end",
-              justifyContent: "center",
-              overflow: "hidden",
-              boxSizing: "border-box",
-            }}
-          >
-            <svg aria-hidden="true" width="70" height="70" viewBox="0 0 24 24" fill="#3a4b6e">
-              <circle cx="12" cy="9" r="4.2" />
-              <path d="M3.5 23c0-5 3.8-8.2 8.5-8.2s8.5 3.2 8.5 8.2z" />
-            </svg>
+        <div
+          style={{
+            flex: "0 1 auto",
+            minWidth: 0,
+            maxWidth: "100%",
+            display: "flex",
+            flexDirection: "column",
+            gap: 6,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", gap: 14, minWidth: 0 }}>
+            <div style={{ position: "relative", width: 88, height: 88, flexShrink: 0 }}>
+              <div
+                role="img"
+                aria-label="Profile photo"
+                style={{
+                  width: 88,
+                  height: 88,
+                  borderRadius: "50%",
+                  background: "var(--pd-hover)",
+                  border: "2px solid var(--pd-line2)",
+                  display: "flex",
+                  alignItems: "flex-end",
+                  justifyContent: "center",
+                  overflow: "hidden",
+                  boxSizing: "border-box",
+                }}
+              >
+                <svg aria-hidden="true" width="70" height="70" viewBox="0 0 24 24" fill="#3a4b6e">
+                  <circle cx="12" cy="9" r="4.2" />
+                  <path d="M3.5 23c0-5 3.8-8.2 8.5-8.2s8.5 3.2 8.5 8.2z" />
+                </svg>
+              </div>
+              <button
+                type="button"
+                disabled
+                title="Not available yet"
+                aria-label="Change photo"
+                style={{
+                  position: "absolute",
+                  right: -2,
+                  bottom: -2,
+                  width: 30,
+                  height: 30,
+                  borderRadius: "50%",
+                  border: "2px solid var(--pd-bg)",
+                  background: "var(--pd-accent)",
+                  color: "var(--pd-accent-ink)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: 0,
+                }}
+              >
+                <svg
+                  aria-hidden="true"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+                  <circle cx="12" cy="13" r="3.5" />
+                </svg>
+              </button>
+            </div>
+
+            <div style={{ minWidth: 0, flex: "1 1 200px", paddingTop: 2 }}>
+              <h1 className="pd-title" style={{ fontSize: 22, margin: "0 0 2px", lineHeight: 1.2 }}>
+                {personDisplayName(d)}
+              </h1>
+              <div className="pd-sub" style={{ marginBottom: 6 }}>
+                {d.email || "—"}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 6 }}>
+                <span className="pd-sub" style={{ fontSize: 12 }}>
+                  Roles
+                </span>
+                {roleNames.length === 0 ? (
+                  <span className="pd-sub">—</span>
+                ) : (
+                  roleNames.map((r) => (
+                    <span
+                      key={r}
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 600,
+                        padding: "3px 10px",
+                        borderRadius: 999,
+                        background: "var(--pd-accent-soft)",
+                        color: "#f0a35e",
+                        border: "1px solid rgba(213,106,23,0.4)",
+                      }}
+                    >
+                      {r}
+                    </span>
+                  ))
+                )}
+              </div>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+                <span className={`pd-pill ${lifecyclePillClass(d.status)}`}>{lifecycleLabel(d.status)}</span>
+                <span className={`pd-pill ${signInPill.cls}`}>{signInPill.label}</span>
+              </div>
+            </div>
           </div>
-          <button
-            type="button"
-            disabled
-            title="Not available yet"
-            aria-label="Change photo"
+
+          <div
             style={{
-              position: "absolute",
-              right: -2,
-              bottom: -2,
-              width: 30,
-              height: 30,
-              borderRadius: "50%",
-              border: "2px solid var(--pd-bg)",
-              background: "var(--pd-accent)",
-              color: "var(--pd-accent-ink)",
               display: "flex",
               alignItems: "center",
-              justifyContent: "center",
-              padding: 0,
+              gap: 10,
+              flexWrap: "wrap",
+              minWidth: 0,
+              alignSelf: "flex-start",
+              maxWidth: "100%",
             }}
           >
-            <svg
-              aria-hidden="true"
-              width="15"
-              height="15"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-              <circle cx="12" cy="13" r="3.5" />
-            </svg>
-          </button>
-        </div>
-
-        <div style={{ minWidth: 0, flex: "0 1 300px" }}>
-          <h1 className="pd-title" style={{ fontSize: 22, margin: "0 0 2px" }}>
-            {personDisplayName(d)}
-          </h1>
-          <div className="pd-sub" style={{ marginBottom: 8 }}>
-            {d.email || "—"}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", marginBottom: 8 }}>
-            <span className="pd-sub" style={{ fontSize: 12 }}>
-              Roles
+            <span className="pd-sub" style={{ fontSize: 12, flexShrink: 0 }}>
+              User ID
             </span>
-            {roleNames.length === 0 ? (
-              <span className="pd-sub">—</span>
-            ) : (
-              roleNames.map((r) => (
-                <span
-                  key={r}
+            <div
+              className="pd-user-id-chip"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                minWidth: 0,
+                maxWidth: "100%",
+                padding: "7px 10px",
+                borderRadius: 8,
+                border: "1px solid var(--pd-line2)",
+                background: "var(--pd-panel2)",
+                boxSizing: "border-box",
+              }}
+            >
+              <b
+                style={{
+                  fontFamily: "var(--pd-mono)",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  whiteSpace: "nowrap",
+                }}
+                title={d.user_id ? `truckerp|${d.user_id}` : undefined}
+              >
+                {d.user_id ? `truckerp|${d.user_id}` : "—"}
+              </b>
+              {d.user_id ? (
+                <button
+                  type="button"
+                  className="pd-cmd-btn"
+                  aria-label="Copy User ID"
+                  title="Copy User ID"
                   style={{
-                    fontSize: 12,
-                    fontWeight: 600,
-                    padding: "3px 10px",
-                    borderRadius: 999,
-                    background: "var(--pd-accent-soft)",
-                    color: "#f0a35e",
-                    border: "1px solid rgba(213,106,23,0.4)",
+                    flexShrink: 0,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    padding: "4px 6px",
+                    minHeight: 0,
+                    lineHeight: 0,
+                  }}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(`truckerp|${d.user_id}`);
                   }}
                 >
-                  {r}
-                </span>
-              ))
-            )}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
-            <span className={`pd-pill ${lifecyclePillClass(d.status)}`}>{lifecycleLabel(d.status)}</span>
-            <span className={`pd-pill ${signInPill.cls}`}>{signInPill.label}</span>
+                  <svg
+                    aria-hidden="true"
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                  </svg>
+                </button>
+              ) : null}
+            </div>
           </div>
         </div>
 
@@ -245,44 +335,15 @@ export default function PeopleDirectoryPersonPage() {
             flex: "1 1 520px",
             minWidth: 0,
             borderLeft: "1px solid var(--pd-line)",
-            paddingLeft: 24,
+            paddingLeft: 16,
             display: "grid",
             gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
             gap: "14px 20px",
           }}
         >
-          <div key="Employee ID" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-            <span className="pd-sub" style={{ fontSize: 12 }}>
-              Employee ID
-            </span>
-            <b style={{ fontFamily: "var(--pd-mono)" }}>
-              {d.employee_number != null ? String(d.employee_number) : "—"}
-            </b>
-          </div>
-          <div key="User ID" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-            <span className="pd-sub" style={{ fontSize: 12 }}>
-              User ID
-            </span>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap" }}>
-              <b style={{ fontFamily: "var(--pd-mono)" }}>
-                {d.user_id ? `truckerp|${d.user_id}` : "—"}
-              </b>
-              {d.user_id ? (
-                <button
-                  type="button"
-                  className="pd-cmd-btn"
-                  style={{ fontSize: 11, padding: "2px 8px", minHeight: 0 }}
-                  onClick={() => {
-                    void navigator.clipboard.writeText(`truckerp|${d.user_id}`);
-                  }}
-                >
-                  Copy
-                </button>
-              ) : null}
-            </div>
-          </div>
           {(
             [
+              ["Employee ID", d.employee_number != null ? String(d.employee_number) : "—", true],
               ["Mobile", d.mobile_phone || "—"],
               ["Terminal", "—"],
               ["Truck assigned", "—"],
@@ -388,6 +449,6 @@ export default function PeopleDirectoryPersonPage() {
           <PersonDetailView key={detailNonce} embedInDirectory directoryTab={activeTab} />
         </div>
       </div>
-    </>
+    </div>
   );
 }

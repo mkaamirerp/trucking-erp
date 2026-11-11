@@ -1183,7 +1183,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
 
   if (!Number.isFinite(id)) {
     return (
-      <div className="p-8 text-rose-300" style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24 }}>
+      <div className={embedInDirectory ? "p-0 text-rose-300" : "p-8 text-rose-300"} style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24 }}>
         Invalid person id.
       </div>
     );
@@ -1192,7 +1192,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
   if (loading || !form || !detail || !driverForm) {
     return (
       <div
-        className={embedInDirectory ? "p-4" : "min-h-screen p-8"}
+        className={embedInDirectory ? "p-0" : "min-h-screen p-8"}
         style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24, color: C.muted }}
       >
         {error ? <div className="text-rose-300">{error}</div> : "Loading…"}
@@ -1205,7 +1205,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
 
   return (
     <div
-      className={embedInDirectory ? "overflow-x-hidden pb-6 text-[var(--trk-text)]" : "min-h-screen overflow-x-hidden pb-12 text-[var(--trk-text)]"}
+      className={embedInDirectory ? "overflow-x-hidden pb-0 text-[var(--trk-text)]" : "min-h-screen overflow-x-hidden pb-12 text-[var(--trk-text)]"}
       style={{ background: embedInDirectory ? undefined : C.bg, margin: embedInDirectory ? 0 : -24 }}
     >
       <div className={embedInDirectory ? "relative" : "relative px-8 py-8"}>
