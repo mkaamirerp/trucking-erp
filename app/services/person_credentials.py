@@ -414,6 +414,13 @@ async def apply_credentials_from_intake(
         patch["dot_medical_card_expiry"] = dot
     if not patch:
         return
+    has_cdl = any(k in patch for k in CDL_API_FIELDS)
+    if has_cdl and not _clean_text(patch.get("license_issuing_country")):
+        from app.services.people_workspace import derive_license_issuing_country_from_intake
+
+        derived = derive_license_issuing_country_from_intake(intake)
+        if derived:
+            patch["license_issuing_country"] = derived
     await upsert_credentials_from_people_patch(
         db, tenant_id=tenant_id, person_id=person_id, patch=patch
     )

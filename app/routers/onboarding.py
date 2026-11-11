@@ -78,18 +78,22 @@ async def driver_license_confirm(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Linked person not found",
             )
+        licence_patch: dict = {
+            "driver_license_number": payload.license_number,
+            "license_expiry": payload.license_expiry_date,
+            "license_issuing_country": issuing_country,
+        }
+        if payload.issuing_region:
+            licence_patch["license_region"] = payload.issuing_region
+        if payload.license_class:
+            licence_patch["cdl_class"] = payload.license_class
+        if payload.license_issue_date:
+            licence_patch["license_issue_date"] = payload.license_issue_date
         await upsert_credentials_from_people_patch(
             db,
             tenant_id=tenant_id,
             person_id=int(person.id),
-            patch={
-                "driver_license_number": payload.license_number,
-                "license_region": payload.issuing_region,
-                "license_expiry": payload.license_expiry_date,
-                "license_issuing_country": issuing_country,
-                "cdl_class": payload.license_class,
-                "license_issue_date": payload.license_issue_date,
-            },
+            patch=licence_patch,
         )
         prof = await db.scalar(
             select(DriverProfile)

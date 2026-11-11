@@ -211,17 +211,6 @@ def _apply_person_canonical_license_to_driver_dict(
         expiry = getattr(cdl, "expiry_date", None)
         attrs["license_expiry_date"] = expiry or (getattr(prof, "license_expiry", None) if prof else None)
         return attrs
-    if person is not None:
-        attrs["issuing_country"] = _optional_person_text(person, "license_issuing_country")
-        region = _optional_person_text(person, "license_region")
-        attrs["issuing_region"] = region or (getattr(prof, "license_region", None) if prof else None)
-        number = _optional_person_text(person, "driver_license_number")
-        attrs["license_number"] = number or (getattr(prof, "license_number", None) if prof else None)
-        attrs["license_class"] = _optional_person_text(person, "cdl_class")
-        attrs["license_issue_date"] = getattr(person, "license_issue_date", None)
-        expiry = getattr(person, "license_expiry", None)
-        attrs["license_expiry_date"] = expiry or (getattr(prof, "license_expiry", None) if prof else None)
-        return attrs
     return _apply_driver_profile_license_to_driver_dict(attrs, prof)
 
 

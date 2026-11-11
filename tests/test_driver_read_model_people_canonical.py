@@ -38,7 +38,7 @@ def test_driver_list_out_overlays_people_contact_when_linked() -> None:
     assert out.phone == "2222222222"
 
 
-def test_driver_list_out_prefers_people_license_over_driver_profile() -> None:
+def test_driver_list_out_prefers_cdl_credential_over_driver_profile() -> None:
     driver = SimpleNamespace(
         id=6,
         person_id=99,
@@ -64,19 +64,22 @@ def test_driver_list_out_prefers_people_license_over_driver_profile() -> None:
         mobile_phone=None,
         home_phone=None,
         work_phone=None,
-        driver_license_number="PEOPLE-99",
-        license_region="ON",
-        license_issuing_country="CA",
-        license_issue_date=None,
-        license_expiry=date(2031, 6, 1),
-        cdl_class="A",
+    )
+    cdl = SimpleNamespace(
+        is_current=True,
+        number="PEOPLE-99",
+        region="ON",
+        country="CA",
+        class_="A",
+        issue_date=None,
+        expiry_date=date(2031, 6, 1),
     )
     profile = SimpleNamespace(
         license_number="PROFILE-OLD",
         license_region="TX",
         license_expiry=date(2030, 1, 15),
     )
-    out = driver_row_to_list_out(driver, person=person, profile=profile)
+    out = driver_row_to_list_out(driver, person=person, profile=profile, cdl=cdl)
     assert out.license_number == "PEOPLE-99"
     assert out.issuing_region == "ON"
     assert out.license_expiry_date == date(2031, 6, 1)

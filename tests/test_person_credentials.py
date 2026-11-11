@@ -109,6 +109,48 @@ async def test_upsert_cdl_renewal_on_later_expiry(tenant_session: AsyncSession, 
 
 
 @pytest.mark.asyncio
+async def test_apply_credentials_from_intake_derives_country_from_region(
+    tenant_session: AsyncSession, demo_tenant_id: int,
+) -> None:
+    person = Person(
+        tenant_id=demo_tenant_id,
+        first_name="Region",
+        last_name="Country",
+        status=PEOPLE_STATUS_ACTIVE,
+    )
+    tenant_session.add(person)
+    await tenant_session.flush()
+    pid = int(person.id)
+    try:
+        await apply_credentials_from_intake(
+            tenant_session,
+            tenant_id=demo_tenant_id,
+            person_id=pid,
+            intake={
+                "driver_license_number": "ON-123",
+                "license_region": "ON",
+                "license_expiry": "2030-12-31",
+            },
+        )
+        await tenant_session.flush()
+        cdl = await current_credential(
+            tenant_session, tenant_id=demo_tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL
+        )
+        assert cdl is not None
+        assert cdl.country == "CA"
+        assert cdl.region == "ON"
+    finally:
+        await tenant_session.execute(
+            delete(PersonCredential).where(
+                PersonCredential.tenant_id == demo_tenant_id,
+                PersonCredential.person_id == pid,
+            )
+        )
+        await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
+        await tenant_session.commit()
+
+
+@pytest.mark.asyncio
 async def test_apply_credentials_from_intake(tenant_session: AsyncSession, demo_tenant_id: int) -> None:
     person = Person(
         tenant_id=demo_tenant_id,
