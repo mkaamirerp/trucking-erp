@@ -2850,6 +2850,25 @@ export type PeopleListItem = {
   latest_application?: LinkedPersonApplicationSummary | null;
 };
 
+export type PersonCredentialOut = {
+  id: number;
+  tenant_id: number;
+  person_id: number;
+  credential_type: string;
+  number?: string | null;
+  class?: string | null;
+  region?: string | null;
+  country?: string | null;
+  endorsements?: string | null;
+  restrictions?: string | null;
+  conditions?: string | null;
+  issue_date?: string | null;
+  expiry_date?: string | null;
+  is_current: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type PeopleDetail = PeopleListItem & {
   middle_name?: string | null;
   date_of_birth?: string | null;
@@ -2907,6 +2926,7 @@ export type PeopleDetail = PeopleListItem & {
   driver_person_extension?: DriverPersonExtensionSummary | null;
   operational_drivers: OperationalDriverSummary[];
   compensation: CompensationSummary;
+  credentials?: PersonCredentialOut[];
 };
 
 export type PeopleCorePatchPayload = {

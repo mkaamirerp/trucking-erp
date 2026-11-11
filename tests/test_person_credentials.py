@@ -1,0 +1,149 @@
+"""person_credentials read/write helpers."""
+
+from datetime import date
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.person import PEOPLE_STATUS_ACTIVE, Person
+from app.models.person_credential import CREDENTIAL_TYPE_CDL, PersonCredential
+from app.schemas.driver import _apply_person_canonical_license_to_driver_dict
+from app.services.person_credentials import (
+    apply_credentials_from_intake,
+    cdl_state_from_credential,
+    current_credential,
+    upsert_credentials_from_people_patch,
+)
+
+
+def test_cdl_state_from_current_credential() -> None:
+    row = SimpleNamespace(
+        is_current=True,
+        number="X1",
+        region="ON",
+        country="CA",
+        issue_date=date(2020, 1, 1),
+        expiry_date=date(2028, 1, 1),
+        class_="A",
+        endorsements="T",
+        restrictions=None,
+        conditions=None,
+    )
+    state = cdl_state_from_credential(row)
+    assert state["driver_license_number"] == "X1"
+    assert state["license_region"] == "ON"
+    assert state["license_expiry"] == date(2028, 1, 1)
+
+
+def test_driver_overlay_prefers_cdl_credential() -> None:
+    cdl = SimpleNamespace(
+        is_current=True,
+        number="CRED-9",
+        region="QC",
+        country="CA",
+        class_="A",
+        issue_date=None,
+        expiry_date=date(2032, 5, 5),
+    )
+    profile = SimpleNamespace(license_number="OLD", license_region="TX", license_expiry=date(2020, 1, 1))
+    out = _apply_person_canonical_license_to_driver_dict({}, None, profile, cdl=cdl)
+    assert out["license_number"] == "CRED-9"
+    assert out["issuing_region"] == "QC"
+    assert out["license_expiry_date"] == date(2032, 5, 5)
+
+
+@pytest.mark.asyncio
+async def test_upsert_cdl_renewal_on_later_expiry(tenant_session: AsyncSession, demo_tenant_id: int) -> None:
+    person = Person(
+        tenant_id=demo_tenant_id,
+        first_name="Cred",
+        last_name="Test",
+        status=PEOPLE_STATUS_ACTIVE,
+    )
+    tenant_session.add(person)
+    await tenant_session.flush()
+    pid = int(person.id)
+    try:
+        await upsert_credentials_from_people_patch(
+            tenant_session,
+            tenant_id=demo_tenant_id,
+            person_id=pid,
+            patch={
+                "driver_license_number": "NUM1",
+                "license_region": "ON",
+                "license_expiry": date(2026, 1, 1),
+            },
+        )
+        await tenant_session.flush()
+        await upsert_credentials_from_people_patch(
+            tenant_session,
+            tenant_id=demo_tenant_id,
+            person_id=pid,
+            patch={"license_expiry": date(2028, 1, 1)},
+        )
+        await tenant_session.flush()
+        rows = (
+            await tenant_session.scalars(
+                select(PersonCredential).where(
+                    PersonCredential.tenant_id == demo_tenant_id,
+                    PersonCredential.person_id == pid,
+                    PersonCredential.credential_type == CREDENTIAL_TYPE_CDL,
+                )
+            )
+        ).all()
+        assert len(rows) == 2
+        currents = [r for r in rows if r.is_current]
+        assert len(currents) == 1
+        assert currents[0].expiry_date == date(2028, 1, 1)
+    finally:
+        await tenant_session.execute(
+            delete(PersonCredential).where(
+                PersonCredential.tenant_id == demo_tenant_id,
+                PersonCredential.person_id == pid,
+            )
+        )
+        await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
+        await tenant_session.commit()
+
+
+@pytest.mark.asyncio
+async def test_apply_credentials_from_intake(tenant_session: AsyncSession, demo_tenant_id: int) -> None:
+    person = Person(
+        tenant_id=demo_tenant_id,
+        first_name="Intake",
+        last_name="Cred",
+        status=PEOPLE_STATUS_ACTIVE,
+    )
+    tenant_session.add(person)
+    await tenant_session.flush()
+    pid = int(person.id)
+    try:
+        await apply_credentials_from_intake(
+            tenant_session,
+            tenant_id=demo_tenant_id,
+            person_id=pid,
+            intake={
+                "driver_license_number": "DL-88",
+                "license_region": "ON",
+                "license_expiry": "2030-12-31",
+                "cdl_class": "A",
+                "dot_medical_card_expiry": "2030-06-01",
+            },
+        )
+        await tenant_session.flush()
+        cdl = await current_credential(
+            tenant_session, tenant_id=demo_tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL
+        )
+        assert cdl is not None
+        assert cdl.number == "DL-88"
+    finally:
+        await tenant_session.execute(
+            delete(PersonCredential).where(
+                PersonCredential.tenant_id == demo_tenant_id,
+                PersonCredential.person_id == pid,
+            )
+        )
+        await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
+        await tenant_session.commit()

@@ -12,6 +12,7 @@ from app.models.driver import Driver
 from app.models.people_document import PeopleDocument
 from app.models.person import DriverProfile, Person
 from app.schemas.people_workspace import PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE
+from app.services.person_credentials import upsert_credentials_from_people_patch
 from app.services.people_workspace import sync_driver_profile_license_from_person
 from app.dependencies.authz import require_tenant_admin
 from app.deps.auth import get_current_user
@@ -77,14 +78,19 @@ async def driver_license_confirm(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Linked person not found",
             )
-        person.driver_license_number = payload.license_number
-        person.license_region = payload.issuing_region
-        person.license_expiry = payload.license_expiry_date
-        person.license_issuing_country = issuing_country
-        if payload.license_class:
-            person.cdl_class = payload.license_class
-        if payload.license_issue_date:
-            person.license_issue_date = payload.license_issue_date
+        await upsert_credentials_from_people_patch(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            patch={
+                "driver_license_number": payload.license_number,
+                "license_region": payload.issuing_region,
+                "license_expiry": payload.license_expiry_date,
+                "license_issuing_country": issuing_country,
+                "cdl_class": payload.license_class,
+                "license_issue_date": payload.license_issue_date,
+            },
+        )
         prof = await db.scalar(
             select(DriverProfile)
             .where(
@@ -106,9 +112,9 @@ async def driver_license_confirm(
             person=person,
             changed_keys=set(PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE),
         )
-        resp_license_number = person.driver_license_number
-        resp_license_class = person.cdl_class or payload.license_class
-        resp_license_expiry = person.license_expiry
+        resp_license_number = payload.license_number
+        resp_license_class = payload.license_class
+        resp_license_expiry = payload.license_expiry_date
 
     # Optionally enforce single current DRIVER_LICENSE: deactivate others
     await db.execute(

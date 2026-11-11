@@ -101,6 +101,16 @@ APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS = frozenset(
     {MERGE_TENANT_WORKSPACE_INTO_USERS_FMP, MERGE_TENANT_WORKSPACE_INTO_USERS_X5}
 )
 
+PERSON_CREDENTIALS_FMP = "person_credentials_fmp"
+PERSON_CREDENTIALS_X5 = "person_credentials_x5"
+APPROVED_PERSON_CREDENTIALS_HEADS = frozenset({PERSON_CREDENTIALS_FMP, PERSON_CREDENTIALS_X5})
+
+DROP_PEOPLE_LICENCE_COLUMNS_FMP = "drop_people_licence_columns_fmp"
+DROP_PEOPLE_LICENCE_COLUMNS_X5 = "drop_people_licence_columns_x5"
+APPROVED_DROP_PEOPLE_LICENCE_COLUMNS_HEADS = frozenset(
+    {DROP_PEOPLE_LICENCE_COLUMNS_FMP, DROP_PEOPLE_LICENCE_COLUMNS_X5}
+)
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -1040,6 +1050,24 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
                 "x5 merge_tenant_workspace_into_users plan crosses into the FMP/DW-1 branch"
             )
         assert_merge_tenant_workspace_into_users_plan_safe(plan, current=current, target=target)
+    if target in APPROVED_PERSON_CREDENTIALS_HEADS:
+        if current in APPROVED_PERSON_CREDENTIALS_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second person_credentials revision"
+            )
+        if target == PERSON_CREDENTIALS_FMP and PERSON_CREDENTIALS_X5 in plan:
+            raise RevisionPlanError("FMP person_credentials plan crosses into the x5 branch")
+        if target == PERSON_CREDENTIALS_X5 and PERSON_CREDENTIALS_FMP in plan:
+            raise RevisionPlanError("x5 person_credentials plan crosses into the FMP/DW-1 branch")
+    if target in APPROVED_DROP_PEOPLE_LICENCE_COLUMNS_HEADS:
+        if current in APPROVED_DROP_PEOPLE_LICENCE_COLUMNS_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second drop_people_licence_columns revision"
+            )
+        if target == DROP_PEOPLE_LICENCE_COLUMNS_FMP and DROP_PEOPLE_LICENCE_COLUMNS_X5 in plan:
+            raise RevisionPlanError("FMP drop_people_licence_columns plan crosses into the x5 branch")
+        if target == DROP_PEOPLE_LICENCE_COLUMNS_X5 and DROP_PEOPLE_LICENCE_COLUMNS_FMP in plan:
+            raise RevisionPlanError("x5 drop_people_licence_columns plan crosses into the FMP/DW-1 branch")
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any, Optional
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.core.validators import normalize_optional_phone
 from app.core.validators import normalize_phone_number as normalize_phone
@@ -234,6 +234,27 @@ class PeopleListItemOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class PersonCredentialOut(BaseModel):
+    id: int
+    tenant_id: int
+    person_id: int
+    credential_type: str
+    number: Optional[str] = None
+    class_: Optional[str] = Field(None, validation_alias="class_", serialization_alias="class")
+    region: Optional[str] = None
+    country: Optional[str] = None
+    endorsements: Optional[str] = None
+    restrictions: Optional[str] = None
+    conditions: Optional[str] = None
+    issue_date: Optional[date] = None
+    expiry_date: Optional[date] = None
+    is_current: bool
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
 class PeopleDetailOut(PeopleListItemOut):
     middle_name: Optional[str] = None
     date_of_birth: Optional[date] = None
@@ -292,6 +313,7 @@ class PeopleDetailOut(PeopleListItemOut):
     driver_person_extension: Optional[DriverPersonExtensionSummary] = None
     operational_drivers: list[OperationalDriverSummary] = Field(default_factory=list)
     compensation: CompensationSummary
+    credentials: list[PersonCredentialOut] = Field(default_factory=list)
 
 
 class PeopleCorePatch(BaseModel):

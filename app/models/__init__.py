@@ -10,6 +10,7 @@ from app.models.fleet_document import FleetDocument
 from app.models.people_document import PeopleDocument
 from app.models.people_document_file import PeopleDocumentFile
 from app.models.person import Person, PersonRole, DriverProfile
+from app.models.person_credential import PersonCredential
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.tenant_auth import TenantUser, TenantUserInvite
 from app.models.payee import (

@@ -48,6 +48,7 @@ from app.services.driver_compensation_setup import (
     compensation_setup_audit_diff,
     get_driver_compensation_setup,
 )
+from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
 from app.services.people_workspace import (
     assert_people_email_unique_within_tenant,
     build_people_detail_out,
@@ -762,7 +763,8 @@ async def patch_person_core(
         data["employment_history"] = normalize_employment_history_for_storage(payload.employment_history)
     if payload.personal_references is not None:
         data["personal_references"] = normalize_personal_references_for_storage(payload.personal_references)
-    if not data:
+    credential_patch = {k: data.pop(k) for k in list(data.keys()) if k in CREDENTIAL_PATCH_KEYS}
+    if not data and not credential_patch:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
 
     changed: dict[str, Any] = {}
@@ -815,6 +817,16 @@ async def patch_person_core(
             changed[key] = {"before": old, "after": new_val}
             setattr(person, key, new_val)
 
+    credential_changed: dict[str, Any] = {}
+    if credential_patch:
+        credential_changed = await upsert_credentials_from_people_patch(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            patch=credential_patch,
+        )
+        changed.update(credential_changed)
+
     if not changed:
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
@@ -824,7 +836,7 @@ async def patch_person_core(
         db,
         tenant_id=tenant_id,
         person=person,
-        changed_keys=set(changed.keys()),
+        changed_keys=set(credential_changed.keys()),
     )
 
     try:

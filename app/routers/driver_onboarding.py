@@ -83,11 +83,13 @@ from app.services.person_application_onboarding import (
     set_submitted_lane_on_applicant_submit,
     setup_status_after_approval,
 )
+from app.services.person_credentials import apply_credentials_from_intake
 from app.services.people_workspace import (
     OnboardingDocumentPromotionError,
     build_people_hire_packet_json,
     insert_people_hire_packet_on_approve,
     assign_employee_number_on_first_approve,
+    intake_for_directory_promotion,
     intake_payload_scalar,
     normalize_occupational_role_code,
     APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE,
@@ -742,6 +744,12 @@ async def _ensure_person_entities_for_application(
             person,
             app,
             people_fields_base=people_fields,
+        )
+        await apply_credentials_from_intake(
+            db,
+            tenant_id=int(app.tenant_id),
+            person_id=int(person.id),
+            intake=intake_for_directory_promotion(app),
         )
         if tenant_slug and actor_user_id is not None:
             await promote_people_documents_from_application(

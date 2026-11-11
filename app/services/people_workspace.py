@@ -38,7 +38,15 @@ from app.schemas.people_workspace import (
     OperationalDriverSummary,
     PeopleDetailOut,
     PeopleListItemOut,
+    PersonCredentialOut,
     PersonRoleSummary,
+)
+from app.models.person_credential import CREDENTIAL_TYPE_CDL, CREDENTIAL_TYPE_DOT_MEDICAL
+from app.services.person_credentials import (
+    cdl_state_from_credential,
+    current_credential,
+    dot_medical_expiry_from_credential,
+    list_credentials_for_person,
 )
 
 logger = logging.getLogger(__name__)
@@ -897,12 +905,16 @@ async def sync_driver_profile_license_from_person(
     )
     if profile is None:
         return False
+    cdl = await current_credential(
+        db, tenant_id=tenant_id, person_id=int(person.id), credential_type=CREDENTIAL_TYPE_CDL
+    )
+    state = cdl_state_from_credential(cdl)
     if "driver_license_number" in changed_keys:
-        profile.license_number = person.driver_license_number
+        profile.license_number = state.get("driver_license_number")
     if "license_region" in changed_keys:
-        profile.license_region = person.license_region
+        profile.license_region = state.get("license_region")
     if "license_expiry" in changed_keys:
-        profile.license_expiry = person.license_expiry
+        profile.license_expiry = state.get("license_expiry")
     return True
 
 
@@ -1158,6 +1170,17 @@ async def build_people_detail_out(
     if hire_packet is not None:
         latest_application = hire_packet_linked_application_summary(hire_packet)
 
+    cred_rows = await list_credentials_for_person(db, tenant_id=tenant_id, person_id=int(person.id))
+    cdl = await current_credential(
+        db, tenant_id=tenant_id, person_id=int(person.id), credential_type=CREDENTIAL_TYPE_CDL
+    )
+    dot = await current_credential(
+        db, tenant_id=tenant_id, person_id=int(person.id), credential_type=CREDENTIAL_TYPE_DOT_MEDICAL
+    )
+    cdl_fields = cdl_state_from_credential(cdl)
+    dot_expiry = dot_medical_expiry_from_credential(dot)
+    credentials_out = [PersonCredentialOut.model_validate(row) for row in cred_rows]
+
     return PeopleDetailOut(
         id=int(person.id),
         tenant_id=int(person.tenant_id),
@@ -1178,16 +1201,16 @@ async def build_people_detail_out(
         tax_id_last4=person.tax_id_last4,
         tax_id_type=person.tax_id_type,
         tax_id_country=person.tax_id_country,
-        driver_license_number=person.driver_license_number,
-        license_region=person.license_region,
-        license_issuing_country=person.license_issuing_country,
-        license_issue_date=person.license_issue_date,
-        license_expiry=person.license_expiry,
-        cdl_class=person.cdl_class,
-        endorsements=person.endorsements,
-        restrictions=person.restrictions,
-        conditions=person.conditions,
-        dot_medical_card_expiry=person.dot_medical_card_expiry,
+        driver_license_number=cdl_fields["driver_license_number"],
+        license_region=cdl_fields["license_region"],
+        license_issuing_country=cdl_fields["license_issuing_country"],
+        license_issue_date=cdl_fields["license_issue_date"],
+        license_expiry=cdl_fields["license_expiry"],
+        cdl_class=cdl_fields["cdl_class"],
+        endorsements=cdl_fields["endorsements"],
+        restrictions=cdl_fields["restrictions"],
+        conditions=cdl_fields["conditions"],
+        dot_medical_card_expiry=dot_expiry,
         years_experience=person.years_experience,
         total_miles=person.total_miles,
         equipment_types=person.equipment_types,
@@ -1229,6 +1252,7 @@ async def build_people_detail_out(
         operational_drivers=operational,
         compensation=compensation,
         latest_application=latest_application,
+        credentials=credentials_out,
     )
 
 
@@ -1541,16 +1565,6 @@ def apply_person_directory_fields_from_application(
             intake.get("emergency_contact_relationship")
         ),
         "emergency_contact_phone": _clean_person_text(intake.get("emergency_contact_phone")),
-        "driver_license_number": _clean_person_text(intake.get("driver_license_number"))
-        or _clean_person_text(intake.get("license_number")),
-        "license_region": _clean_person_text(intake.get("license_region"))
-        or _clean_person_text(intake.get("license_state")),
-        "license_issuing_country": derive_license_issuing_country_from_intake(intake),
-        "cdl_class": _clean_person_text(intake.get("cdl_class"))
-        or _clean_person_text(intake.get("license_class")),
-        "endorsements": _clean_person_text(intake.get("endorsements")),
-        "restrictions": _clean_person_text(intake.get("restrictions")),
-        "conditions": _clean_person_text(intake.get("conditions")),
         "years_experience": _clean_person_text(intake.get("years_experience")),
         "total_miles": _clean_person_text(intake.get("total_miles")),
         "equipment_types": _clean_person_text(intake.get("equipment_types")),
@@ -1568,9 +1582,6 @@ def apply_person_directory_fields_from_application(
 
     for field_name, raw in (
         ("date_of_birth", intake.get("date_of_birth")),
-        ("license_issue_date", intake.get("license_issue_date")),
-        ("license_expiry", intake.get("license_expiry")),
-        ("dot_medical_card_expiry", intake.get("dot_medical_card_expiry")),
         ("hire_date", intake.get("hire_date")),
         ("termination_date", intake.get("termination_date")),
     ):

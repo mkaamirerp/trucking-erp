@@ -166,7 +166,7 @@ def test_normalize_employment_drops_blank_rows() -> None:
     assert normalize_employment_history_for_storage([PeopleEmploymentHistoryEntry()]) is None
 
 
-def test_apply_person_directory_promotes_tax_and_license_country() -> None:
+def test_apply_person_directory_promotes_tax_metadata() -> None:
     from types import SimpleNamespace
 
     from app.services.people_workspace import apply_person_directory_fields_from_application
@@ -175,7 +175,6 @@ def test_apply_person_directory_promotes_tax_and_license_country() -> None:
         tax_id_last4=None,
         tax_id_type=None,
         tax_id_country=None,
-        license_issuing_country=None,
         country="US",
         agree_info_accurate=False,
         agree_background_check=False,
@@ -193,7 +192,6 @@ def test_apply_person_directory_promotes_tax_and_license_country() -> None:
     apply_person_directory_fields_from_application(person, app, people_fields_base={})
     assert person.tax_id_last4 == "6789"
     assert person.tax_id_type == "SSN"
-    assert person.license_issuing_country == "US"
 
 
 def test_driver_overlay_uses_primary_phone_chain() -> None:

@@ -33,6 +33,14 @@ from app.services.people_workspace import (
     batch_driver_profiles_for_people,
     batch_people_for_operational_drivers,
 )
+from app.models.person_credential import CREDENTIAL_TYPE_CDL
+from app.services.person_credentials import current_credential
+
+
+async def _current_cdl_for_person(db: AsyncSession, tenant_id: int, person_id: int):
+    return await current_credential(
+        db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL
+    )
 
 router = APIRouter(prefix="/drivers", tags=["drivers"])
 
@@ -90,7 +98,8 @@ async def create_driver(
             DriverProfile.person_id == int(payload.person_id),
         )
     )
-    return driver_row_to_out(driver, person=person, profile=profile)
+    cdl = await _current_cdl_for_person(db, tenant_id, int(payload.person_id))
+    return driver_row_to_out(driver, person=person, profile=profile, cdl=cdl)
 
 @router.get("", response_model=list[DriverListOut])
 async def list_drivers(
@@ -149,12 +158,16 @@ async def list_drivers(
     people_by_id = await batch_people_for_operational_drivers(db, tenant_id, rows)
     person_ids = {int(d.person_id) for d in rows if d.person_id is not None}
     profiles_by_person = await batch_driver_profiles_for_people(db, tenant_id, person_ids)
+    from app.services.person_credentials import batch_current_cdl_for_people
+
+    cdl_by_person = await batch_current_cdl_for_people(db, tenant_id=tenant_id, person_ids=person_ids)
     try:
         return [
             driver_row_to_list_out(
                 d,
                 person=people_by_id.get(int(d.person_id)) if d.person_id is not None else None,
                 profile=profiles_by_person.get(int(d.person_id)) if d.person_id is not None else None,
+                cdl=cdl_by_person.get(int(d.person_id)) if d.person_id is not None else None,
             )
             for d in rows
         ]
@@ -213,7 +226,12 @@ async def get_driver(
                 DriverProfile.person_id == driver.person_id,
             )
         )
-    return driver_row_to_out(driver, person=person, profile=profile)
+    cdl = (
+        await _current_cdl_for_person(db, tenant_id, int(driver.person_id))
+        if driver.person_id is not None
+        else None
+    )
+    return driver_row_to_out(driver, person=person, profile=profile, cdl=cdl)
 
 @router.patch("/{driver_id}", response_model=DriverOut, dependencies=[Depends(require_tenant_admin)])
 async def update_driver(
@@ -304,7 +322,12 @@ async def update_driver(
                 DriverProfile.person_id == driver.person_id,
             )
         )
-    return driver_row_to_out(driver, person=person, profile=profile)
+    cdl = (
+        await _current_cdl_for_person(db, tenant_id, int(driver.person_id))
+        if driver.person_id is not None
+        else None
+    )
+    return driver_row_to_out(driver, person=person, profile=profile, cdl=cdl)
 
 @router.api_route("/{driver_id}", methods=["DELETE"], include_in_schema=False)
 async def delete_driver(driver_id: int):
