@@ -111,6 +111,10 @@ APPROVED_DROP_PEOPLE_LICENCE_COLUMNS_HEADS = frozenset(
     {DROP_PEOPLE_LICENCE_COLUMNS_FMP, DROP_PEOPLE_LICENCE_COLUMNS_X5}
 )
 
+PEOPLE_USER_ID_FMP = "people_user_id_fmp"
+PEOPLE_USER_ID_X5 = "people_user_id_x5"
+APPROVED_PEOPLE_USER_ID_HEADS = frozenset({PEOPLE_USER_ID_FMP, PEOPLE_USER_ID_X5})
+
 POD_X5 = "i14_load_pod_evidence_x5"
 POD_DW1 = "i14_load_pod_evidence"
 APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
@@ -1068,6 +1072,15 @@ def assert_target_matches_history(script: ScriptDirectory, current: str | None, 
             raise RevisionPlanError("FMP drop_people_licence_columns plan crosses into the x5 branch")
         if target == DROP_PEOPLE_LICENCE_COLUMNS_X5 and DROP_PEOPLE_LICENCE_COLUMNS_FMP in plan:
             raise RevisionPlanError("x5 drop_people_licence_columns plan crosses into the FMP/DW-1 branch")
+    if target in APPROVED_PEOPLE_USER_ID_HEADS:
+        if current in APPROVED_PEOPLE_USER_ID_HEADS and current != target:
+            raise RevisionPlanError(
+                f"database is already at {current}; refusing a second people_user_id revision"
+            )
+        if target == PEOPLE_USER_ID_FMP and PEOPLE_USER_ID_X5 in plan:
+            raise RevisionPlanError("FMP people_user_id plan crosses into the x5 branch")
+        if target == PEOPLE_USER_ID_X5 and PEOPLE_USER_ID_FMP in plan:
+            raise RevisionPlanError("x5 people_user_id plan crosses into the FMP/DW-1 branch")
     if target in APPROVED_SPLIT_HEADS:
         assert_ln01_plan_safe(plan, current=current, target=target)
 

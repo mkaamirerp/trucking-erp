@@ -251,9 +251,38 @@ export default function PeopleDirectoryPersonPage() {
             gap: "14px 20px",
           }}
         >
+          <div key="Employee ID" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            <span className="pd-sub" style={{ fontSize: 12 }}>
+              Employee ID
+            </span>
+            <b style={{ fontFamily: "var(--pd-mono)" }}>
+              {d.employee_number != null ? String(d.employee_number) : "—"}
+            </b>
+          </div>
+          <div key="User ID" style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            <span className="pd-sub" style={{ fontSize: 12 }}>
+              User ID
+            </span>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap" }}>
+              <b style={{ fontFamily: "var(--pd-mono)" }}>
+                {d.user_id ? `truckerp|${d.user_id}` : "—"}
+              </b>
+              {d.user_id ? (
+                <button
+                  type="button"
+                  className="pd-cmd-btn"
+                  style={{ fontSize: 11, padding: "2px 8px", minHeight: 0 }}
+                  onClick={() => {
+                    void navigator.clipboard.writeText(`truckerp|${d.user_id}`);
+                  }}
+                >
+                  Copy
+                </button>
+              ) : null}
+            </div>
+          </div>
           {(
             [
-              ["Employee ID", d.employee_number != null ? String(d.employee_number) : "—", true],
               ["Mobile", d.mobile_phone || "—"],
               ["Terminal", "—"],
               ["Truck assigned", "—"],

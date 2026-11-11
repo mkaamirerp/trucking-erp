@@ -1184,6 +1184,8 @@ async def build_people_detail_out(
     return PeopleDetailOut(
         id=int(person.id),
         tenant_id=int(person.tenant_id),
+        user_id=str(person.user_id),
+        employee_number=person.employee_number,
         first_name=person.first_name,
         last_name=person.last_name,
         middle_name=person.middle_name,
@@ -1256,8 +1258,21 @@ async def build_people_detail_out(
     )
 
 
+def normalize_user_id_search_term(term: str) -> str | None:
+    """Exact-match user_id search: optional truckerp| prefix, 24 hex (case-insensitive)."""
+    raw = term.strip()
+    if raw.lower().startswith("truckerp|"):
+        raw = raw.split("|", 1)[1].strip()
+    if len(raw) != 24:
+        return None
+    lowered = raw.lower()
+    if not all(c in "0123456789abcdef" for c in lowered):
+        return None
+    return lowered
+
+
 def people_search_filter(stmt: Any, *, q: str) -> Any:
-    """Apply case-insensitive search on name / email / phone; exact match on employee_number."""
+    """Apply case-insensitive search on name / email / phone; exact match on employee_number and user_id."""
     term = q.strip()
     pattern = f"%{term}%"
     clauses = [
@@ -1272,6 +1287,9 @@ def people_search_filter(stmt: Any, *, q: str) -> Any:
     ]
     if term.isdigit():
         clauses.append(Person.employee_number == int(term))
+    user_id_term = normalize_user_id_search_term(term)
+    if user_id_term is not None:
+        clauses.append(Person.user_id == user_id_term)
     return stmt.where(or_(*clauses))
 
 

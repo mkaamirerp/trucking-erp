@@ -2833,6 +2833,7 @@ export type PeopleStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
 export type PeopleListItem = {
   id: number;
   tenant_id: number;
+  user_id: string;
   employee_number?: number | null;
   first_name: string;
   last_name: string;

@@ -215,6 +215,7 @@ class PeoplePersonDocumentRequestResponse(BaseModel):
 class PeopleListItemOut(BaseModel):
     id: int
     tenant_id: int
+    user_id: str
     employee_number: Optional[int] = None
     first_name: str
     last_name: str
