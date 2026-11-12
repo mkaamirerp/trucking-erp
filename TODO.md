@@ -10,6 +10,7 @@
 - [ ] **4** — Checkpoint B: company logins without `platform_users` stub/map/membership.
 - [ ] **5** — Owner one-way sync `people` → `platform_owner_profiles`.
 - [ ] **6** — Then Tenant Auth Events (below).
+- [ ] **7** — Company profile to the company DB: platform keeps only the company name; address, phone/email, USDOT, MC, CVOR, HST, W9 move to a tenant `company_profile` table; switch all readers (listed in the identity model doc); retire `platform_company_profiles`.
 
 ---
 

@@ -43,6 +43,8 @@ Sources: [Odoo inherited fields](https://www.dasolo.ai/en/blog/odoo-data-api-5/o
 | `platform_owner_profiles` | Owner billing/contact identity; one owner → many companies (`platform_tenants.owner_profile_id`). No password. |
 | `platform_users` | **Retiring for company people** (checkpoint B). End state: platform admins only (Amir + admins he creates), with `platform_admins`. |
 
+**Company profile — LOCKED 2026-11-12:** the platform keeps **only the company name** (`platform_tenants.name`, plus slug/status/subscription). Everything else about the company — address, company phone/email, USDOT, MC, CVOR, HST, W9 — belongs to the **company database** (new tenant table, e.g. `company_profile`, one row). `platform_company_profiles` is retired after the move. Current readers to switch: `services/company_contact.py` (documents), `services/load_parser_tenant_identity_exclusion.py`, `routers/me.py` + `routers/auth.py` + `deps/auth.py` (account-setup check), `routers/public_signup.py` (`/company-setup`), `routers/tenant_admin.py`, `routers/admin_onboarding.py`, frontend `api.ts` / `SignupPage.tsx` / Company setup page.
+
 **The one deliberate copy:** the owner's name and phone exist on his company `people` row (master) **and** on `platform_owner_profiles` (billing/contact), because the platform must never read a company database. Direction is one-way: company `people` → platform profile; email only after verification. No other cross-table copies are allowed.
 
 ## 5. Known current deviations (to remove — §7)
