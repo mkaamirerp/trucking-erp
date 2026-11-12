@@ -3980,34 +3980,6 @@ export async function getPersonSignInSecurity(personId: number): Promise<SignInS
   return handle<SignInSecurity>(res);
 }
 
-export type InviteUserPayload = {
-  username: string;
-  email: string;
-  phone?: string | null;
-  access_level?: string;  // READ_ONLY | FULL_ACCESS
-};
-
-export async function inviteTenantUser(payload: InviteUserPayload): Promise<{
-  ok: boolean;
-  email: string;
-  status: string;
-  message: string;
-  email_sent?: boolean;
-}> {
-  const res = await fetchWithTenant(`${API_BASE}/people/account/invite`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handle<{
-    ok: boolean;
-    email: string;
-    status: string;
-    message: string;
-    email_sent?: boolean;
-  }>(res);
-}
-
 export async function unlockPersonSignIn(personId: number): Promise<{
   ok: boolean;
   cleared: unknown;
@@ -4039,18 +4011,6 @@ export async function reactivatePersonWorkspaceAccess(personId: number): Promise
     method: "POST",
   });
   return handle<{ ok: boolean; status: string }>(res);
-}
-
-export async function resendPersonWorkspaceInvite(personId: number): Promise<{
-  ok: boolean;
-  email: string;
-  message: string;
-  email_sent?: boolean;
-}> {
-  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/resend-invite`, {
-    method: "POST",
-  });
-  return handle<{ ok: boolean; email: string; message: string; email_sent?: boolean }>(res);
 }
 
 export async function removePersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; message: string }> {

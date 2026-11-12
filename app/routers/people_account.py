@@ -2,19 +2,15 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
-import secrets
-from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, EmailStr, Field
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import settings
 from app.core.database import get_db
 from app.deps.admin import access_level_to_role, has_full_access, role_to_access_level
 from app.deps.auth import CurrentUser, get_current_user
@@ -29,20 +25,15 @@ from app.models.platform import (
     TenantMembership,
     UserInvite,
 )
-from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, WORKSPACE_STATUS_SUSPENDED, TenantUser, TenantUserInvite
+from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, WORKSPACE_STATUS_SUSPENDED, TenantUser
 from app.models.person import Person
 from app.services.login_password_abuse import clear_login_password_fail_streak
 from app.services.login_unlock_step_up_pending import set_login_step_up_pending_after_unlock
-from app.services.people_workspace import (
-    ensure_person_linked_for_workspace_user_invite,
-    find_or_create_person_for_workspace_invite,
-)
 from app.services.sign_in_lock_state import build_sign_in_lock_state, build_sign_in_security_panel
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.services.workspace_login_guard import assert_last_signing_admin_guard
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.rate_limit import clear_login_unlock_throttles_for_tenant_email
-from app.utils.email import send_user_invite_email
 
 logger = logging.getLogger(__name__)
 
@@ -51,171 +42,6 @@ router = APIRouter(
     tags=["people-account"],
     dependencies=[Depends(require_entitlement("admin_sensitive"))],
 )
-
-
-def _hash_token(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-INVITE_EXPIRY_HOURS = 24
-
-
-def _invite_identity_http_error(exc: ValueError) -> HTTPException:
-    code = str(exc)
-    if code == "people_email_duplicate":
-        return HTTPException(
-            status_code=409,
-            detail="Another person in this company already uses this login email. Link them in People before inviting.",
-        )
-    if code == "identity_link_conflict":
-        return HTTPException(
-            status_code=409,
-            detail="This workspace user is already linked to a different person record.",
-        )
-    raise exc
-
-
-async def _ensure_invited_tenant_user_person_link(
-    tdb: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_user_id: int,
-    platform_user: PlatformUser,
-    actor_user_id: int | None,
-) -> None:
-    tu = await tdb.scalar(
-        select(TenantUser).where(
-            TenantUser.tenant_id == int(tenant_id),
-            TenantUser.id == int(tenant_user_id),
-        )
-    )
-    if tu is None:
-        return
-    try:
-        await ensure_person_linked_for_workspace_user_invite(
-            tdb,
-            tenant_id=int(tenant_id),
-            tenant_user=tu,
-            platform_user=platform_user,
-            actor_user_id=actor_user_id,
-        )
-    except ValueError as exc:
-        raise _invite_identity_http_error(exc) from exc
-
-
-async def _perform_invite_resend(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant: PlatformTenant,
-    user: PlatformUser,
-    inviter_user_id: str,
-    request: Request,
-    actor_user_id: int | None = None,
-) -> dict:
-    now = datetime.now(timezone.utc)
-    stale_invites = (
-        await db.scalars(
-            select(UserInvite).where(
-                UserInvite.user_id == user.id,
-                UserInvite.tenant_id == tenant_id,
-                UserInvite.consumed_at.is_(None),
-            )
-        )
-    ).all()
-    for inv in stale_invites:
-        inv.consumed_at = now
-    await db.flush()
-
-    raw_token = secrets.token_urlsafe(32)
-    token_hash = _hash_token(raw_token)
-    expires_at = now + timedelta(hours=INVITE_EXPIRY_HOURS)
-
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        pmap_u = await db.scalar(
-            select(PlatformTenantUserMap).where(
-                PlatformTenantUserMap.tenant_id == int(tenant_id),
-                PlatformTenantUserMap.platform_user_id == str(user.id),
-            )
-        )
-        if pmap_u:
-            async for tdb in open_tenant_session_by_id(int(tenant_id)):
-                _ti_res = await tdb.execute(
-                    select(TenantUserInvite).where(
-                        TenantUserInvite.tenant_id == int(tenant_id),
-                        TenantUserInvite.tenant_user_id == int(pmap_u.tenant_user_id),
-                        TenantUserInvite.consumed_at.is_(None),
-                    )
-                )
-                stale_ti = list(_ti_res.scalars().all())
-                for ti in stale_ti:
-                    ti.consumed_at = now
-                await tdb.flush()
-                imap = await db.scalar(
-                    select(PlatformTenantUserMap).where(
-                        PlatformTenantUserMap.tenant_id == int(tenant_id),
-                        PlatformTenantUserMap.platform_user_id == str(inviter_user_id),
-                    )
-                )
-                inviter_tid = imap.tenant_user_id if imap else None
-                tinv = TenantUserInvite(
-                    tenant_id=int(tenant_id),
-                    token_hash=token_hash,
-                    tenant_user_id=int(pmap_u.tenant_user_id),
-                    inviter_tenant_user_id=inviter_tid,
-                    expires_at=expires_at,
-                )
-                tdb.add(tinv)
-                await _ensure_invited_tenant_user_person_link(
-                    tdb,
-                    tenant_id=int(tenant_id),
-                    tenant_user_id=int(pmap_u.tenant_user_id),
-                    platform_user=user,
-                    actor_user_id=actor_user_id,
-                )
-                await tdb.commit()
-                break
-
-    invite = UserInvite(
-        token_hash=token_hash,
-        user_id=user.id,
-        tenant_id=tenant_id,
-        inviter_user_id=inviter_user_id,
-        expires_at=expires_at,
-    )
-    db.add(invite)
-
-    base = settings.base_domain or request.url.hostname or "truckerp.me"
-    scheme = request.url.scheme or "https"
-    invite_link = f"{scheme}://{tenant.slug}.{base}/accept-invite?token={raw_token}"
-
-    email_sent = True
-    try:
-        await send_user_invite_email(
-            to=user.email,
-            workspace_name=tenant.name,
-            workspace_slug=tenant.slug,
-            invite_link=invite_link,
-            expires_hours=INVITE_EXPIRY_HOURS,
-        )
-    except Exception as e:
-        logger.warning("invite resend: send_email failed: %s", e)
-        email_sent = False
-        if not getattr(settings, "secure_cookies", True):
-            logger.warning("invite resend: DEV invite_link email=%s link=%s", user.email, invite_link)
-
-    await db.commit()
-    return {
-        "ok": True,
-        "email": user.email,
-        "status": "invited",
-        "message": (
-            "Invite email sent again."
-            if email_sent
-            else "Invite renewed but email failed to send. Configure SMTP (Admin → Integrations) or copy the link from server logs."
-        ),
-        "email_sent": email_sent,
-    }
 
 
 class UserAccountOut(BaseModel):
@@ -239,13 +65,6 @@ class SignInSecurityOut(BaseModel):
     restriction_summary: dict[str, Any]
     lock_scope: dict[str, Any]
     note: str
-
-
-class InviteUserRequest(BaseModel):
-    username: str = Field(..., min_length=1, max_length=200)
-    email: EmailStr
-    phone: str | None = Field(default=None, max_length=50)
-    access_level: str = Field(default="READ_ONLY", description="READ_ONLY or FULL_ACCESS")
 
 
 class AccessLevelPatch(BaseModel):
@@ -432,207 +251,6 @@ async def get_person_sign_in_security(
 
     panel = await build_sign_in_security_panel(tenant_id, email_norm)
     return SignInSecurityOut.model_validate(panel)
-
-
-@router.post("/account/invite")
-async def invite_user(
-    payload: InviteUserRequest,
-    request: Request,
-    tenant_id: int = Depends(require_tenant),
-    current_user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-):
-    if not has_full_access(current_user.role):
-        raise HTTPException(
-            status_code=403,
-            detail="Full access required to invite users. Your role has read-only access.",
-        )
-
-    email_norm = normalize_auth_email(payload.email)
-    role = access_level_to_role(payload.access_level)
-
-    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
-    if not tenant:
-        raise HTTPException(status_code=404, detail="Tenant not found")
-
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.email == email_norm))
-    existing_ptm = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.tenant_id == tenant_id,
-            PlatformTenantMember.platform_user_id == user.id,
-        ).limit(1)
-    ) if user else None
-
-    if existing_ptm:
-        tm_row = await db.scalar(
-            select(TenantMembership).where(
-                TenantMembership.user_id == user.id,
-                TenantMembership.tenant_id == tenant_id,
-            ).limit(1)
-        )
-        mstatus = (tm_row.status if tm_row else "").strip().lower()
-        if mstatus == "active":
-            raise HTTPException(status_code=400, detail="User is already a member of this workspace")
-        if mstatus == "invited":
-            if existing_ptm.role != role:
-                existing_ptm.role = role
-                await db.flush()
-            return await _perform_invite_resend(
-                db,
-                tenant_id=tenant_id,
-                tenant=tenant,
-                user=user,
-                inviter_user_id=current_user.user.id,
-                request=request,
-                actor_user_id=current_user.tenant_local_member_id or current_user.member_id,
-            )
-
-        raise HTTPException(
-            status_code=400,
-            detail=f"User already has access in this workspace (status: {tm_row.status or 'unknown'}).",
-        )
-
-    if not user:
-        username_val = (payload.username or "").strip() or email_norm
-        existing_username = await db.scalar(
-            select(PlatformUser.id).where(
-                func.lower(PlatformUser.username) == username_val.lower(),
-                PlatformUser.username.isnot(None),
-            ).limit(1)
-        )
-        if existing_username:
-            raise HTTPException(status_code=400, detail="Username already taken")
-        user = PlatformUser(
-            email=email_norm,
-            username=username_val,
-            first_name=None,
-            last_name=None,
-            phone=(payload.phone or "").strip() or None,
-            password_hash=None,
-            status="ACTIVE",
-        )
-        db.add(user)
-        await db.flush()
-
-    ptm = PlatformTenantMember(
-        tenant_id=tenant_id,
-        platform_user_id=user.id,
-        role=role,
-    )
-    db.add(ptm)
-    await db.flush()
-
-    tm = TenantMembership(
-        user_id=user.id,
-        tenant_id=tenant_id,
-        status="invited",
-        is_break_glass_owner=False,
-    )
-    db.add(tm)
-    await db.flush()
-
-    raw_token = secrets.token_urlsafe(32)
-    token_hash = _hash_token(raw_token)
-    expires_at = datetime.now(timezone.utc) + timedelta(hours=INVITE_EXPIRY_HOURS)
-
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        imap = await db.scalar(
-            select(PlatformTenantUserMap).where(
-                PlatformTenantUserMap.tenant_id == int(tenant_id),
-                PlatformTenantUserMap.platform_user_id == str(current_user.user.id),
-            )
-        )
-        inviter_tid = imap.tenant_user_id if imap else None
-        tenant_uid: int | None = None
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
-            # A login is created from a person: find-or-create the person first, then link the login.
-            try:
-                invite_person, _ = await find_or_create_person_for_workspace_invite(
-                    tdb,
-                    tenant_id=int(tenant_id),
-                    platform_user=user,
-                    actor_user_id=current_user.tenant_local_member_id or current_user.member_id,
-                )
-            except ValueError as exc:
-                raise _invite_identity_http_error(exc) from exc
-            tu = TenantUser(
-                tenant_id=int(tenant_id),
-                email_norm=email_norm,
-                person_id=int(invite_person.id),
-                password_hash=None,
-                status="ACTIVE",
-                workspace_status="invited",
-                workspace_role=role,
-            )
-            tdb.add(tu)
-            await tdb.flush()
-            tinv = TenantUserInvite(
-                tenant_id=int(tenant_id),
-                token_hash=token_hash,
-                tenant_user_id=tu.id,
-                inviter_tenant_user_id=inviter_tid,
-                expires_at=expires_at,
-            )
-            tdb.add(tinv)
-            await _ensure_invited_tenant_user_person_link(
-                tdb,
-                tenant_id=int(tenant_id),
-                tenant_user_id=int(tu.id),
-                platform_user=user,
-                actor_user_id=current_user.tenant_local_member_id or current_user.member_id,
-            )
-            await tdb.commit()
-            tenant_uid = int(tu.id)
-            break
-        db.add(
-            PlatformTenantUserMap(
-                platform_user_id=str(user.id),
-                tenant_id=int(tenant_id),
-                tenant_user_id=int(tenant_uid),
-            )
-        )
-        await db.flush()
-
-    invite = UserInvite(
-        token_hash=token_hash,
-        user_id=user.id,
-        tenant_id=tenant_id,
-        inviter_user_id=current_user.user.id,
-        expires_at=expires_at,
-    )
-    db.add(invite)
-
-    base = settings.base_domain or request.url.hostname or "truckerp.me"
-    scheme = request.url.scheme or "https"
-    invite_link = f"{scheme}://{tenant.slug}.{base}/accept-invite?token={raw_token}"
-
-    email_sent = True
-    try:
-        await send_user_invite_email(
-            to=user.email,
-            workspace_name=tenant.name,
-            workspace_slug=tenant.slug,
-            invite_link=invite_link,
-            expires_hours=INVITE_EXPIRY_HOURS,
-        )
-    except Exception as e:
-        logger.warning("invite_user: send_email failed: %s", e)
-        email_sent = False
-        if not getattr(settings, "secure_cookies", True):
-            logger.warning("invite_user: DEV invite_link email=%s link=%s", user.email, invite_link)
-
-    await db.commit()
-    return {
-        "ok": True,
-        "email": user.email,
-        "status": "invited",
-        "message": (
-            "Invite sent"
-            if email_sent
-            else "Invite created but email failed to send. Configure SMTP or check server logs."
-        ),
-        "email_sent": email_sent,
-    }
 
 
 @router.post("/{person_id}/account/unlock-sign-in")
@@ -823,64 +441,6 @@ async def reactivate_person_workspace_access(
                 break
     await db.commit()
     return {"ok": True, "status": "active"}
-
-
-@router.post("/{person_id}/account/resend-invite")
-async def resend_invite_for_person(
-    person_id: int,
-    request: Request,
-    tenant_id: int = Depends(require_tenant),
-    current_user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_db),
-    tenant_db: AsyncSession = Depends(get_tenant_db),
-):
-    if not has_full_access(current_user.role):
-        raise HTTPException(
-            status_code=403,
-            detail="Full access required to resend invites.",
-        )
-
-    platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
-    if platform_user_id == current_user.user.id:
-        raise HTTPException(status_code=400, detail="Cannot resend invite to yourself")
-
-    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
-    if not tenant:
-        raise HTTPException(status_code=404, detail="Tenant not found")
-
-    user = await db.get(PlatformUser, platform_user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    ptm = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.tenant_id == tenant_id,
-            PlatformTenantMember.platform_user_id == platform_user_id,
-        ).limit(1)
-    )
-    if not ptm:
-        raise HTTPException(status_code=404, detail="User is not in this workspace")
-
-    tm = await db.scalar(
-        select(TenantMembership).where(
-            TenantMembership.user_id == platform_user_id,
-            TenantMembership.tenant_id == tenant_id,
-        ).limit(1)
-    )
-    if not tm or (tm.status or "").strip().lower() != "invited":
-        raise HTTPException(
-            status_code=400,
-            detail="Resend is only for users who have not finished accepting their invite yet.",
-        )
-
-    return await _perform_invite_resend(
-        db,
-        tenant_id=tenant_id,
-        tenant=tenant,
-        user=user,
-        inviter_user_id=current_user.user.id,
-        request=request,
-    )
 
 
 @router.post("/{person_id}/account/remove-workspace-access")

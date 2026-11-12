@@ -5,7 +5,6 @@ import {
   patchPersonWorkspaceAccessLevel,
   reactivatePersonWorkspaceAccess,
   removePersonWorkspaceAccess,
-  resendPersonWorkspaceInvite,
   suspendPersonWorkspaceAccess,
   unlockPersonSignIn,
   type SignInSecurity,
@@ -240,16 +239,6 @@ export default function PeoplePersonAccountSections({ personId }: Props) {
 
           {canManage ? (
             <div className="flex flex-wrap gap-2">
-              {st === "invited" ? (
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  className="rounded-lg border border-[var(--trk-border-strong)] px-3 py-2 text-sm disabled:opacity-50"
-                  onClick={() => void runAction(() => resendPersonWorkspaceInvite(personId).then(() => undefined))}
-                >
-                  Resend invite
-                </button>
-              ) : null}
               {st === "active" ? (
                 <button
                   type="button"

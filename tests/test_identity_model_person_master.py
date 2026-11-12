@@ -103,12 +103,13 @@ async def test_invite_person_is_found_or_created_before_the_login():
     assert person is existing and created is False
 
 
-def test_invite_and_sync_create_logins_with_person_id_and_no_names():
+def test_sync_core_creates_logins_with_person_id_and_no_names():
+    # The email invite route was removed (only door into People = onboarding); sync core is the remaining
+    # in-app login writer besides the seed.
     import inspect
-    from app.routers import people_account
     from app.services import tenant_auth_sync_core
 
-    for mod in (people_account, tenant_auth_sync_core):
+    for mod in (tenant_auth_sync_core,):
         src = inspect.getsource(mod)
         start = src.index("TenantUser(")
         block = src[start : src.index(")\n", start + 200)]

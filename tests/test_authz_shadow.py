@@ -53,7 +53,7 @@ def _eval(role: str, method: str, path: str, **kwargs):
 
 
 @pytest.mark.parametrize("role", sorted(ADMIN_ROLES))
-def test_four_admin_roles_match_on_fuel_and_invites(role: str) -> None:
+def test_four_admin_roles_match_on_fuel_and_account_suspend(role: str) -> None:
     fuel = _eval(
         role,
         "GET",
@@ -63,7 +63,7 @@ def test_four_admin_roles_match_on_fuel_and_invites(role: str) -> None:
     invite = _eval(
         role,
         "POST",
-        "/api/v1/people/account/invite",
+        "/api/v1/people/{person_id}/account/suspend",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
     assert fuel.outcome is ShadowOutcome.MATCH
@@ -97,7 +97,7 @@ def test_tenant_member_read_only_label_uses_member_role() -> None:
         "/api/v1/people/1/account",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
-    invite = _eval(TENANT_MEMBER_ROLE, "POST", "/api/v1/people/account/invite")
+    invite = _eval(TENANT_MEMBER_ROLE, "POST", "/api/v1/people/{person_id}/account/suspend")
     assert listed.outcome is ShadowOutcome.MATCH
     assert listed.existing is ExistingCode.ALLOW
     assert invite.outcome is ShadowOutcome.MATCH
