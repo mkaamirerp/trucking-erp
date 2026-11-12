@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.models.platform import SubscriptionStatus, TenantStatus
+from app.models.platform import SubscriptionStatus, TenantDBStatus, TenantStatus
 from app.services.workspace_intake import (
     aggregate_intake_owner_outcome,
     workspace_access_bucket,
@@ -10,17 +10,44 @@ from app.services.workspace_intake import (
 
 
 def test_workspace_access_bucket_active_trial():
-    assert workspace_access_bucket(tenant_status=TenantStatus.ACTIVE.value, subscription_status=SubscriptionStatus.TRIAL_ACTIVE.value) == "active"
+    assert (
+        workspace_access_bucket(
+            tenant_status=TenantStatus.ACTIVE.value,
+            subscription_status=SubscriptionStatus.TRIAL_ACTIVE.value,
+            db_status=TenantDBStatus.READY.value,
+        )
+        == "active"
+    )
 
 
-def test_workspace_access_bucket_member_only_not_used_for_bucket():
-    assert workspace_access_bucket(tenant_status=TenantStatus.SUSPENDED.value, subscription_status=SubscriptionStatus.ACTIVE.value) == "reactivate"
+def test_workspace_access_bucket_stuck_provisioning_incomplete():
+    assert (
+        workspace_access_bucket(
+            tenant_status=TenantStatus.PROVISIONING.value,
+            subscription_status=SubscriptionStatus.TRIAL_ACTIVE.value,
+            db_status=TenantDBStatus.NOT_CREATED.value,
+        )
+        == "incomplete"
+    )
+
+
+def test_workspace_access_bucket_suspended():
+    assert (
+        workspace_access_bucket(
+            tenant_status=TenantStatus.SUSPENDED.value,
+            subscription_status=SubscriptionStatus.ACTIVE.value,
+            db_status=TenantDBStatus.READY.value,
+        )
+        == "reactivate"
+    )
 
 
 def test_aggregate_intake_owner_outcome():
     assert aggregate_intake_owner_outcome([]) == "none"
+    assert aggregate_intake_owner_outcome(["incomplete"]) == "none"
     assert aggregate_intake_owner_outcome(["reactivate"]) == "reactivate"
     assert aggregate_intake_owner_outcome(["reactivate", "active"]) == "active"
+    assert aggregate_intake_owner_outcome(["incomplete", "active"]) == "active"
 
 
 def test_workspace_intake_check_email_invalid(client):

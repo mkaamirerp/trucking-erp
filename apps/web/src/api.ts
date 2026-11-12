@@ -404,18 +404,9 @@ export type WorkspaceIntakeSession = {
 
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
 
-export type WorkspaceIntakeOwnedWorkspace = {
-  slug: string;
-  name: string;
-  login_url: string;
-  tenant_status: string;
-  subscription_status?: string | null;
-};
-
 export type WorkspaceIntakeEmailCheck = {
   outcome: "none" | "active" | "reactivate";
   normalized_email: string;
-  workspaces: WorkspaceIntakeOwnedWorkspace[];
 };
 
 export async function checkWorkspaceIntakeEmail(email: string): Promise<WorkspaceIntakeEmailCheck> {

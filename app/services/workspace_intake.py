@@ -7,7 +7,7 @@ import re
 from datetime import datetime, timezone
 
 from fastapi import Request
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.constants.workspace_intake import (
@@ -24,6 +24,7 @@ from app.models.platform import (
     PlatformUser,
     PlatformWorkspaceIntakeRequest,
     SubscriptionStatus,
+    TenantDBStatus,
     TenantMembership,
     TenantStatus,
 )
@@ -111,22 +112,32 @@ def tenant_login_url_for_slug(slug: str) -> str:
     return f"https://{slug_clean}.{base}/login"
 
 
-def workspace_access_bucket(*, tenant_status: str, subscription_status: str | None) -> str:
+def workspace_access_bucket(
+    *,
+    tenant_status: str,
+    subscription_status: str | None,
+    db_status: str | None,
+) -> str:
     """
-    Per owned workspace: active (login) vs reactivate (subscription/tenant suspended).
+    Per owned workspace: active (block + login) vs reactivate (block, no login) vs incomplete (do not block intake).
     Platform DB only; does not inspect tenant databases.
     """
+    if tenant_status in (
+        TenantStatus.PENDING.value,
+        TenantStatus.PROVISIONING.value,
+        TenantStatus.PENDING_SETUP.value,
+    ):
+        return "incomplete"
+    if (db_status or "") != TenantDBStatus.READY.value:
+        return "incomplete"
     if tenant_status == TenantStatus.SUSPENDED.value:
         return "reactivate"
     if subscription_status == SubscriptionStatus.CANCELLED.value:
         return "reactivate"
-    if subscription_status in (SubscriptionStatus.TRIAL_ACTIVE.value, SubscriptionStatus.ACTIVE.value):
-        return "active"
-    if tenant_status in (
-        TenantStatus.ACTIVE.value,
-        TenantStatus.PENDING_SETUP.value,
-        TenantStatus.PROVISIONING.value,
-        TenantStatus.PENDING.value,
+    if tenant_status == TenantStatus.ACTIVE.value and subscription_status in (
+        SubscriptionStatus.TRIAL_ACTIVE.value,
+        SubscriptionStatus.ACTIVE.value,
+        None,
     ):
         return "active"
     return "reactivate"
@@ -135,7 +146,10 @@ def workspace_access_bucket(*, tenant_status: str, subscription_status: str | No
 def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
     if not buckets:
         return "none"
-    if any(b == "active" for b in buckets):
+    blocking = [b for b in buckets if b != "incomplete"]
+    if not blocking:
+        return "none"
+    if any(b == "active" for b in blocking):
         return "active"
     return "reactivate"
 
@@ -149,7 +163,9 @@ async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) ->
     if not email_norm or "@" not in email_norm:
         return []
 
-    user_id = await db.scalar(select(PlatformUser.id).where(PlatformUser.email == email_norm))
+    user_id = await db.scalar(
+        select(PlatformUser.id).where(func.lower(PlatformUser.email) == email_norm)
+    )
     if not user_id:
         return []
 
@@ -180,24 +196,18 @@ async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) ->
     return out
 
 
-async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> tuple[str, list[dict[str, str | None]]]:
+async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str:
+    """Public-safe: outcome only (none | active | reactivate). Never returns tenant names or slugs."""
     owned = await lookup_owned_workspaces_by_email(db, email_norm)
     buckets: list[str] = []
-    workspaces: list[dict[str, str | None]] = []
     for tenant, sub_status in owned:
-        bucket = workspace_access_bucket(tenant_status=tenant.status, subscription_status=sub_status)
-        buckets.append(bucket)
-        workspaces.append(
-            {
-                "slug": tenant.slug,
-                "name": tenant.name,
-                "login_url": tenant_login_url_for_slug(tenant.slug),
-                "tenant_status": tenant.status,
-                "subscription_status": sub_status,
-            }
+        bucket = workspace_access_bucket(
+            tenant_status=tenant.status,
+            subscription_status=sub_status,
+            db_status=tenant.db_status,
         )
-    outcome = aggregate_intake_owner_outcome(buckets)
-    return outcome, workspaces
+        buckets.append(bucket)
+    return aggregate_intake_owner_outcome(buckets)
 
 
 async def intake_selected_package_for_signup(

@@ -27,7 +27,6 @@ function WorkspaceIntakePage() {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [emailCheckBusy, setEmailCheckBusy] = useState(false);
   const [ownerCheck, setOwnerCheck] = useState<WorkspaceIntakeEmailCheck | null>(null);
 
   const intakeBlocked = ownerCheck != null && ownerCheck.outcome !== "none";
@@ -49,29 +48,7 @@ function WorkspaceIntakePage() {
   }, [initialFromQuery, nav]);
 
   useEffect(() => {
-    const norm = email.trim().toLowerCase();
-    if (!norm || !norm.includes("@") || norm.length > 255) {
-      setOwnerCheck(null);
-      return;
-    }
-    let cancelled = false;
-    const t = window.setTimeout(() => {
-      setEmailCheckBusy(true);
-      checkWorkspaceIntakeEmail(norm)
-        .then((data) => {
-          if (!cancelled) setOwnerCheck(data);
-        })
-        .catch(() => {
-          if (!cancelled) setOwnerCheck(null);
-        })
-        .finally(() => {
-          if (!cancelled) setEmailCheckBusy(false);
-        });
-    }, 450);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(t);
-    };
+    setOwnerCheck(null);
   }, [email]);
 
   async function onSubmit(e: React.FormEvent) {
@@ -85,17 +62,12 @@ function WorkspaceIntakePage() {
       setError("Email addresses must match.");
       return;
     }
-    if (intakeBlocked) {
-      setError("This email already has a TruckERP workspace. Use the login link below.");
-      return;
-    }
     const norm = email.trim().toLowerCase();
     setBusy(true);
     try {
       const check = await checkWorkspaceIntakeEmail(norm);
       setOwnerCheck(check);
       if (check.outcome !== "none") {
-        setError("This email already has a TruckERP workspace. Use the login link below.");
         return;
       }
       await submitWorkspaceIntake({
@@ -111,15 +83,10 @@ function WorkspaceIntakePage() {
       const status = err instanceof Error ? (err as Error & { status?: number }).status : undefined;
       if (status === 409 && err instanceof Error) {
         try {
-          const parsed = JSON.parse(err.message) as { detail?: { outcome?: string; workspaces?: WorkspaceIntakeEmailCheck["workspaces"] } };
-          const d = parsed.detail;
-          if (d?.outcome && d.outcome !== "none") {
-            setOwnerCheck({
-              outcome: d.outcome as WorkspaceIntakeEmailCheck["outcome"],
-              normalized_email: norm,
-              workspaces: d.workspaces ?? [],
-            });
-            setError("This email already has a TruckERP workspace. Use the login link below.");
+          const parsed = JSON.parse(err.message) as { detail?: { outcome?: WorkspaceIntakeEmailCheck["outcome"] } };
+          const outcome = parsed.detail?.outcome;
+          if (outcome && outcome !== "none") {
+            setOwnerCheck({ outcome, normalized_email: norm });
             return;
           }
         } catch {
@@ -219,9 +186,6 @@ function WorkspaceIntakePage() {
                 autoComplete="email"
                 aria-describedby={intakeBlocked ? "workspace-owner-notice" : undefined}
               />
-              {emailCheckBusy ? (
-                <p className="mt-1 text-xs text-slate-500">Checking platform…</p>
-              ) : null}
             </div>
 
             {intakeBlocked && ownerCheck ? (
@@ -231,28 +195,29 @@ function WorkspaceIntakePage() {
                 role="alert"
               >
                 {ownerCheck.outcome === "active" ? (
-                  <p className="font-medium">You already have an active workspace with this email.</p>
+                  <>
+                    <p className="font-medium">This email already has an active TruckERP workspace.</p>
+                    <p className="text-slate-300 text-xs leading-relaxed">
+                      Sign in at your company&apos;s TruckERP address — the subdomain you chose when you signed up, for
+                      example <span className="text-slate-200">yourcompany.truckerp.me</span>. We do not show your
+                      company name here for security.
+                    </p>
+                    <Link to="/login" className="inline-block text-sm font-semibold text-indigo-400 hover:text-indigo-300">
+                      Open login page
+                    </Link>
+                  </>
                 ) : (
-                  <p className="font-medium">This email is tied to an existing workspace that needs reactivation.</p>
+                  <>
+                    <p className="font-medium">This workspace needs to be reactivated.</p>
+                    <p className="text-slate-300 text-xs leading-relaxed">
+                      Suspended or cancelled workspaces cannot sign in until they are reactivated. Email{" "}
+                      <a href="mailto:support@truckerp.me" className="text-indigo-400 hover:text-indigo-300">
+                        support@truckerp.me
+                      </a>{" "}
+                      from this address so we can help restore access.
+                    </p>
+                  </>
                 )}
-                <p className="text-slate-300 text-xs leading-relaxed">
-                  TruckERP checks the platform registry only, not employee accounts inside other companies. To create a
-                  new company, sign in to your existing workspace and use company settings later.
-                </p>
-                <ul className="space-y-2">
-                  {ownerCheck.workspaces.map((w) => (
-                    <li key={w.slug} className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2">
-                      <div className="font-medium text-slate-100">{w.name}</div>
-                      <div className="text-xs text-slate-400">{w.slug}.truckerp.me</div>
-                      <a
-                        href={w.login_url}
-                        className="mt-2 inline-block text-sm font-semibold text-indigo-400 hover:text-indigo-300"
-                      >
-                        Log in to this workspace
-                      </a>
-                    </li>
-                  ))}
-                </ul>
               </div>
             ) : null}
             <div>
@@ -289,7 +254,7 @@ function WorkspaceIntakePage() {
               disabled={busy || intakeBlocked}
               className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
             >
-              {busy ? "Sending…" : intakeBlocked ? "Use workspace login above" : "Email me the link"}
+              {busy ? "Sending…" : intakeBlocked ? "Cannot request a new workspace" : "Email me the link"}
             </button>
           </form>
         )}

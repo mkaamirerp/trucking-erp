@@ -57,7 +57,7 @@ from app.utils.rate_limit import (
 from app.utils.slug import SLUG_REGEX, generate_slug_suggestions, is_slug_available, normalize_slug
 from app.services.tenant_provisioning import provision_tenant_db
 from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
-from app.services.workspace_intake import load_consumed_row_by_continuation
+from app.services.workspace_intake import load_consumed_row_by_continuation, workspace_intake_email_check
 
 router = APIRouter(prefix="/api/v1/public", tags=["public-signup"])
 logger = logging.getLogger(__name__)
@@ -210,8 +210,11 @@ async def check_signup_email_availability(email: str, db: AsyncSession = Depends
     email_lower = (email or "").strip().lower()
     if not email_lower or "@" not in email_lower or len(email_lower) > 255:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
-    existing = await db.scalar(select(PlatformUser.id).where(PlatformUser.email == email_lower))
-    return SignupFieldAvailabilityResponse(available=existing is None, normalized=email_lower)
+    owner_outcome = await workspace_intake_email_check(db, email_lower)
+    return SignupFieldAvailabilityResponse(
+        available=owner_outcome == "none",
+        normalized=email_lower,
+    )
 
 
 @router.get("/check-signup-phone", response_model=SignupFieldAvailabilityResponse)
@@ -307,12 +310,9 @@ async def public_signup(
         # If email already exists we do NOT reveal it; just return the same
         # "OTP sent" shape.  Slug availability is a UX check (check-slug endpoint
         # is called first) so a 400 here is acceptable for slug collisions.
-        existing_user = await db.scalar(
-            select(PlatformUser).where(PlatformUser.email == email_lower)
-        )
-        if existing_user:
-            # Same shape as a normal signup so the caller cannot tell whether the email is already registered.
-            logger.info("signup_attempt_duplicate_email email=%s", email_lower)
+        owner_outcome = await workspace_intake_email_check(db, email_lower)
+        if owner_outcome in ("active", "reactivate"):
+            logger.info("signup_attempt_existing_workspace_owner email=%s outcome=%s", email_lower, owner_outcome)
             return SignupResponse(success=True, requires_otp=True)
 
         available = await is_slug_available(db, normalized_slug)
@@ -581,32 +581,57 @@ async def verify_otp(
         phone_digits = _normalize_phone_digits(phone_raw) if phone_raw else None
         password_hash = p.get("password_hash") or ""
 
-        # ── 4. Platform account must not already exist (defense in depth) ─────
-        existing_platform_user_id = await db.scalar(
-            select(PlatformUser.id).where(PlatformUser.email == email_lower)
-        )
-        if existing_platform_user_id:
+        # ── 4. Block only existing workspace owners (not employees in other tenants) ──
+        owner_outcome = await workspace_intake_email_check(db, email_lower)
+        if owner_outcome == "active":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    "An account with this email already exists. Sign in, then use Create workspace "
-                    "to add a new company."
+                    "This email already has an active TruckERP workspace. "
+                    "Sign in at your company TruckERP web address (the subdomain you chose when you signed up)."
+                ),
+            )
+        if owner_outcome == "reactivate":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "This email is tied to a workspace that is suspended or cancelled. "
+                    "Contact TruckERP support to reactivate before creating a new workspace."
                 ),
             )
 
-        # ── 5. Create user, tenant, membership, provision DB (one commit) ─────
-        context["provisioning_step"] = "create_user"
-        user = PlatformUser(
-            first_name=first_name,
-            last_name=last_name,
-            email=email,
-            password_hash=password_hash,
-            phone=f"+{phone_digits}" if phone_digits else None,
-            is_email_verified=True,
-            status="ACTIVE",
+        existing_user = await db.scalar(
+            select(PlatformUser).where(func.lower(PlatformUser.email) == email_lower)
         )
-        db.add(user)
-        await db.flush()
+
+        # ── 5. Create or reuse platform user, tenant, membership, provision DB ──
+        context["provisioning_step"] = "create_user"
+        if existing_user:
+            user = existing_user
+            if first_name:
+                user.first_name = first_name
+            if last_name:
+                user.last_name = last_name
+            if password_hash:
+                user.password_hash = password_hash
+            if phone_digits:
+                user.phone = f"+{phone_digits}"
+            user.is_email_verified = True
+            if (user.status or "").upper() != "ACTIVE":
+                user.status = "ACTIVE"
+            await db.flush()
+        else:
+            user = PlatformUser(
+                first_name=first_name,
+                last_name=last_name,
+                email=email_lower,
+                password_hash=password_hash,
+                phone=f"+{phone_digits}" if phone_digits else None,
+                is_email_verified=True,
+                status="ACTIVE",
+            )
+            db.add(user)
+            await db.flush()
 
         otp_row.consumed_at = now
         otp_row.user_id = user.id

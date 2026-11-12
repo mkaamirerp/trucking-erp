@@ -72,15 +72,8 @@ class WorkspaceIntakeSessionResponse(BaseModel):
     phone_number: str
 
 
-class WorkspaceIntakeOwnedWorkspace(BaseModel):
-    slug: str
-    name: str
-    login_url: str
-    tenant_status: str
-    subscription_status: str | None = None
-
-
 class WorkspaceIntakeEmailCheckResponse(BaseModel):
+    """Public response is intentionally minimal (no tenant names, slugs, or subscription details)."""
+
     outcome: str = Field(..., description="none | active | reactivate")
     normalized_email: str
-    workspaces: list[WorkspaceIntakeOwnedWorkspace] = Field(default_factory=list)
