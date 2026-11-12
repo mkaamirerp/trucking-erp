@@ -2860,6 +2860,7 @@ export type PeopleListItem = {
   /** Active `person_roles` only; read-only list hint. */
   active_role_codes: string[];
   primary_role_code?: string | null;
+  is_owner?: boolean;
   /** Latest linked onboarding application (same ordering as detail). */
   latest_application?: LinkedPersonApplicationSummary | null;
 };

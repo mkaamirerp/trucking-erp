@@ -243,12 +243,19 @@ export default function PeopleDirectoryList() {
                   <div className="pd-sub">{p.email || "—"}</div>
                 </td>
                 <td>
+                  {p.is_owner ? (
+                    <span className="pd-chip" style={{ marginRight: 4 }}>
+                      Owner
+                    </span>
+                  ) : null}
                   {(p.active_role_codes ?? []).map((c) => (
                     <span key={c} className="pd-chip" style={{ marginRight: 4 }}>
                       {c}
                     </span>
                   ))}
-                  {!(p.active_role_codes && p.active_role_codes.length) ? <span className="pd-sub">—</span> : null}
+                  {!p.is_owner && !(p.active_role_codes && p.active_role_codes.length) ? (
+                    <span className="pd-sub">—</span>
+                  ) : null}
                 </td>
                 <td className="pd-sub">—</td>
                 <td>

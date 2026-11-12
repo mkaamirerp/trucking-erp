@@ -17,7 +17,14 @@ from app.core.storage import serve_file
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.models.driver_person_extension import DriverPersonExtension
-from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
+from app.models.platform import (
+    PlatformOwnerProfile,
+    PlatformTenant,
+    PlatformTenantMember,
+    PlatformUser,
+    TenantMembership,
+)
+from app.utils.auth_identity import normalize_auth_email
 from app.models.person import DriverProfile, Person
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
@@ -149,18 +156,33 @@ async def list_people(
     stmt = stmt.order_by(Person.id.desc()).offset(offset).limit(limit)
     result = await db.execute(stmt)
     rows = result.scalars().all()
-    owner_rows = await platform_db.scalars(
-        select(TenantMembership.user_id).where(
-            TenantMembership.tenant_id == int(tenant_id),
-            TenantMembership.is_break_glass_owner.is_(True),
+    owner_person_ids: set[int] = set()
+    tenant_row = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+    if tenant_row and tenant_row.owner_profile_id:
+        profile = await platform_db.scalar(
+            select(PlatformOwnerProfile).where(PlatformOwnerProfile.id == tenant_row.owner_profile_id)
         )
-    )
-    break_glass_ids = {str(uid) for uid in owner_rows.all()}
+        if profile:
+            owner_email = profile.email_normalized
+            for p in rows:
+                if p.email and normalize_auth_email(p.email) == owner_email:
+                    owner_person_ids.add(int(p.id))
+    else:
+        owner_rows = await platform_db.scalars(
+            select(TenantMembership.user_id).where(
+                TenantMembership.tenant_id == int(tenant_id),
+                TenantMembership.is_break_glass_owner.is_(True),
+            )
+        )
+        break_glass_ids = {str(uid) for uid in owner_rows.all()}
+        for p in rows:
+            if p.platform_user_id and str(p.platform_user_id) in break_glass_ids:
+                owner_person_ids.add(int(p.id))
     return await build_people_list_items_out(
         db,
         tenant_id=tenant_id,
         people=list(rows),
-        break_glass_platform_user_ids=break_glass_ids,
+        owner_person_ids=owner_person_ids,
     )
 
 

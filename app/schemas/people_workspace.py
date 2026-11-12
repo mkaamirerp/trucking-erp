@@ -229,6 +229,7 @@ class PeopleListItemOut(BaseModel):
     #: Active `person_roles` only; read-only list hint (detail uses full `roles`).
     active_role_codes: list[str] = Field(default_factory=list)
     primary_role_code: Optional[str] = None
+    is_owner: bool = False
     #: Hire packet summary (`people_hire_packets` only — not live onboarding state).
     latest_application: Optional[LinkedPersonApplicationSummary] = None
 

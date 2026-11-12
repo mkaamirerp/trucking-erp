@@ -14,7 +14,7 @@ from app.utils.jwt_auth import TokenType, create_access_token, create_refresh_to
 from app.core.config import settings
 from app.services.password_reset_links import build_password_reset_link
 from app.deps.auth import get_current_user, CurrentUser, get_current_platform_user
-from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
+from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.platform import (
     PlatformLoginOtpChallenge,
     PlatformTenant,
@@ -36,7 +36,6 @@ from app.services.tenant_auth_dual_write import (
     apply_apex_password_reset_sync_mapped_tenants,
     apply_password_and_session_version_platform_primary,
     apply_password_and_session_version_tenant_primary,
-    mirror_reset_tokens_to_platform,
     mirror_reset_tokens_to_tenant,
 )
 from app.utils.email import send_password_reset_email
@@ -305,12 +304,7 @@ async def logout(response: Response):
 
 
 @router.get("/me")
-async def auth_me(
-    current: CurrentUser = Depends(get_current_user),
-    db=Depends(get_db),
-    tenant_id: int = Depends(require_tenant),
-    tdb: AsyncSession = Depends(get_tenant_db),
-):
+async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(get_db)):
     tenant = current.tenant
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
     company_profile = None
@@ -336,19 +330,8 @@ async def auth_me(
     if tenant_uses_tenant_db_auth(mode) and current.tenant_user is not None:
         tu = current.tenant_user
         profile_email = tu.email_norm or profile_email
-        profile_first = (tu.first_name or "").strip() or None
-        profile_last = (tu.last_name or "").strip() or None
-        if (not profile_first or not profile_last) and tu.person_id is not None:
-            from app.models.person import Person
-
-            person = await tdb.scalar(
-                select(Person).where(Person.tenant_id == int(tenant_id), Person.id == int(tu.person_id))
-            )
-            if person:
-                if not profile_first:
-                    profile_first = (person.first_name or "").strip() or None
-                if not profile_last:
-                    profile_last = (person.last_name or "").strip() or None
+        profile_first = (tu.first_name or "").strip() or profile_first
+        profile_last = (tu.last_name or "").strip() or profile_last
     out = {
         "user_id": current.user.id,
         "email": profile_email,
