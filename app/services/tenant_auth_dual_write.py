@@ -181,23 +181,6 @@ async def apply_apex_password_reset_sync_mapped_tenants(
     return []
 
 
-async def mirror_reset_tokens_to_platform(
-    *,
-    platform_db: AsyncSession,
-    platform_user_id: str,
-    token_hash: str | None,
-    expires_at,
-) -> None:
-    puser = await platform_db.get(PlatformUser, platform_user_id)
-    if not puser:
-        msg = f"dual_write_reset_missing_platform_user id={platform_user_id}"
-        logger.critical(msg)
-        raise RuntimeError(msg)
-    puser.password_reset_token_hash = token_hash
-    puser.password_reset_expires_at = expires_at
-    await platform_db.commit()
-
-
 async def mirror_reset_tokens_to_tenant(
     *,
     tenant_db: AsyncSession,

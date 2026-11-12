@@ -101,6 +101,10 @@ async def test_forgot_password_email_ignores_attacker_reset_base_url_and_keeps_t
         patch("app.routers.auth.rate_limit_forgot_password", AsyncMock()),
         patch("app.routers.auth.send_password_reset_email", fake_send),
         patch("app.routers.auth.secrets.token_urlsafe", return_value=raw),
+        patch(
+            "app.services.tenant_auth_dual_write.tenant_auth_maps_for_platform_user",
+            AsyncMock(return_value=[]),
+        ),
         patch("app.services.password_reset_links.settings", _cfg(environment="production", jwt_secret="a" * 32)),
         patch("app.routers.auth.settings") as auth_settings,
     ):
@@ -142,6 +146,10 @@ async def test_forgot_password_workspace_host_uses_tenant_slug_origin():
         patch("app.routers.auth.tenant_uses_tenant_db_auth", return_value=False),
         patch("app.routers.auth.send_password_reset_email", fake_send),
         patch("app.routers.auth.secrets.token_urlsafe", return_value="ws-token"),
+        patch(
+            "app.services.tenant_auth_dual_write.tenant_auth_maps_for_platform_user",
+            AsyncMock(return_value=[]),
+        ),
         patch("app.services.password_reset_links.settings", _cfg(environment="production", jwt_secret="a" * 32)),
         patch("app.routers.auth.settings") as auth_settings,
     ):
@@ -152,11 +160,15 @@ async def test_forgot_password_workspace_host_uses_tenant_slug_origin():
 
 
 @pytest.mark.asyncio
-async def test_forgot_password_tenant_auth_still_mirrors_token_and_uses_workspace_origin():
+async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_workspace_origin():
     tenant_row = SimpleNamespace(id=7, tenant_auth_mode="tenant")
-    tu = SimpleNamespace(id=101, tenant_id=7)
-    pmap = SimpleNamespace(platform_user_id="plat-1")
-    user = SimpleNamespace(id="plat-1", email="owner@example.com")
+    tu = SimpleNamespace(
+        id=101,
+        tenant_id=7,
+        email_norm="owner@example.com",
+        password_reset_token_hash=None,
+        password_reset_expires_at=None,
+    )
     tdb = MagicMock()
     tdb.scalar = AsyncMock(return_value=tu)
     tdb.commit = AsyncMock()
@@ -165,13 +177,15 @@ async def test_forgot_password_tenant_auth_still_mirrors_token_and_uses_workspac
         yield tdb
 
     db = MagicMock()
-    db.scalar = AsyncMock(side_effect=[tenant_row, pmap, user])
+    db.scalar = AsyncMock(return_value=tenant_row)
+    db.commit = AsyncMock()
     request = MagicMock()
     request.state = SimpleNamespace(tenant_id=7, tenant_slug="acme")
     captured: dict = {}
     raw = "tenant-auth-reset-token"
 
     async def fake_send(*, to, reset_link, expires_minutes=60):  # noqa: ARG001
+        captured["to"] = to
         captured["reset_link"] = reset_link
 
     payload = ForgotPasswordRequest.model_validate(
@@ -182,7 +196,6 @@ async def test_forgot_password_tenant_auth_still_mirrors_token_and_uses_workspac
         patch("app.routers.auth.rate_limit_forgot_password_respects_login_tenant_bucket", AsyncMock()),
         patch("app.routers.auth.tenant_uses_tenant_db_auth", return_value=True),
         patch("app.routers.auth.open_tenant_session_by_id", fake_open),
-        patch("app.routers.auth.mirror_reset_tokens_to_platform", AsyncMock()) as mirror,
         patch("app.routers.auth.send_password_reset_email", fake_send),
         patch("app.routers.auth.secrets.token_urlsafe", return_value=raw),
         patch("app.services.password_reset_links.settings", _cfg(environment="production", jwt_secret="a" * 32)),
@@ -192,7 +205,8 @@ async def test_forgot_password_tenant_auth_still_mirrors_token_and_uses_workspac
         await forgot_password(payload, request, db)
 
     assert captured["reset_link"] == f"https://acme.truckerp.me/reset-password?token={raw}"
+    assert captured["to"] == "owner@example.com"
     assert "evil.example" not in captured["reset_link"]
     assert tu.password_reset_token_hash == _hash_reset_token(raw)
-    mirror.assert_awaited()
+    db.commit.assert_not_awaited()
     tdb.commit.assert_awaited()
