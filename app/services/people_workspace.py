@@ -679,39 +679,6 @@ async def find_or_create_person_for_workspace_invite(
     return person, True
 
 
-async def ensure_person_linked_for_workspace_user_invite(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_user: TenantUser,
-    platform_user: PlatformUser,
-    actor_user_id: int | None,
-) -> Person:
-    """Checkpoint 1B: find-or-create ``people`` by ``platform_user_id`` on admin workspace invite.
-
-    Links ``tenant_users.person_id`` when null (legacy rows). Never merges by email alone. Raises
-    ``ValueError('people_email_duplicate')`` or ``ValueError('identity_link_conflict')``.
-    """
-    uid = str(platform_user.id)
-    person, created = await find_or_create_person_for_workspace_invite(
-        db, tenant_id=tenant_id, platform_user=platform_user, actor_user_id=actor_user_id
-    )
-    if tenant_user.person_id is None:
-        tenant_user.person_id = int(person.id)
-        await db.flush()
-    elif int(tenant_user.person_id) != int(person.id):
-        raise ValueError("identity_link_conflict")
-
-    if not created:
-        await reconcile_tenant_user_person_id_from_platform_user(
-            db,
-            tenant_id=tenant_id,
-            tenant_user_id=int(tenant_user.id),
-            platform_user_id=uid,
-        )
-    return person
-
-
 # People workspace: audit diff for role-attached driver configuration (`driver_person_extensions`).
 DRIVER_ROLE_ATTACHED_CONFIG_AUDIT_FIELDS: tuple[str, ...] = (
     "employment_relationship_type",
