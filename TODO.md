@@ -8,6 +8,7 @@
 - [x] **2** — (done `371fd95`) Report all duplicated columns `people` ↔ `tenant_users` with readers/writers.
 - [x] **3** — (done `371fd95`, all playground tenant DBs migrated) Tenant migration: drop `tenant_users.first_name/last_name`; `person_id` NOT NULL + UNIQUE + FK RESTRICT.
 - [ ] **3a** — Follow-ups from `371fd95`: invite must start from an existing person (`person_id`), not create a placeholder person; migration backfill should RAISE instead of inventing names; consider composite FK `(tenant_id, person_id)`; add new heads to `scripts/tenant_migrate_preflight.sh`.
+- [ ] **3b** — Remove the old email-based invite (`POST /people/account/invite`, `resend-invite`, api.ts callers, Classic resend button, its tests). Keep `tenant_user_invites` + `/auth/accept-invite` for the hire package. Only door into People = onboarding → hire package (later).
 - [ ] **4** — Checkpoint B: company logins without `platform_users` stub/map/membership.
 - [ ] **5** — Owner one-way sync `people` → `platform_owner_profiles`.
 - [ ] **6** — Then Tenant Auth Events (below).

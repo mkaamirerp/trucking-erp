@@ -30,7 +30,8 @@ Sources: [Odoo inherited fields](https://www.dasolo.ai/en/blog/odoo-data-api-5/o
 
 **Rules**
 1. **Screens and APIs that show a name join to `people`.** No name copy on `tenant_users`, no sync code.
-2. **A login is created from a person** (Workday model): Hire → *Send login invite* → `tenant_users` row created and linked. No login without a person. Employment ends → login disabled; the person record stays.
+2. **Only door into People = onboarding (LOCKED 2026-11-12).** A person enters through the onboarding application; once hired, a **hire package** is sent to them (instructions, compensation, truck assigned, yard address, login info). The old email-based invite (`POST /people/account/invite`, from the retired Admin Users page) is removed; a person-scoped invite on the People page comes later. The invite token / accept machinery (`tenant_user_invites`, `/auth/accept-invite`) is kept for the hire package to reuse.
+   **A login is created from a person** (Workday model): Hire → *Send login invite* → `tenant_users` row created and linked. No login without a person. Employment ends → login disabled; the person record stays.
 3. **Sign-in email ≠ contact email (separate fields, by design).** Like Odoo `login` vs partner `email`, and AD UPN vs `mail`. The sign-in email is pre-filled from the contact email when the invite is sent; usually equal, allowed to differ. Changing one does not change the other.
 4. **The 24-char `user_id` is the external identity.** Anything that leaves the database (API payloads, logs, exports, integrations, audit) identifies a person by `user_id` — never by email or internal row id. Inside the database, joins use the integer FK (`person_id`), like Odoo's `partner_id`.
 5. **The database enforces the link:** real FK `tenant_users.person_id → people.id`, NOT NULL, UNIQUE, `ON DELETE RESTRICT`. A person with a login can't be deleted — only disabled.
