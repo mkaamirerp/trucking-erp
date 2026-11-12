@@ -449,7 +449,19 @@ async def list_rbac_members(
         tenant_users = (
             await tenant_db.scalars(select(TenantUser).where(TenantUser.tenant_id == tenant_id))
         ).all()
+        person_ids = [int(tu.person_id) for tu in tenant_users if tu.person_id is not None]
+        people_by_id = {}
+        if person_ids:
+            people_by_id = {
+                int(pp.id): pp
+                for pp in (
+                    await tenant_db.scalars(
+                        select(Person).where(Person.tenant_id == tenant_id, Person.id.in_(person_ids))
+                    )
+                ).all()
+            }
         for tu in tenant_users:
+            person = people_by_id.get(int(tu.person_id)) if tu.person_id is not None else None
             policy_ids = list(
                 await tenant_db.scalars(
                     select(RbacMemberPolicy.policy_id).where(
@@ -471,7 +483,7 @@ async def list_rbac_members(
             limits = {row.item_id: row.cap for row in limits_rows}
             role = tu.workspace_role
             display = (
-                f"{(tu.first_name or '')} {(tu.last_name or '')}".strip()
+                (f"{(person.first_name or '')} {(person.last_name or '')}".strip() if person is not None else "")
                 or tu.email_norm
                 or f"Tenant user {tu.id}"
             )

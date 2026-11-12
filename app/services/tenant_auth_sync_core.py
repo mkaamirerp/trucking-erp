@@ -77,11 +77,15 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
                 )
                 role = ptm.role or "TENANT_MEMBER"
                 if not tu:
+                    from app.services.people_workspace import find_or_create_person_for_workspace_invite
+
+                    sync_person, _ = await find_or_create_person_for_workspace_invite(
+                        tdb, tenant_id=int(tenant_id), platform_user=user, actor_user_id=None
+                    )
                     tu = TenantUser(
                         tenant_id=int(tenant_id),
                         email_norm=email_norm,
-                        first_name=user.first_name,
-                        last_name=user.last_name,
+                        person_id=int(sync_person.id),
                         password_hash=user.password_hash,
                         password_reset_token_hash=user.password_reset_token_hash,
                         password_reset_expires_at=user.password_reset_expires_at,
@@ -97,8 +101,6 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
                     tu.password_reset_token_hash = user.password_reset_token_hash
                     tu.password_reset_expires_at = user.password_reset_expires_at
                     tu.session_version = int(getattr(user, "session_version", 1) or 1)
-                    tu.first_name = user.first_name
-                    tu.last_name = user.last_name
                     tu.workspace_status = twm_status
                     tu.workspace_role = role
 

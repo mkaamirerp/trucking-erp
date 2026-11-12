@@ -613,6 +613,72 @@ def _workspace_invite_person_name_parts(platform_user: PlatformUser) -> tuple[st
     return first, last
 
 
+async def find_or_create_person_for_workspace_invite(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    platform_user: PlatformUser,
+    actor_user_id: int | None,
+) -> tuple[Person, bool]:
+    """Find-or-create ``people`` by ``platform_user_id`` (never merges by email alone).
+
+    A login (``tenant_users``) is created *from* a person: callers use this before inserting the login so
+    ``tenant_users.person_id`` (NOT NULL) is always set. Returns ``(person, created)``.
+    Raises ``ValueError('people_email_duplicate')``.
+    """
+    uid = str(platform_user.id)
+    person = await db.scalar(
+        select(Person).where(
+            Person.tenant_id == tenant_id,
+            Person.platform_user_id == uid,
+        )
+    )
+    if person is not None:
+        return person, False
+    first_name, last_name = _workspace_invite_person_name_parts(platform_user)
+    email = (platform_user.email or "").strip() or None
+    await assert_people_email_unique_within_tenant(
+        db,
+        tenant_id=tenant_id,
+        email=email,
+        exclude_person_id=None,
+    )
+    person = Person(
+        tenant_id=tenant_id,
+        platform_user_id=uid,
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+        status=PEOPLE_STATUS_ACTIVE,
+    )
+    db.add(person)
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        if "uq_people_tenant_email_norm" in str(exc.orig or exc):
+            raise ValueError("people_email_duplicate") from exc
+        raise
+    if actor_user_id is not None:
+        created_snapshot = {
+            "platform_user_id": {"before": None, "after": uid},
+            "first_name": {"before": None, "after": first_name},
+            "last_name": {"before": None, "after": last_name},
+            "email": {"before": None, "after": email},
+        }
+        await write_people_patch_audit(
+            db,
+            tenant_id=tenant_id,
+            person_id=int(person.id),
+            actor_user_id=actor_user_id,
+            changed=created_snapshot,
+            ip=None,
+            user_agent=None,
+            action="people_workspace_user_invite_person_created",
+            required=True,
+        )
+    return person, True
+
+
 async def ensure_person_linked_for_workspace_user_invite(
     db: AsyncSession,
     *,
@@ -623,61 +689,13 @@ async def ensure_person_linked_for_workspace_user_invite(
 ) -> Person:
     """Checkpoint 1B: find-or-create ``people`` by ``platform_user_id`` on admin workspace invite.
 
-    Links ``tenant_users.person_id`` when null. Never merges by email alone. Raises
+    Links ``tenant_users.person_id`` when null (legacy rows). Never merges by email alone. Raises
     ``ValueError('people_email_duplicate')`` or ``ValueError('identity_link_conflict')``.
     """
     uid = str(platform_user.id)
-    person = await db.scalar(
-        select(Person).where(
-            Person.tenant_id == tenant_id,
-            Person.platform_user_id == uid,
-        )
+    person, created = await find_or_create_person_for_workspace_invite(
+        db, tenant_id=tenant_id, platform_user=platform_user, actor_user_id=actor_user_id
     )
-    created = False
-    if person is None:
-        first_name, last_name = _workspace_invite_person_name_parts(platform_user)
-        email = (platform_user.email or "").strip() or None
-        await assert_people_email_unique_within_tenant(
-            db,
-            tenant_id=tenant_id,
-            email=email,
-            exclude_person_id=None,
-        )
-        person = Person(
-            tenant_id=tenant_id,
-            platform_user_id=uid,
-            first_name=first_name,
-            last_name=last_name,
-            email=email,
-            status=PEOPLE_STATUS_ACTIVE,
-        )
-        db.add(person)
-        try:
-            await db.flush()
-        except IntegrityError as exc:
-            if "uq_people_tenant_email_norm" in str(exc.orig or exc):
-                raise ValueError("people_email_duplicate") from exc
-            raise
-        created = True
-        if actor_user_id is not None:
-            created_snapshot = {
-                "platform_user_id": {"before": None, "after": uid},
-                "first_name": {"before": None, "after": first_name},
-                "last_name": {"before": None, "after": last_name},
-                "email": {"before": None, "after": email},
-            }
-            await write_people_patch_audit(
-                db,
-                tenant_id=tenant_id,
-                person_id=int(person.id),
-                actor_user_id=actor_user_id,
-                changed=created_snapshot,
-                ip=None,
-                user_agent=None,
-                action="people_workspace_user_invite_person_created",
-                required=True,
-            )
-
     if tenant_user.person_id is None:
         tenant_user.person_id = int(person.id)
         await db.flush()

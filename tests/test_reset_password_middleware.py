@@ -1,5 +1,4 @@
-"""Bug fixes: (1) reset-password must resolve the company via the REAL tenant middleware;
-(2) People PATCH of first/last name keeps tenant_users (login identity) in sync.
+"""reset-password must resolve the company via the REAL tenant middleware.
 
 Unit tests only (mocked sessions); the middleware and the reset_password handler are real.
 """
@@ -9,14 +8,12 @@ from contextlib import asynccontextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 import app.main  # noqa: F401  (registers all ORM mappers)
 from app.middleware import tenant_context as tc
 from app.routers import auth as auth_router
-from app.routers import people_workspace as pw
 from app.utils.password import verify_password
 
 GOOD_TOKEN = "tok-for-company-a"
@@ -98,39 +95,3 @@ def test_tenant_mode_reset_goes_through_real_middleware(monkeypatch):
 def test_reset_password_not_in_middleware_allowlist_but_still_public_auth():
     assert "/api/v1/auth/reset-password" not in tc.DEFAULT_ALLOW_PATHS
     assert "/api/v1/auth/reset-password" in tc.PUBLIC_AUTH_PATHS
-
-
-@pytest.mark.asyncio
-async def test_people_patch_name_syncs_tenant_users():
-    person = SimpleNamespace(id=7, tenant_id=1, first_name="Bob", last_name="Owner", phone=None)
-    tu = SimpleNamespace(first_name="Bob", last_name="Owner")
-    other_field_tu = SimpleNamespace(first_name="Bob", last_name="Owner")
-    db = MagicMock()
-    db.scalar = AsyncMock(return_value=person)
-    scalars_result = MagicMock()
-    scalars_result.all.return_value = [tu]
-    db.scalars = AsyncMock(return_value=scalars_result)
-    db.flush = AsyncMock()
-    db.refresh = AsyncMock()
-    current = SimpleNamespace(member_id="m1", role="TENANT_ADMIN")
-
-    async def run(payload):
-        with patch.object(pw, "_require_admin", lambda c: None), \
-             patch.object(pw, "sync_operational_drivers_core_from_person", AsyncMock(return_value=[])), \
-             patch.object(pw, "sync_driver_profile_license_from_person", AsyncMock()), \
-             patch.object(pw, "_commit_people_maintenance", AsyncMock()), \
-             patch.object(pw, "build_people_detail_out", AsyncMock(return_value={})), \
-             patch.object(pw, "PeoplePatchResultOut", lambda **kw: kw):
-            return await pw.patch_person_core(
-                7, payload, MagicMock(), tenant_id=1, current_user=current, db=db
-            )
-
-    await run(pw.PeopleCorePatch(first_name="Robert", last_name="Employee"))
-    assert (tu.first_name, tu.last_name) == ("Robert", "Employee")
-    db.scalars.assert_awaited_once()
-
-    # A non-name change must not query/touch tenant_users.
-    db.scalars.reset_mock()
-    await run(pw.PeopleCorePatch(phone="+14165550999"))
-    db.scalars.assert_not_awaited()
-    assert (other_field_tu.first_name, other_field_tu.last_name) == ("Bob", "Owner")

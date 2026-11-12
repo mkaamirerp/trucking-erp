@@ -390,17 +390,15 @@ async def _seed_tenant_creator(
             text(
                 """
                 INSERT INTO tenant_users (
-                    tenant_id, email_norm, first_name, last_name, password_hash, session_version,
+                    tenant_id, email_norm, password_hash, session_version,
                     status, workspace_status, workspace_role, person_id, created_at, updated_at
                 )
                 VALUES (
-                    :tenant_id, :email_norm, :first_name, :last_name, :password_hash, :session_version,
+                    :tenant_id, :email_norm, :password_hash, :session_version,
                     'ACTIVE', 'active', 'TENANT_ADMIN', :person_id, now(), now()
                 )
                 ON CONFLICT (tenant_id, email_norm)
                 DO UPDATE SET
-                    first_name = EXCLUDED.first_name,
-                    last_name = EXCLUDED.last_name,
                     password_hash = COALESCE(EXCLUDED.password_hash, tenant_users.password_hash),
                     session_version = EXCLUDED.session_version,
                     person_id = COALESCE(EXCLUDED.person_id, tenant_users.person_id),
@@ -413,8 +411,6 @@ async def _seed_tenant_creator(
             {
                 "tenant_id": tenant_id,
                 "email_norm": email_norm,
-                "first_name": first_name,
-                "last_name": last_name,
                 "password_hash": password_hash,
                 "session_version": session_version,
                 "person_id": person_id,

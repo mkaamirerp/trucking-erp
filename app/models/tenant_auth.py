@@ -30,12 +30,7 @@ class TenantUser(Base):
     __tablename__ = "tenant_users"
     __table_args__ = (
         UniqueConstraint("tenant_id", "email_norm", name="uq_tenant_users_tenant_email_norm"),
-        ForeignKeyConstraint(
-            ["tenant_id", "person_id"],
-            ["people.tenant_id", "people.id"],
-            name="fk_tenant_users_person",
-            ondelete="SET NULL",
-        ),
+        UniqueConstraint("person_id", name="uq_tenant_users_person_id"),
         Index("ix_tenant_users_tenant_id", "tenant_id"),
         Index("ix_tenant_users_tenant_workspace_status", "tenant_id", "workspace_status"),
     )
@@ -43,8 +38,6 @@ class TenantUser(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     email_norm: Mapped[str] = mapped_column(String(255), nullable=False)
-    first_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    last_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_reset_token_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_reset_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -55,7 +48,12 @@ class TenantUser(Base):
     )
     workspace_role: Mapped[str] = mapped_column(String(50), nullable=False, server_default="TENANT_MEMBER")
     theme: Mapped[str] = mapped_column(String(20), nullable=False, server_default="dark")
-    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    #: Identity master: every login belongs to exactly one person (docs/auth/TENANT_IDENTITY_MODEL.md).
+    person_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("people.id", name="fk_tenant_users_person_id", ondelete="RESTRICT"),
+        nullable=False,
+    )
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

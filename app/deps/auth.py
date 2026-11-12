@@ -13,6 +13,7 @@ from app.models.platform import (
     PlatformTenantUserMap,
     PlatformUser,
 )
+from app.models.person import Person
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.utils.jwt_auth import TokenType, decode_token, extract_sv, get_token_from_request
@@ -57,6 +58,7 @@ class CurrentUser:
         *,
         tenant_user: TenantUser | None = None,
         tenant_local_member_id: int | None = None,
+        person: Person | None = None,
     ):
         self.user = user
         self.tenant = tenant
@@ -64,6 +66,8 @@ class CurrentUser:
         self.member_id = member_id
         self.tenant_user = tenant_user
         self.tenant_local_member_id = tenant_local_member_id
+        #: people master row for the login (tenant mode); names/contact come from here, never from tenant_users.
+        self.person = person
 
     @property
     def user_id(self) -> str:
@@ -120,6 +124,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
         except (TypeError, ValueError):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
 
+        person: Person | None = None
         async for tdb in open_tenant_session_by_id(int(tenant_id)):
             tu = await tdb.scalar(
                 select(TenantUser).where(TenantUser.tenant_id == int(tenant_id), TenantUser.id == tu_id)
@@ -137,6 +142,10 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
                 )
             if tu.workspace_role:
                 role = tu.workspace_role
+            if tu.person_id is not None:
+                person = await tdb.scalar(
+                    select(Person).where(Person.tenant_id == int(tenant_id), Person.id == int(tu.person_id))
+                )
             break
 
         pmap = await db.scalar(
@@ -167,6 +176,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
             member_id=ptm.id if ptm else None,
             tenant_user=tu,
             tenant_local_member_id=int(tu.id),
+            person=person,
         )
 
     user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(user_id_sub)))

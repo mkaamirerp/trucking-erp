@@ -79,7 +79,7 @@ async def test_tenant_mode_forgot_password_writes_no_token_to_platform_users():
 
 
 @pytest.mark.asyncio
-async def test_auth_me_tenant_mode_uses_tenant_user_names_when_tenant_not_active():
+async def test_auth_me_tenant_mode_uses_people_names_when_tenant_not_active():
     from app.routers.auth import auth_me
 
     tenant = SimpleNamespace(
@@ -102,10 +102,9 @@ async def test_auth_me_tenant_mode_uses_tenant_user_names_when_tenant_not_active
     tenant_user = SimpleNamespace(
         id=7,
         email_norm="owner@company.test",
-        first_name="Tenant",
-        last_name="Owner",
         theme="light",
     )
+    person = SimpleNamespace(first_name="Tenant", last_name="Owner")
     current = CurrentUser(
         user=platform_user,
         tenant=tenant,
@@ -113,6 +112,7 @@ async def test_auth_me_tenant_mode_uses_tenant_user_names_when_tenant_not_active
         member_id=1,
         tenant_user=tenant_user,
         tenant_local_member_id=7,
+        person=person,
     )
     with patch("app.routers.auth._account_setup_missing", return_value=(False, [], "US")):
         out = await auth_me(current, db=MagicMock())

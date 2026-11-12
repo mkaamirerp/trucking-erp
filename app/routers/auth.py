@@ -330,8 +330,10 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
     if tenant_uses_tenant_db_auth(mode) and current.tenant_user is not None:
         tu = current.tenant_user
         profile_email = tu.email_norm or profile_email
-        profile_first = (tu.first_name or "").strip() or profile_first
-        profile_last = (tu.last_name or "").strip() or profile_last
+        person = getattr(current, "person", None)
+        if person is not None:
+            profile_first = (person.first_name or "").strip() or profile_first
+            profile_last = (person.last_name or "").strip() or profile_last
     out = {
         "user_id": current.user.id,
         "email": profile_email,

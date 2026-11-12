@@ -33,7 +33,10 @@ from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, WORKSPACE_STATUS_SUS
 from app.models.person import Person
 from app.services.login_password_abuse import clear_login_password_fail_streak
 from app.services.login_unlock_step_up_pending import set_login_step_up_pending_after_unlock
-from app.services.people_workspace import ensure_person_linked_for_workspace_user_invite
+from app.services.people_workspace import (
+    ensure_person_linked_for_workspace_user_invite,
+    find_or_create_person_for_workspace_invite,
+)
 from app.services.sign_in_lock_state import build_sign_in_lock_state, build_sign_in_security_panel
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.services.workspace_login_guard import assert_last_signing_admin_guard
@@ -542,11 +545,20 @@ async def invite_user(
         inviter_tid = imap.tenant_user_id if imap else None
         tenant_uid: int | None = None
         async for tdb in open_tenant_session_by_id(int(tenant_id)):
+            # A login is created from a person: find-or-create the person first, then link the login.
+            try:
+                invite_person, _ = await find_or_create_person_for_workspace_invite(
+                    tdb,
+                    tenant_id=int(tenant_id),
+                    platform_user=user,
+                    actor_user_id=current_user.tenant_local_member_id or current_user.member_id,
+                )
+            except ValueError as exc:
+                raise _invite_identity_http_error(exc) from exc
             tu = TenantUser(
                 tenant_id=int(tenant_id),
                 email_norm=email_norm,
-                first_name=user.first_name,
-                last_name=user.last_name,
+                person_id=int(invite_person.id),
                 password_hash=None,
                 status="ACTIVE",
                 workspace_status="invited",
