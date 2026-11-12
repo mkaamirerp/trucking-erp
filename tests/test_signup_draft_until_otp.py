@@ -1,0 +1,681 @@
+"""Signup "draft until OTP, commit at OTP" (TODO.md, LOCKED): nothing is written until the OTP step.
+
+Token tests need no database. HTTP tests need DATABASE_URL (platform DB): they count rows before/after.
+"""
+from __future__ import annotations
+
+import contextlib
+import os
+import uuid
+from datetime import timedelta
+from unittest.mock import AsyncMock, patch
+
+import jwt
+import pytest
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select
+
+from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME
+from app.utils.jwt_auth import TokenType, create_access_token, decode_token
+from app.utils.signup_tokens import (
+    COOKIE_DRAFT,
+    PURPOSE_CONTINUE,
+    PURPOSE_DRAFT,
+    PURPOSE_INTAKE,
+    SignupTokenError,
+    decode_signup_token,
+    encode_signup_token,
+)
+from tests.support.signup_flow import (
+    continue_cookie,
+    cookie_from_response,
+    intake_fields,
+    intake_token,
+    signup_body,
+)
+
+def _db_unreachable() -> bool:
+    """True when DATABASE_URL is unset or its host does not resolve (e.g. a docker-only hostname on the host)."""
+    import socket
+    from urllib.parse import urlparse
+
+    raw = os.environ.get("DATABASE_URL")
+    if not raw:
+        return True
+    try:
+        socket.getaddrinfo(urlparse(raw).hostname, None)
+        return False
+    except Exception:
+        return True
+
+
+SKIP_NO_DB = _db_unreachable()
+
+
+# ── tokens (no DB) ─────────────────────────────────────────────────────────────
+
+
+def test_wi_token_is_rejected_as_a_login_token():
+    for purpose in (PURPOSE_INTAKE, PURPOSE_CONTINUE, PURPOSE_DRAFT):
+        tok = encode_signup_token(purpose, {"email": "a@b.co"}, timedelta(minutes=5))
+        with pytest.raises(HTTPException) as ei:
+            decode_token(tok)  # login decode, signed with the plain JWT secret
+        assert ei.value.status_code == 401
+        with pytest.raises(HTTPException):
+            decode_token(tok, expected_type=TokenType.ACCESS)
+
+
+def test_login_token_is_rejected_as_a_wi_token():
+    access = create_access_token(user_id=1, tenant_id=1, tenant_slug="x", roles=[], sv=1)
+    for purpose in (PURPOSE_INTAKE, PURPOSE_CONTINUE, PURPOSE_DRAFT):
+        with pytest.raises(SignupTokenError):
+            decode_signup_token(access, purpose)
+
+
+def test_wi_token_purpose_is_enforced_expiry_and_tamper():
+    tok = encode_signup_token(PURPOSE_INTAKE, {"email": "a@b.co"}, timedelta(hours=1))
+    assert decode_signup_token(tok, PURPOSE_INTAKE)["email"] == "a@b.co"
+    with pytest.raises(SignupTokenError):
+        decode_signup_token(tok, PURPOSE_DRAFT)  # right signature, wrong purpose
+    with pytest.raises(SignupTokenError):
+        decode_signup_token(tok[:-3] + ("AAA" if not tok.endswith("AAA") else "BBB"), PURPOSE_INTAKE)  # tampered
+    with pytest.raises(SignupTokenError):
+        decode_signup_token(encode_signup_token(PURPOSE_INTAKE, {}, timedelta(seconds=-5)), PURPOSE_INTAKE)  # expired
+    with pytest.raises(SignupTokenError):
+        decode_signup_token(None, PURPOSE_INTAKE)
+    # signed with the plain JWT secret (not the derived key) must fail even with a matching purpose claim
+    from app.core.config import settings
+
+    forged = jwt.encode(
+        {"purpose": PURPOSE_INTAKE, "exp": 4102444800}, settings.jwt_secret, algorithm="HS256"
+    )
+    with pytest.raises(SignupTokenError):
+        decode_signup_token(forged, PURPOSE_INTAKE)
+
+
+def test_ttls_match_the_locked_rule():
+    from app.utils.signup_tokens import TTL_CONTINUE, TTL_DRAFT, TTL_INTAKE
+
+    assert TTL_INTAKE == timedelta(hours=24)
+    assert TTL_CONTINUE == timedelta(hours=2)
+    assert TTL_DRAFT == timedelta(minutes=15)
+
+
+
+# ── HTTP with a fake DB session (always run): proves what is, and is not, written ─────────
+
+
+class _FakeDB:
+    """Records writes. add()/commit() are the only ways a row could be persisted."""
+
+    def __init__(self, scalar_value=None):
+        self.added: list = []
+        self.executed: list = []
+        self.commits = 0
+        self.scalar_value = scalar_value
+
+    def add(self, obj):
+        self.added.append(obj)
+
+    async def execute(self, stmt, *a, **k):
+        self.executed.append(stmt)
+        from unittest.mock import MagicMock
+
+        return MagicMock()
+
+    async def commit(self):
+        self.commits += 1
+
+    async def rollback(self):
+        pass
+
+    async def flush(self):
+        pass
+
+    async def refresh(self, *a, **k):
+        pass
+
+    async def scalar(self, *a, **k):
+        return self.scalar_value
+
+    async def scalars(self, *a, **k):
+        from unittest.mock import MagicMock
+
+        return MagicMock(all=lambda: [])
+
+
+@contextlib.contextmanager
+def _fake_api(fake: _FakeDB, *, owner_outcome: str = "none", slug_available: bool = True, otp: str = "612088"):
+    from fastapi.testclient import TestClient
+
+    from app.core.database import get_db
+    from app.main import app
+    from app.utils import rate_limit
+
+    async def _override():
+        yield fake
+
+    app.dependency_overrides[get_db] = _override
+    try:
+        with contextlib.ExitStack() as st:
+            sent = st.enter_context(
+                patch("app.routers.workspace_intake.send_workspace_intake_continue_email", new_callable=AsyncMock)
+            )
+            st.enter_context(patch("app.routers.workspace_intake.workspace_intake_owner_check", new=AsyncMock(
+                return_value={"outcome": owner_outcome, "login_urls": []})))
+            st.enter_context(patch("app.routers.public_signup.workspace_intake_email_check", new=AsyncMock(return_value=owner_outcome)))
+            st.enter_context(patch("app.routers.public_signup.is_slug_available", new=AsyncMock(return_value=slug_available)))
+            st.enter_context(patch("app.routers.public_signup.send_otp_email", new_callable=AsyncMock))
+            st.enter_context(patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock))
+            st.enter_context(patch("app.routers.public_signup.generate_otp", return_value=otp))
+            for lim in (
+                rate_limit.verify_otp_per_ip,
+                rate_limit.resend_otp_per_ip,
+                rate_limit.workspace_intake_submit_per_ip,
+                rate_limit.workspace_intake_consume_per_ip,
+            ):
+                st.enter_context(patch.object(lim, "allow", return_value=True))
+            yield TestClient(app, base_url="http://truckerp.me"), sent
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+
+def test_intake_and_consume_write_nothing_and_session_reads_the_cookie():
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    fake = _FakeDB()
+    with _fake_api(fake) as (c, sent):
+        r = c.post(
+            "/api/v1/public/workspace-intake",
+            json={
+                "first_name": "Ann",
+                "last_name": "Owner",
+                "email": email,
+                "confirm_email": email,
+                "phone_number": "+1 555 0100",
+                "selected_package_code": "FREE_TRIAL",
+            },
+        )
+        assert r.status_code == 200, r.text
+        token = sent.await_args.kwargs["continue_url"].split("intake_token=", 1)[1]
+        claims = decode_signup_token(token, PURPOSE_INTAKE)
+        assert claims["email"] == email and claims["first_name"] == "Ann" and "password" not in claims
+
+        resp = c.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token})
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["email"] == email
+        cont = cookie_from_response(resp, WORKSPACE_INTAKE_COOKIE_NAME)
+        assert cont and decode_signup_token(cont, PURPOSE_CONTINUE)["email"] == email
+        # link is reusable until it expires
+        assert c.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token}).status_code == 200
+        s = c.get(
+            "/api/v1/public/workspace-intake/session",
+            headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={cont}"},
+        )
+        assert s.status_code == 200 and s.json()["email"] == email
+        c.cookies.clear()  # the client jar kept the cookie set by consume
+        assert c.get("/api/v1/public/workspace-intake/session").status_code == 401
+        # tampered / wrong-purpose links are refused
+        assert c.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token + "x"}).status_code == 400
+        assert c.post("/api/v1/public/workspace-intake/consume", json={"intake_token": cont}).status_code == 400
+    assert fake.added == [] and fake.executed == [] and fake.commits == 0  # intake + consume wrote nothing
+
+
+def test_signup_requires_valid_continuation_cookie():
+    fake = _FakeDB()
+    email, slug = "wi_x@example.com", "wislugx1"
+    with _fake_api(fake) as (c, _sent):
+        assert c.post("/api/v1/public/signup", json=signup_body(slug, email)).status_code == 403
+        for cookie in (continue_cookie("someone@else.com"), "junk", encode_signup_token(PURPOSE_INTAKE, intake_fields(email), timedelta(hours=1))):
+            r = c.post(
+                "/api/v1/public/signup",
+                json=signup_body(slug, email),
+                headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={cookie}"},
+            )
+            assert r.status_code == 403, cookie
+    assert fake.added == [] and fake.commits == 0
+
+
+def test_signup_writes_only_one_otp_row_and_no_draft_or_password():
+    from app.models.platform import OTPPurpose, PlatformOTPToken
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    fake = _FakeDB()
+    with _fake_api(fake) as (c, _sent):
+        r = c.post(
+            "/api/v1/public/signup",
+            json={**signup_body(slug, email), "password": "must-not-be-kept-123"},  # even if a client still sends one
+            headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie(email)}"},
+        )
+    assert r.status_code == 201, r.text
+    assert r.json().get("signup_id") is None
+    # the ONLY object added to the session is one OTP row, not linked to any draft
+    assert len(fake.added) == 1 and isinstance(fake.added[0], PlatformOTPToken)
+    row = fake.added[0]
+    assert row.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value and row.email == email
+    assert row.onboarding_payload_id is None and row.user_id is None
+    assert fake.commits == 1
+    assert len(fake.executed) == 1  # the delete of this email's old pending signup OTP rows
+    assert "DELETE" in str(fake.executed[0]).upper() and "platform_otp_tokens" in str(fake.executed[0])
+
+    draft = cookie_from_response(r, COOKIE_DRAFT)
+    claims = decode_signup_token(draft, PURPOSE_DRAFT)
+    assert claims["email"] == email and claims["workspace_slug"] == slug and claims["company_legal_name"] == "Flow Test Inc"
+    assert "password" not in claims and "password_hash" not in claims and "must-not-be-kept" not in draft
+    set_cookie = next(h for h in r.headers.get_list("set-cookie") if h.startswith(f"{COOKIE_DRAFT}="))
+    assert "HttpOnly" in set_cookie and "samesite=lax" in set_cookie.lower() and "Max-Age=900" in set_cookie
+
+
+def test_verify_otp_without_valid_draft_is_400_and_creates_nothing():
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    body = {"email": email, "otp": "612088", "password": "password123456", "confirm_password": "password123456"}
+    fake = _FakeDB()
+    with _fake_api(fake) as (c, _sent):
+        r = c.post(
+            "/api/v1/public/signup",
+            json=signup_body(slug, email),
+            headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie(email)}"},
+        )
+        draft = cookie_from_response(r, COOKIE_DRAFT)
+        added_after_signup = len(fake.added)
+        tampered = draft[:-3] + ("AAA" if not draft.endswith("AAA") else "BBB")
+        wrong_email = encode_signup_token(PURPOSE_DRAFT, {"email": "x@y.co", "workspace_slug": slug}, timedelta(minutes=5))
+        expired = encode_signup_token(PURPOSE_DRAFT, {"email": email, "workspace_slug": slug}, timedelta(seconds=-5))
+        for cookie in (None, "garbage", tampered, wrong_email, expired, continue_cookie(email)):
+            headers = {"Cookie": f"{COOKIE_DRAFT}={cookie}"} if cookie else {}
+            v = c.post("/api/v1/public/verify-otp", json=body, headers=headers)
+            assert v.status_code == 400, (cookie, v.text)
+        mismatch = c.post(
+            "/api/v1/public/verify-otp",
+            json={**body, "confirm_password": "different-password-1"},
+            headers={"Cookie": f"{COOKIE_DRAFT}={draft}"},
+        )
+        assert mismatch.status_code == 400 and "match" in mismatch.json()["detail"]
+        short = c.post(
+            "/api/v1/public/verify-otp",
+            json={**body, "password": "short", "confirm_password": "short"},
+            headers={"Cookie": f"{COOKIE_DRAFT}={draft}"},
+        )
+        assert short.status_code == 422  # min 12, same as before
+    assert len(fake.added) == added_after_signup  # nothing but the OTP row was ever added
+    assert fake.commits == 1  # only the signup's OTP commit
+
+
+def test_slug_taken_at_commit_is_409_nothing_created_and_otp_not_consumed():
+    from types import SimpleNamespace
+    from datetime import datetime, timezone
+
+    from app.utils.otp import hash_otp
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    otp_row = SimpleNamespace(
+        consumed_at=None,
+        superseded_at=None,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        otp_hash=hash_otp("612088"),
+        user_id=None,
+    )
+    fake = _FakeDB(scalar_value=otp_row)
+    draft = encode_signup_token(
+        PURPOSE_DRAFT,
+        {
+            "email": email,
+            "workspace_slug": slug,
+            "first_name": "Flow",
+            "last_name": "Test",
+            "phone": "+15551234567",
+            "company_legal_name": "Flow Test Inc",
+            "address": {"street": "1 St", "city": "Toronto", "region": "ON", "postal": "M5V 1A1", "country": "CA"},
+        },
+        timedelta(minutes=5),
+    )
+    body = {"email": email, "otp": "612088", "password": "password123456", "confirm_password": "password123456"}
+    with _fake_api(fake, slug_available=False) as (c, _sent):
+        with patch("app.routers.public_signup.provision_new_workspace_for_platform_user", new_callable=AsyncMock) as prov:
+            v = c.post("/api/v1/public/verify-otp", json=body, headers={"Cookie": f"{COOKIE_DRAFT}={draft}"})
+    assert v.status_code == 409, v.text
+    assert "another web address" in v.json()["detail"]
+    prov.assert_not_awaited()
+    assert fake.added == [] and fake.commits == 0
+    assert otp_row.consumed_at is None and otp_row.user_id is None
+    assert "access_token" not in v.cookies
+    assert decode_signup_token(draft, PURPOSE_DRAFT)["workspace_slug"] == slug  # draft cookie is still good (not cleared)
+    assert not any(h.startswith(f"{COOKIE_DRAFT}=") for h in v.headers.get_list("set-cookie"))
+
+
+def test_cancel_signup_clears_cookies_and_deletes_only_pending_otp_rows():
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    fake = _FakeDB()
+    with _fake_api(fake) as (c, _sent):
+        r = c.post("/api/v1/public/cancel-signup", headers={"Cookie": f"{COOKIE_DRAFT}={encode_signup_token(PURPOSE_DRAFT, {'email': email}, timedelta(minutes=5))}"})
+    assert r.status_code == 200
+    names = [h.split("=", 1)[0] for h in r.headers.get_list("set-cookie")]
+    assert COOKIE_DRAFT in names and WORKSPACE_INTAKE_COOKIE_NAME in names
+    assert len(fake.executed) == 1 and "consumed_at IS NULL" in str(fake.executed[0])
+    assert fake.added == []
+
+
+# ── HTTP / DB ──────────────────────────────────────────────────────────────────
+
+
+def _client() -> AsyncClient:
+    from app.main import app
+
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://truckerp.me")
+
+
+async def _count(model, *where) -> int:
+    from app.core.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        q = select(func.count()).select_from(model)
+        for w in where:
+            q = q.where(w)
+        return int(await db.scalar(q) or 0)
+
+
+@contextlib.contextmanager
+def _mail_and_limits(otp: str = "612088"):
+    from app.utils import rate_limit
+
+    with contextlib.ExitStack() as st:
+        sent_intake = st.enter_context(
+            patch("app.routers.workspace_intake.send_workspace_intake_continue_email", new_callable=AsyncMock)
+        )
+        st.enter_context(patch("app.routers.public_signup.send_otp_email", new_callable=AsyncMock))
+        st.enter_context(patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock))
+        st.enter_context(patch("app.routers.public_signup.generate_otp", return_value=otp))
+        for lim in (
+            rate_limit.verify_otp_per_ip,
+            rate_limit.resend_otp_per_ip,
+            rate_limit.workspace_intake_submit_per_ip,
+            rate_limit.workspace_intake_consume_per_ip,
+        ):
+            st.enter_context(patch.object(lim, "allow", return_value=True))
+        yield sent_intake
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_db_intake_and_consume_row_counts_unchanged():
+    from app.models.platform import PlatformOnboardingPayload, PlatformOTPToken, PlatformWorkspaceIntakeRequest
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    before = (
+        await _count(PlatformWorkspaceIntakeRequest),
+        await _count(PlatformOnboardingPayload),
+        await _count(PlatformOTPToken),
+    )
+    async with _client() as ac:
+        with _mail_and_limits() as sent:
+            r = await ac.post(
+                "/api/v1/public/workspace-intake",
+                json={
+                    "first_name": "Ann",
+                    "last_name": "Owner",
+                    "email": email,
+                    "confirm_email": email,
+                    "phone_number": "+1 555 0100",
+                    "selected_package_code": "FREE_TRIAL",
+                },
+            )
+            assert r.status_code == 200, r.text
+            url = sent.await_args.kwargs["continue_url"]
+            token = url.split("intake_token=", 1)[1]
+            claims = decode_signup_token(token, PURPOSE_INTAKE)
+            assert claims["email"] == email and claims["first_name"] == "Ann"
+            assert "password" not in claims
+
+            c = await ac.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token})
+            assert c.status_code == 200, c.text
+            assert c.json()["email"] == email
+            cont = cookie_from_response(c, WORKSPACE_INTAKE_COOKIE_NAME)
+            assert cont and decode_signup_token(cont, PURPOSE_CONTINUE)["email"] == email
+
+            # link is reusable until it expires
+            again = await ac.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token})
+            assert again.status_code == 200
+
+            s = await ac.get(
+                "/api/v1/public/workspace-intake/session",
+                headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={cont}"},
+            )
+            assert s.status_code == 200 and s.json()["email"] == email
+            assert (await ac.get("/api/v1/public/workspace-intake/session")).status_code == 401
+
+            # tampered / wrong-purpose links are refused
+            bad = await ac.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token + "x"})
+            assert bad.status_code == 400
+            wrong = await ac.post("/api/v1/public/workspace-intake/consume", json={"intake_token": cont})
+            assert wrong.status_code == 400
+    after = (
+        await _count(PlatformWorkspaceIntakeRequest),
+        await _count(PlatformOnboardingPayload),
+        await _count(PlatformOTPToken),
+    )
+    assert after == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_db_signup_requires_valid_continuation_cookie():
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    async with _client() as ac:
+        with _mail_and_limits():
+            none = await ac.post("/api/v1/public/signup", json=signup_body(slug, email))
+            assert none.status_code == 403
+            other = await ac.post(
+                "/api/v1/public/signup",
+                json=signup_body(slug, email),
+                headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie('someone@else.com')}"},
+            )
+            assert other.status_code == 403  # cookie email != payload.email
+            junk = await ac.post(
+                "/api/v1/public/signup",
+                json=signup_body(slug, email),
+                headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}=junk"},
+            )
+            assert junk.status_code == 403
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_db_signup_row_counts_only_one_otp_row():
+    from app.models.platform import (
+        OTPPurpose,
+        PlatformOnboardingPayload,
+        PlatformOTPToken,
+        PlatformOwnerProfile,
+        PlatformSecurityEvent,
+        PlatformTenant,
+        PlatformUser,
+        PlatformWorkspaceIntakeRequest,
+    )
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    other_tables = (
+        PlatformWorkspaceIntakeRequest,
+        PlatformOnboardingPayload,
+        PlatformTenant,
+        PlatformUser,
+        PlatformOwnerProfile,
+        PlatformSecurityEvent,
+    )
+    before = [await _count(m) for m in other_tables]
+    otp_before = await _count(PlatformOTPToken)
+    async with _client() as ac:
+        with _mail_and_limits():
+            for _ in range(2):  # a second attempt replaces the first OTP row
+                r = await ac.post(
+                    "/api/v1/public/signup",
+                    json=signup_body(slug, email),
+                    headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie(email)}"},
+                )
+                assert r.status_code == 201, r.text
+                assert r.json().get("signup_id") is None
+    draft = cookie_from_response(r, COOKIE_DRAFT)
+    claims = decode_signup_token(draft, PURPOSE_DRAFT)
+    assert claims["email"] == email and claims["workspace_slug"] == slug
+    assert "password" not in claims and "password_hash" not in claims
+    set_cookie = next(h for h in r.headers.get_list("set-cookie") if h.startswith(f"{COOKIE_DRAFT}="))
+    assert "HttpOnly" in set_cookie and "SameSite=lax" in set_cookie.replace("Lax", "lax")
+
+    assert [await _count(m) for m in other_tables] == before  # no draft, no user, no tenant, no event
+    assert await _count(PlatformOTPToken) == otp_before + 1
+    n = await _count(
+        PlatformOTPToken,
+        PlatformOTPToken.email == email,
+        PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
+        PlatformOTPToken.onboarding_payload_id.is_(None),
+    )
+    assert n == 1
+
+    # abandon at step 3: cancel clears the OTP row
+    async with _client() as ac:
+        c = await ac.post(
+            "/api/v1/public/cancel-signup", headers={"Cookie": f"{COOKIE_DRAFT}={draft}"}
+        )
+    assert c.status_code == 200
+    assert await _count(PlatformOTPToken, PlatformOTPToken.email == email) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_db_verify_otp_without_valid_draft_creates_nothing():
+    from app.models.platform import PlatformTenant, PlatformUser
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    body = {"email": email, "otp": "612088", "password": "password123456", "confirm_password": "password123456"}
+    async with _client() as ac:
+        with _mail_and_limits():
+            r = await ac.post(
+                "/api/v1/public/signup",
+                json=signup_body(slug, email),
+                headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie(email)}"},
+            )
+            draft = cookie_from_response(r, COOKIE_DRAFT)
+            tampered = draft[:-3] + ("AAA" if not draft.endswith("AAA") else "BBB")
+            wrong_email = encode_signup_token(
+                PURPOSE_DRAFT, {"email": "x@y.co", "workspace_slug": slug}, timedelta(minutes=5)
+            )
+            expired = encode_signup_token(PURPOSE_DRAFT, {"email": email, "workspace_slug": slug}, timedelta(seconds=-5))
+            wrong_purpose = continue_cookie(email)
+            for cookie in (None, "garbage", tampered, wrong_email, expired, wrong_purpose):
+                headers = {"Cookie": f"{COOKIE_DRAFT}={cookie}"} if cookie else {}
+                v = await ac.post("/api/v1/public/verify-otp", json=body, headers=headers)
+                assert v.status_code == 400, (cookie, v.text)
+            mismatch = await ac.post(
+                "/api/v1/public/verify-otp",
+                json={**body, "confirm_password": "different-password-1"},
+                headers={"Cookie": f"{COOKIE_DRAFT}={draft}"},
+            )
+            assert mismatch.status_code == 400
+            wrong_otp = await ac.post(
+                "/api/v1/public/verify-otp",
+                json={**body, "otp": "000000"},
+                headers={"Cookie": f"{COOKIE_DRAFT}={draft}"},
+            )
+            assert wrong_otp.status_code == 400
+    assert await _count(PlatformUser, PlatformUser.email == email) == 0
+    assert await _count(PlatformTenant, PlatformTenant.slug == slug) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_db_slug_taken_at_commit_is_409_and_nothing_is_created():
+    from app.core.database import AsyncSessionLocal
+    from app.models.platform import OTPPurpose, PlatformOTPToken, PlatformTenant, PlatformUser
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    body = {"email": email, "otp": "612088", "password": "password123456", "confirm_password": "password123456"}
+    async with _client() as ac:
+        with _mail_and_limits():
+            r = await ac.post(
+                "/api/v1/public/signup",
+                json=signup_body(slug, email),
+                headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie(email)}"},
+            )
+            assert r.status_code == 201, r.text
+            draft = cookie_from_response(r, COOKIE_DRAFT)
+
+            # someone else grabs the web address between step 3 and the commit
+            async with AsyncSessionLocal() as db:
+                taken = PlatformTenant(name="Taken", slug=slug, status="ACTIVE", db_status="NOT_CREATED")
+                db.add(taken)
+                await db.commit()
+                taken_id = taken.id
+            try:
+                v = await ac.post(
+                    "/api/v1/public/verify-otp", json=body, headers={"Cookie": f"{COOKIE_DRAFT}={draft}"}
+                )
+                assert v.status_code == 409, v.text
+                assert "another web address" in v.json()["detail"]
+                assert "access_token" not in v.cookies
+                assert await _count(PlatformUser, PlatformUser.email == email) == 0
+                assert await _count(PlatformTenant, PlatformTenant.slug == slug) == 1  # only the one that was there
+                # OTP not consumed and the draft cookie still verifies: the user can go back to step 3
+                assert (
+                    await _count(
+                        PlatformOTPToken,
+                        PlatformOTPToken.email == email,
+                        PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
+                        PlatformOTPToken.consumed_at.is_(None),
+                    )
+                    == 1
+                )
+                assert decode_signup_token(draft, PURPOSE_DRAFT)["workspace_slug"] == slug
+            finally:
+                async with AsyncSessionLocal() as db:
+                    row = await db.get(PlatformTenant, taken_id)
+                    if row is not None:
+                        await db.delete(row)
+                    await db.commit()
+                async with AsyncSessionLocal() as db:
+                    from sqlalchemy import delete
+
+                    await db.execute(delete(PlatformOTPToken).where(PlatformOTPToken.email == email))
+                    await db.commit()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_commit_creates_company_with_chosen_password_and_prefill_reads_committed_records():
+    from app.models.platform import (
+        PlatformCompanyProfile,
+        PlatformOnboardingPayload,
+        PlatformTenant,
+        PlatformWorkspaceIntakeRequest,
+    )
+    from tests.support.signup_flow import async_signup_and_commit
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    drafts_before = await _count(PlatformOnboardingPayload)
+    intake_before = await _count(PlatformWorkspaceIntakeRequest)
+    async with _client() as ac:
+        sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
+    assert vr.status_code == 200, vr.text
+    assert vr.json()["slug"] == slug
+    # the commit clears both signup cookies
+    cleared = [h for h in vr.headers.get_list("set-cookie") if h.startswith((f"{COOKIE_DRAFT}=", f"{WORKSPACE_INTAKE_COOKIE_NAME}="))]
+    assert len(cleared) == 2
+    assert await _count(PlatformOnboardingPayload) == drafts_before
+    assert await _count(PlatformWorkspaceIntakeRequest) == intake_before
+    assert await _count(PlatformTenant, PlatformTenant.slug == slug) == 1
+    assert await _count(PlatformCompanyProfile, PlatformCompanyProfile.legal_name == "Flow Test Inc") >= 1
+
+    async with _client() as ac:
+        pf = await ac.get(
+            "/api/v1/public/company-setup/prefill", headers={"host": f"{slug}.truckerp.me"}
+        )
+    assert pf.status_code == 200, pf.text
+    pre = pf.json()["prefill"]
+    assert pre["company_legal_name"] == "Flow Test Inc"
+    assert pre["address"]["city"] == "Toronto" and pre["owner_email"] == email

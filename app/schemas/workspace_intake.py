@@ -52,7 +52,7 @@ class WorkspaceIntakeCreateResponse(BaseModel):
 
 
 class WorkspaceIntakeConsumeRequest(BaseModel):
-    intake_token: str = Field(..., min_length=10, max_length=512)
+    intake_token: str = Field(..., min_length=10, max_length=2048)
 
 
 class WorkspaceIntakeConsumeResponse(BaseModel):

@@ -65,33 +65,12 @@ async def test_platform_mode_signup_login_me_refresh_cycle():
     email = f"{slug}@example.com"
     password = "password123456"
 
-    with patch("app.routers.public_signup.provision_tenant_db", AsyncMock(side_effect=_fake_provision_tenant_db)):
-        with patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock), patch(
-            "app.routers.public_signup.send_signup_welcome_email", new_callable=AsyncMock
-        ):
-            client = TestClient(app)
-            r = client.post(
-                "/api/v1/public/signup",
-                json={
-                    "workspace_slug": slug,
-                    "email": email,
-                    "password": password,
-                    "first_name": "P",
-                    "last_name": "Auth",
-                    "phone": "+15551234567",
-                    "company_legal_name": "P Auth Inc",
-                    "address": {
-                        "street": "1 St",
-                        "city": "Toronto",
-                        "region": "ON",
-                        "postal": "M5V 1A1",
-                        "country": "CA",
-                    },
-                },
-                headers={"host": "truckerp.me"},
-            )
-    assert r.status_code == 201, r.text
-    tenant_slug = r.json()["tenant_slug"]
+    from tests.support.signup_flow import sync_signup_and_commit
+
+    client = TestClient(app)
+    _r, r = sync_signup_and_commit(client, slug, email, password)
+    assert r.status_code == 200, r.text
+    tenant_slug = r.json()["slug"]
 
     async with AsyncSessionLocal() as pdb:
         t = await pdb.scalar(select(PlatformTenant).where(PlatformTenant.slug == tenant_slug))
@@ -139,33 +118,12 @@ async def test_platform_mode_reset_password_invalidates_access_and_refresh():
     old_pw = "password123456"
     new_pw = "newpassword123456"
 
-    with patch("app.routers.public_signup.provision_tenant_db", AsyncMock(side_effect=_fake_provision_tenant_db)):
-        with patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock), patch(
-            "app.routers.public_signup.send_signup_welcome_email", new_callable=AsyncMock
-        ):
-            client = TestClient(app)
-            r = client.post(
-                "/api/v1/public/signup",
-                json={
-                    "workspace_slug": slug,
-                    "email": email,
-                    "password": old_pw,
-                    "first_name": "R",
-                    "last_name": "Set",
-                    "phone": "+15551234567",
-                    "company_legal_name": "R Set Inc",
-                    "address": {
-                        "street": "1 St",
-                        "city": "Toronto",
-                        "region": "ON",
-                        "postal": "M5V 1A1",
-                        "country": "CA",
-                    },
-                },
-                headers={"host": "truckerp.me"},
-            )
-    assert r.status_code == 201, r.text
-    tenant_slug = r.json()["tenant_slug"]
+    from tests.support.signup_flow import sync_signup_and_commit
+
+    client = TestClient(app)
+    _r, r = sync_signup_and_commit(client, slug, email, old_pw)
+    assert r.status_code == 200, r.text
+    tenant_slug = r.json()["slug"]
 
     c = TestClient(app)
     login = c.post(

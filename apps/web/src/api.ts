@@ -468,7 +468,6 @@ export async function signup(payload: SignupPayload) {
   const body = {
     workspace_slug: payload.slug,
     email: payload.email.trim(),
-    password: payload.password,
     first_name: payload.first_name.trim(),
     last_name: payload.last_name.trim(),
     phone: payload.phone.trim(),
@@ -568,12 +567,12 @@ export async function verifyOtp(payload: VerifyOtpRequest) {
   } as VerifyOtpResponse;
 }
 
-export async function resendOtp(payload: { email: string; signup_id?: string | null; attempt_id?: string; slug?: string }) {
-  const signupId = payload.signup_id ?? payload.attempt_id ?? undefined;
+export async function resendOtp(payload: { email: string }) {
+  // The signed wi_draft cookie (set by /signup) identifies the draft; no signup id.
   const res = await fetchPublic(`${PUBLIC_API_BASE}/resend-otp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: payload.email, signup_id: signupId || undefined }),
+    body: JSON.stringify({ email: payload.email }),
   });
   return handle<{ ok: boolean; message: string; debug_otp?: string | null }>(res);
 }
@@ -622,13 +621,9 @@ export async function retryProvisioning(payload: { attempt_id: string }) {
   return handle<{ company_setup_url?: string }>(res);
 }
 
-export async function cancelSignup(payload: { signup_id?: string; attempt_id?: string }) {
-  const signup_id = payload.signup_id ?? payload.attempt_id;
-  const res = await fetchPublic(`${PUBLIC_API_BASE}/cancel-signup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ signup_id: signup_id || undefined, attempt_id: payload.attempt_id }),
-  });
+export async function cancelSignup() {
+  // Clears the signup cookies and deletes this email's pending OTP row (server reads the wi_draft cookie).
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/cancel-signup`, { method: "POST" });
   if (!res.ok) {
     const text = await res.text();
     let message = text || "Cancel failed";
@@ -4711,8 +4706,6 @@ export type SignupPayload = {
   company_name: string;
   slug: string;
   address: SignupAddress;
-  password: string;
-  confirm_password: string;
   plan: string;
   accept_terms: boolean;
   is_owner_or_admin: boolean;
@@ -4721,7 +4714,6 @@ export type SignupPayload = {
 export type SignupResponse = {
   success: boolean;
   requires_otp?: boolean;
-  signup_id?: string | null;
   tenant_slug?: string;
   redirect_url?: string;
   message?: string;
@@ -4736,7 +4728,9 @@ export type SignupResponse = {
 export type VerifyOtpRequest = {
   email: string;
   otp: string;
-  signup_id?: string | null;
+  /** Chosen here (not at the signup form): /verify-otp is the only commit point. */
+  password: string;
+  confirm_password: string;
 };
 
 export type VerifyOtpResponse = {

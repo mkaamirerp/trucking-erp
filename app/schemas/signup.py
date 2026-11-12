@@ -48,11 +48,11 @@ class SignupAddress(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    """Signup: workspace + email + password + name/phone/company/address. Stored on platform; company-setup only adds DOT/MC/CVOR."""
+    """Signup step 3 (request OTP): workspace + email + name/phone/company/address. No password here: it is
+    chosen at the OTP step, which is the only commit point. Nothing is stored until then (signed draft cookie)."""
 
     workspace_slug: str = Field(..., min_length=3, max_length=63, description="URL-safe workspace identifier")
     email: EmailStr
-    password: str = Field(..., min_length=12, max_length=256, description="Min 12 characters (NIST recommendation)")
     first_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     last_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     phone: str = Field(..., min_length=1, max_length=30, description="Required; normalized to 7–15 digits (E.164)")
@@ -94,7 +94,6 @@ class SignupResponse(BaseModel):
 
     success: bool = True
     requires_otp: bool = False
-    signup_id: str | None = None  # UUID (public_id of onboarding payload); passed to verify-otp / resend-otp
     tenant_slug: str | None = None
     redirect_url: str | None = None
     # When email already has a platform account: client should route to sign-in, then authenticated create-workspace.
@@ -145,23 +144,12 @@ class CreateWorkspaceRequest(BaseModel):
 class VerifyOTPRequest(BaseModel):
     email: EmailStr
     otp: constr(min_length=4, max_length=10)
-    signup_id: str | None = None  # UUID preferred; fall-back to email-based lookup when absent
+    password: str = Field(..., min_length=12, max_length=256, description="Min 12 characters (NIST recommendation)")
+    confirm_password: str = Field(..., min_length=1, max_length=256)
 
 
 class ResendOTPRequest(BaseModel):
     email: EmailStr
-    signup_id: str | None = None  # UUID preferred lookup key
-
-
-class CancelSignupRequest(BaseModel):
-    """Cancel an in-progress email signup (draft only, no tenant yet)."""
-
-    signup_id: str | None = None
-    attempt_id: str | None = None  # legacy SPA field; treated same as signup_id
-
-    def resolved_signup_public_id(self) -> str | None:
-        s = (self.signup_id or self.attempt_id or "").strip()
-        return s or None
 
 
 class VerifyOTPResponse(BaseModel):

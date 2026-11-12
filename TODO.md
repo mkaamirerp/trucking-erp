@@ -1,15 +1,17 @@
 # TruckERP TODO
 
-## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, IN PROGRESS — EC2 build started 2026-11-12, steps 1–4 + 6; step 5 not yet)
+## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, BUILT on `people-slice-1`; items 1–4, 6 done, 5 open)
 
 **Rule (same as the load parser):** nothing is written to the database until the owner proves the email with the OTP. Before that, everything is a draft. Bots can fill the forms all day and leave nothing to clean up.
 
-- [ ] **1. Intake form writes nothing.** The emailed link carries the intake data (name, email, phone, plan) in a server-signed token valid 24 h. Optional: a tiny "used link" fingerprint, auto-deleted after 24 h, if the link must stay single-use.
-- [ ] **2. Link → signup page** prefilled from the token; still nothing in the DB.
-- [ ] **3. Choose slug, request OTP:** draft kept in an encrypted, signed short-lived cookie (10–15 min); only the hashed OTP is kept server-side (10 min).
-- [ ] **4. OTP step = commit point:** enter OTP **and choose password** here (no password stored before the email is proven). Then create owner profile, company, company DB and owner login in one go; password goes only to the company login.
+**As built:** all pre-OTP state is signed JWTs (`app/utils/signup_tokens.py`; key = HMAC(JWT secret, "workspace-signup"), `purpose` claim enforced; never valid as login tokens). Only `platform_otp_tokens` is written before the OTP (one row per email; `onboarding_payload_id` NULL).
+
+- [x] **1. Intake form writes nothing.** `POST /workspace-intake` emails a link carrying a signed `wi_intake` token (24 h). Link stays reusable until it expires (accepted: the OTP still proves the inbox).
+- [x] **2. Link → signup page.** `POST /workspace-intake/consume` verifies the token and sets the `wi_continue` cookie (signed, 2 h); `/session` reads it. Nothing in the DB.
+- [x] **3. Choose slug, request OTP.** `POST /signup` needs a valid `wi_continue` (email must match); sets HttpOnly `wi_draft` cookie (signed, 15 min; **no password**); writes only the hashed OTP (10 min), deleting that email's pending signup OTP rows first. `/resend-otp` needs `wi_draft`; `/cancel-signup` clears cookies + deletes pending OTP rows.
+- [x] **4. OTP step = commit point.** `POST /verify-otp` (email, otp, password, confirm_password): verifies `wi_draft`, OTP, owner gate and slug (race → 409 "choose another web address", draft kept), then creates owner profile, tenant, subscription, company DB, owner person + `tenant_users` login with this password, and the platform company profile (name/address, setup not completed). Clears both cookies. `/company-setup/prefill` reads the committed records.
 - [ ] **5. Turnstile (bot check) on the intake form** + existing per-IP / per-email rate limits — sending email is the real bot cost.
-- [ ] **6. Retire the old storage:** `platform_workspace_intake_requests` and pre-OTP `platform_onboarding_payloads` drafts (they hold name/email/phone and a password hash for people who never finished); one-time purge of existing abandoned rows and expired `platform_otp_tokens`.
+- [x] **6. Retire the old storage (code + one-time playground purge).** Nothing writes `platform_workspace_intake_requests` or `platform_onboarding_payloads` for signup any more. **Follow-up migration (not done, needs approval):** drop both tables and `platform_otp_tokens.onboarding_payload_id`; remove `PlatformOnboardingPayload` readers (`tenant_admin.py` company-profile repair, `public_signup.py` W-9 upload/download, `workspace_bootstrap.py onboarding_draft`, `scripts/cleanup_onboarding.py`).
 
 ---
 

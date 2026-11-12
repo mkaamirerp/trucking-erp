@@ -175,12 +175,16 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const phoneAvailabilityBlocksSignup =
     !isAuthenticated && (phoneAvailState.status === "checking" || phoneAvailState.status === "bad");
 
-  const sendOtpDisabled =
+  // Password is chosen at the OTP step (the only commit point), not on the signup form.
+  const verifyDisabled =
     busy ||
     !passwordValidation.valid ||
     !passwordsMatch ||
     breachCheckStatus === "checking" ||
-    breachCheckStatus === "breached" ||
+    breachCheckStatus === "breached";
+
+  const sendOtpDisabled =
+    busy ||
     slugAvailabilityBlocksSignup ||
     emailAvailabilityBlocksSignup ||
     phoneAvailabilityBlocksSignup;
@@ -711,9 +715,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     if (!postal.trim()) errors.postal = "Postal / ZIP code is required.";
     if (!phone.trim()) errors.phone = "Phone is required.";
     else if (!isValidPhone(phone)) errors.phone = "Phone must have 7–15 digits (e.g. +1 555 123 4567).";
-    const pwdValidation = getPasswordValidation(password);
-    if (!pwdValidation.valid && pwdValidation.message) errors.password = pwdValidation.message;
-    if (confirmPassword.trim() !== pwdValidation.trimmed) errors.confirmPassword = "Passwords do not match.";
     if (!acceptTerms) errors.acceptTerms = "You must accept the terms.";
     if (!isOwnerOrAdmin) errors.isOwnerOrAdmin = "You must confirm you are authorized.";
     setFieldErrors(errors);
@@ -727,8 +728,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       errors.region ||
       errors.postal ||
       errors.phone ||
-      errors.password ||
-      errors.confirmPassword ||
       errors.acceptTerms ||
       errors.isOwnerOrAdmin ||
       null
@@ -744,10 +743,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       return;
     }
 
-    if (breachCheckStatus === "breached") {
-      setServerMsg("This password has been exposed in a data breach. Choose a different one.");
-      return;
-    }
     const err1 = validateBasic();
     if (err1) {
       setServerMsg(err1);
@@ -808,8 +803,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             postal: postal.trim(),
             country: country.trim().toUpperCase(),
           },
-          password: passwordValidation.trimmed,
-          confirm_password: confirmPassword.trim(),
           plan,
           accept_terms: acceptTerms,
           is_owner_or_admin: isOwnerOrAdmin,
@@ -827,8 +820,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         window.location.href = (res as any).redirect_url;
         return;
       }
-      if ((res as any)?.requires_otp && (res as any)?.signup_id) {
-        setAttemptId(String((res as any).signup_id));
+      if ((res as any)?.requires_otp) {
+        // Nothing is stored yet except the OTP; the signed wi_draft cookie holds the form (15 min).
         setAttemptState("OTP_SENT");
         setStep("otp");
         setServerMsg("OTP sent. Please check your email.");
@@ -860,13 +853,28 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setServerMsg("Enter the OTP code.");
       return;
     }
+    if (!passwordValidation.valid) {
+      setFieldErrors({ password: passwordValidation.message || "Choose a stronger password." });
+      setServerMsg(passwordValidation.message || "Choose a stronger password.");
+      return;
+    }
+    if (!passwordsMatch) {
+      setFieldErrors({ confirmPassword: "Passwords do not match." });
+      setServerMsg("Passwords do not match.");
+      return;
+    }
+    if (breachCheckStatus === "breached") {
+      setServerMsg("This password has been exposed in a data breach. Choose a different one.");
+      return;
+    }
 
     setBusy(true);
     try {
       const res: any = await verifyOtp({
-        signup_id: attemptId || undefined,
         email: email.trim(),
         otp: otp.trim(),
+        password: passwordValidation.trimmed,
+        confirm_password: confirmPassword.trim(),
       });
 
       if (res?.success) {
@@ -898,7 +906,19 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         setServerMsg(res?.message || "OTP verification failed");
       }
     } catch (e: any) {
-      setServerMsg(e?.message?.slice(0, 400) || "OTP verification failed");
+      let msg: string = e?.message?.slice(0, 400) || "OTP verification failed";
+      try {
+        const j = JSON.parse(e?.message ?? "");
+        if (j?.detail && typeof j.detail === "string") msg = j.detail;
+      } catch {
+        /* keep raw */
+      }
+      // 409: the web address was taken since the form was sent. Nothing was created; go back and pick another.
+      if ((e as { status?: number })?.status === 409) {
+        setOtp("");
+        setStep("signup");
+      }
+      setServerMsg(msg);
     } finally {
       setBusy(false);
     }
@@ -912,11 +932,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     }
     setResendBusy(true);
     try {
-      const res: any = await resendOtp({
-        signup_id: attemptId || undefined,
-        email: email.trim(),
-        slug: normalizedSlug,
-      });
+      const res: any = await resendOtp({ email: email.trim() });
       if (res?.status === "already_verified") {
         setServerMsg("Already verified. Continue to login or setup.");
         if (res?.setup_url) {
@@ -1044,12 +1060,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
 
   async function onCancelSignup() {
     resetMessages();
-    if (!attemptId) {
-      setServerMsg("Missing signup attempt.");
-      return;
-    }
     try {
-      await cancelSignup({ signup_id: attemptId });
+      await cancelSignup();
       setAttemptId(null);
       setReservationExpiresAt(null);
       setAttemptState(null);
@@ -1496,73 +1508,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError("password");
-                  }}
-                  className={inputClass(
-                    Boolean(fieldErrors.password) ||
-                      (password.length > 0 && !passwordValidation.valid) ||
-                      breachCheckStatus === "breached"
-                  )}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  aria-invalid={
-                    (password.length > 0 && !passwordValidation.valid) || breachCheckStatus === "breached"
-                  }
-                  aria-describedby="password-criteria password-error"
-                />
-                <p id="password-criteria" className="mt-1 text-xs text-slate-500">
-                  At least {PASSWORD_MIN_LENGTH} characters (passphrases encouraged). No mandatory symbols or
-                  numbers. We check strength and block passwords exposed in data breaches.
-                </p>
-                {breachCheckStatus === "checking" && (
-                  <p className="mt-1 text-xs text-slate-400" role="status">
-                    Checking whether this password has been exposed…
-                  </p>
-                )}
-                {(fieldErrors.password ||
-                  (password.length > 0 && !passwordValidation.valid) ||
-                  breachCheckStatus === "breached") && (
-                  <p id="password-error" className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.password ||
-                      (breachCheckStatus === "breached"
-                        ? "This password has been exposed in a data breach. Choose a different one."
-                        : passwordValidation.message)}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Confirm password</label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    clearFieldError("confirmPassword");
-                  }}
-                  className={inputClass(
-                    Boolean(fieldErrors.confirmPassword) || (confirmPassword.length > 0 && !passwordsMatch)
-                  )}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  aria-invalid={confirmPassword.length > 0 && !passwordsMatch}
-                />
-                {((confirmPassword.length > 0 && !passwordsMatch) || fieldErrors.confirmPassword) && (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.confirmPassword || "Passwords do not match."}
-                  </p>
-                )}
-              </div>
-            </div>
-
             <div className="flex items-start gap-3">
               <input
                 id="accept_terms"
@@ -1604,19 +1549,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 disabled={sendOtpDisabled}
                 className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
                 type="submit"
-                title={
-                  sendOtpDisabled && !busy
-                    ? breachCheckStatus === "breached"
-                      ? "This password was exposed in a data breach. Choose a different one."
-                      : breachCheckStatus === "checking"
-                        ? "Checking password…"
-                        : !passwordValidation.valid
-                          ? "Meet password criteria first."
-                          : !passwordsMatch
-                            ? "Passwords must match."
-                            : undefined
-                    : undefined
-                }
               >
                 {busy ? "Sending OTP…" : "Send OTP"}
               </button>
@@ -1679,12 +1611,79 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                   />
                 </div>
 
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-base text-slate-400 mb-1">Password</label>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearFieldError("password");
+                      }}
+                      className={inputClass(
+                        Boolean(fieldErrors.password) ||
+                          (password.length > 0 && !passwordValidation.valid) ||
+                          breachCheckStatus === "breached"
+                      )}
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      aria-invalid={
+                        (password.length > 0 && !passwordValidation.valid) || breachCheckStatus === "breached"
+                      }
+                      aria-describedby="password-criteria password-error"
+                    />
+                    <p id="password-criteria" className="mt-1 text-xs text-slate-500">
+                      At least {PASSWORD_MIN_LENGTH} characters (passphrases encouraged). No mandatory symbols or
+                      numbers. We check strength and block passwords exposed in data breaches.
+                    </p>
+                    {breachCheckStatus === "checking" && (
+                      <p className="mt-1 text-xs text-slate-400" role="status">
+                        Checking whether this password has been exposed…
+                      </p>
+                    )}
+                    {(fieldErrors.password ||
+                      (password.length > 0 && !passwordValidation.valid) ||
+                      breachCheckStatus === "breached") && (
+                      <p id="password-error" className="mt-1 text-xs text-rose-200" role="alert">
+                        {fieldErrors.password ||
+                          (breachCheckStatus === "breached"
+                            ? "This password has been exposed in a data breach. Choose a different one."
+                            : passwordValidation.message)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-base text-slate-400 mb-1">Confirm password</label>
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        clearFieldError("confirmPassword");
+                      }}
+                      className={inputClass(
+                        Boolean(fieldErrors.confirmPassword) || (confirmPassword.length > 0 && !passwordsMatch)
+                      )}
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      aria-invalid={confirmPassword.length > 0 && !passwordsMatch}
+                    />
+                    {((confirmPassword.length > 0 && !passwordsMatch) || fieldErrors.confirmPassword) && (
+                      <p className="mt-1 text-xs text-rose-200" role="alert">
+                        {fieldErrors.confirmPassword || "Passwords do not match."}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 <button
-                  disabled={busy}
+                  disabled={verifyDisabled}
                   className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60"
                   type="submit"
                 >
-                  {busy ? "Verifying…" : "Verify & Continue"}
+                  {busy ? "Verifying…" : "Verify & create workspace"}
                 </button>
               </>
             ) : (
@@ -1699,29 +1698,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 </button>
               </div>
             )}
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm">
-              <div className="text-slate-400 mb-2">Need to change your slug?</div>
-              <div className="flex gap-2">
-                <input
-                  value={newSlug}
-                  onChange={(e) => {
-                    setNewSlug(e.target.value);
-                    clearFieldError("newSlug");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.newSlug))}
-                  placeholder="new-workspace-slug"
-                />
-                <button
-                  type="button"
-                  className="rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-900 disabled:opacity-60"
-                  onClick={onChangeSlug}
-                  disabled={changeSlugBusy}
-                >
-                  {changeSlugBusy ? "Saving…" : "Update"}
-                </button>
-              </div>
-            </div>
 
             <button
               type="button"
@@ -1748,7 +1724,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               className="w-full rounded-lg border border-slate-800 bg-slate-950/40 py-2 font-semibold text-slate-200 hover:bg-slate-900"
               onClick={() => {
                 setOtp("");
-                setStep("details");
+                setStep("signup");
                 setServerMsg(null);
               }}
             >
