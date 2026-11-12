@@ -49,7 +49,9 @@ class _PlatformSession:
         pass
 
 
-def test_tenant_mode_reset_goes_through_real_middleware():
+def test_tenant_mode_reset_goes_through_real_middleware(monkeypatch):
+    # Other tests may leak TEST_BYPASS_AUTH; this test must exercise real host-based resolution.
+    monkeypatch.delenv("TEST_BYPASS_AUTH", raising=False)
     tenants = _tenants()
     platform = _PlatformSession(tenants)
     # Only company A's tenant_users holds the token.
@@ -84,7 +86,7 @@ def test_tenant_mode_reset_goes_through_real_middleware():
         client = TestClient(app)
         # Other company's host: same token must be refused and must not change A's row.
         r_b = client.post("/api/v1/auth/reset-password", json=body, headers={"host": "co-b.truckerp.me"})
-        assert r_b.status_code == 400
+        assert r_b.status_code == 400, r_b.text
         assert tu_a.password_hash is None
         # Company A's host: succeeds, password lands on A's tenant user, token cleared.
         r_a = client.post("/api/v1/auth/reset-password", json=body, headers={"host": "co-a.truckerp.me"})
