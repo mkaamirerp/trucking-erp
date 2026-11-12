@@ -1,8 +1,9 @@
 #!/bin/sh
 # Remove one workspace completely so the same owner email and slug can sign up fresh.
-# Usage: ./tools/reset_signup.sh <slug> <owner-email> <db_name>
+# Usage: ./tools/reset_signup.sh            (asks PIN, then slug and owner email; finds the database)
+#        ./tools/reset_signup.sh <slug> <owner-email> <db_name>
 #
-# Asks for the PIN, then for the slug again. Non-interactive runs use RESET_SIGNUP_PIN and
+# Asks for the PIN first, then for the slug again to confirm. Non-interactive runs use RESET_SIGNUP_PIN and
 # RESET_SIGNUP_ALLOW_ACTIVE=<slug> (and RESET_SIGNUP_CONFIRM_PROTECTED=<slug> for demo / ikl).
 #
 # What it clears:
@@ -20,27 +21,26 @@
 
 set -eu
 
-if [ "$#" -ne 3 ]; then
-  echo "Usage: $0 <slug> <owner-email> <db_name>" >&2
-  exit 1
-fi
-
-slug="$1"
-email="$2"
-db_name="$3"
-allow_active="${RESET_SIGNUP_ALLOW_ACTIVE:-}"
-
 ROOT=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 # shellcheck disable=SC1091
 . "$ROOT/tools/reset_signup_guard.sh"
-
-reset_signup_validate_slug "$slug"
-reset_signup_validate_email "$email"
-reset_signup_validate_db_name "$db_name"
+COMPOSE="${RESET_SIGNUP_COMPOSE:-docker compose -f docker-compose.yml}"
+allow_active="${RESET_SIGNUP_ALLOW_ACTIVE:-}"
 
 interactive=0
 if [ -t 0 ]; then interactive=1; fi
 
+if [ "$#" -ne 0 ] && [ "$#" -ne 3 ]; then
+  echo "Usage: $0                               (asks PIN, slug, owner email)" >&2
+  echo "       $0 <slug> <owner-email> <db_name>" >&2
+  exit 1
+fi
+if [ "$#" -eq 0 ] && [ "$interactive" != "1" ]; then
+  echo "No arguments given and no terminal to ask. Usage: $0 <slug> <owner-email> <db_name>" >&2
+  exit 1
+fi
+
+# 1. PIN first, before anything else is asked or touched.
 pin="${RESET_SIGNUP_PIN:-}"
 if [ -z "$pin" ] && [ "$interactive" = "1" ]; then
   printf 'PIN: ' >&2
@@ -50,16 +50,46 @@ if [ -z "$pin" ] && [ "$interactive" = "1" ]; then
   printf '\n' >&2
 fi
 
-is_protected=0
-case "$slug" in demo|ikl) is_protected=1 ;; esac
-case "$db_name" in tenant_demo|tenant_ikl) is_protected=1 ;; esac
+if [ "$#" -eq 3 ]; then
+  slug="$1"; email="$2"; db_name="$3"
+else
+  slug=""; email=""; db_name=""
+fi
 
+pre_protected=0
+case "$slug" in demo|ikl) pre_protected=1 ;; esac
+case "$db_name" in tenant_demo|tenant_ikl) pre_protected=1 ;; esac
 if ! reset_signup_pin_ok "$pin"; then
-  if [ "$is_protected" = "1" ]; then
+  if [ "$pre_protected" = "1" ]; then
     reset_signup_refuse "Refusing protected production tenant '${slug}': correct PIN and typed confirmation required. Nothing was changed."
   fi
   reset_signup_refuse "Wrong or missing PIN. Nothing was changed."
 fi
+
+# 2. Slug and owner email (asked when not given), database name from the platform registry.
+if [ -z "$slug" ]; then
+  printf 'Workspace slug (e.g. demo): ' >&2
+  read -r slug || slug=""
+  reset_signup_validate_slug "$slug"
+  printf 'Owner email: ' >&2
+  read -r email || email=""
+  reset_signup_validate_email "$email"
+  db_name=$($COMPOSE exec -T truckerp-postgres psql -U postgres -d trucking_erp -At -c \
+    "SELECT COALESCE(db_name, '') FROM platform_tenants WHERE slug = '${slug}' LIMIT 1;" | tr -d '\r')
+  if [ -z "$db_name" ]; then
+    reset_signup_refuse "No workspace '${slug}' in the platform registry. Nothing was changed."
+  fi
+  echo "Database: ${db_name}" >&2
+fi
+
+reset_signup_validate_slug "$slug"
+reset_signup_validate_email "$email"
+reset_signup_validate_db_name "$db_name"
+
+is_protected=0
+case "$slug" in demo|ikl) is_protected=1 ;; esac
+case "$db_name" in tenant_demo|tenant_ikl) is_protected=1 ;; esac
+
 
 if [ "$interactive" = "1" ]; then
   printf 'This deletes workspace %s (%s) and everything belonging to it. Type the slug again to confirm: ' "$slug" "$db_name" >&2
@@ -76,7 +106,6 @@ export RESET_SIGNUP_PROTECTED_CONFIRMED="${RESET_SIGNUP_PROTECTED_CONFIRMED:-}"
 
 reset_signup_assert_not_protected "$slug" "$db_name"
 
-COMPOSE="${RESET_SIGNUP_COMPOSE:-docker compose -f docker-compose.yml}"
 
 lookup=$($COMPOSE exec -T truckerp-postgres psql -U postgres -d trucking_erp -At -F '|' -c \
   "SELECT id, status, COALESCE(db_name, '') FROM platform_tenants WHERE slug = '${slug}' LIMIT 1;")
