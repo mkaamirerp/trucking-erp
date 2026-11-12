@@ -50,6 +50,27 @@ class ReservedSlug(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
 
+class PlatformOwnerProfile(Base):
+    """Platform control-plane owner identity. No password or session data."""
+
+    __tablename__ = "platform_owner_profiles"
+    __table_args__ = (UniqueConstraint("email_normalized", name="uq_platform_owner_profiles_email_normalized"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    email_normalized: Mapped[str] = mapped_column(String(254), nullable=False, index=True)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
 class PlatformTenant(Base):
     __tablename__ = "platform_tenants"
     __table_args__ = (UniqueConstraint("slug", name="uq_platform_tenants_slug"),)
@@ -97,7 +118,11 @@ class PlatformTenant(Base):
     doc_request_link_expiry_days: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="21", default=21
     )
+    owner_profile_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("platform_owner_profiles.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
 
+    owner_profile = relationship("PlatformOwnerProfile", backref="tenants")
     members = relationship("PlatformTenantMember", back_populates="tenant", cascade="all, delete-orphan")
     subscriptions = relationship("PlatformSubscription", back_populates="tenant", cascade="all, delete-orphan")
     company_profile = relationship(

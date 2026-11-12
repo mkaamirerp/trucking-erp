@@ -21,6 +21,7 @@ from app.models.platform import (
     TenantStatus,
 )
 from app.services.tenant_provisioning import provision_tenant_db
+from app.services.workspace_intake import ensure_platform_owner_profile
 
 
 async def provision_new_workspace_for_platform_user(
@@ -42,12 +43,23 @@ async def provision_new_workspace_for_platform_user(
     if now is None:
         now = datetime.now(timezone.utc)
 
+    owner_profile = await ensure_platform_owner_profile(
+        db,
+        email=user.email,
+        first_name=creator_first_name,
+        last_name=creator_last_name,
+        phone=user.phone or "",
+        email_verified=bool(user.is_email_verified),
+        now=now,
+    )
+
     tenant = PlatformTenant(
         name=tenant_display_name,
         slug=normalized_slug,
         status=TenantStatus.PENDING_SETUP.value,
         db_status=TenantDBStatus.NOT_CREATED.value,
         country_code=country_code,
+        owner_profile_id=owner_profile.id,
     )
     db.add(tenant)
     await db.flush()

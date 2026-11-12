@@ -19,6 +19,7 @@ from app.constants.workspace_intake import (
 )
 from app.core.config import settings
 from app.models.platform import (
+    PlatformOwnerProfile,
     PlatformSubscription,
     PlatformTenant,
     PlatformUser,
@@ -156,27 +157,36 @@ def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
 
 async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) -> list[tuple[PlatformTenant, str | None]]:
     """
-    Workspaces where this platform user is break-glass owner (workspace creator).
-    Employees with platform_users but is_break_glass_owner=false return [].
+    Workspaces owned by this email on the platform (owner_profile_id or legacy break-glass).
+    Employees with platform_users but is_break_glass_owner=false return [] unless linked via owner profile.
     """
     email_norm = (email_norm or "").lower().strip()
     if not email_norm or "@" not in email_norm:
         return []
 
+    tenant_ids: set[int] = set()
+
+    owner_profile_id = await db.scalar(
+        select(PlatformOwnerProfile.id).where(PlatformOwnerProfile.email_normalized == email_norm)
+    )
+    if owner_profile_id:
+        for tid in await db.scalars(
+            select(PlatformTenant.id).where(PlatformTenant.owner_profile_id == owner_profile_id)
+        ):
+            tenant_ids.add(int(tid))
+
     user_id = await db.scalar(
         select(PlatformUser.id).where(func.lower(PlatformUser.email) == email_norm)
     )
-    if not user_id:
-        return []
-
-    tenant_ids = (
-        await db.scalars(
+    if user_id:
+        for tid in await db.scalars(
             select(TenantMembership.tenant_id).where(
                 TenantMembership.user_id == user_id,
                 TenantMembership.is_break_glass_owner.is_(True),
             )
-        )
-    ).all()
+        ):
+            tenant_ids.add(int(tid))
+
     if not tenant_ids:
         return []
 
@@ -194,6 +204,48 @@ async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) ->
         )
         out.append((tenant, sub_status))
     return out
+
+
+async def ensure_platform_owner_profile(
+    db: AsyncSession,
+    *,
+    email: str,
+    first_name: str,
+    last_name: str,
+    phone: str,
+    email_verified: bool,
+    now: datetime,
+) -> PlatformOwnerProfile:
+    """Upsert platform owner identity (no password). Unique on email_normalized."""
+    email_norm = (email or "").strip().lower()
+    phone_clean = (phone or "").strip() or "—"
+    row = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email_norm))
+    if row:
+        if first_name.strip():
+            row.first_name = first_name.strip()
+        if last_name.strip():
+            row.last_name = last_name.strip()
+        row.email = email_norm
+        if phone_clean != "—":
+            row.phone = phone_clean
+        if email_verified and row.email_verified_at is None:
+            row.email_verified_at = now
+        row.updated_at = now
+        await db.flush()
+        return row
+    row = PlatformOwnerProfile(
+        first_name=first_name.strip() or "—",
+        last_name=last_name.strip() or "—",
+        email=email_norm,
+        email_normalized=email_norm,
+        phone=phone_clean,
+        email_verified_at=now if email_verified else None,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(row)
+    await db.flush()
+    return row
 
 
 async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str:
