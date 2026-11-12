@@ -57,7 +57,7 @@ from app.utils.rate_limit import (
 from app.utils.slug import SLUG_REGEX, generate_slug_suggestions, is_slug_available, normalize_slug
 from app.services.tenant_provisioning import provision_tenant_db
 from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
-from app.services.workspace_intake import intake_selected_package_for_signup
+from app.services.workspace_intake import load_consumed_row_by_continuation
 
 router = APIRouter(prefix="/api/v1/public", tags=["public-signup"])
 logger = logging.getLogger(__name__)
@@ -294,11 +294,19 @@ async def public_signup(
                 detail="Slug must contain only lowercase letters, numbers, and hyphens",
             )
 
+        # ── intake gate: signup only from the emailed intake link ────────────
+        email_lower = payload.email.lower()
+        intake_row = await load_consumed_row_by_continuation(db, request, now)
+        if intake_row is None or (intake_row.email or "").lower().strip() != email_lower:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Please start from the link we emailed you.",
+            )
+
         # ── anti-enumeration: check email + slug together ─────────────────────
         # If email already exists we do NOT reveal it; just return the same
         # "OTP sent" shape.  Slug availability is a UX check (check-slug endpoint
         # is called first) so a 400 here is acceptable for slug collisions.
-        email_lower = payload.email.lower()
         existing_user = await db.scalar(
             select(PlatformUser).where(PlatformUser.email == email_lower)
         )
@@ -328,7 +336,7 @@ async def public_signup(
 
         # ── create new draft payload ──────────────────────────────────────────
         expires_at = now + timedelta(days=7)
-        intake_package = await intake_selected_package_for_signup(request, db, email_lower, now)
+        intake_package = intake_row.selected_package_code
         payload_json: dict = {
             "workspace_slug": normalized_slug,
             "email": email_lower,

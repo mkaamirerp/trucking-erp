@@ -99,6 +99,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const { authReady, isAuthenticated, session } = useAuth();
   const [intakeGateReady, setIntakeGateReady] = useState(!publicWorkspaceEntry);
   const [intakeGateBlocked, setIntakeGateBlocked] = useState(false);
+  const [intakeEmailLocked, setIntakeEmailLocked] = useState(false);
   const [selectedPackageCode, setSelectedPackageCode] = useState<string | null>(null);
 
   // Step 1 (basic)
@@ -251,6 +252,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             setLastName(data.last_name);
             setEmail(data.email);
             setConfirmEmail(data.email);
+            setIntakeEmailLocked(true);
             setPhone(data.phone_number);
             setSelectedPackageCode(data.selected_package_code);
             nav("/create-workspace", { replace: true });
@@ -265,6 +267,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               setLastName(sess.last_name);
               setEmail(sess.email);
               setConfirmEmail(sess.email);
+              setIntakeEmailLocked(true);
               setPhone(sess.phone_number);
               setSelectedPackageCode(sess.selected_package_code);
               nav("/create-workspace", { replace: true });
@@ -284,6 +287,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           setLastName(sess.last_name);
           setEmail(sess.email);
           setConfirmEmail(sess.email);
+          setIntakeEmailLocked(true);
           setPhone(sess.phone_number);
           setSelectedPackageCode(sess.selected_package_code);
           setIntakeGateBlocked(false);
@@ -1236,7 +1240,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               <input
                 type="email"
                 value={email}
+                readOnly={publicWorkspaceEntry && intakeEmailLocked}
                 onChange={(e) => {
+                  if (publicWorkspaceEntry && intakeEmailLocked) return;
                   setEmail(e.target.value);
                   clearFieldError("email");
                   clearFieldError("confirmEmail");
@@ -1293,7 +1299,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               <input
                 type="email"
                 value={confirmEmail}
+                readOnly={publicWorkspaceEntry && intakeEmailLocked}
                 onChange={(e) => {
+                  if (publicWorkspaceEntry && intakeEmailLocked) return;
                   setConfirmEmail(e.target.value);
                   clearFieldError("confirmEmail");
                   clearFieldError("email");

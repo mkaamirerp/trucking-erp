@@ -145,8 +145,8 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/signup" element={<SignupPage />} />
-      <Route path="/signup/*" element={<SignupPage />} />
+      <Route path="/signup" element={<Navigate to="/workspace-intake" replace />} />
+      <Route path="/signup/*" element={<Navigate to="/workspace-intake" replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/workspace-intake" element={<WorkspaceIntakePage />} />
       <Route path="/create-workspace" element={<SignupPage publicWorkspaceEntry />} />

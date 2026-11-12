@@ -189,7 +189,7 @@ function LandingPage() {
 
           <div className="flex items-center gap-3">
             <Link
-              to="/signup"
+              to="/workspace-intake"
               className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15 transition"
             >
               Sign up
@@ -305,7 +305,7 @@ function LandingPage() {
                   </div>
                   <div className="mt-3 flex gap-2">
                     <Link
-                      to="/signup"
+                      to="/workspace-intake"
                       className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 transition"
                     >
                       Start
@@ -408,7 +408,7 @@ function LandingPage() {
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <Link
-                to="/signup"
+                to="/workspace-intake"
                 className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:opacity-95 transition"
               >
                 Get started
