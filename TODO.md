@@ -1,5 +1,18 @@
 # TruckERP TODO
 
+## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, NOT BUILT)
+
+**Rule (same as the load parser):** nothing is written to the database until the owner proves the email with the OTP. Before that, everything is a draft. Bots can fill the forms all day and leave nothing to clean up.
+
+- [ ] **1. Intake form writes nothing.** The emailed link carries the intake data (name, email, phone, plan) in a server-signed token valid 24 h. Optional: a tiny "used link" fingerprint, auto-deleted after 24 h, if the link must stay single-use.
+- [ ] **2. Link → signup page** prefilled from the token; still nothing in the DB.
+- [ ] **3. Choose slug, request OTP:** draft kept in an encrypted, signed short-lived cookie (10–15 min); only the hashed OTP is kept server-side (10 min).
+- [ ] **4. OTP step = commit point:** enter OTP **and choose password** here (no password stored before the email is proven). Then create owner profile, company, company DB and owner login in one go; password goes only to the company login.
+- [ ] **5. Turnstile (bot check) on the intake form** + existing per-IP / per-email rate limits — sending email is the real bot cost.
+- [ ] **6. Retire the old storage:** `platform_workspace_intake_requests` and pre-OTP `platform_onboarding_payloads` drafts (they hold name/email/phone and a password hash for people who never finished); one-time purge of existing abandoned rows and expired `platform_otp_tokens`.
+
+---
+
 ## Identity model — one fact, one place (LOCKED 2026-11-12, NOT BUILT)
 
 **Design:** [docs/auth/TENANT_IDENTITY_MODEL.md](docs/auth/TENANT_IDENTITY_MODEL.md) — `people` = who the person is (master); `tenant_users` = login only, linked by FK; no copied fields; 24-char `user_id` is the external identity; owner profile is the only deliberate copy (one-way to platform).
