@@ -36,39 +36,9 @@ async def test_failed_login_persists_audit_row_wrong_platform_password():
         mid = int(mid or 0)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://truckerp.me") as ac:
-        with (
-            patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock),
-            patch("app.routers.public_signup.send_signup_welcome_email", new_callable=AsyncMock),
-            patch("app.routers.public_signup.send_otp_email", new_callable=AsyncMock),
-            patch("app.routers.public_signup.generate_otp", return_value=fixed_otp),
-        ):
-            r = await ac.post(
-                "/api/v1/public/signup",
-                json={
-                    "workspace_slug": slug,
-                    "email": email,
-                    "password": password,
-                    "first_name": "L",
-                    "last_name": "FailAudit",
-                    "phone": "+15551234567",
-                    "company_legal_name": "L FailAudit Inc",
-                    "address": {
-                        "street": "1 St",
-                        "city": "Toronto",
-                        "region": "ON",
-                        "postal": "M5V 1A1",
-                        "country": "CA",
-                    },
-                },
-            )
-        assert r.status_code == 201, r.text
-        signup_id = r.json().get("signup_id")
-        assert signup_id
-        with patch("app.routers.public_signup.provision_tenant_db", AsyncMock(side_effect=_fake_provision_tenant_db)):
-            vr = await ac.post(
-                "/api/v1/public/verify-otp",
-                json={"email": email, "otp": fixed_otp, "signup_id": signup_id},
-            )
+        from tests.support.signup_flow import async_signup_and_commit
+
+        _r, vr = await async_signup_and_commit(ac, slug, email, password, fixed_otp)
         assert vr.status_code == 200, vr.text
         tenant_slug = vr.json().get("slug")
         assert tenant_slug
@@ -112,38 +82,9 @@ async def test_failed_login_persists_audit_row_no_platform_user():
     fixed_otp = "612089"
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://truckerp.me") as ac:
-        with (
-            patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock),
-            patch("app.routers.public_signup.send_signup_welcome_email", new_callable=AsyncMock),
-            patch("app.routers.public_signup.send_otp_email", new_callable=AsyncMock),
-            patch("app.routers.public_signup.generate_otp", return_value=fixed_otp),
-        ):
-            r = await ac.post(
-                "/api/v1/public/signup",
-                json={
-                    "workspace_slug": slug,
-                    "email": email,
-                    "password": password,
-                    "first_name": "G",
-                    "last_name": "Host",
-                    "phone": "+15551234567",
-                    "company_legal_name": "G Host Inc",
-                    "address": {
-                        "street": "1 St",
-                        "city": "Toronto",
-                        "region": "ON",
-                        "postal": "M5V 1A1",
-                        "country": "CA",
-                    },
-                },
-            )
-        assert r.status_code == 201, r.text
-        signup_id = r.json().get("signup_id")
-        with patch("app.routers.public_signup.provision_tenant_db", AsyncMock(side_effect=_fake_provision_tenant_db)):
-            vr = await ac.post(
-                "/api/v1/public/verify-otp",
-                json={"email": email, "otp": fixed_otp, "signup_id": signup_id},
-            )
+        from tests.support.signup_flow import async_signup_and_commit
+
+        _r, vr = await async_signup_and_commit(ac, slug, email, password, fixed_otp)
         assert vr.status_code == 200, vr.text
         tenant_slug = vr.json().get("slug")
         assert tenant_slug

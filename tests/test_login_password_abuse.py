@@ -21,38 +21,9 @@ SKIP_NO_DB = not os.environ.get("DATABASE_URL")
 
 
 async def _signup_and_verify_tenant(ac: AsyncClient, slug: str, email: str, password: str, otp: str) -> str:
-    with (
-        patch("app.routers.public_signup.send_signup_failure_alert", new_callable=AsyncMock),
-        patch("app.routers.public_signup.send_signup_welcome_email", new_callable=AsyncMock),
-        patch("app.routers.public_signup.send_otp_email", new_callable=AsyncMock),
-        patch("app.routers.public_signup.generate_otp", return_value=otp),
-    ):
-        r = await ac.post(
-            "/api/v1/public/signup",
-            json={
-                "workspace_slug": slug,
-                "email": email,
-                "password": password,
-                "first_name": "L",
-                "last_name": "Abuse",
-                "phone": "+15551234567",
-                "company_legal_name": "Abuse Inc",
-                "address": {
-                    "street": "1 St",
-                    "city": "Toronto",
-                    "region": "ON",
-                    "postal": "M5V 1A1",
-                    "country": "CA",
-                },
-            },
-        )
-    assert r.status_code == 201, r.text
-    signup_id = r.json().get("signup_id")
-    with patch("app.routers.public_signup.provision_tenant_db", AsyncMock(side_effect=_fake_provision_tenant_db)):
-        vr = await ac.post(
-            "/api/v1/public/verify-otp",
-            json={"email": email, "otp": otp, "signup_id": signup_id},
-        )
+    from tests.support.signup_flow import async_signup_and_commit
+
+    _r, vr = await async_signup_and_commit(ac, slug, email, password, otp)
     assert vr.status_code == 200, vr.text
     return str(vr.json().get("slug"))
 
