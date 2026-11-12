@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status, File, UploadFile, Response
-from sqlalchemy import and_, delete, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -266,16 +266,17 @@ def _clear_signup_cookies(response: Response) -> None:
 
 
 async def _delete_unconsumed_signup_otps(db: AsyncSession, email_lower: str) -> None:
-    """Remove this email's pending (expired / superseded / still-active) signup OTP rows.
+    """Remove this email's pending signup OTP rows, plus any other pending signup OTP row that has expired.
 
-    Consumed rows are kept: they are the record of a completed signup. Used before every new OTP and on cancel,
-    so an abandoned signup leaves at most one OTP row, which the next signup attempt / cancel removes.
+    Consumed rows are kept: they are the record of a completed signup. Run before every new OTP and on cancel,
+    so an abandoned signup leaves at most one OTP row, and expired rows from abandoned signups are swept by the
+    next signup / resend / cancel from anyone (there is no scheduler).
     """
     await db.execute(
         delete(PlatformOTPToken).where(
             PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
-            PlatformOTPToken.email == email_lower,
             PlatformOTPToken.consumed_at.is_(None),
+            or_(PlatformOTPToken.email == email_lower, PlatformOTPToken.expires_at < func.now()),
         )
     )
 
