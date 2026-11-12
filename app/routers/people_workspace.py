@@ -26,6 +26,7 @@ from app.models.platform import (
 )
 from app.utils.auth_identity import normalize_auth_email
 from app.models.person import DriverProfile, Person
+from app.models.tenant_auth import TenantUser
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
 from app.models.person import (
@@ -873,6 +874,20 @@ async def patch_person_core(
         person=person,
         changed_keys=set(credential_changed.keys()),
     )
+
+    if "first_name" in changed or "last_name" in changed:
+        # Keep the login identity (tenant_users) aligned with the People record, same transaction.
+        for tu in (
+            await db.scalars(
+                select(TenantUser).where(
+                    TenantUser.tenant_id == tenant_id, TenantUser.person_id == int(person.id)
+                )
+            )
+        ).all():
+            if "first_name" in changed:
+                tu.first_name = person.first_name
+            if "last_name" in changed:
+                tu.last_name = person.last_name
 
     try:
         await db.flush()

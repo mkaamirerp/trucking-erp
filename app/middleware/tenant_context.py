@@ -55,7 +55,6 @@ DEFAULT_ALLOW_PATHS: Set[str] = {
     "/api/v1/webhooks/gmail/pubsub",
     "/api/v1/webhooks/microsoft-graph",
     "/api/v1/auth/logout",  # no tenant/token needed; just clear cookies
-    "/api/v1/auth/reset-password",
     "/api/v1/auth/signup/plan-options",
     # /api/v1/tools/*: see tenant_middleware_allow_paths() — only in dev-like envs when routers are mounted
     # /api/v1/tools/db/* intentionally not allowed — requires tenant context
@@ -291,6 +290,16 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 response = await call_next(request)
                 set_request_id(response)
                 log("forgot_password_main_domain")
+                return response
+
+        # Reset-password from main domain (no tenant): same pass-through as before; on a company host the tenant
+        # is resolved so tenant-mode tokens are looked up only in that company's tenant_users.
+        if path.rstrip("/") == "/api/v1/auth/reset-password":
+            slug_from_host = self._slug_from_host(request)
+            if slug_from_host is None and jwt_tenant_id is None:
+                response = await call_next(request)
+                set_request_id(response)
+                log("reset_password_main_domain")
                 return response
 
         # Login from marketing apex (no subdomain): tenant is chosen in the handler from email + memberships.
