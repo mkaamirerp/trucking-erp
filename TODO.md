@@ -1,5 +1,18 @@
 # TruckERP TODO
 
+## Identity model — one fact, one place (LOCKED 2026-11-12, NOT BUILT)
+
+**Design:** [docs/auth/TENANT_IDENTITY_MODEL.md](docs/auth/TENANT_IDENTITY_MODEL.md) — `people` = who the person is (master); `tenant_users` = login only, linked by FK; no copied fields; 24-char `user_id` is the external identity; owner profile is the only deliberate copy (one-way to platform).
+
+- [ ] **1** — Readers take names from `people`; remove name-sync block in `PATCH /people/{id}` (`9b12897`). Load audit actor needs separate approval.
+- [ ] **2** — Report all duplicated columns `people` ↔ `tenant_users` with readers/writers.
+- [ ] **3** — Tenant migration: drop `tenant_users.first_name/last_name`; `person_id` NOT NULL + UNIQUE + FK RESTRICT.
+- [ ] **4** — Checkpoint B: company logins without `platform_users` stub/map/membership.
+- [ ] **5** — Owner one-way sync `people` → `platform_owner_profiles`.
+- [ ] **6** — Then Tenant Auth Events (below).
+
+---
+
 ## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
 
 **Status:** Field set owner-approved 2026-11-12. **Not implemented** — no code, migration or deploy authorized; each phase needs owner GO. Starts after tenant login isolation (B1–B5, B7) is merged and verified.
