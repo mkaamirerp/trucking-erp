@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.database import AsyncSessionLocal
@@ -21,10 +21,30 @@ from app.models.platform import (
     TenantMembership,
 )
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
+from app.models.person import Person
 from app.models.tenant_auth import TenantUser
 from app.utils.auth_identity import normalize_auth_email
 
 logger = logging.getLogger(__name__)
+
+
+async def _find_existing_person(
+    tdb: AsyncSession, *, tenant_id: int, platform_user_id: str, email_norm: str
+) -> Person | None:
+    """Existing Person by platform_user_id, else by normalized email if exactly one. Never creates."""
+    person = await tdb.scalar(
+        select(Person).where(Person.tenant_id == tenant_id, Person.platform_user_id == platform_user_id)
+    )
+    if person is not None:
+        return person
+    matches = (
+        await tdb.scalars(
+            select(Person)
+            .where(Person.tenant_id == tenant_id, func.lower(func.trim(Person.email)) == email_norm)
+            .limit(2)
+        )
+    ).all()
+    return matches[0] if len(matches) == 1 else None
 
 
 async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: str) -> None:
@@ -77,11 +97,17 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
                 )
                 role = ptm.role or "TENANT_MEMBER"
                 if not tu:
-                    from app.services.people_workspace import find_or_create_person_for_workspace_invite
-
-                    sync_person, _ = await find_or_create_person_for_workspace_invite(
-                        tdb, tenant_id=int(tenant_id), platform_user=user, actor_user_id=None
+                    # Link-only: sync never creates a Person (only door into People is onboarding).
+                    sync_person = await _find_existing_person(
+                        tdb, tenant_id=int(tenant_id), platform_user_id=str(user.id), email_norm=email_norm
                     )
+                    if sync_person is None:
+                        logger.warning(
+                            "sync_skipped_no_person tenant_id=%s platform_user_id=%s",
+                            tenant_id,
+                            user.id,
+                        )
+                        continue
                     tu = TenantUser(
                         tenant_id=int(tenant_id),
                         email_norm=email_norm,

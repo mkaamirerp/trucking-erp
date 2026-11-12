@@ -92,26 +92,36 @@ async def test_seed_creator_insert_links_person_and_writes_no_names():
 
 
 @pytest.mark.asyncio
-async def test_invite_person_is_found_or_created_before_the_login():
-    from app.services.people_workspace import find_or_create_person_for_workspace_invite as f
+async def test_sync_finds_existing_person_by_platform_user_id_then_unique_email():
+    from app.services.tenant_auth_sync_core import _find_existing_person
 
-    existing = SimpleNamespace(id=9)
+    by_uid = SimpleNamespace(id=9)
     db = MagicMock()
-    db.scalar = AsyncMock(return_value=existing)
-    puser = SimpleNamespace(id="u1", email="x@y.com", first_name=None, last_name=None, username="Bob Employee")
-    person, created = await f(db, tenant_id=1, platform_user=puser, actor_user_id=None)
-    assert person is existing and created is False
+    db.scalar = AsyncMock(return_value=by_uid)
+    assert await _find_existing_person(db, tenant_id=1, platform_user_id="u1", email_norm="x@y.com") is by_uid
+
+    one = SimpleNamespace(id=5)
+    db = MagicMock()
+    db.scalar = AsyncMock(return_value=None)
+    db.scalars = AsyncMock(return_value=MagicMock(all=lambda: [one]))
+    assert await _find_existing_person(db, tenant_id=1, platform_user_id="u1", email_norm="x@y.com") is one
+
+    for rows in ([], [one, SimpleNamespace(id=6)]):  # none, or ambiguous -> no link
+        db.scalars = AsyncMock(return_value=MagicMock(all=lambda r=rows: r))
+        assert await _find_existing_person(db, tenant_id=1, platform_user_id="u1", email_norm="x@y.com") is None
 
 
-def test_sync_core_creates_logins_with_person_id_and_no_names():
-    # The email invite route was removed (only door into People = onboarding); sync core is the remaining
-    # in-app login writer besides the seed.
+def test_sync_core_is_link_only_never_creates_a_person():
+    # Only door into People = onboarding. Sync links logins to existing people or skips.
     import inspect
-    from app.services import tenant_auth_sync_core
+    from app.services import people_workspace, tenant_auth_sync_core
 
-    for mod in (tenant_auth_sync_core,):
-        src = inspect.getsource(mod)
-        start = src.index("TenantUser(")
-        block = src[start : src.index(")\n", start + 200)]
-        assert "person_id=" in block, mod.__name__
-        assert "first_name" not in block and "last_name" not in block, mod.__name__
+    src = inspect.getsource(tenant_auth_sync_core)
+    assert "find_or_create_person_for_workspace_invite" not in src
+    assert "Person(" not in src
+    assert "sync_skipped_no_person" in src
+    assert not hasattr(people_workspace, "find_or_create_person_for_workspace_invite")
+    start = src.index("TenantUser(")
+    block = src[start : src.index(")\n", start + 200)]
+    assert "person_id=" in block
+    assert "first_name" not in block and "last_name" not in block
