@@ -1,5 +1,10 @@
 # Playground data backups
 
+## Platform full dump (`platform_trucking_erp_20261112.sql`)
+
+See **`PLATFORM_SNAPSHOT_20261112.md`** for purpose, restore commands, and reviewer notes.  
+**Scope:** platform DB `trucking_erp` only (no tenant `tenant_*` DBs on this host at dump time).
+
 ## `tenant_demo_brokers_20260326.sql`
 
 **Created:** EC2 dev playground clean-slate (owner request).
