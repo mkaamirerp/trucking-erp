@@ -26,6 +26,7 @@ from app.models.platform import (
     PlatformOTPToken,
     PlatformSecurityEvent,
     PlatformTenant,
+    PlatformTenantUserMap,
     PlatformUser,
     TenantDBStatus,
     TenantStatus,
@@ -57,6 +58,9 @@ from app.utils.rate_limit import (
 from app.utils.slug import SLUG_REGEX, generate_slug_suggestions, is_slug_available, normalize_slug
 from app.services.tenant_provisioning import provision_tenant_db
 from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
+from app.deps.tenant_db import open_tenant_session_by_id
+from app.models.tenant_auth import TenantUser
+from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.services.workspace_intake import load_consumed_row_by_continuation, workspace_intake_email_check
 
 router = APIRouter(prefix="/api/v1/public", tags=["public-signup"])
@@ -652,6 +656,10 @@ async def verify_otp(
         context["slug"] = tenant.slug
         context["db_name"] = tenant.db_name
 
+        await db.refresh(tenant)
+        if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
+            user.password_hash = None
+
         # ── 6. Single final commit (Option A) ─────────────────────────────────
         await db.commit()
 
@@ -674,21 +682,52 @@ async def verify_otp(
         except Exception as exc:
             logger.warning("send_signup_welcome_email_failed error=%s", exc)
 
-        # ── 9. Issue auth cookies ─────────────────────────────────────────────
+        # ── 9. Issue auth cookies (tenant DB auth: JWT sub = tenant_users.id) ─
         context["provisioning_step"] = "issue_tokens"
+        token_sub: str | int = user.id
         sv_tok = int(getattr(user, "session_version", 1) or 1)
+        token_roles = [membership.role]
+        if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
+            pmap = await db.scalar(
+                select(PlatformTenantUserMap).where(
+                    PlatformTenantUserMap.tenant_id == int(tenant.id),
+                    PlatformTenantUserMap.platform_user_id == str(user.id),
+                )
+            )
+            if not pmap:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Workspace setup incomplete. Please contact support.",
+                )
+            async for tdb in open_tenant_session_by_id(int(tenant.id)):
+                tu = await tdb.scalar(
+                    select(TenantUser).where(
+                        TenantUser.tenant_id == int(tenant.id),
+                        TenantUser.id == int(pmap.tenant_user_id),
+                    )
+                )
+                if not tu:
+                    raise HTTPException(
+                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                        detail="Workspace setup incomplete. Please contact support.",
+                    )
+                token_sub = int(tu.id)
+                sv_tok = int(getattr(tu, "session_version", 1) or 1)
+                token_roles = [tu.workspace_role or membership.role]
+                break
+
         access = create_access_token(
-            user_id=user.id,
+            user_id=token_sub,
             tenant_id=int(tenant.id),
             tenant_slug=tenant.slug,
-            roles=[membership.role],
+            roles=token_roles,
             sv=sv_tok,
         )
         refresh = create_refresh_token(
-            user_id=user.id,
+            user_id=token_sub,
             tenant_id=int(tenant.id),
             tenant_slug=tenant.slug,
-            roles=[membership.role],
+            roles=token_roles,
             sv=sv_tok,
         )
         secure = bool(settings.secure_cookies)

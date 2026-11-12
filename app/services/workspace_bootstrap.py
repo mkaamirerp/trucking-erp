@@ -20,6 +20,7 @@ from app.models.platform import (
     TenantMembership,
     TenantStatus,
 )
+from app.services.tenant_auth_constants import TENANT_AUTH_TENANT
 from app.services.tenant_provisioning import provision_tenant_db
 from app.services.workspace_intake import ensure_platform_owner_profile
 
@@ -60,6 +61,7 @@ async def provision_new_workspace_for_platform_user(
         db_status=TenantDBStatus.NOT_CREATED.value,
         country_code=country_code,
         owner_profile_id=owner_profile.id,
+        tenant_auth_mode=TENANT_AUTH_TENANT,
     )
     db.add(tenant)
     await db.flush()
