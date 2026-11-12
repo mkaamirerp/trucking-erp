@@ -14,7 +14,7 @@ from app.utils.jwt_auth import TokenType, create_access_token, create_refresh_to
 from app.core.config import settings
 from app.services.password_reset_links import build_password_reset_link
 from app.deps.auth import get_current_user, CurrentUser, get_current_platform_user
-from app.deps.tenant_db import open_tenant_session_by_id
+from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
 from app.models.platform import (
     PlatformLoginOtpChallenge,
     PlatformTenant,
@@ -38,7 +38,6 @@ from app.services.tenant_auth_dual_write import (
     apply_password_and_session_version_tenant_primary,
     mirror_reset_tokens_to_platform,
     mirror_reset_tokens_to_tenant,
-    mirror_tenant_user_credentials_to_platform,
 )
 from app.utils.email import send_password_reset_email
 from app.utils.rate_limit import (
@@ -306,7 +305,12 @@ async def logout(response: Response):
 
 
 @router.get("/me")
-async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(get_db)):
+async def auth_me(
+    current: CurrentUser = Depends(get_current_user),
+    db=Depends(get_db),
+    tenant_id: int = Depends(require_tenant),
+    tdb: AsyncSession = Depends(get_tenant_db),
+):
     tenant = current.tenant
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
     company_profile = None
@@ -325,12 +329,32 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
     theme = (
         current.tenant_user.theme if current.tenant_user is not None else current.user.theme
     ) or "dark"
+    mode = getattr(tenant, "tenant_auth_mode", None) or "platform"
+    profile_email = current.user.email
+    profile_first = current.user.first_name or None
+    profile_last = current.user.last_name or None
+    if tenant_uses_tenant_db_auth(mode) and current.tenant_user is not None:
+        tu = current.tenant_user
+        profile_email = tu.email_norm or profile_email
+        profile_first = (tu.first_name or "").strip() or None
+        profile_last = (tu.last_name or "").strip() or None
+        if (not profile_first or not profile_last) and tu.person_id is not None:
+            from app.models.person import Person
+
+            person = await tdb.scalar(
+                select(Person).where(Person.tenant_id == int(tenant_id), Person.id == int(tu.person_id))
+            )
+            if person:
+                if not profile_first:
+                    profile_first = (person.first_name or "").strip() or None
+                if not profile_last:
+                    profile_last = (person.last_name or "").strip() or None
     out = {
         "user_id": current.user.id,
-        "email": current.user.email,
+        "email": profile_email,
         "username": getattr(current.user, "username", None) or None,
-        "first_name": current.user.first_name or None,
-        "last_name": current.user.last_name or None,
+        "first_name": profile_first,
+        "last_name": profile_last,
         "tenant_id": tenant.id,
         "tenant_slug": tenant.slug,
         "tenant_name": tenant.name,
@@ -422,30 +446,27 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
                 tu.password_reset_token_hash = token_hash
                 tu.password_reset_expires_at = expires_at
                 await tdb.commit()
-                pmap = await db.scalar(
-                    select(PlatformTenantUserMap).where(
-                        PlatformTenantUserMap.tenant_id == int(tenant_id),
-                        PlatformTenantUserMap.tenant_user_id == int(tu.id),
+                recipient_email = tu.email_norm
+                tenant_slug = getattr(request.state, "tenant_slug", None)
+                reset_link = build_password_reset_link(raw_token=raw_token, tenant_slug=tenant_slug)
+                if not bool(settings.secure_cookies):
+                    logger.warning("DEV_PASSWORD_RESET_LINK email=%s link=%s", recipient_email, reset_link)
+                try:
+                    await send_password_reset_email(
+                        to=recipient_email,
+                        reset_link=reset_link,
+                        expires_minutes=RESET_TOKEN_EXPIRY_MINUTES,
                     )
-                )
-                if not pmap:
-                    logger.critical(
-                        "forgot_password missing map tenant_id=%s tenant_user_id=%s",
-                        tenant_id,
-                        tu.id,
-                    )
-                    raise RuntimeError("dual_write_missing_map")
-                await mirror_reset_tokens_to_platform(
-                    platform_db=db,
-                    platform_user_id=str(pmap.platform_user_id),
-                    token_hash=token_hash,
-                    expires_at=expires_at,
-                )
-                user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(pmap.platform_user_id)))
-                break
+                except Exception as e:
+                    logger.warning("forgot_password: send_email failed: %s", e)
+                return ok_msg
         else:
             user = await db.scalar(select(PlatformUser).where(PlatformUser.email == email_norm))
             if not user:
+                return ok_msg
+            from app.services.tenant_auth_dual_write import tenant_auth_maps_for_platform_user
+
+            if await tenant_auth_maps_for_platform_user(db, str(user.id)):
                 return ok_msg
             if tenant_id is not None:
                 membership = await db.scalar(
@@ -482,9 +503,6 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
                             user.id,
                         )
                         raise
-
-        if not user:
-            return ok_msg
 
         tenant_slug = getattr(request.state, "tenant_slug", None)
         reset_link = build_password_reset_link(raw_token=raw_token, tenant_slug=tenant_slug)
@@ -546,7 +564,10 @@ async def reset_password(payload: ResetPasswordRequest, request: Request, db=Dep
                         bump_session=True,
                     )
                     return {"ok": True, "message": "Your password has been reset. You can now sign in."}
-                break
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Invalid or expired reset link. Please request a new password reset.",
+                )
 
         user: PlatformUser | None = await db.scalar(
             select(PlatformUser).where(
@@ -665,13 +686,6 @@ async def accept_invite(
                 )
             await tdb.commit()
             await tdb.refresh(tu)
-            await mirror_tenant_user_credentials_to_platform(
-                platform_db=db,
-                tenant_id=int(tenant_id),
-                tenant_user=tu,
-                mirror_password=True,
-                mirror_session=True,
-            )
             if not pmap:
                 pmap = await db.scalar(
                     select(PlatformTenantUserMap).where(

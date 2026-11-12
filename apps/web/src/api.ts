@@ -406,7 +406,6 @@ export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boole
 
 export type WorkspaceIntakeEmailCheck = {
   outcome: "none" | "active" | "suspended" | "closed";
-  login_urls?: string[];
   support_email?: string | null;
   support_phone?: string | null;
   normalized_email: string;

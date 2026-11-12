@@ -40,7 +40,7 @@ from app.services.workspace_intake import (
     workspace_intake_email_check,
     workspace_intake_owner_check,
 )
-from app.utils.email import send_workspace_intake_continue_email
+from app.utils.email import send_workspace_intake_continue_email, send_workspace_intake_owner_sign_in_links_email
 from app.utils.rate_limit import (
     rate_limit_workspace_intake_check_email,
     rate_limit_workspace_intake_consume,
@@ -92,7 +92,6 @@ async def check_workspace_intake_email(
     return WorkspaceIntakeEmailCheckResponse(
         outcome=str(detail["outcome"]),
         normalized_email=email_norm,
-        login_urls=list(detail.get("login_urls") or []),
         support_email=detail.get("support_email"),
         support_phone=detail.get("support_phone"),
     )
@@ -110,12 +109,17 @@ async def create_workspace_intake(
     detail = await workspace_intake_owner_check(db, email_norm)
     outcome = str(detail["outcome"])
     if outcome in ("active", "suspended", "closed", "reactivate"):
+        if outcome == "active":
+            login_urls = list(detail.get("login_urls") or [])
+            try:
+                await send_workspace_intake_owner_sign_in_links_email(to=email_norm, login_urls=login_urls)
+            except Exception:
+                logger.exception("workspace_intake_owner_sign_in_email_failed email=%s", email_norm)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "workspace_owner_exists",
                 "outcome": "closed" if outcome == "reactivate" else outcome,
-                "login_urls": list(detail.get("login_urls") or []),
                 "support_email": detail.get("support_email"),
                 "support_phone": detail.get("support_phone"),
             },

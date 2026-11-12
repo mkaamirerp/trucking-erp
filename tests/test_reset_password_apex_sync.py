@@ -191,17 +191,12 @@ async def test_platform_auth_workspace_reset_does_not_mirror_to_tenant():
 
 
 @pytest.mark.asyncio
-async def test_tenant_auth_workspace_reset_mirrors_session_version():
+async def test_tenant_auth_workspace_reset_updates_tenant_only():
     tu = CredRow(id=42, session_version=2, password_hash="old")
     tenant_db = MagicMock()
     tenant_db.commit = AsyncMock()
     tenant_db.refresh = AsyncMock()
     platform_db = MagicMock()
-    pmap = MagicMock()
-    pmap.platform_user_id = "user-1"
-    platform_db.scalar = AsyncMock(return_value=pmap)
-    puser = CredRow(session_version=2)
-    platform_db.get = AsyncMock(return_value=puser)
     platform_db.commit = AsyncMock()
 
     await apply_password_and_session_version_tenant_primary(
@@ -213,12 +208,12 @@ async def test_tenant_auth_workspace_reset_mirrors_session_version():
         bump_session=True,
     )
     assert tu.session_version == 3
-    assert puser.session_version == 3
-    assert tu.password_hash == puser.password_hash
+    assert tu.password_hash is not None
+    platform_db.commit.assert_not_awaited()
 
 
 @pytest.mark.asyncio
-async def test_apex_reset_all_tenant_db_updates_succeed():
+async def test_apex_reset_skips_tenant_primary_mapped_workspaces():
     platform_user = CredRow(session_version=5)
     platform_before = _snap(platform_user)
     platform_db = _platform_db_for_maps([(10, 101, "tenant"), (20, 202, "tenant"), (30, 303, "platform")])
@@ -235,116 +230,19 @@ async def test_apex_reset_all_tenant_db_updates_succeed():
             open_tenant_session=_open_fn(dbs, closed=closed),
         )
 
-    assert mirrored == [10, 20]
+    assert mirrored == []
     assert platform_user.password_hash == "new-hash"
     assert platform_user.session_version == 6
     assert platform_user.password_reset_token_hash is None
-    assert tu_a.password_hash == "new-hash"
-    assert tu_b.password_hash == "new-hash"
-    assert tu_a.session_version == tu_b.session_version == 6
-    assert dbs[10].last_committed["password_hash"] == "new-hash"
-    assert dbs[20].last_committed["password_hash"] == "new-hash"
+    assert tu_a.password_hash == "old-a"
+    assert tu_b.password_hash == "old-b"
+    assert closed == []
     platform_db.commit.assert_awaited()
     assert platform_before["password_reset_token_hash"] == "reset-hash"
-    assert closed == [10, 20]
 
 
 @pytest.mark.asyncio
-async def test_apex_reset_first_tenant_db_fails_leaves_platform_token_usable():
-    platform_user = CredRow(session_version=5)
-    platform_db = _platform_db_for_maps([(10, 101, "tenant"), (20, 202, "tenant")])
-    tu_b = CredRow(id=202, password_hash="old-b")
-    dbs = {20: FakeTenantDb(tu_b)}
-
-    with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
-        with pytest.raises(RuntimeError, match="tenant db connection failed"):
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=platform_db,
-                platform_user=platform_user,
-                new_password_plain="newpassword12",
-                open_tenant_session=_open_fn(dbs, fail_connect_for=10),
-            )
-
-    assert platform_user.password_hash == "old-hash"
-    assert platform_user.session_version == 5
-    assert platform_user.password_reset_token_hash == "reset-hash"
-    assert tu_b.password_hash == "old-b"
-    platform_db.commit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_apex_reset_tenant_a_commits_tenant_b_fails_compensates_a():
-    platform_user = CredRow(session_version=5)
-    platform_db = _platform_db_for_maps([(10, 101, "tenant"), (20, 202, "tenant")])
-    tu_a = CredRow(id=101, password_hash="old-a", session_version=2)
-    tu_b = CredRow(id=202, password_hash="old-b", session_version=2)
-    dbs = {10: FakeTenantDb(tu_a), 20: FakeTenantDb(tu_b, fail_commit=True)}
-    closed: list[int] = []
-
-    with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
-        with pytest.raises(RuntimeError, match="tenant commit failed"):
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=platform_db,
-                platform_user=platform_user,
-                new_password_plain="newpassword12",
-                open_tenant_session=_open_fn(dbs, closed=closed),
-            )
-
-    assert platform_user.password_hash == "old-hash"
-    assert platform_user.session_version == 5
-    assert platform_user.password_reset_token_hash == "reset-hash"
-    assert tu_a.password_hash == "old-a"
-    assert tu_a.session_version == 2
-    assert tu_b.password_hash == "old-b"
-    assert dbs[10].last_committed["password_hash"] == "old-a"
-    assert dbs[20].last_committed["password_hash"] == "old-b"
-    platform_db.commit.assert_not_awaited()
-    assert closed == [10, 20]
-
-
-@pytest.mark.asyncio
-async def test_apex_reset_missing_mapped_tenant_user_does_not_commit_platform():
-    platform_user = CredRow()
-    platform_db = _platform_db_for_maps([(10, 101, "tenant")])
-    dbs = {10: FakeTenantDb(None)}
-
-    with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
-        with pytest.raises(RuntimeError, match="dual_write_missing_tenant_user"):
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=platform_db,
-                platform_user=platform_user,
-                new_password_plain="newpassword12",
-                open_tenant_session=_open_fn(dbs),
-            )
-
-    assert platform_user.password_hash == "old-hash"
-    assert platform_user.password_reset_token_hash == "reset-hash"
-    platform_db.commit.assert_not_awaited()
-
-
-@pytest.mark.asyncio
-async def test_apex_reset_failed_reset_token_remains_usable():
-    platform_user = CredRow(password_reset_token_hash="still-valid")
-    platform_db = _platform_db_for_maps([(10, 101, "tenant"), (20, 202, "tenant")])
-    tu_a = CredRow(id=101, password_hash="old-a")
-    tu_b = CredRow(id=202, password_hash="old-b")
-    dbs = {10: FakeTenantDb(tu_a), 20: FakeTenantDb(tu_b, fail_commit=True)}
-
-    with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
-        with pytest.raises(RuntimeError):
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=platform_db,
-                platform_user=platform_user,
-                new_password_plain="newpassword12",
-                open_tenant_session=_open_fn(dbs),
-            )
-
-    assert platform_user.password_reset_token_hash == "still-valid"
-    assert platform_user.password_reset_expires_at == "exp"
-
-
-@pytest.mark.asyncio
-async def test_apex_reset_platform_commit_fails_after_tenant_commits_compensates_both():
+async def test_apex_reset_platform_commit_fails_leaves_token_usable():
     platform_user = CredRow(
         password_hash="old-hash",
         session_version=5,
@@ -354,22 +252,9 @@ async def test_apex_reset_platform_commit_fails_after_tenant_commits_compensates
     platform_before = _snap(platform_user)
     maps = [(10, 101, "tenant"), (20, 202, "tenant")]
     platform_db = FakePlatformDb(maps, platform_user, fail_commit=True)
-    old_a = dict(
-        password_hash="old-a",
-        session_version=2,
-        password_reset_token_hash="tok-a",
-        password_reset_expires_at="exp-a",
-    )
-    old_b = dict(
-        password_hash="old-b",
-        session_version=3,
-        password_reset_token_hash="tok-b",
-        password_reset_expires_at="exp-b",
-    )
-    tu_a = CredRow(id=101, **old_a)
-    tu_b = CredRow(id=202, **old_b)
+    tu_a = CredRow(id=101, password_hash="old-a", session_version=2)
+    tu_b = CredRow(id=202, password_hash="old-b", session_version=3)
     dbs = {10: FakeTenantDb(tu_a), 20: FakeTenantDb(tu_b)}
-    closed: list[int] = []
 
     with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
         with pytest.raises(RuntimeError, match="platform commit failed"):
@@ -377,119 +262,12 @@ async def test_apex_reset_platform_commit_fails_after_tenant_commits_compensates
                 platform_db=platform_db,
                 platform_user=platform_user,
                 new_password_plain="newpassword12",
-                open_tenant_session=_open_fn(dbs, closed=closed),
-            )
-
-    assert platform_db.commit_count == 0
-    assert platform_db.rollback_count == 1
-    assert platform_db.last_committed == platform_before
-    assert _snap(platform_user) == platform_before
-    assert platform_user.password_reset_token_hash == "reset-hash"
-
-    assert _snap(tu_a) == old_a
-    assert _snap(tu_b) == old_b
-    assert dbs[10].last_committed == old_a
-    assert dbs[20].last_committed == old_b
-    assert dbs[10].commit_count == 2
-    assert dbs[20].commit_count == 2
-    assert dbs[10].committed_history[0]["password_hash"] == "new-hash"
-    assert dbs[20].committed_history[0]["password_hash"] == "new-hash"
-    assert dbs[10].committed_history[-1] == old_a
-    assert dbs[20].committed_history[-1] == old_b
-    assert closed == [10, 20]
-
-
-@pytest.mark.asyncio
-async def test_apex_reset_compensate_failure_leaves_tenant_a_drifted():
-    """Residual risk: Tenant A committed new creds; B fails; A compensate commit also fails."""
-    platform_user = CredRow(
-        password_hash="old-hash",
-        session_version=5,
-        password_reset_token_hash="still-valid",
-        password_reset_expires_at="exp",
-    )
-    platform_before = _snap(platform_user)
-    platform_db = FakePlatformDb(
-        [(10, 101, "tenant"), (20, 202, "tenant")],
-        platform_user,
-        fail_commit=False,
-    )
-    old_a = dict(
-        password_hash="old-a",
-        session_version=2,
-        password_reset_token_hash="tok-a",
-        password_reset_expires_at="exp-a",
-    )
-    tu_a = CredRow(id=101, **old_a)
-    tu_b = CredRow(id=202, password_hash="old-b", session_version=2)
-    dbs = {
-        10: FakeTenantDb(
-            tu_a,
-            fail_on_commit_number=2,
-            fail_commit_message="tenant compensate commit failed",
-        ),
-        20: FakeTenantDb(tu_b, fail_commit=True),
-    }
-    closed: list[int] = []
-
-    with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
-        with pytest.raises(RuntimeError, match=r"apex_reset_compensate_failed.*10") as exc:
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=platform_db,
-                platform_user=platform_user,
-                new_password_plain="newpassword12",
-                open_tenant_session=_open_fn(dbs, closed=closed),
-            )
-
-    assert "apex_reset_compensate_failed" in str(exc.value)
-    assert "10" in str(exc.value)
-    assert platform_db.commit_count == 0
-    assert platform_db.last_committed == platform_before
-    assert _snap(platform_user) == platform_before
-    assert platform_user.password_reset_token_hash == "still-valid"
-
-    # In-memory restore ran before the failed compensate commit; committed DB did not.
-    assert dbs[10].commit_count == 1
-    assert dbs[10].committed_history == [
-        {
-            "password_hash": "new-hash",
-            "session_version": 6,
-            "password_reset_token_hash": None,
-            "password_reset_expires_at": None,
-        }
-    ]
-    assert dbs[10].last_committed["password_hash"] == "new-hash"
-    assert dbs[10].last_committed["session_version"] == 6
-    assert dbs[10].last_committed != old_a
-    assert _snap(tu_a) == old_a  # in-memory restored; committed tenant DB still new
-    assert tu_b.password_hash == "old-b"
-    assert dbs[20].last_committed["password_hash"] == "old-b"
-    assert closed == [10, 20]
-
-
-@pytest.mark.asyncio
-async def test_apex_reset_failure_does_not_leave_mixed_tenant_credentials():
-    platform_user = CredRow()
-    platform_db = _platform_db_for_maps([(10, 101, "tenant"), (20, 202, "tenant")])
-    tu_a = CredRow(id=101, password_hash="old-a")
-    tu_b = CredRow(id=202, password_hash="old-b")
-    dbs = {10: FakeTenantDb(tu_a, fail_flush=True), 20: FakeTenantDb(tu_b)}
-
-    with patch("app.services.tenant_auth_dual_write.hash_password", return_value="new-hash"):
-        with pytest.raises(RuntimeError, match="tenant flush failed"):
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=platform_db,
-                platform_user=platform_user,
-                new_password_plain="newpassword12",
                 open_tenant_session=_open_fn(dbs),
             )
 
-    hashes = {tu_a.password_hash, tu_b.password_hash}
-    assert hashes == {"old-a", "old-b"}
-    assert tu_a.password_hash != "new-hash"
-    assert tu_b.password_hash != "new-hash"
-    assert platform_user.password_hash == "old-hash"
-    platform_db.commit.assert_not_awaited()
+    assert platform_db.commit_count == 0
+    assert tu_a.password_hash == "old-a"
+    assert tu_b.password_hash == "old-b"
 
 
 @pytest.mark.asyncio

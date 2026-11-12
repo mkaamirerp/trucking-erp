@@ -68,12 +68,10 @@ async def apply_password_and_session_version_tenant_primary(
     defer_tenant_commit: bool = False,
 ) -> None:
     """
-    Update tenant_user then mirror to platform_users via map. Any failure after tenant commit
-    raises — caller should treat as reconciliation-required.
+    Update tenant_users credentials (tenant-primary auth; no mirror to platform_users).
 
-    When defer_tenant_commit=True, only mutates objects in tenant_db; caller must commit tenant,
-    refresh tenant_user, then call mirror_tenant_user_credentials_to_platform (e.g. to bundle
-    invite consumption + password in one tenant transaction).
+    When defer_tenant_commit=True, only mutates objects in tenant_db; caller must commit tenant and
+    refresh tenant_user.
     """
     if new_password_plain:
         tenant_user.password_hash = hash_password(new_password_plain)
@@ -85,14 +83,6 @@ async def apply_password_and_session_version_tenant_primary(
         return
     await tenant_db.commit()
     await tenant_db.refresh(tenant_user)
-
-    await mirror_tenant_user_credentials_to_platform(
-        platform_db=platform_db,
-        tenant_id=tenant_id,
-        tenant_user=tenant_user,
-        mirror_password=bool(new_password_plain),
-        mirror_session=bump_session,
-    )
 
 
 async def apply_password_and_session_version_platform_primary(
@@ -254,17 +244,15 @@ async def apply_apex_password_reset_sync_mapped_tenants(
     open_tenant_session,
 ) -> list[int]:
     """
-    Apex/marketing-host reset: update every mapped tenant-auth workspace, then PlatformUser.
+    Apex/marketing-host reset for platform-auth workspaces only.
 
-    Safety: do not commit platform password/session_version/reset-token until every tenant
-    preflight succeeded and every tenant commit succeeded. If a later tenant fails after an
-    earlier tenant commit, compensate already-committed tenants back to their pre-reset snapshot.
-    A reported failure leaves the platform reset token usable.
+    Tenant-primary companies (tenant_auth_mode=tenant) are skipped: each company password is
+    independent and resets must run on that company's workspace host.
     """
     platform_snap = _tenant_user_credential_snapshot(platform_user)
     new_hash = hash_password(new_password_plain)
     new_sv = int(getattr(platform_user, "session_version", 1) or 1) + 1
-    targets = await tenant_auth_maps_for_platform_user(platform_db, str(platform_user.id))
+    targets: list[tuple[int, int]] = []
 
     if not targets:
         platform_user.password_hash = new_hash

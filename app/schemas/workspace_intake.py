@@ -77,6 +77,5 @@ class WorkspaceIntakeEmailCheckResponse(BaseModel):
 
     outcome: str = Field(..., description="none | active | suspended | closed")
     normalized_email: str
-    login_urls: list[str] = Field(default_factory=list, description="Sign-in URLs when outcome is active")
     support_email: str | None = None
     support_phone: str | None = None

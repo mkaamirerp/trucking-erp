@@ -1011,6 +1011,7 @@ async def build_people_list_items_out(
     *,
     tenant_id: int,
     people: list[Person],
+    break_glass_platform_user_ids: set[str] | None = None,
 ) -> list[PeopleListItemOut]:
     """Batch-load active roles for list rows (no N+1)."""
     if not people:
@@ -1033,6 +1034,9 @@ async def build_people_list_items_out(
     for p in people:
         pid = int(p.id)
         codes, primary = summarize_active_person_roles(by_pid.get(pid, []))
+        if break_glass_platform_user_ids and p.platform_user_id:
+            if str(p.platform_user_id) in break_glass_platform_user_ids and "Owner" not in codes:
+                codes = ["Owner", *codes]
         packet_row = packets_by_pid.get(pid)
         latest_app_summary = hire_packet_linked_application_summary(packet_row) if packet_row is not None else None
         base = PeopleListItemOut.model_validate(p)

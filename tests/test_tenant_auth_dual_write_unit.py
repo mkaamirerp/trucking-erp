@@ -38,24 +38,27 @@ async def test_apply_password_platform_primary_runtime_error_when_map_missing_in
 
 
 @pytest.mark.asyncio
-async def test_apply_password_tenant_primary_runtime_error_when_map_missing():
+async def test_apply_password_tenant_primary_does_not_mirror_to_platform():
     tu = MagicMock()
     tu.id = 42
     tu.session_version = 1
     tu.password_hash = None
 
     platform_db = MagicMock()
-    platform_db.scalar = AsyncMock(return_value=None)
+    platform_db.scalar = AsyncMock()
+    platform_db.commit = AsyncMock()
     tenant_db = MagicMock()
     tenant_db.commit = AsyncMock()
     tenant_db.refresh = AsyncMock()
 
-    with pytest.raises(RuntimeError, match="dual_write_missing_map"):
-        await apply_password_and_session_version_tenant_primary(
-            platform_db=platform_db,
-            tenant_db=tenant_db,
-            tenant_id=7,
-            tenant_user=tu,
-            new_password_plain="y" * 12,
-            bump_session=True,
-        )
+    await apply_password_and_session_version_tenant_primary(
+        platform_db=platform_db,
+        tenant_db=tenant_db,
+        tenant_id=7,
+        tenant_user=tu,
+        new_password_plain="y" * 12,
+        bump_session=True,
+    )
+    platform_db.scalar.assert_not_awaited()
+    platform_db.commit.assert_not_awaited()
+    tenant_db.commit.assert_awaited()

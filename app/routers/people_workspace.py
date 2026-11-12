@@ -17,7 +17,7 @@ from app.core.storage import serve_file
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.models.driver_person_extension import DriverPersonExtension
-from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser
+from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
 from app.models.person import DriverProfile, Person
 from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
@@ -128,6 +128,7 @@ async def list_people(
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
     q: str | None = Query(None, description="Search first name, last name, email, phone"),
     include_disabled: bool = Query(
         False,
@@ -148,7 +149,19 @@ async def list_people(
     stmt = stmt.order_by(Person.id.desc()).offset(offset).limit(limit)
     result = await db.execute(stmt)
     rows = result.scalars().all()
-    return await build_people_list_items_out(db, tenant_id=tenant_id, people=list(rows))
+    owner_rows = await platform_db.scalars(
+        select(TenantMembership.user_id).where(
+            TenantMembership.tenant_id == int(tenant_id),
+            TenantMembership.is_break_glass_owner.is_(True),
+        )
+    )
+    break_glass_ids = {str(uid) for uid in owner_rows.all()}
+    return await build_people_list_items_out(
+        db,
+        tenant_id=tenant_id,
+        people=list(rows),
+        break_glass_platform_user_ids=break_glass_ids,
+    )
 
 
 @router.patch("/{person_id}/driver-profile", response_model=PeoplePatchResultOut)

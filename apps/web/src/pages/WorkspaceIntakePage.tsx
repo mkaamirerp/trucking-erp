@@ -30,6 +30,7 @@ function WorkspaceIntakePage() {
   const [error, setError] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [ownerCheck, setOwnerCheck] = useState<WorkspaceIntakeEmailCheck | null>(null);
+  const [activeSignInEmailed, setActiveSignInEmailed] = useState(false);
 
   const intakeBlocked = ownerCheck != null && ownerCheck.outcome !== "none";
 
@@ -51,6 +52,7 @@ function WorkspaceIntakePage() {
 
   useEffect(() => {
     setOwnerCheck(null);
+    setActiveSignInEmailed(false);
   }, [email]);
 
   async function sendIntakeLink(): Promise<boolean> {
@@ -65,6 +67,7 @@ function WorkspaceIntakePage() {
     const norm = email.trim().toLowerCase();
     const check = await checkWorkspaceIntakeEmail(norm);
     setOwnerCheck(check);
+    setActiveSignInEmailed(false);
     if (check.outcome !== "none") {
       return false;
     }
@@ -96,17 +99,18 @@ function WorkspaceIntakePage() {
           if (outcome && outcome !== "none") {
             const d = parsed.detail as {
               outcome?: WorkspaceIntakeEmailCheck["outcome"];
-              login_urls?: string[];
               support_email?: string | null;
               support_phone?: string | null;
             };
             setOwnerCheck({
               outcome: d.outcome ?? outcome,
               normalized_email: norm,
-              login_urls: d.login_urls,
               support_email: d.support_email,
               support_phone: d.support_phone,
             });
+            if (outcome === "active") {
+              setActiveSignInEmailed(true);
+            }
             return;
           }
         } catch {
@@ -250,22 +254,12 @@ function WorkspaceIntakePage() {
               >
                 {ownerCheck.outcome === "active" ? (
                   <>
-                    <p className="font-medium">This email already has an active TruckERP company.</p>
+                    <p className="font-medium">This email already has a TruckERP workspace.</p>
                     <p className="text-slate-300 text-xs leading-relaxed">
-                      Sign in on your company web address (not truckerp.me):
+                      {activeSignInEmailed
+                        ? "We've emailed you the sign-in link. Sign in on your company web address, not truckerp.me."
+                        : "Submit this form to receive your sign-in link by email. Company sign-in is not available on truckerp.me."}
                     </p>
-                    <ul className="mt-2 space-y-2">
-                      {(ownerCheck.login_urls?.length ? ownerCheck.login_urls : []).map((url) => (
-                        <li key={url}>
-                          <a
-                            href={url}
-                            className="text-indigo-300 hover:text-indigo-200 font-medium break-all"
-                          >
-                            {url}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
                   </>
                 ) : ownerCheck.outcome === "suspended" ? (
                   <>
