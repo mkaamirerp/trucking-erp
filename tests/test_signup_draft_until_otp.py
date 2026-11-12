@@ -264,7 +264,8 @@ def test_signup_writes_only_one_otp_row_and_no_draft_or_password():
     assert claims["email"] == email and claims["workspace_slug"] == slug and claims["company_legal_name"] == "Flow Test Inc"
     assert "password" not in claims and "password_hash" not in claims and "must-not-be-kept" not in draft
     set_cookie = next(h for h in r.headers.get_list("set-cookie") if h.startswith(f"{COOKIE_DRAFT}="))
-    assert "HttpOnly" in set_cookie and "samesite=lax" in set_cookie.lower() and "Max-Age=900" in set_cookie
+    assert "HttpOnly" in set_cookie and "Secure" in set_cookie
+    assert "samesite=lax" in set_cookie.lower() and "Max-Age=900" in set_cookie
 
 
 def test_verify_otp_without_valid_draft_is_400_and_creates_nothing():

@@ -248,7 +248,7 @@ async def check_signup_phone_availability(phone: str, db: AsyncSession = Depends
 def _signup_cookie_params(max_age: int, *, samesite: str) -> dict:
     out: dict = {
         "httponly": True,
-        "secure": bool(settings.secure_cookies),
+        "secure": True,  # wi_draft: HttpOnly + Secure + SameSite=Lax (locked rule); independent of SECURE_COOKIES
         "samesite": samesite,
         "path": "/",
         "max_age": max_age,
