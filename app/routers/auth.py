@@ -926,13 +926,16 @@ async def login(
     email_norm = normalize_auth_email(payload.email)
     tenant_id_ctx = getattr(request.state, "tenant_id", None)
     if tenant_id_ctx is None:
-        tenant_id = await _resolve_tenant_id_for_apex_login(request, db, payload)
-        request.state.tenant_id = tenant_id
-        t_slug_row = await db.scalar(select(PlatformTenant.slug).where(PlatformTenant.id == int(tenant_id)))
-        if t_slug_row:
-            request.state.tenant_slug = str(t_slug_row)
-    else:
-        tenant_id = int(tenant_id_ctx)
+        base = (settings.base_domain or "truckerp.me").strip().lower()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Company sign-in is only available on your workspace web address "
+                f"(for example https://your-company.{base}/login). "
+                "Platform console access is separate."
+            ),
+        )
+    tenant_id = int(tenant_id_ctx)
     await rate_limit_login_tenant_email(request, tenant_id, email_norm)
     tenant: PlatformTenant | None = await db.scalar(
         select(PlatformTenant).options(selectinload(PlatformTenant.company_profile)).where(PlatformTenant.id == tenant_id)

@@ -10,7 +10,7 @@ This document describes end-to-end **workspace login** as implemented in TruckER
 Host looks like `your-company.example.com` (a subdomain of the platform base domain). The edge middleware resolves **tenant** from this host. All tenant-scoped API calls, including login, are tied to that workspace.
 
 **Marketing / apex URL**  
-Host is the bare base domain (no workspace subdomain). For `POST /api/v1/auth/login` only, the API is allowed through without a pre-resolved tenant; the handler **derives** `tenant_id` from the user’s email, memberships, and password checks (`_resolve_tenant_id_for_apex_login`).  
+Host is the bare base domain (no workspace subdomain). **`POST /api/v1/auth/login` is not supported on apex** — the API returns **400** and directs the user to their workspace URL (`https://<slug>.<base>/login`). Company sign-in is slug-host only. (Legacy `_resolve_tenant_id_for_apex_login` remains in code but is not used by login.)
 
 **Important:** Email step-up (`/auth/login-step-up/issue` and `/auth/login-step-up/verify`) **cannot** be completed from the apex host. Middleware returns **403** with `detail: "Use your company sign-in URL to continue."` unless the request has a workspace subdomain (or equivalent tenant context). The `login_challenge_id` from that 403 is bound to a specific **`tenant_id`** in the platform database. Completing issue and verify therefore **must** happen on the **workspace hostname for that same tenant and workspace context** (the host that resolves to the same `tenant_id` as the challenge). If the user started sign-in on apex and received a step-up challenge, they must continue on that workspace URL—not an arbitrary “company” URL for a different tenant—or the challenge will not match and the flow will fail.
 
@@ -42,7 +42,7 @@ Below is the **logical** order after the request reaches the auth router. Minor 
 
 - **Tenant resolution:**  
   - If `request.state.tenant_id` is already set (workspace host), that tenant is used.  
-  - If not (apex login), `_resolve_tenant_id_for_apex_login` runs (see §5). Result is stored on `request.state` for downstream code.
+  - If not (apex / marketing host), login returns **400** (workspace URL required). Do not rely on apex email+password login.
 
 ### 3.2 Tenant readiness
 
