@@ -1,0 +1,96 @@
+# Signup — Master Product Rules and Future Work
+
+**Module:** Signup / Workspace Intake  
+**Status:** Product decisions recorded; **owner-status UI and Platform Admin dependencies are future work**, not a shipped feature.  
+**Scope:** TruckERP control plane (`trucking_erp`) and public workspace intake. This document does not authorize code, database, or deployment changes.
+
+## Related authority
+
+- [Platform owner identity](./PLATFORM_OWNER_IDENTITY.md) — existing identity model and implementation checkpoints.
+- [Platform Admin web shell](../platform/PLATFORM_ADMIN_WEB_SHELL.md) — existing internal shell; **not** the completed Platform Admin management/settings experience.
+- [Project TODO](../../TODO.md) — implementation tracking.
+
+This master records the **product behavior we want**. It does not override the current implementation evidence in the identity document.
+
+## Locked principles
+
+1. **Platform-only ownership checks.** The intake process asks whether a normalized email already **owns a TruckERP workspace** in the platform control plane. It must not query another tenant's `tenant_users` or business data.
+2. **Employee is not owner.** Someone employed by an existing TruckERP tenant may create their own company. Mere presence in an employee/account directory must not block intake.
+3. **One owner contact identity per normalized email** at platform level. Public intake cannot be used to open a second company when the same owner already has one; additional/sister companies are a separate future administrative workflow.
+4. **No accidental public disclosure.** An anonymous email lookup must not reveal another person's company slug, name, billing details, or account status. Where a scenario needs a specific login URL or status, display it **only after a suitable email/ownership verification step**; exact UI verification mechanism is an implementation decision.
+5. **Company records, subscriptions, and owner contact records remain distinct.** Owner profile is not a company login or a place for passwords.
+
+## Existing-owner scenarios — owner-locked product decisions
+
+These are three distinct product outcomes. Exact mapping from platform tenant/subscription flags to these product states must be specified and verified before coding; do not assume every inactive flag means the same thing.
+
+| Scenario | Product meaning | Intended customer response | Future dependency |
+|---|---|---|---|
+| **1. Active** | The email owns an active, usable workspace | Do not create another company through public intake. Provide its company login link: `https://<slug>.truckerp.me/login` once ownership is verified | Platform lookup and safe account-specific UX |
+| **2. Suspended** | Existing company is suspended | Explain suspension and direct owner to **contact TruckERP support**. Show support email and phone when configured; do not treat this as a brand-new signup | Platform Admin support-contact settings and suspension policy |
+| **3. Terminated / account closed** | Company has left TruckERP; workspace no longer active | Say the company account is **closed/terminated** and show a **Reactivate** option. It must not silently create a new company or reactivate data | Platform Admin reactivation policy, permissions, subscription/billing decisions, and backend workflow |
+
+### Scenario 1 — Active company
+
+After proving ownership of the entered email, show the owned workspace(s) and a direct link:
+
+`https://<slug>.truckerp.me/login`
+
+Suggested copy: **“Your company already has a TruckERP workspace. Sign in to continue.”**
+
+Do **not** create another workspace from the public intake. If more than one existing company is owned, allow selection among verified owned workspace login URLs; the process for adding sister companies is a separate future feature.
+
+### Scenario 2 — Suspended company
+
+Suggested copy: **“Your company workspace is suspended. Please contact TruckERP support for assistance.”**
+
+Support details are **placeholders only** until the platform settings exist:
+
+- Support email: **[Platform support email — not configured]**
+- Support phone: **[Platform support phone — not configured]**
+
+Do not invent an address or phone number, and do not ship fake contact information as clickable customer links. The Platform Admin area will eventually provide the authoritative values. Whether the platform allows self-service unsuspension is **not decided**.
+
+### Scenario 3 — Terminated / account closed
+
+Suggested copy: **“Your TruckERP company account is closed. Your company data is retained under our seven-year retention policy. You may request reactivation.”**
+
+**Locked retention rule:** Retain the closed company's tenant data for **7 years after the effective closure/termination date**; closing the subscription is **not** permission to immediately delete the tenant database. Operational retention, backups, legal holds, and end-of-period deletion need an approved Platform policy before automation.
+
+Display a **Reactivate** button/option in the future UX. **The action is not wired yet.** It must not silently change status or provision a replacement tenant. The Platform Admin workstream must later decide:
+
+- Who may request and approve reactivation, and how ownership is verified.
+- Whether outstanding balances, a new plan, payment, or updated terms are required.
+- Whether the original slug and existing tenant database are restored and how schema upgrades are handled.
+- What happens if retention has expired or data has lawfully been deleted.
+- What the customer sees while reactivation is pending or denied.
+
+Do not implement a mock success path or claim that reactivation is available until the policy and workflow are approved.
+
+## Platform Admin dependencies — future work
+
+TruckERP does **not yet have the completed administrative settings and reactivation management screen** required for these scenarios. An internal Platform Admin shell/API-key UI exists, but that is **not** the same as a finished management workflow.
+
+Future Platform Admin capabilities required:
+
+- Configure and publish official support **email and telephone**.
+- View a company's lifecycle status, subscription status, closure date, and retention deadline.
+- Manage suspension communications and the contact-support route.
+- Review, approve/deny, and audit account reactivation requests.
+- Set reactivation requirements (billing, eligibility, identity checks, original tenant recovery).
+- Track the seven-year data retention period without accidental deletion.
+
+All settings, privileges, data-model changes, and operational actions need separate owner approval when Platform Admin work begins.
+
+## Work queue / implementation boundaries
+
+- [ ] Confirm a secure owner-verification UX for account-specific status and slug display.
+- [ ] Define exact classification of **active**, **suspended**, and **terminated/closed** against existing tenant and subscription states.
+- [ ] Build Platform Admin support-contact settings; replace the email/phone placeholders with configured values.
+- [ ] Implement active-owner login-link response.
+- [ ] Implement suspended-owner support response.
+- [ ] Design and approve the reactivation process, then wire the Reactivate action.
+- [ ] Define operational retention handling for the **seven-year** closed-company rule.
+- [ ] Verify platform-only isolation, email reuse by employees, lack of public enumeration, and lifecycle behavior.
+
+**STOP:** This is a product/master documentation checkpoint. **No UI, API, migration, data reset, SSM, environment, Docker, or authentication changes are authorized by this document.**

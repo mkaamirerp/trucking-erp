@@ -12,6 +12,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | People / Driver | [`people_driver/`](./people_driver/) | onboarding/, troubleshooting/ |
 | Application / Onboarding | [`application_onboarding/`](./application_onboarding/) | |
 | Assets / Fleet | [`assets_fleet/`](./assets_fleet/) | scaffold |
+| Signup / Workspace Intake | [`signup/`](./signup/) | Canonical: [`signup/MASTER.md`](./signup/MASTER.md); owner identity reference |
 | Login / Auth | [`auth/`](./auth/) | operations/ |
 | Email Intake | [`email_intake/`](./email_intake/) | legacy_email/, operations/ |
 | Payroll / Settlements | [`payroll_settlements/`](./payroll_settlements/) | settlements/ |

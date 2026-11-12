@@ -1,5 +1,21 @@
 # TruckERP TODO
 
+## Signup / Workspace Intake — existing-owner status outcomes (FUTURE PLATFORM ADMIN WORK)
+
+**Status:** Product decisions recorded; **not approved for implementation** in this documentation change. The full Platform Admin settings/reactivation experience does not exist yet.
+
+**Canonical module master:** [docs/signup/MASTER.md](docs/signup/MASTER.md). Existing identity model: [docs/signup/PLATFORM_OWNER_IDENTITY.md](docs/signup/PLATFORM_OWNER_IDENTITY.md).
+
+- [ ] **Active owner:** After appropriate ownership verification, show the existing company login link `https://<slug>.truckerp.me/login`; do not open another company from public intake.
+- [ ] **Suspended company:** Show contact-support message; support **email and phone are unconfigured placeholders** until future Platform Admin settings exist.
+- [ ] **Terminated / closed company:** Retain company tenant data **7 years after closure**. Show a **Reactivate** option, but **no reactivation action** until Platform Admin policy, approvals, billing, and recovery handling are decided and implemented.
+- [ ] **Safety:** Intake checks platform ownership only, never employee identities in other tenants; never leak account-specific details via anonymous email lookup.
+- [ ] **Platform Admin dependency:** Build support contact settings, company status management, reactivation review/audit, and data-retention policy handling as separately approved work.
+
+**Do not implement, migrate, delete, deploy, or change Signup/Auth in this documentation checkpoint.**
+
+---
+
 ## Load / Rate Confirmation — dispatcher verification acknowledgement (OWNER-LOCKED TODO, 2026-10-28)
 
 **Status:** TODO — exact approval wording and audit requirement recorded; **not implemented, deployed, or verified**. This is a future focused implementation slice, not permission to change the parser, Re-parse comparison logic, or database today.
