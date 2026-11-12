@@ -14,11 +14,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.core.database import AsyncSessionLocal
 from app.core.db_url import to_async_pg_url
 from app.models.platform import (
+    PlatformTenant,
     PlatformTenantMember,
     PlatformUser,
     PlatformTenantUserMap,
     TenantMembership,
 )
+from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.models.tenant_auth import TenantUser
 from app.utils.auth_identity import normalize_auth_email
 
@@ -30,6 +32,12 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
     For each PlatformTenantMember with TenantMembership, upsert tenant auth rows and map.
     Mirrors app.scripts.sync_tenant_auth_from_platform loops; does not require tenant.status == ACTIVE.
     """
+    async with AsyncSessionLocal() as pdb:
+        tenant_row = await pdb.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+        if tenant_uses_tenant_db_auth(getattr(tenant_row, "tenant_auth_mode", None) if tenant_row else None):
+            logger.info("tenant_auth_sync_skipped_tenant_mode tenant_id=%s", tenant_id)
+            return
+
     async_url = to_async_pg_url(tenant_db_url)
     engine = create_async_engine(async_url)
     SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
@@ -97,7 +105,7 @@ async def sync_tenant_auth_from_platform_members(tenant_id: int, tenant_db_url: 
                 await tdb.flush()
                 tenant_uid = int(tu.id)
 
-                from app.services.people_workspace import reconcile_tenant_user_person_id_from_platform_user
+                from app.services.people_workspace import reconcile_workspace_identity_links_for_auth
 
                 try:
                     await reconcile_workspace_identity_links_for_auth(

@@ -32,6 +32,13 @@ async def _repair_tenant_auth_after_ready_if_needed(tenant: PlatformTenant, tena
     Future optimization (not implemented): if map vs member counts match and spot-checks pass,
     skip full sync for large workspaces; today we favor correctness over latency.
     """
+    from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
+
+    # Company login mode: tenant_users is the only source of login data. Never copy platform -> tenant.
+    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
+        logger.info("tenant_auth_ready_repair_skipped_tenant_mode tenant_id=%s", tenant_id)
+        return
+
     if not tenant.db_name:
         logger.warning("tenant_auth_ready_repair_skipped_no_db_name tenant_id=%s", tenant_id)
         return
@@ -354,8 +361,14 @@ async def _seed_tenant_creator(
                 result = await conn.execute(
                     text(
                         """
-                        INSERT INTO people (tenant_id, first_name, last_name, email, status, created_at, updated_at, platform_user_id)
-                        VALUES (:tenant_id, :first_name, :last_name, :email, 'ACTIVE', now(), now(), :platform_user_id)
+                        INSERT INTO people (
+                            tenant_id, first_name, last_name, email, status,
+                            created_at, updated_at, platform_user_id, employee_number
+                        )
+                        VALUES (
+                            :tenant_id, :first_name, :last_name, :email, 'ACTIVE',
+                            now(), now(), :platform_user_id, nextval('people_employee_number_seq')
+                        )
                         RETURNING id
                         """
                     ),
