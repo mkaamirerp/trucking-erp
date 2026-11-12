@@ -315,7 +315,7 @@ async def public_signup(
         # "OTP sent" shape.  Slug availability is a UX check (check-slug endpoint
         # is called first) so a 400 here is acceptable for slug collisions.
         owner_outcome = await workspace_intake_email_check(db, email_lower)
-        if owner_outcome in ("active", "reactivate"):
+        if owner_outcome in ("active", "suspended", "closed"):
             logger.info("signup_attempt_existing_workspace_owner email=%s outcome=%s", email_lower, owner_outcome)
             return SignupResponse(success=True, requires_otp=True)
 
@@ -439,10 +439,6 @@ def _account_setup_missing_for_payload(country: str, payload: CompanySetupReques
         _require("mc_number", payload.mc_number)
         _require("usdot_number", payload.usdot_number)
         _require("w9_upload", payload.w9_storage_key)
-    elif country == "CA":
-        _require("cvor_number", payload.cvor_number)
-        _require("hst_number", payload.hst_number)
-
     return missing
 
 
@@ -595,12 +591,16 @@ async def verify_otp(
                     "Sign in at your company TruckERP web address (the subdomain you chose when you signed up)."
                 ),
             )
-        if owner_outcome == "reactivate":
+        if owner_outcome == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This company account is suspended. Contact TruckERP support to restore access.",
+            )
+        if owner_outcome == "closed":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    "This email is tied to a workspace that is suspended or cancelled. "
-                    "Contact TruckERP support to reactivate before creating a new workspace."
+                    "This company account is closed. Reactivation will be offered from the platform console later."
                 ),
             )
 
@@ -1002,8 +1002,6 @@ def _required_remaining_fields_for_country(country: str) -> list[str]:
     fields = ["address", "usdot_number"]
     if c == "US":
         fields.extend(["mc_number", "w9_upload"])
-    elif c == "CA":
-        fields.extend(["cvor_number", "hst_number"])
     return fields
 
 

@@ -120,7 +120,7 @@ def workspace_access_bucket(
     db_status: str | None,
 ) -> str:
     """
-    Per owned workspace: active (block + login) vs reactivate (block, no login) vs incomplete (do not block intake).
+    Per owned workspace: active | suspended | closed | incomplete (incomplete does not block intake).
     Platform DB only; does not inspect tenant databases.
     """
     if tenant_status in (
@@ -132,16 +132,16 @@ def workspace_access_bucket(
     if (db_status or "") != TenantDBStatus.READY.value:
         return "incomplete"
     if tenant_status == TenantStatus.SUSPENDED.value:
-        return "reactivate"
+        return "suspended"
     if subscription_status == SubscriptionStatus.CANCELLED.value:
-        return "reactivate"
+        return "closed"
     if tenant_status == TenantStatus.ACTIVE.value and subscription_status in (
         SubscriptionStatus.TRIAL_ACTIVE.value,
         SubscriptionStatus.ACTIVE.value,
         None,
     ):
         return "active"
-    return "reactivate"
+    return "closed"
 
 
 def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
@@ -152,7 +152,9 @@ def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
         return "none"
     if any(b == "active" for b in blocking):
         return "active"
-    return "reactivate"
+    if any(b == "suspended" for b in blocking):
+        return "suspended"
+    return "closed"
 
 
 async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) -> list[tuple[PlatformTenant, str | None]]:
@@ -249,10 +251,16 @@ async def ensure_platform_owner_profile(
     return row
 
 
-async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str:
-    """Public-safe: outcome only (none | active | reactivate). Never returns tenant names or slugs."""
+async def workspace_intake_owner_check(db: AsyncSession, email_norm: str) -> dict:
+    """
+    Owner email gate for public intake.
+    Outcomes: none | active | suspended | closed (legacy API alias: reactivate → closed).
+    Active owners receive concrete workspace sign-in URLs for their slug(s).
+    """
     owned = await lookup_owned_workspaces_by_email(db, email_norm)
     buckets: list[str] = []
+    login_urls: list[str] = []
+    seen_slugs: set[str] = set()
     for tenant, sub_status in owned:
         bucket = workspace_access_bucket(
             tenant_status=tenant.status,
@@ -260,7 +268,24 @@ async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str
             db_status=tenant.db_status,
         )
         buckets.append(bucket)
-    return aggregate_intake_owner_outcome(buckets)
+        if bucket == "active" and tenant.slug:
+            slug = tenant.slug.strip().lower()
+            if slug and slug not in seen_slugs:
+                seen_slugs.add(slug)
+                login_urls.append(tenant_login_url_for_slug(slug))
+    outcome = aggregate_intake_owner_outcome(buckets)
+    return {
+        "outcome": outcome,
+        "login_urls": login_urls,
+        "support_email": (settings.platform_support_email or "support@truckerp.me").strip(),
+        "support_phone": (settings.platform_support_phone or "").strip() or None,
+    }
+
+
+async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str:
+    """Outcome string only (none | active | suspended | closed)."""
+    detail = await workspace_intake_owner_check(db, email_norm)
+    return str(detail["outcome"])
 
 
 async def intake_selected_package_for_signup(

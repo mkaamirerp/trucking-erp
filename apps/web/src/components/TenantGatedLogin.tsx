@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { Navigate } from "react-router-dom";
 import { getTenantStatus } from "../api";
 import { getTenantSlugFromHost } from "../tenant";
 import { WorkspaceNotFoundView } from "./WorkspaceNotFoundView";
@@ -10,11 +11,10 @@ import LoginPage from "../pages/LoginPage";
  */
 export function TenantGatedLogin() {
   const slug = getTenantSlugFromHost();
-  const [state, setState] = useState<"idle" | "checking" | "exists" | "not_found" | "error">(slug ? "checking" : "exists");
+  const [state, setState] = useState<"idle" | "checking" | "exists" | "not_found" | "error">(slug ? "checking" : "idle");
 
   useEffect(() => {
     if (!slug) {
-      setState("exists");
       return;
     }
     let cancelled = false;
@@ -31,7 +31,7 @@ export function TenantGatedLogin() {
     };
   }, [slug]);
 
-  if (!slug) return <LoginPage />;
+  if (!slug) return <Navigate to="/" replace />;
   if (state === "checking") {
     return (
       <div className="trk-auth">

@@ -25,8 +25,10 @@ function WorkspaceIntakePage() {
   const [phone, setPhone] = useState("");
   const [selectedPackage, setSelectedPackage] = useState<(typeof PACKAGE_CODES)[number] | "">("");
   const [busy, setBusy] = useState(false);
+  const [resendBusy, setResendBusy] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [ownerCheck, setOwnerCheck] = useState<WorkspaceIntakeEmailCheck | null>(null);
 
   const intakeBlocked = ownerCheck != null && ownerCheck.outcome !== "none";
@@ -51,34 +53,40 @@ function WorkspaceIntakePage() {
     setOwnerCheck(null);
   }, [email]);
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
+  async function sendIntakeLink(): Promise<boolean> {
     if (!selectedPackage) {
       setError("Select a package.");
-      return;
+      return false;
     }
     if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
       setError("Email addresses must match.");
-      return;
+      return false;
     }
     const norm = email.trim().toLowerCase();
+    const check = await checkWorkspaceIntakeEmail(norm);
+    setOwnerCheck(check);
+    if (check.outcome !== "none") {
+      return false;
+    }
+    await submitWorkspaceIntake({
+      first_name: firstName.trim(),
+      last_name: lastName.trim(),
+      email: email.trim(),
+      confirm_email: confirmEmail.trim(),
+      phone_number: phone.trim(),
+      selected_package_code: selectedPackage,
+    });
+    return true;
+  }
+
+  async function onSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setResendNotice(null);
     setBusy(true);
     try {
-      const check = await checkWorkspaceIntakeEmail(norm);
-      setOwnerCheck(check);
-      if (check.outcome !== "none") {
-        return;
-      }
-      await submitWorkspaceIntake({
-        first_name: firstName.trim(),
-        last_name: lastName.trim(),
-        email: email.trim(),
-        confirm_email: confirmEmail.trim(),
-        phone_number: phone.trim(),
-        selected_package_code: selectedPackage,
-      });
-      setDone(true);
+      const ok = await sendIntakeLink();
+      if (ok) setDone(true);
     } catch (err: unknown) {
       const status = err instanceof Error ? (err as Error & { status?: number }).status : undefined;
       if (status === 409 && err instanceof Error) {
@@ -86,7 +94,19 @@ function WorkspaceIntakePage() {
           const parsed = JSON.parse(err.message) as { detail?: { outcome?: WorkspaceIntakeEmailCheck["outcome"] } };
           const outcome = parsed.detail?.outcome;
           if (outcome && outcome !== "none") {
-            setOwnerCheck({ outcome, normalized_email: norm });
+            const d = parsed.detail as {
+              outcome?: WorkspaceIntakeEmailCheck["outcome"];
+              login_urls?: string[];
+              support_email?: string | null;
+              support_phone?: string | null;
+            };
+            setOwnerCheck({
+              outcome: d.outcome ?? outcome,
+              normalized_email: norm,
+              login_urls: d.login_urls,
+              support_email: d.support_email,
+              support_phone: d.support_phone,
+            });
             return;
           }
         } catch {
@@ -101,22 +121,40 @@ function WorkspaceIntakePage() {
     }
   }
 
+  async function onResendLink() {
+    setError(null);
+    setResendNotice(null);
+    setResendBusy(true);
+    try {
+      await sendIntakeLink();
+      setResendNotice("We sent another link to your email. Check your inbox and spam folder.");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : typeof err === "string" ? err : "Could not resend the link.";
+      setError(msg.slice(0, 400));
+    } finally {
+      setResendBusy(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-6 py-12">
       <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/50 p-8 shadow-xl">
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="text-sm font-semibold text-slate-400">TruckERP</div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight">Request workspace access</h1>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight">{done ? "Check your email" : "Sign up"}</h1>
           </div>
           <Link to="/" className="text-sm text-slate-400 hover:text-white shrink-0">
             Home
           </Link>
         </div>
 
-        <p className="mt-3 text-sm text-slate-400 leading-relaxed">
-          Enter your details. We’ll email you a one-time link to continue setup (valid 24 hours).
-        </p>
+        {!done ? (
+          <p className="mt-3 text-sm text-slate-400 leading-relaxed">
+            Enter your details. We’ll email you a one-time link to continue setup (valid 24 hours).
+          </p>
+        ) : null}
 
         {invalidPackageFromRoute ? (
           <div className="mt-4 rounded-xl border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-sm text-amber-100">
@@ -125,13 +163,29 @@ function WorkspaceIntakePage() {
         ) : null}
 
         {done ? (
-          <div className="mt-6 space-y-3 text-sm text-slate-300">
-            <p>
-              If this email can receive mail, you will get a link to continue shortly. Check your inbox and spam folder.
+          <div className="mt-6 space-y-4 text-sm text-slate-300">
+            <p className="leading-relaxed">
+              Check your email for a link to proceed with setup. The link is valid for 24 hours. Look in your spam
+              folder if you do not see it.
             </p>
-            <Link to="/" className="inline-block text-indigo-400 hover:text-indigo-300 font-medium">
-              Back to home
-            </Link>
+            {resendNotice ? (
+              <p className="text-emerald-300/90" role="status">
+                {resendNotice}
+              </p>
+            ) : null}
+            {error ? (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 px-3 py-2 text-sm text-rose-100">
+                {error}
+              </div>
+            ) : null}
+            <button
+              type="button"
+              onClick={() => void onResendLink()}
+              disabled={resendBusy}
+              className="inline-block text-left text-indigo-400 hover:text-indigo-300 font-medium disabled:opacity-60"
+            >
+              {resendBusy ? "Sending…" : "Resend the link"}
+            </button>
           </div>
         ) : (
           <form className="mt-6 space-y-4" onSubmit={onSubmit}>
@@ -196,26 +250,73 @@ function WorkspaceIntakePage() {
               >
                 {ownerCheck.outcome === "active" ? (
                   <>
-                    <p className="font-medium">This email already has an active TruckERP workspace.</p>
+                    <p className="font-medium">This email already has an active TruckERP company.</p>
                     <p className="text-slate-300 text-xs leading-relaxed">
-                      Sign in at your company&apos;s TruckERP address — the subdomain you chose when you signed up, for
-                      example <span className="text-slate-200">yourcompany.truckerp.me</span>. We do not show your
-                      company name here for security.
+                      Sign in on your company web address (not truckerp.me):
                     </p>
-                    <Link to="/login" className="inline-block text-sm font-semibold text-indigo-400 hover:text-indigo-300">
-                      Open login page
-                    </Link>
+                    <ul className="mt-2 space-y-2">
+                      {(ownerCheck.login_urls?.length ? ownerCheck.login_urls : []).map((url) => (
+                        <li key={url}>
+                          <a
+                            href={url}
+                            className="text-indigo-300 hover:text-indigo-200 font-medium break-all"
+                          >
+                            {url}
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : ownerCheck.outcome === "suspended" ? (
+                  <>
+                    <p className="font-medium">Your company account is suspended.</p>
+                    <p className="text-slate-300 text-xs leading-relaxed">
+                      Contact TruckERP support to restore access. Use the email address on this form so we can verify
+                      ownership.
+                    </p>
+                    <p className="text-slate-200 text-xs mt-2 space-y-1">
+                      {ownerCheck.support_email ? (
+                        <span className="block">
+                          Email:{" "}
+                          <a
+                            href={`mailto:${ownerCheck.support_email}`}
+                            className="text-indigo-400 hover:text-indigo-300"
+                          >
+                            {ownerCheck.support_email}
+                          </a>
+                        </span>
+                      ) : null}
+                      {ownerCheck.support_phone ? (
+                        <span className="block">Phone: {ownerCheck.support_phone}</span>
+                      ) : null}
+                    </p>
                   </>
                 ) : (
                   <>
-                    <p className="font-medium">This workspace needs to be reactivated.</p>
+                    <p className="font-medium">This company account is closed.</p>
                     <p className="text-slate-300 text-xs leading-relaxed">
-                      Suspended or cancelled workspaces cannot sign in until they are reactivated. Email{" "}
-                      <a href="mailto:support@truckerp.me" className="text-indigo-400 hover:text-indigo-300">
-                        support@truckerp.me
-                      </a>{" "}
-                      from this address so we can help restore access.
+                      Your data is retained per policy. Reactivation will be available from the platform console soon;
+                      for now, contact support if you need access restored.
                     </p>
+                    <button
+                      type="button"
+                      disabled
+                      title="Reactivation will be wired from the platform console in a later release."
+                      className="mt-3 rounded-lg border border-slate-600 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-400 cursor-not-allowed"
+                    >
+                      Reactivate company (coming soon)
+                    </button>
+                    {ownerCheck.support_email ? (
+                      <p className="text-xs text-slate-400 mt-2">
+                        Questions?{" "}
+                        <a
+                          href={`mailto:${ownerCheck.support_email}`}
+                          className="text-indigo-400 hover:text-indigo-300"
+                        >
+                          {ownerCheck.support_email}
+                        </a>
+                      </p>
+                    ) : null}
                   </>
                 )}
               </div>

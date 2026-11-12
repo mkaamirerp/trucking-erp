@@ -41,15 +41,28 @@ def test_workspace_access_bucket_suspended():
             subscription_status=SubscriptionStatus.ACTIVE.value,
             db_status=TenantDBStatus.READY.value,
         )
-        == "reactivate"
+        == "suspended"
+    )
+
+
+def test_workspace_access_bucket_cancelled_subscription():
+    assert (
+        workspace_access_bucket(
+            tenant_status=TenantStatus.ACTIVE.value,
+            subscription_status=SubscriptionStatus.CANCELLED.value,
+            db_status=TenantDBStatus.READY.value,
+        )
+        == "closed"
     )
 
 
 def test_aggregate_intake_owner_outcome():
     assert aggregate_intake_owner_outcome([]) == "none"
     assert aggregate_intake_owner_outcome(["incomplete"]) == "none"
-    assert aggregate_intake_owner_outcome(["reactivate"]) == "reactivate"
-    assert aggregate_intake_owner_outcome(["reactivate", "active"]) == "active"
+    assert aggregate_intake_owner_outcome(["closed"]) == "closed"
+    assert aggregate_intake_owner_outcome(["suspended"]) == "suspended"
+    assert aggregate_intake_owner_outcome(["closed", "active"]) == "active"
+    assert aggregate_intake_owner_outcome(["suspended", "active"]) == "active"
     assert aggregate_intake_owner_outcome(["incomplete", "active"]) == "active"
 
 

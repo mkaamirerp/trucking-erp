@@ -155,10 +155,6 @@ export default function CompanySetupPage() {
     if (country === "US") {
       if (!dot) errors.dot_number = "USDOT number is required for USA.";
     }
-    if (country === "CA") {
-      if (!cvor) errors.cvor_number = "CVOR number is required for Canada.";
-    }
-
     if (dot && !/^\d{1,8}$/.test(dot)) errors.dot_number = "USDOT must be 1–8 digits (US).";
     if (mc && !/^\d{6,7}$/.test(mc)) errors.mc_number = "MC must be 6–7 digits (US).";
     if (cvor && !/^\d{9}$/.test(cvor)) errors.cvor_number = "CVOR must be exactly 9 digits (CA/ON).";
@@ -195,7 +191,6 @@ export default function CompanySetupPage() {
   if (!country) missing.push("Country");
   if (!form.street.trim()) missing.push("Address");
   if (country === "US" && !form.dot_number.trim()) missing.push("USDOT number");
-  if (country === "CA" && !form.cvor_number.trim()) missing.push("CVOR (CA)");
 
   return (
     <div className="trk-setup">
@@ -411,7 +406,7 @@ export default function CompanySetupPage() {
 
             <div className="trk-field">
               <label className="trk-label" htmlFor="cvor_number">
-                CVOR number (CA carriers) {country === "CA" ? <span className="text-rose-300">*</span> : null}
+                CVOR number (optional)
               </label>
               <input
                 id="cvor_number"
@@ -428,7 +423,6 @@ export default function CompanySetupPage() {
                   }
                 }}
                 placeholder="CVOR number"
-                aria-required={country === "CA"}
                 aria-invalid={Boolean(fieldErrors.cvor_number)}
                 aria-describedby={fieldErrors.cvor_number ? "cvor_number_error" : undefined}
               />

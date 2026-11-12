@@ -405,7 +405,10 @@ export type WorkspaceIntakeSession = {
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
 
 export type WorkspaceIntakeEmailCheck = {
-  outcome: "none" | "active" | "reactivate";
+  outcome: "none" | "active" | "suspended" | "closed";
+  login_urls?: string[];
+  support_email?: string | null;
+  support_phone?: string | null;
   normalized_email: string;
 };
 

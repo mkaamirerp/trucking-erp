@@ -73,7 +73,10 @@ class WorkspaceIntakeSessionResponse(BaseModel):
 
 
 class WorkspaceIntakeEmailCheckResponse(BaseModel):
-    """Public response is intentionally minimal (no tenant names, slugs, or subscription details)."""
+    """Owner intake gate: none, active (with sign-in URLs), suspended (support), or closed (reactivate later)."""
 
-    outcome: str = Field(..., description="none | active | reactivate")
+    outcome: str = Field(..., description="none | active | suspended | closed")
     normalized_email: str
+    login_urls: list[str] = Field(default_factory=list, description="Sign-in URLs when outcome is active")
+    support_email: str | None = None
+    support_phone: str | None = None

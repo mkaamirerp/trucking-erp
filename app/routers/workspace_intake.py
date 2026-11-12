@@ -38,6 +38,7 @@ from app.services.workspace_intake import (
     load_consumed_row_by_continuation,
     load_emailed_row_by_intake_token,
     workspace_intake_email_check,
+    workspace_intake_owner_check,
 )
 from app.utils.email import send_workspace_intake_continue_email
 from app.utils.rate_limit import (
@@ -87,8 +88,14 @@ async def check_workspace_intake_email(
     if not email_norm or "@" not in email_norm or len(email_norm) > 255:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
     await rate_limit_workspace_intake_check_email(request, email_norm)
-    outcome = await workspace_intake_email_check(db, email_norm)
-    return WorkspaceIntakeEmailCheckResponse(outcome=outcome, normalized_email=email_norm)
+    detail = await workspace_intake_owner_check(db, email_norm)
+    return WorkspaceIntakeEmailCheckResponse(
+        outcome=str(detail["outcome"]),
+        normalized_email=email_norm,
+        login_urls=list(detail.get("login_urls") or []),
+        support_email=detail.get("support_email"),
+        support_phone=detail.get("support_phone"),
+    )
 
 
 @router.post("/workspace-intake", response_model=WorkspaceIntakeCreateResponse)
@@ -100,13 +107,17 @@ async def create_workspace_intake(
     await rate_limit_workspace_intake_submit(request, str(body.email).lower(), body.phone_number)
     now = datetime.now(timezone.utc)
     email_norm = str(body.email).lower().strip()
-    outcome = await workspace_intake_email_check(db, email_norm)
-    if outcome in ("active", "reactivate"):
+    detail = await workspace_intake_owner_check(db, email_norm)
+    outcome = str(detail["outcome"])
+    if outcome in ("active", "suspended", "closed", "reactivate"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "workspace_owner_exists",
-                "outcome": outcome,
+                "outcome": "closed" if outcome == "reactivate" else outcome,
+                "login_urls": list(detail.get("login_urls") or []),
+                "support_email": detail.get("support_email"),
+                "support_phone": detail.get("support_phone"),
             },
         )
     raw_token = secrets.token_urlsafe(32)

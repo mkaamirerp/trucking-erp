@@ -190,21 +190,9 @@ function LandingPage() {
           <div className="flex items-center gap-3">
             <Link
               to="/workspace-intake"
-              className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/15 transition"
+              className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 transition"
             >
               Sign up
-            </Link>
-            <Link
-              to="/login"
-              className="hidden rounded-xl bg-white px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100 transition md:inline-flex"
-            >
-              Login
-            </Link>
-            <Link
-              to="/workspace-intake"
-              className="hidden rounded-xl border border-white/20 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10 transition lg:inline-flex"
-            >
-              New workspace
             </Link>
           </div>
         </div>
@@ -236,7 +224,7 @@ function LandingPage() {
                   to="/workspace-intake"
                   className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow hover:opacity-95 transition"
                 >
-                  Create your workspace
+                  Sign up
                 </Link>
                 <a
                   href="#features"
@@ -391,8 +379,8 @@ function LandingPage() {
             <div className="mt-6 grid gap-6 md:grid-cols-3">
               <Step
                 num="1"
-                title="Create your workspace"
-                desc="Choose a company slug (your subdomain) and verify your email."
+                title="Sign up"
+                desc="Tell us about your company; we email you a link to finish registration and choose your company address."
               />
               <Step
                 num="2"
@@ -406,18 +394,12 @@ function LandingPage() {
               />
             </div>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-7">
               <Link
                 to="/workspace-intake"
                 className="inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white hover:opacity-95 transition"
               >
-                Get started
-              </Link>
-              <Link
-                to="/login"
-                className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-5 py-3 text-sm font-semibold text-white hover:bg-white/10 transition"
-              >
-                Login
+                Sign up
               </Link>
             </div>
           </div>

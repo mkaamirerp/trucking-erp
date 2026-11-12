@@ -11,6 +11,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+
+import app.models.person_application  # noqa: F401 — ORM registry (paired with application_access_token)
+import app.models.application_access_token  # noqa: F401 — ORM registry for tenant auth sync
 from urllib.parse import urlparse
 
 from sqlalchemy import select

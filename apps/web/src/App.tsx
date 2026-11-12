@@ -11,6 +11,7 @@ import SignupPage from "./pages/SignupPage";
 import WorkspaceIntakePage from "./pages/WorkspaceIntakePage";
 import CompanySetupPage from "./pages/CompanySetupPage";
 import LoginPage from "./pages/LoginPage";
+import { TenantGatedLogin } from "./components/TenantGatedLogin";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -147,7 +148,7 @@ function App() {
       <Route path="/" element={<LandingPage />} />
       <Route path="/signup" element={<Navigate to="/workspace-intake" replace />} />
       <Route path="/signup/*" element={<Navigate to="/workspace-intake" replace />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/login" element={<TenantGatedLogin />} />
       <Route path="/workspace-intake" element={<WorkspaceIntakePage />} />
       <Route path="/create-workspace" element={<SignupPage publicWorkspaceEntry />} />
       <Route path="/add-workspace" element={<AddWorkspacePage />} />

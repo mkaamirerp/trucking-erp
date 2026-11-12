@@ -60,10 +60,6 @@ def _account_setup_missing(tenant: PlatformTenant | None) -> tuple[bool, list[st
         _require("mc_number", profile.mc_number)
         _require("usdot_number", profile.usdot_number)
         _require("w9_upload", profile.w9_storage_key)
-    elif country == "CA":
-        _require("cvor_number", profile.cvor_number)
-        _require("hst_number", profile.hst_number)
-
     requires_setup = bool(missing)
     return requires_setup, missing, country
 

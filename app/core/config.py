@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     secure_cookies: bool = False
     jwt_same_site: str = "lax"
     base_domain: str = "truckerp.me"
+    # Public marketing / intake support contact (platform console will own these later).
+    platform_support_email: str = "support@truckerp.me"
+    platform_support_phone: str = "+1 (800) 555-0199"
     # Optional dev port appended to workspace redirect URLs (e.g. 5173 for Vite). Unset in production.
     public_app_port: str | None = None
     # Dev/test-only origin for emailed password-reset links. Ignored in production/staging.
