@@ -1,5 +1,21 @@
 # TruckERP TODO
 
+## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
+
+**Status:** Field set owner-approved 2026-11-12. **Not implemented** — no code, migration or deploy authorized; each phase needs owner GO. Starts after tenant login isolation (B1–B5, B7) is merged and verified.
+
+**Complete plan:** [docs/auth/TENANT_AUTH_EVENTS_DESIGN.md](docs/auth/TENANT_AUTH_EVENTS_DESIGN.md)
+
+- [ ] **Phase 0** — Real client IP behind nginx (`client_ip` helper, trusted proxy). Also fixes today's shared rate-limit bucket (`rate_limit.py::_client_ip` sees nginx's IP).
+- [ ] **Phase 1** — `tenant_auth_events` table (company DB, append-only) + `tenant_users.last_sign_in_at`; `record_auth_event` service; emit core events (sign-in, OTP, sign-out, lock/unlock, reset, password change, invite, suspend/reactivate, account created).
+- [ ] **Phase 2** — People → Sign-in log page, person Account & security history, People list *Last sign-in* column, read API, RBAC visibility.
+- [ ] **Phase 3** — Location from IP (MaxMind GeoLite2), UA parsing library, CSV export, retention purge (requirements/deploy approval needed).
+- [ ] **Phase 4** — Move failed-login history from platform into each company's log.
+- [ ] **Phase 5** — New-device / new-country alerts, "was this you?".
+- [ ] **Owner decisions open:** retention period, who can see the log, refresh logging, UA/geo libraries, Phase 0 first.
+
+---
+
 ## Signup / Workspace Intake — existing-owner status outcomes (FUTURE PLATFORM ADMIN WORK)
 
 **Status:** Product decisions recorded; **not approved for implementation** in this documentation change. The full Platform Admin settings/reactivation experience does not exist yet.
