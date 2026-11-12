@@ -247,15 +247,6 @@ class CompanySetupRequest(BaseModel):
             raise ValueError("USDOT number is required for CA/US carriers")
         return v
 
-    @field_validator("mc_number")
-    @classmethod
-    def mc_requirements(cls, v: Optional[str], info):
-        addr = info.data.get("address")
-        country = getattr(addr, "country", "").upper() if addr else ""
-        if country == "US" and not v:
-            raise ValueError("MC number is required for US carriers")
-        return v
-
     @field_validator("hst_number")
     @classmethod
     def canada_requires_hst(cls, v: Optional[str], info):
@@ -263,15 +254,6 @@ class CompanySetupRequest(BaseModel):
         country = getattr(addr, "country", "").upper() if addr else ""
         if country == "CA" and not v:
             raise ValueError("HST number is required for Canadian carriers")
-        return v
-
-    @field_validator("w9_storage_key")
-    @classmethod
-    def us_requires_w9(cls, v: Optional[str], info):
-        addr = info.data.get("address")
-        country = getattr(addr, "country", "").upper() if addr else ""
-        if country == "US" and not v:
-            raise ValueError("W9 upload is required for US carriers")
         return v
 
 

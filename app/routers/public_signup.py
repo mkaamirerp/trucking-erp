@@ -436,9 +436,7 @@ def _account_setup_missing_for_payload(country: str, payload: CompanySetupReques
         missing.append("company_address")
 
     if country == "US":
-        _require("mc_number", payload.mc_number)
         _require("usdot_number", payload.usdot_number)
-        _require("w9_upload", payload.w9_storage_key)
     return missing
 
 
@@ -999,10 +997,7 @@ async def download_company_setup_document(
 def _required_remaining_fields_for_country(country: str) -> list[str]:
     """Country-driven editable fields at step 3 (address + compliance)."""
     c = (country or "").upper()
-    fields = ["address", "usdot_number"]
-    if c == "US":
-        fields.extend(["mc_number", "w9_upload"])
-    return fields
+    return ["address", "usdot_number"]
 
 
 @router.get("/company-setup/prefill", response_model=SetupPrefillResponse)
