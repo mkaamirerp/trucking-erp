@@ -404,6 +404,26 @@ export type WorkspaceIntakeSession = {
 
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
 
+export type WorkspaceIntakeOwnedWorkspace = {
+  slug: string;
+  name: string;
+  login_url: string;
+  tenant_status: string;
+  subscription_status?: string | null;
+};
+
+export type WorkspaceIntakeEmailCheck = {
+  outcome: "none" | "active" | "reactivate";
+  normalized_email: string;
+  workspaces: WorkspaceIntakeOwnedWorkspace[];
+};
+
+export async function checkWorkspaceIntakeEmail(email: string): Promise<WorkspaceIntakeEmailCheck> {
+  const q = encodeURIComponent(email.trim());
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/workspace-intake/check-email?email=${q}`);
+  return handle<WorkspaceIntakeEmailCheck>(res);
+}
+
 export async function submitWorkspaceIntake(payload: {
   first_name: string;
   last_name: string;

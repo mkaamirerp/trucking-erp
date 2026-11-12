@@ -17,7 +17,16 @@ from app.constants.workspace_intake import (
     WORKSPACE_INTAKE_STATUS_EXPIRED,
     WORKSPACE_INTAKE_STATUS_PENDING,
 )
-from app.models.platform import PlatformWorkspaceIntakeRequest
+from app.core.config import settings
+from app.models.platform import (
+    PlatformSubscription,
+    PlatformTenant,
+    PlatformUser,
+    PlatformWorkspaceIntakeRequest,
+    SubscriptionStatus,
+    TenantMembership,
+    TenantStatus,
+)
 
 
 def hash_intake_secret(raw: str) -> str:
@@ -94,6 +103,101 @@ async def load_consumed_row_by_continuation(
     if hash_intake_secret(secret) != row.continuation_token_hash:
         return None
     return row
+
+
+def tenant_login_url_for_slug(slug: str) -> str:
+    base = (settings.base_domain or "truckerp.me").strip().lower()
+    slug_clean = (slug or "").strip().lower()
+    return f"https://{slug_clean}.{base}/login"
+
+
+def workspace_access_bucket(*, tenant_status: str, subscription_status: str | None) -> str:
+    """
+    Per owned workspace: active (login) vs reactivate (subscription/tenant suspended).
+    Platform DB only; does not inspect tenant databases.
+    """
+    if tenant_status == TenantStatus.SUSPENDED.value:
+        return "reactivate"
+    if subscription_status == SubscriptionStatus.CANCELLED.value:
+        return "reactivate"
+    if subscription_status in (SubscriptionStatus.TRIAL_ACTIVE.value, SubscriptionStatus.ACTIVE.value):
+        return "active"
+    if tenant_status in (
+        TenantStatus.ACTIVE.value,
+        TenantStatus.PENDING_SETUP.value,
+        TenantStatus.PROVISIONING.value,
+        TenantStatus.PENDING.value,
+    ):
+        return "active"
+    return "reactivate"
+
+
+def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
+    if not buckets:
+        return "none"
+    if any(b == "active" for b in buckets):
+        return "active"
+    return "reactivate"
+
+
+async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) -> list[tuple[PlatformTenant, str | None]]:
+    """
+    Workspaces where this platform user is break-glass owner (workspace creator).
+    Employees with platform_users but is_break_glass_owner=false return [].
+    """
+    email_norm = (email_norm or "").lower().strip()
+    if not email_norm or "@" not in email_norm:
+        return []
+
+    user_id = await db.scalar(select(PlatformUser.id).where(PlatformUser.email == email_norm))
+    if not user_id:
+        return []
+
+    tenant_ids = (
+        await db.scalars(
+            select(TenantMembership.tenant_id).where(
+                TenantMembership.user_id == user_id,
+                TenantMembership.is_break_glass_owner.is_(True),
+            )
+        )
+    ).all()
+    if not tenant_ids:
+        return []
+
+    tenants = (
+        await db.scalars(select(PlatformTenant).where(PlatformTenant.id.in_(tenant_ids)).order_by(PlatformTenant.id))
+    ).all()
+
+    out: list[tuple[PlatformTenant, str | None]] = []
+    for tenant in tenants:
+        sub_status = await db.scalar(
+            select(PlatformSubscription.status)
+            .where(PlatformSubscription.tenant_id == tenant.id)
+            .order_by(PlatformSubscription.created_at.desc())
+            .limit(1)
+        )
+        out.append((tenant, sub_status))
+    return out
+
+
+async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> tuple[str, list[dict[str, str | None]]]:
+    owned = await lookup_owned_workspaces_by_email(db, email_norm)
+    buckets: list[str] = []
+    workspaces: list[dict[str, str | None]] = []
+    for tenant, sub_status in owned:
+        bucket = workspace_access_bucket(tenant_status=tenant.status, subscription_status=sub_status)
+        buckets.append(bucket)
+        workspaces.append(
+            {
+                "slug": tenant.slug,
+                "name": tenant.name,
+                "login_url": tenant_login_url_for_slug(tenant.slug),
+                "tenant_status": tenant.status,
+                "subscription_status": sub_status,
+            }
+        )
+    outcome = aggregate_intake_owner_outcome(buckets)
+    return outcome, workspaces
 
 
 async def intake_selected_package_for_signup(

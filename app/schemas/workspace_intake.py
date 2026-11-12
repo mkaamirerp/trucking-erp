@@ -70,3 +70,17 @@ class WorkspaceIntakeSessionResponse(BaseModel):
     last_name: str
     email: str
     phone_number: str
+
+
+class WorkspaceIntakeOwnedWorkspace(BaseModel):
+    slug: str
+    name: str
+    login_url: str
+    tenant_status: str
+    subscription_status: str | None = None
+
+
+class WorkspaceIntakeEmailCheckResponse(BaseModel):
+    outcome: str = Field(..., description="none | active | reactivate")
+    normalized_email: str
+    workspaces: list[WorkspaceIntakeOwnedWorkspace] = Field(default_factory=list)

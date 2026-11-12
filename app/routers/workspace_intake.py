@@ -28,6 +28,8 @@ from app.schemas.workspace_intake import (
     WorkspaceIntakeConsumeResponse,
     WorkspaceIntakeCreateRequest,
     WorkspaceIntakeCreateResponse,
+    WorkspaceIntakeEmailCheckResponse,
+    WorkspaceIntakeOwnedWorkspace,
     WorkspaceIntakeSessionResponse,
 )
 from app.services.workspace_intake import (
@@ -36,6 +38,7 @@ from app.services.workspace_intake import (
     hash_user_agent,
     load_consumed_row_by_continuation,
     load_emailed_row_by_intake_token,
+    workspace_intake_email_check,
 )
 from app.utils.email import send_workspace_intake_continue_email
 from app.utils.rate_limit import rate_limit_workspace_intake_consume, rate_limit_workspace_intake_submit
@@ -73,6 +76,20 @@ def _continuation_cookie_params() -> dict:
     return out
 
 
+@router.get("/workspace-intake/check-email", response_model=WorkspaceIntakeEmailCheckResponse)
+async def check_workspace_intake_email(email: str, db: AsyncSession = Depends(get_db)):
+    email_norm = (email or "").strip().lower()
+    if not email_norm or "@" not in email_norm or len(email_norm) > 255:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
+    outcome, rows = await workspace_intake_email_check(db, email_norm)
+    workspaces = [WorkspaceIntakeOwnedWorkspace.model_validate(r) for r in rows]
+    return WorkspaceIntakeEmailCheckResponse(
+        outcome=outcome,
+        normalized_email=email_norm,
+        workspaces=workspaces,
+    )
+
+
 @router.post("/workspace-intake", response_model=WorkspaceIntakeCreateResponse)
 async def create_workspace_intake(
     request: Request,
@@ -82,6 +99,17 @@ async def create_workspace_intake(
     await rate_limit_workspace_intake_submit(request, str(body.email).lower(), body.phone_number)
     now = datetime.now(timezone.utc)
     email_norm = str(body.email).lower().strip()
+    outcome, rows = await workspace_intake_email_check(db, email_norm)
+    if outcome in ("active", "reactivate"):
+        workspaces = [WorkspaceIntakeOwnedWorkspace.model_validate(r) for r in rows]
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "workspace_owner_exists",
+                "outcome": outcome,
+                "workspaces": [w.model_dump() for w in workspaces],
+            },
+        )
     raw_token = secrets.token_urlsafe(32)
     token_hash = hash_intake_secret(raw_token)
     expires_at = now + timedelta(seconds=WORKSPACE_INTAKE_LINK_TTL_SEC)
