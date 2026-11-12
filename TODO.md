@@ -1,6 +1,6 @@
 # TruckERP TODO
 
-## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, NOT BUILT)
+## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, IN PROGRESS — EC2 build started 2026-11-12, steps 1–4 + 6; step 5 not yet)
 
 **Rule (same as the load parser):** nothing is written to the database until the owner proves the email with the OTP. Before that, everything is a draft. Bots can fill the forms all day and leave nothing to clean up.
 
@@ -13,15 +13,15 @@
 
 ---
 
-## Identity model — one fact, one place (LOCKED 2026-11-12, NOT BUILT)
+## Identity model — one fact, one place (LOCKED 2026-11-12, PARTLY BUILT — steps 1–3, 3b done)
 
 **Design:** [docs/auth/TENANT_IDENTITY_MODEL.md](docs/auth/TENANT_IDENTITY_MODEL.md) — `people` = who the person is (master); `tenant_users` = login only, linked by FK; no copied fields; 24-char `user_id` is the external identity; owner profile is the only deliberate copy (one-way to platform).
 
 - [x] **1** — (done `371fd95`) Readers take names from `people`; remove name-sync block in `PATCH /people/{id}` (`9b12897`). Load audit actor needs separate approval.
 - [x] **2** — (done `371fd95`) Report all duplicated columns `people` ↔ `tenant_users` with readers/writers.
 - [x] **3** — (done `371fd95`, all playground tenant DBs migrated) Tenant migration: drop `tenant_users.first_name/last_name`; `person_id` NOT NULL + UNIQUE + FK RESTRICT.
-- [ ] **3a** — Follow-ups from `371fd95`: invite must start from an existing person (`person_id`), not create a placeholder person; migration backfill should RAISE instead of inventing names; consider composite FK `(tenant_id, person_id)`; add new heads to `scripts/tenant_migrate_preflight.sh`.
-- [ ] **3b** — Remove the old email-based invite (`POST /people/account/invite`, `resend-invite`, api.ts callers, Classic resend button, its tests). Keep `tenant_user_invites` + `/auth/accept-invite` for the hire package. Only door into People = onboarding → hire package (later).
+- [ ] **3a** — Follow-ups from `371fd95`: ~~invite must start from an existing person~~ (moot — old invite removed in 3b; new invite comes with the hire package); migration backfill should RAISE instead of inventing names; consider composite FK `(tenant_id, person_id)`; add new heads to `scripts/tenant_migrate_preflight.sh`.
+- [x] **3b** — (done `234a7b1`, `9213841`, `cfa2f24`, `38bec2e`: invite + resend removed, sync is link-only and never creates a Person) Remove the old email-based invite (`POST /people/account/invite`, `resend-invite`, api.ts callers, Classic resend button, its tests). Keep `tenant_user_invites` + `/auth/accept-invite` for the hire package. Only door into People = onboarding → hire package (later).
 - [ ] **4** — Checkpoint B: company logins without `platform_users` stub/map/membership.
 - [ ] **5** — Owner one-way sync `people` → `platform_owner_profiles`.
 - [ ] **6** — Then Tenant Auth Events (below).
