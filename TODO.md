@@ -10,7 +10,7 @@
 - [ ] **4** — Checkpoint B: company logins without `platform_users` stub/map/membership.
 - [ ] **5** — Owner one-way sync `people` → `platform_owner_profiles`.
 - [ ] **6** — Then Tenant Auth Events (below).
-- [ ] **7** — Company profile to the company DB: platform keeps the owner profile + company name as given at signup; the company's own profile (its name, address, phone/email, USDOT, MC, CVOR, HST, W9) lives in a tenant `company_profile` table and is freely editable there; one-way sync company → platform for owner-profile fields only; switch all readers (listed in the identity model doc); retire `platform_company_profiles`. Open: does a workspace rename update the platform company name?
+- [ ] **7** — Company profile to the company DB: platform keeps the owner profile + company name as given at signup; the company's own profile (its name, address, phone/email, USDOT, MC, CVOR, HST, W9) lives in a tenant `company_profile` table and is freely editable there; one-way sync company → platform for owner-profile fields only; switch all readers (listed in the identity model doc); retire `platform_company_profiles`. A workspace rename also updates the platform company name (one-way).
 
 ---
 
