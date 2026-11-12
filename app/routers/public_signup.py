@@ -25,6 +25,7 @@ from app.models.platform import (
     PlatformOnboardingPayload,
     PlatformOTPToken,
     PlatformSecurityEvent,
+    PlatformOwnerProfile,
     PlatformTenant,
     PlatformTenantUserMap,
     PlatformUser,
@@ -224,17 +225,16 @@ async def check_signup_email_availability(email: str, db: AsyncSession = Depends
 @router.get("/check-signup-phone", response_model=SignupFieldAvailabilityResponse)
 async def check_signup_phone_availability(phone: str, db: AsyncSession = Depends(get_db)):
     """
-    Pre-submit UX: reports whether the normalized phone digits are already used on a platform account.
-    Comparison matches signup storage: digits-only equality against existing platform_users.phone.
+    Pre-submit UX: phone uniqueness for new workspace owners only (platform_owner_profiles).
     """
     digits = _normalize_phone_digits(phone or "")
     if len(digits) < 7 or len(digits) > 15:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid phone")
-    normalized_phone = func.nullif(
-        func.regexp_replace(func.coalesce(PlatformUser.phone, ""), "[^0-9]", "", "g"),
+    owner_phone_digits = func.nullif(
+        func.regexp_replace(func.coalesce(PlatformOwnerProfile.phone, ""), "[^0-9]", "", "g"),
         "",
     )
-    existing = await db.scalar(select(PlatformUser.id).where(normalized_phone == digits))
+    existing = await db.scalar(select(PlatformOwnerProfile.id).where(owner_phone_digits == digits))
     return SignupFieldAvailabilityResponse(available=existing is None, normalized=digits)
 
 
@@ -612,18 +612,6 @@ async def verify_otp(
         context["provisioning_step"] = "create_user"
         if existing_user:
             user = existing_user
-            if first_name:
-                user.first_name = first_name
-            if last_name:
-                user.last_name = last_name
-            if password_hash:
-                user.password_hash = password_hash
-            if phone_digits:
-                user.phone = f"+{phone_digits}"
-            user.is_email_verified = True
-            if (user.status or "").upper() != "ACTIVE":
-                user.status = "ACTIVE"
-            await db.flush()
         else:
             user = PlatformUser(
                 first_name=first_name,
@@ -636,11 +624,13 @@ async def verify_otp(
             )
             db.add(user)
             await db.flush()
+        created_new_platform_user = existing_user is None
 
         otp_row.consumed_at = now
         otp_row.user_id = user.id
 
         context["provisioning_step"] = "provision_workspace"
+        creator_phone = f"+{phone_digits}" if phone_digits else None
         tenant, membership = await provision_new_workspace_for_platform_user(
             db,
             user=user,
@@ -651,13 +641,17 @@ async def verify_otp(
             creator_last_name=last_name,
             now=now,
             onboarding_draft=draft_row,
+            creator_password_hash=password_hash,
+            creator_phone=creator_phone,
         )
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug
         context["db_name"] = tenant.db_name
 
         await db.refresh(tenant)
-        if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
+        if created_new_platform_user and tenant_uses_tenant_db_auth(
+            getattr(tenant, "tenant_auth_mode", None)
+        ):
             user.password_hash = None
 
         # ── 6. Single final commit (Option A) ─────────────────────────────────

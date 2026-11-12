@@ -152,6 +152,7 @@ async def provision_tenant_db(
     creator_first_name: Optional[str] = None,
     creator_last_name: Optional[str] = None,
     creator_email: Optional[str] = None,
+    creator_password_hash: Optional[str] = None,
 ) -> PlatformTenant:
     raw_admin_url = settings.postgres_admin_url or settings.database_url
     admin_url = to_async_pg_url(raw_admin_url)
@@ -230,7 +231,11 @@ async def provision_tenant_db(
                 first_name=creator_first_name or "",
                 last_name=creator_last_name or "",
                 email=creator_email or "",
-                password_hash=getattr(pu, "password_hash", None) if pu else None,
+                password_hash=(
+                    creator_password_hash
+                    if creator_password_hash is not None
+                    else (getattr(pu, "password_hash", None) if pu else None)
+                ),
                 session_version=int(getattr(pu, "session_version", 1) or 1) if pu else 1,
             )
         if tenant_user_id is not None and creator_platform_user_id:

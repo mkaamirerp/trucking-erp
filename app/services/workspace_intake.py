@@ -218,24 +218,25 @@ async def ensure_platform_owner_profile(
 ) -> PlatformOwnerProfile:
     """Upsert platform owner identity (no password). Unique on email_normalized."""
     email_norm = (email or "").strip().lower()
-    phone_clean = (phone or "").strip() or "—"
+    fn = (first_name or "").strip()
+    ln = (last_name or "").strip()
+    phone_clean = (phone or "").strip()
+    if not fn or not ln or not phone_clean:
+        raise ValueError("owner_profile_missing_field")
     row = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email_norm))
     if row:
-        if first_name.strip():
-            row.first_name = first_name.strip()
-        if last_name.strip():
-            row.last_name = last_name.strip()
+        row.first_name = fn
+        row.last_name = ln
         row.email = email_norm
-        if phone_clean != "—":
-            row.phone = phone_clean
+        row.phone = phone_clean
         if email_verified and row.email_verified_at is None:
             row.email_verified_at = now
         row.updated_at = now
         await db.flush()
         return row
     row = PlatformOwnerProfile(
-        first_name=first_name.strip() or "—",
-        last_name=last_name.strip() or "—",
+        first_name=fn,
+        last_name=ln,
         email=email_norm,
         email_normalized=email_norm,
         phone=phone_clean,

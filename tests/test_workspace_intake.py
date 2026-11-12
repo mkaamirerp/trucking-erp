@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from app.models.platform import SubscriptionStatus, TenantDBStatus, TenantStatus
+import pytest
+
 from app.services.workspace_intake import (
     aggregate_intake_owner_outcome,
+    ensure_platform_owner_profile,
     workspace_access_bucket,
 )
 
@@ -48,6 +51,30 @@ def test_aggregate_intake_owner_outcome():
     assert aggregate_intake_owner_outcome(["reactivate"]) == "reactivate"
     assert aggregate_intake_owner_outcome(["reactivate", "active"]) == "active"
     assert aggregate_intake_owner_outcome(["incomplete", "active"]) == "active"
+
+
+@pytest.mark.asyncio
+async def test_ensure_platform_owner_profile_rejects_placeholder_fields():
+    class _FakeDb:
+        async def scalar(self, *_a, **_k):
+            return None
+
+        async def flush(self):
+            return None
+
+        def add(self, _):
+            return None
+
+    with pytest.raises(ValueError, match="owner_profile_missing_field"):
+        await ensure_platform_owner_profile(
+            _FakeDb(),
+            email="a@example.com",
+            first_name="",
+            last_name="Lo",
+            phone="+15550100",
+            email_verified=True,
+            now=__import__("datetime").datetime.now(__import__("datetime").timezone.utc),
+        )
 
 
 def test_workspace_intake_check_email_invalid(client):
