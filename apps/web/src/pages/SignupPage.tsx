@@ -15,7 +15,6 @@ import {
   consumeWorkspaceIntakeToken,
   getWorkspaceIntakeSession,
 } from "../api";
-import { COUNTRIES } from "../data/countries";
 import { useAuth } from "../contexts/AuthContext";
 import { getTenantSlugFromHost } from "../tenant";
 import {
@@ -111,11 +110,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [companyName, setCompanyName] = useState("");
-  const [street, setStreet] = useState("");
-  const [city, setCity] = useState("");
-  const [region, setRegion] = useState("");
-  const [postal, setPostal] = useState("");
-  const [country, setCountry] = useState<string>("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -218,10 +212,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     `w-full rounded-lg bg-slate-950 border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${
       hasError ? "border-rose-500" : "border-slate-800"
     }`;
-  const selectClass = (hasError: boolean) =>
-    `w-full rounded-lg bg-slate-950 border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${
-      hasError ? "border-rose-500" : "border-slate-800"
-    }`;
 
   useEffect(() => {
     const tenantSlug = getTenantSlugFromHost();
@@ -258,6 +248,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             setConfirmEmail(data.email);
             setIntakeEmailLocked(true);
             setPhone(data.phone_number);
+            setCompanyName(data.company_name);
             setSelectedPackageCode(data.selected_package_code);
             nav("/create-workspace", { replace: true });
             setIntakeGateReady(true);
@@ -273,6 +264,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               setConfirmEmail(sess.email);
               setIntakeEmailLocked(true);
               setPhone(sess.phone_number);
+          setCompanyName(sess.company_name);
               setSelectedPackageCode(sess.selected_package_code);
               nav("/create-workspace", { replace: true });
               setIntakeGateReady(true);
@@ -293,6 +285,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           setConfirmEmail(sess.email);
           setIntakeEmailLocked(true);
           setPhone(sess.phone_number);
+          setCompanyName(sess.company_name);
           setSelectedPackageCode(sess.selected_package_code);
           setIntakeGateBlocked(false);
         } else {
@@ -321,8 +314,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         draft?.email ||
         draft?.workspaceSlug ||
         draft?.firstName ||
-        draft?.lastName ||
-        draft?.companyName;
+        draft?.lastName;
       if (hasDraftData) {
         setHasStoredDraftOnLoad(true);
         if (draft?.step === "signup" || !draft?.step) {
@@ -336,12 +328,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       if (draft?.confirmEmail) setConfirmEmail(draft.confirmEmail);
       if (draft?.firstName) setFirstName(draft.firstName);
       if (draft?.lastName) setLastName(draft.lastName);
-      if (draft?.companyName) setCompanyName(draft.companyName);
-      if (draft?.country) setCountry(draft.country);
-      if (draft?.street) setStreet(draft.street);
-      if (draft?.city) setCity(draft.city);
-      if (draft?.region) setRegion(draft.region);
-      if (draft?.postal) setPostal(draft.postal);
       if (draft?.phone) setPhone(draft.phone);
       if (draft?.acceptTerms != null) setAcceptTerms(draft.acceptTerms);
       if (draft?.isOwnerOrAdmin != null) setIsOwnerOrAdmin(draft.isOwnerOrAdmin);
@@ -372,12 +358,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       confirmEmail,
       firstName,
       lastName,
-      companyName,
-      street,
-      city,
-      region,
-      postal,
-      country,
       phone,
       acceptTerms,
       isOwnerOrAdmin,
@@ -400,12 +380,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     confirmEmail,
     firstName,
     lastName,
-    companyName,
-    country,
-    street,
-    city,
-    region,
-    postal,
     phone,
     acceptTerms,
     isOwnerOrAdmin,
@@ -636,44 +610,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     return () => clearTimeout(t);
   }, [phone, step, isAuthenticated]);
 
-  const browserRegion = useMemo(() => {
-    if (typeof navigator === "undefined") return "";
-    const languages =
-      navigator.languages && navigator.languages.length > 0
-        ? navigator.languages
-        : [navigator.language];
-    for (const lang of languages) {
-      const region = lang.split("-")[1];
-      if (region) return region.toUpperCase();
-    }
-    return "";
-  }, []);
-
-  // Auto-select country based on browser region + IP (fallback)
-  useEffect(() => {
-    if (!country && browserRegion === "CA") {
-      setCountry("CA");
-    }
-    if (country) return;
-    let cancelled = false;
-    fetch("https://ipapi.co/json/")
-      .then((res) => res.json())
-      .then((data) => {
-        if (cancelled) return;
-        const code = String(data?.country_code || "").toUpperCase();
-        if (code) {
-          const preferred = code === "US" && browserRegion === "CA" ? "CA" : code;
-          setCountry((prev) => prev || preferred);
-        }
-      })
-      .catch(() => {
-        // ignore geo failures
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [browserRegion, country]);
-
   function resetMessages() {
     setServerMsg(null);
     setWorkspaceUrl(null);
@@ -707,12 +643,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     const errors: Record<string, string> = {};
     if (!firstName.trim()) errors.firstName = "First name is required.";
     if (!lastName.trim()) errors.lastName = "Last name is required.";
-    if (!companyName.trim()) errors.companyName = "Company name is required.";
-    if (!country.trim()) errors.country = "Country is required.";
-    if (!street.trim()) errors.street = "Street address is required.";
-    if (!city.trim()) errors.city = "City is required.";
-    if (!region.trim()) errors.region = "State / Province is required.";
-    if (!postal.trim()) errors.postal = "Postal / ZIP code is required.";
     if (!phone.trim()) errors.phone = "Phone is required.";
     else if (!isValidPhone(phone)) errors.phone = "Phone must have 7–15 digits (e.g. +1 555 123 4567).";
     if (!acceptTerms) errors.acceptTerms = "You must accept the terms.";
@@ -721,12 +651,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     return (
       errors.firstName ||
       errors.lastName ||
-      errors.companyName ||
-      errors.country ||
-      errors.street ||
-      errors.city ||
-      errors.region ||
-      errors.postal ||
       errors.phone ||
       errors.acceptTerms ||
       errors.isOwnerOrAdmin ||
@@ -794,15 +718,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           email: email.trim(),
           confirm_email: confirmEmail.trim(),
           phone: phone.trim(),
-          company_name: companyName.trim(),
           slug: normalizedSlug,
-          address: {
-            street: street.trim(),
-            city: city.trim(),
-            region: region.trim(),
-            postal: postal.trim(),
-            country: country.trim().toUpperCase(),
-          },
           plan,
           accept_terms: acceptTerms,
           is_owner_or_admin: isOwnerOrAdmin,
@@ -966,7 +882,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       if (res?.last_name) setLastName(res.last_name);
       if (res?.company_name) setCompanyName(res.company_name);
       if (res?.phone) setPhone(res.phone);
-      if (res?.country) setCountry(res.country);
       if (res?.plan) setPlan(res.plan);
       if (res?.reservation_expires_at) setReservationExpiresAt(res.reservation_expires_at);
       if (res?.state) {
@@ -1367,113 +1282,16 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               <label className="block text-base text-slate-400 mb-1">Company name</label>
               <input
                 value={companyName}
-                onChange={(e) => {
-                  setCompanyName(e.target.value);
-                  clearFieldError("companyName");
-                }}
-                className={inputClass(Boolean(fieldErrors.companyName))}
-                placeholder="e.g. Amir Logistics Inc"
+                readOnly
+                className={inputClass(false)}
                 autoComplete="organization"
               />
+              <p className="mt-1 text-xs text-slate-500">
+                From your sign-up request. You add the company address after you create your workspace.
+              </p>
             </div>
 
-            <div>
-              <label className="block text-base text-slate-400 mb-1">Street address</label>
-              <input
-                value={street}
-                onChange={(e) => {
-                  setStreet(e.target.value);
-                  clearFieldError("street");
-                }}
-                className={inputClass(Boolean(fieldErrors.street))}
-                placeholder="123 Main St"
-                autoComplete="street-address"
-              />
-              {fieldErrors.street ? (
-                <p className="mt-1 text-xs text-rose-200" role="alert">
-                  {fieldErrors.street}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <label className="block text-base text-slate-400 mb-1">City</label>
-                <input
-                  value={city}
-                  onChange={(e) => {
-                    setCity(e.target.value);
-                    clearFieldError("city");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.city))}
-                  placeholder="City"
-                  autoComplete="address-level2"
-                />
-                {fieldErrors.city ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.city}
-                  </p>
-                ) : null}
-              </div>
-              <div>
-                <label className="block text-base text-slate-400 mb-1">State / Province</label>
-                <input
-                  value={region}
-                  onChange={(e) => {
-                    setRegion(e.target.value);
-                    clearFieldError("region");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.region))}
-                  placeholder="ON"
-                  autoComplete="address-level1"
-                />
-                {fieldErrors.region ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.region}
-                  </p>
-                ) : null}
-              </div>
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Postal / ZIP</label>
-                <input
-                  value={postal}
-                  onChange={(e) => {
-                    setPostal(e.target.value);
-                    clearFieldError("postal");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.postal))}
-                  placeholder="M5V 1A1"
-                  autoComplete="postal-code"
-                />
-                {fieldErrors.postal ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.postal}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Country</label>
-                <select
-                  value={country}
-                  onChange={(e) => {
-                    setCountry(e.target.value || "US");
-                    clearFieldError("country");
-                  }}
-                  className={selectClass(Boolean(fieldErrors.country))}
-                >
-                  <option value="US">United States</option>
-                  <option value="CA">Canada</option>
-                  {COUNTRIES.filter((c) => c.code !== "US" && c.code !== "CA").map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+            <div className="grid grid-cols-1 gap-4">
               <div>
                 <label className="block text-base text-slate-400 mb-1">Phone</label>
                 <input

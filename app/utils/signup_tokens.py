@@ -69,7 +69,7 @@ def decode_signup_token(token: str | None, purpose: str) -> dict[str, Any]:
     return claims
 
 
-_INTAKE_KEYS = ("first_name", "last_name", "email", "phone_number", "selected_package_code")
+_INTAKE_KEYS = ("first_name", "last_name", "email", "phone_number", "company_name", "selected_package_code")
 
 
 def intake_fields_from_claims(claims: dict[str, Any]) -> dict[str, str]:

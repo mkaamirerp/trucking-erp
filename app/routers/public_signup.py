@@ -302,7 +302,7 @@ async def public_signup(
                 last_name=payload.last_name or "",
                 email=payload.email,
                 phone=payload.phone or None,
-                company_name=payload.company_legal_name or payload.workspace_slug,
+                company_name=payload.workspace_slug,
                 slug=payload.workspace_slug,
                 error_message=error_message,
             )
@@ -329,7 +329,11 @@ async def public_signup(
         # ── intake gate: signup only from the emailed intake link (signed continuation cookie) ──
         email_lower = payload.email.lower()
         intake = read_continuation_cookie(request)
-        if intake is None or (intake.get("email") or "").lower().strip() != email_lower:
+        if (
+            intake is None
+            or (intake.get("email") or "").lower().strip() != email_lower
+            or not (intake.get("company_name") or "").strip()
+        ):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Please start from the link we emailed you.",
@@ -352,14 +356,7 @@ async def public_signup(
             "first_name": (payload.first_name or "").strip(),
             "last_name": (payload.last_name or "").strip(),
             "phone": payload.phone.strip() if payload.phone else None,
-            "company_legal_name": payload.company_legal_name.strip(),
-            "address": {
-                "street": payload.address.street.strip(),
-                "city": payload.address.city.strip(),
-                "region": payload.address.region.strip(),
-                "postal": payload.address.postal.strip(),
-                "country": payload.address.country.strip().upper(),
-            },
+            "company_name": intake["company_name"].strip(),
         }
         if intake.get("selected_package_code"):
             draft_claims["selected_package_code"] = intake["selected_package_code"]
@@ -455,8 +452,9 @@ async def verify_otp(
 
     Nothing exists in the database before this call except the hashed OTP. We verify the signed ``wi_draft``
     cookie, the OTP and the password, re-check owner gate + slug (race safety), then create owner profile,
-    tenant, subscription, company DB, owner people + tenant_users login (with this password) and the platform
-    company profile (name/address for company setup). Slug taken => 409 and nothing is created; the draft
+    tenant (name = the company name from the intake), subscription, company DB, owner people + tenant_users
+    login (with this password). No platform company profile is written: address and the rest of the company
+    profile are collected in company setup inside the workspace. Slug taken => 409 and nothing is created; the draft
     cookie is kept so the user can go back and pick another web address.
 
     Transaction strategy (Option A): all platform rows + otp.consumed_at are written in a single commit
@@ -511,9 +509,7 @@ async def verify_otp(
         normalized_slug = (p.get("workspace_slug") or "").strip().lower()
         if not normalized_slug:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid signup session")
-        tenant_name = (p.get("company_legal_name") or normalized_slug).strip() or normalized_slug
-        addr = p.get("address") or {}
-        country_code = (addr.get("country") or "").strip().upper() or None
+        tenant_name = (p.get("company_name") or normalized_slug).strip() or normalized_slug
         first_name = (p.get("first_name") or "").strip()
         last_name = (p.get("last_name") or "").strip()
         phone_raw = p.get("phone")
@@ -582,7 +578,7 @@ async def verify_otp(
             user=user,
             normalized_slug=normalized_slug,
             tenant_display_name=tenant_name,
-            country_code=country_code,
+            country_code=None,
             creator_first_name=first_name,
             creator_last_name=last_name,
             now=now,
@@ -593,25 +589,6 @@ async def verify_otp(
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug
         context["db_name"] = tenant.db_name
-
-        # Company name/address from the signup form live on the committed platform company profile
-        # (setup not completed yet); /company-setup/prefill reads them from here.
-        if all((addr.get(k) or "").strip() for k in ("street", "city", "region", "postal", "country")):
-            db.add(
-                PlatformCompanyProfile(
-                    tenant_id=int(tenant.id),
-                    legal_name=tenant_name,
-                    address_street=addr["street"].strip(),
-                    address_city=addr["city"].strip(),
-                    address_region=addr["region"].strip(),
-                    address_postal=addr["postal"].strip(),
-                    address_country=addr["country"].strip().upper(),
-                    company_phone=(phone_raw or "").strip() or None,
-                    company_email=email_lower,
-                    setup_completed_at=None,
-                )
-            )
-            await db.flush()
 
         await db.refresh(tenant)
         if created_new_platform_user and tenant_uses_tenant_db_auth(
@@ -872,14 +849,14 @@ def _required_remaining_fields_for_country(country: str) -> list[str]:
 
 @router.get("/company-setup/prefill", response_model=SetupPrefillResponse)
 async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get_db)):
-    """Return prefill from the committed records (tenant + platform company profile + owner profile).
+    """Return prefill from the committed records (tenant name + owner profile; a platform company profile only if one exists).
 
     Read-only; empty once company setup has been completed. No signup draft is read.
     """
     tenant = await _tenant_from_host_for_company_setup(request, db)
 
     profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
-    if profile is None or profile.setup_completed_at is not None:
+    if profile is not None and profile.setup_completed_at is not None:
         country = (tenant.country_code or "US").upper()
         return SetupPrefillResponse(
             prefill={},
@@ -890,20 +867,21 @@ async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get
     owner = None
     if tenant.owner_profile_id is not None:
         owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.id == tenant.owner_profile_id))
-    country = (profile.address_country or tenant.country_code or "US").upper()
+    country = ((profile.address_country if profile else None) or tenant.country_code or "US").upper()
     prefill = {
-        "company_legal_name": profile.legal_name or tenant.name,
+        "company_legal_name": (profile.legal_name if profile else None) or tenant.name,
         "country": country,
-        "owner_email": owner.email if owner else profile.company_email,
-        "owner_phone": owner.phone if owner else profile.company_phone,
-        "address": {
+        "owner_email": owner.email if owner else (profile.company_email if profile else None),
+        "owner_phone": owner.phone if owner else (profile.company_phone if profile else None),
+    }
+    if profile is not None:
+        prefill["address"] = {
             "street": profile.address_street,
             "city": profile.address_city,
             "region": profile.address_region,
             "postal": profile.address_postal,
             "country": profile.address_country,
-        },
-    }
+        }
     return SetupPrefillResponse(
         prefill=prefill,
         required_remaining_fields=_required_remaining_fields_for_country(country),

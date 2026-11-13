@@ -48,16 +48,15 @@ class SignupAddress(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    """Signup step 3 (request OTP): workspace + email + name/phone/company/address. No password here: it is
-    chosen at the OTP step, which is the only commit point. Nothing is stored until then (signed draft cookie)."""
+    """Signup step 3 (request OTP): web address (slug) + owner name/phone. The company name comes from the intake
+    cookie; address and the rest of the company profile are collected in company setup inside the workspace.
+    No password here: it is chosen at the OTP step, which is the only commit point."""
 
     workspace_slug: str = Field(..., min_length=3, max_length=63, description="URL-safe workspace identifier")
     email: EmailStr
     first_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     last_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     phone: str = Field(..., min_length=1, max_length=30, description="Required; normalized to 7–15 digits (E.164)")
-    company_legal_name: str = Field(..., min_length=1, max_length=255, description="Required company/legal name")
-    address: SignupAddress
 
     @field_validator("workspace_slug")
     @classmethod
@@ -69,7 +68,7 @@ class SignupRequest(BaseModel):
             raise ValueError("Slug must contain only lowercase letters, numbers, and hyphens")
         return normalized
 
-    @field_validator("first_name", "last_name", "company_legal_name")
+    @field_validator("first_name", "last_name")
     @classmethod
     def trim_non_empty(cls, v: str):
         s = (v or "").strip()

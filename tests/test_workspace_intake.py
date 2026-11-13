@@ -101,6 +101,7 @@ def test_workspace_intake_rejects_unknown_package_code(client):
         json={
             "first_name": "Ada",
             "last_name": "Lovelace",
+            "company_name": "Ada Freight Inc",
             "email": "ada@example.com",
             "confirm_email": "ada@example.com",
             "phone_number": "+1 555 0100",
@@ -116,6 +117,7 @@ def test_workspace_intake_rejects_email_mismatch(client):
         json={
             "first_name": "Ada",
             "last_name": "Lovelace",
+            "company_name": "Ada Freight Inc",
             "email": "ada@example.com",
             "confirm_email": "other@example.com",
             "phone_number": "+1 555 0100",
@@ -131,3 +133,16 @@ def test_workspace_intake_consume_unknown_token(client):
         json={"intake_token": "not-a-real-token-but-long-enough-12345"},
     )
     assert r.status_code == 400
+
+
+def test_workspace_intake_requires_company_name(client):
+    base = {
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.com",
+        "confirm_email": "ada@example.com",
+        "phone_number": "+1 555 0100",
+        "selected_package_code": "FREE_TRIAL",
+    }
+    assert client.post("/api/v1/public/workspace-intake", json=base).status_code == 422
+    assert client.post("/api/v1/public/workspace-intake", json={**base, "company_name": "   "}).status_code == 422

@@ -18,15 +18,15 @@ from app.utils.signup_tokens import (
     encode_signup_token,
 )
 
-ADDRESS = {"street": "1 St", "city": "Toronto", "region": "ON", "postal": "M5V 1A1", "country": "CA"}
-
-
-def intake_fields(email: str, first: str = "Flow", last: str = "Test", package: str = "FREE_TRIAL") -> dict:
+def intake_fields(
+    email: str, first: str = "Flow", last: str = "Test", package: str = "FREE_TRIAL", company: str = "Flow Test Inc"
+) -> dict:
     return {
         "first_name": first,
         "last_name": last,
         "email": email,
         "phone_number": "+15551234567",
+        "company_name": company,
         "selected_package_code": package,
     }
 
@@ -39,15 +39,14 @@ def continue_cookie(email: str, **kw) -> str:
     return encode_signup_token(PURPOSE_CONTINUE, intake_fields(email, **kw), TTL_CONTINUE)
 
 
-def signup_body(slug: str, email: str, company: str = "Flow Test Inc") -> dict:
+def signup_body(slug: str, email: str) -> dict:
+    """Step-3 body: web address + owner name/phone only. Company name comes from the intake cookie."""
     return {
         "workspace_slug": slug,
         "email": email,
         "first_name": "Flow",
         "last_name": "Test",
         "phone": "+15551234567",
-        "company_legal_name": company,
-        "address": dict(ADDRESS),
     }
 
 

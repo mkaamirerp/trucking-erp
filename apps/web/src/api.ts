@@ -400,6 +400,7 @@ export type WorkspaceIntakeSession = {
   last_name: string;
   email: string;
   phone_number: string;
+  company_name: string;
 };
 
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
@@ -420,6 +421,7 @@ export async function checkWorkspaceIntakeEmail(email: string): Promise<Workspac
 export async function submitWorkspaceIntake(payload: {
   first_name: string;
   last_name: string;
+  company_name: string;
   email: string;
   confirm_email: string;
   phone_number: string;
@@ -464,15 +466,13 @@ export async function getWorkspaceIntakeSession(): Promise<WorkspaceIntakeSessio
 }
 
 export async function signup(payload: SignupPayload) {
-  // Send form payload with only key renames for backend: slug → workspace_slug, company_name → company_legal_name. Pass address through as the form sends it.
+  // Company name comes from the intake cookie; address belongs to company setup. Only key rename: slug → workspace_slug.
   const body = {
     workspace_slug: payload.slug,
     email: payload.email.trim(),
     first_name: payload.first_name.trim(),
     last_name: payload.last_name.trim(),
     phone: payload.phone.trim(),
-    company_legal_name: payload.company_name?.trim() ?? payload.slug,
-    address: payload.address,
   };
   const res = await fetchPublic(`${PUBLIC_API_BASE}/signup`, {
     method: "POST",
@@ -4703,9 +4703,7 @@ export type SignupPayload = {
   email: string;
   confirm_email: string;
   phone: string;
-  company_name: string;
   slug: string;
-  address: SignupAddress;
   plan: string;
   accept_terms: boolean;
   is_owner_or_admin: boolean;

@@ -20,6 +20,7 @@ function WorkspaceIntakePage() {
   );
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [confirmEmail, setConfirmEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -60,6 +61,10 @@ function WorkspaceIntakePage() {
       setError("Select a package.");
       return false;
     }
+    if (!companyName.trim()) {
+      setError("Enter your company name.");
+      return false;
+    }
     if (email.trim().toLowerCase() !== confirmEmail.trim().toLowerCase()) {
       setError("Email addresses must match.");
       return false;
@@ -74,6 +79,7 @@ function WorkspaceIntakePage() {
     await submitWorkspaceIntake({
       first_name: firstName.trim(),
       last_name: lastName.trim(),
+      company_name: companyName.trim(),
       email: email.trim(),
       confirm_email: confirmEmail.trim(),
       phone_number: phone.trim(),
@@ -104,7 +110,7 @@ function WorkspaceIntakePage() {
             };
             setOwnerCheck({
               outcome: d.outcome ?? outcome,
-              normalized_email: norm,
+              normalized_email: email.trim().toLowerCase(),
               support_email: d.support_email,
               support_phone: d.support_phone,
             });
@@ -232,6 +238,17 @@ function WorkspaceIntakePage() {
                   autoComplete="family-name"
                 />
               </div>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">Company name</label>
+              <input
+                required
+                maxLength={200}
+                className="w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                autoComplete="organization"
+              />
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">Email</label>

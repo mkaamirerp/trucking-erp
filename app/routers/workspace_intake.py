@@ -132,6 +132,7 @@ def _intake_fields(body: WorkspaceIntakeCreateRequest, email_norm: str) -> dict:
         "last_name": body.last_name.strip(),
         "email": email_norm,
         "phone_number": body.phone_number.strip(),
+        "company_name": body.company_name.strip(),
         "selected_package_code": body.selected_package_code,
     }
 

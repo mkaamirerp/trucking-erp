@@ -193,6 +193,7 @@ def test_intake_and_consume_write_nothing_and_session_reads_the_cookie():
                 "email": email,
                 "confirm_email": email,
                 "phone_number": "+1 555 0100",
+                "company_name": "Ann Freight Inc",
                 "selected_package_code": "FREE_TRIAL",
             },
         )
@@ -200,10 +201,11 @@ def test_intake_and_consume_write_nothing_and_session_reads_the_cookie():
         token = sent.await_args.kwargs["continue_url"].split("intake_token=", 1)[1]
         claims = decode_signup_token(token, PURPOSE_INTAKE)
         assert claims["email"] == email and claims["first_name"] == "Ann" and "password" not in claims
+        assert claims["company_name"] == "Ann Freight Inc"
 
         resp = c.post("/api/v1/public/workspace-intake/consume", json={"intake_token": token})
         assert resp.status_code == 200, resp.text
-        assert resp.json()["email"] == email
+        assert resp.json()["email"] == email and resp.json()["company_name"] == "Ann Freight Inc"
         cont = cookie_from_response(resp, WORKSPACE_INTAKE_COOKIE_NAME)
         assert cont and decode_signup_token(cont, PURPOSE_CONTINUE)["email"] == email
         # link is reusable until it expires
@@ -212,7 +214,7 @@ def test_intake_and_consume_write_nothing_and_session_reads_the_cookie():
             "/api/v1/public/workspace-intake/session",
             headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={cont}"},
         )
-        assert s.status_code == 200 and s.json()["email"] == email
+        assert s.status_code == 200 and s.json()["email"] == email and s.json()["company_name"] == "Ann Freight Inc"
         c.cookies.clear()  # the client jar kept the cookie set by consume
         assert c.get("/api/v1/public/workspace-intake/session").status_code == 401
         # tampered / wrong-purpose links are refused
@@ -261,7 +263,8 @@ def test_signup_writes_only_one_otp_row_and_no_draft_or_password():
 
     draft = cookie_from_response(r, COOKIE_DRAFT)
     claims = decode_signup_token(draft, PURPOSE_DRAFT)
-    assert claims["email"] == email and claims["workspace_slug"] == slug and claims["company_legal_name"] == "Flow Test Inc"
+    assert claims["email"] == email and claims["workspace_slug"] == slug and claims["company_name"] == "Flow Test Inc"
+    assert "address" not in claims and "company_legal_name" not in claims  # platform keeps only owner + company name
     assert "password" not in claims and "password_hash" not in claims and "must-not-be-kept" not in draft
     set_cookie = next(h for h in r.headers.get_list("set-cookie") if h.startswith(f"{COOKIE_DRAFT}="))
     assert "HttpOnly" in set_cookie and "Secure" in set_cookie
@@ -328,8 +331,7 @@ def test_slug_taken_at_commit_is_409_nothing_created_and_otp_not_consumed():
             "first_name": "Flow",
             "last_name": "Test",
             "phone": "+15551234567",
-            "company_legal_name": "Flow Test Inc",
-            "address": {"street": "1 St", "city": "Toronto", "region": "ON", "postal": "M5V 1A1", "country": "CA"},
+            "company_name": "Flow Test Inc",
         },
         timedelta(minutes=5),
     )
@@ -420,6 +422,7 @@ async def test_db_intake_and_consume_row_counts_unchanged():
                     "email": email,
                     "confirm_email": email,
                     "phone_number": "+1 555 0100",
+                    "company_name": "Ann Freight Inc",
                     "selected_package_code": "FREE_TRIAL",
                 },
             )
@@ -444,7 +447,7 @@ async def test_db_intake_and_consume_row_counts_unchanged():
                 "/api/v1/public/workspace-intake/session",
                 headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={cont}"},
             )
-            assert s.status_code == 200 and s.json()["email"] == email
+            assert s.status_code == 200 and s.json()["email"] == email and s.json()["company_name"] == "Ann Freight Inc"
             assert (await ac.get("/api/v1/public/workspace-intake/session")).status_code == 401
 
             # tampered / wrong-purpose links are refused
@@ -660,6 +663,7 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     slug = f"wi{uuid.uuid4().hex[:8]}"
     drafts_before = await _count(PlatformOnboardingPayload)
     intake_before = await _count(PlatformWorkspaceIntakeRequest)
+    profiles_before = await _count(PlatformCompanyProfile)
     async with _client() as ac:
         sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
     assert vr.status_code == 200, vr.text
@@ -670,7 +674,8 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     assert await _count(PlatformOnboardingPayload) == drafts_before
     assert await _count(PlatformWorkspaceIntakeRequest) == intake_before
     assert await _count(PlatformTenant, PlatformTenant.slug == slug) == 1
-    assert await _count(PlatformCompanyProfile, PlatformCompanyProfile.legal_name == "Flow Test Inc") >= 1
+    assert await _count(PlatformTenant, PlatformTenant.slug == slug, PlatformTenant.name == "Flow Test Inc") == 1
+    assert await _count(PlatformCompanyProfile) == profiles_before  # signup writes no platform company profile
 
     async with _client() as ac:
         pf = await ac.get(
@@ -678,5 +683,28 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
         )
     assert pf.status_code == 200, pf.text
     pre = pf.json()["prefill"]
-    assert pre["company_legal_name"] == "Flow Test Inc"
-    assert pre["address"]["city"] == "Toronto" and pre["owner_email"] == email
+    assert pre["company_legal_name"] == "Flow Test Inc" and pre["owner_email"] == email
+    assert "address" not in pre  # the address is collected in company setup
+
+
+def test_signup_needs_company_name_in_the_intake_cookie_and_ignores_address_fields():
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    fake = _FakeDB()
+    old_cookie = continue_cookie(email)
+    no_company = encode_signup_token(PURPOSE_CONTINUE, {**intake_fields(email), "company_name": ""}, timedelta(minutes=5))
+    with _fake_api(fake) as (c, _sent):
+        r = c.post(
+            "/api/v1/public/signup",
+            json=signup_body(slug, email),
+            headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={no_company}"},
+        )
+        assert r.status_code == 403
+        r = c.post(
+            "/api/v1/public/signup",
+            json={**signup_body(slug, email), "address": {"street": "x"}, "company_legal_name": "Other Co"},
+            headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={old_cookie}"},
+        )
+        assert r.status_code == 201, r.text
+    claims = decode_signup_token(cookie_from_response(r, COOKIE_DRAFT), PURPOSE_DRAFT)
+    assert claims["company_name"] == "Flow Test Inc" and "address" not in claims
