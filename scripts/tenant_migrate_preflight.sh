@@ -127,6 +127,7 @@ APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS="$(printf '%s\n' people_employee_number_fm
 APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS="$(printf '%s\n' merge_tenant_workspace_into_users_fmp merge_tenant_workspace_into_users_x5 | sort)"
 APPROVED_PERSON_CREDENTIALS_HEADS="$(printf '%s\n' person_credentials_fmp person_credentials_x5 | sort)"
 APPROVED_DROP_PEOPLE_LICENCE_COLUMNS_HEADS="$(printf '%s\n' drop_people_licence_columns_fmp drop_people_licence_columns_x5 | sort)"
+APPROVED_X5_FMP_PIN_HEADS="$(printf '%s\n' tenant_users_person_link_fmp f03_custody_event_corrections_x5 | sort)"
 APPROVED_PEOPLE_USER_ID_HEADS="$(printf '%s\n' people_user_id_fmp people_user_id_x5 | sort)"
 if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
   echo "  tenant heads: 1"
@@ -244,6 +245,11 @@ elif [ "$HEAD_IDS" = "$APPROVED_POD_HEADS" ]; then
 elif [ "$HEAD_IDS" = "$APPROVED_FMP_X5_HEADS" ]; then
   echo "  tenant heads: 2 (FMP line + x5 POD: fmp02_fmp_tenant_scope + i14_load_pod_evidence_x5)"
   echo "  upgrade head is forbidden. Pin explicit revisions (e.g. fmp01_future_movement_plan)."
+elif [ "$HEAD_IDS" = "$APPROVED_X5_FMP_PIN_HEADS" ]; then
+  echo "  tenant heads: 2 (FMP line tenant_users_person_link_fmp + x5 line f03_custody_event_corrections_x5)"
+  echo "  upgrade head is forbidden. Pin the revision:"
+  echo "    x5 line (all new companies): f03_custody_event_corrections_x5"
+  echo "    FMP line:                    tenant_users_person_link_fmp"
 elif [ "$HEAD_IDS" = "$APPROVED_CP3_HEADS" ]; then
   echo "  tenant heads: 2 (approved CP3 split: FMP and x5)"
   echo "  upgrade head is forbidden. Pin the revision after owner approval:"
