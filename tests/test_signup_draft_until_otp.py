@@ -830,8 +830,12 @@ async def test_company_setup_is_optional_partial_and_company_address_is_separate
 
     async with AsyncSessionLocal() as db:
         t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
-        p = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id))
-        assert p.legal_name == "Flow Test Inc" and p.setup_completed_at is not None
+        # the legacy platform table is no longer written
+        assert await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id)) is None
+    from app.services.company_profile import fetch_company_profile
+
+    p = await fetch_company_profile(int(t.id))
+    assert p.legal_name == "Flow Test Inc" and p.setup_completed_at is not None
 
 
 @pytest.mark.asyncio
@@ -962,3 +966,49 @@ async def test_company_profile_lives_in_the_company_database():
         j = cp.json()
         assert (j["legal_name"], j["street"], j["usdot_number"], j["company_phone"]) == (
             "Flow Test Inc", "99 Depot Rd", "123456", "+15195550188")
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_every_company_profile_reader_uses_the_company_database():
+    from app.core.database import AsyncSessionLocal
+    from app.models.platform import PlatformCompanyProfile, PlatformTenant
+    from app.services.company_contact import get_canonical_company_contact_for_documents
+    from app.services.load_parser_tenant_identity_exclusion import build_load_parser_tenant_identity_exclusion_for_tenant
+    from tests.support.signup_flow import async_signup_and_commit
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    async with _client() as ac:
+        _sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
+        h = {"host": f"{slug}.truckerp.me"}
+        ha = {**h, "Cookie": f"access_token={cookie_from_response(vr, 'access_token')}"}
+        r = await ac.post(
+            "/api/v1/public/company-setup",
+            json={"legal_name": "Flow Test Logistics Ltd", "usdot_number": "7654321", "mc_number": "445566",
+                  "company_phone": "(519) 555-0188", "company_email": "Ops@FlowTest.example",
+                  "address": {"street": "99 Depot Rd", "city": "Kitchener", "region": "ON", "postal": "n2r0n4", "country": "CA"}},
+            headers=h,
+        )
+        assert r.status_code == 200, r.text
+        # /api/v1/me and /auth/me: company_profile block from the company DB
+        me = (await ac.get("/api/v1/me", headers=ha)).json()
+        assert me["company_profile"]["legal_name"] == "Flow Test Logistics Ltd"
+        assert me["company_profile"]["address"]["city"] == "Kitchener" and me["requires_account_setup"] is False
+        am = (await ac.get("/api/v1/auth/me", headers=ha)).json()
+        assert am["company_profile"]["address"]["postal"] == "N2R 0N4"
+        # W9: upload lands on the company row and downloads only by that key
+        up = await ac.post("/api/v1/public/company-setup/w9-upload", headers=h,
+                           files={"file": ("w9.pdf", b"%PDF-1.4 test", "application/pdf")})
+        assert up.status_code == 200, up.text
+        key = up.json()["storage_key"]
+        assert (await ac.get("/api/v1/public/company-setup/document", params={"storage_key": key}, headers=h)).status_code == 200
+        assert (await ac.get("/api/v1/public/company-setup/document", params={"storage_key": f"{slug}/nope.pdf"}, headers=h)).status_code == 404
+    async with AsyncSessionLocal() as db:
+        t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+        assert await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id)) is None
+        contact = await get_canonical_company_contact_for_documents(int(t.id), db)
+        assert contact.is_document_ready and contact.contact.legal_name == "Flow Test Logistics Ltd"
+        excl = await build_load_parser_tenant_identity_exclusion_for_tenant(db, tenant_id=int(t.id))
+    assert excl["mc_numbers"] == ["445566"] and excl["usdot_numbers"] == ["7654321"]
+    assert "5195550188" in excl["phones"] and "flowtest.example" in excl["email_domains"]

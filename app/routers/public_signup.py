@@ -20,8 +20,6 @@ from app.services.load_parser_tenant_identity_exclusion import (
 )
 from app.models.platform import (
     OTPPurpose,
-    PlatformCompanyProfile,
-    PlatformOnboardingPayload,
     PlatformOTPToken,
     PlatformSecurityEvent,
     PlatformOwnerProfile,
@@ -31,7 +29,13 @@ from app.models.platform import (
     TenantDBStatus,
     TenantStatus,
 )
-from app.services.company_profile import ID_FIELDS, get_company_profile_row, save_company_profile
+from app.services.company_profile import (
+    ID_FIELDS,
+    ensure_company_profile,
+    fetch_company_profile,
+    get_company_profile_row,
+    save_company_profile,
+)
 from app.services.owner_profile_sync import platform_owner_phone, to_e164
 from app.schemas.signup import (
     CompanySetupRequest,
@@ -786,22 +790,12 @@ async def upload_w9_document(
     tenant = await _tenant_from_host_for_company_setup(request, db)
 
     stored = await save_company_doc_upload(tenant.slug, tenant.id, file)
-    payload_row = await db.scalar(
-        select(PlatformOnboardingPayload).where(
-            PlatformOnboardingPayload.tenant_id == tenant.id,
-            PlatformOnboardingPayload.consumed_at.is_(None),
-            PlatformOnboardingPayload.expires_at > datetime.now(timezone.utc),
-        )
-    )
-    profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
-    if payload_row and payload_row.payload_json is not None:
-        updated = dict(payload_row.payload_json)
-        updated["w9_storage_key"] = stored.storage_key
-        payload_row.payload_json = updated
-    elif profile:
+    async for tdb in open_tenant_session_by_id(int(tenant.id)):
+        profile = await ensure_company_profile(tdb, int(tenant.id), tenant.name)
         profile.w9_storage_key = stored.storage_key
-    if payload_row or profile:
-        await db.commit()
+        profile.w9_original_filename = stored.original_filename
+        await tdb.commit()
+        break
     return {
         "storage_key": stored.storage_key,
         "original_filename": stored.original_filename,
@@ -829,20 +823,9 @@ async def download_company_setup_document(
     tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == tenant_slug))
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    payload_row = await db.scalar(
-        select(PlatformOnboardingPayload).where(
-            PlatformOnboardingPayload.tenant_id == tenant.id,
-            PlatformOnboardingPayload.consumed_at.is_(None),
-            PlatformOnboardingPayload.expires_at > datetime.now(timezone.utc),
-        )
-    )
-    profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
-    in_payload = bool(
-        payload_row and payload_row.payload_json and payload_row.payload_json.get("w9_storage_key") == storage_key
-    )
-    in_profile = bool(profile and profile.w9_storage_key == storage_key)
-    # Require an explicit platform record to reference this key (blocks slug-prefix-only guesses when no setup rows exist).
-    if not in_payload and not in_profile:
+    profile = await fetch_company_profile(int(tenant.id))
+    # Require the company's own record to reference this key (blocks slug-prefix-only guesses).
+    if not profile or profile.w9_storage_key != storage_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found for this tenant")
     return serve_file(storage_key, "company_docs", tenant_slug=tenant_slug)
 
@@ -910,30 +893,10 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
             ids=ids,
             save_for_later=payload.save_for_later,
             now=now,
+            w9_storage_key=payload.w9_storage_key,
+            w9_original_filename=payload.w9_original_filename,
         )
         break
-
-    # TEMPORARY mirror to the legacy platform table until the other readers (login payload, /me, onboarding,
-    # document contact, load-parser exclusion) move to the company database (COMPANY_PROFILE_MOVE_PLAN step 3).
-    existing_profile = await db.scalar(
-        select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant_id)
-    )
-    profile = existing_profile or PlatformCompanyProfile(tenant_id=tenant_id, legal_name=saved.legal_name)
-    profile.legal_name = saved.legal_name
-    profile.address_street = saved.address_street or ""
-    profile.address_city = saved.address_city or ""
-    profile.address_region = saved.address_region or ""
-    profile.address_postal = saved.address_postal or ""
-    profile.address_country = saved.address_country or ""
-    profile.company_phone = saved.company_phone
-    profile.company_email = saved.company_email
-    for key in ID_FIELDS:
-        setattr(profile, key, getattr(saved, key))
-    profile.w9_storage_key = payload.w9_storage_key or profile.w9_storage_key
-    profile.w9_original_filename = payload.w9_original_filename or profile.w9_original_filename
-    profile.setup_completed_at = saved.setup_completed_at
-    if existing_profile is None:
-        db.add(profile)
 
     await db.commit()
     # Identity fields feed load-parser tenant_identity_exclusion; drop stale cache.

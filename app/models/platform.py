@@ -132,9 +132,6 @@ class PlatformTenant(Base):
     owner_profile = relationship("PlatformOwnerProfile", backref="tenants")
     members = relationship("PlatformTenantMember", back_populates="tenant", cascade="all, delete-orphan")
     subscriptions = relationship("PlatformSubscription", back_populates="tenant", cascade="all, delete-orphan")
-    company_profile = relationship(
-        "PlatformCompanyProfile", back_populates="tenant", cascade="all, delete-orphan", uselist=False
-    )
     onboarding_payload = relationship(
         "PlatformOnboardingPayload", back_populates="tenant", cascade="all, delete-orphan", uselist=False
     )
@@ -324,8 +321,6 @@ class PlatformCompanyProfile(Base):
     setup_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-
-    tenant = relationship("PlatformTenant", back_populates="company_profile")
 
 
 class OnboardingTokenLookup(Base):

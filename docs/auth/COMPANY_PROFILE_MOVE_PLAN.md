@@ -116,3 +116,9 @@ Steps 1-6 are additive: revert the code commit(s) to return readers to the platf
 - `/company-setup`, `/company-setup/prefill` and the admin `GET /admin/company-profile` (Company Profile page) now read/write the company database via `app/services/company_profile.py`. No owner/payload fallbacks on the admin page: the company's own values only.
 - TEMPORARY: `/company-setup` also mirrors the saved values to `platform_company_profiles` so the remaining readers (login payload, `/me`, onboarding defaults, `company_contact`, load-parser identity exclusion) keep working. Step 3 switches them and removes the mirror and the legacy table. W9 upload/download still uses the platform table.
 - Existing company databases created before this revision have no `company_profile` table (they are to be dropped).
+
+## 11. Step 3 built 2026-11-13: every reader now uses the company database
+
+- Switched to `company_profile` (company DB): `/api/v1/me` and `/auth/me` company_profile block, onboarding invite country/region defaults, `company_contact.get_canonical_company_contact_for_documents`, load-parser identity exclusion (`load_platform_tenant_with_company_profile`; same signatures, cache and tests), W9 upload/download (key must match the company row), `/company-setup` (+prefill), admin `/company-profile`. Shared reader: `app/services/company_profile.fetch_company_profile` (detached snapshot; logs and returns None if the company DB cannot be read).
+- Removed: the temporary mirror to `platform_company_profiles`, the `PlatformTenant.company_profile` relationship and its eager loads, the onboarding-payload W9 path.
+- NOT done (gated, needs owner approval): dropping the legacy `platform_company_profiles` table/model (now unused except by one test bootstrap) and step 4 (owner details duplicated in `platform_users`).

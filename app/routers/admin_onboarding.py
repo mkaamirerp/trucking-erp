@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, field_validator, model_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
 from app.constants.person_application_workflow import WORKFLOW_LANE_PROCESSING
 from app.core.database import get_db
@@ -28,6 +27,7 @@ from app.models.person import (
     Person,
 )
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
+from app.services.company_profile import get_company_profile_row
 from app.models.platform import OnboardingTokenLookup, PlatformTenant
 from app.schemas.driver_onboarding import DriverOnboardingStatus
 from app.utils.auth_identity import normalize_auth_email
@@ -295,17 +295,14 @@ async def create_invite_link(
         raise HTTPException(status_code=409, detail=found.model_dump())
     rehire_person_id = found.person.id if found.result == "former_person" and found.person else None
 
-    tenant = await platform_db.scalar(
-        select(PlatformTenant)
-        .options(selectinload(PlatformTenant.company_profile))
-        .where(PlatformTenant.id == tenant_id)
-    )
+    tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
+    company = await get_company_profile_row(db, tenant_id)  # the company's own database
     tenant_country = (
-        (tenant.company_profile.address_country if tenant and tenant.company_profile else None)
+        (company.address_country if company else None)
         or (tenant.country_code if tenant else None)
         or "US"
     )
-    tenant_region = tenant.company_profile.address_region if tenant and tenant.company_profile else None
+    tenant_region = (company.address_region if company else None) or None
 
     application_type = body.application_type
     requested_role_code = application_type

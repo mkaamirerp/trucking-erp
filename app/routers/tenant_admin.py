@@ -25,7 +25,6 @@ from app.deps.tenant import require_tenant
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.services.company_profile import get_company_profile_row
 from app.models.platform import (
-    PlatformCompanyProfile,
     PlatformTenant,
     PlatformTenantMember,
     PlatformUser,

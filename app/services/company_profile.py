@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime
+from types import SimpleNamespace
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.company_profile import CompanyProfile
+
+logger = logging.getLogger(__name__)
 
 ID_FIELDS = ("usdot_number", "mc_number", "cvor_number", "operator_license", "hst_number")
 
@@ -37,6 +41,8 @@ async def save_company_profile(
     ids: dict,
     save_for_later: bool,
     now: datetime,
+    w9_storage_key: str | None = None,
+    w9_original_filename: str | None = None,
 ) -> CompanyProfile:
     """Write what the company setup form sent. Blank address parts are stored as NULL."""
     row = await ensure_company_profile(tdb, tenant_id, tenant_name)
@@ -47,8 +53,28 @@ async def save_company_profile(
     row.company_email = company_email or row.company_email
     for key in ID_FIELDS:
         setattr(row, key, ids.get(key))
+    row.w9_storage_key = w9_storage_key or row.w9_storage_key
+    row.w9_original_filename = w9_original_filename or row.w9_original_filename
     if not save_for_later:
         row.setup_completed_at = now
     row.updated_at = now
     await tdb.commit()
     return row
+
+
+async def fetch_company_profile(tenant_id: int) -> SimpleNamespace | None:
+    """Detached snapshot of the company's profile, read from its own database. None when there is no row or the
+    company database cannot be opened (callers treat that as "no profile yet"; never raises)."""
+    from app.deps.tenant_db import open_tenant_session_by_id
+
+    try:
+        async for tdb in open_tenant_session_by_id(int(tenant_id)):
+            row = await get_company_profile_row(tdb, int(tenant_id))
+            if row is None:
+                return None
+            return SimpleNamespace(
+                **{c.name: getattr(row, c.name) for c in CompanyProfile.__table__.columns}
+            )
+    except Exception:
+        logger.warning("company_profile_read_failed tenant_id=%s", tenant_id, exc_info=True)
+    return None

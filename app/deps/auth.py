@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -111,7 +110,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
 
     tenant = await db.scalar(
-        select(PlatformTenant).options(selectinload(PlatformTenant.company_profile)).where(PlatformTenant.id == int(tenant_id))
+        select(PlatformTenant).where(PlatformTenant.id == int(tenant_id))
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Tenant not found")

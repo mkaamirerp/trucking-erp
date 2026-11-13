@@ -12,7 +12,8 @@ from sqlalchemy import select
 from app.core.database import get_db
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformCompanyProfile, PlatformTenant, PlatformUser
+from app.models.platform import PlatformTenant, PlatformUser
+from app.services.company_profile import fetch_company_profile
 from app.models.tenant_auth import TenantUser
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
@@ -67,16 +68,16 @@ async def get_me(
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
 
     company_profile = None
-    if tenant and tenant.company_profile:
-        p = tenant.company_profile
+    p = await fetch_company_profile(int(tenant.id)) if tenant else None
+    if p is not None:
         company_profile = {
             "legal_name": p.legal_name,
             "address": {
-                "street": p.address_street,
-                "city": p.address_city,
-                "region": p.address_region,
-                "postal": p.address_postal,
-                "country": p.address_country,
+                "street": p.address_street or "",
+                "city": p.address_city or "",
+                "region": p.address_region or "",
+                "postal": p.address_postal or "",
+                "country": p.address_country or "",
             },
         }
 

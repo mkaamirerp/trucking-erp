@@ -9,7 +9,6 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from app.utils.jwt_auth import TokenType, create_access_token, create_refresh_token, decode_token, extract_sv
 from app.core.config import settings
 from app.services.password_reset_links import build_password_reset_link
@@ -27,6 +26,7 @@ from app.models.platform import (
 )
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.routers.me import _account_setup_missing
+from app.services.company_profile import fetch_company_profile
 from app.core.database import get_db
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.password import verify_password
@@ -308,16 +308,16 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
     tenant = current.tenant
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
     company_profile = None
-    if tenant and tenant.company_profile:
-        p = tenant.company_profile
+    p = await fetch_company_profile(int(tenant.id)) if tenant else None
+    if p is not None:
         company_profile = {
             "legal_name": p.legal_name,
             "address": {
-                "street": p.address_street,
-                "city": p.address_city,
-                "region": p.address_region,
-                "postal": p.address_postal,
-                "country": p.address_country,
+                "street": p.address_street or "",
+                "city": p.address_city or "",
+                "region": p.address_region or "",
+                "postal": p.address_postal or "",
+                "country": p.address_country or "",
             },
         }
     theme = (
@@ -615,7 +615,7 @@ async def accept_invite(
     token_hash = _hash_reset_token(payload.token)
     now = datetime.now(timezone.utc)
     tenant = await db.scalar(
-        select(PlatformTenant).options(selectinload(PlatformTenant.company_profile)).where(PlatformTenant.id == tenant_id)
+        select(PlatformTenant).where(PlatformTenant.id == tenant_id)
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
@@ -937,7 +937,7 @@ async def login(
     tenant_id = int(tenant_id_ctx)
     await rate_limit_login_tenant_email(request, tenant_id, email_norm)
     tenant: PlatformTenant | None = await db.scalar(
-        select(PlatformTenant).options(selectinload(PlatformTenant.company_profile)).where(PlatformTenant.id == tenant_id)
+        select(PlatformTenant).where(PlatformTenant.id == tenant_id)
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
