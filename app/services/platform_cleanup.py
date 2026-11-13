@@ -22,6 +22,12 @@ from app.models.platform import (
 )
 
 logger = logging.getLogger("trucking_erp.platform_cleanup")
+if not logger.handlers:
+    _h = logging.StreamHandler()
+    _h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s %(message)s"))
+    logger.addHandler(_h)
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
 
 CLEANUP_INTERVAL_SECONDS = 3600
 ADVISORY_LOCK_KEY = 7340120251
