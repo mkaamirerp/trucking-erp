@@ -64,7 +64,6 @@ from app.services.workspace_bootstrap import provision_new_company
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.tenant_auth import TenantUser
 from app.utils.auth_identity import normalize_auth_email
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME
 from app.services.workspace_intake import workspace_intake_email_check
 from app.utils.signup_tokens import (

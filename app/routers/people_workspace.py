@@ -20,9 +20,6 @@ from app.models.driver_person_extension import DriverPersonExtension
 from app.models.platform import (
     PlatformOwnerProfile,
     PlatformTenant,
-    PlatformTenantMember,
-    PlatformUser,
-    TenantMembership,
 )
 from app.utils.auth_identity import normalize_auth_email
 from app.models.tenant_auth import TenantUser
@@ -174,17 +171,6 @@ async def list_people(
             for p in rows:
                 if p.email and normalize_auth_email(p.email) == owner_email:
                     owner_person_ids.add(int(p.id))
-    else:
-        owner_rows = await platform_db.scalars(
-            select(TenantMembership.user_id).where(
-                TenantMembership.tenant_id == int(tenant_id),
-                TenantMembership.is_break_glass_owner.is_(True),
-            )
-        )
-        break_glass_ids = {str(uid) for uid in owner_rows.all()}
-        for p in rows:
-            if p.platform_user_id and str(p.platform_user_id) in break_glass_ids:
-                owner_person_ids.add(int(p.id))
     return await build_people_list_items_out(
         db,
         tenant_id=tenant_id,
@@ -464,19 +450,12 @@ async def list_person_maintenance_audit_log(
     )
     member_ids = [int(r.actor_user_id) for r in rows if r.actor_user_id is not None]
     emails: dict[int, str] = {}
-    if member_ids and current_user.tenant_user is not None:
-        # tenant mode: actors are tenant_users ids; emails come from the company database
+    if member_ids:
+        # actors are tenant_users ids; emails come from the company database
         res = await db.execute(
             select(TenantUser.id, TenantUser.email_norm).where(
                 TenantUser.tenant_id == tenant_id, TenantUser.id.in_(member_ids)
             )
-        )
-        emails = {int(i): str(em) for i, em in res.all()}
-    elif member_ids:
-        res = await platform_db.execute(
-            select(PlatformTenantMember.id, PlatformUser.email)
-            .join(PlatformUser, PlatformUser.id == PlatformTenantMember.platform_user_id)
-            .where(PlatformTenantMember.id.in_(member_ids))
         )
         emails = {int(i): str(em) for i, em in res.all()}
 

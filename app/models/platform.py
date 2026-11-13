@@ -130,7 +130,6 @@ class PlatformTenant(Base):
     )
 
     owner_profile = relationship("PlatformOwnerProfile", backref="tenants")
-    members = relationship("PlatformTenantMember", back_populates="tenant", cascade="all, delete-orphan")
     subscriptions = relationship("PlatformSubscription", back_populates="tenant", cascade="all, delete-orphan")
     onboarding_payload = relationship(
         "PlatformOnboardingPayload", back_populates="tenant", cascade="all, delete-orphan", uselist=False
@@ -187,40 +186,7 @@ class PlatformUser(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
-    memberships = relationship("PlatformTenantMember", back_populates="platform_user", cascade="all, delete-orphan")
     otp_tokens = relationship("PlatformOTPToken", back_populates="user", cascade="all, delete-orphan")
-
-
-class PlatformTenantMember(Base):
-    __tablename__ = "platform_tenant_members"
-    __table_args__ = (UniqueConstraint("tenant_id", "platform_user_id", name="uq_platform_tenant_member_unique"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
-    platform_user_id: Mapped[str] = mapped_column(ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False)
-    role: Mapped[str] = mapped_column(String(50), nullable=False, default="TENANT_OWNER")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-
-    tenant = relationship("PlatformTenant", back_populates="members")
-    platform_user = relationship("PlatformUser", back_populates="memberships")
-
-
-class TenantMembership(Base):
-    """Platform membership gate: gates tenant access by status (active|suspended|pending|invited)."""
-
-    __tablename__ = "tenant_memberships"
-    __table_args__ = (UniqueConstraint("user_id", "tenant_id", name="uq_tenant_memberships_user_tenant"),)
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
-    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    is_break_glass_owner: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-
-    tenant = relationship("PlatformTenant", backref="tenant_memberships")
-    platform_user = relationship("PlatformUser", backref="tenant_memberships")
 
 
 class PlatformSubscription(Base):
@@ -379,38 +345,6 @@ class PlatformLoginFailureEvent(Base):
     email_fingerprint: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     request_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
-
-
-class PlatformTenantUserMap(Base):
-    """Maps platform_users.id to tenant_users.id per workspace for dual-write and rollback."""
-
-    __tablename__ = "platform_tenant_user_map"
-    __table_args__ = (
-        UniqueConstraint("platform_user_id", "tenant_id", name="uq_ptum_platform_tenant"),
-        UniqueConstraint("tenant_id", "tenant_user_id", name="uq_ptum_tenant_tuser"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    platform_user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
-    tenant_user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
-
-
-class UserInvite(Base):
-    """Tenant-admin invite: token for new/invited users to set password and activate membership."""
-    __tablename__ = "user_invites"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False, index=True)
-    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
-    inviter_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("platform_users.id", ondelete="SET NULL"), nullable=True, index=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
 class PlatformWorkspaceIntakeRequest(Base):

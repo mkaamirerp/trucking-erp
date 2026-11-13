@@ -75,91 +75,6 @@ def test_forgot_password_schema_drops_caller_reset_base_url():
 
 
 @pytest.mark.asyncio
-async def test_forgot_password_email_ignores_attacker_reset_base_url_and_keeps_token():
-    user = SimpleNamespace(
-        id="user-1",
-        email="owner@example.com",
-        password_reset_token_hash=None,
-        password_reset_expires_at=None,
-    )
-    db = MagicMock()
-    db.scalar = AsyncMock(return_value=user)
-    db.commit = AsyncMock()
-    request = MagicMock()
-    request.state = SimpleNamespace(tenant_id=None, tenant_slug=None)
-    captured: dict = {}
-    raw = "fixed_reset_token_aaaaaaaaaaaaaaaa"
-
-    async def fake_send(*, to, reset_link, expires_minutes=60):  # noqa: ARG001
-        captured["to"] = to
-        captured["reset_link"] = reset_link
-
-    payload = ForgotPasswordRequest.model_validate(
-        {"email": "owner@example.com", "reset_base_url": "https://evil.example"}
-    )
-    with (
-        patch("app.routers.auth.rate_limit_forgot_password", AsyncMock()),
-        patch("app.routers.auth.send_password_reset_email", fake_send),
-        patch("app.routers.auth.secrets.token_urlsafe", return_value=raw),
-        patch(
-            "app.services.tenant_auth_dual_write.tenant_auth_maps_for_platform_user",
-            AsyncMock(return_value=[]),
-        ),
-        patch("app.services.password_reset_links.settings", _cfg(environment="production", jwt_secret="a" * 32)),
-        patch("app.routers.auth.settings") as auth_settings,
-    ):
-        auth_settings.secure_cookies = True
-        body = await forgot_password(payload, request, db)
-
-    assert body["ok"] is True
-    assert "evil.example" not in captured["reset_link"]
-    assert captured["reset_link"] == f"https://truckerp.me/reset-password?token={raw}"
-    assert user.password_reset_token_hash == _hash_reset_token(raw)
-    assert user.password_reset_expires_at is not None
-    db.commit.assert_awaited()
-
-
-@pytest.mark.asyncio
-async def test_forgot_password_workspace_host_uses_tenant_slug_origin():
-    tenant_row = SimpleNamespace(id=1, tenant_auth_mode="platform")
-    user = SimpleNamespace(
-        id="user-1",
-        email="owner@example.com",
-        password_reset_token_hash=None,
-        password_reset_expires_at=None,
-    )
-    membership = SimpleNamespace(id=9)
-    db = MagicMock()
-    db.scalar = AsyncMock(side_effect=[tenant_row, user, membership, None])
-    db.commit = AsyncMock()
-    request = MagicMock()
-    request.state = SimpleNamespace(tenant_id=1, tenant_slug="demo")
-    captured: dict = {}
-
-    async def fake_send(*, to, reset_link, expires_minutes=60):  # noqa: ARG001
-        captured["reset_link"] = reset_link
-
-    payload = ForgotPasswordRequest(email="owner@example.com")
-    with (
-        patch("app.routers.auth.rate_limit_forgot_password", AsyncMock()),
-        patch("app.routers.auth.rate_limit_forgot_password_respects_login_tenant_bucket", AsyncMock()),
-        patch("app.routers.auth.tenant_uses_tenant_db_auth", return_value=False),
-        patch("app.routers.auth.send_password_reset_email", fake_send),
-        patch("app.routers.auth.secrets.token_urlsafe", return_value="ws-token"),
-        patch(
-            "app.services.tenant_auth_dual_write.tenant_auth_maps_for_platform_user",
-            AsyncMock(return_value=[]),
-        ),
-        patch("app.services.password_reset_links.settings", _cfg(environment="production", jwt_secret="a" * 32)),
-        patch("app.routers.auth.settings") as auth_settings,
-    ):
-        auth_settings.secure_cookies = True
-        await forgot_password(payload, request, db)
-
-    assert captured["reset_link"] == "https://demo.truckerp.me/reset-password?token=ws-token"
-
-
-@pytest.mark.asyncio
 async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_workspace_origin():
     tenant_row = SimpleNamespace(id=7, tenant_auth_mode="tenant")
     tu = SimpleNamespace(
@@ -194,7 +109,6 @@ async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_worksp
     with (
         patch("app.routers.auth.rate_limit_forgot_password", AsyncMock()),
         patch("app.routers.auth.rate_limit_forgot_password_respects_login_tenant_bucket", AsyncMock()),
-        patch("app.routers.auth.tenant_uses_tenant_db_auth", return_value=True),
         patch("app.routers.auth.open_tenant_session_by_id", fake_open),
         patch("app.routers.auth.send_password_reset_email", fake_send),
         patch("app.routers.auth.secrets.token_urlsafe", return_value=raw),

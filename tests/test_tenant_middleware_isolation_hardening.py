@@ -61,12 +61,11 @@ def test_jwt_tenant_a_host_tenant_a_allowed(middleware: TenantContextMiddleware)
         db_status="READY",
         tenant_auth_mode="platform",
     )
-    membership = SimpleNamespace(id=1, user_id="user-a", tenant_id=10, status="active")
-    request = _make_request(host="alpha.truckerp.me", user_id="user-a")
+    request = _make_request(host="alpha.truckerp.me", user_id="42")  # JWT sub = tenant_users.id
 
     async def run() -> None:
         with patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory:
-            session_factory.return_value = _platform_session(row, membership)
+            session_factory.return_value = _platform_session(row)
             tid, slug = await middleware._resolve_tenant_from_request(
                 request, "/api/v1/drivers", jwt_tenant_id=10
             )
@@ -109,32 +108,6 @@ def test_jwt_tenant_a_host_tenant_b_forbidden_before_membership(
             # Membership query never reached (only tenant registry lookup).
             assert session.scalar.await_count == 1
             open_tenant.assert_not_called()
-
-    asyncio.run(run())
-
-
-def test_user_without_membership_in_host_tenant_forbidden(
-    middleware: TenantContextMiddleware,
-) -> None:
-    """Authenticated user with matching JWT but no membership → 403."""
-    row = SimpleNamespace(
-        id=10,
-        slug="alpha",
-        status="ACTIVE",
-        db_status="READY",
-        tenant_auth_mode="platform",
-    )
-    request = _make_request(host="alpha.truckerp.me", user_id="outsider")
-
-    async def run() -> None:
-        with patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory:
-            session_factory.return_value = _platform_session(row, None)
-            with pytest.raises(HTTPException) as ei:
-                await middleware._resolve_tenant_from_request(
-                    request, "/api/v1/drivers", jwt_tenant_id=10
-                )
-            assert ei.value.status_code == 403
-            assert "access" in str(ei.value.detail).lower()
 
     asyncio.run(run())
 
@@ -288,12 +261,11 @@ def test_missing_jwt_tenant_id_does_not_fail_match_check(
         db_status="READY",
         tenant_auth_mode="platform",
     )
-    membership = SimpleNamespace(id=1, user_id="user-a", tenant_id=10, status="active")
-    request = _make_request(host="alpha.truckerp.me", user_id="user-a")
+    request = _make_request(host="alpha.truckerp.me", user_id="42")
 
     async def run() -> None:
         with patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory:
-            session_factory.return_value = _platform_session(row, membership)
+            session_factory.return_value = _platform_session(row)
             tid, slug = await middleware._resolve_tenant_from_request(
                 request, "/api/v1/drivers", jwt_tenant_id=None
             )

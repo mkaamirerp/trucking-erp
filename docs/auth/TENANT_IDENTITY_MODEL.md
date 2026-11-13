@@ -42,7 +42,7 @@ Sources: [Odoo inherited fields](https://www.dasolo.ai/en/blog/odoo-data-api-5/o
 | Table | Role |
 |---|---|
 | `platform_owner_profiles` | Owner billing/contact identity; one owner → many companies (`platform_tenants.owner_profile_id`). No password. |
-| `platform_users` | **Platform admins only** (Amir + admins he creates), with `platform_admins`. Company people have NO row here (checkpoint B, done 2026-11-13). Legacy `platform`-mode login code still reads it; see §5. |
+| `platform_users` | **Platform admins only** (Amir + admins he creates), with `platform_admins`. Company people have NO row here (checkpoint B, done 2026-11-13). Nothing in the company login path reads it. |
 
 **Company profile — LOCKED 2026-11-12:**
 - **Platform = what the owner gave us at signup.** The owner profile (`platform_owner_profiles`: first/last name, email, phone, **address — collected at signup, required, written at OTP verify to this profile and to the owner's People row**) together with the **company name** of each company he owns (`platform_tenants.name`, linked by `owner_profile_id`). That is the platform's record of the customer.
@@ -56,7 +56,7 @@ Sources: [Odoo inherited fields](https://www.dasolo.ai/en/blog/odoo-data-api-5/o
 
 - `tenant_users.first_name` / `last_name` duplicate `people` names. Readers today: `auth.py /me`, `rbac_admin_service.py` (~474), `deps/load_audit_actor.py` (~12, Load module). Writers: `_seed_tenant_creator`, invites, `tenant_auth_sync_core` (platform mode), and the name-sync block in `PATCH /people/{id}` added in `9b12897` (to be removed).
 - `tenant_users.person_id` is nullable, without a DB foreign key.
-- ~~Company people still get a `platform_users` stub + map + membership rows~~ — **removed (checkpoint B, 2026-11-13)**. The signed-in user is built from `tenant_users` + `people` (`deps/auth.py`: `TenantActor`; `id` = `people.user_id`; `member_id` = `tenant_users.id`). Signup, add-company (`POST /auth/workspaces`, owner only) and provisioning create no platform user/map/membership rows. Still present, for the legacy `tenant_auth_mode='platform'` login path only (no company uses it): tables `platform_tenant_user_map`, `platform_tenant_members`, `tenant_memberships`, the platform-mode branches in `auth.py` / `deps/auth.py` / `people_account.py` / `workspace_login_guard.py` / `rbac_admin_service.py` / `people_workspace.py`, the dual-write / sync / cutover tooling, and ~15 test files. Removing legacy platform mode (and dropping those tables) is a separate cleanup that deletes those tests.
+- ~~Company people still get a `platform_users` stub + map + membership rows~~ — **removed (checkpoint B, 2026-11-13)**. The signed-in user is built from `tenant_users` + `people` (`deps/auth.py`: `TenantActor`; `id` = `people.user_id`; `member_id` = `tenant_users.id`). Signup, add-company (`POST /auth/workspaces`, owner only) and provisioning create no platform user/map/membership rows. **Legacy platform login mode removed (2026-11-13, owner approved):** platform revision `0049_drop_legacy_platform_login` dropped `platform_tenant_user_map`, `tenant_memberships`, `platform_tenant_members` and `user_invites`; the platform-mode branches (login / refresh / forgot / reset / accept-invite / People account actions / last-admin guard / RBAC member list / middleware membership gate), the dual-write / sync / cutover tooling and their tests are gone. `platform_users` + `platform_admins` remain for platform admins only. `platform_tenants.tenant_auth_mode` stays (always `tenant`); `people.platform_user_id` (company DB) is unused by new people.
 
 ## 6. What this changes for features
 
@@ -71,6 +71,6 @@ Sources: [Odoo inherited fields](https://www.dasolo.ai/en/blog/odoo-data-api-5/o
 1. Readers take names from `people`; remove the name-sync block from `PATCH /people/{id}` (`9b12897`). Load audit actor (`load_audit_actor.py`) is Load module → separate approval.
 2. Report every column duplicated between `people` and `tenant_users`, with all readers/writers and tests.
 3. Tenant migration (both lineages, x5 + fmp; pin update): drop `tenant_users.first_name`/`last_name`; backfill then enforce `person_id` NOT NULL + UNIQUE + FK RESTRICT.
-4. Checkpoint B: company logins no longer need `platform_users` / map / membership rows. **DONE 2026-11-13** (company side; legacy platform mode and its tables remain, see §5).
+4. Checkpoint B: company logins no longer need `platform_users` / map / membership rows. **DONE 2026-11-13**, including removal of legacy platform mode and its tables (§5).
 5. Owner one-way sync to `platform_owner_profiles`.
 6. `tenant_auth_events` (see events design).

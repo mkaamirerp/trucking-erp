@@ -41,9 +41,9 @@ def _routes(client, headers):
         ("PUT", f"{BASE}/policies/1"),
         ("DELETE", f"{BASE}/policies/1"),
         ("GET", f"{BASE}/members"),
-        ("PUT", f"{BASE}/members/platform/1/policies"),
-        ("PUT", f"{BASE}/members/platform/1/limits"),
-        ("GET", f"{BASE}/members/platform/1/effective"),
+        ("PUT", f"{BASE}/members/tenant/1/policies"),
+        ("PUT", f"{BASE}/members/tenant/1/limits"),
+        ("GET", f"{BASE}/members/tenant/1/effective"),
         ("GET", f"{BASE}/audit"),
     ]
 
@@ -54,7 +54,7 @@ def test_non_admin_forbidden_on_all_routes(rbac_api_world):
     assert client.get(f"{BASE}/matrix", headers=mh).status_code == 403
     assert client.post(f"{BASE}/seed", headers=mh).status_code == 403
     assert client.get(f"{BASE}/members", headers=mh).status_code == 403
-    assert client.get(f"{BASE}/members/platform/1/effective", headers=mh).status_code == 403
+    assert client.get(f"{BASE}/members/tenant/1/effective", headers=mh).status_code == 403
     dh = driver_headers(rbac_api_world)
     assert client.get(f"{BASE}/matrix", headers=dh).status_code == 403
 
@@ -230,7 +230,7 @@ def test_delete_policy_in_use_and_free(rbac_api_world):
     pid = create.json()["id"]
     mid = rbac_api_world["ids"]["member_ptm_id"]
     attach = client.put(
-        f"{BASE}/members/platform/{mid}/policies",
+        f"{BASE}/members/tenant/{mid}/policies",
         headers=h,
         json={"policy_ids": [pid]},
     )
@@ -239,7 +239,7 @@ def test_delete_policy_in_use_and_free(rbac_api_world):
     assert blocked.status_code == 409
     assert blocked.json()["detail"]["code"] == "POLICY_IN_USE"
     client.put(
-        f"{BASE}/members/platform/{mid}/policies",
+        f"{BASE}/members/tenant/{mid}/policies",
         headers=h,
         json={"policy_ids": [dispatcher["id"]]},
     )
@@ -257,16 +257,16 @@ def test_effective_matches_resolver(rbac_api_world):
     fuel = next(p for p in client.get(f"{BASE}/matrix", headers=h).json()["policies"] if p["name"] == "Fuel – View")
     mid = rbac_api_world["ids"]["member_ptm_id"]
     client.put(
-        f"{BASE}/members/platform/{mid}/policies",
+        f"{BASE}/members/tenant/{mid}/policies",
         headers=h,
         json={"policy_ids": [dispatcher["id"], fuel["id"]]},
     )
     client.put(
-        f"{BASE}/members/platform/{mid}/limits",
+        f"{BASE}/members/tenant/{mid}/limits",
         headers=h,
         json={"limits": {"l_rates": "View"}},
     )
-    api = client.get(f"{BASE}/members/platform/{mid}/effective", headers=h)
+    api = client.get(f"{BASE}/members/tenant/{mid}/effective", headers=h)
     assert api.status_code == 200, api.text
     body = api.json()
     pairs = {tuple(p) for p in body["capability_pairs"]}
@@ -280,13 +280,13 @@ def test_owner_limits_refused_and_full_effective(rbac_api_world):
     h = admin_headers(rbac_api_world)
     oid = rbac_api_world["ids"]["owner_ptm_id"]
     lim = client.put(
-        f"{BASE}/members/platform/{oid}/limits",
+        f"{BASE}/members/tenant/{oid}/limits",
         headers=h,
         json={"limits": {"l_rates": "View"}},
     )
     assert lim.status_code == 422
     assert lim.json()["detail"]["code"] == "MEMBER_CANNOT_BE_LIMITED"
-    eff = client.get(f"{BASE}/members/platform/{oid}/effective", headers=owner_headers(rbac_api_world))
+    eff = client.get(f"{BASE}/members/tenant/{oid}/effective", headers=owner_headers(rbac_api_world))
     assert eff.status_code == 200
     pairs = {tuple(p) for p in eff.json()["capability_pairs"]}
     assert ("tenant.admin", "access") in pairs or ("loads.records", "update") in pairs
@@ -322,12 +322,12 @@ def test_cross_tenant_member_and_policy_not_found(rbac_api_world):
     assert other_only_id is not None, "could not allocate a policy id absent from home tenant"
     mid = rbac_api_world["ids"]["member_ptm_id"]
     bad_pol = client.put(
-        f"{BASE}/members/platform/{mid}/policies",
+        f"{BASE}/members/tenant/{mid}/policies",
         headers=h,
         json={"policy_ids": [other_only_id]},
     )
     assert bad_pol.status_code == 404
-    bad_member = client.get(f"{BASE}/members/platform/999999999/effective", headers=h)
+    bad_member = client.get(f"{BASE}/members/tenant/999999999/effective", headers=h)
     assert bad_member.status_code == 404
 
 
@@ -363,7 +363,7 @@ def _headers_norbac_admin(world):
 
     ids = world["ids"]
     return _headers(
-        _token(ids["admin_id"], ids["norbac_id"], slug=world["norbac_slug"], roles=["TENANT_ADMIN"]),
+        _token(ids["admin_norbac_id"], ids["norbac_id"], slug=world["norbac_slug"], roles=["TENANT_ADMIN"]),
         world["norbac_slug"],
     )
 
@@ -394,7 +394,7 @@ def test_end_to_end_rbac_admin_flow(rbac_api_world):
     mid = rbac_api_world["ids"]["member_ptm_id"]
     assert (
         client.put(
-            f"{BASE}/members/platform/{mid}/policies",
+            f"{BASE}/members/tenant/{mid}/policies",
             headers=h,
             json={"policy_ids": [pid]},
         ).status_code
@@ -402,13 +402,13 @@ def test_end_to_end_rbac_admin_flow(rbac_api_world):
     )
     assert (
         client.put(
-            f"{BASE}/members/platform/{mid}/limits",
+            f"{BASE}/members/tenant/{mid}/limits",
             headers=h,
             json={"limits": {"l_rates": "View"}},
         ).status_code
         == 200
     )
-    eff = client.get(f"{BASE}/members/platform/{mid}/effective", headers=h).json()
+    eff = client.get(f"{BASE}/members/tenant/{mid}/effective", headers=h).json()
     assert eff["items"]["l_rates"]["value"] == "View"
     assert eff["items"]["l_rates"]["capped"] is True
     pairs = {tuple(p) for p in eff["capability_pairs"]}
@@ -429,36 +429,17 @@ def test_end_to_end_rbac_admin_flow(rbac_api_world):
     assert "member_limits_set" in actions
 
 
-def test_member_person_unlinked(rbac_api_world):
-    client = rbac_api_world["client"]
-    h = admin_headers(rbac_api_world)
-    mid = rbac_api_world["ids"]["member_ptm_id"]
-    r = client.get(f"{BASE}/members/platform/{mid}/person", headers=h)
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["linked"] is False
-    assert body["person_id"] is None
-    assert body["how"] is None
-
-
-def test_member_person_linked_platform_user_id(rbac_api_world):
+def test_member_person_linked_through_tenant_user(rbac_api_world):
     client = rbac_api_world["client"]
     h = admin_headers(rbac_api_world)
     ids = rbac_api_world["ids"]
     mid = ids["member_ptm_id"]
-    platform_user_id = ids["member_id"]
     tid = ids["home_id"]
     engine = create_engine(ids["home_sync"])
     with engine.begin() as conn:
+        # every login belongs to exactly one person (tenant_users.person_id): use the member's own person
         person_id = conn.execute(
-            text(
-                """
-                INSERT INTO people (tenant_id, first_name, last_name, email, is_active, platform_user_id, created_at, updated_at)
-                VALUES (:tid, 'Link', 'Test', 'member@test.local', true, :uid, now(), now())
-                RETURNING id
-                """
-            ),
-            {"tid": tid, "uid": platform_user_id},
+            text("SELECT person_id FROM tenant_users WHERE id = :mid"), {"mid": mid}
         ).scalar_one()
         conn.execute(
             text(
@@ -472,8 +453,8 @@ def test_member_person_linked_platform_user_id(rbac_api_world):
         driver_id = conn.execute(
             text(
                 """
-                INSERT INTO drivers (tenant_id, first_name, last_name, is_active, person_id, created_at, updated_at)
-                VALUES (:tid, 'Link', 'Test', true, :pid, now(), now())
+                INSERT INTO drivers (tenant_id, is_active, person_id, created_at, updated_at)
+                VALUES (:tid, true, :pid, now(), now())
                 RETURNING id
                 """
             ),
@@ -490,20 +471,20 @@ def test_member_person_linked_platform_user_id(rbac_api_world):
             {"tid": tid, "pid": person_id},
         ).scalar_one()
     engine.dispose()
-    r = client.get(f"{BASE}/members/platform/{mid}/person", headers=h)
+    r = client.get(f"{BASE}/members/tenant/{mid}/person", headers=h)
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["linked"] is True
     assert body["person_id"] == int(person_id)
-    assert body["name"] == "Link Test"
+    assert body["name"] == "RBAC Member"
     assert body["roles"] == ["DRIVER"]
     assert body["driver_id"] == int(driver_id)
     assert body["onboarding_application_id"] == int(app_id)
-    assert body["how"] == "platform_user_id"
+    assert body["how"] == "tenant_user_person_id"
 
 
 def test_member_person_forbidden_for_non_admin(rbac_api_world):
     client = rbac_api_world["client"]
     mid = rbac_api_world["ids"]["member_ptm_id"]
-    r = client.get(f"{BASE}/members/platform/{mid}/person", headers=member_headers(rbac_api_world))
+    r = client.get(f"{BASE}/members/tenant/{mid}/person", headers=member_headers(rbac_api_world))
     assert r.status_code == 403

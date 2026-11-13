@@ -12,10 +12,9 @@ from sqlalchemy import select
 from app.core.database import get_db
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformTenant, PlatformUser
+from app.models.platform import PlatformTenant
 from app.services.company_profile import fetch_company_profile
 from app.models.tenant_auth import TenantUser
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
 router = APIRouter(prefix="/api/v1", tags=["Auth"])
 
@@ -131,38 +130,22 @@ async def patch_me_preferences(
             detail=f"Invalid theme '{body.theme}'. Valid values: {sorted(VALID_THEMES)}",
         )
 
-    mode = getattr(current.tenant, "tenant_auth_mode", None) or "platform"
-
-    if tenant_uses_tenant_db_auth(mode) and current.tenant_user is not None:
-        # Tenant-auth-mode: theme lives on TenantUser in the tenant DB.
-        # Re-fetch within a writable session — the tenant_user on CurrentUser
-        # was loaded in a separate session inside get_current_user.
-        async for tdb in open_tenant_session_by_id(current.tenant_id):
-            tu = await tdb.scalar(
-                select(TenantUser).where(
-                    TenantUser.tenant_id == current.tenant_id,
-                    TenantUser.id == int(current.tenant_user.id),
-                )
+    # Theme lives on the person's login in the company database. Re-fetch within a writable session:
+    # the tenant_user on CurrentUser was loaded in a separate session inside get_current_user.
+    async for tdb in open_tenant_session_by_id(current.tenant_id):
+        tu = await tdb.scalar(
+            select(TenantUser).where(
+                TenantUser.tenant_id == current.tenant_id,
+                TenantUser.id == int(current.tenant_user.id),
             )
-            if not tu:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="User not found",
-                )
-            tu.theme = body.theme
-            await tdb.commit()
-            break
-    else:
-        # Platform-auth-mode: theme lives on PlatformUser in the platform DB.
-        puser = await db.scalar(
-            select(PlatformUser).where(PlatformUser.id == str(current.user.id))
         )
-        if not puser:
+        if not tu:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User not found",
             )
-        puser.theme = body.theme
-        await db.commit()
+        tu.theme = body.theme
+        await tdb.commit()
+        break
 
     return {"theme": body.theme}

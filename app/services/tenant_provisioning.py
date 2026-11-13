@@ -24,63 +24,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 logger = logging.getLogger(__name__)
 
 
-async def _repair_tenant_auth_after_ready_if_needed(tenant: PlatformTenant, tenant_id: int) -> None:
-    """
-    Half-failed provision: DB marked READY but tenant_users / twm / map may be missing.
-    Re-run idempotent full-member sync (same as CLI sync). Safe on every READY short-circuit.
-
-    Future optimization (not implemented): if map vs member counts match and spot-checks pass,
-    skip full sync for large workspaces; today we favor correctness over latency.
-    """
-    from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
-
-    # Company login mode: tenant_users is the only source of login data. Never copy platform -> tenant.
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        logger.info("tenant_auth_ready_repair_skipped_tenant_mode tenant_id=%s", tenant_id)
-        return
-
-    if not tenant.db_name:
-        logger.warning("tenant_auth_ready_repair_skipped_no_db_name tenant_id=%s", tenant_id)
-        return
-
-    raw_admin_url = settings.postgres_admin_url or settings.database_url
-    if not raw_admin_url:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Database URL not configured for tenant auth repair.",
-        )
-    admin_url = to_async_pg_url(raw_admin_url)
-    app_user = settings.tenant_db_app_user
-    app_pass = settings.tenant_db_app_password
-    if not app_user or not app_pass:
-        parsed_admin = urlparse(admin_url)
-        if parsed_admin.username and parsed_admin.password:
-            app_user = app_user or parsed_admin.username
-            app_pass = app_pass or parsed_admin.password
-    if not app_user or not app_pass:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Tenant DB app credentials are required for auth repair.",
-        )
-
-    tenant_db_url = to_async_pg_url(_build_tenant_db_url(admin_url, tenant.db_name, app_user, app_pass))
-    try:
-        from app.services.tenant_auth_sync_core import sync_tenant_auth_from_platform_members
-
-        await sync_tenant_auth_from_platform_members(int(tenant_id), tenant_db_url)
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.exception("tenant_auth_ready_repair_failed tenant_id=%s", tenant_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=(
-                "Workspace database is ready but tenant auth rows could not be reconciled. "
-                "Run: python -m app.scripts.sync_tenant_auth_from_platform --tenant-id=<id>"
-            ),
-        ) from exc
-
-
 async def provision_tenant_db(
     tenant_id: int,
     db: AsyncSession,
@@ -132,7 +75,6 @@ async def provision_tenant_db(
                 tenant.provisioned_at = datetime.now(timezone.utc)
         tenant.db_last_error = None
         tenant.db_last_error_at = None
-        await _repair_tenant_auth_after_ready_if_needed(tenant, int(tenant_id))
         return tenant
     if tenant.db_status == "PROVISIONING":
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Provisioning already in progress")

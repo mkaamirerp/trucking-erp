@@ -121,7 +121,7 @@ def test_flag_on_dispatcher_assignment_allowed(rbac_enforcement_on):
     h = admin_headers(world)
     disp_id = _policy_id(client, h, "Dispatcher")
     ids = world["ids"]
-    _attach_policy(client, h, "platform", ids["dispatcher_ptm_id"], disp_id)
+    _attach_policy(client, h, "tenant", ids["dispatcher_ptm_id"], disp_id)
     trip_id = _create_trip(client, h)
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
@@ -137,7 +137,7 @@ def test_flag_on_read_only_forbidden(rbac_enforcement_on):
     h = admin_headers(world)
     ro_id = _policy_id(client, h, "Read only")
     ids = world["ids"]
-    _attach_policy(client, h, "platform", ids["member_ptm_id"], ro_id)
+    _attach_policy(client, h, "tenant", ids["member_ptm_id"], ro_id)
     trip_id = _create_trip(client, h)
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
@@ -164,9 +164,9 @@ def test_flag_on_limit_caps_assignment(rbac_enforcement_on):
     members = client.get(f"{BASE}/members", headers=h).json()
     disp_ptm = next(m for m in members if m["email"] == "rbac-api-dispatcher@example.test")
     mid = disp_ptm["member_id"]
-    _attach_policy(client, h, "platform", mid, disp_id)
+    _attach_policy(client, h, "tenant", mid, disp_id)
     lim = client.put(
-        f"{BASE}/members/platform/{mid}/limits",
+        f"{BASE}/members/tenant/{mid}/limits",
         headers=h,
         json={"limits": {"t_assign": "Off"}},
     )
@@ -190,7 +190,7 @@ def test_flag_on_no_policy_unavailable(rbac_enforcement_on):
     with engine.begin() as conn:
         conn.execute(
             text(
-                "DELETE FROM rbac_member_policies WHERE tenant_id = :tid AND member_source = 'platform' "
+                "DELETE FROM rbac_member_policies WHERE tenant_id = :tid AND member_source = 'tenant' "
                 "AND member_id = :mid"
             ),
             {"tid": ids["home_id"], "mid": ids["member_ptm_id"]},
@@ -216,7 +216,7 @@ def test_flag_on_rbac_not_installed(rbac_api_world, monkeypatch: pytest.MonkeyPa
     asyncio.run(_seed_dispatch_numbering(ids["norbac_async"], ids["norbac_id"]))
     client = rbac_api_world["client"]
     nh = _headers(
-        _token(ids["member_id"], ids["norbac_id"], slug=rbac_api_world["norbac_slug"], roles=["TENANT_MEMBER"]),
+        _token(ids["member_norbac_id"], ids["norbac_id"], slug=rbac_api_world["norbac_slug"], roles=["TENANT_MEMBER"]),
         rbac_api_world["norbac_slug"],
     )
     r = client.post("/api/v1/trips", headers=nh, json={"load_ids": []})

@@ -39,7 +39,7 @@ def test_capture_rbac_step3_fixtures(rbac_api_world, rbac_api_seed):  # noqa: AR
     (OUT / "audit.json").write_text(audit.text, encoding="utf-8")
     ids = rbac_api_world["ids"]
     nh = _headers(
-        _token(ids["admin_id"], ids["norbac_id"], slug=rbac_api_world["norbac_slug"], roles=["TENANT_ADMIN"]),
+        _token(ids["admin_norbac_id"], ids["norbac_id"], slug=rbac_api_world["norbac_slug"], roles=["TENANT_ADMIN"]),
         rbac_api_world["norbac_slug"],
     )
     not_installed = client.get("/api/v1/admin/rbac/matrix", headers=nh)

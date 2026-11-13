@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.db_url import to_sync_pg_url
 from datetime import datetime, timezone
 
-from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
+from app.models.platform import PlatformTenant
 from app.utils.password import hash_password
 from tests.support.integration_isolation import temporary_check_database
 from tests.support.rbac_disposable import (
@@ -70,65 +70,52 @@ def bootstrap_proof_world(stack: ExitStack) -> dict:
     try:
         with Session() as db:
             for slug in (_SLUG, _NO_RBAC_SLUG):
-                db.execute(
-                    text(
-                        "DELETE FROM platform_tenant_members WHERE tenant_id IN "
-                        "(SELECT id FROM platform_tenants WHERE slug = :s)"
-                    ),
-                    {"s": slug},
-                )
-                db.execute(
-                    text(
-                        "DELETE FROM tenant_memberships WHERE tenant_id IN "
-                        "(SELECT id FROM platform_tenants WHERE slug = :s)"
-                    ),
-                    {"s": slug},
-                )
                 db.execute(text("DELETE FROM platform_tenants WHERE slug = :s"), {"s": slug})
-            db.execute(text("DELETE FROM platform_users WHERE email = :e"), {"e": ADMIN_EMAIL})
             db.commit()
 
-            admin = PlatformUser(
-                id=str(uuid.uuid4()),
-                email=ADMIN_EMAIL,
-                first_name="RBAC",
-                last_name="Admin",
-                status="ACTIVE",
-                session_version=1,
-                password_hash=pw_hash,
-            )
             home = PlatformTenant(
-                name="rbac api home",
-                slug=_SLUG,
-                status="ACTIVE",
-                db_name=home_db,
-                db_status="READY",
-                tenant_auth_mode="platform",
+                name="rbac api home", slug=_SLUG, status="ACTIVE", db_name=home_db, db_status="READY",
+                tenant_auth_mode="tenant",
             )
             norbac = PlatformTenant(
-                name="rbac api no rbac",
-                slug=_NO_RBAC_SLUG,
-                status="ACTIVE",
-                db_name=norbac_db,
-                db_status="READY",
-                tenant_auth_mode="platform",
+                name="rbac api no rbac", slug=_NO_RBAC_SLUG, status="ACTIVE", db_name=norbac_db, db_status="READY",
+                tenant_auth_mode="tenant",
             )
-            db.add_all([admin, home, norbac])
-            db.flush()
-            db.add(PlatformTenantMember(tenant_id=home.id, platform_user_id=admin.id, role="TENANT_ADMIN"))
-            db.add(PlatformTenantMember(tenant_id=norbac.id, platform_user_id=admin.id, role="TENANT_ADMIN"))
-            db.add(TenantMembership(user_id=admin.id, tenant_id=home.id, status="active"))
-            db.add(TenantMembership(user_id=admin.id, tenant_id=norbac.id, status="active"))
+            db.add_all([home, norbac])
             db.commit()
-            return {
-                "admin_email": ADMIN_EMAIL,
-                "admin_password": PROOF_PASSWORD,
-                "home_slug": _SLUG,
-                "norbac_slug": _NO_RBAC_SLUG,
-                "home_id": int(home.id),
-                "home_db": home_db,
-                "norbac_db": norbac_db,
-            }
+            home_id, norbac_id = int(home.id), int(norbac.id)
+
+        # The admin signs in with a company login (people + tenant_users in each company database).
+        for sync_url, tid in ((home_sync, home_id), (norbac_sync, norbac_id)):
+            eng = create_engine(to_sync_pg_url(sync_url), pool_pre_ping=True)
+            try:
+                with eng.begin() as conn:
+                    pid = conn.execute(
+                        text(
+                            "INSERT INTO people (tenant_id, first_name, last_name, email, status, created_at, updated_at) "
+                            "VALUES (:t, 'RBAC', 'Admin', :e, 'ACTIVE', now(), now()) RETURNING id"
+                        ),
+                        {"t": tid, "e": ADMIN_EMAIL},
+                    ).scalar_one()
+                    conn.execute(
+                        text(
+                            "INSERT INTO tenant_users (tenant_id, email_norm, password_hash, status, workspace_status, "
+                            "workspace_role, person_id, created_at, updated_at) "
+                            "VALUES (:t, :e, :h, 'ACTIVE', 'active', 'TENANT_ADMIN', :p, now(), now())"
+                        ),
+                        {"t": tid, "e": ADMIN_EMAIL, "h": pw_hash, "p": pid},
+                    )
+            finally:
+                eng.dispose()
+        return {
+            "admin_email": ADMIN_EMAIL,
+            "admin_password": PROOF_PASSWORD,
+            "home_slug": _SLUG,
+            "norbac_slug": _NO_RBAC_SLUG,
+            "home_id": home_id,
+            "home_db": home_db,
+            "norbac_db": norbac_db,
+        }
     finally:
         engine.dispose()
 

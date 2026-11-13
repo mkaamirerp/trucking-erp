@@ -15,8 +15,7 @@ from starlette.responses import JSONResponse, Response
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformTenant, TenantMembership
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
+from app.models.platform import PlatformTenant
 from app.utils.jwt_auth import get_token_from_request, decode_token, TokenType
 
 logger = logging.getLogger(__name__)
@@ -464,32 +463,16 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                         status_code=status.HTTP_401_UNAUTHORIZED,
                         detail="Not authenticated",
                     )
-                mode = getattr(row, "tenant_auth_mode", None) or "platform"
-                if tenant_uses_tenant_db_auth(mode):
-                    # JWT `sub` is tenant_users.id; workspace_status + session parity are enforced in
-                    # get_current_user (same tenant DB session as credential lookup). Avoid a second tenant
-                    # session here that can race or drift from deps.
-                    try:
-                        int(str(user_id))
-                    except (TypeError, ValueError):
-                        raise HTTPException(
-                            status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail="Invalid session",
-                        ) from None
-                    return (int(row.id), row.slug)
-
-                membership = await session.scalar(
-                    select(TenantMembership).where(
-                        TenantMembership.user_id == user_id,
-                        TenantMembership.tenant_id == row.id,
-                        TenantMembership.status == "active",
-                    ).limit(1)
-                )
-                if not membership:
+                # JWT `sub` is tenant_users.id; workspace_status + session parity are enforced in
+                # get_current_user (same tenant DB session as credential lookup). Avoid a second tenant
+                # session here that can race or drift from deps.
+                try:
+                    int(str(user_id))
+                except (TypeError, ValueError):
                     raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="User does not have access to this tenant",
-                    )
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid session",
+                    ) from None
                 return (int(row.id), row.slug)
         except HTTPException:
             raise

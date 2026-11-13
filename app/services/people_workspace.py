@@ -28,7 +28,6 @@ from app.models.person import (
 )
 from app.models.people_hire_packet import PeopleHirePacket
 from app.models.person_application import PersonApplication
-from app.models.platform import PlatformTenantUserMap, PlatformUser
 from app.models.tenant_auth import TenantUser
 from app.schemas.people_workspace import (
     CompensationSummary,
@@ -508,94 +507,6 @@ async def resolve_person_for_application_materialization(
         raise
     app.person_id = person.id
     return person
-
-
-async def reconcile_tenant_user_person_id_from_platform_user(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_user_id: int,
-    platform_user_id: str,
-) -> bool:
-    """Align ``tenant_users.person_id`` with the Person row linked by ``platform_user_id``.
-
-    Sets ``person_id`` only when it is currently null. Never merges People by email.
-    Raises ``ValueError('identity_link_conflict')`` when an existing ``person_id`` disagrees
-    with the Person row for this ``platform_user_id``.
-    """
-    person = await db.scalar(
-        select(Person).where(
-            Person.tenant_id == tenant_id,
-            Person.platform_user_id == str(platform_user_id),
-        )
-    )
-    tenant_user = await db.scalar(
-        select(TenantUser).where(
-            TenantUser.tenant_id == tenant_id,
-            TenantUser.id == tenant_user_id,
-        )
-    )
-    if tenant_user is None or person is None:
-        return False
-    if tenant_user.person_id is None:
-        tenant_user.person_id = person.id
-        await db.flush()
-        return True
-    if int(tenant_user.person_id) == int(person.id):
-        return False
-    raise ValueError("identity_link_conflict")
-
-
-async def assert_tenant_user_matches_person_platform_link(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_user: TenantUser,
-) -> None:
-    """Verify ``tenant_users.person_id`` and ``people.platform_user_id`` agree when both are set."""
-    if tenant_user.person_id is None:
-        return
-    person = await db.scalar(
-        select(Person).where(
-            Person.tenant_id == tenant_id,
-            Person.id == tenant_user.person_id,
-        )
-    )
-    if person is None:
-        raise ValueError("identity_link_orphan_tenant_user_person_id")
-    if person.platform_user_id is None:
-        return
-    pmap = await db.scalar(
-        select(PlatformTenantUserMap).where(
-            PlatformTenantUserMap.tenant_id == tenant_id,
-            PlatformTenantUserMap.tenant_user_id == tenant_user.id,
-        )
-    )
-    if pmap is None:
-        return
-    if str(person.platform_user_id) != str(pmap.platform_user_id):
-        raise ValueError("identity_link_platform_user_mismatch")
-
-
-async def reconcile_workspace_identity_links_for_auth(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    tenant_user_id: int,
-    platform_user_id: str,
-) -> bool:
-    """Checkpoint 1C: after login or invite accept, fill **null** ``tenant_users.person_id`` only.
-
-    Uses the Person row that already has ``people.platform_user_id`` for this login.
-    Does **not** write ``people`` (no ``platform_user_id`` backfill — that requires audited
-    People maintenance or provisioning). Never merges by email.
-    """
-    return await reconcile_tenant_user_person_id_from_platform_user(
-        db,
-        tenant_id=tenant_id,
-        tenant_user_id=tenant_user_id,
-        platform_user_id=platform_user_id,
-    )
 
 
 # People workspace: audit diff for role-attached driver configuration (`driver_person_extensions`).

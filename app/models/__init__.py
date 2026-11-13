@@ -53,7 +53,6 @@ from app.models.load_dispatch_instruction import LoadDispatchInstruction
 from app.models.platform import (
     PlatformTenant,
     PlatformUser,
-    PlatformTenantMember,
     PlatformSubscription,
     PlatformOTPToken,
     PlatformSecurityEvent,

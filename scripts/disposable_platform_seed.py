@@ -44,9 +44,13 @@ def _db_host_port_user() -> tuple[str, int, str]:
 
 
 async def seed_disposable_platform() -> dict[str, str | int]:
+    """Platform tenant (tenant-mode company) + its owner/admin login in the company database (people + tenant_users)."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
     from app.authz.loader import load_prospective_policy
     from app.core.database import AsyncSessionLocal
-    from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
+    from app.core.db_url import to_async_pg_url
+    from app.models.platform import PlatformTenant
 
     slug = (os.environ.get("TRUCKERP_VERIFICATION_TENANT_SLUG") or DEFAULT_SLUG).strip().lower()
     tenant_db = _tenant_db_name()
@@ -58,23 +62,9 @@ async def seed_disposable_platform() -> dict[str, str | int]:
             raise RuntimeError(f"refusing to seed tenant database {current}")
 
         await db.execute(text("DELETE FROM platform_subscriptions WHERE tenant_id IN (SELECT id FROM platform_tenants WHERE slug = :s)"), {"s": slug})
-        await db.execute(text("DELETE FROM platform_tenant_members WHERE tenant_id IN (SELECT id FROM platform_tenants WHERE slug = :s)"), {"s": slug})
-        await db.execute(text("DELETE FROM tenant_memberships WHERE tenant_id IN (SELECT id FROM platform_tenants WHERE slug = :s)"), {"s": slug})
         await db.execute(text("DELETE FROM platform_tenants WHERE slug = :s"), {"s": slug})
-        await db.execute(
-            text("DELETE FROM platform_users WHERE email = :e"),
-            {"e": CERT_ADMIN_EMAIL},
-        )
         await db.commit()
 
-        admin = PlatformUser(
-            id=str(uuid.uuid4()),
-            email=CERT_ADMIN_EMAIL,
-            first_name="Verification",
-            last_name="Admin",
-            status="ACTIVE",
-            session_version=1,
-        )
         tenant = PlatformTenant(
             name="Verification Pytest",
             slug=slug,
@@ -84,35 +74,45 @@ async def seed_disposable_platform() -> dict[str, str | int]:
             db_host=host,
             db_port=port,
             db_user=db_user,
-            tenant_auth_mode="platform",
+            tenant_auth_mode="tenant",
         )
-        db.add(admin)
         db.add(tenant)
         await db.flush()
-        db.add(
-            PlatformTenantMember(
-                tenant_id=tenant.id,
-                platform_user_id=admin.id,
-                role="TENANT_ADMIN",
-            )
-        )
-        db.add(
-            TenantMembership(
-                user_id=admin.id,
-                tenant_id=tenant.id,
-                status="active",
-            )
-        )
         await db.commit()
         tenant_id = int(tenant.id)
-        admin_id = admin.id
+
+    engine = create_async_engine(to_async_pg_url(os.environ["TENANT_DATABASE_URL"]))
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("DELETE FROM tenant_users WHERE email_norm = :e"), {"e": CERT_ADMIN_EMAIL})
+            await conn.execute(text("DELETE FROM people WHERE email = :e"), {"e": CERT_ADMIN_EMAIL})
+            person_id = (
+                await conn.execute(
+                    text(
+                        "INSERT INTO people (tenant_id, first_name, last_name, email, status, created_at, updated_at) "
+                        "VALUES (:t, 'Verification', 'Admin', :e, 'ACTIVE', now(), now()) RETURNING id"
+                    ),
+                    {"t": tenant_id, "e": CERT_ADMIN_EMAIL},
+                )
+            ).scalar_one()
+            admin_id = (
+                await conn.execute(
+                    text(
+                        "INSERT INTO tenant_users (tenant_id, email_norm, status, workspace_status, workspace_role, person_id, "
+                        "created_at, updated_at) VALUES (:t, :e, 'ACTIVE', 'active', 'TENANT_ADMIN', :p, now(), now()) RETURNING id"
+                    ),
+                    {"t": tenant_id, "e": CERT_ADMIN_EMAIL, "p": person_id},
+                )
+            ).scalar_one()
+    finally:
+        await engine.dispose()
 
     os.environ["CASBIN_LOAD_PILOT_ENFORCEMENT"] = "true"
     load_prospective_policy()
     return {
         "platform_tenant_slug": slug,
         "platform_tenant_id": tenant_id,
-        "platform_admin_user_id": admin_id,
+        "platform_admin_user_id": str(admin_id),
         "platform_admin_email": CERT_ADMIN_EMAIL,
         "tenant_database": tenant_db,
     }

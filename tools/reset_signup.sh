@@ -266,10 +266,7 @@ BEGIN
   CREATE TEMP TABLE _rs_del (uid TEXT PRIMARY KEY) ON COMMIT DROP;
   INSERT INTO _rs_del
     SELECT u.uid FROM _rs_users u
-    WHERE NOT EXISTS (SELECT 1 FROM tenant_memberships m WHERE m.user_id::text = u.uid)
-      AND NOT EXISTS (SELECT 1 FROM platform_tenant_members m WHERE m.platform_user_id::text = u.uid)
-      AND NOT EXISTS (SELECT 1 FROM platform_tenant_user_map m WHERE m.platform_user_id::text = u.uid)
-      AND NOT EXISTS (SELECT 1 FROM platform_admins a WHERE a.platform_user_id::text = u.uid);
+    WHERE NOT EXISTS (SELECT 1 FROM platform_admins a WHERE a.platform_user_id::text = u.uid);
 
   -- Emails of the people being removed (plus the owner email given), for email-keyed signup data.
   CREATE TEMP TABLE _rs_emails (e TEXT PRIMARY KEY) ON COMMIT DROP;

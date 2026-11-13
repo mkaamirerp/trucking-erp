@@ -18,7 +18,6 @@ from app.models.platform import (
     OTPPurpose,
     PlatformLoginOtpChallenge,
     PlatformOTPToken,
-    PlatformUser,
 )
 from app.models.tenant_auth import TenantUser
 from app.deps.tenant_db import open_tenant_session_by_id
@@ -28,7 +27,6 @@ from app.services.login_unlock_step_up_pending import (
     clear_login_step_up_pending_after_successful_step_up,
     login_step_up_pending_after_unlock_exists,
 )
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.email import send_otp_email_for_purpose
 from app.utils.login_trust_cookie import clear_login_trust_cookie
@@ -275,8 +273,7 @@ async def issue_login_step_up_otp_for_challenge(
     if ch.otp_verified_at is not None:
         return
     email_norm = ch.email_norm
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.email == email_norm))
-    uid = str(user.id) if user else None
+    uid = None  # company people have no platform user; the challenge is keyed by email + tenant
     now = datetime.now(timezone.utc)
     await db.execute(
         update(PlatformOTPToken)

@@ -26,8 +26,6 @@ from app.deps.tenant_db import open_tenant_session_by_id
 from app.services.company_profile import get_company_profile_row
 from app.models.platform import (
     PlatformTenant,
-    PlatformTenantMember,
-    PlatformUser,
 )
 from app.services.load_parser_tenant_identity_exclusion import (
     invalidate_load_parser_tenant_identity_cache,

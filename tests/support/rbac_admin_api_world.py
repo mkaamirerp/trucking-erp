@@ -29,8 +29,28 @@ from tests.support.rbac_disposable import (
 _SLUG = "rbacapi"
 _OTHER_SLUG = "rbacapiother"
 _NO_RBAC_SLUG = "rbacapinorbac"
-_MIGRATION_RBAC = "rbac_policy_foundation_x5"
-_MIGRATION_PRE_RBAC = "dispatch_cp3_trip_movement_route_x5"
+# Company logins (tenant_users workspace columns, people) exist only on later revisions, so every world database is
+# upgraded to the current pin; the "no RBAC" company then has its rbac_* tables dropped.
+from app.core.config import settings as _settings
+
+_MIGRATION_RBAC = _settings.tenant_alembic_target_rev
+_MIGRATION_PRE_RBAC = _settings.tenant_alembic_target_rev
+
+
+def _drop_rbac_tables(sync_url: str) -> None:
+    """Make a fully migrated company database look like one where RBAC is not installed."""
+    from app.core.db_url import to_sync_pg_url
+
+    eng = create_engine(to_sync_pg_url(sync_url))
+    try:
+        with eng.begin() as conn:
+            names = conn.execute(
+                text("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_name LIKE 'rbac\\_%'")
+            ).scalars().all()
+            for n in names:
+                conn.execute(text(f'DROP TABLE IF EXISTS "{n}" CASCADE'))
+    finally:
+        eng.dispose()
 
 
 def _db_name(url: str) -> str:
@@ -115,6 +135,7 @@ def rbac_api_seed():
         norbac_async = norbac_sync.replace("postgresql://", "postgresql+asyncpg://", 1)
         env_nr = {"ALEMBIC_TENANT_DATABASE_URL": norbac_async, "TENANT_DATABASE_URL": norbac_async}
         assert alembic_tenant(env_nr, "upgrade", _MIGRATION_PRE_RBAC).returncode == 0
+        _drop_rbac_tables(norbac_sync)
 
         os.environ["TENANT_DATABASE_URL"] = home_async
 
@@ -126,7 +147,36 @@ def rbac_api_seed():
         tenant_db_mod._TENANT_ENGINE_KWARGS = {"poolclass": NullPool, "pool_pre_ping": True}
 
         from app.core.db_url import to_sync_pg_url
-        from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
+        from app.core.db_url import to_sync_pg_url
+        from app.models.platform import PlatformTenant
+
+        def _seed_company_users(sync_url: str, tenant_id: int, users: list[tuple[str, str, str, str, str]]) -> dict[str, int]:
+            """people + tenant_users rows (the company's own logins). Returns {key: tenant_users.id}."""
+            eng = create_engine(to_sync_pg_url(sync_url), pool_pre_ping=True)
+            out: dict[str, int] = {}
+            try:
+                with eng.begin() as conn:
+                    for key, email, first, last, role in users:
+                        pid = conn.execute(
+                            text(
+                                "INSERT INTO people (tenant_id, first_name, last_name, email, created_at, updated_at) "
+                                "VALUES (:t, :f, :l, :e, now(), now()) RETURNING id"
+                            ),
+                            {"t": tenant_id, "f": first, "l": last, "e": email},
+                        ).scalar_one()
+                        out[key] = int(
+                            conn.execute(
+                                text(
+                                    "INSERT INTO tenant_users (tenant_id, email_norm, status, workspace_status, workspace_role, "
+                                    "person_id, created_at, updated_at) "
+                                    "VALUES (:t, :e, 'ACTIVE', 'active', :r, :p, now(), now()) RETURNING id"
+                                ),
+                                {"t": tenant_id, "e": email, "r": role, "p": pid},
+                            ).scalar_one()
+                        )
+            finally:
+                eng.dispose()
+            return out
 
         def _seed_platform_sync() -> dict:
             engine = create_engine(to_sync_pg_url(platform_url), pool_pre_ping=True)
@@ -134,148 +184,70 @@ def rbac_api_seed():
             try:
                 with Session() as db:
                     for slug in (_SLUG, _OTHER_SLUG, _NO_RBAC_SLUG):
-                        db.execute(
-                            text(
-                                "DELETE FROM platform_tenant_members WHERE tenant_id IN "
-                                "(SELECT id FROM platform_tenants WHERE slug = :s)"
-                            ),
-                            {"s": slug},
-                        )
                         db.execute(text("DELETE FROM platform_tenants WHERE slug = :s"), {"s": slug})
-                    db.execute(text("DELETE FROM platform_users WHERE email LIKE 'rbac-api-%@example.test'"))
                     db.commit()
-
-                    admin = PlatformUser(
-                        id=str(uuid.uuid4()),
-                        email="rbac-api-admin@example.test",
-                        first_name="RBAC",
-                        last_name="Admin",
-                        status="ACTIVE",
-                        session_version=1,
-                    )
-                    member = PlatformUser(
-                        id=str(uuid.uuid4()),
-                        email="rbac-api-member@example.test",
-                        first_name="RBAC",
-                        last_name="Member",
-                        status="ACTIVE",
-                        session_version=1,
-                    )
-                    owner = PlatformUser(
-                        id=str(uuid.uuid4()),
-                        email="rbac-api-owner@example.test",
-                        first_name="RBAC",
-                        last_name="Owner",
-                        status="ACTIVE",
-                        session_version=1,
-                    )
-                    driver = PlatformUser(
-                        id=str(uuid.uuid4()),
-                        email="rbac-api-driver@example.test",
-                        first_name="RBAC",
-                        last_name="Driver",
-                        status="ACTIVE",
-                        session_version=1,
-                    )
-                    dispatcher = PlatformUser(
-                        id=str(uuid.uuid4()),
-                        email="rbac-api-dispatcher@example.test",
-                        first_name="RBAC",
-                        last_name="Dispatcher",
-                        status="ACTIVE",
-                        session_version=1,
-                    )
-                    other_admin = PlatformUser(
-                        id=str(uuid.uuid4()),
-                        email="rbac-api-other-admin@example.test",
-                        status="ACTIVE",
-                        session_version=1,
-                    )
                     home = PlatformTenant(
-                        name="rbac api home",
-                        slug=_SLUG,
-                        status="ACTIVE",
-                        db_name=home_db,
-                        db_status="READY",
-                        tenant_auth_mode="platform",
+                        name="rbac api home", slug=_SLUG, status="ACTIVE", db_name=home_db, db_status="READY",
+                        tenant_auth_mode="tenant",
                     )
                     other = PlatformTenant(
-                        name="rbac api other",
-                        slug=_OTHER_SLUG,
-                        status="ACTIVE",
-                        db_name=other_db,
-                        db_status="READY",
-                        tenant_auth_mode="platform",
+                        name="rbac api other", slug=_OTHER_SLUG, status="ACTIVE", db_name=other_db, db_status="READY",
+                        tenant_auth_mode="tenant",
                     )
                     norbac = PlatformTenant(
-                        name="rbac api no rbac",
-                        slug=_NO_RBAC_SLUG,
-                        status="ACTIVE",
-                        db_name=norbac_db,
-                        db_status="READY",
-                        tenant_auth_mode="platform",
+                        name="rbac api no rbac", slug=_NO_RBAC_SLUG, status="ACTIVE", db_name=norbac_db, db_status="READY",
+                        tenant_auth_mode="tenant",
                     )
-                    db.add_all([admin, member, owner, driver, dispatcher, other_admin, home, other, norbac])
-                    db.flush()
-                    admin_ptm = PlatformTenantMember(
-                        tenant_id=home.id, platform_user_id=admin.id, role="TENANT_ADMIN"
-                    )
-                    member_ptm = PlatformTenantMember(
-                        tenant_id=home.id, platform_user_id=member.id, role="TENANT_MEMBER"
-                    )
-                    owner_ptm = PlatformTenantMember(
-                        tenant_id=home.id, platform_user_id=owner.id, role="TENANT_OWNER"
-                    )
-                    driver_ptm = PlatformTenantMember(
-                        tenant_id=home.id, platform_user_id=driver.id, role="DRIVER"
-                    )
-                    dispatcher_ptm = PlatformTenantMember(
-                        tenant_id=home.id, platform_user_id=dispatcher.id, role="DISPATCHER"
-                    )
-                    other_ptm = PlatformTenantMember(
-                        tenant_id=other.id, platform_user_id=other_admin.id, role="TENANT_ADMIN"
-                    )
-                    norbac_ptm = PlatformTenantMember(
-                        tenant_id=norbac.id, platform_user_id=admin.id, role="TENANT_ADMIN"
-                    )
-                    norbac_member_ptm = PlatformTenantMember(
-                        tenant_id=norbac.id, platform_user_id=member.id, role="TENANT_MEMBER"
-                    )
-                    db.add_all([admin_ptm, member_ptm, owner_ptm, driver_ptm, dispatcher_ptm, other_ptm, norbac_ptm, norbac_member_ptm])
-                    for user, tid in (
-                        (admin, home.id),
-                        (member, home.id),
-                        (owner, home.id),
-                        (driver, home.id),
-                        (dispatcher, home.id),
-                        (other_admin, other.id),
-                        (admin, norbac.id),
-                        (member, norbac.id),
-                    ):
-                        db.add(TenantMembership(user_id=user.id, tenant_id=tid, status="active"))
+                    db.add_all([home, other, norbac])
                     db.commit()
-                    return {
-                        "admin_id": admin.id,
-                        "member_id": member.id,
-                        "owner_id": owner.id,
-                        "driver_id": driver.id,
-                        "dispatcher_id": dispatcher.id,
-                        "other_admin_id": other_admin.id,
-                        "home_id": int(home.id),
-                        "other_id": int(other.id),
-                        "norbac_id": int(norbac.id),
-                        "admin_ptm_id": int(admin_ptm.id),
-                        "member_ptm_id": int(member_ptm.id),
-                        "owner_ptm_id": int(owner_ptm.id),
-                        "dispatcher_ptm_id": int(dispatcher_ptm.id),
-                        "home_db": home_sync,
-                        "home_sync": home_sync,
-                        "other_sync": other_sync,
-                        "home_async": home_async,
-                        "norbac_sync": norbac_sync,
-                        "norbac_async": norbac_async,
-                        "norbac_member_ptm_id": int(norbac_member_ptm.id),
-                    }
+                    home_id, other_id, norbac_id = int(home.id), int(other.id), int(norbac.id)
+
+                home_u = _seed_company_users(
+                    home_sync, home_id,
+                    [
+                        ("admin", "rbac-api-admin@example.test", "RBAC", "Admin", "TENANT_ADMIN"),
+                        ("member", "rbac-api-member@example.test", "RBAC", "Member", "TENANT_MEMBER"),
+                        ("owner", "rbac-api-owner@example.test", "RBAC", "Owner", "TENANT_OWNER"),
+                        ("driver", "rbac-api-driver@example.test", "RBAC", "Driver", "DRIVER"),
+                        ("dispatcher", "rbac-api-dispatcher@example.test", "RBAC", "Dispatcher", "DISPATCHER"),
+                    ],
+                )
+                other_u = _seed_company_users(
+                    other_sync, other_id,
+                    [("admin", "rbac-api-other-admin@example.test", "Other", "Admin", "TENANT_ADMIN")],
+                )
+                norbac_u = _seed_company_users(
+                    norbac_sync, norbac_id,
+                    [
+                        ("admin", "rbac-api-admin@example.test", "RBAC", "Admin", "TENANT_ADMIN"),
+                        ("member", "rbac-api-member@example.test", "RBAC", "Member", "TENANT_MEMBER"),
+                    ],
+                )
+                return {
+                    # one id space: tenant_users.id in each company database (no platform user exists)
+                    "admin_id": home_u["admin"],
+                    "member_id": home_u["member"],
+                    "owner_id": home_u["owner"],
+                    "driver_id": home_u["driver"],
+                    "dispatcher_id": home_u["dispatcher"],
+                    "other_admin_id": other_u["admin"],
+                    "admin_norbac_id": norbac_u["admin"],
+                    "member_norbac_id": norbac_u["member"],
+                    "home_id": home_id,
+                    "other_id": other_id,
+                    "norbac_id": norbac_id,
+                    "admin_ptm_id": home_u["admin"],
+                    "member_ptm_id": home_u["member"],
+                    "owner_ptm_id": home_u["owner"],
+                    "dispatcher_ptm_id": home_u["dispatcher"],
+                    "norbac_member_ptm_id": norbac_u["member"],
+                    "home_db": home_sync,
+                    "home_sync": home_sync,
+                    "other_sync": other_sync,
+                    "home_async": home_async,
+                    "norbac_sync": norbac_sync,
+                    "norbac_async": norbac_async,
+                }
             finally:
                 engine.dispose()
 

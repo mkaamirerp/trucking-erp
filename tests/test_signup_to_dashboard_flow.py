@@ -27,7 +27,6 @@ from app.models.platform import (
     PlatformOTPToken,
     PlatformSubscription,
     PlatformTenant,
-    PlatformTenantMember,
     PlatformUser,
     SubscriptionPlan,
     SubscriptionStatus,

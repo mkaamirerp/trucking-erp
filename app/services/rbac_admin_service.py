@@ -19,12 +19,11 @@ from app.deps.admin import TENANT_ADMIN_ROLES, is_tenant_admin
 from app.models.driver import Driver
 from app.models.person import Person, PersonRole
 from app.models.person_application import PersonApplication
-from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser
+from app.models.platform import PlatformTenant
 from app.models.rbac_policy import RbacMemberLimit, RbacMemberPolicy, RbacPolicy, RbacPolicyCell
 from app.models.tenant import AuditEvent
 from app.models.tenant_auth import TenantUser
 from app.services.audit_events import write_audit_event
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
 ITEM_UI_TAGS: dict[str, str] = {
     "l_rates": "Audited",
@@ -356,25 +355,6 @@ async def delete_custom_policy(
     )
 
 
-async def _member_role_platform(
-    platform_db: AsyncSession, tenant_id: int, member_id: int
-) -> tuple[PlatformTenantMember, PlatformUser]:
-    ptm = await platform_db.scalar(
-        select(PlatformTenantMember)
-        .where(
-            PlatformTenantMember.tenant_id == tenant_id,
-            PlatformTenantMember.id == member_id,
-        )
-        .options(selectinload(PlatformTenantMember.platform_user))
-    )
-    if ptm is None or ptm.platform_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"detail": "Member not found", "code": "MEMBER_NOT_FOUND"},
-        )
-    return ptm, ptm.platform_user
-
-
 async def _member_role_tenant_local(
     tenant_db: AsyncSession, tenant_id: int, member_id: int
 ) -> TenantUser:
@@ -399,26 +379,29 @@ async def list_rbac_members(
     tenant: PlatformTenant,
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    ptms = (
-        await platform_db.scalars(
-            select(PlatformTenantMember)
-            .where(PlatformTenantMember.tenant_id == tenant_id)
-            .options(selectinload(PlatformTenantMember.platform_user))
-        )
+    # members are the company's own logins (tenant_users)
+    tenant_users = (
+        await tenant_db.scalars(select(TenantUser).where(TenantUser.tenant_id == tenant_id))
     ).all()
-    for ptm in ptms:
-        user = ptm.platform_user
-        display = (
-            (getattr(user, "username", None) or "").strip()
-            or f"{(user.first_name or '')} {(user.last_name or '')}".strip()
-            or user.email
-        )
+    person_ids = [int(tu.person_id) for tu in tenant_users if tu.person_id is not None]
+    people_by_id = {}
+    if person_ids:
+        people_by_id = {
+            int(pp.id): pp
+            for pp in (
+                await tenant_db.scalars(
+                    select(Person).where(Person.tenant_id == tenant_id, Person.id.in_(person_ids))
+                )
+            ).all()
+        }
+    for tu in tenant_users:
+        person = people_by_id.get(int(tu.person_id)) if tu.person_id is not None else None
         policy_ids = list(
             await tenant_db.scalars(
                 select(RbacMemberPolicy.policy_id).where(
                     RbacMemberPolicy.tenant_id == tenant_id,
-                    RbacMemberPolicy.member_source == "platform",
-                    RbacMemberPolicy.member_id == ptm.id,
+                    RbacMemberPolicy.member_source == "tenant",
+                    RbacMemberPolicy.member_id == tu.id,
                 )
             )
         )
@@ -426,79 +409,30 @@ async def list_rbac_members(
             await tenant_db.scalars(
                 select(RbacMemberLimit).where(
                     RbacMemberLimit.tenant_id == tenant_id,
-                    RbacMemberLimit.member_source == "platform",
-                    RbacMemberLimit.member_id == ptm.id,
+                    RbacMemberLimit.member_source == "tenant",
+                    RbacMemberLimit.member_id == tu.id,
                 )
             )
         ).all()
         limits = {row.item_id: row.cap for row in limits_rows}
-        role = ptm.role
+        role = tu.workspace_role
+        display = (
+            (f"{(person.first_name or '')} {(person.last_name or '')}".strip() if person is not None else "")
+            or tu.email_norm
+            or f"Tenant user {tu.id}"
+        )
         out.append(
             {
-                "member_source": "platform",
-                "member_id": int(ptm.id),
+                "member_source": "tenant",
+                "member_id": int(tu.id),
                 "name": display,
-                "email": user.email,
+                "email": tu.email_norm or "",
                 "role": role,
                 "bypass": is_tenant_admin(role),
                 "policy_ids": [int(x) for x in policy_ids],
                 "limits": limits,
             }
         )
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        tenant_users = (
-            await tenant_db.scalars(select(TenantUser).where(TenantUser.tenant_id == tenant_id))
-        ).all()
-        person_ids = [int(tu.person_id) for tu in tenant_users if tu.person_id is not None]
-        people_by_id = {}
-        if person_ids:
-            people_by_id = {
-                int(pp.id): pp
-                for pp in (
-                    await tenant_db.scalars(
-                        select(Person).where(Person.tenant_id == tenant_id, Person.id.in_(person_ids))
-                    )
-                ).all()
-            }
-        for tu in tenant_users:
-            person = people_by_id.get(int(tu.person_id)) if tu.person_id is not None else None
-            policy_ids = list(
-                await tenant_db.scalars(
-                    select(RbacMemberPolicy.policy_id).where(
-                        RbacMemberPolicy.tenant_id == tenant_id,
-                        RbacMemberPolicy.member_source == "tenant",
-                        RbacMemberPolicy.member_id == tu.id,
-                    )
-                )
-            )
-            limits_rows = (
-                await tenant_db.scalars(
-                    select(RbacMemberLimit).where(
-                        RbacMemberLimit.tenant_id == tenant_id,
-                        RbacMemberLimit.member_source == "tenant",
-                        RbacMemberLimit.member_id == tu.id,
-                    )
-                )
-            ).all()
-            limits = {row.item_id: row.cap for row in limits_rows}
-            role = tu.workspace_role
-            display = (
-                (f"{(person.first_name or '')} {(person.last_name or '')}".strip() if person is not None else "")
-                or tu.email_norm
-                or f"Tenant user {tu.id}"
-            )
-            out.append(
-                {
-                    "member_source": "tenant",
-                    "member_id": int(tu.id),
-                    "name": display,
-                    "email": tu.email_norm or "",
-                    "role": role,
-                    "bypass": is_tenant_admin(role),
-                    "policy_ids": [int(x) for x in policy_ids],
-                    "limits": limits,
-                }
-            )
     return out
 
 
@@ -513,10 +447,7 @@ async def set_member_policies(
     actor_member_id: int | None,
     request_id: str | None,
 ) -> None:
-    if member_source == "platform":
-        ptm, _user = await _member_role_platform(platform_db, tenant_id, member_id)
-        role = ptm.role
-    elif member_source == "tenant":
+    if member_source == "tenant":
         tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
         role = tu.workspace_role
     else:
@@ -587,10 +518,7 @@ async def set_member_limits(
     actor_member_id: int | None,
     request_id: str | None,
 ) -> None:
-    if member_source == "platform":
-        ptm, _ = await _member_role_platform(platform_db, tenant_id, member_id)
-        role = ptm.role
-    elif member_source == "tenant":
+    if member_source == "tenant":
         tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
         role = tu.workspace_role
     else:
@@ -653,10 +581,7 @@ async def get_member_effective(
     member_source: str,
     member_id: int,
 ) -> dict[str, Any]:
-    if member_source == "platform":
-        ptm, _ = await _member_role_platform(platform_db, tenant_id, member_id)
-        role = ptm.role
-    elif member_source == "tenant":
+    if member_source == "tenant":
         tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
         role = tu.workspace_role
     else:
@@ -897,17 +822,7 @@ async def get_member_person_link(
     person: Person | None = None
     how: str | None = None
 
-    if member_source == "platform":
-        _ptm, user = await _member_role_platform(platform_db, tenant_id, member_id)
-        person = await tenant_db.scalar(
-            select(Person).where(
-                Person.tenant_id == tenant_id,
-                Person.platform_user_id == str(user.id),
-            )
-        )
-        if person is not None:
-            how = "platform_user_id"
-    elif member_source == "tenant":
+    if member_source == "tenant":
         tenant_user = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
         if tenant_user.person_id is not None:
             person = await tenant_db.scalar(

@@ -37,7 +37,7 @@ async def test_tenant_mode_reset_password_no_tenant_token_returns_400_without_pl
         with pytest.raises(HTTPException) as exc:
             await reset_password(payload, request, platform_db)
     assert exc.value.status_code == 400
-    assert platform_db.scalar.await_count == 1
+    assert platform_db.scalar.await_count == 0  # no platform lookup at all (tenant lives in the company DB)
 
 
 @pytest.mark.asyncio

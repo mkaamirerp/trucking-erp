@@ -8,44 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import (
-    PlatformTenant,
-    PlatformTenantMember,
-    PlatformUser,
-)
+from app.models.platform import PlatformTenant
 from app.models.person import Person
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.utils.jwt_auth import TokenType, decode_token, extract_sv, get_token_from_request
-
-
-async def get_current_platform_user(request: Request, db: AsyncSession = Depends(get_db)) -> PlatformUser:
-    """
-    Authenticated platform user from access JWT only. No tenant host or membership required
-    (used for POST /auth/workspaces before a new tenant exists).
-    """
-    token, _ = get_token_from_request(request)
-    if not token:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
-
-    payload = decode_token(token, expected_type=TokenType.ACCESS)
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
-
-    sv = extract_sv(payload)
-    if sv is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
-
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(user_id)))
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-    if getattr(user, "status", "ACTIVE") != "ACTIVE":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated")
-    if int(getattr(user, "session_version", 1) or 1) != int(sv):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-
-    return user
 
 
 @dataclass
@@ -88,7 +54,7 @@ def tenant_actor_from(tu: TenantUser, person: Person | None) -> TenantActor:
 class CurrentUser:
     def __init__(
         self,
-        user: PlatformUser,
+        user: TenantActor,
         tenant: PlatformTenant,
         role: str | None,
         member_id: int | None,
@@ -173,7 +139,7 @@ async def get_current_workspace_owner(request: Request, db: AsyncSession = Depen
     if not sub or tenant_id is None or sv is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
     tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
-    if not tenant or not tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
+    if not tenant:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
     current = await load_tenant_mode_current_user(tenant, sub, int(sv), None)
     owner_uid = (tenant.owner_person_user_id or "").strip()
@@ -217,30 +183,4 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     if not tenant:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Tenant not found")
 
-    mode = getattr(tenant, "tenant_auth_mode", None) or "platform"
-
-    if tenant_uses_tenant_db_auth(mode):
-        return await load_tenant_mode_current_user(tenant, user_id_sub, sv, role)
-
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(user_id_sub)))
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-    if getattr(user, "status", "ACTIVE") != "ACTIVE":
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is deactivated")
-
-    if int(getattr(user, "session_version", 1) or 1) != int(sv):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-
-    membership = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.platform_user_id == user.id,
-            PlatformTenantMember.tenant_id == tenant.id,
-        )
-    )
-    if not membership:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User not part of tenant")
-
-    if membership.role:
-        role = membership.role
-
-    return CurrentUser(user=user, tenant=tenant, role=role, member_id=membership.id if membership else None)
+    return await load_tenant_mode_current_user(tenant, user_id_sub, sv, role)
