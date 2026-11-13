@@ -49,6 +49,17 @@
 
 ---
 
+## Platform admin page — company data that still lives on the platform (OWNER-NOTED 2026-11-13, LATER)
+
+Not part of the current signup / identity work. Handle when the platform admin page is built.
+
+- [ ] **Company secrets on the platform:** `tenant_integration_secrets` (platform DB) holds encrypted credentials for company integrations (IMAP email-intake mailboxes, fuel provider connections); the company DB keeps only the settings + `credential_ref`. Owner wants company data on the company side: decide whether these secrets move into each company's own database (key handling, rotation, who can read).
+- [ ] **Gmail pointer:** `platform_gmail_mailbox_index` (Gmail address -> company id) is only a lookup for the Google Pub/Sub webhook, which arrives with no company context. Gmail connection itself (account, tokens, scope) is already in the company DB. Owner's view: this belongs to the company side; decide how the webhook finds the company without a platform lookup (or keep the minimal pointer).
+- [ ] **Leftover signup tables (all empty):** `platform_workspace_intake_requests`, `platform_onboarding_payloads`, `signup_attempts`, `signup_otp_tokens`, `slug_reservations`, `platform_workspace_claims` — confirm unused, then drop in one platform migration (owner approval). `onboarding_token_lookup` (6 rows, unknown origin) — check what writes it.
+- [ ] **Platform admins:** `platform_admins` showed 0 rows on 2026-11-13 (approximate count) — verify exact count and how the owner signs in to the platform before Checkpoint B removes the `platform_users` stub.
+
+---
+
 ## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
 
 **Status:** Field set owner-approved 2026-11-12. **Not implemented** — no code, migration or deploy authorized; each phase needs owner GO. Starts after tenant login isolation (B1–B5, B7) is merged and verified.
