@@ -14,9 +14,11 @@ Phone (~390x844)
 
 /account-setup (after OTP, or open directly)
 - [ ] No stars, no "you'll stay on this page" text. Buttons: Save and continue, Save and finish later, Skip for now (-> dashboard).
-- [ ] Company address is EMPTY (not your owner address). "Same as owner address" fills it only when clicked.
+- [ ] First open: company address (street, city, province/state, postal, country) is pre-filled with YOUR owner address, all editable; no "Same as owner address" button.
+- [ ] Change the street, Save and finish later, reopen: your edited value shows (not the owner's). People > your record still has the original address.
+- [ ] Fresh workspace, click Skip for now, reopen: still pre-filled from owner (nothing was stored).
 - [ ] "From signup" shows company name + owner name + email, no address.
-- [ ] Pick a country (e.g. United States), click Back to home, return: still United States. Reload: still United States.
+- [ ] Pick a different country (e.g. United States), click Back to home, return: still United States. Reload: still United States.
 - [ ] Dashboard opens with nothing filled in; you are never sent back to setup.
 
 Phone (~390x844): same /account-setup items; buttons stack, no sideways scroll.

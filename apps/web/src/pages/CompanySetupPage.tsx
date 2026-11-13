@@ -55,8 +55,13 @@ export default function CompanySetupPage() {
     setCountryState(code);
     writeSaved(countryKey, code);
   };
-  const applyDefaultCountry = (code: string | null | undefined) => {
-    if (code && !countryChosen.current) setCountryState(code);
+  // Set once a saved company country or the owner's country is applied; the IP guess never overrides it.
+  const countryLocked = useRef(false);
+  const applyDefaultCountry = (code: string | null | undefined, fromData = false) => {
+    if (!code || countryChosen.current) return;
+    if (!fromData && countryLocked.current) return;
+    if (fromData) countryLocked.current = true;
+    setCountryState(code);
   };
 
   useEffect(() => {
@@ -68,20 +73,42 @@ export default function CompanySetupPage() {
         if (!pre) return;
         setPrefill(pre);
         const addr = pre.address;
+        const saved = Boolean(addr && (addr.street || addr.city || addr.region || addr.postal || addr.country));
         setForm((f) => ({
           ...f,
-          street: f.street || addr?.street || "",
-          city: f.city || addr?.city || "",
-          region: f.region || addr?.region || "",
-          postal: f.postal || addr?.postal || "",
           dot_number: f.dot_number || pre.usdot_number || "",
           mc_number: f.mc_number || pre.mc_number || "",
           cvor_number: f.cvor_number || pre.cvor_number || "",
           hst_number: f.hst_number || pre.hst_number || "",
           operator_license: f.operator_license || pre.operator_license || "",
+          ...(saved
+            ? {
+                street: addr?.street || "",
+                city: addr?.city || "",
+                region: addr?.region || "",
+                postal: addr?.postal || "",
+              }
+            : {}),
         }));
-        // Only a country the company already saved counts here; the server sends "" when none was ever chosen.
-        applyDefaultCountry(pre.address?.country || null);
+        if (saved) {
+          // A saved company address (even partial) is shown as-is and never overwritten by the owner's.
+          applyDefaultCountry(addr?.country || null, true);
+          return;
+        }
+        // First open: start from the owner's address (authenticated); every field stays editable.
+        getOwnerAddress()
+          .then((o) => {
+            if (cancelled) return;
+            setForm((f) => ({
+              ...f,
+              street: f.street || o.street,
+              city: f.city || o.city,
+              region: f.region || o.region,
+              postal: f.postal || o.postal,
+            }));
+            applyDefaultCountry(o.country || null, true);
+          })
+          .catch(() => {});
       })
       .catch(() => {});
     return () => {
@@ -107,22 +134,6 @@ export default function CompanySetupPage() {
   }, [geoCountry]);
 
   const rule = postalRule(country);
-
-  const copyOwnerAddress = async () => {
-    setError(null);
-    try {
-      const a = await getOwnerAddress();
-      if (!a.street && !a.city && !a.postal) {
-        setError("No owner address found to copy.");
-        return;
-      }
-      setForm((f) => ({ ...f, street: a.street, city: a.city, region: a.region, postal: a.postal }));
-      if (a.country) pickCountry(a.country);
-      setFieldErrors({});
-    } catch (err: any) {
-      setError(err?.message?.slice(0, 300) || "Could not load the owner address.");
-    }
-  };
 
   const save = async (saveForLater: boolean) => {
     setError(null);
@@ -224,9 +235,6 @@ export default function CompanySetupPage() {
           <div className="trk-grid">
             <div className="trk-field trk-full">
               <div className="trk-label">Company address (this company's own address)</div>
-              <button type="button" className="trk-linkbtn" onClick={copyOwnerAddress}>
-                Same as owner address
-              </button>
             </div>
 
             <div className="trk-field">

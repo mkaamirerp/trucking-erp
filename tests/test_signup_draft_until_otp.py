@@ -852,3 +852,43 @@ async def test_verify_otp_stores_owner_phone_as_e164(typed, want):
     async with AsyncSessionLocal() as db:
         owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email))
         assert owner.phone == want
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_company_address_starts_from_owner_address_and_editing_it_leaves_owner_unchanged():
+    from app.core.database import AsyncSessionLocal
+    from app.models.platform import PlatformCompanyProfile, PlatformOwnerProfile, PlatformTenant
+    from tests.support.signup_flow import async_signup_and_commit
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    async with _client() as ac:
+        _sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
+        assert vr.status_code == 200, vr.text
+        h = {"host": f"{slug}.truckerp.me", "Cookie": f"access_token={cookie_from_response(vr, 'access_token')}"}
+        owner_addr = {"street": "12 Owner Lane", "city": "Brampton", "region": "ON", "postal": "L6Y 1A1", "country": "CA"}
+
+        # fresh owner: no company address saved; the page's source for the starting values is the owner's People row
+        assert (await ac.get("/api/v1/me/owner-address", headers=h)).json() == owner_addr
+        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
+        assert "address" not in pre
+        async with AsyncSessionLocal() as db:  # skipping stores nothing
+            t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+            assert await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id)) is None
+
+        # edit + save (partly): the company's own value is shown on reopen
+        r = await ac.post(
+            "/api/v1/public/company-setup",
+            json={"address": {"street": "99 Depot Rd", "city": "Kitchener", "country": "CA"}},
+            headers=h,
+        )
+        assert r.status_code == 200, r.text
+        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
+        assert pre["address"]["street"] == "99 Depot Rd" and pre["address"]["city"] == "Kitchener"
+
+        # owner address (People row and platform profile) unchanged
+        assert (await ac.get("/api/v1/me/owner-address", headers=h)).json() == owner_addr
+    async with AsyncSessionLocal() as db:
+        owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email))
+        assert (owner.address_street, owner.address_city, owner.address_postal_code) == ("12 Owner Lane", "Brampton", "L6Y 1A1")
