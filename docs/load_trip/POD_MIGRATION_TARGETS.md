@@ -1,5 +1,7 @@
 # I14 POD migration targets
 
+> **Retired 2026-11-13:** the tenant graph is a single line (x5 revisions only, one head, `f03_custody_event_corrections_x5`). The FMP sibling revisions named below no longer exist; this document is kept as history.
+
 The tenant graph has two approved heads until a later owner-approved merge:
 
 - `i14_load_pod_evidence` — child of `dw1d_load_commercial_evidence_retention_varchar32`

@@ -28,14 +28,6 @@ def _require_playground():
         pytest.fail("TRUCKERP_DEV_PLAYGROUND=1 is required for RBAC disposable DB tests")
 
 
-def test_rbac_migration_fmp_lineage_proves_upgrade_downgrade(_require_playground, postgres_admin_url: str) -> None:
-    prove_rbac_migration_lineage(
-        postgres_admin_url,
-        revision="rbac_policy_foundation_fmp",
-        down_revision="dispatch_cp3_trip_movement_route_fmp",
-    )
-
-
 def test_rbac_migration_x5_lineage_proves_upgrade_downgrade(_require_playground, postgres_admin_url: str) -> None:
     prove_rbac_migration_lineage(
         postgres_admin_url,

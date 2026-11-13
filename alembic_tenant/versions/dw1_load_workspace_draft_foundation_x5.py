@@ -1,9 +1,9 @@
-"""Load workspace draft + commercial evidence foundation (DW-1) (x5 tenant lineage only).
+"""Load workspace draft + commercial evidence foundation (DW-1).
 
 Revision ID: dw1_load_workspace_draft_foundation_x5
 Revises: dw0_merge_tenant_heads_noop_x5
 
-STOP: sibling is dw1f2a3b4c5d6 — never apply both.
+Retired FMP sibling: dw1f2a3b4c5d6 (single tenant line).
 """
 
 from __future__ import annotations

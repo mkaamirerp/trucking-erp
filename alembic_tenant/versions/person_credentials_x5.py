@@ -1,9 +1,9 @@
-"""person_credentials — x5 tenant lineage only.
+"""person_credentials.
 
 Revision ID: person_credentials_x5
 Revises: merge_tenant_workspace_into_users_x5
 
-STOP: sibling is person_credentials_fmp — never apply both.
+Retired FMP sibling: person_credentials_fmp (single tenant line).
 """
 
 from __future__ import annotations

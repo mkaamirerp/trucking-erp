@@ -3,7 +3,7 @@
 Revision ID: people_email_unique_x5
 Revises: drop_drivers_contact_columns_x5
 
-STOP: sibling is people_email_unique_fmp — never apply both.
+Retired FMP sibling: people_email_unique_fmp (single tenant line).
 """
 
 from __future__ import annotations

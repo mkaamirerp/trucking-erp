@@ -1,9 +1,9 @@
-"""FMP tenant-scoped composite FK (x5 tenant lineage only).
+"""FMP tenant-scoped composite FK.
 
 Revision ID: fmp02_fmp_tenant_scope_x5
 Revises: fmp01_future_movement_plan_x5
 
-STOP: sibling is fmp02_fmp_tenant_scope — never apply both.
+Retired FMP sibling: fmp02_fmp_tenant_scope (single tenant line).
 """
 
 from __future__ import annotations

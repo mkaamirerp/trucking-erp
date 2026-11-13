@@ -3,7 +3,7 @@
 Revision ID: dw0_merge_tenant_heads_noop_x5
 Revises: tenant_users_person_link_x5
 
-STOP: sibling is dw0_merge_tenant_heads_a1b2_x5 — never apply both.
+Retired FMP sibling: dw0_merge_tenant_heads_a1b2_x5 (single tenant line).
 """
 
 from __future__ import annotations

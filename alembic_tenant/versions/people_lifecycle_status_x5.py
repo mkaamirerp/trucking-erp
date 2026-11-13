@@ -1,9 +1,9 @@
-"""People lifecycle status — x5 tenant lineage only.
+"""People lifecycle status.
 
 Revision ID: people_lifecycle_status_x5
 Revises: rbac_policy_foundation_x5
 
-STOP: sibling is people_lifecycle_status_fmp — never apply both.
+Retired FMP sibling: people_lifecycle_status_fmp (single tenant line).
 """
 
 from __future__ import annotations

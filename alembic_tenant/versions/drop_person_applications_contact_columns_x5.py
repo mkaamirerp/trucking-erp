@@ -1,9 +1,9 @@
-"""Drop person_applications denormalized contact — x5 tenant lineage only.
+"""Drop person_applications denormalized contact.
 
 Revision ID: drop_person_applications_contact_columns_x5
 Revises: people_document_upload_tokens_x5
 
-STOP: sibling is drop_person_applications_contact_columns_fmp — never apply both.
+Retired FMP sibling: drop_person_applications_contact_columns_fmp (single tenant line).
 """
 
 from __future__ import annotations

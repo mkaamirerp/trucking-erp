@@ -3,7 +3,7 @@
 Revision ID: people_documents_person_scope_x5
 Revises: people_directory_expansion_x5
 
-STOP: sibling is people_documents_person_scope_fmp — never apply both.
+Retired FMP sibling: people_documents_person_scope_fmp (single tenant line).
 """
 
 from __future__ import annotations

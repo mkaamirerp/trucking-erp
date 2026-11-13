@@ -46,13 +46,7 @@ HEAD_COUNT=$(printf "%s\n" "$HEADS_OUT" | grep -c '(head)' || true)
 if [ "${HEAD_COUNT:-0}" -ne 1 ]; then
   echo "Refusing alembic upgrade head: tenant graph has ${HEAD_COUNT} heads."
   echo "$HEADS_OUT"
-  echo "Use scripts/tenant_upgrade_revision.sh with an explicit revision."
-  echo "  x5 tenants (no DW-1): i14_load_pod_evidence_x5"
-  echo "  dw1c tenants (no POD): i14_load_pod_evidence"
-  echo "See docs/load_trip/POD_MIGRATION_TARGETS.md"
-  echo "  People unique-email split (2 heads): people_email_unique_fmp | people_email_unique_x5"
-  echo "  D2 drivers licence drop (2 heads): drop_drivers_license_columns_fmp | drop_drivers_license_columns_x5"
-  echo "  (pin branch; see docs/people_driver/PEOPLE_SOT_MASTER_PLAN.md)"
+  echo "The tenant migration line must have exactly one head. Fix the graph before upgrading."
   exit 1
 fi
 

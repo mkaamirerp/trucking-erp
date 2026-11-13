@@ -2,7 +2,7 @@
 
 Revision ID: people_hire_packets_x5
 Revises: people_documents_person_scope_x5
-STOP: sibling is people_hire_packets_fmp — never apply both.
+Retired FMP sibling: people_hire_packets_fmp (single tenant line).
 """
 
 from alembic_tenant.people_hire_packets_ddl import (

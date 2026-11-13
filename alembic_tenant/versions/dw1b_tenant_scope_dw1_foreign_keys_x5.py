@@ -1,9 +1,9 @@
-"""DW-1 tenant-scoped composite FKs (x5 tenant lineage only).
+"""DW-1 tenant-scoped composite FKs.
 
 Revision ID: dw1b_tenant_scope_dw1_foreign_keys_x5
 Revises: dw1_load_workspace_draft_foundation_x5
 
-STOP: sibling is dw1b_tenant_scope_dw1_foreign_keys — never apply both.
+Retired FMP sibling: dw1b_tenant_scope_dw1_foreign_keys (single tenant line).
 """
 
 from __future__ import annotations

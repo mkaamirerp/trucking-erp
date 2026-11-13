@@ -1,9 +1,9 @@
-"""RBAC policy foundation — x5 tenant lineage only.
+"""RBAC policy foundation.
 
 Revision ID: rbac_policy_foundation_x5
 Revises: dispatch_cp3_trip_movement_route_x5
 
-STOP: sibling is rbac_policy_foundation_fmp — never apply both.
+Retired FMP sibling: rbac_policy_foundation_fmp (single tenant line).
 """
 
 from __future__ import annotations

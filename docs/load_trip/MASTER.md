@@ -120,7 +120,7 @@ Canonical one-page rule: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](.
 
 **Testing rule:** use isolated copies of real `tenant_demo` business data; never write to `tenant_demo`. No new test infrastructure unless separately approved.
 
-**I9 testing follow-up resolved (`0e877db`, 2026-10-18):** `scripts/demo_clone_runner.py` now defaults disposable clones to explicit DW-1 revision `dw1d_load_commercial_evidence_retention_varchar32` (overridable; `--baseline-only` skips upgrade; `head`/`heads` refused) and passes both `TENANT_DATABASE_URL` and `ALEMBIC_TENANT_DATABASE_URL` to tests. Reported: 23 clone-runner tests and 11 I9/I26 tests pass on a sanitized disposable demo-data clone; clone dropped; source `tenant_demo` unchanged. Other module/POD migration targets must still be selected explicitly when needed. No deployment.
+**I9 testing follow-up resolved (`0e877db`, 2026-10-18):** `scripts/demo_clone_runner.py` defaulted disposable clones to an explicit DW-1 revision (since 2026-11-13: the single-line tenant pin `f03_custody_event_corrections_x5`; overridable; `--baseline-only` skips upgrade; `head`/`heads` refused) and passes both `TENANT_DATABASE_URL` and `ALEMBIC_TENANT_DATABASE_URL` to tests. Reported: 23 clone-runner tests and 11 I9/I26 tests pass on a sanitized disposable demo-data clone; clone dropped; source `tenant_demo` unchanged. Other module/POD migration targets must still be selected explicitly when needed. No deployment.
 
 
 
@@ -576,7 +576,7 @@ Primary detail: Appendix H; §12 / §13A / §13C.
 - **Workspace boundary:** Load Workspace exposes Follow-up Dispatch as an **entry/navigation** surface; APIs live under `/api/v1/future-movement-plans` with `trips.records` / custody authz bindings. Operational assignment authority remains Trip/Dispatch services.
 - **Yard drop instruction:** `load_dispatch_instructions` records *"Drop yard — instructed by Dispatch"* (`yard_drop_instructed`) with actor/time/load/inbound trip/terminal; not custody and not `Load.status`.
 - **Commercial cancel v1:** cancel is blocked while an open FMP reservation exists (`LOAD_HAS_OPEN_FUTURE_MOVEMENT_PLAN`); disposition the plan first.
-- **Still owner-open:** unattended yard drop auto-completing inbound Trip; full multi-load manifest editor polish; production tenant migration from `i14_load_pod_evidence` head (see migration revision `fmp01_future_movement_plan`).
+- **Still owner-open:** unattended yard drop auto-completing inbound Trip; full multi-load manifest editor polish; production tenant migration (done 2026-11-13: tenants now at `f03_custody_event_corrections_x5`; see `fmp01_future_movement_plan_x5`).
 
 ---
 

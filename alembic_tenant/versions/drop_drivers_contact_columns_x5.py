@@ -1,9 +1,9 @@
-"""D1 drop drivers contact columns — x5 tenant lineage only.
+"""D1 drop drivers contact columns.
 
 Revision ID: drop_drivers_contact_columns_x5
 Revises: drop_driver_onboarding_submissions_x5
 
-STOP: sibling is drop_drivers_contact_columns_fmp — never apply both.
+Retired FMP sibling: drop_drivers_contact_columns_fmp (single tenant line).
 """
 
 from __future__ import annotations

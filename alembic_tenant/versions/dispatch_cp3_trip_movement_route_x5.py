@@ -1,9 +1,9 @@
-"""Dispatch CP3: trips movement route columns — x5 tenant lineage only.
+"""Dispatch CP3: trips movement route columns.
 
 Revision ID: dispatch_cp3_trip_movement_route_x5
 Revises: f02_trailer_placement_x5
 
-STOP: sibling is dispatch_cp3_trip_movement_route_fmp — never apply both.
+Retired FMP sibling: dispatch_cp3_trip_movement_route_fmp (single tenant line).
 """
 
 from __future__ import annotations

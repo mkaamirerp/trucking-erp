@@ -144,7 +144,7 @@ async def f02_ready(integration_scope):
         if not await _f02_schema_ready(db):
             await engine.dispose()
             pytest.skip(
-                "F02 columns missing; apply f02_trailer_placement_x5 or f02_trailer_placement_fmp "
+                "F02 columns missing; apply f02_trailer_placement_x5 "
                 "via scripts/tenant_upgrade_revision.sh on this tenant DB"
             )
     try:

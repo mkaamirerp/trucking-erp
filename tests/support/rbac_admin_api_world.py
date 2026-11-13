@@ -29,8 +29,8 @@ from tests.support.rbac_disposable import (
 _SLUG = "rbacapi"
 _OTHER_SLUG = "rbacapiother"
 _NO_RBAC_SLUG = "rbacapinorbac"
-_MIGRATION_RBAC = "rbac_policy_foundation_fmp"
-_MIGRATION_PRE_RBAC = "dispatch_cp3_trip_movement_route_fmp"
+_MIGRATION_RBAC = "rbac_policy_foundation_x5"
+_MIGRATION_PRE_RBAC = "dispatch_cp3_trip_movement_route_x5"
 
 
 def _db_name(url: str) -> str:

@@ -1,9 +1,9 @@
-"""F-02 trailer confirmed placement: x5 tenant lineage only.
+"""F-02 trailer confirmed placement.
 
 Revision ID: f02_trailer_placement_x5
 Revises: eq01_equipment_attachments_x5
 
-STOP: sibling is f02_trailer_placement_fmp — never apply both.
+Retired FMP sibling: f02_trailer_placement_fmp (single tenant line).
 """
 
 from __future__ import annotations

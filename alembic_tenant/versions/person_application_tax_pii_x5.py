@@ -2,7 +2,7 @@
 
 Revision ID: person_application_tax_pii_x5
 Revises: drop_person_applications_contact_columns_x5
-STOP: sibling is person_application_tax_pii_fmp — never apply both.
+Retired FMP sibling: person_application_tax_pii_fmp (single tenant line).
 """
 
 from alembic_tenant.person_application_tax_pii_ddl import (

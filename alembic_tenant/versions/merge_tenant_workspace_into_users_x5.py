@@ -1,9 +1,9 @@
-"""Merge tenant_workspace_members into tenant_users — x5 tenant lineage only.
+"""Merge tenant_workspace_members into tenant_users.
 
 Revision ID: merge_tenant_workspace_into_users_x5
 Revises: people_employee_number_x5
 
-STOP: sibling is merge_tenant_workspace_into_users_fmp — never apply both.
+Retired FMP sibling: merge_tenant_workspace_into_users_fmp (single tenant line).
 """
 
 from __future__ import annotations

@@ -1,9 +1,9 @@
-"""tenant_users person link + drop name columns (x5 tenant lineage only).
+"""tenant_users person link + drop name columns.
 
 Revision ID: tenant_users_person_link_x5
 Revises: people_user_id_x5
 
-STOP: sibling is tenant_users_person_link_fmp - never apply both.
+Retired FMP sibling: tenant_users_person_link_fmp (single tenant line).
 """
 
 from __future__ import annotations

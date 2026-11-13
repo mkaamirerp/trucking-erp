@@ -55,17 +55,12 @@ def test_database_uniqueness_prevents_one_driver_or_trailer_claimed_by_two_truck
         assert by_name[name].dialect_options["postgresql"]["where"] is not None
 
 
-def test_sibling_revision_heads_are_independent_and_branch_specific():
+def test_tenant_graph_is_one_line_through_eq01_and_f02():
     repo = Path(__file__).resolve().parents[1]
     cfg = Config(str(repo / "alembic_tenant.ini"))
     script = ScriptDirectory.from_config(cfg)
-    assert set(script.get_heads()) == {
-        "f02_trailer_placement_fmp",
-        "f02_trailer_placement_x5",
-    }
-    assert script.get_revision("f02_trailer_placement_fmp").down_revision == "eq01_equipment_attachments_fmp"
+    assert script.get_heads() == ["f03_custody_event_corrections_x5"]
     assert script.get_revision("f02_trailer_placement_x5").down_revision == "eq01_equipment_attachments_x5"
-    assert script.get_revision("eq01_equipment_attachments_fmp").down_revision == "ln01_load_number_periods_fmp"
     assert script.get_revision("eq01_equipment_attachments_x5").down_revision == "ln01_load_number_periods_x5"
 
 

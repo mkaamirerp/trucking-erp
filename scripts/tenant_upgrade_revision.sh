@@ -1,18 +1,15 @@
 #!/usr/bin/env bash
 # Upgrade one tenant database to an explicit revision. Refuses "head".
-# While the I14 POD branches are split, the only allowed targets are
-# i14_load_pod_evidence_x5 (from x5) and i14_load_pod_evidence (from dw1c).
+# The tenant graph is a single line; the target must be a revision ahead of the database.
 #
-#   bash scripts/tenant_upgrade_revision.sh i14_load_pod_evidence_x5
+#   bash scripts/tenant_upgrade_revision.sh f03_custody_event_corrections_x5
 #
 # Must run inside truckerp-api at /app with ALEMBIC_TENANT_DATABASE_URL set.
 set -euo pipefail
 
 TARGET="${1:-}"
 if [ -z "$TARGET" ] || [ "$TARGET" = "head" ] || [ "$TARGET" = "heads" ]; then
-  echo "Refusing upgrade head. Pass an explicit revision."
-  echo "  x5 tenants (no DW-1): i14_load_pod_evidence_x5"
-  echo "  dw1c tenants (no POD): i14_load_pod_evidence"
+  echo "Refusing upgrade head. Pass an explicit revision (the pin is settings.tenant_alembic_target_rev)."
   exit 1
 fi
 

@@ -1,4 +1,4 @@
-"""EQ01 physical equipment state: x5/POD/ln01 tenant lineage only.
+"""EQ01 physical equipment state.
 
 Revision ID: eq01_equipment_attachments_x5
 Revises: ln01_load_number_periods_x5

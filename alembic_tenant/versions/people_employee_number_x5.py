@@ -3,7 +3,7 @@
 Revision ID: people_employee_number_x5
 Revises: person_application_tax_pii_x5
 
-STOP: sibling is people_employee_number_fmp — never apply both.
+Retired FMP sibling: people_employee_number_fmp (single tenant line).
 """
 
 from __future__ import annotations

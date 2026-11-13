@@ -336,7 +336,7 @@ def disposable_tenant_db(postgres_admin_url: str) -> Iterator[tuple[str, session
             "ALEMBIC_TENANT_DATABASE_URL": async_url,
             "TENANT_DATABASE_URL": async_url,
         }
-        result = alembic_tenant(env, "upgrade", "rbac_policy_foundation_fmp")
+        result = alembic_tenant(env, "upgrade", "rbac_policy_foundation_x5")
         assert result.returncode == 0, result.stderr or result.stdout
         engine = create_engine(tenant_sync_url)
         factory = sessionmaker(bind=engine)

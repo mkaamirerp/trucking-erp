@@ -1,9 +1,9 @@
-"""Drop people licence columns — x5 tenant lineage only.
+"""Drop people licence columns.
 
 Revision ID: drop_people_licence_columns_x5
 Revises: person_credentials_x5
 
-STOP: sibling is drop_people_licence_columns_fmp — never apply both.
+Retired FMP sibling: drop_people_licence_columns_fmp (single tenant line).
 """
 
 from __future__ import annotations

@@ -27,8 +27,8 @@ from tests.support.rbac_disposable import (
 
 _SLUG = "rbacapi"
 _NO_RBAC_SLUG = "rbacapinorbac"
-_MIGRATION_RBAC = "rbac_policy_foundation_fmp"
-_MIGRATION_PRE_RBAC = "dispatch_cp3_trip_movement_route_fmp"
+_MIGRATION_RBAC = "rbac_policy_foundation_x5"
+_MIGRATION_PRE_RBAC = "dispatch_cp3_trip_movement_route_x5"
 ADMIN_EMAIL = "rbac-proof-admin@truckerp.me"
 PROOF_PASSWORD = os.environ.get("RBAC_PROOF_PASSWORD", "RbacProof2026!")
 

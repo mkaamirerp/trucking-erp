@@ -6,10 +6,10 @@
 
 | Item | Value |
 |------|--------|
-| Default clone upgrade | `dw1d_load_commercial_evidence_retention_varchar32` |
+| Default clone upgrade | `f03_custody_event_corrections_x5` (the tenant pin, `settings.tenant_alembic_target_rev`) |
 | Constant | `DEFAULT_DEMO_CLONE_TENANT_REVISION` in `scripts/demo_clone_runner.py` |
 
-This revision is on the **DW-1** line from production’s current stamp (`x5y6z7a8b9c0` via merge `dw0_merge_tenant_heads_a1b2_x5`). It matches the Load/workspace ORM columns used on `gpt-review` (for example `loads.promotion_origin_workspace_draft_id`). Clones left at the dump baseline alone will not match current app models.
+This revision is the head of the single tenant migration line and matches the Load/workspace ORM columns (for example `loads.promotion_origin_workspace_draft_id`). Clones left at the dump baseline alone will not match current app models.
 
 **Never** use `alembic upgrade head` or `heads` on clones. The runner refuses those targets.
 

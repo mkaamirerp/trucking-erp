@@ -1,9 +1,9 @@
-"""D2 drop drivers licence columns — x5 tenant lineage only.
+"""D2 drop drivers licence columns.
 
 Revision ID: drop_drivers_license_columns_x5
 Revises: people_email_unique_x5
 
-STOP: sibling is drop_drivers_license_columns_fmp — never apply both.
+Retired FMP sibling: drop_drivers_license_columns_fmp (single tenant line).
 """
 
 from __future__ import annotations

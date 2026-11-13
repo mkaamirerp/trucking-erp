@@ -1,9 +1,9 @@
-"""DW-1 column-specific SET NULL composite FKs (x5 tenant lineage only).
+"""DW-1 column-specific SET NULL composite FKs.
 
 Revision ID: dw1c_composite_fk_set_null_optional_columns_x5
 Revises: dw1b_tenant_scope_dw1_foreign_keys_x5
 
-STOP: sibling is dw1c_composite_fk_set_null_optional_columns — never apply both.
+Retired FMP sibling: dw1c_composite_fk_set_null_optional_columns (single tenant line).
 """
 
 from __future__ import annotations

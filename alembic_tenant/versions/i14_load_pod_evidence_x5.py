@@ -1,7 +1,6 @@
 """I14 V1: append-only Proof of Delivery evidence for tenants still at x5.
 
-Same table as i14_load_pod_evidence. This revision is the x5 branch only.
-Do not run it on a database that already applied i14_load_pod_evidence.
+POD evidence table (single tenant line).
 
 Revision ID: i14_load_pod_evidence_x5
 Revises: x5y6z7a8b9c0

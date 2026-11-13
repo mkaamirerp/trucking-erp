@@ -25,7 +25,7 @@ _S0_DB_OTHER = "tenant_pytest_dispatch_s0_auth_b"
 _S0_SLUG = "dispatchs0"
 _S0_OTHER_SLUG = "dispatchs0other"
 _PRODUCTION_HOSTS = frozenset({"172.29.0.4", "truckerp-postgres", "localhost", "127.0.0.1", "::1"})
-_MIGRATION_REV = "dispatch_cp3_trip_movement_route_fmp"
+_MIGRATION_REV = "dispatch_cp3_trip_movement_route_x5"
 
 
 def _db_name(url: str) -> str:

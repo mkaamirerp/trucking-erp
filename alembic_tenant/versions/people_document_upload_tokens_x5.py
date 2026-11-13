@@ -2,7 +2,7 @@
 
 Revision ID: people_document_upload_tokens_x5
 Revises: people_hire_packets_x5
-STOP: sibling is people_document_upload_tokens_fmp — never apply both.
+Retired FMP sibling: people_document_upload_tokens_fmp (single tenant line).
 """
 
 from alembic_tenant.people_document_upload_tokens_ddl import (

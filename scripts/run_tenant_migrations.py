@@ -6,8 +6,7 @@ Legacy host-side helper: resolves a tenant slug to a DB URL and runs one tenant 
 ``scripts/tenant_upgrade_revision.sh`` in ``truckerp-api`` (preflight + env gate).
 See ``docs/load_trip/POD_MIGRATION_TARGETS.md``.
 
-While ``i14_load_pod_evidence`` and ``i14_load_pod_evidence_x5`` are both heads, ``head`` is
-refused. Pass one of those revisions explicitly. A single future head restores ``head``.
+The tenant graph is a single line; pass the target revision (or omit it for the single head).
 
 Usage (from project root, with DATABASE_URL or POSTGRES_ADMIN_URL set):
   PYTHONPATH=. python scripts/run_tenant_migrations.py <tenant_slug> <revision>
@@ -100,8 +99,7 @@ def main() -> None:
     if len(sys.argv) not in (2, 3):
         print(
             "Usage: PYTHONPATH=. python scripts/run_tenant_migrations.py <tenant_slug> [revision]\n\n"
-            "While the I14 POD heads are split, revision is required and must be\n"
-            "i14_load_pod_evidence_x5 or i14_load_pod_evidence. head is refused.\n",
+            "revision is optional; omitted or head means the single tenant head.\n",
             file=sys.stderr,
         )
         sys.exit(2)

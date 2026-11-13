@@ -1,9 +1,9 @@
-"""People Directory scalar columns on people — x5 tenant lineage only.
+"""People Directory scalar columns on people.
 
 Revision ID: people_directory_scalar_columns_x5
 Revises: drop_drivers_license_columns_x5
 
-STOP: sibling is people_directory_scalar_columns_fmp — never apply both.
+Retired FMP sibling: people_directory_scalar_columns_fmp (single tenant line).
 """
 
 from __future__ import annotations

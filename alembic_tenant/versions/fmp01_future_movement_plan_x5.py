@@ -1,9 +1,9 @@
-"""Future Movement Plan foundation (x5 tenant lineage only).
+"""Future Movement Plan foundation.
 
 Revision ID: fmp01_future_movement_plan_x5
 Revises: dw1d_load_commercial_evidence_retention_varchar32_x5
 
-STOP: sibling is fmp01_future_movement_plan — never apply both.
+Retired FMP sibling: fmp01_future_movement_plan (single tenant line).
 """
 
 from __future__ import annotations

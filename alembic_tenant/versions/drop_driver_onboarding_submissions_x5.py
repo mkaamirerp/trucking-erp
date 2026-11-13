@@ -1,9 +1,9 @@
-"""Drop legacy driver_onboarding_submissions — x5 lineage only.
+"""Drop legacy driver_onboarding_submissions.
 
 Revision ID: drop_driver_onboarding_submissions_x5
 Revises: people_lifecycle_status_x5
 
-STOP: sibling is drop_driver_onboarding_submissions_fmp — never apply both.
+Retired FMP sibling: drop_driver_onboarding_submissions_fmp (single tenant line).
 """
 
 from __future__ import annotations

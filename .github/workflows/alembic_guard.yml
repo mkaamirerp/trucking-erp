@@ -69,86 +69,20 @@ jobs:
           fi
           echo "Platform Alembic single head: $OUT"
 
-      - name: Check tenant heads (single or approved I14 POD pair)
+      - name: Check single head (tenant)
         run: |
           OUT=$(python -m alembic -c alembic_tenant.ini heads 2>&1) || {
             echo "Tenant Alembic heads command failed."
             echo "$OUT"
             exit 1
           }
-          HEAD_IDS=$(printf "%s\n" "$OUT" | sed -n 's/^\([A-Za-z0-9_]*\) (head).*/\1/p' | sort)
-          HEAD_COUNT=$(printf "%s\n" "$HEAD_IDS" | grep -c . || true)
-          APPROVED_POD_HEADS="$(printf '%s\n' i14_load_pod_evidence i14_load_pod_evidence_x5 | sort)"
-          APPROVED_RBAC_HEADS="$(printf '%s\n' rbac_policy_foundation_fmp rbac_policy_foundation_x5 | sort)"
-          APPROVED_PEOPLE_LIFECYCLE_HEADS="$(printf '%s\n' people_lifecycle_status_fmp people_lifecycle_status_x5 | sort)"
-          APPROVED_DROP_DOS_HEADS="$(printf '%s\n' drop_driver_onboarding_submissions_fmp drop_driver_onboarding_submissions_x5 | sort)"
-          APPROVED_DROP_DRIVERS_CONTACT_HEADS="$(printf '%s\n' drop_drivers_contact_columns_fmp drop_drivers_contact_columns_x5 | sort)"
-          APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS="$(printf '%s\n' people_email_unique_fmp people_email_unique_x5 | sort)"
-          APPROVED_DROP_DRIVERS_LICENSE_HEADS="$(printf '%s\n' drop_drivers_license_columns_fmp drop_drivers_license_columns_x5 | sort)"
-          APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS="$(printf '%s\n' people_directory_scalar_columns_fmp people_directory_scalar_columns_x5 | sort)"
-          APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS="$(printf '%s\n' people_directory_expansion_fmp people_directory_expansion_x5 | sort)"
-          APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS="$(printf '%s\n' people_documents_person_scope_fmp people_documents_person_scope_x5 | sort)"
-          APPROVED_PEOPLE_HIRE_PACKETS_HEADS="$(printf '%s\n' people_hire_packets_fmp people_hire_packets_x5 | sort)"
-          APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS="$(printf '%s\n' people_document_upload_tokens_fmp people_document_upload_tokens_x5 | sort)"
-          APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS="$(printf '%s\n' drop_person_applications_contact_columns_fmp drop_person_applications_contact_columns_x5 | sort)"
-          APPROVED_PERSON_APPLICATION_TAX_PII_HEADS="$(printf '%s\n' person_application_tax_pii_fmp person_application_tax_pii_x5 | sort)"
-          APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS="$(printf '%s\n' people_employee_number_fmp people_employee_number_x5 | sort)"
-          APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS="$(printf '%s\n' merge_tenant_workspace_into_users_fmp merge_tenant_workspace_into_users_x5 | sort)"
-          if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
-            echo "Tenant Alembic single head: $OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_MERGE_TENANT_WORKSPACE_INTO_USERS_HEADS" ]; then
-            echo "Tenant Alembic approved merge tenant_workspace_members into tenant_users split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_EMPLOYEE_NUMBER_HEADS" ]; then
-            echo "Tenant Alembic approved people employee_number split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PERSON_APPLICATION_TAX_PII_HEADS" ]; then
-            echo "Tenant Alembic approved person_application tax PII split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_DROP_PERSON_APPLICATIONS_CONTACT_HEADS" ]; then
-            echo "Tenant Alembic approved drop person_applications contact split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DOCUMENT_UPLOAD_TOKENS_HEADS" ]; then
-            echo "Tenant Alembic approved people document upload tokens split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_HIRE_PACKETS_HEADS" ]; then
-            echo "Tenant Alembic approved people hire packets split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DOCUMENTS_PERSON_SCOPE_HEADS" ]; then
-            echo "Tenant Alembic approved people documents person-scope split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DIRECTORY_EXPANSION_HEADS" ]; then
-            echo "Tenant Alembic approved People Directory expansion split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_DIRECTORY_SCALAR_HEADS" ]; then
-            echo "Tenant Alembic approved People Directory scalar columns split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_DROP_DRIVERS_LICENSE_HEADS" ]; then
-            echo "Tenant Alembic approved D2 drop drivers licence split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_EMAIL_UNIQUE_HEADS" ]; then
-            echo "Tenant Alembic approved People unique email split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_DROP_DRIVERS_CONTACT_HEADS" ]; then
-            echo "Tenant Alembic approved D1 drop drivers contact split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_DROP_DOS_HEADS" ]; then
-            echo "Tenant Alembic approved drop driver_onboarding_submissions split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_POD_HEADS" ]; then
-            echo "Tenant Alembic approved I14 POD split (2 heads; upgrade head forbidden — pin revision per docs/load_trip/POD_MIGRATION_TARGETS.md):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_RBAC_HEADS" ]; then
-            echo "Tenant Alembic approved RBAC foundation split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_PEOPLE_LIFECYCLE_HEADS" ]; then
-            echo "Tenant Alembic approved People lifecycle split (2 heads; upgrade head forbidden — pin revision):"
-            echo "$OUT"
-          else
-            echo "Tenant Alembic must have exactly one head or an approved split pair (found: ${HEAD_COUNT})"
+          HEAD_COUNT=$(printf "%s\n" "$OUT" | grep -c "(head)" || true)
+          if [ "$HEAD_COUNT" != "1" ]; then
+            echo "Tenant Alembic must have exactly one head (found: $HEAD_COUNT)"
             echo "$OUT"
             exit 1
           fi
+          echo "Tenant Alembic single head: $OUT"
 
       - name: Python compile check
         run: |

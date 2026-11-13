@@ -1,9 +1,9 @@
-"""People: permanent user_id (x5 tenant lineage only).
+"""People: permanent user_id.
 
 Revision ID: people_user_id_x5
 Revises: drop_people_licence_columns_x5
 
-STOP: sibling is people_user_id_fmp — never apply both.
+Retired FMP sibling: people_user_id_fmp (single tenant line).
 """
 
 from __future__ import annotations

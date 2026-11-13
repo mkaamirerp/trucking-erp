@@ -1,9 +1,9 @@
-"""F-03 load custody event corrections (x5 tenant lineage only).
+"""F-03 load custody event corrections.
 
 Revision ID: f03_custody_event_corrections_x5
 Revises: fmp02_fmp_tenant_scope_x5
 
-STOP: sibling is f03_custody_event_corrections — never apply both.
+Retired FMP sibling: f03_custody_event_corrections (single tenant line).
 """
 
 from __future__ import annotations

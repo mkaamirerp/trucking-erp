@@ -1,4 +1,4 @@
-"""Shared DDL for the two alternative tenant payee/compensation revisions (pc01 fmp / x5).
+"""Shared DDL for the PC01 payee/compensation revision (pending; see alembic_tenant/pending/pc01).
 
 `payees` and `compensation_profiles` are mapped in app/models/payee.py but no tenant
 revision ever created them (c9f8e7d6b5a4 and b3cfb1d0d9f0 only alter them when present).

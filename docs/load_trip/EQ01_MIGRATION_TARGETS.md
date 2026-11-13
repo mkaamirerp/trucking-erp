@@ -1,5 +1,7 @@
 # EQ01 — Equipment attachment tenant migration targets (schema checkpoint)
 
+> **Retired 2026-11-13:** the tenant graph is a single line (x5 revisions only, one head, `f03_custody_event_corrections_x5`). The FMP sibling revisions named below no longer exist; this document is kept as history.
+
 **Status:** Code proposed on `gpt-review`; migration **NOT AUTHORIZED**. There is no
 physical-state writer, hook/drop API, or deployment in this checkpoint. Do not
 promote schema completion into an equipment carry-over acceptance claim.

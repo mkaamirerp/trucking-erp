@@ -26,7 +26,7 @@ from tests.support.integration_auth import platform_tenant_id_for_slug
 from tests.support.integration_isolation import temporary_check_database
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-EMPLOYEE_REVISION = "people_employee_number_fmp"
+EMPLOYEE_REVISION = "people_employee_number_x5"
 
 
 def _async_url(sync_url: str) -> str:
