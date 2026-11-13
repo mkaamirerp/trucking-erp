@@ -130,6 +130,25 @@ async def _start_domain_event_dispatcher() -> None:
     await get_domain_event_dispatcher().start()
 
 
+_platform_cleanup_task = None
+
+
+@app.on_event("startup")
+async def _start_platform_cleanup() -> None:
+    import asyncio
+
+    from app.services.platform_cleanup import platform_cleanup_loop
+
+    global _platform_cleanup_task
+    _platform_cleanup_task = asyncio.create_task(platform_cleanup_loop())
+
+
+@app.on_event("shutdown")
+async def _stop_platform_cleanup() -> None:
+    if _platform_cleanup_task is not None:
+        _platform_cleanup_task.cancel()
+
+
 @app.on_event("shutdown")
 async def _stop_domain_event_dispatcher() -> None:
     from app.services.domain_event_delivery import get_domain_event_dispatcher
