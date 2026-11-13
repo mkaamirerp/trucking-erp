@@ -31,7 +31,7 @@ from app.models.platform import (
     TenantDBStatus,
     TenantStatus,
 )
-from app.services.owner_profile_sync import to_e164
+from app.services.owner_profile_sync import platform_owner_phone, to_e164
 from app.schemas.signup import (
     CompanySetupRequest,
     CompanySetupResponse,
@@ -322,7 +322,7 @@ async def public_signup(
                 first_name=payload.first_name or "",
                 last_name=payload.last_name or "",
                 email=payload.email,
-                phone=payload.phone or None,
+                phone=(payload.work_phone or payload.mobile_phone) or None,
                 company_name=payload.workspace_slug,
                 slug=payload.workspace_slug,
                 error_message=error_message,
@@ -376,7 +376,8 @@ async def public_signup(
             "email": email_lower,
             "first_name": (payload.first_name or "").strip(),
             "last_name": (payload.last_name or "").strip(),
-            "phone": payload.phone.strip() if payload.phone else None,
+            "mobile_phone": payload.mobile_phone,
+            "work_phone": payload.work_phone,
             "company_name": intake["company_name"].strip(),
             "address": payload.address.model_dump(),
         }
@@ -509,8 +510,11 @@ async def verify_otp(
         tenant_name = (p.get("company_name") or normalized_slug).strip() or normalized_slug
         first_name = (p.get("first_name") or "").strip()
         last_name = (p.get("last_name") or "").strip()
-        phone_raw = p.get("phone")
-        phone_digits = _normalize_phone_digits(phone_raw) if phone_raw else None
+        mobile_e164 = to_e164(p.get("mobile_phone"))
+        work_e164 = to_e164(p.get("work_phone"))
+        owner_phone = platform_owner_phone(mobile_e164, work_e164)
+        if not owner_phone:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid signup session")
         owner_address = p.get("address") if isinstance(p.get("address"), dict) else None
         password_hash = hash_password(payload.password)
 
@@ -558,7 +562,7 @@ async def verify_otp(
                 last_name=last_name,
                 email=email_lower,
                 password_hash=password_hash,
-                phone=f"+{phone_digits}" if phone_digits else None,
+                phone=owner_phone,
                 is_email_verified=True,
                 status="ACTIVE",
             )
@@ -570,7 +574,7 @@ async def verify_otp(
         otp_row.user_id = user.id
 
         context["provisioning_step"] = "provision_workspace"
-        creator_phone = to_e164(phone_raw)
+        creator_phone = owner_phone
         tenant, membership = await provision_new_workspace_for_platform_user(
             db,
             user=user,
@@ -584,6 +588,8 @@ async def verify_otp(
             creator_password_hash=password_hash,
             creator_phone=creator_phone,
             creator_address=owner_address,
+            creator_mobile_phone=mobile_e164,
+            creator_work_phone=work_e164,
         )
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug
@@ -867,6 +873,7 @@ async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get
             "postal": profile.address_postal,
             "country": profile.address_country,
         }
+        prefill["company_phone"] = profile.company_phone
         for key in ("usdot_number", "mc_number", "cvor_number", "hst_number", "operator_license"):
             prefill[key] = getattr(profile, key)
     return SetupPrefillResponse(prefill=prefill, required_remaining_fields=[], country=country or None)
@@ -888,7 +895,7 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
     existing_profile = await db.scalar(
         select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant_id)
     )
-    company_phone = (payload.company_phone or "").strip() or None
+    company_phone = to_e164(payload.company_phone)  # the company's own phone; never synced to the owner profile
     company_email = (payload.company_email or "").strip() or None
     if existing_profile:
         company_phone = company_phone or existing_profile.company_phone

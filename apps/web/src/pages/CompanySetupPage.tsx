@@ -40,6 +40,7 @@ export default function CompanySetupPage() {
     cvor_number: "",
     hst_number: "",
     operator_license: "",
+    company_phone: "",
   });
   // A country the user picked (or one saved earlier) always wins over any default.
   const [country, setCountryState] = useState<string>(() => readSaved(countryKey));
@@ -81,6 +82,7 @@ export default function CompanySetupPage() {
           cvor_number: f.cvor_number || pre.cvor_number || "",
           hst_number: f.hst_number || pre.hst_number || "",
           operator_license: f.operator_license || pre.operator_license || "",
+          company_phone: f.company_phone || pre.company_phone || "",
           ...(saved
             ? {
                 street: addr?.street || "",
@@ -170,6 +172,7 @@ export default function CompanySetupPage() {
         cvor_number: cvor,
         hst_number: trim(form.hst_number),
         operator_license: trim(form.operator_license),
+        company_phone: trim(form.company_phone),
         save_for_later: saveForLater,
       });
       window.location.assign("/dashboard");
@@ -261,6 +264,7 @@ export default function CompanySetupPage() {
             {textField("region", rule.regionLabel, country === "CA" ? "ON" : country === "US" ? "NY" : "")}
             {textField("postal", rule.label, rule.placeholder)}
 
+            {textField("company_phone", "Company phone (the company's own, not yours)", "+1 416 555 0142", true)}
             {textField("dot_number", "USDOT number")}
             {textField("mc_number", "MC number")}
             {textField("cvor_number", "CVOR number")}

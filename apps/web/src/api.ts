@@ -478,7 +478,8 @@ export async function signup(payload: SignupPayload) {
     email: payload.email.trim(),
     first_name: payload.first_name.trim(),
     last_name: payload.last_name.trim(),
-    phone: payload.phone.trim(),
+    mobile_phone: payload.mobile_phone.trim() || null,
+    work_phone: payload.work_phone.trim() || null,
     address: {
       street: payload.address.street,
       city: payload.address.city,
@@ -517,7 +518,8 @@ export type CreateWorkspacePayload = {
   company_legal_name: string;
   first_name: string;
   last_name: string;
-  phone: string;
+  mobile_phone: string;
+  work_phone: string;
   address: SignupAddress;
 };
 
@@ -665,6 +667,7 @@ export type SetupPrefillResponse = {
     cvor_number?: string | null;
     hst_number?: string | null;
     operator_license?: string | null;
+    company_phone?: string | null;
   };
   required_remaining_fields: string[];
   country?: string | null;
@@ -4721,7 +4724,8 @@ export type SignupPayload = {
   last_name: string;
   email: string;
   confirm_email: string;
-  phone: string;
+  mobile_phone: string;
+  work_phone: string;
   address: SignupAddress;
   slug: string;
   plan: string;

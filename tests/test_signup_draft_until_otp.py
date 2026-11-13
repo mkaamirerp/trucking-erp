@@ -343,7 +343,8 @@ def test_slug_taken_at_commit_is_409_nothing_created_and_otp_not_consumed():
             "workspace_slug": slug,
             "first_name": "Flow",
             "last_name": "Test",
-            "phone": "+15551234567",
+            "mobile_phone": "+15551234567",
+            "work_phone": None,
             "company_name": "Flow Test Inc",
             "address": {"street": "12 Owner Lane", "city": "Brampton", "region": "ON", "postal_code": "L6Y 1A1", "country": "CA"},
         },
@@ -835,28 +836,62 @@ async def test_company_setup_is_optional_partial_and_company_address_is_separate
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
-@pytest.mark.parametrize("typed,want", [("4165550142", "+14165550142"), ("1 (416) 555-0142", "+14165550142")])
-async def test_verify_otp_stores_owner_phone_as_e164(typed, want):
-    from app.models.platform import PlatformOwnerProfile
+@pytest.mark.parametrize(
+    "mobile,work,want_mobile,want_work,want_platform",
+    [
+        ("4165550142", None, "+14165550142", None, "+14165550142"),
+        (None, "(905) 555-0100", None, "+19055550100", "+19055550100"),
+        ("1 (416) 555-0142", "9055550100", "+14165550142", "+19055550100", "+19055550100"),
+    ],
+)
+async def test_verify_otp_writes_owner_phones_to_people_and_platform(mobile, work, want_mobile, want_work, want_platform):
+    from sqlalchemy import text
+
+    from app.core.database import AsyncSessionLocal
+    from app.deps.tenant_db import open_tenant_session_by_id
+    from app.models.platform import PlatformOwnerProfile, PlatformTenant
     from tests.support import signup_flow
 
     real = signup_flow.signup_body
     email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
     slug = f"wi{uuid.uuid4().hex[:8]}"
-    with patch.object(signup_flow, "signup_body", lambda s, e: {**real(s, e), "phone": typed}):
+    with patch.object(signup_flow, "signup_body", lambda s, e: {**real(s, e), "mobile_phone": mobile, "work_phone": work}):
         async with _client() as ac:
             _sr, vr = await signup_flow.async_signup_and_commit(ac, slug, email, "password123456")
     assert vr.status_code == 200, vr.text
-    from app.core.database import AsyncSessionLocal
-
     async with AsyncSessionLocal() as db:
+        t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
         owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email))
-        assert owner.phone == want
+        assert owner.phone == want_platform
+    async for tdb in open_tenant_session_by_id(int(t.id)):
+        row = (
+            await tdb.execute(
+                text("SELECT mobile_phone, work_phone, phone FROM people WHERE user_id = :u"),
+                {"u": t.owner_person_user_id},
+            )
+        ).one()
+        assert tuple(row) == (want_mobile, want_work, None)  # legacy people.phone untouched
+        break
+
+
+def test_signup_needs_at_least_one_phone_and_validates_by_country():
+    from pydantic import ValidationError
+
+    from app.schemas.signup import SignupRequest
+
+    base = signup_body("wi-slug-1", "a@example.com")
+    SignupRequest(**{**base, "mobile_phone": "416-555-0142", "work_phone": None})
+    SignupRequest(**{**base, "mobile_phone": None, "work_phone": "+44 20 7946 0958"})
+    SignupRequest(**{**base, "mobile_phone": "4165550142", "work_phone": "9055550100"})
+    for bad in ({"mobile_phone": None, "work_phone": None}, {"mobile_phone": " ", "work_phone": ""},
+                {"mobile_phone": "555-0142", "work_phone": None}, {"mobile_phone": "123", "work_phone": None}):
+        with pytest.raises(ValidationError):
+            SignupRequest(**{**base, **bad})
 
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
-async def test_company_address_starts_from_owner_address_and_editing_it_leaves_owner_unchanged():
+async def test_company_phone_is_the_companys_own_e164_and_never_reaches_the_owner_profile():
     from app.core.database import AsyncSessionLocal
     from app.models.platform import PlatformCompanyProfile, PlatformOwnerProfile, PlatformTenant
     from tests.support.signup_flow import async_signup_and_commit
@@ -865,30 +900,12 @@ async def test_company_address_starts_from_owner_address_and_editing_it_leaves_o
     slug = f"wi{uuid.uuid4().hex[:8]}"
     async with _client() as ac:
         _sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
-        assert vr.status_code == 200, vr.text
-        h = {"host": f"{slug}.truckerp.me", "Cookie": f"access_token={cookie_from_response(vr, 'access_token')}"}
-        owner_addr = {"street": "12 Owner Lane", "city": "Brampton", "region": "ON", "postal": "L6Y 1A1", "country": "CA"}
-
-        # fresh owner: no company address saved; the page's source for the starting values is the owner's People row
-        assert (await ac.get("/api/v1/me/owner-address", headers=h)).json() == owner_addr
-        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
-        assert "address" not in pre
-        async with AsyncSessionLocal() as db:  # skipping stores nothing
-            t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
-            assert await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id)) is None
-
-        # edit + save (partly): the company's own value is shown on reopen
-        r = await ac.post(
-            "/api/v1/public/company-setup",
-            json={"address": {"street": "99 Depot Rd", "city": "Kitchener", "country": "CA"}},
-            headers=h,
-        )
+        r = await ac.post("/api/v1/public/company-setup", json={"company_phone": "(519) 555-0188"},
+                          headers={"host": f"{slug}.truckerp.me"})
         assert r.status_code == 200, r.text
-        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
-        assert pre["address"]["street"] == "99 Depot Rd" and pre["address"]["city"] == "Kitchener"
-
-        # owner address (People row and platform profile) unchanged
-        assert (await ac.get("/api/v1/me/owner-address", headers=h)).json() == owner_addr
+        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers={"host": f"{slug}.truckerp.me"})).json()["prefill"]
+    assert pre["company_phone"] == "+15195550188"
     async with AsyncSessionLocal() as db:
-        owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email))
-        assert (owner.address_street, owner.address_city, owner.address_postal_code) == ("12 Owner Lane", "Brampton", "L6Y 1A1")
+        t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+        owner = await db.get(PlatformOwnerProfile, t.owner_profile_id)
+        assert owner.phone == "+15551234567"

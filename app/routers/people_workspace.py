@@ -56,7 +56,12 @@ from app.services.driver_compensation_setup import (
     get_driver_compensation_setup,
 )
 from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
-from app.services.owner_profile_sync import normalize_postal_for_country, sync_owner_profile_from_person
+from app.services.owner_profile_sync import (
+    is_owner_person,
+    normalize_postal_for_country,
+    sync_owner_profile_from_person,
+    to_e164,
+)
 from app.services.people_workspace import (
     assert_people_email_unique_within_tenant,
     build_people_detail_out,
@@ -816,6 +821,13 @@ async def patch_person_core(
             ) from exc
         if "postal_code" in data:
             data["postal_code"] = normalized_postal
+
+    if any(data.get(k) for k in ("mobile_phone", "work_phone", "home_phone")) and await is_owner_person(
+        tenant_id=tenant_id, person_user_id=person.user_id
+    ):
+        for k in ("mobile_phone", "work_phone", "home_phone"):
+            if data.get(k):
+                data[k] = to_e164(data[k]) or data[k]  # the owner's numbers are stored E.164
 
     changed: dict[str, Any] = {}
     for key, new_val in data.items():

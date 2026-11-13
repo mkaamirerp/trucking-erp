@@ -56,7 +56,8 @@ def signup_body(slug: str, email: str) -> dict:
         "email": email,
         "first_name": "Flow",
         "last_name": "Test",
-        "phone": "+15551234567",
+        "mobile_phone": "+15551234567",
+        "work_phone": None,
     }
 
 

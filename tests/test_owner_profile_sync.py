@@ -138,19 +138,19 @@ async def _owner_profile(world) -> PlatformOwnerProfile:
 async def test_owner_edit_updates_platform_profile_incl_address(world) -> None:
     res = await _patch(
         world, world.owner_id,
-        first_name="Olivia", last_name="Ownerson", phone="+15551112222",
+        first_name="Olivia", last_name="Ownerson", mobile_phone="+15551112222",
         street_address="1 Main St", city="Toronto", region="ON", postal_code="m5v1a1", country="CA",
     )
     assert res.person.postal_code == "M5V 1A1"
     p = await _owner_profile(world)
-    assert (p.first_name, p.last_name, p.phone) == ("Olivia", "Ownerson", "+15551112222")  # People stores digits; platform copy is E.164
+    assert (p.first_name, p.last_name, p.phone) == ("Olivia", "Ownerson", "+15551112222")  # platform copy is E.164 (mobile only -> mobile)
     assert (p.address_street, p.address_city, p.address_region) == ("1 Main St", "Toronto", "ON")
     assert (p.address_postal_code, p.address_country) == ("M5V 1A1", "CA")
 
 
 async def test_non_owner_edit_changes_nothing_on_platform(world) -> None:
     before = await _owner_profile(world)
-    await _patch(world, world.other_id, first_name="Nora", phone="+15559998888", city="Elsewhere")
+    await _patch(world, world.other_id, first_name="Nora", mobile_phone="+15559998888", work_phone="+15557776666", city="Elsewhere")
     after = await _owner_profile(world)
     for col in ("first_name", "last_name", "phone", "address_street", "address_city", "address_region",
                 "address_postal_code", "address_country", "email"):
@@ -169,10 +169,10 @@ async def test_owner_email_change_is_not_pushed_and_is_logged(world, caplog) -> 
 async def test_platform_failure_does_not_fail_the_people_save(world, caplog) -> None:
     with patch("app.core.database.AsyncSessionLocal", side_effect=RuntimeError("platform down")):
         with caplog.at_level(logging.ERROR):
-            res = await _patch(world, world.owner_id, phone="+15553334444")
-    assert res.person.phone == "15553334444"  # saved in the company DB (People stores digits)
+            res = await _patch(world, world.owner_id, mobile_phone="+15553334444")
+    assert (res.person.mobile_phone or "").endswith("15553334444")  # saved in the company DB (owner unknown: as typed)
     assert "owner_profile_sync_failed" in caplog.text and f"tenant_id={world.tenant_id}" in caplog.text
-    assert (await _owner_profile(world)).phone != "15553334444"  # platform copy simply stayed behind
+    assert (await _owner_profile(world)).phone != "+15553334444"  # platform copy simply stayed behind
 
 
 async def test_postal_validation_on_patch_follows_country(world) -> None:
@@ -194,7 +194,7 @@ async def test_postal_validation_on_patch_follows_country(world) -> None:
 async def test_sync_helper_is_a_noop_for_a_non_owner(world) -> None:
     async with world.session() as tdb:
         other = await tdb.get(Person, world.other_id)
-    assert await sync_owner_profile_from_person(tenant_id=world.tenant_id, person=other, changed_keys={"phone"}) is False
+    assert await sync_owner_profile_from_person(tenant_id=world.tenant_id, person=other, changed_keys={"mobile_phone"}) is False
 
 
 @pytest.mark.parametrize(
@@ -209,6 +209,29 @@ def test_to_e164(raw, want) -> None:
 
 
 @pytest.mark.asyncio
-async def test_owner_phone_digits_only_input_is_pushed_as_e164(world) -> None:
-    await _patch(world, world.owner_id, phone="4165550142")
+async def test_owner_phone_digits_only_input_is_stored_and_pushed_as_e164(world) -> None:
+    res = await _patch(world, world.owner_id, mobile_phone="4165550142")
+    assert res.person.mobile_phone == "+14165550142"  # owner's People value is stored E.164
     assert (await _owner_profile(world)).phone == "+14165550142"
+
+
+async def test_platform_phone_is_work_first_else_mobile_and_ignores_legacy_phone(world) -> None:
+    """Same request the People form sends: phone rows -> mobile_phone / work_phone (legacy phone untouched)."""
+    await _patch(world, world.owner_id, mobile_phone="4165550142", work_phone=None, home_phone=None)
+    assert (await _owner_profile(world)).phone == "+14165550142"
+    await _patch(world, world.owner_id, mobile_phone="4165550142", work_phone="(905) 555-0100")
+    assert (await _owner_profile(world)).phone == "+19055550100"  # work wins
+    await _patch(world, world.owner_id, work_phone="+19055550111")
+    assert (await _owner_profile(world)).phone == "+19055550111"
+    await _patch(world, world.owner_id, work_phone=None)
+    assert (await _owner_profile(world)).phone == "+14165550142"  # back to mobile
+    before = (await _owner_profile(world)).phone
+    await _patch(world, world.owner_id, phone="+15550009999")  # legacy field: no sync
+    assert (await _owner_profile(world)).phone == before
+
+
+async def test_non_owner_phone_edit_changes_nothing_on_platform_and_is_not_normalised(world) -> None:
+    before = (await _owner_profile(world)).phone
+    res = await _patch(world, world.other_id, mobile_phone="4165551234", work_phone="9055551234")
+    assert res.person.mobile_phone == "4165551234"  # only the owner's numbers are normalised on save
+    assert (await _owner_profile(world)).phone == before

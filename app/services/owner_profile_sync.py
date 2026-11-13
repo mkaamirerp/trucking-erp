@@ -18,13 +18,14 @@ logger = logging.getLogger(__name__)
 SYNCED_FIELDS: dict[str, str] = {
     "first_name": "first_name",
     "last_name": "last_name",
-    "phone": "phone",
     "street_address": "address_street",
     "city": "address_city",
     "region": "address_region",
     "postal_code": "address_postal_code",
     "country": "address_country",
 }
+# people columns whose change recomputes the single platform phone (work first, else mobile)
+PHONE_SOURCE_FIELDS = ("mobile_phone", "work_phone")
 _PLATFORM_MAX_LEN = {"first_name": 100, "last_name": 100, "phone": 32, "address_city": 100,
                      "address_region": 100, "address_postal_code": 20, "address_country": 10}
 _CA_POSTAL = re.compile(r"^[ABCEGHJ-NPRSTVXY]\d[A-Z] ?\d[A-Z]\d$")
@@ -42,6 +43,26 @@ def to_e164(raw: str | None) -> str | None:
     if len(digits) == 10:
         return f"+1{digits}"
     return f"+{digits}"
+
+
+def platform_owner_phone(mobile: str | None, work: str | None) -> str | None:
+    """The one platform phone: work if given, else mobile (both already E.164 or raw; normalised here)."""
+    return to_e164(work) or to_e164(mobile)
+
+
+async def is_owner_person(*, tenant_id: int, person_user_id: str | None) -> bool:
+    """True when ``person_user_id`` is the company owner's people.user_id (platform_tenants.owner_person_user_id)."""
+    try:
+        from app.core.database import AsyncSessionLocal
+        from app.models.platform import PlatformTenant
+
+        async with AsyncSessionLocal() as pdb:
+            tenant = await pdb.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+            owner_uid = (tenant.owner_person_user_id or "").strip() if tenant else ""
+            return bool(owner_uid) and str(person_user_id or "").strip() == owner_uid
+    except Exception:
+        logger.exception("is_owner_person_failed tenant_id=%s", tenant_id)
+        return False
 
 
 def _country_code(country: str | None) -> str:
@@ -93,7 +114,7 @@ async def sync_owner_profile_from_person(*, tenant_id: int, person: Any, changed
                 return False
             if "email" in changed_keys:
                 logger.warning("owner_email_change_not_synced tenant_id=%s", tenant_id)
-            if not (changed_keys & set(SYNCED_FIELDS)):
+            if not (changed_keys & (set(SYNCED_FIELDS) | set(PHONE_SOURCE_FIELDS))):
                 return False
             owner = (
                 await pdb.get(PlatformOwnerProfile, tenant.owner_profile_id) if tenant.owner_profile_id else None
@@ -105,16 +126,15 @@ async def sync_owner_profile_from_person(*, tenant_id: int, person: Any, changed
                 value = getattr(person, src, None)
                 if isinstance(value, str):
                     value = value.strip() or None
-                if dst in ("first_name", "last_name", "phone") and not value:
+                if dst in ("first_name", "last_name") and not value:
                     continue  # platform columns are NOT NULL; never blank them
-                if dst == "phone":
-                    value = to_e164(value)
-                    if not value:
-                        continue
                 limit = _PLATFORM_MAX_LEN.get(dst)
                 if value is not None and limit is not None:
                     value = value[:limit]
                 setattr(owner, dst, value)
+            phone = platform_owner_phone(person.mobile_phone, person.work_phone)
+            if phone:  # NOT NULL on the platform: never blank it
+                owner.phone = phone[: _PLATFORM_MAX_LEN["phone"]]
             await pdb.commit()
             return True
     except Exception:

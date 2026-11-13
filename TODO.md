@@ -39,7 +39,8 @@
 **Rule:** every phone number in TruckERP is stored as E.164 `+14165550142`. Screens show it friendly (e.g. `(416) 555-0142`); inputs accept any format and normalise on save. One shared normaliser (no module has its own rule).
 
 - [x] **1** — (done `0e13af8`) `to_e164()` in `app/services/owner_profile_sync.py`; used at `/verify-otp` (owner phone) and in the People → platform owner sync.
-- [ ] **2** — Check after the fresh signup test: the owner's `people` phone must also be `+…` (signup passes the converted phone to provisioning; People PATCH still stores digits-only today).
+- [x] **2** — (done) Signup has Mobile phone + Work phone (at least one); `/verify-otp` writes both E.164 into the owner's `people.mobile_phone` / `work_phone` (legacy `people.phone` untouched); platform owner phone = work, else mobile. People → platform sync triggers on `mobile_phone`/`work_phone` (same rule); the owner's People phones are stored E.164 on save (other people still as typed until item 5). Company phone on `/account-setup` is the company's own, E.164, never synced to the owner.
+- [ ] **2b** — Legacy `people.phone`: still read by People list/search (`people_workspace.py` ~301, ~1190), driver search (`routers/drivers.py` ~137), and written by the People form's "whatsapp" row and intake. Decide: migrate into mobile/work and drop, or keep.
 - [ ] **3** — Inventory only (no code): every phone column (People mobile/home/work, onboarding applications, brokers/contacts, dispatch/messaging, platform tables), every writer/reader, and what is stored today.
 - [ ] **4** — One shared normaliser: backend (move `to_e164` to a util) + frontend input/display helper; People form stops using digits-only.
 - [ ] **5** — Switch every writer to the normaliser; validation by country (CA/US 10 digits; other countries need `+` prefix).

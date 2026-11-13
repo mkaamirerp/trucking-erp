@@ -99,7 +99,8 @@ class SignupRequest(BaseModel):
     email: EmailStr
     first_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     last_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
-    phone: str = Field(..., min_length=1, max_length=30, description="Required; normalized to 7–15 digits (E.164)")
+    mobile_phone: Optional[str] = Field(None, max_length=30, description="Optional; at least one of mobile/work")
+    work_phone: Optional[str] = Field(None, max_length=30, description="Optional; at least one of mobile/work")
     address: SignupOwnerAddress
 
     @field_validator("workspace_slug")
@@ -120,16 +121,28 @@ class SignupRequest(BaseModel):
             raise ValueError("Required; cannot be empty or whitespace")
         return s
 
-    @field_validator("phone")
+    @field_validator("mobile_phone", "work_phone")
     @classmethod
-    def phone_digits_7_15(cls, v: str):
+    def phone_digits_7_15(cls, v: Optional[str]):
         s = (v or "").strip()
         if not s:
-            raise ValueError("Phone is required")
+            return None
         digits = _normalize_phone_digits(s)
         if len(digits) < 7 or len(digits) > 15:
             raise ValueError("Phone must have 7–15 digits (E.164)")
         return s
+
+    @model_validator(mode="after")
+    def phones_follow_country(self):
+        if not self.mobile_phone and not self.work_phone:
+            raise ValueError("Enter a mobile phone or a work phone")
+        if self.address.country in {"CA", "US"}:
+            for label, value in (("Mobile phone", self.mobile_phone), ("Work phone", self.work_phone)):
+                if value and not value.startswith("+"):
+                    digits = _normalize_phone_digits(value)
+                    if not (len(digits) == 10 or (len(digits) == 11 and digits.startswith("1"))):
+                        raise ValueError(f"{label} must be a 10-digit number (or start with + and the country code)")
+        return self
 
 
 class SignupResponse(BaseModel):

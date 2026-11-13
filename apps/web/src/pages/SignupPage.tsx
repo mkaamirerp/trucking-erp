@@ -61,6 +61,45 @@ function isValidPhone(value: string): boolean {
   return digits.length >= 7 && digits.length <= 15;
 }
 
+// Mirrors SignupRequest: CA/US numbers without a leading "+" need 10 digits (or 11 starting with 1).
+function phoneProblem(value: string, country: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (!isValidPhone(v)) return "Must have 7–15 digits (e.g. +1 555 123 4567).";
+  if ((country === "CA" || country === "US") && !v.startsWith("+")) {
+    const d = v.replace(/\D/g, "");
+    if (!(d.length === 10 || (d.length === 11 && d.startsWith("1")))) {
+      return "Enter a 10-digit number, or start with + and the country code.";
+    }
+  }
+  return null;
+}
+
+function usePhoneAvailability(value: string, enabled: boolean): FieldAvailabilityState {
+  const [state, setState] = useState<FieldAvailabilityState>({ status: "idle" });
+  useEffect(() => {
+    if (!enabled) {
+      setState({ status: "idle" });
+      return;
+    }
+    if (!isValidPhone(value)) {
+      setState({ status: "idle" });
+      return;
+    }
+    setState({ status: "checking" });
+    const t = setTimeout(async () => {
+      try {
+        const res = await checkSignupPhoneAvailability(value.trim());
+        setState(res.available ? { status: "ok" } : { status: "bad", message: "This phone number is already being used." });
+      } catch {
+        setState({ status: "bad", message: "Could not verify phone. Try again." });
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [value, enabled]);
+  return state;
+}
+
 function makeSuggestions(slug: string) {
   const base = slugify(slug);
   if (!base) return [];
@@ -113,7 +152,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [companyName, setCompanyName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [mobilePhone, setMobilePhone] = useState("");
+  const [workPhone, setWorkPhone] = useState("");
   const [ownerAddr, setOwnerAddr] = useState({ street: "", city: "", region: "", postal: "", country: "" });
   const [countryTouched, setCountryTouched] = useState(false);
   const [password, setPassword] = useState("");
@@ -137,7 +177,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
 
   const [slugState, setSlugState] = useState<SlugState>({ status: "idle" });
   const [emailAvailState, setEmailAvailState] = useState<FieldAvailabilityState>({ status: "idle" });
-  const [phoneAvailState, setPhoneAvailState] = useState<FieldAvailabilityState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
   const [step, setStep] = useState<Step>("signup");
@@ -176,8 +215,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       emailAvailState.status === "checking" ||
       emailAvailState.status === "bad" ||
       emailAvailState.status === "taken");
+  const mobileAvailState = usePhoneAvailability(mobilePhone, step === "signup" && !isAuthenticated);
+  const workAvailState = usePhoneAvailability(workPhone, step === "signup" && !isAuthenticated);
   const phoneAvailabilityBlocksSignup =
-    !isAuthenticated && (phoneAvailState.status === "checking" || phoneAvailState.status === "bad");
+    !isAuthenticated &&
+    [mobileAvailState, workAvailState].some((st) => st.status === "checking" || st.status === "bad");
 
   // Password is chosen at the OTP step (the only commit point), not on the signup form.
   const verifyDisabled =
@@ -257,7 +299,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             setEmail(data.email);
             setConfirmEmail(data.email);
             setIntakeEmailLocked(true);
-            setPhone(data.phone_number);
+            setMobilePhone(data.phone_number);
             setCompanyName(data.company_name);
             setSelectedPackageCode(data.selected_package_code);
             nav("/create-workspace", { replace: true });
@@ -273,7 +315,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               setEmail(sess.email);
               setConfirmEmail(sess.email);
               setIntakeEmailLocked(true);
-              setPhone(sess.phone_number);
+              setMobilePhone(sess.phone_number);
           setCompanyName(sess.company_name);
               setSelectedPackageCode(sess.selected_package_code);
               nav("/create-workspace", { replace: true });
@@ -294,7 +336,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           setEmail(sess.email);
           setConfirmEmail(sess.email);
           setIntakeEmailLocked(true);
-          setPhone(sess.phone_number);
+          setMobilePhone(sess.phone_number);
           setCompanyName(sess.company_name);
           setSelectedPackageCode(sess.selected_package_code);
           setIntakeGateBlocked(false);
@@ -530,43 +572,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     return () => clearTimeout(t);
   }, [email, step, isAuthenticated]);
 
-  // Debounced phone uniqueness (digits compared to platform_users.phone)
-  useEffect(() => {
-    if (step !== "signup") {
-      setPhoneAvailState({ status: "idle" });
-      return;
-    }
-    if (isAuthenticated) {
-      setPhoneAvailState({ status: "ok" });
-      return;
-    }
-    if (!isValidPhone(phone)) {
-      setPhoneAvailState({ status: "idle" });
-      return;
-    }
-
-    setPhoneAvailState({ status: "checking" });
-    const t = setTimeout(async () => {
-      try {
-        const res = await checkSignupPhoneAvailability(phone.trim());
-        if (res.available) {
-          setPhoneAvailState({ status: "ok" });
-        } else {
-          setPhoneAvailState({
-            status: "bad",
-            message: "This phone number is already being used.",
-          });
-        }
-      } catch {
-        setPhoneAvailState({
-          status: "bad",
-          message: "Could not verify phone. Try again.",
-        });
-      }
-    }, 450);
-    return () => clearTimeout(t);
-  }, [phone, step, isAuthenticated]);
-
   const ownerPostal = postalRule(ownerAddr.country);
 
   function setAddrField(field: "street" | "city" | "region" | "postal" | "country", value: string) {
@@ -620,8 +625,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     const errors: Record<string, string> = {};
     if (!firstName.trim()) errors.firstName = "First name is required.";
     if (!lastName.trim()) errors.lastName = "Last name is required.";
-    if (!phone.trim()) errors.phone = "Phone is required.";
-    else if (!isValidPhone(phone)) errors.phone = "Phone must have 7–15 digits (e.g. +1 555 123 4567).";
+    if (!mobilePhone.trim() && !workPhone.trim()) errors.mobilePhone = "Enter a mobile phone or a work phone.";
+    const mobileErr = phoneProblem(mobilePhone, ownerAddr.country);
+    const workErr = phoneProblem(workPhone, ownerAddr.country);
+    if (mobileErr) errors.mobilePhone = `Mobile phone: ${mobileErr}`;
+    if (workErr) errors.workPhone = `Work phone: ${workErr}`;
     if (!ownerAddr.street.trim()) errors.addrStreet = "Street address is required.";
     else if (!ownerAddr.city.trim()) errors.addrCity = "City is required.";
     else if (!ownerAddr.region.trim()) errors.addrRegion = `${ownerPostal.regionLabel} is required.`;
@@ -634,7 +642,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     return (
       errors.firstName ||
       errors.lastName ||
-      errors.phone ||
+      errors.mobilePhone ||
+      errors.workPhone ||
       errors.addrStreet ||
       errors.addrCity ||
       errors.addrRegion ||
@@ -685,13 +694,15 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setServerMsg(emailAvailState.message);
       return;
     }
-    if (phoneAvailState.status === "checking") {
-      setServerMsg("Checking phone…");
-      return;
-    }
-    if (phoneAvailState.status === "bad") {
-      setServerMsg(phoneAvailState.message);
-      return;
+    for (const st of [mobileAvailState, workAvailState]) {
+      if (st.status === "checking") {
+        setServerMsg("Checking phone…");
+        return;
+      }
+      if (st.status === "bad") {
+        setServerMsg(st.message);
+        return;
+      }
     }
 
     setBusy(true);
@@ -705,7 +716,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           last_name: lastName.trim(),
           email: email.trim(),
           confirm_email: confirmEmail.trim(),
-          phone: phone.trim(),
+          mobile_phone: mobilePhone.trim(),
+          work_phone: workPhone.trim(),
           address: {
             street: ownerAddr.street.trim(),
             city: ownerAddr.city.trim(),
@@ -895,7 +907,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       if (res?.first_name) setFirstName(res.first_name);
       if (res?.last_name) setLastName(res.last_name);
       if (res?.company_name) setCompanyName(res.company_name);
-      if (res?.phone) setPhone(res.phone);
+      if (res?.phone) setMobilePhone(res.phone);
       if (res?.plan) setPlan(res.plan);
       if (res?.reservation_expires_at) setReservationExpiresAt(res.reservation_expires_at);
       if (res?.state) {
@@ -1317,39 +1329,52 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-4">
+            <div className="grid grid-cols-1 gap-3">
               <div>
-                <label className="block text-sm text-slate-400 mb-1">Phone</label>
+                <label htmlFor="mobilePhone" className="block text-sm text-slate-400 mb-1">Mobile phone</label>
                 <input
-                  value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  clearFieldError("phone");
-                }}
-                className={inputClass(Boolean(fieldErrors.phone) || phoneAvailState.status === "bad")}
-                placeholder="+1 555 123 4567"
-                autoComplete="tel"
-              />
-                {fieldErrors.phone ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.phone}
-                  </p>
-                ) : phoneAvailState.status === "checking" ? (
-                  <p className="mt-1 text-xs text-slate-400" role="status">
-                    Checking phone…
-                  </p>
-                ) : phoneAvailState.status === "ok" ? (
-                  <p className="mt-1 text-xs text-emerald-400" role="status">
-                    Phone is available.
-                  </p>
-                ) : phoneAvailState.status === "bad" ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {phoneAvailState.message}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-slate-500">7–15 digits (E.164)</p>
-                )}
+                  id="mobilePhone"
+                  value={mobilePhone}
+                  onChange={(e) => {
+                    setMobilePhone(e.target.value);
+                    clearFieldError("mobilePhone");
+                  }}
+                  className={inputClass(Boolean(fieldErrors.mobilePhone) || mobileAvailState.status === "bad")}
+                  placeholder="+1 555 123 4567"
+                  autoComplete="tel"
+                />
+                {fieldErrors.mobilePhone ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{fieldErrors.mobilePhone}</p>
+                ) : mobileAvailState.status === "checking" ? (
+                  <p className="mt-1 text-xs text-slate-400" role="status">Checking phone…</p>
+                ) : mobileAvailState.status === "bad" ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{mobileAvailState.message}</p>
+                ) : null}
               </div>
+              <div>
+                <label htmlFor="workPhone" className="block text-sm text-slate-400 mb-1">Work phone</label>
+                <input
+                  id="workPhone"
+                  value={workPhone}
+                  onChange={(e) => {
+                    setWorkPhone(e.target.value);
+                    clearFieldError("workPhone");
+                  }}
+                  className={inputClass(Boolean(fieldErrors.workPhone) || workAvailState.status === "bad")}
+                  placeholder="+1 555 123 4567"
+                  autoComplete="tel"
+                />
+                {fieldErrors.workPhone ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{fieldErrors.workPhone}</p>
+                ) : workAvailState.status === "checking" ? (
+                  <p className="mt-1 text-xs text-slate-400" role="status">Checking phone…</p>
+                ) : workAvailState.status === "bad" ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{workAvailState.message}</p>
+                ) : null}
+              </div>
+              <p className="text-xs text-slate-500">
+                Use the number you want us to contact. A company line is fine.
+              </p>
             </div>
 
             <div>
