@@ -31,6 +31,19 @@
 
 ---
 
+## Phone numbers — E.164 everywhere (LOCKED 2026-11-12 by owner, PARTLY BUILT)
+
+**Rule:** every phone number in TruckERP is stored as E.164 `+14165550142`. Screens show it friendly (e.g. `(416) 555-0142`); inputs accept any format and normalise on save. One shared normaliser (no module has its own rule).
+
+- [x] **1** — (done `0e13af8`) `to_e164()` in `app/services/owner_profile_sync.py`; used at `/verify-otp` (owner phone) and in the People → platform owner sync.
+- [ ] **2** — Check after the fresh signup test: the owner's `people` phone must also be `+…` (signup passes the converted phone to provisioning; People PATCH still stores digits-only today).
+- [ ] **3** — Inventory only (no code): every phone column (People mobile/home/work, onboarding applications, brokers/contacts, dispatch/messaging, platform tables), every writer/reader, and what is stored today.
+- [ ] **4** — One shared normaliser: backend (move `to_e164` to a util) + frontend input/display helper; People form stops using digits-only.
+- [ ] **5** — Switch every writer to the normaliser; validation by country (CA/US 10 digits; other countries need `+` prefix).
+- [ ] **6** — Convert existing rows (needs owner approval; includes the test companies `lived39286`, `liveaae740`).
+
+---
+
 ## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
 
 **Status:** Field set owner-approved 2026-11-12. **Not implemented** — no code, migration or deploy authorized; each phase needs owner GO. Starts after tenant login isolation (B1–B5, B7) is merged and verified.
