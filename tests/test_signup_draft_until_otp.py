@@ -352,7 +352,7 @@ def test_slug_taken_at_commit_is_409_nothing_created_and_otp_not_consumed():
     )
     body = {"email": email, "otp": "612088", "password": "password123456", "confirm_password": "password123456"}
     with _fake_api(fake, slug_available=False) as (c, _sent):
-        with patch("app.routers.public_signup.provision_new_workspace_for_platform_user", new_callable=AsyncMock) as prov:
+        with patch("app.routers.public_signup.provision_new_company", new_callable=AsyncMock) as prov:
             v = c.post("/api/v1/public/verify-otp", json=body, headers={"Cookie": f"{COOKIE_DRAFT}={draft}"})
     assert v.status_code == 409, v.text
     assert "another web address" in v.json()["detail"]

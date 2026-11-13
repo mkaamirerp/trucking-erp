@@ -41,10 +41,20 @@ SKIP_NO_DB = not os.environ.get("DATABASE_URL")
 
 
 async def _platform_user_id(email: str) -> str:
+    """The owner's permanent person id (people.user_id). Company people have no platform_users row; the owner is
+    found through the platform owner profile -> tenant.owner_person_user_id."""
+    from app.models.platform import PlatformOwnerProfile, PlatformTenant
+
     async with AsyncSessionLocal() as adb:
-        pu = await adb.scalar(select(PlatformUser).where(PlatformUser.email == normalize_auth_email(email)))
-    assert pu is not None
-    return str(pu.id)
+        owner = await adb.scalar(
+            select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == normalize_auth_email(email))
+        )
+        assert owner is not None
+        tenant = await adb.scalar(
+            select(PlatformTenant).where(PlatformTenant.owner_profile_id == owner.id).order_by(PlatformTenant.id.desc())
+        )
+    assert tenant is not None and tenant.owner_person_user_id
+    return str(tenant.owner_person_user_id)
 
 
 async def _person_id_for_admin_client(admin_ac, platform_user_id: str) -> int:

@@ -49,12 +49,12 @@ export default function PeopleDirectoryPersonPage() {
   }, [load, detailNonce]);
 
   useEffect(() => {
-    if (!detail?.platform_user_id) {
+    if (!detail?.tenant_user_id) {
       setSignIn(null);
       return;
     }
     getPersonSignInSecurity(detail.id).then(setSignIn).catch(() => setSignIn(null));
-  }, [detail?.id, detail?.platform_user_id, detailNonce]);
+  }, [detail?.id, detail?.tenant_user_id, detailNonce]);
 
   const dots = useMemo(() => computePersonAttentionDots(detail), [detail]);
 
@@ -119,7 +119,7 @@ export default function PeopleDirectoryPersonPage() {
 
   const d = detail!;
 
-  const signInPill = !d.platform_user_id
+  const signInPill = !d.tenant_user_id
     ? { label: "No login", cls: "pd-pill-off" }
     : signIn && !signIn.all_clear
       ? { label: "Sign-in blocked", cls: "pd-pill-warn" }

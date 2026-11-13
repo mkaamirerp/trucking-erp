@@ -962,6 +962,9 @@ async def build_people_detail_out(
     tenant_id: int,
     person: Person,
 ) -> PeopleDetailOut:
+    login_tenant_user_id = await db.scalar(
+        select(TenantUser.id).where(TenantUser.tenant_id == tenant_id, TenantUser.person_id == person.id)
+    )
     roles_result = await db.scalars(
         select(PersonRole).where(
             PersonRole.tenant_id == tenant_id,
@@ -1155,6 +1158,7 @@ async def build_people_detail_out(
         country=person.country,
         notes=person.notes,
         platform_user_id=person.platform_user_id,
+        tenant_user_id=login_tenant_user_id,
         roles=roles,
         driver_profile=driver_profile,
         driver_person_extension=driver_ext,

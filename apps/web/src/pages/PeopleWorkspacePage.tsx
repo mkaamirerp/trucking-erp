@@ -1266,7 +1266,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
             <p className="mt-1 font-mono text-xs" style={{ color: C.muted }}>
               Person #{id}
               {detail.employee_number != null ? ` · Employee ID ${detail.employee_number}` : ""}
-              {detail.platform_user_id ? ` · platform user ${detail.platform_user_id}` : ""}
+              {detail.tenant_user_id ? ` · workspace login #${detail.tenant_user_id}` : ""}
             </p>
             {(() => {
               const st = peopleStatusBadgeStyle(detail.status);

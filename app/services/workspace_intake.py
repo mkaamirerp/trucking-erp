@@ -12,10 +12,8 @@ from app.models.platform import (
     PlatformOwnerProfile,
     PlatformSubscription,
     PlatformTenant,
-    PlatformUser,
     SubscriptionStatus,
     TenantDBStatus,
-    TenantMembership,
     TenantStatus,
 )
 
@@ -72,8 +70,8 @@ def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
 
 async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) -> list[tuple[PlatformTenant, str | None]]:
     """
-    Workspaces owned by this email on the platform (owner_profile_id or legacy break-glass).
-    Employees with platform_users but is_break_glass_owner=false return [] unless linked via owner profile.
+    Workspaces owned by this email on the platform: the owner profile is the only source (company people have no
+    platform_users row; employees are not owners).
     """
     email_norm = (email_norm or "").lower().strip()
     if not email_norm or "@" not in email_norm:
@@ -87,18 +85,6 @@ async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) ->
     if owner_profile_id:
         for tid in await db.scalars(
             select(PlatformTenant.id).where(PlatformTenant.owner_profile_id == owner_profile_id)
-        ):
-            tenant_ids.add(int(tid))
-
-    user_id = await db.scalar(
-        select(PlatformUser.id).where(func.lower(PlatformUser.email) == email_norm)
-    )
-    if user_id:
-        for tid in await db.scalars(
-            select(TenantMembership.tenant_id).where(
-                TenantMembership.user_id == user_id,
-                TenantMembership.is_break_glass_owner.is_(True),
-            )
         ):
             tenant_ids.add(int(tid))
 

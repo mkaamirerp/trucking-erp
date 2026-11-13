@@ -2953,6 +2953,8 @@ export type PeopleDetail = PeopleListItem & {
   country?: string | null;
   notes?: string | null;
   platform_user_id?: string | null;
+  /** the person's workspace login in the company database (null/absent = no sign-in) */
+  tenant_user_id?: number | null;
   roles: PersonRoleSummary[];
   driver_profile?: DriverProfileSummary | null;
   driver_person_extension?: DriverPersonExtensionSummary | null;

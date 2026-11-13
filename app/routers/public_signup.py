@@ -24,8 +24,6 @@ from app.models.platform import (
     PlatformSecurityEvent,
     PlatformOwnerProfile,
     PlatformTenant,
-    PlatformTenantUserMap,
-    PlatformUser,
     TenantDBStatus,
     TenantStatus,
 )
@@ -62,9 +60,10 @@ from app.utils.rate_limit import (
 )
 from app.utils.slug import SLUG_REGEX, generate_slug_suggestions, is_slug_available, normalize_slug
 from app.services.tenant_provisioning import provision_tenant_db
-from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
+from app.services.workspace_bootstrap import provision_new_company
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.tenant_auth import TenantUser
+from app.utils.auth_identity import normalize_auth_email
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME
 from app.services.workspace_intake import workspace_intake_email_check
@@ -553,75 +552,42 @@ async def verify_otp(
                 detail="That web address was just taken. Please choose another web address.",
             )
 
-        existing_user = await db.scalar(
-            select(PlatformUser).where(func.lower(PlatformUser.email) == email_lower)
-        )
-
-        # ── 5. Create or reuse platform user, tenant, membership, provision DB ──
-        context["provisioning_step"] = "create_user"
-        if existing_user:
-            user = existing_user
-        else:
-            user = PlatformUser(
-                first_name=first_name,
-                last_name=last_name,
-                email=email_lower,
-                password_hash=password_hash,
-                phone=owner_phone,
-                is_email_verified=True,
-                status="ACTIVE",
-            )
-            db.add(user)
-            await db.flush()
-        created_new_platform_user = existing_user is None
-
+        # ── 5. Create the company: platform tenant + owner profile, then the company's own database ──
+        # (no platform_users / user-map / membership rows: the owner's login lives in the company database)
         otp_row.consumed_at = now
-        otp_row.user_id = user.id
-
         context["provisioning_step"] = "provision_workspace"
-        creator_phone = owner_phone
-        tenant, membership = await provision_new_workspace_for_platform_user(
+        tenant = await provision_new_company(
             db,
-            user=user,
+            owner_email=email_lower,
+            owner_first_name=first_name,
+            owner_last_name=last_name,
+            owner_phone=owner_phone,
+            owner_password_hash=password_hash,
             normalized_slug=normalized_slug,
-            tenant_display_name=tenant_name,
-            country_code=None,
-            creator_first_name=first_name,
-            creator_last_name=last_name,
+            company_name=tenant_name,
             now=now,
-            onboarding_draft=None,
-            creator_password_hash=password_hash,
-            creator_phone=creator_phone,
-            creator_address=owner_address,
-            creator_mobile_phone=mobile_e164,
-            creator_work_phone=work_e164,
+            owner_address=owner_address,
+            owner_mobile_phone=mobile_e164,
+            owner_work_phone=work_e164,
         )
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug
         context["db_name"] = tenant.db_name
 
         await db.refresh(tenant)
-        if created_new_platform_user and tenant_uses_tenant_db_auth(
-            getattr(tenant, "tenant_auth_mode", None)
-        ):
-            user.password_hash = None
 
         # ── 6. Single final commit (Option A) ─────────────────────────────────
         await db.commit()
 
         # ── 7. Build redirect URLs ─────────────────────────────────────────────
-        # No company profile exists yet (address etc. are collected in company setup), so setup is always next.
+        # No company profile data exists yet (it is optional, entered in company setup), so setup is offered next.
         requires_company_setup = True
-        workspace_url = _workspace_url(
-            request,
-            tenant.slug,
-            "/company-setup" if requires_company_setup else "/",
-        )
+        workspace_url = _workspace_url(request, tenant.slug, "/company-setup")
 
         # ── 8. Welcome email (non-fatal) ──────────────────────────────────────
         try:
             await send_signup_welcome_email(
-                to=user.email,
+                to=email_lower,
                 company_name=tenant.name,
                 slug=tenant.slug,
                 login_url=workspace_url,
@@ -629,39 +595,27 @@ async def verify_otp(
         except Exception as exc:
             logger.warning("send_signup_welcome_email_failed error=%s", exc)
 
-        # ── 9. Issue auth cookies (tenant DB auth: JWT sub = tenant_users.id) ─
+        # ── 9. Issue auth cookies (JWT sub = tenant_users.id in the company database) ─
         context["provisioning_step"] = "issue_tokens"
-        token_sub: str | int = user.id
-        sv_tok = int(getattr(user, "session_version", 1) or 1)
-        token_roles = [membership.role]
-        if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-            pmap = await db.scalar(
-                select(PlatformTenantUserMap).where(
-                    PlatformTenantUserMap.tenant_id == int(tenant.id),
-                    PlatformTenantUserMap.platform_user_id == str(user.id),
+        token_sub: int | None = None
+        sv_tok = 1
+        token_roles = ["TENANT_ADMIN"]
+        async for tdb in open_tenant_session_by_id(int(tenant.id)):
+            tu = await tdb.scalar(
+                select(TenantUser).where(
+                    TenantUser.tenant_id == int(tenant.id),
+                    TenantUser.email_norm == normalize_auth_email(email_lower),
                 )
             )
-            if not pmap:
+            if not tu:
                 raise HTTPException(
                     status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     detail="Workspace setup incomplete. Please contact support.",
                 )
-            async for tdb in open_tenant_session_by_id(int(tenant.id)):
-                tu = await tdb.scalar(
-                    select(TenantUser).where(
-                        TenantUser.tenant_id == int(tenant.id),
-                        TenantUser.id == int(pmap.tenant_user_id),
-                    )
-                )
-                if not tu:
-                    raise HTTPException(
-                        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                        detail="Workspace setup incomplete. Please contact support.",
-                    )
-                token_sub = int(tu.id)
-                sv_tok = int(getattr(tu, "session_version", 1) or 1)
-                token_roles = [tu.workspace_role or membership.role]
-                break
+            token_sub = int(tu.id)
+            sv_tok = int(getattr(tu, "session_version", 1) or 1)
+            token_roles = [tu.workspace_role or "TENANT_ADMIN"]
+            break
 
         access = create_access_token(
             user_id=token_sub,

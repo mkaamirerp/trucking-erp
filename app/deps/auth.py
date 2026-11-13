@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +11,6 @@ from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.platform import (
     PlatformTenant,
     PlatformTenantMember,
-    PlatformTenantUserMap,
     PlatformUser,
 )
 from app.models.person import Person
@@ -47,6 +48,43 @@ async def get_current_platform_user(request: Request, db: AsyncSession = Depends
     return user
 
 
+@dataclass
+class TenantActor:
+    """The signed-in person of a tenant-mode company, built from the company database (``tenant_users`` + ``people``).
+
+    Same shape the platform-user object had (id / email / names / theme ...), so callers need no change. There is no
+    ``platform_users`` row behind it: ``id`` is the person's permanent ``people.user_id``.
+    """
+
+    id: str
+    email: str
+    first_name: str | None
+    last_name: str | None
+    phone: str | None
+    theme: str
+    session_version: int
+    status: str = "ACTIVE"
+    username: str | None = None
+    is_email_verified: bool = True
+    password_hash: str | None = None
+
+
+def tenant_actor_from(tu: TenantUser, person: Person | None) -> TenantActor:
+    phone = None
+    if person is not None:
+        phone = person.work_phone or person.mobile_phone or person.phone or None
+    return TenantActor(
+        id=(str(person.user_id) if person is not None and person.user_id else f"tu-{int(tu.id)}"),
+        email=tu.email_norm,
+        first_name=(person.first_name if person is not None else None) or None,
+        last_name=(person.last_name if person is not None else None) or None,
+        phone=phone,
+        theme=tu.theme or "dark",
+        session_version=int(getattr(tu, "session_version", 1) or 1),
+        status=(tu.status or "ACTIVE").upper(),
+    )
+
+
 class CurrentUser:
     def __init__(
         self,
@@ -79,6 +117,70 @@ class CurrentUser:
     @property
     def tenant_slug(self) -> str:
         return self.tenant.slug
+
+
+async def load_tenant_mode_current_user(tenant: PlatformTenant, user_id_sub, sv: int, role: str | None) -> CurrentUser:
+    """Signed-in user of a tenant-mode company, read only from the company database (tenant_users + people)."""
+    tenant_id = int(tenant.id)
+    try:
+        tu_id = int(user_id_sub)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+
+    person: Person | None = None
+    async for tdb in open_tenant_session_by_id(tenant_id):
+        tu = await tdb.scalar(select(TenantUser).where(TenantUser.tenant_id == tenant_id, TenantUser.id == tu_id))
+        if not tu or (tu.status or "").upper() != "ACTIVE":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+        if int(getattr(tu, "session_version", 1) or 1) != int(sv):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+        if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User does not have access to this tenant",
+            )
+        if tu.workspace_role:
+            role = tu.workspace_role
+        if tu.person_id is not None:
+            person = await tdb.scalar(
+                select(Person).where(Person.tenant_id == tenant_id, Person.id == int(tu.person_id))
+            )
+        break
+    else:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+
+    return CurrentUser(
+        user=tenant_actor_from(tu, person),
+        tenant=tenant,
+        role=role,
+        member_id=int(tu.id),
+        tenant_user=tu,
+        tenant_local_member_id=int(tu.id),
+        person=person,
+    )
+
+
+async def get_current_workspace_owner(request: Request, db: AsyncSession = Depends(get_db)) -> CurrentUser:
+    """Signed-in OWNER of a tenant-mode company, taken from the session token alone (no tenant host needed).
+
+    Used to add another company for the same owner (POST /auth/workspaces). Anyone who is not the owner is refused.
+    """
+    token, _ = get_token_from_request(request)
+    if not token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated")
+    payload = decode_token(token, expected_type=TokenType.ACCESS)
+    sub, tenant_id, sv = payload.get("sub"), payload.get("tenant_id"), extract_sv(payload)
+    if not sub or tenant_id is None or sv is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+    if not tenant or not tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
+    current = await load_tenant_mode_current_user(tenant, sub, int(sv), None)
+    owner_uid = (tenant.owner_person_user_id or "").strip()
+    person = current.person
+    if person is None or not owner_uid or str(person.user_id).strip() != owner_uid:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the company owner can add a company")
+    return current
 
 
 async def get_current_user(request: Request, db: AsyncSession = Depends(get_db)) -> CurrentUser:
@@ -118,65 +220,7 @@ async def get_current_user(request: Request, db: AsyncSession = Depends(get_db))
     mode = getattr(tenant, "tenant_auth_mode", None) or "platform"
 
     if tenant_uses_tenant_db_auth(mode):
-        try:
-            tu_id = int(user_id_sub)
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
-
-        person: Person | None = None
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
-            tu = await tdb.scalar(
-                select(TenantUser).where(TenantUser.tenant_id == int(tenant_id), TenantUser.id == tu_id)
-            )
-            if not tu or (tu.status or "").upper() != "ACTIVE":
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-
-            if int(getattr(tu, "session_version", 1) or 1) != int(sv):
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-
-            if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="User does not have access to this tenant",
-                )
-            if tu.workspace_role:
-                role = tu.workspace_role
-            if tu.person_id is not None:
-                person = await tdb.scalar(
-                    select(Person).where(Person.tenant_id == int(tenant_id), Person.id == int(tu.person_id))
-                )
-            break
-
-        pmap = await db.scalar(
-            select(PlatformTenantUserMap).where(
-                PlatformTenantUserMap.tenant_id == int(tenant_id),
-                PlatformTenantUserMap.tenant_user_id == tu_id,
-            )
-        )
-        if not pmap:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Account mapping incomplete; contact support.",
-            )
-        puser = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(pmap.platform_user_id)))
-        if not puser or getattr(puser, "status", "ACTIVE") != "ACTIVE":
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
-
-        ptm = await db.scalar(
-            select(PlatformTenantMember).where(
-                PlatformTenantMember.platform_user_id == puser.id,
-                PlatformTenantMember.tenant_id == tenant.id,
-            )
-        )
-        return CurrentUser(
-            user=puser,
-            tenant=tenant,
-            role=role,
-            member_id=ptm.id if ptm else None,
-            tenant_user=tu,
-            tenant_local_member_id=int(tu.id),
-            person=person,
-        )
+        return await load_tenant_mode_current_user(tenant, user_id_sub, sv, role)
 
     user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(user_id_sub)))
     if not user:

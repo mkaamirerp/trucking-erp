@@ -31,7 +31,7 @@ from app.services.login_password_abuse import clear_login_password_fail_streak
 from app.services.login_unlock_step_up_pending import set_login_step_up_pending_after_unlock
 from app.services.sign_in_lock_state import build_sign_in_lock_state, build_sign_in_security_panel
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
-from app.services.workspace_login_guard import assert_last_signing_admin_guard
+from app.services.workspace_login_guard import assert_last_signing_admin_guard, assert_last_signing_admin_guard_tenant
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.rate_limit import clear_login_unlock_throttles_for_tenant_email
 
@@ -86,6 +86,36 @@ async def _load_person(
     if person is None:
         raise HTTPException(status_code=404, detail="Person not found")
     return person
+
+
+async def _tenant_mode(db: AsyncSession, tenant_id: int) -> bool:
+    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+    return bool(tenant and tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)))
+
+
+async def _tenant_user_for_person(tenant_db: AsyncSession, tenant_id: int, person_id: int) -> TenantUser:
+    """The person's workspace login in the company database (``tenant_users.person_id`` is unique)."""
+    tu = await tenant_db.scalar(
+        select(TenantUser).where(TenantUser.tenant_id == int(tenant_id), TenantUser.person_id == int(person_id))
+    )
+    if tu is None:
+        raise HTTPException(status_code=404, detail="No workspace login linked to this person")
+    return tu
+
+
+def _tenant_account_out(tu: TenantUser, person: Person) -> UserAccountOut:
+    name = f"{person.first_name or ''} {person.last_name or ''}".strip() or None
+    return UserAccountOut(
+        user_id=str(person.user_id),
+        username=name or tu.email_norm,
+        email=tu.email_norm,
+        phone=person.work_phone or person.mobile_phone or person.phone or None,
+        access_level=role_to_access_level(tu.workspace_role or "TENANT_MEMBER"),
+        membership_status=(tu.workspace_status or "unknown"),
+        joined_at=tu.created_at.isoformat() if tu.created_at else "",
+        person_id=int(person.id),
+        workforce_display_name=name,
+    )
 
 
 async def resolve_platform_user_id_for_person(
@@ -206,6 +236,12 @@ async def resolve_login_user(
     db: AsyncSession = Depends(get_db),
     tenant_db: AsyncSession = Depends(get_tenant_db),
 ):
+    if await _tenant_mode(db, tenant_id):
+        # tenant mode: the id is the person's permanent people.user_id (what the sign-in actor id is)
+        person = await tenant_db.scalar(
+            select(Person).where(Person.tenant_id == int(tenant_id), Person.user_id == str(platform_user_id)).limit(1)
+        )
+        return ResolveLoginUserOut(person_id=int(person.id) if person else None)
     person_id = await resolve_person_id_for_platform_user(db, tenant_db, tenant_id, platform_user_id)
     return ResolveLoginUserOut(person_id=person_id)
 
@@ -218,7 +254,9 @@ async def get_person_account(
     db: AsyncSession = Depends(get_db),
     tenant_db: AsyncSession = Depends(get_tenant_db),
 ):
-    await _load_person(tenant_db, tenant_id, person_id)
+    person = await _load_person(tenant_db, tenant_id, person_id)
+    if await _tenant_mode(db, tenant_id):
+        return _tenant_account_out(await _tenant_user_for_person(tenant_db, tenant_id, person_id), person)
     platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
     return await _build_user_account_out(db, tenant_db, tenant_id, platform_user_id, person_id)
 
@@ -231,21 +269,24 @@ async def get_person_sign_in_security(
     db: AsyncSession = Depends(get_db),
     tenant_db: AsyncSession = Depends(get_tenant_db),
 ):
-    platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
-    ptm = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.tenant_id == tenant_id,
-            PlatformTenantMember.platform_user_id == platform_user_id,
-        ).limit(1)
-    )
-    if not ptm:
-        raise HTTPException(status_code=404, detail="User not found in this workspace")
+    if await _tenant_mode(db, tenant_id):
+        email_norm = (await _tenant_user_for_person(tenant_db, tenant_id, person_id)).email_norm
+    else:
+        platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
+        ptm = await db.scalar(
+            select(PlatformTenantMember).where(
+                PlatformTenantMember.tenant_id == tenant_id,
+                PlatformTenantMember.platform_user_id == platform_user_id,
+            ).limit(1)
+        )
+        if not ptm:
+            raise HTTPException(status_code=404, detail="User not found in this workspace")
 
-    pu = await db.get(PlatformUser, platform_user_id)
-    if not pu or not (pu.email or "").strip():
-        raise HTTPException(status_code=400, detail="User has no email")
+        pu = await db.get(PlatformUser, platform_user_id)
+        if not pu or not (pu.email or "").strip():
+            raise HTTPException(status_code=400, detail="User has no email")
 
-    email_norm = normalize_auth_email(pu.email)
+        email_norm = normalize_auth_email(pu.email)
     if not email_norm:
         raise HTTPException(status_code=400, detail="Invalid email for user")
 
@@ -267,21 +308,26 @@ async def unlock_person_sign_in(
             detail="Full access required to unlock sign-in.",
         )
 
-    platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
-    ptm = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.tenant_id == tenant_id,
-            PlatformTenantMember.platform_user_id == platform_user_id,
-        ).limit(1)
-    )
-    if not ptm:
-        raise HTTPException(status_code=404, detail="User not found in this workspace")
+    if await _tenant_mode(db, tenant_id):
+        target_tu = await _tenant_user_for_person(tenant_db, tenant_id, person_id)
+        platform_user_id = str(target_tu.id)
+        email_norm = target_tu.email_norm
+    else:
+        platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
+        ptm = await db.scalar(
+            select(PlatformTenantMember).where(
+                PlatformTenantMember.tenant_id == tenant_id,
+                PlatformTenantMember.platform_user_id == platform_user_id,
+            ).limit(1)
+        )
+        if not ptm:
+            raise HTTPException(status_code=404, detail="User not found in this workspace")
 
-    pu = await db.get(PlatformUser, platform_user_id)
-    if not pu or not (pu.email or "").strip():
-        raise HTTPException(status_code=400, detail="User has no email")
+        pu = await db.get(PlatformUser, platform_user_id)
+        if not pu or not (pu.email or "").strip():
+            raise HTTPException(status_code=400, detail="User has no email")
 
-    email_norm = normalize_auth_email(pu.email)
+        email_norm = normalize_auth_email(pu.email)
     if not email_norm:
         raise HTTPException(status_code=400, detail="Invalid email for user")
 
@@ -347,6 +393,22 @@ async def suspend_person_workspace_access(
             detail="Full access required to suspend users. Your role has read-only access.",
         )
 
+    if await _tenant_mode(db, tenant_id):
+        target_tu = await _tenant_user_for_person(tenant_db, tenant_id, person_id)
+        if int(target_tu.id) == int(current_user.tenant_local_member_id or -1):
+            raise HTTPException(status_code=400, detail="Cannot suspend yourself")
+        await assert_last_signing_admin_guard_tenant(
+            tenant_db,
+            tenant_id=tenant_id,
+            target_tenant_user_id=int(target_tu.id),
+            action="suspend",
+            actor_user_id=current_user.tenant_local_member_id,
+            person_id=person_id,
+        )
+        target_tu.workspace_status = WORKSPACE_STATUS_SUSPENDED
+        await tenant_db.commit()
+        return {"ok": True, "status": "suspended"}
+
     platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
     if platform_user_id == current_user.user.id:
         raise HTTPException(status_code=400, detail="Cannot suspend yourself")
@@ -408,6 +470,12 @@ async def reactivate_person_workspace_access(
             detail="Full access required to reactivate users. Your role has read-only access.",
         )
 
+    if await _tenant_mode(db, tenant_id):
+        target_tu = await _tenant_user_for_person(tenant_db, tenant_id, person_id)
+        target_tu.workspace_status = WORKSPACE_STATUS_ACTIVE
+        await tenant_db.commit()
+        return {"ok": True, "status": "active"}
+
     platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
 
     tm = await db.scalar(
@@ -456,6 +524,25 @@ async def remove_person_workspace_access(
             status_code=403,
             detail="Full access required to remove users.",
         )
+
+    if await _tenant_mode(db, tenant_id):
+        target_tu = await _tenant_user_for_person(tenant_db, tenant_id, person_id)
+        if int(target_tu.id) == int(current_user.tenant_local_member_id or -1):
+            raise HTTPException(status_code=400, detail="Cannot remove yourself from the workspace")
+        await assert_last_signing_admin_guard_tenant(
+            tenant_db,
+            tenant_id=tenant_id,
+            target_tenant_user_id=int(target_tu.id),
+            action="remove",
+            actor_user_id=current_user.tenant_local_member_id,
+            person_id=person_id,
+        )
+        # The person stays in People; only the login is switched off (history keeps its actor ids).
+        target_tu.status = "REMOVED"
+        target_tu.workspace_status = WORKSPACE_STATUS_SUSPENDED
+        target_tu.session_version = int(target_tu.session_version or 1) + 1
+        await tenant_db.commit()
+        return {"ok": True, "message": "User removed from this workspace"}
 
     platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
     if platform_user_id == current_user.user.id:
@@ -529,8 +616,23 @@ async def patch_person_workspace_access_level(
             detail="Full access required to change workspace access level.",
         )
 
-    platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
     new_role = access_level_to_role(body.access_level)
+    if await _tenant_mode(db, tenant_id):
+        target_tu = await _tenant_user_for_person(tenant_db, tenant_id, person_id)
+        if has_full_access(target_tu.workspace_role) and not has_full_access(new_role):
+            await assert_last_signing_admin_guard_tenant(
+                tenant_db,
+                tenant_id=tenant_id,
+                target_tenant_user_id=int(target_tu.id),
+                action="demote_access",
+                actor_user_id=current_user.tenant_local_member_id,
+                person_id=person_id,
+            )
+        target_tu.workspace_role = new_role
+        await tenant_db.commit()
+        return {"ok": True, "access_level": role_to_access_level(new_role)}
+
+    platform_user_id = await resolve_platform_user_id_for_person(db, tenant_db, tenant_id, person_id)
 
     ptm = await db.scalar(
         select(PlatformTenantMember).where(

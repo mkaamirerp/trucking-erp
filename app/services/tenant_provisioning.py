@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.db_url import to_async_pg_url
-from app.models.platform import PlatformTenant, PlatformTenantUserMap, PlatformUser
+from app.models.platform import PlatformTenant
 from app.services.tenant_schema_validation import validate_tenant_schema_strict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -81,82 +81,11 @@ async def _repair_tenant_auth_after_ready_if_needed(tenant: PlatformTenant, tena
         ) from exc
 
 
-async def backfill_tenant_creator_person(tenant_slug: str, platform_user_id: str) -> bool:
-    """
-    Ensure a people row linked to the platform user exists in the tenant DB for the given platform user.
-    Workspace Root Admin authority stays on platform membership — not occupational ``person_roles``.
-    Use when a tenant was provisioned without creator seed (e.g. before this existed, or company-setup flow).
-    Returns True if a row was created, False if already existed or tenant/user not found.
-    """
-    async with AsyncSessionLocal() as db:
-        tenant = await db.scalar(
-            select(PlatformTenant).where(PlatformTenant.slug == tenant_slug.strip().lower())
-        )
-        if not tenant or not tenant.db_name:
-            return False
-        user = await db.get(PlatformUser, platform_user_id)
-        if not user:
-            return False
-        tenant_id = int(tenant.id)
-    raw_admin_url = settings.postgres_admin_url or settings.database_url
-    admin_url = to_async_pg_url(raw_admin_url)
-    parsed = urlparse(admin_url)
-    app_user = settings.tenant_db_app_user or parsed.username
-    app_pass = settings.tenant_db_app_password or parsed.password
-    if not app_user or not app_pass:
-        return False
-    tenant_db_url = to_async_pg_url(
-        _build_tenant_db_url(admin_url, tenant.db_name, app_user, app_pass)
-    )
-    try:
-        tu_id = await _seed_tenant_creator(
-            tenant_db_url=tenant_db_url,
-            tenant_id=tenant_id,
-            platform_user_id=platform_user_id,
-            first_name=user.first_name or "",
-            last_name=user.last_name or "",
-            email=user.email or "",
-            password_hash=user.password_hash,
-            session_version=int(getattr(user, "session_version", 1) or 1),
-            mobile_phone=user.phone or None,  # backfill: only the platform phone is known; which kind is unknown
-        )
-    except ValueError as exc:
-        if str(exc) == "people_email_taken":
-            logger.warning(
-                "backfill_tenant_creator_person skipped: email already on another person "
-                "tenant_id=%s platform_user_id=%s",
-                tenant_id,
-                platform_user_id,
-            )
-            return False
-        raise
-    if tu_id is None:
-        return False
-    async with AsyncSessionLocal() as pdb:
-        existing = await pdb.scalar(
-            select(PlatformTenantUserMap).where(
-                PlatformTenantUserMap.tenant_id == tenant_id,
-                PlatformTenantUserMap.platform_user_id == str(platform_user_id),
-            )
-        )
-        if not existing:
-            pdb.add(
-                PlatformTenantUserMap(
-                    platform_user_id=str(platform_user_id),
-                    tenant_id=tenant_id,
-                    tenant_user_id=int(tu_id),
-                )
-            )
-            await pdb.commit()
-    return True
-
-
 async def provision_tenant_db(
     tenant_id: int,
     db: AsyncSession,
     *,
     activate: bool = True,
-    creator_platform_user_id: Optional[str] = None,
     creator_first_name: Optional[str] = None,
     creator_last_name: Optional[str] = None,
     creator_email: Optional[str] = None,
@@ -235,46 +164,21 @@ async def provision_tenant_db(
         await _seed_company_profile(tenant_db_url, int(tenant_id), tenant.name)
 
         tenant_user_id: int | None = None
-        if creator_platform_user_id is not None and creator_first_name is not None and creator_last_name is not None:
-            pu = await db.get(PlatformUser, str(creator_platform_user_id))
+        if creator_email and creator_first_name is not None and creator_last_name is not None:
             tenant_user_id = await _seed_tenant_creator(
                 tenant_db_url=tenant_db_url,
                 tenant_id=tenant_id,
-                platform_user_id=str(creator_platform_user_id),
                 first_name=creator_first_name or "",
                 last_name=creator_last_name or "",
-                email=creator_email or "",
-                password_hash=(
-                    creator_password_hash
-                    if creator_password_hash is not None
-                    else (getattr(pu, "password_hash", None) if pu else None)
-                ),
-                session_version=int(getattr(pu, "session_version", 1) or 1) if pu else 1,
+                email=creator_email,
+                password_hash=creator_password_hash,
                 address=creator_address,
                 mobile_phone=creator_mobile_phone,
                 work_phone=creator_work_phone,
             )
         owner_person_user_id: str | None = None
-        if tenant_user_id is not None and creator_platform_user_id:
-            owner_person_user_id = await _owner_person_user_id(
-                tenant_db_url, int(tenant_id), str(creator_platform_user_id)
-            )
-        if tenant_user_id is not None and creator_platform_user_id:
-            existing_map = await db.scalar(
-                select(PlatformTenantUserMap).where(
-                    PlatformTenantUserMap.tenant_id == int(tenant_id),
-                    PlatformTenantUserMap.platform_user_id == str(creator_platform_user_id),
-                )
-            )
-            if not existing_map:
-                db.add(
-                    PlatformTenantUserMap(
-                        platform_user_id=str(creator_platform_user_id),
-                        tenant_id=int(tenant_id),
-                        tenant_user_id=int(tenant_user_id),
-                    )
-                )
-            await db.flush()
+        if tenant_user_id is not None:
+            owner_person_user_id = await _owner_person_user_id(tenant_db_url, int(tenant_id), creator_email)
         # Re-fetch tenant and set READY (same session; caller will commit)
         tenant = (
             await db.execute(
@@ -322,7 +226,6 @@ async def provision_tenant_db(
 async def _seed_tenant_creator(
     tenant_db_url: str,
     tenant_id: int,
-    platform_user_id: str,
     first_name: str,
     last_name: str,
     email: str,
@@ -334,8 +237,8 @@ async def _seed_tenant_creator(
     work_phone: str | None = None,
 ) -> int | None:
     """
-    Insert creator as people (linked by platform_user_id), tenant_users (active admin workspace fields).
-    Idempotent: upserts tenant auth rows; creates person only if missing.
+    Insert the company owner as a people row and a tenant_users login (active admin). No platform user exists for
+    company people: the person is found by email. Idempotent: upserts the login; creates the person only if missing.
     Does not seed occupational ``person_roles`` — Root Admin is membership/RBAC (People SoT plan §1–§2).
     Returns tenant_users.id, or None if email_norm is empty.
     """
@@ -348,47 +251,25 @@ async def _seed_tenant_creator(
     engine = create_async_engine(to_async_pg_url(tenant_db_url))
     async with engine.begin() as conn:
         res = await conn.execute(
-            text(
-                "SELECT id FROM people WHERE tenant_id = :tid AND platform_user_id = :uid LIMIT 1"
-            ),
-            {"tid": tenant_id, "uid": platform_user_id},
+            text("SELECT id FROM people WHERE tenant_id = :tid AND lower(btrim(email)) = :enorm LIMIT 1"),
+            {"tid": tenant_id, "enorm": email_norm},
         )
         person_id = res.scalar_one_or_none()
         if person_id is None:
             email_trim = (email or "").strip() or None
-            if email_trim:
-                dup = await conn.execute(
-                    text(
-                        """
-                        SELECT id FROM people
-                        WHERE tenant_id = :tid
-                          AND lower(btrim(email)) = :enorm
-                          AND (platform_user_id IS DISTINCT FROM :uid)
-                        LIMIT 1
-                        """
-                    ),
-                    {
-                        "tid": tenant_id,
-                        "enorm": normalize_auth_email(email_trim),
-                        "uid": platform_user_id,
-                    },
-                )
-                if dup.scalar_one_or_none() is not None:
-                    raise ValueError("people_email_taken")
-
             try:
                 result = await conn.execute(
                     text(
                         """
                         INSERT INTO people (
                             tenant_id, first_name, last_name, email, status,
-                            created_at, updated_at, platform_user_id, employee_number,
+                            created_at, updated_at, employee_number,
                             street_address, city, region, postal_code, country,
                             mobile_phone, work_phone
                         )
                         VALUES (
                             :tenant_id, :first_name, :last_name, :email, 'ACTIVE',
-                            now(), now(), :platform_user_id, nextval('people_employee_number_seq'),
+                            now(), now(), nextval('people_employee_number_seq'),
                             :street_address, :city, :region, :postal_code, :country,
                             :mobile_phone, :work_phone
                         )
@@ -400,7 +281,6 @@ async def _seed_tenant_creator(
                         "first_name": first_name,
                         "last_name": last_name,
                         "email": email_trim,
-                        "platform_user_id": platform_user_id,
                         "street_address": (address or {}).get("street"),
                         "city": (address or {}).get("city"),
                         "region": (address or {}).get("region"),
@@ -468,14 +348,16 @@ async def _seed_company_profile(tenant_db_url: str, tenant_id: int, legal_name: 
         await engine.dispose()
 
 
-async def _owner_person_user_id(tenant_db_url: str, tenant_id: int, platform_user_id: str) -> str | None:
-    """people.user_id (24-char external id) of the creator's person row in the company database."""
+async def _owner_person_user_id(tenant_db_url: str, tenant_id: int, email: str) -> str | None:
+    """people.user_id (24-char external id) of the owner's person row in the company database (found by email)."""
+    from app.utils.auth_identity import normalize_auth_email
+
     engine = create_async_engine(to_async_pg_url(tenant_db_url))
     try:
         async with engine.connect() as conn:
             res = await conn.execute(
-                text("SELECT user_id FROM people WHERE tenant_id = :tid AND platform_user_id = :uid LIMIT 1"),
-                {"tid": tenant_id, "uid": platform_user_id},
+                text("SELECT user_id FROM people WHERE tenant_id = :tid AND lower(btrim(email)) = :enorm LIMIT 1"),
+                {"tid": tenant_id, "enorm": normalize_auth_email(email)},
             )
             value = res.scalar_one_or_none()
     finally:

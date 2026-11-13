@@ -85,7 +85,7 @@ async def test_seed_creator_insert_links_person_and_writes_no_names():
     engine.begin = lambda: Begin()
     engine.dispose = AsyncMock()
     with patch.object(tp, "create_async_engine", return_value=engine):
-        out = await tp._seed_tenant_creator("postgresql://x/y", 1, "puid", "A", "B", "a@b.com", password_hash="h")
+        out = await tp._seed_tenant_creator("postgresql://x/y", 1, "A", "B", "a@b.com", password_hash="h")
     assert out == 22
     sql = next(c for c in captured if "INSERT INTO tenant_users" in c)
     assert "person_id" in sql and "first_name" not in sql and "last_name" not in sql

@@ -309,6 +309,8 @@ class PeopleDetailOut(PeopleListItemOut):
     country: Optional[str] = None
     notes: Optional[str] = None
     platform_user_id: Optional[str] = None
+    #: id of this person's workspace login in the company database (None = no sign-in)
+    tenant_user_id: Optional[int] = None
 
     roles: list[PersonRoleSummary] = Field(default_factory=list)
     driver_profile: Optional[DriverProfileSummary] = None
