@@ -9,6 +9,7 @@ import {
   resendOtp,
   getSignupStatus,
   resumeSignup,
+  getSignupDraft,
   changeSignupSlug,
   retryProvisioning,
   cancelSignup,
@@ -129,7 +130,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [resumePrompt, setResumePrompt] = useState<string | null>(null);
   const [resumeCtaLabel, setResumeCtaLabel] = useState("Continue previous signup");
   const [resumeCandidate, setResumeCandidate] = useState<any | null>(null);
-  const [hasStoredDraftOnLoad, setHasStoredDraftOnLoad] = useState(false);
 
   const [slugState, setSlugState] = useState<SlugState>({ status: "idle" });
   const [emailAvailState, setEmailAvailState] = useState<FieldAvailabilityState>({ status: "idle" });
@@ -304,42 +304,30 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     };
   }, [publicWorkspaceEntry, nav]);
 
+  // The OTP screen is shown only while the server confirms a valid wi_draft cookie (nothing is kept in localStorage).
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("signupDraft");
-      if (!raw) return;
-      const draft = JSON.parse(raw);
-      const hasDraftData =
-        draft?.attemptId ||
-        draft?.email ||
-        draft?.workspaceSlug ||
-        draft?.firstName ||
-        draft?.lastName;
-      if (hasDraftData) {
-        setHasStoredDraftOnLoad(true);
-        if (draft?.step === "signup" || !draft?.step) {
-          setShowResume(true);
-          setResumePrompt("Continue previous signup.");
-          setResumeCtaLabel("Continue previous signup");
-        }
-      }
-      if (draft?.workspaceSlug) setWorkspaceSlug(draft.workspaceSlug);
-      if (draft?.email) setEmail(draft.email);
-      if (draft?.confirmEmail) setConfirmEmail(draft.confirmEmail);
-      if (draft?.firstName) setFirstName(draft.firstName);
-      if (draft?.lastName) setLastName(draft.lastName);
-      if (draft?.phone) setPhone(draft.phone);
-      if (draft?.acceptTerms != null) setAcceptTerms(draft.acceptTerms);
-      if (draft?.isOwnerOrAdmin != null) setIsOwnerOrAdmin(draft.isOwnerOrAdmin);
-      if (draft?.plan) setPlan(draft.plan);
-      if (draft?.selectedPackageCode) setSelectedPackageCode(draft.selectedPackageCode);
-      if (draft?.attemptId) setAttemptId(draft.attemptId);
-      if (draft?.idempotencyKey) setIdempotencyKey(draft.idempotencyKey);
-      if (draft?.reservationExpiresAt) setReservationExpiresAt(draft.reservationExpiresAt);
-      if (draft?.step) setStep(draft.step);
+      localStorage.removeItem("signupDraft"); // old versions stored the form (and the OTP step) here
     } catch {
-      // ignore draft parse issues
+      /* storage unavailable */
     }
+    let cancelled = false;
+    getSignupDraft()
+      .then((d) => {
+        if (cancelled || !d?.active) return;
+        if (d.email) {
+          setEmail(d.email);
+          setConfirmEmail(d.email);
+        }
+        if (d.workspace_slug) setWorkspaceSlug(d.workspace_slug);
+        setStep("otp");
+      })
+      .catch(() => {
+        /* no draft or offline: stay on the signup form */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -350,46 +338,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     }
     nav("/dashboard");
   }, [isAuthenticated, session, nav]);
-
-  useEffect(() => {
-    const draft = {
-      workspaceSlug,
-      email,
-      confirmEmail,
-      firstName,
-      lastName,
-      phone,
-      acceptTerms,
-      isOwnerOrAdmin,
-      plan,
-      selectedPackageCode,
-      attemptId,
-      idempotencyKey,
-      reservationExpiresAt,
-      step,
-      updatedAt: Date.now(),
-    };
-    try {
-      localStorage.setItem("signupDraft", JSON.stringify(draft));
-    } catch {
-      // ignore storage failures
-    }
-  }, [
-    workspaceSlug,
-    email,
-    confirmEmail,
-    firstName,
-    lastName,
-    phone,
-    acceptTerms,
-    isOwnerOrAdmin,
-    plan,
-    selectedPackageCode,
-    attemptId,
-    idempotencyKey,
-    reservationExpiresAt,
-    step,
-  ]);
 
   useEffect(() => {
     if (!attemptId) return;
@@ -461,7 +409,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
 
   useEffect(() => {
     if (step !== "signup") return;
-    if (hasStoredDraftOnLoad) return;
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !normalizedSlug) {
       setShowResume(false);
@@ -492,7 +439,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [email, normalizedSlug, step, hasStoredDraftOnLoad]);
+  }, [email, normalizedSlug, step]);
 
   // Debounced slug availability check (only when slug is long enough to be valid)
   useEffect(() => {
@@ -830,7 +777,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         /* keep raw */
       }
       // 409: the web address was taken since the form was sent. Nothing was created; go back and pick another.
-      if ((e as { status?: number })?.status === 409) {
+      // 400 "session expired": the signed draft cookie is gone; start again from the form.
+      if (
+        (e as { status?: number })?.status === 409 ||
+        ((e as { status?: number })?.status === 400 && /signup session expired/i.test(msg))
+      ) {
         setOtp("");
         setStep("signup");
       }
@@ -861,7 +812,18 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       }
       setServerMsg(res?.message || "OTP resent. Please check your email.");
     } catch (e: any) {
-      setServerMsg(e?.message?.slice(0, 300) || "Resend failed");
+      let msg: string = e?.message?.slice(0, 300) || "Resend failed";
+      try {
+        const j = JSON.parse(e?.message ?? "");
+        if (j?.detail && typeof j.detail === "string") msg = j.detail;
+      } catch {
+        /* keep raw */
+      }
+      if ((e as { status?: number })?.status === 400 && /signup session expired/i.test(msg)) {
+        setOtp("");
+        setStep("signup");
+      }
+      setServerMsg(msg);
     } finally {
       setResendBusy(false);
     }

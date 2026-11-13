@@ -465,6 +465,12 @@ export async function getWorkspaceIntakeSession(): Promise<WorkspaceIntakeSessio
   return handle<WorkspaceIntakeSession>(res);
 }
 
+/** Is there a valid signed wi_draft cookie (HttpOnly, so only the server can tell)? Nothing is written. */
+export async function getSignupDraft(): Promise<{ active: boolean; email?: string; workspace_slug?: string }> {
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/signup/draft`);
+  return handle<{ active: boolean; email?: string; workspace_slug?: string }>(res);
+}
+
 export async function signup(payload: SignupPayload) {
   // Company name comes from the intake cookie; address belongs to company setup. Only key rename: slug → workspace_slug.
   const body = {

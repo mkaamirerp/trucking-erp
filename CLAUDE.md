@@ -22,3 +22,4 @@ The owner watches the terminal while you work. He does not want the work history
 
 - After every `docker compose build`, run `docker image prune -f` (dangling images only). On 2026-11-13 leftover build images filled the root disk to 100% and Postgres started failing writes.
 - Before a long run (full test suite, migrations), check `df -h /`; stop and report if less than 3 GB is free.
+- Tests run only through tools/run_tests.sh.

@@ -276,7 +276,7 @@ def test_verify_otp_without_valid_draft_is_400_and_creates_nothing():
     slug = f"wi{uuid.uuid4().hex[:8]}"
     body = {"email": email, "otp": "612088", "password": "password123456", "confirm_password": "password123456"}
     fake = _FakeDB()
-    with _fake_api(fake) as (c, _sent):
+    with _fake_api(fake) as (c, _sent), patch("app.routers.public_signup.check_resend_otp_identity_limit"):
         r = c.post(
             "/api/v1/public/signup",
             json=signup_body(slug, email),
@@ -291,6 +291,18 @@ def test_verify_otp_without_valid_draft_is_400_and_creates_nothing():
             headers = {"Cookie": f"{COOKIE_DRAFT}={cookie}"} if cookie else {}
             v = c.post("/api/v1/public/verify-otp", json=body, headers=headers)
             assert v.status_code == 400, (cookie, v.text)
+            assert v.json()["detail"] == "Your signup session expired. Please start again."
+            rr = c.post("/api/v1/public/resend-otp", json={"email": email}, headers=headers)
+            assert rr.status_code == 400, (cookie, rr.text)
+            assert rr.json()["detail"] == "Your signup session expired. Please start again."
+            st = c.get("/api/v1/public/signup/draft", headers=headers)
+            # a validly signed draft for ANOTHER email is still a valid draft cookie; every other case is inactive
+            assert st.status_code == 200 and st.json()["active"] is (cookie == wrong_email), (cookie, st.text)
+        ok = c.get("/api/v1/public/signup/draft", headers={"Cookie": f"{COOKIE_DRAFT}={draft}"})
+        assert ok.status_code == 200 and ok.json() == {"active": True, "email": email, "workspace_slug": slug}
+        assert ok.headers.get("cache-control") == "no-store"
+        resent = c.post("/api/v1/public/resend-otp", json={"email": email}, headers={"Cookie": f"{COOKIE_DRAFT}={draft}"})
+        assert resent.status_code == 200 and resent.json()["ok"] is True
         mismatch = c.post(
             "/api/v1/public/verify-otp",
             json={**body, "confirm_password": "different-password-1"},
@@ -303,8 +315,8 @@ def test_verify_otp_without_valid_draft_is_400_and_creates_nothing():
             headers={"Cookie": f"{COOKIE_DRAFT}={draft}"},
         )
         assert short.status_code == 422  # min 12, same as before
-    assert len(fake.added) == added_after_signup  # nothing but the OTP row was ever added
-    assert fake.commits == 1  # only the signup's OTP commit
+    assert len(fake.added) == added_after_signup + 1  # only OTP rows: the signup's, plus the one valid resend
+    assert fake.commits == 2  # the signup's OTP commit and the valid resend
 
 
 def test_slug_taken_at_commit_is_409_nothing_created_and_otp_not_consumed():
@@ -448,6 +460,7 @@ async def test_db_intake_and_consume_row_counts_unchanged():
                 headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={cont}"},
             )
             assert s.status_code == 200 and s.json()["email"] == email and s.json()["company_name"] == "Ann Freight Inc"
+            ac.cookies.clear()  # the client jar kept the continuation cookie from consume
             assert (await ac.get("/api/v1/public/workspace-intake/session")).status_code == 401
 
             # tampered / wrong-purpose links are refused

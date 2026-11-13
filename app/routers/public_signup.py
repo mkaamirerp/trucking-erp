@@ -281,6 +281,26 @@ async def _delete_unconsumed_signup_otps(db: AsyncSession, email_lower: str) -> 
     )
 
 
+SIGNUP_SESSION_EXPIRED = "Your signup session expired. Please start again."
+
+
+@router.get("/signup/draft")
+async def signup_draft_status(request: Request, response: Response):
+    """Is there a valid signed ``wi_draft`` cookie (HttpOnly, so the page cannot read it)? Writes nothing.
+
+    The signup page shows the OTP screen only when this says active.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    draft = read_draft_cookie(request)
+    if draft is None:
+        return {"active": False}
+    return {
+        "active": True,
+        "email": (draft.get("email") or "").lower().strip(),
+        "workspace_slug": draft.get("workspace_slug") or "",
+    }
+
+
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
 async def public_signup(
     request: Request, response: Response, payload: SignupRequest, db: AsyncSession = Depends(get_db)
@@ -481,7 +501,7 @@ async def verify_otp(
         if p is None or (p.get("email") or "").lower().strip() != email_lower:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Signup session expired or not found. Please sign up again.",
+                detail=SIGNUP_SESSION_EXPIRED,
             )
         if payload.password != payload.confirm_password:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords do not match")
@@ -719,18 +739,17 @@ async def resend_otp(
     _rate_limit: None = Depends(rate_limit_resend_otp),
 ):
     """
-    Resend the signup OTP. Needs a valid ``wi_draft`` cookie whose email matches; the old pending OTP rows are
-    deleted and one new row is written. Always returns 200 (anti-enumeration: no OTP is sent without a draft).
+    Resend the signup OTP. Needs a valid ``wi_draft`` cookie whose email matches (400 otherwise); the old
+    pending OTP rows are deleted and one new row is written.
     """
     email_lower = payload.email.lower()
     check_resend_otp_identity_limit(None, email_lower)
     msg = "If a pending signup exists for this email, a new code has been sent."
+    draft = read_draft_cookie(request)
+    if draft is None or (draft.get("email") or "").lower().strip() != email_lower:
+        logger.info("resend_otp_no_draft email=%s", email_lower)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SIGNUP_SESSION_EXPIRED)
     try:
-        draft = read_draft_cookie(request)
-        if draft is None or (draft.get("email") or "").lower().strip() != email_lower:
-            logger.info("resend_otp_no_draft email=%s", email_lower)
-            return {"ok": True, "message": msg}
-
         await _delete_unconsumed_signup_otps(db, email_lower)
         otp = generate_otp()
         db.add(
