@@ -701,7 +701,7 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     assert pf.status_code == 200, pf.text
     pre = pf.json()["prefill"]
     assert pre["company_legal_name"] == "Flow Test Inc" and pre["owner_email"] == email
-    assert "address" not in pre  # no company address yet; the owner's address is never copied into it
+    assert not any(pre["address"].values())  # no company address yet; the owner's address is never copied into it
     assert "owner_address" not in pre  # the public prefill never exposes the owner's home address
 
     # the owner address travelled in the draft cookie and landed in BOTH places
@@ -909,3 +909,56 @@ async def test_company_phone_is_the_companys_own_e164_and_never_reaches_the_owne
         t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
         owner = await db.get(PlatformOwnerProfile, t.owner_profile_id)
         assert owner.phone == "+15551234567"
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_company_profile_lives_in_the_company_database():
+    from sqlalchemy import text
+
+    from app.core.database import AsyncSessionLocal
+    from app.deps.tenant_db import open_tenant_session_by_id
+    from app.models.platform import PlatformTenant
+    from tests.support.signup_flow import async_signup_and_commit
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    async with _client() as ac:
+        _sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
+        assert vr.status_code == 200, vr.text
+        async with AsyncSessionLocal() as db:
+            t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+
+        async def row():
+            async for tdb in open_tenant_session_by_id(int(t.id)):
+                return (
+                    await tdb.execute(
+                        text("SELECT legal_name, address_street, address_city, usdot_number, company_phone, "
+                             "setup_completed_at FROM company_profile WHERE tenant_id = :t"),
+                        {"t": int(t.id)},
+                    )
+                ).one()
+
+        # created at provisioning: legal name = company name, nothing else, not completed
+        assert tuple(await row()) == ("Flow Test Inc", None, None, None, None, None)
+        h = {"host": f"{slug}.truckerp.me"}
+        r = await ac.post(
+            "/api/v1/public/company-setup",
+            json={"usdot_number": "123456", "company_phone": "(519) 555-0188",
+                  "address": {"street": "99 Depot Rd", "city": "Kitchener", "country": "CA"}},
+            headers=h,
+        )
+        assert r.status_code == 200, r.text
+        legal, street, city, dot, phone, done = await row()
+        assert (legal, street, city, dot, phone) == ("Flow Test Inc", "99 Depot Rd", "Kitchener", "123456", "+15195550188")
+        assert done is not None
+        # the prefill is served from the company database
+        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
+        assert pre["usdot_number"] == "123456" and pre["address"]["street"] == "99 Depot Rd"
+        # the admin Company Profile page reads the same company-database row
+        ha = {**h, "Cookie": f"access_token={cookie_from_response(vr, 'access_token')}"}
+        cp = await ac.get("/api/v1/admin/company-profile", headers=ha)
+        assert cp.status_code == 200, cp.text
+        j = cp.json()
+        assert (j["legal_name"], j["street"], j["usdot_number"], j["company_phone"]) == (
+            "Flow Test Inc", "99 Depot Rd", "123456", "+15195550188")

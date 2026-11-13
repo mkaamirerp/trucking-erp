@@ -22,6 +22,8 @@ from app.deps.admin import is_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant
+from app.deps.tenant_db import open_tenant_session_by_id
+from app.services.company_profile import get_company_profile_row
 from app.models.platform import (
     PlatformCompanyProfile,
     PlatformTenant,
@@ -95,125 +97,35 @@ class PersonSetupUiModePatch(BaseModel):
     person_setup_ui_mode: Literal["combined", "segmented"]
 
 
-def _has_full_address(addr: dict) -> bool:
-    if not addr or not isinstance(addr, dict):
-        return False
-    required = ("street", "city", "region", "postal", "country")
-    return all(addr.get(k) for k in required)
-
-
-def _canonical_completeness(profile: PlatformCompanyProfile | None) -> tuple[bool, bool, bool, bool]:
-    """Returns (has_address, has_phone, has_email, is_document_ready)."""
-    if not profile:
-        return False, False, False, False
-    has_addr = all(
-        bool((getattr(profile, f"address_{k}", None) or "").strip())
-        for k in ("street", "city", "region", "postal", "country")
-    )
-    has_phone = bool((profile.company_phone or "").strip())
-    has_email = bool((profile.company_email or "").strip())
-    has_legal = bool((profile.legal_name or "").strip())
-    doc_ready = has_legal and has_addr and has_phone and has_email
-    return has_addr, has_phone, has_email, doc_ready
-
-
 @router.get("/company-profile", response_model=CompanyProfileOut)
 async def get_company_profile(
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Get tenant company profile. Canonical from platform_company_profiles; fallback for admin UI only."""
+    """The company's own profile, read from the company database (``company_profile``). The platform supplies only
+    the company name, slug and platform settings (timezone, currency). Nothing is borrowed from the owner."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
 
-    tenant = await db.scalar(
-        select(PlatformTenant)
-        .options(
-            selectinload(PlatformTenant.company_profile),
-            selectinload(PlatformTenant.onboarding_payload),
-            selectinload(PlatformTenant.members).selectinload(PlatformTenantMember.platform_user),
-        )
-        .where(PlatformTenant.id == tenant_id)
-    )
+    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
     if not tenant:
         raise HTTPException(status_code=404, detail="Tenant not found")
 
-    profile: PlatformCompanyProfile | None = tenant.company_profile
-    payload_for_fallback = None
+    profile = None
+    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        profile = await get_company_profile_row(tdb, int(tenant_id))
+        break
 
-    # Repair: if profile missing but payload has full address, create profile from payload
-    if profile is None and tenant.onboarding_payload and tenant.onboarding_payload.payload_json:
-        pj = tenant.onboarding_payload.payload_json
-        addr = pj.get("address") or {}
-        if _has_full_address(addr):
-            legal = (pj.get("company_legal_name") or tenant.name or "").strip() or tenant.name
-            profile = PlatformCompanyProfile(
-                tenant_id=tenant_id,
-                legal_name=legal,
-                address_street=(addr.get("street") or "").strip() or "",
-                address_city=(addr.get("city") or "").strip() or "",
-                address_region=(addr.get("region") or "").strip() or "",
-                address_postal=(addr.get("postal") or "").strip() or "",
-                address_country=(addr.get("country") or "").strip().upper() or "US",
-                company_phone=(pj.get("phone") or "").strip() or None,
-                company_email=(pj.get("email") or "").strip().lower() or None,
-                setup_completed_at=None,
-            )
-            db.add(profile)
-            await db.commit()
-            await db.refresh(profile)
-            # New profile rows change load-parser tenant_identity_exclusion.
-            invalidate_load_parser_tenant_identity_cache(tenant_id)
-        else:
-            payload_for_fallback = pj
-    elif profile is None and tenant.onboarding_payload and tenant.onboarding_payload.payload_json:
-        payload_for_fallback = tenant.onboarding_payload.payload_json
+    def _s(value: str | None) -> str | None:
+        return (value or "").strip() or None
 
-    # Canonical: from profile only (never owner or payload)
-    canonical_phone = (profile.company_phone or "").strip() or None if profile else None
-    canonical_email = (profile.company_email or "").strip().lower() or None if profile else None
-    has_addr, has_phone, has_email, doc_ready = _canonical_completeness(profile)
-
-    # Fallback: for admin UI display only (owner or payload)
-    display_phone = canonical_phone
-    display_email = canonical_email
-    phone_is_fallback = False
-    email_is_fallback = False
-    address_is_fallback = False
-
-    if not canonical_phone or not canonical_email or (profile is None and payload_for_fallback):
-        owner = next(
-            (m.platform_user for m in (tenant.members or []) if m.role in ("TENANT_OWNER", "TENANT_ADMIN")),
-            None,
-        )
-        if not canonical_phone:
-            display_phone = owner.phone if owner else (payload_for_fallback or {}).get("phone") or None
-            phone_is_fallback = bool(display_phone)
-        if not canonical_email:
-            display_email = owner.email if owner else (payload_for_fallback or {}).get("email") or None
-            email_is_fallback = bool(display_email)
-
-    # Address: canonical from profile, or fallback from payload
-    if profile:
-        legal_name = profile.legal_name
-        street = profile.address_street
-        city = profile.address_city
-        region = profile.address_region
-        postal = profile.address_postal
-        country = profile.address_country
-        address_is_fallback = False
-    elif payload_for_fallback:
-        addr = payload_for_fallback.get("address") or {}
-        legal_name = (payload_for_fallback.get("company_legal_name") or tenant.name or "").strip() or None
-        street = (addr.get("street") or "").strip() or None
-        city = (addr.get("city") or "").strip() or None
-        region = (addr.get("region") or "").strip() or None
-        postal = (addr.get("postal") or "").strip() or None
-        country = (addr.get("country") or "").strip().upper() or None
-        address_is_fallback = bool(street or city or region or postal or country)
-    else:
-        legal_name = street = city = region = postal = country = None
+    has_addr = bool(
+        profile and all(_s(getattr(profile, f"address_{k}")) for k in ("street", "city", "region", "postal", "country"))
+    )
+    has_phone = bool(profile and _s(profile.company_phone))
+    has_email = bool(profile and _s(profile.company_email))
+    doc_ready = bool(profile and _s(profile.legal_name) and has_addr and has_phone and has_email)
 
     return CompanyProfileOut(
         tenant_name=tenant.name,
@@ -221,14 +133,14 @@ async def get_company_profile(
         timezone=tenant.timezone or "America/Toronto",
         base_currency=tenant.base_currency or "USD",
         country_code=tenant.country_code,
-        legal_name=legal_name,
-        street=street,
-        city=city,
-        region=region,
-        postal=postal,
-        country=country,
-        company_phone=display_phone,
-        company_email=display_email,
+        legal_name=_s(profile.legal_name) if profile else None,
+        street=_s(profile.address_street) if profile else None,
+        city=_s(profile.address_city) if profile else None,
+        region=_s(profile.address_region) if profile else None,
+        postal=_s(profile.address_postal) if profile else None,
+        country=_s(profile.address_country) if profile else None,
+        company_phone=_s(profile.company_phone) if profile else None,
+        company_email=_s(profile.company_email) if profile else None,
         usdot_number=profile.usdot_number if profile else None,
         mc_number=profile.mc_number if profile else None,
         cvor_number=profile.cvor_number if profile else None,
@@ -242,9 +154,6 @@ async def get_company_profile(
         has_company_phone=has_phone,
         has_company_email=has_email,
         is_document_contact_complete=doc_ready,
-        company_phone_is_fallback=phone_is_fallback,
-        company_email_is_fallback=email_is_fallback,
-        address_is_fallback=address_is_fallback,
         person_setup_ui_mode=normalize_person_setup_ui_mode(getattr(tenant, "person_setup_ui_mode", None)),
         doc_request_link_expiry_days=int(getattr(tenant, "doc_request_link_expiry_days", None) or 21),
     )

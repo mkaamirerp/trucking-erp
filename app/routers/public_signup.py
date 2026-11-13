@@ -31,6 +31,7 @@ from app.models.platform import (
     TenantDBStatus,
     TenantStatus,
 )
+from app.services.company_profile import ID_FIELDS, get_company_profile_row, save_company_profile
 from app.services.owner_profile_sync import platform_owner_phone, to_e164
 from app.schemas.signup import (
     CompanySetupRequest,
@@ -853,25 +854,28 @@ async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get
     derived from the owner's address. No signup draft is read."""
     tenant = await _tenant_from_host_for_company_setup(request, db)
 
-    profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
+    profile = None
+    async for tdb in open_tenant_session_by_id(int(tenant.id)):
+        profile = await get_company_profile_row(tdb, int(tenant.id))
+        break
     owner = None
     if tenant.owner_profile_id is not None:
         owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.id == tenant.owner_profile_id))
     country = ((profile.address_country if profile else None) or tenant.country_code or "").upper()
     prefill: dict = {
         "company_name": tenant.name,
-        "company_legal_name": tenant.name,
+        "company_legal_name": (profile.legal_name if profile else None) or tenant.name,
         "country": country,
         "owner_name": " ".join(x for x in ((owner.first_name, owner.last_name) if owner else ()) if x),
         "owner_email": owner.email if owner else None,
     }
     if profile is not None:
         prefill["address"] = {
-            "street": profile.address_street,
-            "city": profile.address_city,
-            "region": profile.address_region,
-            "postal": profile.address_postal,
-            "country": profile.address_country,
+            "street": profile.address_street or "",
+            "city": profile.address_city or "",
+            "region": profile.address_region or "",
+            "postal": profile.address_postal or "",
+            "country": profile.address_country or "",
         }
         prefill["company_phone"] = profile.company_phone
         for key in ("usdot_number", "mc_number", "cvor_number", "hst_number", "operator_license"):
@@ -888,58 +892,47 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
     if country:
         tenant.country_code = country
 
-    # Final write: platform company profile (billing/display). The signup draft no longer exists: the profile
-    # row created at the OTP commit supplies the owner phone/email fallback.
     now = datetime.now(timezone.utc)
+    company_phone = to_e164(payload.company_phone)  # the company's own phone; never synced to the owner profile
+    company_email = (payload.company_email or "").strip() or None
+    ids = {k: getattr(payload, k) for k in ID_FIELDS}
 
+    # Source of truth: the company's own database.
+    async for tdb in open_tenant_session_by_id(tenant_id):
+        saved = await save_company_profile(
+            tdb,
+            tenant_id=tenant_id,
+            tenant_name=tenant.name,
+            legal_name=payload.legal_name,
+            address=payload.address.model_dump(),
+            company_phone=company_phone,
+            company_email=company_email,
+            ids=ids,
+            save_for_later=payload.save_for_later,
+            now=now,
+        )
+        break
+
+    # TEMPORARY mirror to the legacy platform table until the other readers (login payload, /me, onboarding,
+    # document contact, load-parser exclusion) move to the company database (COMPANY_PROFILE_MOVE_PLAN step 3).
     existing_profile = await db.scalar(
         select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant_id)
     )
-    company_phone = to_e164(payload.company_phone)  # the company's own phone; never synced to the owner profile
-    company_email = (payload.company_email or "").strip() or None
-    if existing_profile:
-        company_phone = company_phone or existing_profile.company_phone
-        company_email = company_email or existing_profile.company_email
-
-    if existing_profile:
-        profile = existing_profile
-        profile.legal_name = (payload.legal_name or "").strip() or profile.legal_name or tenant.name
-        profile.address_street = payload.address.street or ""
-        profile.address_city = payload.address.city or ""
-        profile.address_region = payload.address.region or ""
-        profile.address_postal = payload.address.postal or ""
-        profile.address_country = payload.address.country or ""
-        profile.company_phone = company_phone
-        profile.company_email = company_email
-        profile.usdot_number = payload.usdot_number
-        profile.mc_number = payload.mc_number
-        profile.cvor_number = payload.cvor_number
-        profile.operator_license = payload.operator_license
-        profile.hst_number = payload.hst_number
-        profile.w9_storage_key = payload.w9_storage_key
-        profile.w9_original_filename = payload.w9_original_filename
-        if not payload.save_for_later:
-            profile.setup_completed_at = now
-    else:
-        profile = PlatformCompanyProfile(
-            tenant_id=tenant_id,
-            legal_name=(payload.legal_name or "").strip() or tenant.name,
-            address_street=payload.address.street or "",
-            address_city=payload.address.city or "",
-            address_region=payload.address.region or "",
-            address_postal=payload.address.postal or "",
-            address_country=payload.address.country or "",
-            company_phone=company_phone,
-            company_email=company_email,
-            usdot_number=payload.usdot_number,
-            mc_number=payload.mc_number,
-            cvor_number=payload.cvor_number,
-            operator_license=payload.operator_license,
-            hst_number=payload.hst_number,
-            w9_storage_key=payload.w9_storage_key,
-            w9_original_filename=payload.w9_original_filename,
-            setup_completed_at=None if payload.save_for_later else now,
-        )
+    profile = existing_profile or PlatformCompanyProfile(tenant_id=tenant_id, legal_name=saved.legal_name)
+    profile.legal_name = saved.legal_name
+    profile.address_street = saved.address_street or ""
+    profile.address_city = saved.address_city or ""
+    profile.address_region = saved.address_region or ""
+    profile.address_postal = saved.address_postal or ""
+    profile.address_country = saved.address_country or ""
+    profile.company_phone = saved.company_phone
+    profile.company_email = saved.company_email
+    for key in ID_FIELDS:
+        setattr(profile, key, getattr(saved, key))
+    profile.w9_storage_key = payload.w9_storage_key or profile.w9_storage_key
+    profile.w9_original_filename = payload.w9_original_filename or profile.w9_original_filename
+    profile.setup_completed_at = saved.setup_completed_at
+    if existing_profile is None:
         db.add(profile)
 
     await db.commit()

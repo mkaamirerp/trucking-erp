@@ -232,6 +232,8 @@ async def provision_tenant_db(
         # Validate schema after migrations (fail-closed: catch migration conflicts/drift early)
         validate_tenant_schema_strict(tenant_db_url)
 
+        await _seed_company_profile(tenant_db_url, int(tenant_id), tenant.name)
+
         tenant_user_id: int | None = None
         if creator_platform_user_id is not None and creator_first_name is not None and creator_last_name is not None:
             pu = await db.get(PlatformUser, str(creator_platform_user_id))
@@ -448,6 +450,22 @@ async def _seed_tenant_creator(
 
     await engine.dispose()
     return tenant_user_id
+
+
+async def _seed_company_profile(tenant_db_url: str, tenant_id: int, legal_name: str) -> None:
+    """The company's profile row exists from provisioning (legal name = company name; everything else empty)."""
+    engine = create_async_engine(to_async_pg_url(tenant_db_url))
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(
+                text(
+                    "INSERT INTO company_profile (tenant_id, legal_name) VALUES (:tid, :name) "
+                    "ON CONFLICT (tenant_id) DO NOTHING"
+                ),
+                {"tid": tenant_id, "name": legal_name},
+            )
+    finally:
+        await engine.dispose()
 
 
 async def _owner_person_user_id(tenant_db_url: str, tenant_id: int, platform_user_id: str) -> str | None:
