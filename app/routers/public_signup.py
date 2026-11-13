@@ -600,7 +600,8 @@ async def verify_otp(
         await db.commit()
 
         # ── 7. Build redirect URLs ─────────────────────────────────────────────
-        requires_company_setup = tenant.status == TenantStatus.PENDING_SETUP.value
+        # No company profile exists yet (address etc. are collected in company setup), so setup is always next.
+        requires_company_setup = True
         workspace_url = _workspace_url(
             request,
             tenant.slug,

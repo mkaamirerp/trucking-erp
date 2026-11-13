@@ -668,6 +668,7 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
         sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
     assert vr.status_code == 200, vr.text
     assert vr.json()["slug"] == slug
+    assert vr.json()["requires_company_setup"] is True and vr.json()["workspace_url"].endswith("/company-setup")
     # the commit clears both signup cookies
     cleared = [h for h in vr.headers.get_list("set-cookie") if h.startswith((f"{COOKIE_DRAFT}=", f"{WORKSPACE_INTAKE_COOKIE_NAME}="))]
     assert len(cleared) == 2
