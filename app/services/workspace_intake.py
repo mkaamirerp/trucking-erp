@@ -130,8 +130,10 @@ async def ensure_platform_owner_profile(
     phone: str,
     email_verified: bool,
     now: datetime,
+    address: dict | None = None,
 ) -> PlatformOwnerProfile:
-    """Upsert platform owner identity (no password). Unique on email_normalized."""
+    """Upsert platform owner identity (no password). Unique on email_normalized. ``address`` (street, city, region,
+    postal_code, country) is the owner's own address."""
     email_norm = (email or "").strip().lower()
     fn = (first_name or "").strip()
     ln = (last_name or "").strip()
@@ -147,6 +149,7 @@ async def ensure_platform_owner_profile(
         if email_verified and row.email_verified_at is None:
             row.email_verified_at = now
         row.updated_at = now
+        _apply_owner_address(row, address)
         await db.flush()
         return row
     row = PlatformOwnerProfile(
@@ -159,9 +162,20 @@ async def ensure_platform_owner_profile(
         created_at=now,
         updated_at=now,
     )
+    _apply_owner_address(row, address)
     db.add(row)
     await db.flush()
     return row
+
+
+def _apply_owner_address(row: PlatformOwnerProfile, address: dict | None) -> None:
+    if not address:
+        return
+    row.address_street = address.get("street")
+    row.address_city = address.get("city")
+    row.address_region = address.get("region")
+    row.address_postal_code = address.get("postal_code")
+    row.address_country = address.get("country")
 
 
 async def workspace_intake_owner_check(db: AsyncSession, email_norm: str) -> dict:

@@ -18,6 +18,8 @@ import {
 } from "../api";
 import { useAuth } from "../contexts/AuthContext";
 import { getTenantSlugFromHost } from "../tenant";
+import { COUNTRIES } from "../data/countries";
+import { detectCountryByIp, postalRule } from "../utils/addressCountry";
 import {
   getPasswordValidation,
   checkHaveIBeenPwned,
@@ -112,6 +114,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [lastName, setLastName] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [phone, setPhone] = useState("");
+  const [ownerAddr, setOwnerAddr] = useState({ street: "", city: "", region: "", postal: "", country: "" });
+  const [countryTouched, setCountryTouched] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
@@ -215,7 +219,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   }, [passwordValidation.valid, passwordValidation.trimmed]);
 
   const inputClass = (hasError: boolean) =>
-    `w-full rounded-lg bg-slate-950 border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${
+    `w-full rounded-lg bg-slate-950 border px-3 py-1.5 text-sm outline-none focus:border-indigo-500 ${
       hasError ? "border-rose-500" : "border-slate-800"
     }`;
 
@@ -563,6 +567,25 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     return () => clearTimeout(t);
   }, [phone, step, isAuthenticated]);
 
+  const ownerPostal = postalRule(ownerAddr.country);
+
+  function setAddrField(field: "street" | "city" | "region" | "postal" | "country", value: string) {
+    setOwnerAddr((a) => ({ ...a, [field]: value }));
+    clearFieldError("addr" + field.charAt(0).toUpperCase() + field.slice(1));
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    detectCountryByIp().then((code) => {
+      if (cancelled || !code) return;
+      setOwnerAddr((a) => (a.country || countryTouched ? a : { ...a, country: code }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   function resetMessages() {
     setServerMsg(null);
     setNeedsRestart(false);
@@ -599,6 +622,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     if (!lastName.trim()) errors.lastName = "Last name is required.";
     if (!phone.trim()) errors.phone = "Phone is required.";
     else if (!isValidPhone(phone)) errors.phone = "Phone must have 7–15 digits (e.g. +1 555 123 4567).";
+    if (!ownerAddr.street.trim()) errors.addrStreet = "Street address is required.";
+    else if (!ownerAddr.city.trim()) errors.addrCity = "City is required.";
+    else if (!ownerAddr.region.trim()) errors.addrRegion = `${ownerPostal.regionLabel} is required.`;
+    else if (!ownerAddr.country) errors.addrCountry = "Country is required.";
+    else if (!ownerAddr.postal.trim()) errors.addrPostal = `${ownerPostal.label} is required.`;
+    else if (!ownerPostal.valid(ownerAddr.postal)) errors.addrPostal = ownerPostal.error;
     if (!acceptTerms) errors.acceptTerms = "You must accept the terms.";
     if (!isOwnerOrAdmin) errors.isOwnerOrAdmin = "You must confirm you are authorized.";
     setFieldErrors(errors);
@@ -606,6 +635,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       errors.firstName ||
       errors.lastName ||
       errors.phone ||
+      errors.addrStreet ||
+      errors.addrCity ||
+      errors.addrRegion ||
+      errors.addrCountry ||
+      errors.addrPostal ||
       errors.acceptTerms ||
       errors.isOwnerOrAdmin ||
       null
@@ -672,6 +706,13 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           email: email.trim(),
           confirm_email: confirmEmail.trim(),
           phone: phone.trim(),
+          address: {
+            street: ownerAddr.street.trim(),
+            city: ownerAddr.city.trim(),
+            region: ownerAddr.region.trim(),
+            postal: ownerAddr.postal.trim(),
+            country: ownerAddr.country,
+          },
           slug: normalizedSlug,
           plan,
           accept_terms: acceptTerms,
@@ -1002,8 +1043,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/40 p-8">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-4 sm:px-6">
+      <div
+        className={`w-full rounded-2xl border border-slate-800 bg-slate-900/40 ${
+          step === "signup" ? "max-w-[800px] p-5 sm:p-6" : "max-w-lg p-8"
+        }`}
+      >
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="text-sm font-semibold text-slate-400">TruckERP</div>
@@ -1017,7 +1062,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           </button>
         </div>
 
-        <p className="mt-2 text-sm text-slate-400">Choose a workspace slug (your subdomain) and verify your email.</p>
+        <p className="mt-1 text-sm text-slate-400">Choose a workspace slug (your subdomain) and verify your email.</p>
 
         {authReady && isAuthenticated && step === "signup" ? (
           <div className="mt-4 rounded-xl border border-sky-800/60 bg-sky-950/30 p-3 text-sm text-sky-200">
@@ -1101,9 +1146,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         ) : null}
 
         {step === "signup" ? (
-          <form onSubmit={onSignup} className="mt-6 space-y-4">
+          <form onSubmit={onSignup} className="mt-4 space-y-3">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
+              <section aria-labelledby="account-heading" className="space-y-3">
+                <h2 id="account-heading" className="text-sm font-semibold text-slate-200">Account</h2>
             <div>
-              <label className="block text-base text-slate-400 mb-1">Workspace slug</label>
+              <label className="block text-sm text-slate-400 mb-1">Workspace slug</label>
               <input
                 value={workspaceSlug}
                 onChange={(e) => {
@@ -1152,7 +1200,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             </div>
 
             <div>
-              <label className="block text-base text-slate-400 mb-1">Email</label>
+              <label className="block text-sm text-slate-400 mb-1">Email</label>
               <input
                 type="email"
                 value={email}
@@ -1211,7 +1259,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               ) : null}
             </div>
             <div>
-              <label className="block text-base text-slate-400 mb-1">Confirm email</label>
+              <label className="block text-sm text-slate-400 mb-1">Confirm email</label>
               <input
                 type="email"
                 value={confirmEmail}
@@ -1236,10 +1284,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 </p>
               ) : null}
             </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              </section>
+              <section aria-labelledby="owner-heading" className="space-y-3">
+                <h2 id="owner-heading" className="text-sm font-semibold text-slate-200">Owner</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-base text-slate-400 mb-1">First name</label>
+                <label className="block text-sm text-slate-400 mb-1">First name</label>
                 <input
                   value={firstName}
                   onChange={(e) => {
@@ -1253,7 +1303,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
 
               <div>
-                <label className="block text-base text-slate-400 mb-1">Last name</label>
+                <label className="block text-sm text-slate-400 mb-1">Last name</label>
                 <input
                   value={lastName}
                   onChange={(e) => {
@@ -1267,22 +1317,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
             </div>
 
-            <div>
-              <label className="block text-base text-slate-400 mb-1">Company name</label>
-              <input
-                value={companyName}
-                readOnly
-                className={inputClass(false)}
-                autoComplete="organization"
-              />
-              <p className="mt-1 text-xs text-slate-500">
-                From your sign-up request. You add the company address after you create your workspace.
-              </p>
-            </div>
-
             <div className="grid grid-cols-1 gap-4">
               <div>
-                <label className="block text-base text-slate-400 mb-1">Phone</label>
+                <label className="block text-sm text-slate-400 mb-1">Phone</label>
                 <input
                   value={phone}
                 onChange={(e) => {
@@ -1315,6 +1352,101 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
             </div>
 
+            <div>
+              <label className="block text-sm text-slate-400 mb-1">Company name</label>
+              <input
+                value={companyName}
+                readOnly
+                className={inputClass(false)}
+                autoComplete="organization"
+              />
+              <p className="mt-1 text-xs text-slate-500">
+                Company address is optional and added later in company setup.
+              </p>
+            </div>
+              </section>
+            </div>
+
+            <section aria-labelledby="owner-address-heading" className="space-y-2">
+              <h2 id="owner-address-heading" className="text-sm font-semibold text-slate-200">Your address (owner)</h2>
+              <p className="text-xs text-slate-500">
+                Used for billing and your profile. Your company address is separate and optional.
+              </p>
+              <div>
+                <label htmlFor="owner_street" className="block text-sm text-slate-400 mb-1">Street</label>
+                <input
+                  id="owner_street"
+                  value={ownerAddr.street}
+                  onChange={(e) => setAddrField("street", e.target.value)}
+                  className={inputClass(Boolean(fieldErrors.addrStreet))}
+                  placeholder="123 Main St"
+                  autoComplete="address-line1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div>
+                  <label htmlFor="owner_city" className="block text-sm text-slate-400 mb-1">City</label>
+                  <input
+                    id="owner_city"
+                    value={ownerAddr.city}
+                    onChange={(e) => setAddrField("city", e.target.value)}
+                    className={inputClass(Boolean(fieldErrors.addrCity))}
+                    autoComplete="address-level2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="owner_region" className="block text-sm text-slate-400 mb-1">{ownerPostal.regionLabel}</label>
+                  <input
+                    id="owner_region"
+                    value={ownerAddr.region}
+                    onChange={(e) => setAddrField("region", e.target.value)}
+                    className={inputClass(Boolean(fieldErrors.addrRegion))}
+                    placeholder={ownerAddr.country === "CA" ? "ON" : ownerAddr.country === "US" ? "NY" : ""}
+                    autoComplete="address-level1"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="owner_postal" className="block text-sm text-slate-400 mb-1">{ownerPostal.label}</label>
+                  <input
+                    id="owner_postal"
+                    value={ownerAddr.postal}
+                    onChange={(e) => setAddrField("postal", e.target.value)}
+                    className={inputClass(Boolean(fieldErrors.addrPostal))}
+                    placeholder={ownerPostal.placeholder}
+                    autoComplete="postal-code"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="owner_country" className="block text-sm text-slate-400 mb-1">Country</label>
+                  <select
+                    id="owner_country"
+                    value={ownerAddr.country}
+                    onChange={(e) => {
+                      setCountryTouched(true);
+                      setAddrField("country", e.target.value);
+                    }}
+                    className={inputClass(Boolean(fieldErrors.addrCountry))}
+                    autoComplete="country"
+                  >
+                    <option value="">Select…</option>
+                    <option value="CA">Canada</option>
+                    <option value="US">United States</option>
+                    {COUNTRIES.filter((c) => c.code !== "US" && c.code !== "CA").map((c) => (
+                      <option key={c.code} value={c.code}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              {["addrStreet", "addrCity", "addrRegion", "addrPostal", "addrCountry"]
+                .map((k) => fieldErrors[k])
+                .filter(Boolean)
+                .slice(0, 1)
+                .map((m) => (
+                  <p key={m} className="text-xs text-rose-200" role="alert">{m}</p>
+                ))}
+            </section>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
             <div className="flex items-start gap-3">
               <input
                 id="accept_terms"
@@ -1350,18 +1482,27 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 I am the owner/admin for this company
               </label>
             </div>
+            </div>
 
             <div className="flex gap-3">
               <button
                 disabled={sendOtpDisabled}
-                className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="flex-1 rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
                 type="submit"
               >
                 {busy ? "Sending OTP…" : "Send OTP"}
               </button>
+              <button
+                type="button"
+                className="flex-1 rounded-lg border border-slate-800 bg-slate-950/40 py-2 font-semibold text-slate-200 hover:bg-slate-900"
+                onClick={onCancelSignup}
+              >
+                Cancel
+              </button>
             </div>
 
-            <div className="text-center text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+            <div className="text-xs text-slate-500">
               Plan:{" "}
               <select
                 value={plan}
@@ -1374,12 +1515,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                   <option value="enterprise">Enterprise</option>
                 </select>
             </div>
-
-            <div className="text-center text-sm text-slate-400">
+            <div className="text-sm text-slate-400">
               Already have a workspace?{" "}
               <button type="button" className="text-indigo-400 hover:underline" onClick={() => nav("/login")}>
                 Login
               </button>
+            </div>
             </div>
           </form>
         ) : (

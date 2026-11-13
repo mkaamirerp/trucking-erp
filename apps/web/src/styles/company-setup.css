@@ -196,3 +196,26 @@
   }
   .trk-setup-wrap{ padding: 28px 14px 48px; }
 }
+
+.trk-setup-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+}
+.trk-setup-actions .trk-primary{ flex:1 1 220px; width:auto; }
+.trk-secondary{
+  flex:1 1 160px;
+  height:46px;
+  border-radius:14px;
+  font-weight:600;
+  color: inherit;
+  cursor:pointer;
+  background: transparent;
+  border:1px solid rgba(148,163,184,.35);
+}
+.trk-secondary:hover{ background: rgba(148,163,184,.12); }
+.trk-secondary:disabled{ opacity:.6; cursor:not-allowed; }
+.trk-linkbtn{
+  background:none; border:0; padding:0; cursor:pointer;
+  color:#93c5fd; text-decoration:underline; font-size:13px;
+}

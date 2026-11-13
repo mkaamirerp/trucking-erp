@@ -160,6 +160,7 @@ async def provision_tenant_db(
     creator_last_name: Optional[str] = None,
     creator_email: Optional[str] = None,
     creator_password_hash: Optional[str] = None,
+    creator_address: Optional[dict] = None,
 ) -> PlatformTenant:
     raw_admin_url = settings.postgres_admin_url or settings.database_url
     admin_url = to_async_pg_url(raw_admin_url)
@@ -244,6 +245,7 @@ async def provision_tenant_db(
                     else (getattr(pu, "password_hash", None) if pu else None)
                 ),
                 session_version=int(getattr(pu, "session_version", 1) or 1) if pu else 1,
+                address=creator_address,
             )
         owner_person_user_id: str | None = None
         if tenant_user_id is not None and creator_platform_user_id:
@@ -320,6 +322,7 @@ async def _seed_tenant_creator(
     *,
     password_hash: str | None = None,
     session_version: int = 1,
+    address: dict | None = None,
 ) -> int | None:
     """
     Insert creator as people (linked by platform_user_id), tenant_users (active admin workspace fields).
@@ -370,11 +373,13 @@ async def _seed_tenant_creator(
                         """
                         INSERT INTO people (
                             tenant_id, first_name, last_name, email, status,
-                            created_at, updated_at, platform_user_id, employee_number
+                            created_at, updated_at, platform_user_id, employee_number,
+                            street_address, city, region, postal_code, country
                         )
                         VALUES (
                             :tenant_id, :first_name, :last_name, :email, 'ACTIVE',
-                            now(), now(), :platform_user_id, nextval('people_employee_number_seq')
+                            now(), now(), :platform_user_id, nextval('people_employee_number_seq'),
+                            :street_address, :city, :region, :postal_code, :country
                         )
                         RETURNING id
                         """
@@ -385,6 +390,11 @@ async def _seed_tenant_creator(
                         "last_name": last_name,
                         "email": email_trim,
                         "platform_user_id": platform_user_id,
+                        "street_address": (address or {}).get("street"),
+                        "city": (address or {}).get("city"),
+                        "region": (address or {}).get("region"),
+                        "postal_code": (address or {}).get("postal_code"),
+                        "country": (address or {}).get("country"),
                     },
                 )
                 person_id = result.scalar_one()

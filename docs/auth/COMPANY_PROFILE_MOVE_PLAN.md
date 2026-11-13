@@ -4,7 +4,7 @@ Status: **PLAN ONLY, 2026-11-13. No code. Needs owner approval before any build.
 Rule being implemented: `docs/auth/TENANT_IDENTITY_MODEL.md` §4 "Company profile — LOCKED 2026-11-12".
 
 Platform keeps: owner profile (`platform_owner_profiles`) + company name (`platform_tenants.name`).
-Company DB owns: address, company phone/email, USDOT, MC, CVOR, operator licence, HST, W9, and the (editable) company name.
+Company DB owns: the company's own address (**separate from the owner's address and optional** — see below), company phone/email, USDOT, MC, CVOR, operator licence, HST, W9, and the (editable) company name.
 Sync is one-way company → platform: rename → `platform_tenants.name`; owner's own name/phone → `platform_owner_profiles` (email only after verification).
 
 Starting state (after signup change, `cac586e`): signup writes **no** `platform_company_profiles` row. Company setup creates it. Live data: 2 rows (`lived39286`, `liveaae740`), both `setup_completed_at IS NULL`; no completed profile exists anywhere.
@@ -102,3 +102,10 @@ Steps 1-6 are additive: revert the code commit(s) to return readers to the platf
 1. Approve the plan and the order (especially step 5, Load-module parser change).
 2. Confirm: tenant row created at provisioning with the company name (address NULL) — vs created only at company setup.
 3. Confirm best-effort sync with reconcile command (vs a durable outbox table in the tenant DB).
+
+
+## 9. Owner address vs company address (decided 2026-11-13)
+
+- **Owner address is collected at signup** (`/create-workspace`, required, country-aware postal/ZIP). It travels in the signed `wi_draft` cookie (nothing stored before OTP) and `/verify-otp` writes it to `platform_owner_profiles.address_*` **and** the owner's `people` row (`street_address/city/region/postal_code/country`). It is the platform owner's billing identity.
+- **Company address is separate and optional.** It is the company's own address (it can differ from the owner's; a company may later have several locations). It is entered, if at all, on `/account-setup`, never prefilled from the owner address; the page offers a "Same as owner address" button that copies only when clicked (authenticated `GET /api/v1/me/owner-address`; the public prefill never returns the owner's address).
+- **Company setup is not a gate.** No required fields (address, USDOT, MC, tax/HST, CVOR, W9). `/company-setup` accepts partial data (blank address stored as empty strings; the platform columns stay NOT NULL, no migration) and `/me` always reports `requires_account_setup=false`.

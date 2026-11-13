@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr, Field, field_validator, constr
+from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator, constr
 
 
 class SlugAvailabilityResponse(BaseModel):
@@ -47,9 +47,52 @@ class SignupAddress(BaseModel):
         return value
 
 
+class SignupOwnerAddress(BaseModel):
+    """The OWNER's address (billing identity for the platform owner profile). Not the company's address."""
+
+    street: str = Field(..., min_length=1, max_length=255)
+    city: str = Field(..., min_length=1, max_length=100)
+    region: str = Field(..., min_length=1, max_length=100)
+    postal_code: str = Field(..., min_length=1, max_length=20)
+    country: str = Field(..., min_length=2, max_length=2)
+
+    @field_validator("street", "city", "region")
+    @classmethod
+    def trim_required(cls, v: str):
+        s = (v or "").strip()
+        if not s:
+            raise ValueError("Required")
+        return s
+
+    @field_validator("country")
+    @classmethod
+    def normalize_country(cls, v: str):
+        value = (v or "").strip().upper()
+        if not re.fullmatch(r"[A-Z]{2}", value):
+            raise ValueError("Country must be a 2-letter code")
+        return value
+
+    @model_validator(mode="after")
+    def postal_follows_country(self):
+        from app.services.owner_profile_sync import normalize_postal_for_country
+
+        try:
+            self.postal_code = normalize_postal_for_country(self.country, self.postal_code) or ""
+        except ValueError as exc:
+            raise ValueError(
+                "Postal code must look like A1A 1A1."
+                if str(exc) == "postal_code_invalid_ca"
+                else "ZIP code must be 12345 or 12345-6789."
+            ) from exc
+        if not self.postal_code:
+            raise ValueError("Postal / ZIP code is required")
+        return self
+
+
 class SignupRequest(BaseModel):
-    """Signup step 3 (request OTP): web address (slug) + owner name/phone. The company name comes from the intake
-    cookie; address and the rest of the company profile are collected in company setup inside the workspace.
+    """Signup step 3 (request OTP): web address (slug) + owner name/phone + the OWNER's address (required, billing
+    identity). The company name comes from the intake cookie; the company's own address and the rest of the company
+    profile are optional and collected in company setup inside the workspace.
     No password here: it is chosen at the OTP step, which is the only commit point."""
 
     workspace_slug: str = Field(..., min_length=3, max_length=63, description="URL-safe workspace identifier")
@@ -57,6 +100,7 @@ class SignupRequest(BaseModel):
     first_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     last_name: str = Field(..., min_length=1, max_length=100, description="Required, non-empty, trimmed")
     phone: str = Field(..., min_length=1, max_length=30, description="Required; normalized to 7–15 digits (E.164)")
+    address: SignupOwnerAddress
 
     @field_validator("workspace_slug")
     @classmethod
@@ -163,24 +207,48 @@ class VerifyOTPResponse(BaseModel):
 
 
 class CompanyAddress(BaseModel):
-    street: constr(min_length=1, max_length=255)
-    city: constr(min_length=1, max_length=100)
-    region: constr(min_length=1, max_length=100)
-    postal: constr(min_length=1, max_length=20)
-    country: constr(min_length=2, max_length=2)
+    """The company's OWN address. Every field is optional; blank means "not provided"."""
+
+    street: Optional[str] = Field(None, max_length=255)
+    city: Optional[str] = Field(None, max_length=100)
+    region: Optional[str] = Field(None, max_length=100)
+    postal: Optional[str] = Field(None, max_length=20)
+    country: Optional[str] = Field(None, max_length=2)
+
+    @field_validator("street", "city", "region", "postal")
+    @classmethod
+    def trim_blank(cls, v: Optional[str]):
+        return (v or "").strip()
 
     @field_validator("country")
     @classmethod
-    def normalize_country(cls, v: str):
-        value = v.strip().upper()
-        if value not in {"CA", "US"}:
+    def normalize_country(cls, v: Optional[str]):
+        value = (v or "").strip().upper()
+        if value and value not in {"CA", "US"}:
             raise ValueError("Unsupported country for company address")
         return value
 
+    @model_validator(mode="after")
+    def postal_follows_country(self):
+        from app.services.owner_profile_sync import normalize_postal_for_country
+
+        if self.postal and self.country:
+            try:
+                self.postal = normalize_postal_for_country(self.country, self.postal) or ""
+            except ValueError as exc:
+                raise ValueError(
+                    "Postal code must look like A1A 1A1."
+                    if str(exc) == "postal_code_invalid_ca"
+                    else "ZIP code must be 12345 or 12345-6789."
+                ) from exc
+        return self
+
 
 class CompanySetupRequest(BaseModel):
-    legal_name: constr(min_length=1, max_length=255)
-    address: CompanyAddress
+    """Company setup is optional: every field may be omitted and the call may be repeated."""
+
+    legal_name: Optional[str] = Field(None, max_length=255)
+    address: CompanyAddress = Field(default_factory=CompanyAddress)
     company_phone: Optional[str] = None
     company_email: Optional[str] = None
     usdot_number: Optional[str] = None
@@ -190,58 +258,39 @@ class CompanySetupRequest(BaseModel):
     hst_number: Optional[str] = None
     w9_storage_key: Optional[str] = None
     w9_original_filename: Optional[str] = None
+    save_for_later: bool = False
 
     @field_validator("usdot_number")
     @classmethod
     def usdot_format(cls, v: Optional[str]):
         if not v or not (s := v.strip()):
-            return v
+            return None
         if not re.match(r"^\d{1,8}$", s):
-            raise ValueError("USDOT must be 1–8 digits (US)")
+            raise ValueError("USDOT must be 1–8 digits")
         return s
 
     @field_validator("mc_number")
     @classmethod
     def mc_format(cls, v: Optional[str]):
         if not v or not (s := v.strip()):
-            return v
+            return None
         if not re.match(r"^\d{6,7}$", s):
-            raise ValueError("MC must be 6–7 digits (US)")
+            raise ValueError("MC must be 6–7 digits")
         return s
 
     @field_validator("cvor_number")
     @classmethod
     def cvor_format(cls, v: Optional[str]):
         if not v or not (s := v.strip()):
-            return v
+            return None
         if not re.match(r"^\d{9}$", s):
-            raise ValueError("CVOR must be exactly 9 digits (CA/ON)")
+            raise ValueError("CVOR must be exactly 9 digits")
         return s
-
-    @field_validator("cvor_number")
-    @classmethod
-    def canada_requires_cvor(cls, v: Optional[str], info):
-        addr = info.data.get("address")
-        if addr and getattr(addr, "country", "").upper() == "CA" and not v:
-            raise ValueError("CVOR number is required for Canadian carriers")
-        return v
-
-    @field_validator("usdot_number")
-    @classmethod
-    def ca_us_requires_usdot(cls, v: Optional[str], info):
-        addr = info.data.get("address")
-        if addr and addr.country in {"CA", "US"} and not v:
-            raise ValueError("USDOT number is required for CA/US carriers")
-        return v
 
     @field_validator("hst_number")
     @classmethod
-    def canada_requires_hst(cls, v: Optional[str], info):
-        addr = info.data.get("address")
-        country = getattr(addr, "country", "").upper() if addr else ""
-        if country == "CA" and not v:
-            raise ValueError("HST number is required for Canadian carriers")
-        return v
+    def blank_hst(cls, v: Optional[str]):
+        return (v or "").strip() or None
 
 
 class CompanySetupResponse(BaseModel):

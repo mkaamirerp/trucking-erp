@@ -1,6 +1,7 @@
 """
 GET   /api/v1/me               — current user identity + theme
 PATCH /api/v1/me/preferences   — update per-user preferences (theme)
+GET   /api/v1/me/owner-address — the signed-in OWNER's own address (for "Same as owner address" in company setup)
 """
 from __future__ import annotations
 
@@ -29,37 +30,10 @@ VALID_THEMES: frozenset[str] = frozenset({"dark", "dark-blue"})
 # ---------------------------------------------------------------------------
 
 def _account_setup_missing(tenant: PlatformTenant | None) -> tuple[bool, list[str], str | None]:
-    """
-    Returns (requires_setup, missing_fields, country_code)
-    """
+    """Returns (requires_setup, missing_fields, country_code). Company setup is optional, so it never gates."""
     if not tenant:
         return True, ["tenant_not_found"], None
-
-    profile: PlatformCompanyProfile | None = tenant.company_profile
-    country = (tenant.country_code or "").upper() or None
-
-    missing: list[str] = []
-    if not profile:
-        return True, ["company_profile"], country
-
-    def _require(label: str, value: str | None) -> None:
-        if not value or not str(value).strip():
-            missing.append(label)
-
-    address_fields = [
-        profile.address_street,
-        profile.address_city,
-        profile.address_region,
-        profile.address_postal,
-        profile.address_country,
-    ]
-    if not all(address_fields):
-        missing.append("company_address")
-
-    if country == "US":
-        _require("usdot_number", profile.usdot_number)
-    requires_setup = bool(missing)
-    return requires_setup, missing, country
+    return False, [], (tenant.country_code or "").upper() or None
 
 
 def _resolve_theme(current: CurrentUser) -> str:
@@ -116,6 +90,23 @@ async def get_me(
         "tenant_slug": tenant.slug if tenant else None,
         "company_profile": company_profile,
         "theme": _resolve_theme(user),
+    }
+
+
+@router.get("/me/owner-address")
+async def get_me_owner_address(current: CurrentUser = Depends(get_current_user)) -> dict:
+    """Only the workspace owner gets an address back; everyone else gets blanks."""
+    person = current.person
+    owner_uid = (getattr(current.tenant, "owner_person_user_id", None) or "").strip()
+    blank = {"street": "", "city": "", "region": "", "postal": "", "country": ""}
+    if person is None or not owner_uid or str(person.user_id).strip() != owner_uid:
+        return blank
+    return {
+        "street": person.street_address or "",
+        "city": person.city or "",
+        "region": person.region or "",
+        "postal": person.postal_code or "",
+        "country": (person.country or "")[:2].upper(),
     }
 
 

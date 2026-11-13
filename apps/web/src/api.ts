@@ -472,13 +472,20 @@ export async function getSignupDraft(): Promise<{ active: boolean; email?: strin
 }
 
 export async function signup(payload: SignupPayload) {
-  // Company name comes from the intake cookie; address belongs to company setup. Only key rename: slug → workspace_slug.
+  // Company name comes from the intake cookie; the address is the OWNER's (the company address is optional, in company setup). Only key rename: slug → workspace_slug.
   const body = {
     workspace_slug: payload.slug,
     email: payload.email.trim(),
     first_name: payload.first_name.trim(),
     last_name: payload.last_name.trim(),
     phone: payload.phone.trim(),
+    address: {
+      street: payload.address.street,
+      city: payload.address.city,
+      region: payload.address.region,
+      postal_code: payload.address.postal,
+      country: payload.address.country,
+    },
   };
   const res = await fetchPublic(`${PUBLIC_API_BASE}/signup`, {
     method: "POST",
@@ -647,14 +654,28 @@ export async function cancelSignup() {
 
 export type SetupPrefillResponse = {
   prefill: {
+    company_name?: string;
     company_legal_name?: string;
     country?: string;
+    owner_name?: string;
     owner_email?: string;
     address?: { street?: string; city?: string; region?: string; postal?: string; country?: string };
+    usdot_number?: string | null;
+    mc_number?: string | null;
+    cvor_number?: string | null;
+    hst_number?: string | null;
+    operator_license?: string | null;
   };
   required_remaining_fields: string[];
   country?: string | null;
 };
+
+export type OwnerAddress = { street: string; city: string; region: string; postal: string; country: string };
+
+export async function getOwnerAddress() {
+  const res = await fetchWithTenant(`/api/v1/me/owner-address`);
+  return handle<OwnerAddress>(res);
+}
 
 export async function getSetupPrefill() {
   const res = await fetchWithTenant(`${API_BASE}/public/company-setup/prefill`);
@@ -671,7 +692,6 @@ export async function companySetup(payload: CompanySetupRequest) {
 }
 
 export type SetupTenantPayload = {
-  legal_name?: string;
   address?: { street: string; city: string; region: string; postal: string; country: string };
   company_phone?: string;
   company_email?: string;
@@ -680,22 +700,12 @@ export type SetupTenantPayload = {
   cvor_number?: string;
   hst_number?: string;
   operator_license?: string;
-  country?: string;
-  geo_country?: string;
-  fleet_size?: number;
+  save_for_later?: boolean;
 };
 
 export async function setupTenant(payload: SetupTenantPayload) {
-  const c = (payload.country || payload.address?.country || "US").substring(0, 2).toUpperCase();
   const req: CompanySetupRequest = {
-    legal_name: payload.legal_name ?? "Company",
-    address: payload.address ?? {
-      street: "TBD",
-      city: "TBD",
-      region: "TBD",
-      postal: "TBD",
-      country: c as "US" | "CA",
-    },
+    address: payload.address,
     company_phone: payload.company_phone || undefined,
     company_email: payload.company_email || undefined,
     usdot_number: payload.dot_number || undefined,
@@ -703,6 +713,7 @@ export async function setupTenant(payload: SetupTenantPayload) {
     cvor_number: payload.cvor_number || undefined,
     operator_license: payload.operator_license || undefined,
     hst_number: payload.hst_number || undefined,
+    save_for_later: payload.save_for_later || false,
   };
   return companySetup(req);
 }
@@ -4711,6 +4722,7 @@ export type SignupPayload = {
   email: string;
   confirm_email: string;
   phone: string;
+  address: SignupAddress;
   slug: string;
   plan: string;
   accept_terms: boolean;
@@ -4750,14 +4762,15 @@ export type VerifyOtpResponse = {
 };
 
 export type CompanySetupRequest = {
-  legal_name: string;
-  address: {
+  legal_name?: string;
+  address?: {
     street: string;
     city: string;
     region: string;
     postal: string;
     country: string;
   };
+  save_for_later?: boolean;
   company_phone?: string;
   company_email?: string;
   usdot_number?: string;

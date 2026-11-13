@@ -38,6 +38,7 @@ async def provision_new_workspace_for_platform_user(
     onboarding_draft: PlatformOnboardingPayload | None = None,
     creator_password_hash: str | None = None,
     creator_phone: str | None = None,
+    creator_address: dict | None = None,
 ) -> tuple[PlatformTenant, PlatformTenantMember]:
     """
     Platform DB only until provision_tenant_db runs (same transaction as caller).
@@ -54,6 +55,7 @@ async def provision_new_workspace_for_platform_user(
         phone=creator_phone or user.phone or "",
         email_verified=bool(user.is_email_verified),
         now=now,
+        address=creator_address,
     )
 
     tenant = PlatformTenant(
@@ -108,6 +110,7 @@ async def provision_new_workspace_for_platform_user(
         creator_last_name=creator_last_name,
         creator_email=user.email,
         creator_password_hash=creator_password_hash,
+        creator_address=creator_address,
     )
 
     gate_row = await db.scalar(

@@ -264,7 +264,8 @@ def test_signup_writes_only_one_otp_row_and_no_draft_or_password():
     draft = cookie_from_response(r, COOKIE_DRAFT)
     claims = decode_signup_token(draft, PURPOSE_DRAFT)
     assert claims["email"] == email and claims["workspace_slug"] == slug and claims["company_name"] == "Flow Test Inc"
-    assert "address" not in claims and "company_legal_name" not in claims  # platform keeps only owner + company name
+    assert "company_legal_name" not in claims  # the draft carries the owner (incl. owner address) + intake company name
+    assert claims["address"]["city"] == "Brampton" and len(fake.added) == 1  # address only in the cookie
     assert "password" not in claims and "password_hash" not in claims and "must-not-be-kept" not in draft
     set_cookie = next(h for h in r.headers.get_list("set-cookie") if h.startswith(f"{COOKIE_DRAFT}="))
     assert "HttpOnly" in set_cookie and "Secure" in set_cookie
@@ -344,6 +345,7 @@ def test_slug_taken_at_commit_is_409_nothing_created_and_otp_not_consumed():
             "last_name": "Test",
             "phone": "+15551234567",
             "company_name": "Flow Test Inc",
+            "address": {"street": "12 Owner Lane", "city": "Brampton", "region": "ON", "postal_code": "L6Y 1A1", "country": "CA"},
         },
         timedelta(minutes=5),
     )
@@ -698,10 +700,35 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     assert pf.status_code == 200, pf.text
     pre = pf.json()["prefill"]
     assert pre["company_legal_name"] == "Flow Test Inc" and pre["owner_email"] == email
-    assert "address" not in pre  # the address is collected in company setup
+    assert "address" not in pre  # no company address yet; the owner's address is never copied into it
+    assert "owner_address" not in pre  # the public prefill never exposes the owner's home address
+
+    # the owner address travelled in the draft cookie and landed in BOTH places
+    from sqlalchemy import select, text
+
+    from app.core.database import AsyncSessionLocal
+    from app.models.platform import PlatformOwnerProfile
+
+    async with AsyncSessionLocal() as db:
+        t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+        owner = await db.get(PlatformOwnerProfile, t.owner_profile_id)
+        assert (owner.address_street, owner.address_city, owner.address_region) == ("12 Owner Lane", "Brampton", "ON")
+        assert (owner.address_postal_code, owner.address_country) == ("L6Y 1A1", "CA")
+        assert t.owner_person_user_id
+    from app.deps.tenant_db import open_tenant_session_by_id
+
+    async for tdb in open_tenant_session_by_id(int(t.id)):
+        row = (
+            await tdb.execute(
+                text("SELECT street_address, city, region, postal_code, country FROM people WHERE user_id = :u"),
+                {"u": t.owner_person_user_id},
+            )
+        ).one()
+        assert tuple(row) == ("12 Owner Lane", "Brampton", "ON", "L6Y 1A1", "CA")
+        break
 
 
-def test_signup_needs_company_name_in_the_intake_cookie_and_ignores_address_fields():
+def test_signup_needs_company_name_in_the_intake_cookie_and_ignores_company_fields():
     email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
     slug = f"wi{uuid.uuid4().hex[:8]}"
     fake = _FakeDB()
@@ -716,9 +743,91 @@ def test_signup_needs_company_name_in_the_intake_cookie_and_ignores_address_fiel
         assert r.status_code == 403
         r = c.post(
             "/api/v1/public/signup",
-            json={**signup_body(slug, email), "address": {"street": "x"}, "company_legal_name": "Other Co"},
+            json={**signup_body(slug, email), "company_legal_name": "Other Co"},
             headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={old_cookie}"},
         )
         assert r.status_code == 201, r.text
     claims = decode_signup_token(cookie_from_response(r, COOKIE_DRAFT), PURPOSE_DRAFT)
-    assert claims["company_name"] == "Flow Test Inc" and "address" not in claims
+    assert claims["company_name"] == "Flow Test Inc"
+    assert claims["address"] == {
+        "street": "12 Owner Lane", "city": "Brampton", "region": "ON", "postal_code": "L6Y 1A1", "country": "CA",
+    }  # normalized postal; nothing stored before OTP
+
+
+def test_signup_requires_owner_address():
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    body = signup_body(f"wi{uuid.uuid4().hex[:8]}", email)
+    del body["address"]
+    with _fake_api(_FakeDB()) as (c, _sent):
+        r = c.post(
+            "/api/v1/public/signup", json=body,
+            headers={"Cookie": f"{WORKSPACE_INTAKE_COOKIE_NAME}={continue_cookie(email)}"},
+        )
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "country,postal,ok",
+    [
+        ("CA", "L6Y 1A1", True), ("CA", "l6y1a1", True), ("CA", "12345", False), ("CA", "D6Y 1A1", False),
+        ("US", "12345", True), ("US", "12345-6789", True), ("US", "L6Y 1A1", False), ("US", "1234", False),
+    ],
+)
+def test_owner_address_postal_follows_country(country, postal, ok):
+    from pydantic import ValidationError
+
+    from app.schemas.signup import SignupOwnerAddress
+
+    base = {"street": "1 Main", "city": "X", "region": "ON", "postal_code": postal, "country": country}
+    if ok:
+        assert SignupOwnerAddress(**base).postal_code
+    else:
+        with pytest.raises(ValidationError):
+            SignupOwnerAddress(**base)
+
+
+def test_company_setup_accepts_partial_and_empty_data_and_never_gates():
+    from app.schemas.signup import CompanySetupRequest
+    from app.routers.me import _account_setup_missing
+
+    req = CompanySetupRequest()
+    assert not req.address.street and req.usdot_number is None
+    assert CompanySetupRequest(address={"street": " "}).address.street == ""
+    assert CompanySetupRequest(address={"country": "CA", "postal": "m5v1a1"}).address.postal == "M5V 1A1"
+    assert CompanySetupRequest(usdot_number="  ").usdot_number is None
+    tenant = type("T", (), {"country_code": "CA"})()
+    assert _account_setup_missing(tenant) == (False, [], "CA")
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_company_setup_is_optional_partial_and_company_address_is_separate_from_owner():
+    from app.models.platform import PlatformCompanyProfile, PlatformTenant
+    from tests.support.signup_flow import async_signup_and_commit
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    async with _client() as ac:
+        _sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
+        assert vr.status_code == 200, vr.text
+        h = {"host": f"{slug}.truckerp.me"}
+        r = await ac.post("/api/v1/public/company-setup", json={"save_for_later": True}, headers=h)
+        assert r.status_code == 200, r.text
+        r = await ac.post(
+            "/api/v1/public/company-setup",
+            json={"usdot_number": "123456", "address": {"country": "CA", "postal": "m5v1a1"}},
+            headers=h,
+        )
+        assert r.status_code == 200, r.text
+        bad = await ac.post("/api/v1/public/company-setup", json={"mc_number": "12"}, headers=h)
+        assert bad.status_code == 422
+        pre = (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
+    assert pre["company_name"] == "Flow Test Inc" and pre["owner_name"] == "Flow Test"
+    assert pre["address"]["street"] == "" and pre["address"]["postal"] == "M5V 1A1"  # never the owner's 12 Owner Lane
+    assert pre["usdot_number"] == "123456"
+    from app.core.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+        p = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id))
+        assert p.legal_name == "Flow Test Inc" and p.setup_completed_at is not None

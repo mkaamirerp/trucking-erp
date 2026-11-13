@@ -39,9 +39,19 @@ def continue_cookie(email: str, **kw) -> str:
     return encode_signup_token(PURPOSE_CONTINUE, intake_fields(email, **kw), TTL_CONTINUE)
 
 
+OWNER_ADDRESS = {
+    "street": "12 Owner Lane",
+    "city": "Brampton",
+    "region": "ON",
+    "postal_code": "l6y 1a1",
+    "country": "CA",
+}
+
+
 def signup_body(slug: str, email: str) -> dict:
-    """Step-3 body: web address + owner name/phone only. Company name comes from the intake cookie."""
+    """Step-3 body: web address + owner name/phone + the OWNER's address. Company name comes from the intake cookie."""
     return {
+        "address": dict(OWNER_ADDRESS),
         "workspace_slug": slug,
         "email": email,
         "first_name": "Flow",

@@ -377,6 +377,7 @@ async def public_signup(
             "last_name": (payload.last_name or "").strip(),
             "phone": payload.phone.strip() if payload.phone else None,
             "company_name": intake["company_name"].strip(),
+            "address": payload.address.model_dump(),
         }
         if intake.get("selected_package_code"):
             draft_claims["selected_package_code"] = intake["selected_package_code"]
@@ -432,31 +433,6 @@ async def public_signup(
 
 def _workspace_url(request: Request, slug: str, path_suffix: str = "/company-setup") -> str:
     return build_workspace_url(request, slug, path_suffix)
-
-
-def _account_setup_missing_for_payload(country: str, payload: CompanySetupRequest) -> list[str]:
-    missing: list[str] = []
-    country = (country or "").upper()
-
-    def _require(label: str, value: str | None) -> None:
-        if not value or not str(value).strip():
-            missing.append(label)
-
-    # Address
-    if not all(
-        [
-            payload.address.street,
-            payload.address.city,
-            payload.address.region,
-            payload.address.postal,
-            payload.address.country,
-        ]
-    ):
-        missing.append("company_address")
-
-    if country == "US":
-        _require("usdot_number", payload.usdot_number)
-    return missing
 
 
 @router.post("/verify-otp", response_model=VerifyOTPResponse)
@@ -534,6 +510,7 @@ async def verify_otp(
         last_name = (p.get("last_name") or "").strip()
         phone_raw = p.get("phone")
         phone_digits = _normalize_phone_digits(phone_raw) if phone_raw else None
+        owner_address = p.get("address") if isinstance(p.get("address"), dict) else None
         password_hash = hash_password(payload.password)
 
         # ── 4. Block only existing workspace owners (not employees in other tenants) ──
@@ -605,6 +582,7 @@ async def verify_otp(
             onboarding_draft=None,
             creator_password_hash=password_hash,
             creator_phone=creator_phone,
+            creator_address=owner_address,
         )
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug
@@ -861,38 +839,24 @@ async def download_company_setup_document(
     return serve_file(storage_key, "company_docs", tenant_slug=tenant_slug)
 
 
-def _required_remaining_fields_for_country(country: str) -> list[str]:
-    """Country-driven editable fields at step 3 (address + compliance)."""
-    c = (country or "").upper()
-    return ["address", "usdot_number"]
-
-
 @router.get("/company-setup/prefill", response_model=SetupPrefillResponse)
 async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get_db)):
-    """Return prefill from the committed records (tenant name + owner profile; a platform company profile only if one exists).
-
-    Read-only; empty once company setup has been completed. No signup draft is read.
-    """
+    """Read-only context for the optional company-setup page: the intake company name (``platform_tenants.name``),
+    the owner's name/email, and whatever company address/IDs were already saved. The company address is never
+    derived from the owner's address. No signup draft is read."""
     tenant = await _tenant_from_host_for_company_setup(request, db)
 
     profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
-    if profile is not None and profile.setup_completed_at is not None:
-        country = (tenant.country_code or "US").upper()
-        return SetupPrefillResponse(
-            prefill={},
-            required_remaining_fields=_required_remaining_fields_for_country(country),
-            country=country,
-        )
-
     owner = None
     if tenant.owner_profile_id is not None:
         owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.id == tenant.owner_profile_id))
-    country = ((profile.address_country if profile else None) or tenant.country_code or "US").upper()
-    prefill = {
-        "company_legal_name": (profile.legal_name if profile else None) or tenant.name,
+    country = ((profile.address_country if profile else None) or tenant.country_code or "").upper()
+    prefill: dict = {
+        "company_name": tenant.name,
+        "company_legal_name": tenant.name,
         "country": country,
-        "owner_email": owner.email if owner else (profile.company_email if profile else None),
-        "owner_phone": owner.phone if owner else (profile.company_phone if profile else None),
+        "owner_name": " ".join(x for x in ((owner.first_name, owner.last_name) if owner else ()) if x),
+        "owner_email": owner.email if owner else None,
     }
     if profile is not None:
         prefill["address"] = {
@@ -902,11 +866,9 @@ async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get
             "postal": profile.address_postal,
             "country": profile.address_country,
         }
-    return SetupPrefillResponse(
-        prefill=prefill,
-        required_remaining_fields=_required_remaining_fields_for_country(country),
-        country=country,
-    )
+        for key in ("usdot_number", "mc_number", "cvor_number", "hst_number", "operator_license"):
+            prefill[key] = getattr(profile, key)
+    return SetupPrefillResponse(prefill=prefill, required_remaining_fields=[], country=country or None)
 
 
 @router.post("/company-setup", response_model=CompanySetupResponse)
@@ -914,15 +876,9 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
     tenant = await _tenant_from_host_for_company_setup(request, db)
     tenant_id = int(tenant.id)
 
-    country = (tenant.country_code or payload.address.country or "").upper()
-    missing = _account_setup_missing_for_payload(country, payload)
-    if missing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Missing required fields: {', '.join(missing)}",
-        )
-
-    tenant.country_code = country
+    country = (payload.address.country or tenant.country_code or "").upper()
+    if country:
+        tenant.country_code = country
 
     # Final write: platform company profile (billing/display). The signup draft no longer exists: the profile
     # row created at the OTP commit supplies the owner phone/email fallback.
@@ -939,12 +895,12 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
 
     if existing_profile:
         profile = existing_profile
-        profile.legal_name = payload.legal_name
-        profile.address_street = payload.address.street
-        profile.address_city = payload.address.city
-        profile.address_region = payload.address.region
-        profile.address_postal = payload.address.postal
-        profile.address_country = payload.address.country
+        profile.legal_name = (payload.legal_name or "").strip() or profile.legal_name or tenant.name
+        profile.address_street = payload.address.street or ""
+        profile.address_city = payload.address.city or ""
+        profile.address_region = payload.address.region or ""
+        profile.address_postal = payload.address.postal or ""
+        profile.address_country = payload.address.country or ""
         profile.company_phone = company_phone
         profile.company_email = company_email
         profile.usdot_number = payload.usdot_number
@@ -954,16 +910,17 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
         profile.hst_number = payload.hst_number
         profile.w9_storage_key = payload.w9_storage_key
         profile.w9_original_filename = payload.w9_original_filename
-        profile.setup_completed_at = now
+        if not payload.save_for_later:
+            profile.setup_completed_at = now
     else:
         profile = PlatformCompanyProfile(
             tenant_id=tenant_id,
-            legal_name=payload.legal_name,
-            address_street=payload.address.street,
-            address_city=payload.address.city,
-            address_region=payload.address.region,
-            address_postal=payload.address.postal,
-            address_country=payload.address.country,
+            legal_name=(payload.legal_name or "").strip() or tenant.name,
+            address_street=payload.address.street or "",
+            address_city=payload.address.city or "",
+            address_region=payload.address.region or "",
+            address_postal=payload.address.postal or "",
+            address_country=payload.address.country or "",
             company_phone=company_phone,
             company_email=company_email,
             usdot_number=payload.usdot_number,
@@ -973,7 +930,7 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
             hst_number=payload.hst_number,
             w9_storage_key=payload.w9_storage_key,
             w9_original_filename=payload.w9_original_filename,
-            setup_completed_at=now,
+            setup_completed_at=None if payload.save_for_later else now,
         )
         db.add(profile)
 
