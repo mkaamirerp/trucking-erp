@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -16,6 +17,9 @@ async def main() -> int:
     if os.environ.get("TRUCKERP_TEST_ISOLATED") != "1":
         print("refusing: TRUCKERP_TEST_ISOLATED is not set", file=sys.stderr)
         return 2
+
+    # The copied schema carries the real alembic stamp; apply any newer platform migrations of this working tree.
+    subprocess.run(["alembic", "-c", "alembic_platform.ini", "upgrade", "head"], check=True, stdout=subprocess.DEVNULL)
 
     from sqlalchemy import select
 

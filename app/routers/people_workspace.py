@@ -56,6 +56,7 @@ from app.services.driver_compensation_setup import (
     get_driver_compensation_setup,
 )
 from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
+from app.services.owner_profile_sync import normalize_postal_for_country, sync_owner_profile_from_person
 from app.services.people_workspace import (
     assert_people_email_unique_within_tenant,
     build_people_detail_out,
@@ -802,6 +803,20 @@ async def patch_person_core(
     if not data and not credential_patch:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
 
+    if "postal_code" in data or "country" in data:
+        effective_country = data["country"] if "country" in data else person.country
+        effective_postal = data["postal_code"] if "postal_code" in data else person.postal_code
+        try:
+            normalized_postal = normalize_postal_for_country(effective_country, effective_postal)
+        except ValueError as exc:
+            is_ca = str(exc) == "postal_code_invalid_ca"
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Postal code must look like A1A 1A1." if is_ca else "ZIP code must be 12345 or 12345-6789.",
+            ) from exc
+        if "postal_code" in data:
+            data["postal_code"] = normalized_postal
+
     changed: dict[str, Any] = {}
     for key, new_val in data.items():
         old = getattr(person, key)
@@ -901,5 +916,6 @@ async def patch_person_core(
         action="people_core_patch",
     )
     await db.refresh(person)
+    await sync_owner_profile_from_person(tenant_id=tenant_id, person=person, changed_keys=set(changed))
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
     return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=synced)

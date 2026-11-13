@@ -245,6 +245,11 @@ async def provision_tenant_db(
                 ),
                 session_version=int(getattr(pu, "session_version", 1) or 1) if pu else 1,
             )
+        owner_person_user_id: str | None = None
+        if tenant_user_id is not None and creator_platform_user_id:
+            owner_person_user_id = await _owner_person_user_id(
+                tenant_db_url, int(tenant_id), str(creator_platform_user_id)
+            )
         if tenant_user_id is not None and creator_platform_user_id:
             existing_map = await db.scalar(
                 select(PlatformTenantUserMap).where(
@@ -268,6 +273,8 @@ async def provision_tenant_db(
             )
         ).scalar_one()
         tenant.db_status = "READY"
+        if owner_person_user_id and not tenant.owner_person_user_id:
+            tenant.owner_person_user_id = owner_person_user_id
         if activate:
             tenant.status = "ACTIVE"
         tenant.db_last_error = None
@@ -420,6 +427,21 @@ async def _seed_tenant_creator(
 
     await engine.dispose()
     return tenant_user_id
+
+
+async def _owner_person_user_id(tenant_db_url: str, tenant_id: int, platform_user_id: str) -> str | None:
+    """people.user_id (24-char external id) of the creator's person row in the company database."""
+    engine = create_async_engine(to_async_pg_url(tenant_db_url))
+    try:
+        async with engine.connect() as conn:
+            res = await conn.execute(
+                text("SELECT user_id FROM people WHERE tenant_id = :tid AND platform_user_id = :uid LIMIT 1"),
+                {"tid": tenant_id, "uid": platform_user_id},
+            )
+            value = res.scalar_one_or_none()
+    finally:
+        await engine.dispose()
+    return str(value).strip() if value else None
 
 
 async def _create_database_if_not_exists(admin_url: str, db_name: str) -> None:

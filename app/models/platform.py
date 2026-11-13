@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CHAR, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -62,6 +62,11 @@ class PlatformOwnerProfile(Base):
     email: Mapped[str] = mapped_column(String(254), nullable=False)
     email_normalized: Mapped[str] = mapped_column(String(254), nullable=False, index=True)
     phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    address_street: Mapped[str | None] = mapped_column(Text, nullable=True)
+    address_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    address_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    address_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    address_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
@@ -118,6 +123,8 @@ class PlatformTenant(Base):
     doc_request_link_expiry_days: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="21", default=21
     )
+    # people.user_id (24-char external id) of the owner's People record in this company's database.
+    owner_person_user_id: Mapped[str | None] = mapped_column(CHAR(24), nullable=True)
     owner_profile_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("platform_owner_profiles.id", ondelete="RESTRICT"), nullable=True, index=True
     )

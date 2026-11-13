@@ -41,6 +41,38 @@ const C = {
   accent: "var(--trk-heading)",
 };
 
+function countryCodeOf(country: string): "CA" | "US" | "" {
+  const c = country.trim().toUpperCase().replace(/[.\s]+/g, " ").trim();
+  if (["CA", "CAN", "CANADA"].includes(c)) return "CA";
+  if (["US", "USA", "U S", "U S A", "UNITED STATES", "UNITED STATES OF AMERICA"].includes(c)) return "US";
+  return "";
+}
+
+/** Region / postal labels follow the country: CA = Province + Postal code, US = State + ZIP code. */
+function addressLabels(country: string): { region: string; postal: string } {
+  const c = countryCodeOf(country);
+  if (c === "CA") return { region: "Province", postal: "Postal code" };
+  if (c === "US") return { region: "State", postal: "ZIP code" };
+  return { region: "State / province", postal: "Postal / ZIP code" };
+}
+
+/** CA: A1A 1A1 (upper, single space). US: 12345 or 12345-6789. Other countries: free text. */
+function normalizePostalForCountry(country: string, postal: string): { value: string | null; error?: string } {
+  const v = postal.trim();
+  if (!v) return { value: null };
+  const c = countryCodeOf(country);
+  if (c === "CA") {
+    const up = v.replace(/\s+/g, "").toUpperCase();
+    if (!/^[ABCEGHJ-NPRSTVXY]\d[A-Z]\d[A-Z]\d$/.test(up)) return { value: null, error: "Postal code must look like A1A 1A1." };
+    return { value: `${up.slice(0, 3)} ${up.slice(3)}` };
+  }
+  if (c === "US") {
+    if (!/^\d{5}(-\d{4})?$/.test(v)) return { value: null, error: "ZIP code must be 12345 or 12345-6789." };
+    return { value: v };
+  }
+  return { value: v };
+}
+
 function fmt(v: string | null | undefined) {
   if (v == null || v === "") return "—";
   return v;
@@ -1021,6 +1053,12 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
     setNotice(null);
     try {
       const phones = fieldsFromPhoneRows(phoneRows);
+      const postal = normalizePostalForCountry(form.country, form.postal_code);
+      if (postal.error) {
+        setError(postal.error);
+        setSaving(false);
+        return;
+      }
       const res = await patchPersonWorkspaceCore(id, {
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
@@ -1036,8 +1074,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
         street_address: form.street_address.trim() || null,
         city: form.city.trim() || null,
         region: form.region.trim() || null,
-        postal_code: form.postal_code.trim() || null,
-        zip_code: form.zip_code.trim() || null,
+        postal_code: postal.value,
         country: form.country.trim() || null,
         emergency_contact_name: form.emergency_contact_name.trim() || null,
         emergency_contact_relationship: form.emergency_contact_relationship.trim() || null,
@@ -1614,7 +1651,7 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
-                <FormField label="State / province">
+                <FormField label={addressLabels(form.country).region}>
                   <input
                     value={form.region}
                     onChange={(e) => setForm((f) => (f ? { ...f, region: e.target.value } : f))}
@@ -1622,18 +1659,10 @@ export function PersonDetailView({ embedInDirectory, directoryTab }: PersonDetai
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
                 </FormField>
-                <FormField label="Postal code">
+                <FormField label={addressLabels(form.country).postal}>
                   <input
                     value={form.postal_code}
                     onChange={(e) => setForm((f) => (f ? { ...f, postal_code: e.target.value } : f))}
-                    className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                    style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                  />
-                </FormField>
-                <FormField label="ZIP">
-                  <input
-                    value={form.zip_code}
-                    onChange={(e) => setForm((f) => (f ? { ...f, zip_code: e.target.value } : f))}
                     className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
                     style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
                   />
