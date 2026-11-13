@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 
 const FeatureCard = ({
   title,
@@ -146,6 +146,15 @@ const Users = () => (
 
 function LandingPage() {
   const [searchParams] = useSearchParams();
+  const location = useLocation();
+  // One-time notice handed over by another page (e.g. "Signup cancelled."); cleared so a reload does not repeat it.
+  const [notice] = React.useState<string | null>(() => {
+    const n = (location.state as { notice?: string } | null)?.notice;
+    return typeof n === "string" && n ? n : null;
+  });
+  React.useEffect(() => {
+    if (notice) window.history.replaceState({}, "");
+  }, [notice]);
   const showDebugLink =
     searchParams.get("debug") === "1" || import.meta.env.DEV;
 
@@ -154,6 +163,15 @@ function LandingPage() {
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         <div className="absolute -top-24 left-1/2 h-[520px] w-[880px] -translate-x-1/2 rounded-full bg-gradient-to-r from-blue-600/35 via-indigo-600/25 to-cyan-500/20 blur-3xl" />
       </div>
+
+      {notice ? (
+        <div
+          role="status"
+          className="relative z-20 mx-auto mt-4 max-w-3xl rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100"
+        >
+          {notice}
+        </div>
+      ) : null}
 
       <header className="relative z-10">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">

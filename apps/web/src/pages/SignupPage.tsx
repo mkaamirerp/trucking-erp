@@ -139,6 +139,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [step, setStep] = useState<Step>("signup");
 
   const [serverMsg, setServerMsg] = useState<string | null>(null);
+  const [needsRestart, setNeedsRestart] = useState(false);
+  const messageRef = useRef<HTMLDivElement | null>(null);
+  // The message box sits below a long form: bring every message (especially errors) into view.
+  useEffect(() => {
+    if (serverMsg) messageRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [serverMsg]);
   const [workspaceUrl, setWorkspaceUrl] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
   const [reservationExpiresAt, setReservationExpiresAt] = useState<string | null>(null);
@@ -559,6 +565,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
 
   function resetMessages() {
     setServerMsg(null);
+    setNeedsRestart(false);
     setWorkspaceUrl(null);
     setFieldErrors({});
   }
@@ -696,7 +703,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setStep("otp");
       setServerMsg(res?.message || "OTP sent. Please check your email.");
     } catch (e: any) {
-      setServerMsg(e?.message?.slice(0, 400) || "Signup failed");
+      const msg: string = e?.message?.slice(0, 400) || "Signup failed";
+      setServerMsg(msg);
+      // 403: the emailed-link cookie is missing or expired; 400 session expired: start again from the intake form.
+      const st = (e as { status?: number })?.status;
+      setNeedsRestart(st === 403 || (st === 400 && /session expired/i.test(msg)));
     } finally {
       setBusy(false);
     }
@@ -944,7 +955,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setAttemptState(null);
       setOtp("");
       setStep("signup");
-      setServerMsg("Signup cancelled. You can start again.");
+      // /cancel-signup cleared wi_draft and wi_continue, so this page cannot continue: go home with a notice.
+      nav("/", { replace: true, state: { notice: "Signup cancelled. You can start again any time." } });
     } catch (e: any) {
       setServerMsg(e?.message?.slice(0, 300) || "Cancel failed");
     }
@@ -1018,7 +1030,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         ) : null}
 
         {serverMsg ? (
-          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm text-slate-200">
+          <div
+            ref={messageRef}
+            role="alert"
+            className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm text-slate-200"
+          >
             {polling ? (
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
@@ -1033,6 +1049,17 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             ) : (
               <>
                 <div>{serverMsg}</div>
+                {needsRestart ? (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      className="text-indigo-400 hover:underline font-medium"
+                      onClick={() => nav("/workspace-intake")}
+                    >
+                      Start again
+                    </button>
+                  </div>
+                ) : null}
                 {serverMsg && serverMsg.toLowerCase().includes("already exists") ? (
                   <div className="mt-2">
                     <button

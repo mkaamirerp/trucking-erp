@@ -498,7 +498,9 @@ export async function signup(payload: SignupPayload) {
     } catch {
       /* use default */
     }
-    throw new Error(message);
+    const err = new Error(message);
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
   }
   return handle<SignupResponse>(res);
 }
