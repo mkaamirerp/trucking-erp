@@ -15,7 +15,7 @@ from sqlalchemy.orm import sessionmaker
 from app.core.db_url import to_sync_pg_url
 from datetime import datetime, timezone
 
-from app.models.platform import PlatformCompanyProfile, PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
+from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser, TenantMembership
 from app.utils.password import hash_password
 from tests.support.integration_isolation import temporary_check_database
 from tests.support.rbac_disposable import (
@@ -119,22 +119,6 @@ def bootstrap_proof_world(stack: ExitStack) -> dict:
             db.add(PlatformTenantMember(tenant_id=norbac.id, platform_user_id=admin.id, role="TENANT_ADMIN"))
             db.add(TenantMembership(user_id=admin.id, tenant_id=home.id, status="active"))
             db.add(TenantMembership(user_id=admin.id, tenant_id=norbac.id, status="active"))
-            setup_at = datetime.now(timezone.utc)
-            for tid in (home.id, norbac.id):
-                db.add(
-                    PlatformCompanyProfile(
-                        tenant_id=int(tid),
-                        legal_name="RBAC Proof Carrier",
-                        address_street="1 Proof Lane",
-                        address_city="Columbus",
-                        address_region="OH",
-                        address_postal="43215",
-                        address_country="US",
-                        company_phone="+15555550100",
-                        company_email="ops@truckerp.me",
-                        setup_completed_at=setup_at,
-                    )
-                )
             db.commit()
             return {
                 "admin_email": ADMIN_EMAIL,

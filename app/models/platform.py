@@ -298,31 +298,6 @@ class PlatformSecurityEvent(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
 
-class PlatformCompanyProfile(Base):
-    __tablename__ = "platform_company_profiles"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False, unique=True)
-    legal_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    address_street: Mapped[str] = mapped_column(String(255), nullable=False)
-    address_city: Mapped[str] = mapped_column(String(100), nullable=False)
-    address_region: Mapped[str] = mapped_column(String(100), nullable=False)
-    address_postal: Mapped[str] = mapped_column(String(20), nullable=False)
-    address_country: Mapped[str] = mapped_column(String(2), nullable=False)
-    company_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    company_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    usdot_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    mc_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    cvor_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    operator_license: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    hst_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    w9_storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    w9_original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    setup_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-
-
 class OnboardingTokenLookup(Base):
     """
     Platform-only: resolve onboarding invite token -> (tenant_id, application_id).

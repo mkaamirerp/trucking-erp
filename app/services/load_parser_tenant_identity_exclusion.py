@@ -344,7 +344,7 @@ def cache_key_for_tenant(tenant_id: int) -> str:
 def invalidate_load_parser_tenant_identity_cache(tenant_id: int | None = None) -> None:
     """Drop one tenant's entry, or all entries when ``tenant_id`` is None.
 
-    Call after PlatformCompanyProfile create/update (identity fields) and after any
+    Call after a company_profile create/update (identity fields) and after any
     future PlatformTenant.name change (name contributes to ``names[]``).
     """
     with _cache_lock:

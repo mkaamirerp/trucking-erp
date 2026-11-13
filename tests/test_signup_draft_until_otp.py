@@ -668,7 +668,6 @@ async def test_db_slug_taken_at_commit_is_409_and_nothing_is_created():
 @pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
 async def test_commit_creates_company_with_chosen_password_and_prefill_reads_committed_records():
     from app.models.platform import (
-        PlatformCompanyProfile,
         PlatformOnboardingPayload,
         PlatformTenant,
         PlatformWorkspaceIntakeRequest,
@@ -679,7 +678,6 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     slug = f"wi{uuid.uuid4().hex[:8]}"
     drafts_before = await _count(PlatformOnboardingPayload)
     intake_before = await _count(PlatformWorkspaceIntakeRequest)
-    profiles_before = await _count(PlatformCompanyProfile)
     async with _client() as ac:
         sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
     assert vr.status_code == 200, vr.text
@@ -692,7 +690,6 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     assert await _count(PlatformWorkspaceIntakeRequest) == intake_before
     assert await _count(PlatformTenant, PlatformTenant.slug == slug) == 1
     assert await _count(PlatformTenant, PlatformTenant.slug == slug, PlatformTenant.name == "Flow Test Inc") == 1
-    assert await _count(PlatformCompanyProfile) == profiles_before  # signup writes no platform company profile
 
     async with _client() as ac:
         pf = await ac.get(
@@ -803,7 +800,7 @@ def test_company_setup_accepts_partial_and_empty_data_and_never_gates():
 @pytest.mark.asyncio
 @pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
 async def test_company_setup_is_optional_partial_and_company_address_is_separate_from_owner():
-    from app.models.platform import PlatformCompanyProfile, PlatformTenant
+    from app.models.platform import PlatformTenant
     from tests.support.signup_flow import async_signup_and_commit
 
     email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
@@ -830,8 +827,6 @@ async def test_company_setup_is_optional_partial_and_company_address_is_separate
 
     async with AsyncSessionLocal() as db:
         t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
-        # the legacy platform table is no longer written
-        assert await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id)) is None
     from app.services.company_profile import fetch_company_profile
 
     p = await fetch_company_profile(int(t.id))
@@ -897,7 +892,7 @@ def test_signup_needs_at_least_one_phone_and_validates_by_country():
 @pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
 async def test_company_phone_is_the_companys_own_e164_and_never_reaches_the_owner_profile():
     from app.core.database import AsyncSessionLocal
-    from app.models.platform import PlatformCompanyProfile, PlatformOwnerProfile, PlatformTenant
+    from app.models.platform import PlatformOwnerProfile, PlatformTenant
     from tests.support.signup_flow import async_signup_and_commit
 
     email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
@@ -972,7 +967,7 @@ async def test_company_profile_lives_in_the_company_database():
 @pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
 async def test_every_company_profile_reader_uses_the_company_database():
     from app.core.database import AsyncSessionLocal
-    from app.models.platform import PlatformCompanyProfile, PlatformTenant
+    from app.models.platform import PlatformTenant
     from app.services.company_contact import get_canonical_company_contact_for_documents
     from app.services.load_parser_tenant_identity_exclusion import build_load_parser_tenant_identity_exclusion_for_tenant
     from tests.support.signup_flow import async_signup_and_commit
@@ -1006,7 +1001,6 @@ async def test_every_company_profile_reader_uses_the_company_database():
         assert (await ac.get("/api/v1/public/company-setup/document", params={"storage_key": f"{slug}/nope.pdf"}, headers=h)).status_code == 404
     async with AsyncSessionLocal() as db:
         t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
-        assert await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id)) is None
         contact = await get_canonical_company_contact_for_documents(int(t.id), db)
         assert contact.is_document_ready and contact.contact.legal_name == "Flow Test Logistics Ltd"
         excl = await build_load_parser_tenant_identity_exclusion_for_tenant(db, tenant_id=int(t.id))

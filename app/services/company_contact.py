@@ -1,7 +1,7 @@
 """Document-safe company contact accessor.
 
 Business documents (invoices, pay stubs, PDFs) must use ONLY canonical
-platform_company_profiles data. Owner/user contact from platform_users must
+the company's own ``company_profile`` data. Owner/user contact from platform_users must
 never be used as the source for document-facing company identity.
 
 This module is the required source for all document generation paths.

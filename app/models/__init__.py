@@ -57,7 +57,6 @@ from app.models.platform import (
     PlatformSubscription,
     PlatformOTPToken,
     PlatformSecurityEvent,
-    PlatformCompanyProfile,
     PlatformOnboardingPayload,
     ReservedSlug,
 )
