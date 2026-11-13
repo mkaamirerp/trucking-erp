@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 os.environ.setdefault("ENVIRONMENT", "test")
 os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
+from app.core.db_url import to_async_pg_url
 from app.main import app
 from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension

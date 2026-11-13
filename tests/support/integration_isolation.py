@@ -81,7 +81,7 @@ def integration_auth_headers() -> dict[str, str]:
 
 
 # Eager headers for modules that assign AUTH_HEADERS = ... at import time.
-# Pytest session gate requires TRUCKERP_DEV_PLAYGROUND=1 → demo host.
+# Pytest session gate requires TRUCKERP_TEST_ISOLATED=1 (tools/run_tests.sh) → throwaway tenant host.
 AUTH_HEADERS = {"host": f"{PLAYGROUND_DEFAULT_SLUG}.truckerp.me"}
 INTEGRATION_AUTH_HOST = f"{PLAYGROUND_DEFAULT_SLUG}.truckerp.me"
 
@@ -164,7 +164,7 @@ def temporary_check_database(
     """Create tmp_check_<random>, yield a tenant URL, DROP even on failure."""
     if not dev_playground_enabled():
         raise IntegrationIsolationError(
-            "temporary_check_database requires TRUCKERP_DEV_PLAYGROUND=1."
+            "temporary_check_database requires the isolated test environment (tools/run_tests.sh)."
         )
     db_name = f"{TMP_CHECK_DB_PREFIX}{secrets.token_hex(8)}"
     if not is_tmp_check_database_name(db_name):
@@ -209,23 +209,25 @@ def temporary_check_database(
 
 
 def pytest_enforce_dev_playground_and_tenant_demo() -> None:
-    """Fail pytest session unless playground flag is set and tenant DB is tenant_demo."""
+    """Fail the pytest session unless it runs in the isolated environment on the throwaway tenant DB.
+
+    Kept under its old name for callers; there is no live-demo mode any more.
+    """
+    from app.core.integration_db_guard import assert_isolated_test_environment
+
+    assert_isolated_test_environment()
     if not dev_playground_enabled():
-        raise IntegrationIsolationError(
-            f"Pytest requires {ENV_DEV_PLAYGROUND}=1 on this host (demo / tenant_demo). "
-            "There is no silent fallback to tenant_pytest."
-        )
+        # Offline run (no database): only the placeholder URL is acceptable, which the call above enforces.
+        return
     explicit_db = (os.environ.get(ENV_INTEGRATION_DB) or "").strip().lower()
     if explicit_db and explicit_db != PLAYGROUND_DEFAULT_DB:
         raise IntegrationIsolationError(
-            f"Pytest tenant DB must be {PLAYGROUND_DEFAULT_DB!r}; "
-            f"{ENV_INTEGRATION_DB}={explicit_db!r} is not allowed."
+            f"Pytest tenant DB must be {PLAYGROUND_DEFAULT_DB!r}; {ENV_INTEGRATION_DB}={explicit_db!r} is not allowed."
         )
     explicit_slug = (os.environ.get(ENV_INTEGRATION_SLUG) or "").strip().lower()
     if explicit_slug and explicit_slug != PLAYGROUND_DEFAULT_SLUG:
         raise IntegrationIsolationError(
-            f"Pytest tenant slug must be {PLAYGROUND_DEFAULT_SLUG!r}; "
-            f"{ENV_INTEGRATION_SLUG}={explicit_slug!r} is not allowed."
+            f"Pytest tenant slug must be {PLAYGROUND_DEFAULT_SLUG!r}; {ENV_INTEGRATION_SLUG}={explicit_slug!r} is not allowed."
         )
     for key in ("TENANT_DATABASE_URL", "ALEMBIC_TENANT_DATABASE_URL"):
         raw = os.environ.get(key)
@@ -234,8 +236,7 @@ def pytest_enforce_dev_playground_and_tenant_demo() -> None:
         name = database_name_from_url(str(raw))
         if name != PLAYGROUND_DEFAULT_DB:
             raise IntegrationIsolationError(
-                f"Pytest tenant database must be {PLAYGROUND_DEFAULT_DB!r}; "
-                f"{key} points at {name!r}."
+                f"Pytest tenant database must be {PLAYGROUND_DEFAULT_DB!r}; {key} points at {name!r}."
             )
 
 

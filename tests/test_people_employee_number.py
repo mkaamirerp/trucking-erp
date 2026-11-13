@@ -22,7 +22,7 @@ from app.services.people_workspace import (
     application_qualifies_for_employee_number,
     assign_employee_number_on_first_approve,
 )
-from tests.support.integration_auth import platform_tenant_id_for_slug
+from tests.support.tenant_test_ids import platform_tenant_id_for_slug
 from tests.support.integration_isolation import temporary_check_database
 
 REPO_ROOT = Path(__file__).resolve().parents[1]

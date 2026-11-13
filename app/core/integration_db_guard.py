@@ -11,7 +11,7 @@ from __future__ import annotations
 import os
 from urllib.parse import parse_qs, urlparse
 
-# Live shared demo workspace — never a mutation target for integration tests.
+# Live shared demo workspace — never a mutation target for integration tests (in any mode).
 FORBIDDEN_INTEGRATION_TENANT_SLUGS = frozenset({"demo"})
 FORBIDDEN_INTEGRATION_TENANT_DB_NAMES = frozenset({"tenant_demo"})
 
@@ -25,14 +25,17 @@ PRODUCTION_PLATFORM_HOSTS = frozenset({"truckerp-postgres", "172.29.0.4"})
 # through a hostname that is not listed above.
 ALLOWED_TEST_PLATFORM_CONNECTIONS = frozenset({
     ("db.example.invalid", "test"),
+    # tools/run_tests.sh: throwaway Postgres on a private docker network (no real database reachable).
+    ("truckerp-test-db", "platform_test"),
+    ("truckerp-test-db", "postgres"),
     ("172.24.0.2", "platform_phase4c"),
     ("172.24.0.2", "postgres"),
     ("truckerp-phase4c-postgres", "platform_phase4c"),
     ("truckerp-phase4c-postgres", "postgres"),
 })
 
-# Legacy explicit env only (no pytest default). Pytest on the dev playground host
-# requires TRUCKERP_DEV_PLAYGROUND=1 and tenant_demo — see pytest session gate.
+# Pytest runs only inside the isolated environment started by tools/run_tests.sh
+# (TRUCKERP_TEST_ISOLATED=1, throwaway Postgres host truckerp-test-db) — see the pytest session gate.
 DEFAULT_INTEGRATION_TENANT_SLUG = "pytest"
 DEFAULT_INTEGRATION_TENANT_DB_NAME = "tenant_pytest"
 
@@ -42,19 +45,30 @@ TMP_CHECK_DB_PREFIX = "tmp_check_"
 ENV_INTEGRATION_SLUG = "TRUCKERP_INTEGRATION_TENANT_SLUG"
 ENV_INTEGRATION_DB = "TRUCKERP_INTEGRATION_TENANT_DB"
 ENV_ALLOWED_DB_NAMES = "TRUCKERP_INTEGRATION_ALLOWED_DB_NAMES"
-ENV_DEV_PLAYGROUND = "TRUCKERP_DEV_PLAYGROUND"
+ENV_TEST_ISOLATED = "TRUCKERP_TEST_ISOLATED"
+# Legacy name kept for the many tests that read it; it no longer means "use the live demo".
+ENV_DEV_PLAYGROUND = ENV_TEST_ISOLATED
 
-PLAYGROUND_DEFAULT_SLUG = "demo"
-PLAYGROUND_DEFAULT_DB = "tenant_demo"
+# The throwaway integration tenant that exists only inside the isolated test Postgres.
+PLAYGROUND_DEFAULT_SLUG = "pytest"
+PLAYGROUND_DEFAULT_DB = "tenant_pytest"
+ISOLATED_TEST_DB_HOST = "truckerp-test-db"
+ISOLATED_TEST_PLATFORM_DB = "platform_test"
+
+# Every database-related env var the app/tests could connect through.
+DB_ENV_VARS = (
+    "DATABASE_URL",
+    "POSTGRES_ADMIN_URL",
+    "TENANT_DATABASE_URL",
+    "ALEMBIC_TENANT_DATABASE_URL",
+    "ASYNC_DATABASE_URL",
+    "SQLALCHEMY_DATABASE_URI",
+)
 
 
 def dev_playground_enabled() -> bool:
-    """Owner dev host: mutate demo tenant/DB and use main platform DB in pytest."""
-    return (os.environ.get(ENV_DEV_PLAYGROUND) or "").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-    }
+    """True only inside the isolated test environment (tools/run_tests.sh sets TRUCKERP_TEST_ISOLATED=1)."""
+    return (os.environ.get(ENV_TEST_ISOLATED) or "").strip().lower() in {"1", "true", "yes"}
 
 
 class IntegrationIsolationError(RuntimeError):
@@ -159,21 +173,8 @@ def assert_test_platform_database_url_allowed(url: str | None, *, context: str) 
     The placeholder ``db.example.invalid/test`` and the phase4c platform
     database are allowed. Any other host, alias, or database name fails closed.
 
-    When ``TRUCKERP_DEV_PLAYGROUND=1``, the shared playground platform DB
-    ``trucking_erp`` on ``truckerp-postgres`` is allowed for pytest.
+    The production platform DB (trucking_erp on truckerp-postgres) is never allowed, in any mode.
     """
-    if dev_playground_enabled():
-        if not url or not str(url).strip():
-            return
-        hosts, names = _test_platform_connection_identity(str(url).strip())
-        for host in hosts:
-            for name in names:
-                if host in PRODUCTION_PLATFORM_HOSTS and name in PRODUCTION_PLATFORM_DB_NAMES:
-                    return
-                if host in PRODUCTION_PLATFORM_HOSTS and name == "postgres":
-                    return
-        # Fall through to strict checks if URL is not the known playground platform.
-
     if not url or not str(url).strip():
         raise IntegrationIsolationError(
             f"Integration isolation: platform database URL missing ({context})."
@@ -184,7 +185,7 @@ def assert_test_platform_database_url_allowed(url: str | None, *, context: str) 
         raise IntegrationIsolationError(
             f"Integration isolation: refusing production platform connection "
             f"({context}). The URL has no allowlisted host and database. "
-            f"Use the isolated platform database platform_phase4c."
+            f"Use the isolated platform database platform_test."
         )
     for host in hosts:
         for name in names:
@@ -216,10 +217,10 @@ def assert_integration_db_name_allowed(db_name: str | None, *, context: str) -> 
     if not name:
         raise IntegrationIsolationError(
             f"Integration isolation: empty tenant database name ({context}). "
-            f"Set {ENV_DEV_PLAYGROUND}=1 and TENANT_DATABASE_URL to "
-            f"{PLAYGROUND_DEFAULT_DB!r}, or set {ENV_INTEGRATION_DB} explicitly."
+            f"Run tests through tools/run_tests.sh (TENANT_DATABASE_URL must be "
+            f"{PLAYGROUND_DEFAULT_DB!r} on the isolated test database)."
         )
-    if name in FORBIDDEN_INTEGRATION_TENANT_DB_NAMES and not dev_playground_enabled():
+    if name in FORBIDDEN_INTEGRATION_TENANT_DB_NAMES:
         raise IntegrationIsolationError(
             f"Integration isolation: refusing tenant DB {name!r} ({context}). "
             f"Mutating {sorted(FORBIDDEN_INTEGRATION_TENANT_DB_NAMES)} is forbidden. "
@@ -242,7 +243,7 @@ def assert_integration_tenant_slug_allowed(slug: str | None, *, context: str) ->
             f"Integration isolation: empty tenant slug ({context}). "
             f"Use Host {integration_tenant_slug()}.truckerp.me."
         )
-    if s in FORBIDDEN_INTEGRATION_TENANT_SLUGS and not dev_playground_enabled():
+    if s in FORBIDDEN_INTEGRATION_TENANT_SLUGS:
         raise IntegrationIsolationError(
             f"Integration isolation: refusing tenant slug {s!r} ({context}). "
             f"Host must not resolve to the live demo tenant. "
@@ -261,7 +262,7 @@ def assert_integration_host_allowed(host: str | None, *, context: str) -> None:
         raise IntegrationIsolationError(f"Integration isolation: empty Host ({context}).")
     # Strip port if present
     h = h.split(":", 1)[0]
-    if (h == "demo.truckerp.me" or h.startswith("demo.")) and not dev_playground_enabled():
+    if h == "demo.truckerp.me" or h.startswith("demo."):
         raise IntegrationIsolationError(
             f"Integration isolation: refusing Host {h!r} ({context}). "
             f"demo.truckerp.me maps to the live demo tenant. "
@@ -293,3 +294,37 @@ def assert_environment_allows_integration_mutation(*, context: str) -> None:
             f"Integration isolation: ENVIRONMENT={env!r} ({context}). "
             f"DB-mutating integration helpers refuse production/shared-demo environments."
         )
+
+
+def assert_isolated_test_environment(env: dict[str, str] | None = None) -> None:
+    """Refuse to run tests that could reach a real database.
+
+    Every database env var must be unset, the offline placeholder, or (with TRUCKERP_TEST_ISOLATED=1)
+    the throwaway Postgres host. Production hosts and the production platform/demo names are refused
+    in every mode. Called from the pytest session gate.
+    """
+    e = os.environ if env is None else env
+    isolated = (e.get(ENV_TEST_ISOLATED) or "").strip().lower() in {"1", "true", "yes"}
+    for key in DB_ENV_VARS:
+        raw = (e.get(key) or "").strip()
+        if not raw:
+            continue
+        hosts, names = _test_platform_connection_identity(raw)
+        for host in hosts:
+            if host in PRODUCTION_PLATFORM_HOSTS:
+                raise IntegrationIsolationError(
+                    f"Integration isolation: {key} points at the production Postgres host {host!r}. "
+                    f"Run tests through tools/run_tests.sh (throwaway database)."
+                )
+            if host == "db.example.invalid":
+                continue
+            if not isolated or host != ISOLATED_TEST_DB_HOST:
+                raise IntegrationIsolationError(
+                    f"Integration isolation: {key} host {host!r} is not the isolated test database "
+                    f"({ISOLATED_TEST_DB_HOST!r} with {ENV_TEST_ISOLATED}=1). Run tools/run_tests.sh."
+                )
+        for name in names:
+            if name in PRODUCTION_PLATFORM_DB_NAMES or name in FORBIDDEN_INTEGRATION_TENANT_DB_NAMES:
+                raise IntegrationIsolationError(
+                    f"Integration isolation: {key} database {name!r} is a real database; refusing."
+                )

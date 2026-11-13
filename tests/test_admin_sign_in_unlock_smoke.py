@@ -203,7 +203,7 @@ async def test_smoke_post_unlock_login_step_up_clears_trust_cookie():
     assert body.get("detail") == "Additional verification required."
     assert body.get("login_challenge_id")
     assert body.get("after_sign_in_unlock") is True
-            assert _any_trust_cookie_clear(_set_cookie_directives(step)), _set_cookie_directives(step)
+    assert _any_trust_cookie_clear(_set_cookie_directives(step)), _set_cookie_directives(step)
 
 
 @pytest.mark.asyncio

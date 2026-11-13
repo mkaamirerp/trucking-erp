@@ -67,20 +67,52 @@ class TestIntegrationDbGuardUnit:
             "postgresql://u:p@db:5432/tenant_pytest", context="unit"
         )
 
-    def test_playground_demo_allowed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("ENVIRONMENT", "test")
-        monkeypatch.setenv("TRUCKERP_DEV_PLAYGROUND", "1")
-        monkeypatch.delenv("TRUCKERP_INTEGRATION_TENANT_SLUG", raising=False)
-        monkeypatch.delenv("TRUCKERP_INTEGRATION_TENANT_DB", raising=False)
-        assert_integration_db_name_allowed("tenant_demo", context="unit")
-        assert_integration_tenant_slug_allowed("demo", context="unit")
-        assert_integration_host_allowed("demo.truckerp.me", context="unit")
-        from app.core.integration_db_guard import assert_test_platform_database_url_allowed
-
-        assert_test_platform_database_url_allowed(
-            "postgresql+asyncpg://u:p@truckerp-postgres:5432/trucking_erp",
-            context="unit",
+    def test_demo_and_production_are_refused_even_in_isolated_mode(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from app.core.integration_db_guard import (
+            assert_isolated_test_environment,
+            assert_test_platform_database_url_allowed,
         )
+
+        monkeypatch.setenv("ENVIRONMENT", "test")
+        monkeypatch.setenv("TRUCKERP_TEST_ISOLATED", "1")
+        with pytest.raises(IntegrationIsolationError, match="tenant_demo"):
+            assert_integration_db_name_allowed("tenant_demo", context="unit")
+        with pytest.raises(IntegrationIsolationError, match="demo"):
+            assert_integration_tenant_slug_allowed("demo", context="unit")
+        with pytest.raises(IntegrationIsolationError, match="demo"):
+            assert_integration_host_allowed("demo.truckerp.me", context="unit")
+        with pytest.raises(IntegrationIsolationError, match="production platform"):
+            assert_test_platform_database_url_allowed(
+                "postgresql+asyncpg://u:p@truckerp-postgres:5432/trucking_erp", context="unit"
+            )
+        assert_test_platform_database_url_allowed(
+            "postgresql+asyncpg://u:p@truckerp-test-db:5432/platform_test", context="unit"
+        )
+        assert_isolated_test_environment(
+            {
+                "TRUCKERP_TEST_ISOLATED": "1",
+                "DATABASE_URL": "postgresql+asyncpg://u:p@truckerp-test-db:5432/platform_test",
+                "TENANT_DATABASE_URL": "postgresql+asyncpg://u:p@truckerp-test-db:5432/tenant_pytest",
+            }
+        )
+
+    @pytest.mark.parametrize(
+        "env",
+        [
+            {"DATABASE_URL": "postgresql://u:p@truckerp-postgres:5432/trucking_erp"},
+            {"TRUCKERP_TEST_ISOLATED": "1", "DATABASE_URL": "postgresql://u:p@truckerp-postgres:5432/platform_test"},
+            {"TRUCKERP_TEST_ISOLATED": "1", "DATABASE_URL": "postgresql://u:p@truckerp-test-db:5432/trucking_erp"},
+            {"TRUCKERP_TEST_ISOLATED": "1", "TENANT_DATABASE_URL": "postgresql://u:p@truckerp-test-db:5432/tenant_demo"},
+            {"TRUCKERP_TEST_ISOLATED": "1", "POSTGRES_ADMIN_URL": "postgresql://u:p@172.29.0.4:5432/postgres"},
+            {"TRUCKERP_TEST_ISOLATED": "1", "DATABASE_URL": "postgresql://u:p@some-other-host:5432/platform_test"},
+            {"DATABASE_URL": "postgresql://u:p@truckerp-test-db:5432/platform_test"},
+        ],
+    )
+    def test_session_refuses_any_real_or_unmarked_database(self, env: dict[str, str]) -> None:
+        from app.core.integration_db_guard import assert_isolated_test_environment
+
+        with pytest.raises(IntegrationIsolationError):
+            assert_isolated_test_environment(env)
 
     def test_production_platform_url_fails(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("TRUCKERP_DEV_PLAYGROUND", "0")
@@ -239,9 +271,9 @@ async def test_asgi_test_bypass_rejects_demo_host(monkeypatch: pytest.MonkeyPatc
 
 def test_pytest_session_exits_when_tenant_db_not_demo() -> None:
     env = os.environ.copy()
-    env["TRUCKERP_DEV_PLAYGROUND"] = "1"
+    env["TRUCKERP_TEST_ISOLATED"] = "1"
     env["ENVIRONMENT"] = "test"
-    env["TENANT_DATABASE_URL"] = "postgresql://u:p@db:5432/tenant_pytest"
+    env["TENANT_DATABASE_URL"] = "postgresql://u:p@truckerp-test-db:5432/tenant_demo"
     env.pop("ALEMBIC_TENANT_DATABASE_URL", None)
     proc = subprocess.run(
         [
@@ -265,14 +297,10 @@ def test_pytest_session_exits_when_tenant_db_not_demo() -> None:
 def test_temporary_check_database_drops_after_exception() -> None:
     admin = os.environ.get("POSTGRES_ADMIN_URL", "").strip()
     tenant = os.environ.get("TENANT_DATABASE_URL", "").strip()
-    if not admin or "tenant_demo" not in tenant:
-        pytest.skip("POSTGRES_ADMIN_URL and TENANT_DATABASE_URL→tenant_demo required")
-    if os.environ.get("TRUCKERP_DEV_PLAYGROUND", "").strip().lower() not in {
-        "1",
-        "true",
-        "yes",
-    }:
-        pytest.skip("TRUCKERP_DEV_PLAYGROUND=1 required")
+    if not admin or "tenant_pytest" not in tenant:
+        pytest.skip("POSTGRES_ADMIN_URL and TENANT_DATABASE_URL→tenant_pytest required (tools/run_tests.sh)")
+    if os.environ.get("TRUCKERP_TEST_ISOLATED", "").strip().lower() not in {"1", "true", "yes"}:
+        pytest.skip("TRUCKERP_TEST_ISOLATED=1 required")
 
     dropped_name: str | None = None
     try:

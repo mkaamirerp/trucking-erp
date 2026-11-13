@@ -8,7 +8,7 @@ import os
 # would leave production and break TEST_BYPASS_AUTH platform tenant lookup in middleware.
 os.environ["ENVIRONMENT"] = "test"
 os.environ["ALLOW_TENANT_RESOLUTION_SHORTCUTS"] = "true"
-# Playground tenant_demo: set TRUCKERP_DEV_PLAYGROUND=1 explicitly before pytest (never defaulted here).
+# Database tests run only via tools/run_tests.sh (throwaway Postgres, TRUCKERP_TEST_ISOLATED=1); never defaulted here.
 # Settings() validates DATABASE_URL at import; many unit tests import app modules without a real DB.
 if not os.environ.get("DATABASE_URL"):
     os.environ["DATABASE_URL"] = "postgresql://test:test@db.example.invalid:5432/test"
@@ -33,6 +33,9 @@ def pytest_sessionstart(session):  # noqa: ARG001
     )
 
     try:
+        from app.core.integration_db_guard import assert_isolated_test_environment
+
+        assert_isolated_test_environment()  # first, and in every mode: never reach a real database
         if os.environ.get("DISPATCH_S0_AUTHZ_PYTEST") == "1":
             assert_test_platform_database_url_allowed(
                 os.environ.get("DATABASE_URL"), context="dispatch_s0_authz_pytest:DATABASE_URL"
