@@ -25,7 +25,7 @@
 - [ ] **3a** — Follow-ups from `371fd95`: ~~invite must start from an existing person~~ (moot — old invite removed in 3b; new invite comes with the hire package); migration backfill should RAISE instead of inventing names; consider composite FK `(tenant_id, person_id)`; add new heads to `scripts/tenant_migrate_preflight.sh`.
 - [x] **3b** — (done `234a7b1`, `9213841`, `cfa2f24`, `38bec2e`: invite + resend removed, sync is link-only and never creates a Person) Remove the old email-based invite (`POST /people/account/invite`, `resend-invite`, api.ts callers, Classic resend button, its tests). Keep `tenant_user_invites` + `/auth/accept-invite` for the hire package. Only door into People = onboarding → hire package (later).
 - [ ] **4** — Checkpoint B: company logins without `platform_users` stub/map/membership.
-- [ ] **5** — Owner one-way sync `people` → `platform_owner_profiles`.
+- [ ] **5** — Owner one-way sync: owner's `people` record → `platform_owner_profiles` (name, phone, address, email after verification). Platform migration adds 5 address columns (street, city, region, postal_code, country). Postal/ZIP one column; labels + validation by country. See `docs/auth/COMPANY_PROFILE_MOVE_PLAN.md` §2b.
 - [ ] **6** — Then Tenant Auth Events (below).
 - [ ] **7** — Company profile to the company DB: platform keeps the owner profile + company name as given at signup; the company's own profile (its name, address, phone/email, USDOT, MC, CVOR, HST, W9) lives in a tenant `company_profile` table and is freely editable there; one-way sync company → platform for owner-profile fields only; switch all readers (listed in the identity model doc); retire `platform_company_profiles`. A workspace rename also updates the platform company name (one-way).
 

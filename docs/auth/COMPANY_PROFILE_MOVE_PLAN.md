@@ -38,10 +38,25 @@ Row lifecycle: created at tenant provisioning with `legal_name = platform_tenant
 
 Data copy platform → each company DB: a tenant migration cannot (and must not) read the platform DB, so a separate idempotent backfill tool (pattern of `tools/backfill_tenant_person.py`, run in the API container, one tenant at a time, upsert by `tenant_id`): for each tenant, copy its platform row if present, otherwise create the row from `platform_tenants.name`. Today that is 2 rows + the tenants without one. Backfill logs source/target counts and field-level diff; re-runnable.
 
+## 2b. Owner profile = the owner's People record (LOCKED 2026-11-12, Amir)
+
+Every person in a company has a profile: their `people` row. The owner is a person, so **his People record is his profile**; the platform owner profile is only a billing copy of it.
+
+| Owner's `people` row (company, master) | → one-way | `platform_owner_profiles` (billing copy) |
+|---|---|---|
+| `first_name`, `last_name` | → | `first_name`, `last_name` |
+| `email` | → only after verification | `email`, `email_normalized` |
+| `phone` | → | `phone` |
+| `street_address`, `city`, `region`, `postal_code`, `country` | → | **new columns** `address_street`, `address_city`, `address_region`, `address_postal_code`, `address_country` (nullable) |
+
+- Needs one **platform migration**: add the 5 nullable address columns to `platform_owner_profiles`.
+- **Postal code / ZIP:** one column (`postal_code`) for both. Label and validation follow the country: Canada → "Postal code", `A1A 1A1`; United States → "ZIP code", `12345` or `12345-6789`. `region` shows as "Province" (CA) / "State" (US). Same rule on the People screens.
+- The company's own profile (company address, USDOT, MC, CVOR, HST, W9) is **not** the owner profile and is never synced; only the company name goes up (§3.1).
+
 ## 3. One-way sync company → platform (where the hooks go)
 
 1. **Company rename**: the single write path for `legal_name` (the profile save used by `/company-setup` and `/admin/company-profile`) updates the tenant row, then, in the same request after the tenant commit, updates `platform_tenants.name` (platform session, name only) and calls `invalidate_load_parser_tenant_identity_cache(tenant_id)`.
-2. **Owner edits own name/phone**: hook in the People update path (`services/people_workspace.py`, the person update that already knows which person is the owner: `tenant_users.workspace_role`/`platform_tenant_user_map` + `platform_tenants.owner_profile_id`) → update `platform_owner_profiles.first_name/last_name/phone`. Email is pushed only after the existing email-verification flow completes, never on a plain edit.
+2. **Owner edits his own People record (name, phone, address; email after verification)** — fields per §2b: hook in the People update path (`services/people_workspace.py`, the person update that already knows which person is the owner: `tenant_users.workspace_role`/`platform_tenant_user_map` + `platform_tenants.owner_profile_id`) → update `platform_owner_profiles.first_name/last_name/phone`. Email is pushed only after the existing email-verification flow completes, never on a plain edit.
 3. Failure handling: platform write is best-effort after the tenant commit (log + retry marker); a platform outage must never fail or roll back the company's own save. A small reconcile command (compare names/owner fields, report drift) is part of the build.
 4. Nothing else goes up; nothing comes down. No platform → tenant reads of profile data after the move.
 
