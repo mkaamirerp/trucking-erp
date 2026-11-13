@@ -1006,3 +1006,77 @@ async def test_every_company_profile_reader_uses_the_company_database():
         excl = await build_load_parser_tenant_identity_exclusion_for_tenant(db, tenant_id=int(t.id))
     assert excl["mc_numbers"] == ["445566"] and excl["usdot_numbers"] == ["7654321"]
     assert "5195550188" in excl["phones"] and "flowtest.example" in excl["email_domains"]
+
+
+@pytest.mark.asyncio
+async def test_failed_company_profile_read_fails_loudly_and_is_never_cached_as_empty():
+    from types import SimpleNamespace
+
+    import app.deps.tenant_db as tdb_mod
+    from app.services import company_profile as cp
+    from app.services import load_parser_tenant_identity_exclusion as ex
+
+    class _Db:
+        async def scalar(self, *_a, **_k):
+            return SimpleNamespace(name="Our Carrier Inc")
+
+    def _boom(_tenant_id):
+        raise RuntimeError("company db down")
+
+    tid = 987654
+    ex.invalidate_load_parser_tenant_identity_cache()
+    with patch.object(tdb_mod, "open_tenant_session_by_id", _boom):
+        assert await cp.fetch_company_profile(tid) is None  # soft mode (display blocks): logged, None
+        with pytest.raises(RuntimeError):
+            await cp.fetch_company_profile(tid, strict=True)
+        with pytest.raises(RuntimeError):  # parser path: raises, nothing cached
+            await ex.get_load_parser_tenant_identity_exclusion(_Db(), tenant_id=tid)
+
+    good = SimpleNamespace(legal_name="Our Carrier Ltd", mc_number="445566", usdot_number="7654321",
+                           company_phone="+15195550188", company_email="ops@ours.example",
+                           address_street="99 Depot Rd", address_city="Kitchener", address_postal="N2R 0N4")
+
+    async def _ok(_tenant_id, *, strict=False):
+        return good
+
+    with patch.object(ex, "fetch_company_profile", _ok):
+        out = await ex.get_load_parser_tenant_identity_exclusion(_Db(), tenant_id=tid)
+    assert out["mc_numbers"] == ["445566"] and "Our Carrier Ltd" in out["names"]  # not the degraded name-only result
+    ex.invalidate_load_parser_tenant_identity_cache()
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+async def test_company_phone_and_email_can_be_cleared_and_omitted_fields_are_kept():
+    from tests.support.signup_flow import async_signup_and_commit
+
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    h = {"host": f"{slug}.truckerp.me"}
+
+    async def prefill(ac):
+        return (await ac.get("/api/v1/public/company-setup/prefill", headers=h)).json()["prefill"]
+
+    async with _client() as ac:
+        _sr, vr = await async_signup_and_commit(ac, slug, email, "password123456")
+        assert vr.status_code == 200, vr.text
+        r = await ac.post("/api/v1/public/company-setup",
+                          json={"company_phone": "(519) 555-0188", "company_email": "ops@ours.example"}, headers=h)
+        assert r.status_code == 200, r.text
+        assert (await prefill(ac))["company_phone"] == "+15195550188"
+        # omitted -> kept
+        assert (await ac.post("/api/v1/public/company-setup", json={"usdot_number": "123456"}, headers=h)).status_code == 200
+        assert (await prefill(ac))["company_phone"] == "+15195550188"
+        # explicit blank -> cleared (phone only; email omitted so it stays)
+        assert (await ac.post("/api/v1/public/company-setup", json={"company_phone": ""}, headers=h)).status_code == 200
+        pre = await prefill(ac)
+        assert pre["company_phone"] is None
+        # email cleared too
+        assert (await ac.post("/api/v1/public/company-setup", json={"company_email": " "}, headers=h)).status_code == 200
+        from app.services.company_profile import fetch_company_profile
+        from app.core.database import AsyncSessionLocal
+        from app.models.platform import PlatformTenant
+
+        async with AsyncSessionLocal() as db:
+            t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
+        assert (await fetch_company_profile(int(t.id))).company_email is None

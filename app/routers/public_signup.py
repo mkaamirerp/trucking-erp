@@ -890,6 +890,8 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
             address=payload.address.model_dump(),
             company_phone=company_phone,
             company_email=company_email,
+            clear_phone="company_phone" in payload.model_fields_set and not company_phone,
+            clear_email="company_email" in payload.model_fields_set and not company_email,
             ids=ids,
             save_for_later=payload.save_for_later,
             now=now,

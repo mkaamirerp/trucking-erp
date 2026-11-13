@@ -709,8 +709,8 @@ export type SetupTenantPayload = {
 export async function setupTenant(payload: SetupTenantPayload) {
   const req: CompanySetupRequest = {
     address: payload.address,
-    company_phone: payload.company_phone || undefined,
-    company_email: payload.company_email || undefined,
+    company_phone: payload.company_phone, // "" clears the saved number; undefined leaves it
+    company_email: payload.company_email,
     usdot_number: payload.dot_number || undefined,
     mc_number: payload.mc_number || undefined,
     cvor_number: payload.cvor_number || undefined,

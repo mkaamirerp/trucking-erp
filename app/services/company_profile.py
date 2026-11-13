@@ -38,6 +38,8 @@ async def save_company_profile(
     address: dict,
     company_phone: str | None,
     company_email: str | None,
+    clear_phone: bool = False,
+    clear_email: bool = False,
     ids: dict,
     save_for_later: bool,
     now: datetime,
@@ -49,8 +51,11 @@ async def save_company_profile(
     row.legal_name = (legal_name or "").strip() or row.legal_name or tenant_name
     for key in ("street", "city", "region", "postal", "country"):
         setattr(row, f"address_{key}", (address.get(key) or "").strip() or None)
-    row.company_phone = company_phone or row.company_phone
-    row.company_email = company_email or row.company_email
+    # A value replaces; an explicitly sent blank clears; an omitted field leaves the stored value alone.
+    if company_phone or clear_phone:
+        row.company_phone = company_phone
+    if company_email or clear_email:
+        row.company_email = company_email
     for key in ID_FIELDS:
         setattr(row, key, ids.get(key))
     row.w9_storage_key = w9_storage_key or row.w9_storage_key
@@ -62,9 +67,12 @@ async def save_company_profile(
     return row
 
 
-async def fetch_company_profile(tenant_id: int) -> SimpleNamespace | None:
-    """Detached snapshot of the company's profile, read from its own database. None when there is no row or the
-    company database cannot be opened (callers treat that as "no profile yet"; never raises)."""
+async def fetch_company_profile(tenant_id: int, *, strict: bool = False) -> SimpleNamespace | None:
+    """Detached snapshot of the company's profile, read from its own database. None when there is no row.
+
+    A failed read (company database unreachable, table missing) is different from "no profile": with
+    ``strict=True`` it raises, so callers that cache or print results never mistake an outage for an empty profile.
+    The default (soft) mode logs and returns None; use it only where degrading is harmless (e.g. a display block)."""
     from app.deps.tenant_db import open_tenant_session_by_id
 
     try:
@@ -77,4 +85,6 @@ async def fetch_company_profile(tenant_id: int) -> SimpleNamespace | None:
             )
     except Exception:
         logger.warning("company_profile_read_failed tenant_id=%s", tenant_id, exc_info=True)
+        if strict:
+            raise
     return None

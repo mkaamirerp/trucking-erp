@@ -84,7 +84,7 @@ async def get_canonical_company_contact_for_documents(
 
     Use this for: invoices, pay stubs, business PDFs, outgoing business templates.
     """
-    profile = await fetch_company_profile(int(tenant_id))
+    profile = await fetch_company_profile(int(tenant_id), strict=True)
     if profile is None:
         return DocumentContactResult(
             is_document_ready=False,

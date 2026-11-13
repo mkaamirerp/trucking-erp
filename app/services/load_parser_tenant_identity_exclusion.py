@@ -313,7 +313,7 @@ async def load_platform_tenant_with_company_profile(
     tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
     if not tenant:
         return None, None
-    profile = await fetch_company_profile(int(tenant_id))  # the company's own database
+    profile = await fetch_company_profile(int(tenant_id), strict=True)  # raises on a failed read: never cached as empty
     return tenant, profile
 
 
