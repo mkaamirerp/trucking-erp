@@ -143,7 +143,7 @@ async def test_owner_edit_updates_platform_profile_incl_address(world) -> None:
     )
     assert res.person.postal_code == "M5V 1A1"
     p = await _owner_profile(world)
-    assert (p.first_name, p.last_name, p.phone) == ("Olivia", "Ownerson", "15551112222")  # People stores digits
+    assert (p.first_name, p.last_name, p.phone) == ("Olivia", "Ownerson", "+15551112222")  # People stores digits; platform copy is E.164
     assert (p.address_street, p.address_city, p.address_region) == ("1 Main St", "Toronto", "ON")
     assert (p.address_postal_code, p.address_country) == ("M5V 1A1", "CA")
 
@@ -195,3 +195,20 @@ async def test_sync_helper_is_a_noop_for_a_non_owner(world) -> None:
     async with world.session() as tdb:
         other = await tdb.get(Person, world.other_id)
     assert await sync_owner_profile_from_person(tenant_id=world.tenant_id, person=other, changed_keys={"phone"}) is False
+
+
+@pytest.mark.parametrize(
+    "raw,want",
+    [("4165550142", "+14165550142"), ("14165550142", "+14165550142"), ("+14165550142", "+14165550142"),
+     ("(416) 555-0142", "+14165550142"), ("+44 20 7946 0958", "+442079460958"), ("", None), (None, None)],
+)
+def test_to_e164(raw, want) -> None:
+    from app.services.owner_profile_sync import to_e164
+
+    assert to_e164(raw) == want
+
+
+@pytest.mark.asyncio
+async def test_owner_phone_digits_only_input_is_pushed_as_e164(world) -> None:
+    await _patch(world, world.owner_id, phone="4165550142")
+    assert (await _owner_profile(world)).phone == "+14165550142"

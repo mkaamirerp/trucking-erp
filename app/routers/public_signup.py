@@ -31,6 +31,7 @@ from app.models.platform import (
     TenantDBStatus,
     TenantStatus,
 )
+from app.services.owner_profile_sync import to_e164
 from app.schemas.signup import (
     CompanySetupRequest,
     CompanySetupResponse,
@@ -569,7 +570,7 @@ async def verify_otp(
         otp_row.user_id = user.id
 
         context["provisioning_step"] = "provision_workspace"
-        creator_phone = f"+{phone_digits}" if phone_digits else None
+        creator_phone = to_e164(phone_raw)
         tenant, membership = await provision_new_workspace_for_platform_user(
             db,
             user=user,

@@ -31,6 +31,19 @@ _CA_POSTAL = re.compile(r"^[ABCEGHJ-NPRSTVXY]\d[A-Z] ?\d[A-Z]\d$")
 _US_ZIP = re.compile(r"^\d{5}(-\d{4})?$")
 
 
+def to_e164(raw: str | None) -> str | None:
+    """Owner phone as stored on the platform: "+digits". 10 digits -> +1…; 11 digits starting 1 -> +…; "+…" kept."""
+    value = (raw or "").strip()
+    digits = re.sub(r"\D", "", value)
+    if not digits:
+        return None
+    if value.startswith("+"):
+        return f"+{digits}"
+    if len(digits) == 10:
+        return f"+1{digits}"
+    return f"+{digits}"
+
+
 def _country_code(country: str | None) -> str:
     c = re.sub(r"[.\s]+", " ", (country or "").strip().upper()).strip()
     if c in ("CA", "CAN", "CANADA"):
@@ -94,6 +107,10 @@ async def sync_owner_profile_from_person(*, tenant_id: int, person: Any, changed
                     value = value.strip() or None
                 if dst in ("first_name", "last_name", "phone") and not value:
                     continue  # platform columns are NOT NULL; never blank them
+                if dst == "phone":
+                    value = to_e164(value)
+                    if not value:
+                        continue
                 limit = _PLATFORM_MAX_LEN.get(dst)
                 if value is not None and limit is not None:
                     value = value[:limit]

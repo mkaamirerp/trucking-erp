@@ -831,3 +831,24 @@ async def test_company_setup_is_optional_partial_and_company_address_is_separate
         t = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug))
         p = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == t.id))
         assert p.legal_name == "Flow Test Inc" and p.setup_completed_at is not None
+
+
+@pytest.mark.asyncio
+@pytest.mark.skipif(SKIP_NO_DB, reason="platform DB (DATABASE_URL) not reachable from here")
+@pytest.mark.parametrize("typed,want", [("4165550142", "+14165550142"), ("1 (416) 555-0142", "+14165550142")])
+async def test_verify_otp_stores_owner_phone_as_e164(typed, want):
+    from app.models.platform import PlatformOwnerProfile
+    from tests.support import signup_flow
+
+    real = signup_flow.signup_body
+    email = f"wi_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"wi{uuid.uuid4().hex[:8]}"
+    with patch.object(signup_flow, "signup_body", lambda s, e: {**real(s, e), "phone": typed}):
+        async with _client() as ac:
+            _sr, vr = await signup_flow.async_signup_and_commit(ac, slug, email, "password123456")
+    assert vr.status_code == 200, vr.text
+    from app.core.database import AsyncSessionLocal
+
+    async with AsyncSessionLocal() as db:
+        owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email))
+        assert owner.phone == want
