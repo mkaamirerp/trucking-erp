@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Create the first platform admin (platform_users + platform_admins rows). Interactive; password is never printed or logged.
 
-Run inside the API container:  docker exec -it truckerp-api python scripts/create_platform_admin.py
+Run from the host (loads the API's secrets file, then runs as a module so `app` is importable):
+
+  docker exec -it truckerp-api sh -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && python -m scripts.create_platform_admin'
 """
 
 from __future__ import annotations

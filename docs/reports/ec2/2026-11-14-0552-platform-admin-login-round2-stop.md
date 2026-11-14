@@ -1,0 +1,9 @@
+# Platform admin login round 2: STOPPED on A/B/C; only D done (branch people-slice-1; no deploy, no tests run)
+
+- STOP reason (your own rule, no migration): the step-up OTP challenge table (platform_login_otp_challenges), the password-fail streak table (platform_login_password_fail_streaks) and the failure audit table (platform_login_failure_events) all have tenant_id NOT NULL with a foreign key to platform_tenants.id. No tenant row has id 0 (live DB has only id 566), so a platform admin cannot be stored in any of them. The OTP service, Turnstile streak and audit code are all keyed by tenant_id.
+- A (email code), B (streak, Turnstile, audit, unlock) and E (tests for them): not started.
+- C (move 4 route groups to the session and remove the key): not done on purpose. Without A/B the key removal would leave the control plane on a password alone. Also platform_extraction_learning.py uses the key and was not in your list.
+- D done: scripts/create_platform_admin.py docstring updated; `python -m scripts.create_platform_admin` imports fine from the repo root (checked with a dummy env, nothing run against a DB). It needs the rebuilt image to exist in the container.
+- Deploy/test steps: after a normal deploy (build, docker image prune -f, up -d), run: docker exec -it truckerp-api sh -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && python -m scripts.create_platform_admin'. Then sign in at /platform.
+Decisions: 1. Pick how A/B get a place to store platform-admin state: (a) one migration adding separate platform_admin_* challenge, streak and audit tables (cleanest, recommended); (b) a migration making tenant_id nullable on the 3 tables (touches tenant login code paths); (c) a sentinel platform_tenants row id 0 (no schema change, but pollutes tenant lists and counts).
+2. Should I do C now with the key kept until A/B ship, or wait?
