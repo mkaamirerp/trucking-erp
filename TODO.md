@@ -69,6 +69,21 @@ Not part of the current signup / identity work. Handle when the platform admin p
   6. `POST /auth/workspaces` ("create additional workspace") still needs `get_current_platform_user`; company people have no platform user, so likely broken (unconfirmed).
 ---
 
+## Fleet — add truck: ownership first, mandatory fields, registration upload (OWNER-APPROVED 2026-11-14, NOT BUILT)
+
+Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists (`app/models/truck.py`, `trailer.py`, `truck_history.py`, `equipment_attachment.py`, `fleet_document.py`, routers `trucks.py` / `trailers.py` / `fleet.py`, `apps/web/src/pages/FleetPage.tsx`). Nothing below is built; each step needs owner GO.
+
+- [ ] **Ownership picked FIRST** (both manual and upload mode), dropdown: `company`, `owner_operator`, `rental`, `leased`. `rental` is NEW (server allows only company / owner_operator / leased today, `app/schemas/truck.py` OWNERSHIP_TYPES). If `owner_operator`: pick the owner person (mandatory; `owner_person_id` exists).
+- [ ] **Mandatory fields on Add Truck:** ownership type, unit number, VIN, plate number, plate region, year, make (+ owner person for owner-operator). Everything else optional. Server today requires only unit number + VIN.
+- [ ] **Clear field-level errors** instead of raw JSON. Known case: "odometer_last_updated requires current_odometer" (form sends last-updated without a reading). VIN should be 17 characters with a valid check digit (today only max length 50).
+- [ ] **Registration expiry** field on the truck (permit has it; form has none).
+- [ ] **Path 2 — upload registration:** pick ownership type, pick the registration file, OK. System reads it, shows the image with the VIN highlighted ("Is this VIN correct?" OK or edit), validates the VIN check digit, looks the VIN up in a free VIN service (NHTSA vPIC; only the VIN is sent), then fills the form: from the VIN service = year, make, model, body type, engine, fuel, weight, axles; from the registration only = plate, plate region, expiry, owner, permit number. User reviews and edits, never auto-save. Original file stays attached (`fleet_document`).
+- [ ] **Reuse the shared Document Parser engine** with a new Ontario vehicle permit profile; do not touch the Rate Confirmation profile or the Load module. Sample scan is rotated and blurry, so the reader must handle rotation and the review step is mandatory.
+- [ ] **First step (read-only report):** how a profile attaches to the shared parser, whether it returns text positions (for the VIN highlight), how the driver licence parser handles a document, whether it copes with rotated scans, and whether the API server can reach the VIN service (test with a few real VINs).
+- [ ] Docs: write `docs/assets_fleet/` master doc after the report (README is a scaffold).
+
+---
+
 ## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
 
 **Status:** Field set owner-approved 2026-11-12. **Not implemented** — no code, migration or deploy authorized; each phase needs owner GO. Starts after tenant login isolation (B1–B5, B7) is merged and verified.
