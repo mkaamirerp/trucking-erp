@@ -1,32 +1,34 @@
-"""Platform /api/v1/platform/* must never return data without a valid admin key."""
+"""The X-Platform-Admin-Key path is gone: every /api/v1/platform control-plane route needs the admin session cookie."""
 
 from __future__ import annotations
 
 from app.core import config
+from app.main import app
+
+_AUTH_PREFIX = "/api/v1/platform/auth/"
 
 
-def test_platform_tenants_503_when_admin_key_not_configured(client, monkeypatch):
+def _control_plane_routes():
+    for r in app.routes:
+        path = getattr(r, "path", "")
+        if path.startswith("/api/v1/platform/") and not path.startswith(_AUTH_PREFIX):
+            for method in sorted(getattr(r, "methods", set()) - {"HEAD", "OPTIONS"}):
+                yield method, path
+
+
+def test_old_key_is_rejected_on_every_platform_route(client, monkeypatch):
+    monkeypatch.setattr(config.settings, "platform_admin_api_key", "still-set-in-env")
+    headers = {"X-Platform-Admin-Key": "still-set-in-env", "X-TruckERP-Platform-Admin-Key": "still-set-in-env"}
+    routes = list(_control_plane_routes())
+    assert len(routes) >= 15
+    for method, path in routes:
+        url = path.replace("{tenant_id}", "1")
+        r = client.request(method, url, headers=headers, json={})
+        assert r.status_code == 401, (method, path, r.status_code)
+
+
+def test_no_credentials_is_401_not_503(client, monkeypatch):
     monkeypatch.setattr(config.settings, "platform_admin_api_key", None)
-    r = client.get("/api/v1/platform/tenants")
-    assert r.status_code == 503
-    assert "PLATFORM_ADMIN_API_KEY" in r.json().get("detail", "")
-
-
-def test_platform_tenants_401_without_header_when_key_configured(client, monkeypatch):
-    monkeypatch.setattr(config.settings, "platform_admin_api_key", "test-platform-admin-secret")
     r = client.get("/api/v1/platform/tenants")
     assert r.status_code == 401
     assert r.json().get("detail") == "Unauthorized"
-
-
-def test_platform_tenants_401_wrong_key_when_key_configured(client, monkeypatch):
-    monkeypatch.setattr(config.settings, "platform_admin_api_key", "right-key")
-    r = client.get("/api/v1/platform/tenants", headers={"X-Platform-Admin-Key": "wrong-key"})
-    assert r.status_code == 401
-
-
-def test_platform_tenants_accepts_x_truckerp_platform_admin_key(client, monkeypatch):
-    monkeypatch.setattr(config.settings, "platform_admin_api_key", "browser-key")
-    r = client.get("/api/v1/platform/tenants", headers={"X-TruckERP-Platform-Admin-Key": "browser-key"})
-    assert r.status_code != 401
-    assert r.status_code != 503

@@ -5,7 +5,6 @@ from __future__ import annotations
 import types
 from unittest.mock import AsyncMock
 
-from app.core import config
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.rate_limit import (
     clear_login_unlock_throttles_for_tenant_email,
@@ -34,8 +33,6 @@ def test_unlock_login_clears_streak_and_tenant_email_rate_limits(monkeypatch):
 
     snap = get_login_unlock_throttle_snapshot(tenant_id, email_norm)
     assert snap["login_per_tenant_email"]["at_limit"] is False
-
-    monkeypatch.setattr(config.settings, "platform_admin_api_key", "platform-test-key")
 
     async def fake_build_state(_tid: int, _en: str) -> dict:
         return {
@@ -78,7 +75,7 @@ def test_unlock_login_clears_streak_and_tenant_email_rate_limits(monkeypatch):
     from fastapi.testclient import TestClient
 
     from app.core.database import get_db
-    from app.routers.platform_testing import router
+    from app.routers.platform_testing import require_platform_admin_session, router
 
     app = FastAPI()
     app.include_router(router)
@@ -87,15 +84,16 @@ def test_unlock_login_clears_streak_and_tenant_email_rate_limits(monkeypatch):
         yield FakeSession()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[require_platform_admin_session] = lambda: None
     try:
         client = TestClient(app)
         r = client.post(
             "/api/v1/platform/testing/unlock-login",
             json={"tenant_slug": "demo-slug", "email": "User@Example.com"},
-            headers={"X-Platform-Admin-Key": "platform-test-key"},
         )
     finally:
         app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(require_platform_admin_session, None)
 
     assert r.status_code == 200
     body = r.json()

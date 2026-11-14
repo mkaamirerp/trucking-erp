@@ -6,7 +6,7 @@ import {
   parseDetailFromErrorBody,
 } from "../lib/globalBookingBrokerMergeErrors";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminFetch,
   PlatformAdminHttpError,
   PlatformAdminUnauthorizedError,
@@ -258,7 +258,7 @@ export function GlobalBookingBrokerMergeWizard({
   }, [previewOut, choice]);
 
   const runPreview = useCallback(async () => {
-    if (!getPlatformAdminApiKey().trim()) return;
+    if (!hasPlatformAdminCredentials()) return;
     setPreviewBusy(true);
     setErr(null);
     setSuccess(null);

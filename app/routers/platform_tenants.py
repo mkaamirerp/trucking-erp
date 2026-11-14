@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import logging
 import re
-import secrets
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,47 +26,10 @@ router = APIRouter(prefix="/api/v1/platform", tags=["platform-tenants"])
 logger = logging.getLogger(__name__)
 
 
-def require_platform_admin_key(
-    x_platform_admin_key: str | None = Header(default=None, alias="X-Platform-Admin-Key"),
-    x_truckerp_platform_admin_key: str | None = Header(
-        default=None, alias="X-TruckERP-Platform-Admin-Key"
-    ),
-) -> None:
-    """
-    Protects /api/v1/platform/* control-plane routes.
-    PLATFORM_ADMIN_API_KEY must be set on the API; request must send the same value in either:
-    X-Platform-Admin-Key (curl/scripts) or X-TruckERP-Platform-Admin-Key (browser via nginx; no underscores in name).
-    """
-    expected = settings.platform_admin_api_key
-    if not expected:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Platform admin API disabled: set PLATFORM_ADMIN_API_KEY.",
-        )
-    sent = (x_platform_admin_key or x_truckerp_platform_admin_key or "").strip()
-    if not sent:
+async def require_platform_admin_session(request: Request, db: AsyncSession = Depends(get_db)) -> None:
+    """Protects /api/v1/platform/* control-plane routes: requires the signed-in platform admin session cookie."""
+    if await admin_from_session_token(db, request.cookies.get(COOKIE_NAME)) is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
-    try:
-        valid = secrets.compare_digest(sent, expected)
-    except (TypeError, ValueError):
-        valid = False
-    if not valid:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
-
-
-async def require_platform_admin_session(
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    x_platform_admin_key: str | None = Header(default=None, alias="X-Platform-Admin-Key"),
-    x_truckerp_platform_admin_key: str | None = Header(
-        default=None, alias="X-TruckERP-Platform-Admin-Key"
-    ),
-) -> None:
-    """Accepts the platform admin session cookie; falls back to the legacy admin key (kept for now)."""
-    if await admin_from_session_token(db, request.cookies.get(COOKIE_NAME)) is not None:
-        return None
-    require_platform_admin_key(x_platform_admin_key, x_truckerp_platform_admin_key)
-    return None
 
 
 @router.get("/tenants", response_model=list[PlatformTenantOut])

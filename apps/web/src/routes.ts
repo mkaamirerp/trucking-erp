@@ -78,7 +78,7 @@ export function loadWorkspaceRemountKey(pathname: string): string {
   return pathname;
 }
 
-/** Apex-only platform control plane (X-Platform-Admin-Key). */
+/** Apex-only platform control plane (platform admin session). */
 export const PLATFORM = {
   HOME: "/platform",
   TENANTS: "/platform/tenants",

@@ -1,4 +1,4 @@
-"""Minimal platform-admin testing tools (platform API key only)."""
+"""Minimal platform-admin testing tools (platform admin session only)."""
 
 from __future__ import annotations
 
@@ -7,14 +7,16 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.platform import PlatformTenant
-from app.routers.platform_tenants import require_platform_admin_key
+from app.models.platform_admin import PlatformAdmin
+from app.routers.platform_tenants import require_platform_admin_session
 from app.services.login_password_abuse import clear_login_password_fail_streak
 from app.services.login_unlock_step_up_pending import set_login_step_up_pending_after_unlock
+from app.services.platform_admin_login import clear_streak, record_auth_event, streak_count
 from app.services.sign_in_lock_state import build_sign_in_lock_state
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.rate_limit import clear_login_unlock_throttles_for_tenant_email
@@ -32,7 +34,7 @@ class UnlockLoginIn(BaseModel):
 async def testing_login_lock_status(
     payload: UnlockLoginIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ) -> dict[str, Any]:
     """Read-only: streak + tenant+email login/step-up limiter state (not IP)."""
     slug = payload.tenant_slug.strip().lower()
@@ -60,7 +62,7 @@ async def testing_unlock_login(
     payload: UnlockLoginIn,
     request: Request,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ) -> dict[str, Any]:
     """
     Clear password-fail streak + tenant+email login/step-up rate buckets for one workspace user.
@@ -126,4 +128,40 @@ async def testing_unlock_login(
         "note": "IP-based login throttle (login_per_ip) is not cleared. If sign-in still shows "
         "a network-wide limit, wait for the window or use another connection.",
         "operator_message": operator_message,
+    }
+
+
+class UnlockPlatformAdminIn(BaseModel):
+    email: str = Field(..., min_length=3, max_length=320)
+
+
+@router.post("/testing/unlock-platform-admin")
+async def testing_unlock_platform_admin(
+    payload: UnlockPlatformAdminIn,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(require_platform_admin_session),
+) -> dict[str, Any]:
+    """Clear a platform admin's failed-password streak and email rate buckets (tenant id 0). IP throttle is not cleared."""
+    email_norm = payload.email.strip().lower()
+    if "@" not in email_norm:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
+    admin = await db.scalar(select(PlatformAdmin).where(func.lower(PlatformAdmin.email) == email_norm))
+    streak_before = await streak_count(email_norm)
+    streak_deleted = await clear_streak(email_norm)
+    rate_cleared = clear_login_unlock_throttles_for_tenant_email(0, email_norm)
+    await record_auth_event(request, "unlocked", email_norm, admin.id if admin else None)
+    audit_log.info(
+        "platform_admin_action=unlock_platform_admin streak_rows_deleted=%s request_id=%s",
+        streak_deleted,
+        request.headers.get("X-Request-ID"),
+    )
+    return {
+        "email_norm": email_norm,
+        "streak_before": streak_before,
+        "cleared": {
+            "platform_admin_login_fail_streaks": {"rows_deleted": streak_deleted},
+            "rate_limiters": rate_cleared,
+        },
+        "note": "IP-based login throttle is not cleared.",
     }

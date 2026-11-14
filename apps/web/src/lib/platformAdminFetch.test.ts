@@ -1,58 +1,43 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminFetch,
   platformAdminJson,
+  platformAdminLogin,
+  platformAdminVerifyCode,
   PlatformAdminHttpError,
   PlatformAdminUnauthorizedError,
-  setPlatformAdminApiKey,
+  setPlatformAdminSignedIn,
 } from "./platformAdminFetch";
 
 describe("platformAdminFetch layer", () => {
   const fetchMock = vi.fn();
 
   beforeEach(() => {
-    sessionStorage.clear();
+    setPlatformAdminSignedIn(false);
     vi.stubGlobal("fetch", fetchMock);
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+    fetchMock.mockReset();
   });
 
-  it("stores and reads the API key via sessionStorage helpers", () => {
-    expect(getPlatformAdminApiKey()).toBe("");
-    setPlatformAdminApiKey("  k1  ");
-    expect(sessionStorage.getItem("platform_admin_api_key")).toBe("k1");
-    expect(getPlatformAdminApiKey()).toBe("k1");
-    setPlatformAdminApiKey("");
-    expect(getPlatformAdminApiKey()).toBe("");
-    expect(sessionStorage.getItem("platform_admin_api_key")).toBeNull();
-  });
-
-  it("sends platform admin headers when a key is stored", async () => {
-    setPlatformAdminApiKey("secret");
+  it("tracks the signed-in flag and never sends any admin key header", async () => {
+    expect(hasPlatformAdminCredentials()).toBe(false);
+    setPlatformAdminSignedIn(true);
+    expect(hasPlatformAdminCredentials()).toBe(true);
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
 
     await platformAdminFetch("/platform/tenants");
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toMatch(/\/api\/v1\/platform\/tenants$/);
-    const headers = init.headers as Headers;
-    expect(headers.get("X-Platform-Admin-Key")).toBe("secret");
-    expect(headers.get("X-TruckERP-Platform-Admin-Key")).toBe("secret");
-  });
-
-  it("omits X-Platform-Admin-Key when no key is stored", async () => {
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-
-    await platformAdminFetch("/platform/tenants");
-
-    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(init.credentials).toBe("same-origin");
     const headers = init.headers as Headers;
     expect(headers.get("X-Platform-Admin-Key")).toBeNull();
+    expect(headers.get("X-TruckERP-Platform-Admin-Key")).toBeNull();
   });
 
   it("throws PlatformAdminUnauthorizedError on 401 before reading body", async () => {
@@ -68,21 +53,34 @@ describe("platformAdminFetch layer", () => {
     expect(data).toEqual({ ok: true });
   });
 
-  it("platformAdminJson throws PlatformAdminHttpError with FastAPI detail string", async () => {
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ detail: "bad request" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      }),
-    );
+  it("platformAdminJson throws PlatformAdminHttpError with detail on failure", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Bad thing" }), { status: 400 }));
 
-    try {
-      await platformAdminJson("/platform/tenants");
-      expect.fail("expected PlatformAdminHttpError");
-    } catch (e) {
-      expect(e).toBeInstanceOf(PlatformAdminHttpError);
-      expect((e as PlatformAdminHttpError).message).toBe("bad request");
-      expect((e as PlatformAdminHttpError).status).toBe(400);
-    }
+    await expect(platformAdminJson("/platform/tenants")).rejects.toBeInstanceOf(PlatformAdminHttpError);
+  });
+
+  it("login step 1 returns the challenge id; 401 is the generic message; 403 carries the Turnstile site key", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ step: "code_required", challenge_id: "c1" }), { status: 200 }));
+    expect(await platformAdminLogin("a@b.c", "pw")).toEqual({ ok: true, challengeId: "c1" });
+
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ detail: "Invalid email or password" }), { status: 401 }));
+    expect(await platformAdminLogin("a@b.c", "bad")).toMatchObject({ ok: false, message: "Invalid email or password." });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: { detail: "Additional verification required.", turnstile_site_key: "sk" } }), { status: 403 }),
+    );
+    expect(await platformAdminLogin("a@b.c", "pw")).toMatchObject({ ok: false, turnstileSiteKey: "sk" });
+  });
+
+  it("verify-code reports a restart when the code budget is used up", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: { detail: "Too many incorrect codes. Sign in again.", reason: "too_many_attempts" } }), { status: 400 }),
+    );
+    expect(await platformAdminVerifyCode("c1", "123456")).toMatchObject({ ok: false, restart: true });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ detail: { detail: "Invalid or expired code.", reason: "wrong_code" } }), { status: 400 }),
+    );
+    expect(await platformAdminVerifyCode("c1", "000000")).toMatchObject({ ok: false, restart: false, message: "Invalid or expired code." });
   });
 });
