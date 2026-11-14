@@ -58,6 +58,14 @@ Not part of the current signup / identity work. Handle when the platform admin p
 - [ ] **Leftover signup tables (all empty):** `platform_workspace_intake_requests`, `platform_onboarding_payloads`, `signup_attempts`, `signup_otp_tokens`, `slug_reservations`, `platform_workspace_claims` — confirm unused, then drop in one platform migration (owner approval). `onboarding_token_lookup` (6 rows, unknown origin) — check what writes it.
 - [ ] **Platform admins:** `platform_admins` showed 0 rows on 2026-11-13 (approximate count) — verify exact count and how the owner signs in to the platform before Checkpoint B removes the `platform_users` stub.
 
+- [ ] **Platform admin login + tenant directory (IN PROGRESS 2026-11-14):** replace the shared `X-Platform-Admin-Key` box at `/platform` with email + password (httpOnly cookie, `platform_admins`); read-only tenant directory; first admin via a script the owner runs. Fix actions on a tenant page (edit company profile, reset owner sign-in, suspend/reactivate) not chosen yet. Subdomain (`admin.` / `platform.truckerp.me`) later: needs DNS, certificate, nginx (owner on EC2) and a reserved slug.
+- [ ] **Legacy cleanup in platform code (found 2026-11-14, report first, owner approval before removing):**
+  1. `app/models/platform.py` still defines `PlatformTenantMember`, `TenantMembership`, `PlatformCompanyProfile`, `PlatformTenantUserMap`, `UserInvite` (tables dropped in 0048/0049); `PlatformTenant` still has `members` / `company_profile` relationships.
+  2. `app/routers/auth.py` forgot-password `else:` branch (platform users, dropped tables) is dead for tenant-mode companies.
+  3. `auth.py` still has about 16 `PlatformUser` references incl. invite accept (reads dropped invites table).
+  4. `tenant_auth_sync_core.py`, `tenant_auth_dual_write.py`, `tenant_auth_cutover_verify.py`, scripts `sync_tenant_auth_from_platform`, `verify_tenant_auth_cutover`, `reconcile_tenant_auth_before_rollback`, test `test_tenant_auth_cutover_drift_e2e.py`: all for dropped tables.
+  5. `tenant_auth_mode` column still defaults to `"platform"` and is read in 8 places; all companies are `tenant`.
+  6. `POST /auth/workspaces` ("create additional workspace") still needs `get_current_platform_user`; company people have no platform user, so likely broken (unconfirmed).
 ---
 
 ## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
