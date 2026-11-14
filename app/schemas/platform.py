@@ -32,3 +32,4 @@ class PlatformTenantOut(BaseModel):
     provisioned_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    owner_email: Optional[str] = None

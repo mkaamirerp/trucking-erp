@@ -29,6 +29,7 @@ from app.routers.workspace_intake import router as workspace_intake_router
 from app.routers.platform_extraction_learning import router as platform_extraction_learning_router
 from app.routers.platform_global_booking_brokers import router as platform_global_booking_brokers_router
 from app.routers.platform_tenants import router as platform_tenants_router
+from app.routers.platform_admin_auth import router as platform_admin_auth_router
 from app.routers.platform_diagnostics import router as platform_diagnostics_router
 from app.routers.platform_testing import router as platform_testing_router
 from app.routers.onboarding import router as onboarding_router
@@ -166,6 +167,7 @@ app.include_router(health_router, prefix="/api/v1")
 app.include_router(public_signup_router)
 app.include_router(workspace_intake_router, prefix="/api/v1/public")
 app.include_router(platform_tenants_router)
+app.include_router(platform_admin_auth_router)
 app.include_router(platform_extraction_learning_router)
 app.include_router(platform_global_booking_brokers_router)
 app.include_router(platform_diagnostics_router)

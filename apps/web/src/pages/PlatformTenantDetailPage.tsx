@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { PLATFORM } from "../routes";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminFetch,
   platformAdminJson,
   PlatformAdminUnauthorizedError,
@@ -31,7 +31,7 @@ export default function PlatformTenantDetailPage() {
     }
     setError(null);
     setLoading(true);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       setRow(null);
       setLoading(false);
       return;
@@ -96,7 +96,7 @@ export default function PlatformTenantDetailPage() {
 
   const runRetryProvision = async () => {
     if (!Number.isFinite(tenantId)) return;
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       signalPlatformAdminUnauthorized();
       return;
     }

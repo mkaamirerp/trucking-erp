@@ -12,6 +12,59 @@ export function getPlatformAdminApiKey(): string {
   return sessionStorage.getItem(STORAGE_KEY) || "";
 }
 
+let sessionSignedIn = false;
+
+/** Set by PlatformShellLayout once /platform/auth/me confirms the httpOnly session cookie. */
+export function setPlatformAdminSignedIn(v: boolean): void {
+  sessionSignedIn = v;
+}
+
+/** True when the browser can authenticate to /platform/tenants*: signed-in session or legacy key. */
+export function hasPlatformAdminCredentials(): boolean {
+  return sessionSignedIn || Boolean(getPlatformAdminApiKey().trim());
+}
+
+export type PlatformAdminMe = { id: number; email: string; is_super_admin: boolean };
+
+export async function platformAdminMe(): Promise<PlatformAdminMe | null> {
+  try {
+    const res = await fetch(`${API_BASE}/platform/auth/me`, { credentials: "same-origin" });
+    if (!res.ok) return null;
+    return (await res.json()) as PlatformAdminMe;
+  } catch {
+    return null;
+  }
+}
+
+export async function platformAdminLogin(
+  email: string,
+  password: string,
+): Promise<{ ok: true; me: PlatformAdminMe } | { ok: false; message: string }> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}/platform/auth/login`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+  } catch {
+    return { ok: false, message: "Could not reach the API." };
+  }
+  if (res.ok) return { ok: true, me: (await res.json()) as PlatformAdminMe };
+  if (res.status === 429) return { ok: false, message: "Too many attempts. Try again later." };
+  if (res.status === 401) return { ok: false, message: "Invalid email or password." };
+  return { ok: false, message: `Sign-in failed (${res.status}).` };
+}
+
+export async function platformAdminLogout(): Promise<void> {
+  try {
+    await fetch(`${API_BASE}/platform/auth/logout`, { method: "POST", credentials: "same-origin" });
+  } catch {
+    /* cookie expires on its own */
+  }
+}
+
 /** Normalize paste from SSM console / email (CRLF, stray whitespace). */
 export function normalizePlatformAdminKeyInput(key: string): string {
   return key.replace(/\r\n/g, "\n").replace(/\r/g, "\n").replace(/\n/g, "").trim();

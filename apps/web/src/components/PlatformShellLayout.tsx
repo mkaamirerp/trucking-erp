@@ -3,8 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { PLATFORM } from "../routes";
 import {
   getPlatformAdminApiKey,
+  platformAdminLogin,
+  platformAdminLogout,
+  platformAdminMe,
   setPlatformAdminApiKey,
+  setPlatformAdminSignedIn,
   verifyPlatformAdminKeyWithServer,
+  type PlatformAdminMe,
 } from "../lib/platformAdminFetch";
 
 export default function PlatformShellLayout() {
@@ -13,6 +18,43 @@ export default function PlatformShellLayout() {
   const [authRequired, setAuthRequired] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [session, setSession] = useState<"loading" | "in" | "out">("loading");
+  const [me, setMe] = useState<PlatformAdminMe | null>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const applyMe = useCallback((m: PlatformAdminMe | null) => {
+    setMe(m);
+    setPlatformAdminSignedIn(m !== null);
+    setSession(m ? "in" : "out");
+  }, []);
+
+  useEffect(() => {
+    void platformAdminMe().then(applyMe);
+  }, [applyMe]);
+
+  const signIn = useCallback(async () => {
+    setLoginError(null);
+    setLoginBusy(true);
+    try {
+      const r = await platformAdminLogin(loginEmail.trim(), loginPassword);
+      if (!r.ok) {
+        setLoginError(r.message);
+        return;
+      }
+      setLoginPassword("");
+      applyMe(r.me);
+    } finally {
+      setLoginBusy(false);
+    }
+  }, [loginEmail, loginPassword, applyMe]);
+
+  const signOut = useCallback(async () => {
+    await platformAdminLogout();
+    applyMe(null);
+  }, [applyMe]);
 
   useEffect(() => {
     setApiKeyInput(getPlatformAdminApiKey());
@@ -57,12 +99,66 @@ export default function PlatformShellLayout() {
   }, []);
 
   useEffect(() => {
-    const onUnauthorized = () => setAuthRequired(true);
+    const onUnauthorized = () => {
+      if (session === "in") applyMe(null);
+      else setAuthRequired(true);
+    };
     window.addEventListener("platform-admin-unauthorized", onUnauthorized);
     return () => window.removeEventListener("platform-admin-unauthorized", onUnauthorized);
-  }, []);
+  }, [session, applyMe]);
 
   const hasKey = Boolean(getPlatformAdminApiKey());
+  const signedIn = session === "in";
+
+  if (session === "loading") {
+    return <div className="min-h-screen bg-slate-950 px-4 py-12 text-sm text-slate-400">Loading…</div>;
+  }
+
+  if (!signedIn && !hasKey) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-100 px-4 py-12">
+        <form
+          className="max-w-sm mx-auto rounded-lg border border-slate-800 bg-slate-900/60 p-6 space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void signIn();
+          }}
+        >
+          <h1 className="text-lg font-semibold text-white">Platform sign in</h1>
+          <label className="block text-sm text-slate-400">
+            Email
+            <input
+              type="email"
+              autoComplete="username"
+              required
+              value={loginEmail}
+              onChange={(e) => setLoginEmail(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-slate-100"
+            />
+          </label>
+          <label className="block text-sm text-slate-400">
+            Password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2 py-1.5 text-slate-100"
+            />
+          </label>
+          {loginError ? <p className="text-sm text-red-400">{loginError}</p> : null}
+          <button
+            type="submit"
+            disabled={loginBusy}
+            className="w-full rounded bg-slate-700 px-3 py-2 text-white hover:bg-slate-600 disabled:opacity-50"
+          >
+            {loginBusy ? "Signing in…" : "Sign in"}
+          </button>
+        </form>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
@@ -72,6 +168,18 @@ export default function PlatformShellLayout() {
             <Link to={PLATFORM.HOME} className="text-white font-semibold tracking-tight hover:text-slate-200 shrink-0">
               Platform
             </Link>
+            {signedIn ? (
+              <div className="flex items-center gap-3 text-xs">
+                <span className="text-slate-400">{me?.email}</span>
+                <button
+                  type="button"
+                  onClick={() => void signOut()}
+                  className="rounded border border-slate-600 px-2 py-1 text-slate-300 hover:bg-slate-800"
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
             <div className="flex flex-wrap items-end gap-2 text-xs max-w-xl flex-1 min-w-[12rem] justify-end">
             <label className="block text-slate-500 w-full">
               Platform admin key (same as PLATFORM_ADMIN_API_KEY; session only)
@@ -100,8 +208,8 @@ export default function PlatformShellLayout() {
               Clear
             </button>
             </div>
+            )}
           </div>
-
           <nav
             className="mt-3 flex flex-wrap gap-x-1 gap-y-1 border-t border-slate-800/80 pt-3 text-sm"
             aria-label="Platform navigation"
@@ -160,7 +268,7 @@ export default function PlatformShellLayout() {
         ) : null}
       </header>
 
-      {(!hasKey || authRequired) && (
+      {!signedIn && (!hasKey || authRequired) && (
         <div className="max-w-6xl mx-auto px-4 pt-4">
           <div className="rounded-lg border border-amber-900/60 bg-amber-950/40 px-4 py-3 text-sm text-amber-100">
             {!hasKey ? (

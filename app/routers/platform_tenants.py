@@ -6,7 +6,7 @@ import secrets
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,7 +14,8 @@ from app.core.db_url import to_async_pg_url
 
 from app.core.config import settings
 from app.core.database import get_db
-from app.models.platform import PlatformTenant
+from app.models.platform import PlatformOwnerProfile, PlatformTenant
+from app.services.platform_admin_session import COOKIE_NAME, admin_from_session_token
 from app.schemas.platform import PlatformTenantCreateIn, PlatformTenantOut
 from app.services.tenant_provisioning import (
     _build_tenant_db_url,
@@ -54,20 +55,41 @@ def require_platform_admin_key(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
 
 
+async def require_platform_admin_session(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    x_platform_admin_key: str | None = Header(default=None, alias="X-Platform-Admin-Key"),
+    x_truckerp_platform_admin_key: str | None = Header(
+        default=None, alias="X-TruckERP-Platform-Admin-Key"
+    ),
+) -> None:
+    """Accepts the platform admin session cookie; falls back to the legacy admin key (kept for now)."""
+    if await admin_from_session_token(db, request.cookies.get(COOKIE_NAME)) is not None:
+        return None
+    require_platform_admin_key(x_platform_admin_key, x_truckerp_platform_admin_key)
+    return None
+
+
 @router.get("/tenants", response_model=list[PlatformTenantOut])
-async def list_tenants(db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_key)):
+async def list_tenants(db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
     try:
-        rows = (await db.execute(select(PlatformTenant))).scalars().all()
+        rows = (
+            await db.execute(
+                select(PlatformTenant, PlatformOwnerProfile.email)
+                .outerjoin(PlatformOwnerProfile, PlatformTenant.owner_profile_id == PlatformOwnerProfile.id)
+                .order_by(PlatformTenant.created_at.desc())
+            )
+        ).all()
     except Exception as exc:
         logger.exception("platform_tenants.list_failed")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to list platform tenants"
         ) from exc
-    return [PlatformTenantOut.model_validate(t) for t in rows]
+    return [PlatformTenantOut.model_validate(t).model_copy(update={"owner_email": email}) for t, email in rows]
 
 
 @router.post("/tenants", response_model=PlatformTenantOut)
-async def create_tenant(body: PlatformTenantCreateIn, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_key)):
+async def create_tenant(body: PlatformTenantCreateIn, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
     name = body.company_name or body.name
     slug = body.slug
     if not name:
@@ -91,7 +113,7 @@ async def create_tenant(body: PlatformTenantCreateIn, db: AsyncSession = Depends
 
 
 @router.post("/tenants/{tenant_id}/provision")
-async def provision_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_key)):
+async def provision_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
     raw_admin_url = settings.postgres_admin_url or settings.database_url
     logger.info(
         "provision_tenant tenant_id=%s: postgres_admin_url_set=%s database_url_fallback=%s",
@@ -189,7 +211,7 @@ async def provision_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _
 
 
 @router.get("/tenants/{tenant_id}", response_model=PlatformTenantOut)
-async def get_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_key)):
+async def get_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
     try:
         tenant = await db.get(PlatformTenant, tenant_id)
     except Exception as exc:
@@ -209,7 +231,7 @@ async def get_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None
 
 
 @router.post("/tenants/{tenant_id}/retry-provision")
-async def retry_provision(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_key)):
+async def retry_provision(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
     # Clear error and reuse provisioning flow
     tenant = await db.get(PlatformTenant, tenant_id)
     if not tenant:
