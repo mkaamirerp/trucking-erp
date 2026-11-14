@@ -192,3 +192,36 @@ def test_edit_other_field_on_legacy_owner_operator_without_owner_not_rejected() 
     finally:
         trucks_service.get_truck = orig
     assert row.notes == "hello"
+
+
+# --- owner must be a driver ---
+
+
+def test_owner_check_query_is_driver_scoped() -> None:
+    from sqlalchemy.dialects import postgresql
+
+    from app.services.fleet_rules import owner_candidate_stmt
+
+    sql = str(owner_candidate_stmt(1).compile(dialect=postgresql.dialect())).lower()
+    assert "drivers" in sql and "person_roles" in sql and "upper(person_roles.role_code)" in sql
+    assert "people.status" in sql and "drivers.is_active" in sql
+
+
+def test_non_driver_owner_rejected_with_field_error() -> None:
+    payload = TruckCreate(**{**TRUCK_OK, "ownership_type": "owner_operator", "owner_person_id": 9})
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(trucks_service.create_truck(_db(False), 1, payload))
+    assert exc.value.status_code == 422
+    assert _field_of(exc.value) == "owner_person_id"
+    assert "driver" in exc.value.detail[0]["msg"]
+
+
+def test_owner_candidates_route_registered_before_truck_id_and_bound() -> None:
+    from app.routers.trucks import router
+
+    paths = [r.path for r in router.routes if "GET" in getattr(r, "methods", set())]
+    assert paths.index("/trucks/owner-candidates") < paths.index("/trucks/{truck_id}")
+    from app.authz.routes import binding_for
+
+    b = binding_for("GET", "/api/v1/trucks/owner-candidates")
+    assert (b.resource, b.action) == ("assets.trucks", "view")

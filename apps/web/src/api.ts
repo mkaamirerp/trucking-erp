@@ -2402,6 +2402,13 @@ export async function listTrucks(params: { page?: number; size?: number; status?
   return handle<PagedResponse<Truck>>(res);
 }
 
+export type FleetOwnerCandidate = { person_id: number; first_name: string; last_name: string };
+/** Active drivers who may be picked as owner of an owner-operator truck or trailer. */
+export async function listFleetOwnerCandidates() {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/owner-candidates`);
+  return handle<FleetOwnerCandidate[]>(res);
+}
+
 export async function getTruck(id: number) {
   const res = await fetchWithTenant(`${API_BASE}/trucks/${id}`);
   return handle<Truck>(res);

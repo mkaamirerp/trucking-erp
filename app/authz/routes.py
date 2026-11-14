@@ -326,6 +326,7 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("PATCH", f"{_API}/admin/broker-intake-settings", "admin", "tenant.broker_intake", "manage", "admin", "admin_sensitive"),
             _bind("POST", f"{_API}/trucks", "assets", "assets.trucks", "manage", "write", None),
             _bind("GET", f"{_API}/trucks", "assets", "assets.trucks", "view", "read", None),
+            _bind("GET", f"{_API}/trucks/owner-candidates", "assets", "assets.trucks", "view", "read", None),
             _bind("GET", f"{_API}/trucks/{{truck_id}}/suggested-trailer", "assets", "assets.trucks", "view", "read", None),
             _bind("GET", f"{_API}/trucks/{{truck_id}}/assignment-hints", "assets", "assets.trucks", "view", "read", None),
             _bind("GET", f"{_API}/trucks/{{truck_id}}", "assets", "assets.trucks", "view", "read", None),

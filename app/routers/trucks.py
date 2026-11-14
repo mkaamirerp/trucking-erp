@@ -31,6 +31,7 @@ from app.services.equipment_assignment_context import (
 )
 from app.schemas.truck import TruckCreate, TruckResponse, TruckUpdate
 from app.services import trucks as trucks_service
+from app.services.fleet_rules import list_owner_candidates
 
 router = APIRouter(prefix="/trucks", tags=["trucks"])
 
@@ -217,6 +218,17 @@ async def confirm_current_equipment_pair(
         await db.rollback()
         raise
 
+
+
+@router.get("/owner-candidates", response_model=list[dict])
+async def owner_candidates(
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Drivers who can be picked as owner of an owner-operator truck or trailer (person ids)."""
+    rows = await list_owner_candidates(db, tenant_id)
+    return [{"person_id": p.id, "first_name": p.first_name, "last_name": p.last_name} for p in rows]
 
 
 @router.post("", response_model=TruckResponse, status_code=status.HTTP_201_CREATED)
