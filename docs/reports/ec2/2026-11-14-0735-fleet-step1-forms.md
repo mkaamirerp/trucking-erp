@@ -1,0 +1,10 @@
+# Fleet step 1: manual Add/Edit forms, trucks + trailers — branch people-slice-1 (not deployed, no migration)
+Commit: see `git log` (this report is committed with the work). No SSM/yml/nginx/config/Load/migration changes (ownership_type has no DB constraint).
+- Server: ownership types company/owner_operator/rental/leased for truck+trailer (`app/schemas/*`, `fleet_enums.py`); Create requires ownership type (no default), unit, VIN, plate, plate region, year, make (trailer VIN now required). Existing rows still load (response schema stays lenient).
+- Owner: owner_operator needs an owner person that exists in the tenant (422 on `owner_person_id`; `app/services/fleet_rules.py`); on edit checked only when ownership/owner is in the payload.
+- Edit: PATCH rejects blanking a mandatory field; unchanged fields on older rows are not checked. Odometer rule is now a field error: "Enter the current odometer, or clear the last-updated time". VIN is not validated on the server.
+- Web (`FleetPage.tsx`, `lib/fleetForm.ts`, `components/fleet/FleetOwnerPicker.tsx`): ownership first, owner picker, * on mandatory fields, per-field errors, VIN amber warning (length/I,O,Q/check digit), last-updated field disabled until a reading exists.
+- Verified: tools/run_tests.sh on test_fleet_step1_rules (new) = 64 passed; test_trucks_trailers + test_integration_fleet_cleanup + test_custody_f03_corrections_slice1 = 21 passed, 6 failed, identical 6 failures on the untouched base (driver create needs person_id; async loop error). Web vitest fleetForm 7 passed; tsc clean for my files (2 old AssetRow errors).
+- Touched test helpers (payloads now include mandatory fields): tests/support/integration_fleet_fixtures.py, test_custody_f03 (Load/custody tests; could not run past the old driver failure).
+- Not done: full suite, frontend build, deploy; Fuel treats `rental` like `leased` (REVIEW_REQUIRED) until told otherwise.
+Decisions: 1) Should Fuel treat rental as company or leave it for review? 2) Reject bad VINs on the server later? 3) Fix the 6 old failing tests (separate task)?

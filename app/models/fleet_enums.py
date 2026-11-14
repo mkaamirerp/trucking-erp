@@ -19,6 +19,7 @@ class TrailerStatus(str, Enum):
 class OwnershipType(str, Enum):
     COMPANY = "company"
     OWNER_OPERATOR = "owner_operator"
+    RENTAL = "rental"
     LEASED = "leased"
 
 

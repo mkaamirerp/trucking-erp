@@ -18,6 +18,16 @@ import {
   type Load,
 } from "@/api";
 import { firstPickupAppointmentDate, formatRouteFromStops } from "@/utils/loadStops";
+import FleetOwnerPicker from "../components/fleet/FleetOwnerPicker";
+import {
+  OWNERSHIP_OPTIONS,
+  ODOMETER_LAST_UPDATED_MSG,
+  missingMandatory,
+  missingMandatoryOnEdit,
+  parseApiFieldErrors,
+  vinWarning,
+  type FieldErrors,
+} from "../lib/fleetForm";
 const STATUS_LABELS: Record<string, string> = {
   unassigned: "Unassigned",
   assigned: "Assigned",
@@ -58,10 +68,14 @@ function FormSection({ title, children }: { title: string; children: React.React
 function FormField({
   label,
   required,
+  error,
+  warning,
   children,
 }: {
   label: string;
   required?: boolean;
+  error?: string;
+  warning?: string | null;
   children: React.ReactNode;
 }) {
   return (
@@ -70,6 +84,8 @@ function FormField({
         {label} {required && <span className="text-[var(--trk-heading)]">*</span>}
       </label>
       {children}
+      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+      {!error && warning && <p className="mt-1 text-xs text-amber-500">Warning: {warning}</p>}
     </div>
   );
 }
@@ -569,12 +585,6 @@ export default function FleetPage() {
   );
 }
 
-const OWNERSHIP_OPTIONS = [
-  { value: "company", label: "Company" },
-  { value: "owner_operator", label: "Owner Operator" },
-  { value: "leased", label: "Leased" },
-] as const;
-
 const FUEL_OPTIONS = [
   { value: "diesel", label: "Diesel" },
   { value: "gas", label: "Gas" },
@@ -612,6 +622,8 @@ function AddTruckForm({
   setSaving: (v: boolean) => void;
 }) {
   const [unitNumber, setUnitNumber] = useState("");
+  const [ownerPersonId, setOwnerPersonId] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [vin, setVin] = useState("");
   const [year, setYear] = useState("");
   const [make, setMake] = useState("");
@@ -620,7 +632,7 @@ function AddTruckForm({
 
   const [plateNumber, setPlateNumber] = useState("");
   const [plateRegion, setPlateRegion] = useState("");
-  const [ownershipType, setOwnershipType] = useState("company");
+  const [ownershipType, setOwnershipType] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
   const [purchasePrice, setPurchasePrice] = useState("");
 
@@ -647,8 +659,12 @@ function AddTruckForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
-    if (!unitNumber.trim() || !vin.trim()) {
-      onError("Unit number and VIN are required");
+    const errs: FieldErrors = missingMandatory({ ownership_type: ownershipType, unit_number: unitNumber, vin: vin, plate_number: plateNumber, plate_region: plateRegion, year: year, make: make });
+    if (ownershipType === "owner_operator" && !ownerPersonId) errs.owner_person_id = "Pick the owner for an owner-operator unit";
+    if (odometerLastUpdated && !currentOdometer.trim()) errs.odometer_last_updated = ODOMETER_LAST_UPDATED_MSG;
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) {
+      onError("Please fix the highlighted fields");
       return;
     }
     setSaving(true);
@@ -663,6 +679,7 @@ function AddTruckForm({
         plate_number: plateNumber.trim() || undefined,
         plate_region: plateRegion.trim() || undefined,
         ownership_type: ownershipType,
+        owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : undefined,
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         engine_make: engineMake.trim() || undefined,
@@ -687,7 +704,9 @@ function AddTruckForm({
       await createTruck(payload);
       onSuccess();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : "Failed to add truck");
+      const parsed = parseApiFieldErrors(err, "Failed to add truck");
+      setFieldErrors(parsed.fields);
+      onError(parsed.general ?? (Object.keys(parsed.fields).length ? "Please fix the highlighted fields" : "Failed to add truck"));
     } finally {
       setSaving(false);
     }
@@ -724,25 +743,38 @@ function AddTruckForm({
         >
           <div className="flex-1 px-6 py-5 space-y-6">
             <FormSection title="Basic Info">
-              <FormField label="Unit #" required>
+              <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
+                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
+                  <option value="">Select…</option>
+                  {OWNERSHIP_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </FormField>
+              {ownershipType === "owner_operator" && (
+                <FormField label="Owner" required error={fieldErrors.owner_person_id}>
+                  <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
+                </FormField>
+              )}
+              <FormField label="Unit #" required error={fieldErrors.unit_number}>
                 <input
                   value={unitNumber}
                   onChange={(e) => setUnitNumber(e.target.value)}
                   className={FORM_INPUT_CLS}
                   placeholder="101"
-                  required
+                 
                 />
               </FormField>
-              <FormField label="VIN" required>
+              <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
                 <input
                   value={vin}
                   onChange={(e) => setVin(e.target.value.toUpperCase())}
                   className={FORM_INPUT_CLS}
                   placeholder="1HGBH41JXMN109186"
-                  required
+                 
                 />
               </FormField>
-              <FormField label="Year">
+              <FormField label="Year" required error={fieldErrors.year}>
                 <input
                   type="number"
                   min={1900}
@@ -753,7 +785,7 @@ function AddTruckForm({
                   placeholder="2024"
                 />
               </FormField>
-              <FormField label="Make">
+              <FormField label="Make" required error={fieldErrors.make}>
                 <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Freightliner" />
               </FormField>
               <FormField label="Model">
@@ -765,18 +797,11 @@ function AddTruckForm({
             </FormSection>
 
             <FormSection title="Registration & Ownership">
-              <FormField label="Plate #">
+              <FormField label="Plate #" required error={fieldErrors.plate_number}>
                 <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
               </FormField>
-              <FormField label="Plate Region">
+              <FormField label="Plate Region" required error={fieldErrors.plate_region}>
                 <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="CA" />
-              </FormField>
-              <FormField label="Ownership">
-                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
-                  {OWNERSHIP_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
               </FormField>
               <FormField label="Purchase Date">
                 <input
@@ -873,17 +898,22 @@ function AddTruckForm({
                   type="number"
                   min={0}
                   value={currentOdometer}
-                  onChange={(e) => setCurrentOdometer(e.target.value)}
+                  onChange={(e) => {
+                    setCurrentOdometer(e.target.value);
+                    if (!e.target.value.trim()) setOdometerLastUpdated("");
+                  }}
                   className={FORM_INPUT_CLS}
                   placeholder="125000"
                 />
               </FormField>
-              <FormField label="Odometer Last Updated">
+              <FormField label="Odometer Last Updated" error={fieldErrors.odometer_last_updated}>
                 <input
                   type="datetime-local"
                   value={odometerLastUpdated}
                   onChange={(e) => setOdometerLastUpdated(e.target.value)}
-                  className={FORM_INPUT_CLS}
+                  disabled={!currentOdometer.trim()}
+                  title={!currentOdometer.trim() ? "Enter the current odometer first" : undefined}
+                  className={`${FORM_INPUT_CLS} disabled:opacity-50`}
                 />
               </FormField>
             </FormSection>
@@ -966,6 +996,8 @@ function AddTrailerForm({
   setSaving: (v: boolean) => void;
 }) {
   const [unitNumber, setUnitNumber] = useState("");
+  const [ownerPersonId, setOwnerPersonId] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [vin, setVin] = useState("");
   const [year, setYear] = useState("");
   const [make, setMake] = useState("");
@@ -973,7 +1005,7 @@ function AddTrailerForm({
 
   const [plateNumber, setPlateNumber] = useState("");
   const [plateRegion, setPlateRegion] = useState("");
-  const [ownershipType, setOwnershipType] = useState("company");
+  const [ownershipType, setOwnershipType] = useState("");
   const [purchaseDate, setPurchaseDate] = useState("");
   const [purchasePrice, setPurchasePrice] = useState("");
 
@@ -999,8 +1031,11 @@ function AddTrailerForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
-    if (!unitNumber.trim()) {
-      onError("Unit number is required");
+    const errs: FieldErrors = missingMandatory({ ownership_type: ownershipType, unit_number: unitNumber, vin: vin, plate_number: plateNumber, plate_region: plateRegion, year: year, make: make });
+    if (ownershipType === "owner_operator" && !ownerPersonId) errs.owner_person_id = "Pick the owner for an owner-operator unit";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) {
+      onError("Please fix the highlighted fields");
       return;
     }
     setSaving(true);
@@ -1014,6 +1049,7 @@ function AddTrailerForm({
         plate_number: plateNumber.trim() || undefined,
         plate_region: plateRegion.trim() || undefined,
         ownership_type: ownershipType,
+        owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : undefined,
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         trailer_type: trailerType,
@@ -1035,7 +1071,9 @@ function AddTrailerForm({
       await createTrailer(payload);
       onSuccess();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : "Failed to add trailer");
+      const parsed = parseApiFieldErrors(err, "Failed to add trailer");
+      setFieldErrors(parsed.fields);
+      onError(parsed.general ?? (Object.keys(parsed.fields).length ? "Please fix the highlighted fields" : "Failed to add trailer"));
     } finally {
       setSaving(false);
     }
@@ -1069,16 +1107,29 @@ function AddTrailerForm({
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-y-auto">
           <div className="flex-1 px-6 py-5 space-y-6">
             <FormSection title="Basic Info">
-              <FormField label="Unit #" required>
-                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="T-101" required />
+              <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
+                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
+                  <option value="">Select…</option>
+                  {OWNERSHIP_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
               </FormField>
-              <FormField label="VIN">
+              {ownershipType === "owner_operator" && (
+                <FormField label="Owner" required error={fieldErrors.owner_person_id}>
+                  <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
+                </FormField>
+              )}
+              <FormField label="Unit #" required error={fieldErrors.unit_number}>
+                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="T-101" />
+              </FormField>
+              <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
                 <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
               </FormField>
-              <FormField label="Year">
+              <FormField label="Year" required error={fieldErrors.year}>
                 <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
               </FormField>
-              <FormField label="Make">
+              <FormField label="Make" required error={fieldErrors.make}>
                 <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Wabash" />
               </FormField>
               <FormField label="Model">
@@ -1087,18 +1138,11 @@ function AddTrailerForm({
             </FormSection>
 
             <FormSection title="Registration & Ownership">
-              <FormField label="Plate #">
+              <FormField label="Plate #" required error={fieldErrors.plate_number}>
                 <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
               </FormField>
-              <FormField label="Plate Region">
+              <FormField label="Plate Region" required error={fieldErrors.plate_region}>
                 <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="CA" />
-              </FormField>
-              <FormField label="Ownership">
-                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
-                  {OWNERSHIP_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
               </FormField>
               <FormField label="Purchase Date">
                 <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} />
@@ -1231,6 +1275,8 @@ function EditTruckForm({
 }) {
   const t = truck as Record<string, unknown>;
   const [unitNumber, setUnitNumber] = useState(String(truck.unit_number ?? ""));
+  const [ownerPersonId, setOwnerPersonId] = useState(String(t.owner_person_id ?? ""));
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [vin, setVin] = useState(String(truck.vin ?? ""));
   const [year, setYear] = useState((truck.year ?? t.year) != null ? String(truck.year ?? t.year) : "");
   const [make, setMake] = useState(String(truck.make ?? t.make ?? ""));
@@ -1253,7 +1299,7 @@ function EditTruckForm({
   const [gvwrLbs, setGvwrLbs] = useState((t.gvwr_lbs ?? 0) ? String(t.gvwr_lbs) : "");
 
   const [odometerAtPurchase, setOdometerAtPurchase] = useState((t.odometer_at_purchase ?? 0) ? String(t.odometer_at_purchase) : "");
-  const [currentOdometer, setCurrentOdometer] = useState((t.current_odometer ?? 0) ? String(t.current_odometer) : "");
+  const [currentOdometer, setCurrentOdometer] = useState(t.current_odometer != null ? String(t.current_odometer) : "");
   const [odometerLastUpdated, setOdometerLastUpdated] = useState(toDateTimeLocalValue(String(t.odometer_last_updated ?? "")));
 
   const [insuranceCarrier, setInsuranceCarrier] = useState(String(t.insurance_carrier ?? ""));
@@ -1266,8 +1312,12 @@ function EditTruckForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
-    if (!unitNumber.trim() || !vin.trim()) {
-      onError("Unit number and VIN are required");
+    const errs: FieldErrors = missingMandatoryOnEdit({ ownership_type: ownershipType, unit_number: unitNumber, vin: vin, plate_number: plateNumber, plate_region: plateRegion, year: year, make: make }, truck as Record<string, unknown>);
+    if (ownershipType === "owner_operator" && !ownerPersonId) errs.owner_person_id = "Pick the owner for an owner-operator unit";
+    if (odometerLastUpdated && !currentOdometer.trim()) errs.odometer_last_updated = ODOMETER_LAST_UPDATED_MSG;
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) {
+      onError("Please fix the highlighted fields");
       return;
     }
     setSaving(true);
@@ -1281,7 +1331,10 @@ function EditTruckForm({
         color: color.trim() || undefined,
         plate_number: plateNumber.trim() || undefined,
         plate_region: plateRegion.trim() || undefined,
-        ownership_type: ownershipType,
+        // Send ownership/owner only when changed, so unrelated edits to older units are never blocked.
+        ...(ownershipType !== String(truck.ownership_type ?? "") || ownerPersonId !== String(t.owner_person_id ?? "")
+          ? { ownership_type: ownershipType, owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : null }
+          : {}),
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         engine_make: engineMake.trim() || undefined,
@@ -1305,7 +1358,9 @@ function EditTruckForm({
       });
       onSuccess();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : "Failed to update truck");
+      const parsed = parseApiFieldErrors(err, "Failed to update truck");
+      setFieldErrors(parsed.fields);
+      onError(parsed.general ?? (Object.keys(parsed.fields).length ? "Please fix the highlighted fields" : "Failed to update truck"));
     } finally {
       setSaving(false);
     }
@@ -1339,16 +1394,29 @@ function EditTruckForm({
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-y-auto">
           <div className="flex-1 px-6 py-5 space-y-6">
             <FormSection title="Basic Info">
-              <FormField label="Unit #" required>
-                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} required />
+              <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
+                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
+                  <option value="">Select…</option>
+                  {OWNERSHIP_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
               </FormField>
-              <FormField label="VIN" required>
-                <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} required />
+              {ownershipType === "owner_operator" && (
+                <FormField label="Owner" required error={fieldErrors.owner_person_id}>
+                  <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
+                </FormField>
+              )}
+              <FormField label="Unit #" required error={fieldErrors.unit_number}>
+                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
-              <FormField label="Year">
+              <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
+                <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
+              </FormField>
+              <FormField label="Year" required error={fieldErrors.year}>
                 <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
-              <FormField label="Make">
+              <FormField label="Make" required error={fieldErrors.make}>
                 <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
               <FormField label="Model">
@@ -1359,18 +1427,11 @@ function EditTruckForm({
               </FormField>
             </FormSection>
             <FormSection title="Registration & Ownership">
-              <FormField label="Plate #">
+              <FormField label="Plate #" required error={fieldErrors.plate_number}>
                 <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
-              <FormField label="Plate Region">
+              <FormField label="Plate Region" required error={fieldErrors.plate_region}>
                 <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} />
-              </FormField>
-              <FormField label="Ownership">
-                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
-                  {OWNERSHIP_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
               </FormField>
               <FormField label="Purchase Date">
                 <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} />
@@ -1414,9 +1475,12 @@ function EditTruckForm({
                 <input type="number" min={0} value={odometerAtPurchase} onChange={(e) => setOdometerAtPurchase(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
               <FormField label="Current Odometer">
-                <input type="number" min={0} value={currentOdometer} onChange={(e) => setCurrentOdometer(e.target.value)} className={FORM_INPUT_CLS} />
+                <input type="number" min={0} value={currentOdometer} onChange={(e) => {
+                    setCurrentOdometer(e.target.value);
+                    if (!e.target.value.trim()) setOdometerLastUpdated("");
+                  }} className={FORM_INPUT_CLS} />
               </FormField>
-              <FormField label="Odometer Last Updated">
+              <FormField label="Odometer Last Updated" error={fieldErrors.odometer_last_updated}>
                 <input type="datetime-local" value={odometerLastUpdated} onChange={(e) => setOdometerLastUpdated(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
             </FormSection>
@@ -1474,6 +1538,8 @@ function EditTrailerForm({
 }) {
   const t = trailer as Record<string, unknown>;
   const [unitNumber, setUnitNumber] = useState(String(trailer.unit_number ?? ""));
+  const [ownerPersonId, setOwnerPersonId] = useState(String(t.owner_person_id ?? ""));
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [vin, setVin] = useState(String(trailer.vin ?? ""));
   const [year, setYear] = useState((trailer.year ?? t.year) != null ? String(trailer.year ?? t.year) : "");
   const [make, setMake] = useState(String(trailer.make ?? t.make ?? ""));
@@ -1507,8 +1573,11 @@ function EditTrailerForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
-    if (!unitNumber.trim()) {
-      onError("Unit number is required");
+    const errs: FieldErrors = missingMandatoryOnEdit({ ownership_type: ownershipType, unit_number: unitNumber, vin: vin, plate_number: plateNumber, plate_region: plateRegion, year: year, make: make }, trailer as Record<string, unknown>);
+    if (ownershipType === "owner_operator" && !ownerPersonId) errs.owner_person_id = "Pick the owner for an owner-operator unit";
+    setFieldErrors(errs);
+    if (Object.keys(errs).length) {
+      onError("Please fix the highlighted fields");
       return;
     }
     setSaving(true);
@@ -1521,7 +1590,10 @@ function EditTrailerForm({
         model: model.trim() || undefined,
         plate_number: plateNumber.trim() || undefined,
         plate_region: plateRegion.trim() || undefined,
-        ownership_type: ownershipType,
+        // Send ownership/owner only when changed, so unrelated edits to older units are never blocked.
+        ...(ownershipType !== String(trailer.ownership_type ?? "") || ownerPersonId !== String(t.owner_person_id ?? "")
+          ? { ownership_type: ownershipType, owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : null }
+          : {}),
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         trailer_type: trailerType,
@@ -1547,7 +1619,9 @@ function EditTrailerForm({
       await updateTrailer(trailer.id, payload);
       onSuccess();
     } catch (err: unknown) {
-      onError(err instanceof Error ? err.message : "Failed to update trailer");
+      const parsed = parseApiFieldErrors(err, "Failed to update trailer");
+      setFieldErrors(parsed.fields);
+      onError(parsed.general ?? (Object.keys(parsed.fields).length ? "Please fix the highlighted fields" : "Failed to update trailer"));
     } finally {
       setSaving(false);
     }
@@ -1567,20 +1641,28 @@ function EditTrailerForm({
         <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-y-auto">
           <div className="flex-1 px-6 py-5 space-y-6">
             <FormSection title="Basic Info">
-              <FormField label="Unit #" required><input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} required /></FormField>
-              <FormField label="VIN"><input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
-              <FormField label="Year"><input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
-              <FormField label="Make"><input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
+                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
+                  <option value="">Select…</option>
+                  {OWNERSHIP_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>{o.label}</option>
+                  ))}
+                </select>
+              </FormField>
+              {ownershipType === "owner_operator" && (
+                <FormField label="Owner" required error={fieldErrors.owner_person_id}>
+                  <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
+                </FormField>
+              )}
+              <FormField label="Unit #" required error={fieldErrors.unit_number}><input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}><input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Year" required error={fieldErrors.year}><input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Make" required error={fieldErrors.make}><input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Model"><input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
             <FormSection title="Registration & Ownership">
-              <FormField label="Plate #"><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
-              <FormField label="Plate Region"><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
-              <FormField label="Ownership">
-                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
-                  {OWNERSHIP_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </FormField>
+              <FormField label="Plate #" required error={fieldErrors.plate_number}><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Plate Region" required error={fieldErrors.plate_region}><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Purchase Date"><input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Purchase Price ($)"><input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>

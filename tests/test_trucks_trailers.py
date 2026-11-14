@@ -13,47 +13,55 @@ from app.schemas.trailer import TrailerCreate
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
+TRUCK_OK = dict(
+    ownership_type="company", unit_number="101", vin="1HGBH41JXMN109186",
+    plate_number="ABC123", plate_region="ON", year=2020, make="Kenworth",
+)
+TRAILER_OK = dict(
+    ownership_type="company", unit_number="T01", vin="1HGBH41JXMN109186",
+    plate_number="TRL123", plate_region="ON", year=2020, make="Great Dane",
+)
+
 
 # --- Schema validation (no DB) ---
 
 
 class TestTruckSchemaValidation:
     def test_vin_normalized_uppercase(self) -> None:
-        payload = TruckCreate(unit_number="101", vin="  abc123xyz  ")
+        payload = TruckCreate(**{**TRUCK_OK, "vin": "  abc123xyz  "})
         assert payload.vin == "ABC123XYZ"
 
     def test_unit_number_trimmed(self) -> None:
-        payload = TruckCreate(unit_number="  101  ", vin="1HGBH41JXMN109186")
+        payload = TruckCreate(**{**TRUCK_OK, "unit_number": "  101  "})
         assert payload.unit_number == "101"
 
     def test_vin_required_empty_rejected(self) -> None:
         with pytest.raises(ValidationError) as exc:
-            TruckCreate(unit_number="101", vin="   ")
+            TruckCreate(**{**TRUCK_OK, "vin": "   "})
         assert "vin" in str(exc.value).lower()
 
     def test_odometer_last_updated_requires_current_rejected(self) -> None:
         with pytest.raises(ValidationError):
             TruckCreate(
-                unit_number="101",
-                vin="1HGBH41JXMN109186",
+                **TRUCK_OK,
                 current_odometer=None,
                 odometer_last_updated=datetime.now(timezone.utc),
             )
 
     def test_purchase_price_ge_zero(self) -> None:
         with pytest.raises(ValidationError):
-            TruckCreate(unit_number="101", vin="1HGBH41JXMN109186", purchase_price=-1)
+            TruckCreate(**TRUCK_OK, purchase_price=-1)
 
     def test_horsepower_positive(self) -> None:
         with pytest.raises(ValidationError):
-            TruckCreate(unit_number="101", vin="1HGBH41JXMN109186", horsepower=0)
+            TruckCreate(**TRUCK_OK, horsepower=0)
 
 
 class TestTrailerSchemaValidation:
     def test_reefer_fields_only_when_reefer(self) -> None:
         with pytest.raises(ValidationError) as exc:
             TrailerCreate(
-                unit_number="T01",
+                **TRAILER_OK,
                 trailer_type="dry_van",
                 reefer_make="Thermo King",
             )
@@ -61,7 +69,7 @@ class TestTrailerSchemaValidation:
 
     def test_reefer_fields_allowed_when_reefer(self) -> None:
         payload = TrailerCreate(
-            unit_number="T01",
+            **TRAILER_OK,
             trailer_type="reefer",
             reefer_make="Thermo King",
             reefer_model="SL-200",
@@ -69,9 +77,9 @@ class TestTrailerSchemaValidation:
         assert payload.reefer_make == "Thermo King"
         assert payload.reefer_model == "SL-200"
 
-    def test_vin_nullable_trailer(self) -> None:
-        payload = TrailerCreate(unit_number="T02", trailer_type="flatbed")
-        assert payload.vin is None
+    def test_vin_mandatory_trailer(self) -> None:
+        with pytest.raises(ValidationError):
+            TrailerCreate(**{k: v for k, v in TRAILER_OK.items() if k != "vin"})
 
 
 # --- Service tests (mocked DB) ---
@@ -89,7 +97,7 @@ class TestTrucksService:
             db.rollback = AsyncMock()
             db.add = MagicMock()
 
-            payload = TruckCreate(unit_number="101", vin="  abc123  ")
+            payload = TruckCreate(**{**TRUCK_OK, "vin": "  abc123  "})
             result = await trucks_service.create_truck(db, 1, payload)
             added_truck = db.add.call_args[0][0]
             assert added_truck.vin == "ABC123"
@@ -109,7 +117,7 @@ class TestTrailersService:
             db.refresh = AsyncMock()
             db.rollback = AsyncMock()
 
-            payload = TrailerCreate(unit_number="T01", trailer_type="flatbed")
+            payload = TrailerCreate(**TRAILER_OK, trailer_type="flatbed")
             db.add = MagicMock()
 
             await trailers_service.create_trailer(db, 1, payload)

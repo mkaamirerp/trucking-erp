@@ -6,12 +6,16 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fleet_rules import check_owner_person
 from app.models.trailer import Trailer
 from app.schemas.trailer import TrailerCreate, TrailerUpdate
 from app.utils.pagination import paginate
 
 
 async def create_trailer(db: AsyncSession, tenant_id: int, payload: TrailerCreate) -> Trailer:
+    await check_owner_person(
+        db, tenant_id, ownership_type=payload.ownership_type, owner_person_id=payload.owner_person_id
+    )
     data = payload.model_dump()
     if data.get("vin"):
         data["vin"] = (data["vin"] or "").strip().upper()
@@ -76,6 +80,13 @@ async def update_trailer(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trailer not found")
 
     data = payload.model_dump(exclude_unset=True)
+    if "ownership_type" in data or "owner_person_id" in data:
+        await check_owner_person(
+            db,
+            tenant_id,
+            ownership_type=data.get("ownership_type", trailer.ownership_type),
+            owner_person_id=data.get("owner_person_id", trailer.owner_person_id),
+        )
     if data.get("vin") is not None and data["vin"]:
         data["vin"] = data["vin"].strip().upper()
     for key, value in data.items():

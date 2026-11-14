@@ -6,12 +6,16 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fleet_rules import check_owner_person
 from app.models.truck import Truck
 from app.schemas.truck import TruckCreate, TruckUpdate
 from app.utils.pagination import paginate
 
 
 async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -> Truck:
+    await check_owner_person(
+        db, tenant_id, ownership_type=payload.ownership_type, owner_person_id=payload.owner_person_id
+    )
     data = payload.model_dump()
     data["tenant_id"] = tenant_id
     truck = Truck(**data)
@@ -74,6 +78,13 @@ async def update_truck(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Truck not found")
 
     data = payload.model_dump(exclude_unset=True)
+    if "ownership_type" in data or "owner_person_id" in data:
+        await check_owner_person(
+            db,
+            tenant_id,
+            ownership_type=data.get("ownership_type", truck.ownership_type),
+            owner_person_id=data.get("owner_person_id", truck.owner_person_id),
+        )
     for key, value in data.items():
         setattr(truck, key, value)
 

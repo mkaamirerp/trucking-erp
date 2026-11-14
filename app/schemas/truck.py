@@ -8,7 +8,10 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TRUCK_STATUSES = {"active", "inactive", "in_shop", "retired"}
-OWNERSHIP_TYPES = {"company", "owner_operator", "leased"}
+OWNERSHIP_TYPES = {"company", "owner_operator", "rental", "leased"}
+MANDATORY_TRUCK_FIELDS = (
+    "ownership_type", "unit_number", "vin", "plate_number", "plate_region", "year", "make",
+)
 FUEL_TYPES = {"diesel", "gas", "cng", "electric"}
 TRANSMISSION_TYPES = {"manual", "automatic", "automated_manual"}
 
@@ -100,14 +103,23 @@ class TruckBase(BaseModel):
             raise ValueError(f"transmission must be one of {', '.join(sorted(TRANSMISSION_TYPES))}")
         return v
 
-    @model_validator(mode="after")
-    def odometer_last_updated_requires_current(self):
-        if self.odometer_last_updated is not None and self.current_odometer is None:
-            raise ValueError("odometer_last_updated requires current_odometer")
-        return self
+    @field_validator("odometer_last_updated")
+    @classmethod
+    def odometer_last_updated_requires_current(cls, v, info):
+        if v is not None and info.data.get("current_odometer") is None:
+            raise ValueError("Enter the current odometer, or clear the last-updated time")
+        return v
 
 
 class TruckCreate(TruckBase):
+    """Create: ownership type, unit, VIN, plate, plate region, year and make are mandatory."""
+
+    ownership_type: str = Field(..., max_length=30)
+    year: int = Field(..., ge=1900, le=2100)
+    make: str = Field(..., max_length=100)
+    plate_number: str = Field(..., max_length=50)
+    plate_region: str = Field(..., max_length=20)
+
     @field_validator("vin")
     @classmethod
     def vin_required(cls, v: str) -> str:
@@ -122,6 +134,14 @@ class TruckCreate(TruckBase):
         n = (v or "").strip()
         if not n:
             raise ValueError("unit_number is required")
+        return n
+
+    @field_validator("make", "plate_number", "plate_region")
+    @classmethod
+    def text_required(cls, v: str, info) -> str:
+        n = (v or "").strip()
+        if not n:
+            raise ValueError(f"{info.field_name} is required")
         return n
 
 
@@ -206,10 +226,22 @@ class TruckUpdate(BaseModel):
             raise ValueError(f"transmission must be one of {', '.join(sorted(TRANSMISSION_TYPES))}")
         return v
 
+    @field_validator("odometer_last_updated")
+    @classmethod
+    def odometer_last_updated_requires_current(cls, v, info):
+        if v is not None and info.data.get("current_odometer") is None:
+            raise ValueError("Enter the current odometer, or clear the last-updated time")
+        return v
+
     @model_validator(mode="after")
-    def odometer_last_updated_requires_current(self):
-        if self.odometer_last_updated is not None and self.current_odometer is None:
-            raise ValueError("odometer_last_updated requires current_odometer")
+    def mandatory_fields_not_blank(self):
+        blank = [
+            f for f in MANDATORY_TRUCK_FIELDS
+            if f in self.model_fields_set
+            and (getattr(self, f) is None or str(getattr(self, f)).strip() == "")
+        ]
+        if blank:
+            raise ValueError(f"{', '.join(blank)} cannot be blank")
         return self
 
 

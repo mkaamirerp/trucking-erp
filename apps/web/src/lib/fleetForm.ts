@@ -1,0 +1,105 @@
+/** Shared helpers for the Fleet Add/Edit forms (trucks and trailers). */
+
+export const OWNERSHIP_OPTIONS = [
+  { value: "company", label: "Company" },
+  { value: "owner_operator", label: "Owner Operator" },
+  { value: "rental", label: "Rental" },
+  { value: "leased", label: "Leased" },
+] as const;
+
+export type FieldErrors = Record<string, string>;
+
+const VIN_VALUES: Record<string, number> = {};
+"0123456789".split("").forEach((c) => (VIN_VALUES[c] = Number(c)));
+const LETTER_VALUES: Record<string, number> = {
+  A: 1, B: 2, C: 3, D: 4, E: 5, F: 6, G: 7, H: 8,
+  J: 1, K: 2, L: 3, M: 4, N: 5, P: 7, R: 9,
+  S: 2, T: 3, U: 4, V: 5, W: 6, X: 7, Y: 8, Z: 9,
+};
+const VIN_WEIGHTS = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
+
+/** True when the 9th character matches the VIN check digit (17-char VINs without I/O/Q only). */
+export function vinCheckDigitOk(vin: string): boolean {
+  const v = vin.toUpperCase();
+  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) return false;
+  let sum = 0;
+  for (let i = 0; i < 17; i++) {
+    const ch = v[i];
+    const val = ch in VIN_VALUES ? VIN_VALUES[ch] : LETTER_VALUES[ch];
+    sum += val * VIN_WEIGHTS[i];
+  }
+  const rem = sum % 11;
+  return v[8] === (rem === 10 ? "X" : String(rem));
+}
+
+/** Warning text (never a block) for a VIN that looks wrong; null when fine or empty. */
+export function vinWarning(raw: string): string | null {
+  const vin = raw.trim().toUpperCase();
+  if (!vin) return null;
+  const warnings: string[] = [];
+  if (vin.length !== 17) warnings.push(`A VIN has 17 characters (this has ${vin.length}).`);
+  if (/[IOQ]/.test(vin)) warnings.push("A VIN never contains the letters I, O or Q.");
+  if (vin.length === 17 && !/[IOQ]/.test(vin) && !vinCheckDigitOk(vin)) {
+    warnings.push("The check digit (9th character) does not match; please re-check the VIN.");
+  }
+  return warnings.length ? warnings.join(" ") : null;
+}
+
+function cleanMsg(msg: string): string {
+  const m = msg.replace(/^Value error,\s*/i, "");
+  if (/^field required$/i.test(m)) return "This field is required";
+  if (/cannot be blank/i.test(m)) return "This field cannot be left blank";
+  if (/ is required$/i.test(m)) return "This field is required";
+  return m;
+}
+
+/**
+ * Turn an API error (FastAPI 422 JSON or a plain message) into per-field messages
+ * plus one general message for anything that is not tied to a field.
+ */
+export function parseApiFieldErrors(err: unknown, fallback: string): { fields: FieldErrors; general: string | null } {
+  const raw = err instanceof Error ? err.message : "";
+  const fields: FieldErrors = {};
+  let general: string | null = null;
+  try {
+    const body = JSON.parse(raw) as { detail?: unknown };
+    const d = body.detail;
+    if (Array.isArray(d)) {
+      for (const item of d as Array<{ loc?: unknown[]; msg?: string }>) {
+        const loc = Array.isArray(item.loc) ? item.loc : [];
+        const field = loc.length > 1 ? String(loc[loc.length - 1]) : "";
+        const msg = cleanMsg(String(item.msg ?? "Invalid value"));
+        if (field) fields[field] = msg;
+        else general = msg;
+      }
+      return { fields, general };
+    }
+    if (typeof d === "string") return { fields, general: d };
+  } catch {
+    /* not JSON */
+  }
+  return { fields, general: raw && raw.length < 300 ? raw : fallback };
+}
+
+/** Which mandatory fields are blank. `labels` maps API field name -> blank test value. */
+export function missingMandatory(values: Record<string, string>): FieldErrors {
+  const out: FieldErrors = {};
+  for (const [k, v] of Object.entries(values)) {
+    if (!String(v ?? "").trim()) out[k] = "This field is required";
+  }
+  return out;
+}
+
+/** Odometer rule shared by the truck forms. */
+export const ODOMETER_LAST_UPDATED_MSG = "Enter the current odometer, or clear the last-updated time";
+
+/** Edit: a mandatory field may not be blanked, but a legacy row that was already blank may stay blank. */
+export function missingMandatoryOnEdit(current: Record<string, string>, original: Record<string, unknown>): FieldErrors {
+  const out: FieldErrors = {};
+  for (const [k, v] of Object.entries(current)) {
+    const was = original[k];
+    const hadValue = was != null && String(was).trim() !== "";
+    if (hadValue && !String(v ?? "").trim()) out[k] = "This field cannot be left blank";
+  }
+  return out;
+}

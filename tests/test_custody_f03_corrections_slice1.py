@@ -338,7 +338,16 @@ async def _create_second_trailer(client: AsyncClient, scope, tag: str) -> int:
     rr = await client.post(
         "/api/v1/trailers",
         headers=AUTH_HEADERS,
-        json={"unit_number": f"F03-{tag}-{suffix[:6]}", "status": "active"},
+        json={
+            "unit_number": f"F03-{tag}-{suffix[:6]}",
+            "vin": f"3{suffix.upper()}F{uuid.uuid4().hex[:8].upper()}"[:17],
+            "ownership_type": "company",
+            "plate_number": f"F{suffix[:6]}",
+            "plate_region": "ON",
+            "year": 2020,
+            "make": "Test",
+            "status": "active",
+        },
     )
     assert rr.status_code == 201, rr.text
     trailer_id = int(rr.json()["id"])

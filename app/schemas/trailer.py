@@ -8,7 +8,10 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TRAILER_STATUSES = {"active", "inactive", "retired"}
-OWNERSHIP_TYPES = {"company", "owner_operator", "leased"}
+OWNERSHIP_TYPES = {"company", "owner_operator", "rental", "leased"}
+MANDATORY_TRAILER_FIELDS = (
+    "ownership_type", "unit_number", "vin", "plate_number", "plate_region", "year", "make",
+)
 TRAILER_TYPES = {
     "dry_van",
     "reefer",
@@ -115,6 +118,15 @@ class TrailerBase(BaseModel):
 
 
 class TrailerCreate(TrailerBase):
+    """Create: ownership type, unit, VIN, plate, plate region, year and make are mandatory."""
+
+    ownership_type: str = Field(..., max_length=30)
+    vin: str = Field(..., max_length=50)
+    year: int = Field(..., ge=1900, le=2100)
+    make: str = Field(..., max_length=100)
+    plate_number: str = Field(..., max_length=50)
+    plate_region: str = Field(..., max_length=20)
+
     @field_validator("unit_number")
     @classmethod
     def unit_number_required(cls, v: str) -> str:
@@ -122,6 +134,14 @@ class TrailerCreate(TrailerBase):
         if not n:
             raise ValueError("unit_number is required")
         return n
+
+    @field_validator("vin", "make", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def text_required(cls, v, info):
+        n = v.strip() if isinstance(v, str) else v
+        if not n:
+            raise ValueError(f"{info.field_name} is required")
+        return n.upper() if info.field_name == "vin" else n
 
 
 class TrailerUpdate(BaseModel):
@@ -207,6 +227,17 @@ class TrailerUpdate(BaseModel):
                 raise ValueError(
                     "reefer_make, reefer_model, reefer_serial are only allowed when trailer_type is reefer"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def mandatory_fields_not_blank(self):
+        blank = [
+            f for f in MANDATORY_TRAILER_FIELDS
+            if f in self.model_fields_set
+            and (getattr(self, f) is None or str(getattr(self, f)).strip() == "")
+        ]
+        if blank:
+            raise ValueError(f"{', '.join(blank)} cannot be blank")
         return self
 
 
