@@ -103,3 +103,33 @@ export function missingMandatoryOnEdit(current: Record<string, string>, original
   }
   return out;
 }
+
+export const VIN_FIELD_LABELS: Record<string, string> = {
+  year: "Year",
+  make: "Make",
+  model: "Model",
+  engine_make: "Engine make",
+  engine_model: "Engine model",
+  horsepower: "Horsepower",
+  fuel_type: "Fuel type",
+};
+export const TRUCK_VIN_FIELDS = ["year", "make", "model", "engine_make", "engine_model", "horsepower", "fuel_type"];
+export const TRAILER_VIN_FIELDS = ["year", "make", "model"];
+
+/** VIN lookup fill rule: only fields in `allowed` that are still blank get a suggestion; typed values are never touched. */
+export function fillOnlyEmpty(
+  current: Record<string, string>,
+  suggestions: Record<string, string | number | null | undefined>,
+  allowed: string[],
+): { patch: Record<string, string>; filled: string[] } {
+  const patch: Record<string, string> = {};
+  const filled: string[] = [];
+  for (const k of allowed) {
+    const sug = suggestions[k];
+    if (sug == null || String(sug).trim() === "") continue;
+    if (String(current[k] ?? "").trim() !== "") continue;
+    patch[k] = String(sug);
+    filled.push(VIN_FIELD_LABELS[k] ?? k);
+  }
+  return { patch, filled };
+}

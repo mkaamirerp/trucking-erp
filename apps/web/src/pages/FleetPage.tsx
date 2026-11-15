@@ -19,6 +19,7 @@ import {
 } from "@/api";
 import { firstPickupAppointmentDate, formatRouteFromStops } from "@/utils/loadStops";
 import FleetOwnerPicker from "../components/fleet/FleetOwnerPicker";
+import VinLookupButton from "../components/fleet/VinLookupButton";
 import {
   OWNERSHIP_OPTIONS,
   ODOMETER_LAST_UPDATED_MSG,
@@ -26,6 +27,8 @@ import {
   missingMandatoryOnEdit,
   parseApiFieldErrors,
   vinWarning,
+  TRUCK_VIN_FIELDS,
+  TRAILER_VIN_FIELDS,
   type FieldErrors,
 } from "../lib/fleetForm";
 const STATUS_LABELS: Record<string, string> = {
@@ -773,6 +776,20 @@ function AddTruckForm({
                   placeholder="1HGBH41JXMN109186"
                  
                 />
+                <VinLookupButton
+                  vin={vin}
+                  allowed={TRUCK_VIN_FIELDS}
+                  current={{ year, make, model, engine_make: engineMake, engine_model: engineModel, horsepower, fuel_type: fuelType }}
+                  onFill={(p) => {
+                    if (p.year) setYear(p.year);
+                    if (p.make) setMake(p.make);
+                    if (p.model) setModel(p.model);
+                    if (p.engine_make) setEngineMake(p.engine_make);
+                    if (p.engine_model) setEngineModel(p.engine_model);
+                    if (p.horsepower) setHorsepower(p.horsepower);
+                    if (p.fuel_type) setFuelType(p.fuel_type);
+                  }}
+                />
               </FormField>
               <FormField label="Year" required error={fieldErrors.year}>
                 <input
@@ -1125,6 +1142,16 @@ function AddTrailerForm({
               </FormField>
               <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
                 <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
+                <VinLookupButton
+                  vin={vin}
+                  allowed={TRAILER_VIN_FIELDS}
+                  current={{ year, make, model }}
+                  onFill={(p) => {
+                    if (p.year) setYear(p.year);
+                    if (p.make) setMake(p.make);
+                    if (p.model) setModel(p.model);
+                  }}
+                />
               </FormField>
               <FormField label="Year" required error={fieldErrors.year}>
                 <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />

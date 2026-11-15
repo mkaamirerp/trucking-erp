@@ -32,6 +32,7 @@ from app.services.equipment_assignment_context import (
 from app.schemas.truck import TruckCreate, TruckResponse, TruckUpdate
 from app.services import trucks as trucks_service
 from app.services.fleet_rules import list_owner_candidates
+from app.services import fleet_vin_lookup
 
 router = APIRouter(prefix="/trucks", tags=["trucks"])
 
@@ -229,6 +230,22 @@ async def owner_candidates(
     """Drivers who can be picked as owner of an owner-operator truck or trailer (person ids)."""
     rows = await list_owner_candidates(db, tenant_id)
     return [{"person_id": p.id, "first_name": p.first_name, "last_name": p.last_name} for p in rows]
+
+
+@router.get("/vin-lookup/{vin}")
+async def vin_lookup(
+    vin: str,
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+):
+    """Suggest year/make/model/engine from the NHTSA VIN decoder. Only the VIN is sent out."""
+    clean = fleet_vin_lookup.normalize_vin(vin)
+    problem = fleet_vin_lookup.vin_format_error(clean)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    if not fleet_vin_lookup.vin_lookup_per_tenant.allow(f"vin_lookup:{tenant_id}"):
+        raise HTTPException(status_code=429, detail="Too many VIN lookups. Try again in a few minutes.")
+    return await fleet_vin_lookup.lookup_vin(clean)
 
 
 @router.post("", response_model=TruckResponse, status_code=status.HTTP_201_CREATED)

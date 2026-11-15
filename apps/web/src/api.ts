@@ -2409,6 +2409,19 @@ export async function listFleetOwnerCandidates() {
   return handle<FleetOwnerCandidate[]>(res);
 }
 
+export type VinLookupResult = {
+  status: "ok" | "not_decoded" | "unavailable";
+  vin: string;
+  error: string | null;
+  suggestions: Record<"year" | "make" | "model" | "engine_make" | "engine_model" | "horsepower" | "fuel_type", string | number | null>;
+  info: { body_class: string | null; weight_class: string | null };
+};
+/** NHTSA VIN decode through our API; suggestions only. */
+export async function lookupVin(vin: string) {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/vin-lookup/${encodeURIComponent(vin)}`);
+  return handle<VinLookupResult>(res);
+}
+
 export async function getTruck(id: number) {
   const res = await fetchWithTenant(`${API_BASE}/trucks/${id}`);
   return handle<Truck>(res);
