@@ -21,6 +21,21 @@ def _field_error(field: str, msg: str) -> HTTPException:
     )
 
 
+async def check_unit_number_free(
+    db: AsyncSession, tenant_id: int, model, noun: str, unit_number: str, exclude_id: int | None = None
+) -> None:
+    """A truck or trailer number is never reused, even after the unit is Retired (rows are never deleted)."""
+    stmt = select(model.status).where(model.tenant_id == tenant_id, model.unit_number == unit_number)
+    if exclude_id is not None:
+        stmt = stmt.where(model.id != exclude_id)
+    existing = (await db.execute(stmt.limit(1))).first()
+    if existing is None:
+        return
+    if existing[0] == "retired":
+        raise _field_error("unit_number", f"Unit number {unit_number} is already used by a retired {noun} and cannot be reused.")
+    raise _field_error("unit_number", f"Unit number {unit_number} is already in use.")
+
+
 def owner_candidate_stmt(tenant_id: int):
     """Active drivers (as people): the only people who can be the owner of an owner-operator unit."""
     return (

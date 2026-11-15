@@ -61,7 +61,7 @@ describe("Rental / lease accordion on the Add forms", () => {
     if (label.includes("Trailer")) click(byText("button", "Trailers"));
     click(byText("button", label));
   }
-  const ownership = () => host.querySelector("select") as HTMLSelectElement;
+  const ownership = () => host.querySelector("form select") as HTMLSelectElement;
 
   it.each([["+ Add Truck"], ["+ Add Trailer"]])("%s: hidden until rental or leased, hidden again for company and owner operator", async (label) => {
     await openAdd(label);

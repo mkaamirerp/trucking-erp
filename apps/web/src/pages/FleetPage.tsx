@@ -41,6 +41,8 @@ import {
   joinWarnings,
   warningsByField,
   showsLessorSection,
+  FLEET_STATUS_OPTIONS,
+  statusLabel,
   LESSOR_SECTION_TITLE,
   emptyLessor,
   lessorFromRecord,
@@ -67,11 +69,6 @@ const DOOR_OPTIONS = [
   { value: "swing", label: "Swing" },
   { value: "roll", label: "Roll" },
   { value: "curtain", label: "Curtain" },
-] as const;
-const TRAILER_STATUS_OPTIONS = [
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
-  { value: "retired", label: "Retired" },
 ] as const;
 
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
@@ -204,12 +201,12 @@ function AssetRow({
               "px-2 py-0.5 rounded text-xs",
               asset.status === "active"
                 ? "bg-emerald-500/20 text-emerald-300"
-                : asset.status === "inactive"
+                : asset.status === "out_of_service"
                   ? "bg-[var(--trk-surface-2)] text-[var(--trk-text-muted)]"
                   : "bg-amber-500/20 text-amber-300"
             )}
           >
-            {asset.status ?? "active"}
+            {statusLabel(asset.status)}
           </span>
         </td>
         <td className="px-4 py-2 text-sm">
@@ -290,6 +287,7 @@ export default function FleetPage() {
   const [saving, setSaving] = useState(false);
 
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
   const latestRequest = useRef(0);
 
   const loadFleet = useCallback(() => {
@@ -297,8 +295,8 @@ export default function FleetPage() {
     setLoading(true);
     setError(null);
     Promise.all([
-      listTrucks({ page: 1, size: 200, q: search }).then((r) => r.items ?? []),
-      listTrailers({ page: 1, size: 200, q: search }).then((r) => r.items ?? []),
+      listTrucks({ page: 1, size: 200, q: search, status: statusFilter ? [statusFilter] : undefined }).then((r) => r.items ?? []),
+      listTrailers({ page: 1, size: 200, q: search, status: statusFilter ? [statusFilter] : undefined }).then((r) => r.items ?? []),
     ])
       .then(([t, tr]) => {
         if (request !== latestRequest.current) return;
@@ -307,7 +305,7 @@ export default function FleetPage() {
       })
       .catch((e) => request === latestRequest.current && setError(e?.message ?? "Failed to load fleet"))
       .finally(() => request === latestRequest.current && setLoading(false));
-  }, [search]);
+  }, [search, statusFilter]);
 
   useEffect(() => {
     loadFleet();
@@ -341,7 +339,20 @@ export default function FleetPage() {
         </div>
       </div>
 
-      <FleetSearchBox onSearch={setSearch} />
+      <div className="flex flex-wrap items-center gap-3">
+        <FleetSearchBox onSearch={setSearch} />
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          aria-label="Filter by status"
+          className={`${FORM_INPUT_CLS} w-auto`}
+        >
+          <option value="">All statuses</option>
+          {FLEET_STATUS_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+      </div>
 
       <div className="flex gap-2 border-b border-[var(--trk-border)]">
         <button
@@ -402,7 +413,7 @@ export default function FleetPage() {
               </div>
             ) : trucks.length === 0 && !showAddTruck ? (
               <div className="px-4 py-12 text-center text-[var(--trk-text-muted)] text-sm">
-                {search ? `No matches for “${search}”.` : <>No trucks yet. Click &quot;+ Add Truck&quot; to add one.</>}
+                {search || statusFilter ? `No matches${search ? ` for “${search}”` : ""}.` : <>No trucks yet. Click &quot;+ Add Truck&quot; to add one.</>}
               </div>
             ) : trucks.length === 0 ? (
               /* Form open, no trucks — show minimal placeholder so table area isn't empty during overlay */
@@ -474,7 +485,7 @@ export default function FleetPage() {
               </div>
             ) : trailers.length === 0 && !showAddTrailer ? (
               <div className="px-4 py-12 text-center text-[var(--trk-text-muted)] text-sm">
-                {search ? `No matches for “${search}”.` : <>No trailers yet. Click &quot;+ Add Trailer&quot; to add one.</>}
+                {search || statusFilter ? `No matches${search ? ` for “${search}”` : ""}.` : <>No trailers yet. Click &quot;+ Add Trailer&quot; to add one.</>}
               </div>
             ) : trailers.length === 0 ? (
               <div className="px-4 py-8 text-center text-[var(--trk-text-muted)] text-sm" aria-hidden="true">
@@ -598,12 +609,6 @@ const TRANSMISSION_OPTIONS = [
   { value: "automated_manual", label: "Automated Manual" },
 ] as const;
 
-const TRUCK_STATUS_OPTIONS = [
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
-  { value: "in_shop", label: "In Shop" },
-  { value: "retired", label: "Retired" },
-] as const;
 
 const TRUCK_SECTION_IDS = ["required", "vehicle", "registration", "lessor", "odometer", "insurance", "status"];
 const TRUCK_SECTION_OF: Record<string, string> = {
@@ -914,7 +919,7 @@ function AddTruckForm({
           <AccordionSection id="status" title="Status & Notes" note="optional" open={openSecs.status} onToggle={() => toggleSec("status")} onEdit={() => openSec("status")}>
             <FormField label="Status">
               <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                {TRUCK_STATUS_OPTIONS.map((o) => (
+                {FLEET_STATUS_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
@@ -1200,7 +1205,7 @@ function AddTrailerForm({
           <AccordionSection id="status" title="Status & Notes" note="optional" open={openSecs.status} onToggle={() => toggleSec("status")} onEdit={() => openSec("status")}>
             <FormField label="Status">
               <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                {TRAILER_STATUS_OPTIONS.map((o) => (
+                {FLEET_STATUS_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>{o.label}</option>
                 ))}
               </select>
@@ -1498,7 +1503,7 @@ function EditTruckForm({
             <FormSection title="Status & Notes">
               <FormField label="Status">
                 <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                  {TRUCK_STATUS_OPTIONS.map((o) => (
+                  {FLEET_STATUS_OPTIONS.map((o) => (
                     <option key={o.value} value={o.value}>{o.label}</option>
                   ))}
                 </select>
@@ -1720,7 +1725,7 @@ function EditTrailerForm({
             <FormSection title="Status & Notes">
               <FormField label="Status">
                 <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                  {TRAILER_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  {FLEET_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </FormField>
               <div className="col-span-2">

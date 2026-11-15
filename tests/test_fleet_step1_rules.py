@@ -121,6 +121,7 @@ def _db(person_found: bool):
     db = AsyncMock()
     db.add = MagicMock()
     db.scalar = AsyncMock(return_value=7 if person_found else None)
+    db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # no unit already has this number
     return db
 
 

@@ -7,7 +7,7 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-TRUCK_STATUSES = {"active", "inactive", "in_shop", "retired"}
+TRUCK_STATUSES = {"active", "out_of_service", "in_shop", "retired"}
 OWNERSHIP_TYPES = {"company", "owner_operator", "rental", "leased"}
 MANDATORY_TRUCK_FIELDS = (
     "ownership_type", "unit_number", "vin", "plate_number", "plate_region", "year", "make",
@@ -96,6 +96,8 @@ class TruckBase(BaseModel):
     def validate_status(cls, v: str) -> str:
         v = v.strip().lower()
         if v not in TRUCK_STATUSES:
+            if v == "inactive":
+                raise ValueError("status 'inactive' was replaced by 'out_of_service' (Out of Service)")
             raise ValueError(f"status must be one of {', '.join(sorted(TRUCK_STATUSES))}")
         return v
 
@@ -235,6 +237,8 @@ class TruckUpdate(BaseModel):
             return None
         v = v.strip().lower()
         if v not in TRUCK_STATUSES:
+            if v == "inactive":
+                raise ValueError("status 'inactive' was replaced by 'out_of_service' (Out of Service)")
             raise ValueError(f"status must be one of {', '.join(sorted(TRUCK_STATUSES))}")
         return v
 

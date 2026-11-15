@@ -96,6 +96,7 @@ class TestTrucksService:
             db.refresh = AsyncMock()
             db.rollback = AsyncMock()
             db.add = MagicMock()
+            db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # unit number is free
 
             payload = TruckCreate(**{**TRUCK_OK, "vin": "  abc123  "})
             result = await trucks_service.create_truck(db, 1, payload)
@@ -119,6 +120,7 @@ class TestTrailersService:
 
             payload = TrailerCreate(**TRAILER_OK, trailer_type="flatbed")
             db.add = MagicMock()
+            db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # unit number is free
 
             await trailers_service.create_trailer(db, 1, payload)
             call_args = db.add.call_args[0][0]

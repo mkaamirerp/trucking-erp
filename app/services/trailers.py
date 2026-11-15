@@ -6,7 +6,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.fleet_rules import check_owner_person
+from app.services.fleet_rules import check_owner_person, check_unit_number_free
 from app.models.trailer import Trailer
 from app.schemas.trailer import TrailerCreate, TrailerUpdate
 from app.services.fleet_search import apply_fleet_search
@@ -21,6 +21,7 @@ async def create_trailer(db: AsyncSession, tenant_id: int, payload: TrailerCreat
     if data.get("vin"):
         data["vin"] = (data["vin"] or "").strip().upper()
     data["tenant_id"] = tenant_id
+    await check_unit_number_free(db, tenant_id, Trailer, "trailer", payload.unit_number)
     trailer = Trailer(**data)
     db.add(trailer)
     try:
@@ -29,6 +30,8 @@ async def create_trailer(db: AsyncSession, tenant_id: int, payload: TrailerCreat
         return trailer
     except Exception as e:
         await db.rollback()
+        if "uq_trailers_tenant_unit_number" in str(e):
+            await check_unit_number_free(db, tenant_id, Trailer, "trailer", payload.unit_number)
         if "uq_trailers_tenant_unit_number" in str(e) or "uq_trailers_tenant_vin" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -92,6 +95,8 @@ async def update_trailer(
         )
     if data.get("vin") is not None and data["vin"]:
         data["vin"] = data["vin"].strip().upper()
+    if data.get("unit_number") and data["unit_number"] != trailer.unit_number:
+        await check_unit_number_free(db, tenant_id, Trailer, "trailer", data["unit_number"], exclude_id=trailer.id)
     for key, value in data.items():
         setattr(trailer, key, value)
     if data.get("trailer_type") and data["trailer_type"] != "reefer":
@@ -105,6 +110,8 @@ async def update_trailer(
         return trailer
     except Exception as e:
         await db.rollback()
+        if "uq_trailers_tenant_unit_number" in str(e) and data.get("unit_number"):
+            await check_unit_number_free(db, tenant_id, Trailer, "trailer", data["unit_number"], exclude_id=trailer_id)
         if "uq_trailers_tenant_unit_number" in str(e) or "uq_trailers_tenant_vin" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

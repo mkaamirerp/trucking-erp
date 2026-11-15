@@ -200,3 +200,15 @@ export function fieldsToCheck(checkFields: string[] | undefined, filledPatch: Re
   return (checkFields ?? []).filter((f) => f in filledPatch);
 }
 export const FIELD_CHECK_LABELS = (fields: string[]): string[] => fields.map((f) => VIN_FIELD_LABELS[f] ?? f);
+
+/** Fleet status (trucks and trailers): same four. "Inactive" was replaced by "Out of Service". */
+export const FLEET_STATUS_OPTIONS = [
+  { value: "active", label: "Active" },
+  { value: "out_of_service", label: "Out of Service" },
+  { value: "in_shop", label: "In Shop" },
+  { value: "retired", label: "Retired" },
+] as const;
+export function statusLabel(status: string | null | undefined): string {
+  const value = status || "active";
+  return FLEET_STATUS_OPTIONS.find((o) => o.value === value)?.label ?? value;
+}
