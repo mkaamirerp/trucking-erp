@@ -6,7 +6,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.services.fleet_rules import check_owner_person, check_unit_number_free
+from app.models.truck_history import TruckUnitNumberHistory
+from app.services.fleet_rules import check_owner_person, check_unit_number_free, record_unit_number
+
+HIST = {"history_model": TruckUnitNumberHistory, "history_fk": "truck_id"}
 from app.models.truck import Truck
 from app.schemas.truck import TruckCreate, TruckUpdate
 from app.services.fleet_search import apply_fleet_search
@@ -17,19 +20,21 @@ async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -
     await check_owner_person(
         db, tenant_id, ownership_type=payload.ownership_type, owner_person_id=payload.owner_person_id
     )
-    await check_unit_number_free(db, tenant_id, Truck, "truck", payload.unit_number)
+    await check_unit_number_free(db, tenant_id, Truck, "truck", payload.unit_number, **HIST)
     data = payload.model_dump()
     data["tenant_id"] = tenant_id
     truck = Truck(**data)
     db.add(truck)
     try:
+        await db.flush()
+        await record_unit_number(db, TruckUnitNumberHistory, "truck_id", tenant_id, truck.id, truck.unit_number, "created")
         await db.commit()
         await db.refresh(truck)
         return truck
     except Exception as e:
         await db.rollback()
         if "uq_trucks_tenant_unit_number" in str(e):
-            await check_unit_number_free(db, tenant_id, Truck, "truck", payload.unit_number)
+            await check_unit_number_free(db, tenant_id, Truck, "truck", payload.unit_number, **HIST)
         if "uq_trucks_tenant_unit_number" in str(e) or "uq_trucks_tenant_vin" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -91,10 +96,15 @@ async def update_truck(
             ownership_type=data.get("ownership_type", truck.ownership_type),
             owner_person_id=data.get("owner_person_id", truck.owner_person_id),
         )
-    if data.get("unit_number") and data["unit_number"] != truck.unit_number:
-        await check_unit_number_free(db, tenant_id, Truck, "truck", data["unit_number"], exclude_id=truck.id)
+    renamed_from = None
+    new_number = data.get("unit_number")
+    if new_number and new_number.upper() != (truck.unit_number or "").upper():
+        await check_unit_number_free(db, tenant_id, Truck, "truck", new_number, exclude_id=truck.id, **HIST)
+        renamed_from = truck.unit_number
     for key, value in data.items():
         setattr(truck, key, value)
+    if renamed_from is not None:
+        await record_unit_number(db, TruckUnitNumberHistory, "truck_id", tenant_id, truck.id, truck.unit_number, f"renamed from {renamed_from}")
 
     try:
         await db.commit()
@@ -103,7 +113,7 @@ async def update_truck(
     except Exception as e:
         await db.rollback()
         if "uq_trucks_tenant_unit_number" in str(e) and data.get("unit_number"):
-            await check_unit_number_free(db, tenant_id, Truck, "truck", data["unit_number"], exclude_id=truck_id)
+            await check_unit_number_free(db, tenant_id, Truck, "truck", data["unit_number"], exclude_id=truck_id, **HIST)
         if "uq_trucks_tenant_unit_number" in str(e) or "uq_trucks_tenant_vin" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

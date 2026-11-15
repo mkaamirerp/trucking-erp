@@ -77,15 +77,21 @@ def _alembic(*args: str) -> None:
     assert proc.returncode == 0, f"alembic {args} failed:\n{proc.stdout}\n{proc.stderr}"
 
 
+def _delete_tenant_rows(engine, tenant: int) -> None:
+    with engine.begin() as c:
+        for history in ("truck_unit_number_history", "trailer_unit_number_history"):
+            if c.execute(text("SELECT to_regclass(:t)"), {"t": f"public.{history}"}).scalar() is not None:
+                c.execute(text(f"DELETE FROM {history} WHERE tenant_id=:t"), {"t": tenant})
+        c.execute(text("DELETE FROM trucks WHERE tenant_id=:t"), {"t": tenant})
+        c.execute(text("DELETE FROM trailers WHERE tenant_id=:t"), {"t": tenant})
+
+
 def test_migration_maps_inactive_to_out_of_service_and_back_without_touching_other_rows() -> None:
     tenant = 9_900_003
     engine = create_engine(_url(), future=True)
     statuses = ["active", "in_shop", "retired", "out_of_service", "inactive"]
     try:
-        _alembic("upgrade", "head")
-        with engine.begin() as c:
-            c.execute(text("DELETE FROM trucks WHERE tenant_id=:t"), {"t": tenant})
-            c.execute(text("DELETE FROM trailers WHERE tenant_id=:t"), {"t": tenant})
+        _delete_tenant_rows(engine, tenant)
         _alembic("downgrade", BEFORE)
         with engine.begin() as c:
             for table in ("trucks", "trailers"):
@@ -107,10 +113,8 @@ def test_migration_maps_inactive_to_out_of_service_and_back_without_touching_oth
         for table in ("trucks", "trailers"):
             assert down[table] == {"M0": "active", "M1": "in_shop", "M2": "retired", "M3": "inactive", "M4": "inactive"}
     finally:
+        _delete_tenant_rows(engine, tenant)
         _alembic("upgrade", "head")
-        with engine.begin() as c:
-            c.execute(text("DELETE FROM trucks WHERE tenant_id=:t"), {"t": tenant})
-            c.execute(text("DELETE FROM trailers WHERE tenant_id=:t"), {"t": tenant})
         engine.dispose()
 
 

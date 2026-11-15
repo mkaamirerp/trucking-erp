@@ -789,7 +789,7 @@ function AddTruckForm({
               </FormField>
             )}
             <FormField label="Unit #" required error={fieldErrors.unit_number}>
-              <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="101" />
+              <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="101" />
             </FormField>
             <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
               <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
@@ -801,10 +801,10 @@ function AddTruckForm({
               <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Freightliner" />
             </FormField>
             <FormField label="Plate #" required error={fieldErrors.plate_number} check={checkFields.includes("plate_number")}>
-              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
             </FormField>
             <FormField label="Plate Region" required error={fieldErrors.plate_region} check={checkFields.includes("plate_region")}>
-              <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="ON" />
+              <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ON" />
             </FormField>
           </AccordionSection>
 
@@ -1106,7 +1106,7 @@ function AddTrailerForm({
               </FormField>
             )}
             <FormField label="Unit #" required error={fieldErrors.unit_number}>
-              <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="T-101" />
+              <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="T-101" />
             </FormField>
             <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
               <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
@@ -1118,10 +1118,10 @@ function AddTrailerForm({
               <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Wabash" />
             </FormField>
             <FormField label="Plate #" required error={fieldErrors.plate_number} check={checkFields.includes("plate_number")}>
-              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
             </FormField>
             <FormField label="Plate Region" required error={fieldErrors.plate_region} check={checkFields.includes("plate_region")}>
-              <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="ON" />
+              <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ON" />
             </FormField>
           </AccordionSection>
 
@@ -1403,7 +1403,7 @@ function EditTruckForm({
                 </FormField>
               )}
               <FormField label="Unit #" required error={fieldErrors.unit_number}>
-                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} />
+                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
               </FormField>
               <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
                 <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
@@ -1428,10 +1428,10 @@ function EditTruckForm({
             </FormSection>
             <FormSection title="Registration & Ownership">
               <FormField label="Plate #" required error={fieldErrors.plate_number}>
-                <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} />
+                <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
               </FormField>
               <FormField label="Plate Region" required error={fieldErrors.plate_region}>
-                <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} />
+                <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
               </FormField>
               <FormField label="Registered owner (vehicle portion)">
                 <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
@@ -1671,15 +1671,15 @@ function EditTrailerForm({
                   <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
                 </FormField>
               )}
-              <FormField label="Unit #" required error={fieldErrors.unit_number}><input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Unit #" required error={fieldErrors.unit_number}><input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}><input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Year" required error={fieldErrors.year}><input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Make" required error={fieldErrors.make}><input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Model"><input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
             <FormSection title="Registration & Ownership">
-              <FormField label="Plate #" required error={fieldErrors.plate_number}><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
-              <FormField label="Plate Region" required error={fieldErrors.plate_region}><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Plate #" required error={fieldErrors.plate_number}><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Plate Region" required error={fieldErrors.plate_region}><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Registered owner (vehicle portion)">
                 <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
               </FormField>

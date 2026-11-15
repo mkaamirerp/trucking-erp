@@ -74,6 +74,11 @@ class TruckBase(BaseModel):
             return v.strip() or None
         return v
 
+    @field_validator("unit_number", "vin", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def uppercase_identifiers(cls, v):
+        return v.strip().upper() if isinstance(v, str) else v
+
     @field_validator("vin", "unit_number", mode="before")
     @classmethod
     def normalize_strings(cls, v: str | None, info) -> str | None:
@@ -208,6 +213,11 @@ class TruckUpdate(BaseModel):
         if isinstance(v, str):
             return v.strip() or None
         return v
+
+    @field_validator("unit_number", "vin", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def uppercase_identifiers(cls, v):
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod

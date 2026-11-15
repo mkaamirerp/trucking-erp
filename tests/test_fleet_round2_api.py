@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.authz.routes import binding_for
 from app.models.person import Person
 from app.models.trailer import Trailer
+from app.models.trailer_history import TrailerUnitNumberHistory
 from app.models.truck import Truck
+from app.models.truck_history import TruckUnitNumberHistory
 from app.schemas.trailer import TrailerCreate, TrailerResponse, TrailerUpdate
 from app.schemas.truck import TruckCreate, TruckResponse, TruckUpdate
 from app.services import fleet_search, trailers as trailers_service, trucks as trucks_service
@@ -62,7 +64,7 @@ def with_db(fn):
 
 
 async def _wipe(db: AsyncSession) -> None:
-    for model in (Truck, Trailer, Person):
+    for model in (TruckUnitNumberHistory, TrailerUnitNumberHistory, Truck, Trailer, Person):
         await db.execute(delete(model).where(model.tenant_id.in_([T1, T2])))
     await db.commit()
 

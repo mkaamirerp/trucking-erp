@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from fastapi import HTTPException, status
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
@@ -22,18 +24,52 @@ def _field_error(field: str, msg: str) -> HTTPException:
 
 
 async def check_unit_number_free(
-    db: AsyncSession, tenant_id: int, model, noun: str, unit_number: str, exclude_id: int | None = None
+    db: AsyncSession,
+    tenant_id: int,
+    model,
+    noun: str,
+    unit_number: str,
+    exclude_id: int | None = None,
+    *,
+    history_model=None,
+    history_fk: str | None = None,
 ) -> None:
-    """A truck or trailer number is never reused, even after the unit is Retired (rows are never deleted)."""
-    stmt = select(model.status).where(model.tenant_id == tenant_id, model.unit_number == unit_number)
+    """A unit number is never used by a second unit: not while the other unit exists (retired included, rows are
+    never deleted) and not after it was renamed (its former numbers stay in the history). A unit may take back
+    its OWN former number. Compared on the normalized (trimmed, capitals) value."""
+    stmt = select(model.status).where(model.tenant_id == tenant_id, func.upper(model.unit_number) == unit_number.upper())
     if exclude_id is not None:
         stmt = stmt.where(model.id != exclude_id)
     existing = (await db.execute(stmt.limit(1))).first()
-    if existing is None:
+    if existing is not None:
+        if existing[0] == "retired":
+            raise _field_error("unit_number", f"Unit number {unit_number} is already used by a retired {noun} and cannot be reused.")
+        raise _field_error("unit_number", f"Unit number {unit_number} is already in use.")
+    if history_model is None:
         return
-    if existing[0] == "retired":
-        raise _field_error("unit_number", f"Unit number {unit_number} is already used by a retired {noun} and cannot be reused.")
-    raise _field_error("unit_number", f"Unit number {unit_number} is already in use.")
+    fk = getattr(history_model, history_fk)
+    hist = select(history_model.id).where(
+        history_model.tenant_id == tenant_id, func.upper(history_model.unit_number) == unit_number.upper()
+    )
+    if exclude_id is not None:
+        hist = hist.where(fk != exclude_id)
+    if (await db.execute(hist.limit(1))).first() is not None:
+        raise _field_error("unit_number", f"Unit number {unit_number} was already used by another {noun} and cannot be used again.")
+
+
+async def record_unit_number(
+    db: AsyncSession, history_model, history_fk: str, tenant_id: int, unit_id: int | None, unit_number: str, reason: str
+) -> None:
+    """History row for a unit's number: closes the unit's open row (if any) and opens the new one, half-open
+    [effective_from, effective_to) like Fuel expects."""
+    now = datetime.now(timezone.utc)
+    fk = getattr(history_model, history_fk)
+    await db.execute(
+        update(history_model)
+        .where(history_model.tenant_id == tenant_id, fk == unit_id, history_model.effective_to.is_(None))
+        .values(effective_to=now)
+    )
+    db.add(history_model(**{"tenant_id": tenant_id, history_fk: unit_id, "unit_number": unit_number, "effective_from": now, "reason": reason}))
 
 
 def owner_candidate_stmt(tenant_id: int):

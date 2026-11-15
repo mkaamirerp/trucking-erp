@@ -153,7 +153,7 @@ def test_owner_person_must_exist_and_is_saved(create, cls, ok, svc) -> None:
     assert _field_of(exc.value) == "owner_person_id"
     db = _db(True)
     asyncio.run(getattr(svc, create)(db, 1, payload))
-    assert db.add.call_args[0][0].owner_person_id == 7
+    assert db.add.call_args_list[0][0][0].owner_person_id == 7
 
 
 @pytest.mark.parametrize(

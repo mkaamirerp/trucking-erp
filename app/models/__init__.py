@@ -87,6 +87,7 @@ from app.models.fuel import (
     FuelTransaction,
 )
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
+from app.models.trailer_history import TrailerUnitNumberHistory
 from app.models.toll import (
     TollFileSourceRow,
     TollManualEntryStage,
