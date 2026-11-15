@@ -22,7 +22,7 @@ from PIL import Image, ImageFilter, ImageOps, ImageSequence
 
 MAX_FILE_BYTES = 20 * 1024 * 1024
 MAX_PAGES = 3
-RENDER_DPI = 400
+RENDER_DPI = 300
 ROTATIONS = (0, 90, 180, 270)
 FINAL_PSMS = (11, 12, 6)
 SCORE_PSM = 11
@@ -73,6 +73,7 @@ _VIN_OK = re.compile(r"^[A-HJ-NPR-Z0-9]{17}$")
 _SUBSTITUTES = {"I": ("1", "J"), "O": ("0",), "Q": ("0",)}
 _MAX_REPAIR_COMBOS = 32
 MAX_VIN_SUBSTITUTIONS = 2
+TAIL_PENALTY = 0.3  # North American VINs end in digits; plain words (CANADA, STREET) rank low
 MIN_VIN_DIGITS = 5  # real VINs are mostly digits after the first block; cuts check-digit false hits in plain words
 
 
@@ -123,7 +124,8 @@ def vin_candidates_from_token(raw: str) -> list[dict[str, Any]]:
     def consider(token17: str, penalty: float, notes: list[str]) -> None:
         for variant, subs, cost in _repairs(token17):
             if subs <= MAX_VIN_SUBSTITUTIONS and sum(c.isdigit() for c in variant) >= MIN_VIN_DIGITS and vin_check_digit_ok(variant):
-                score = round(1.0 - penalty - cost, 2)
+                tail = 0.0 if variant[-4:].isdigit() else TAIL_PENALTY
+                score = round(1.0 - penalty - cost - tail, 2)
                 n = notes + ([f"{subs} I/O/Q character(s) replaced"] if subs else [])
                 if variant not in found or found[variant]["score"] < score:
                     found[variant] = {"vin": variant, "score": score, "repairs": n}
@@ -200,6 +202,13 @@ LABELS: dict[str, tuple[tuple[str, ...], ...]] = {
     "owner_name": (("OWNER",),),
     "permit_number": (("PERMIT", "NO"), ("PERMIT", "NUMBER"), ("PERMIT", "NUM")),
 }
+# A real form label is printed with its French twin right beside or under it; notice text is not.
+TWINS: dict[str, tuple[str, ...]] = {
+    "year": ("ANNEE",), "make": ("MARQUE",), "model": ("MODELE",), "colour": ("COULEUR",),
+    "fuel": ("CARBURANT",), "axles": ("ESSIEUX", "ESSIEU"), "plate_number": ("PLAQUE",),
+    "expiry_date": ("EXPIRATION",), "registered_gross_weight": ("POIDS", "BRUT"),
+    "owner_name": ("PROPRIETAIRE",), "permit_number": ("PERMIS", "NUMERO"),
+}
 FRENCH_SKIP = {
     "ANNEE", "MARQUE", "MODELE", "COULEUR", "CARBURANT", "ESSIEUX", "ESSIEU", "PLAQUE", "EXPIRATION", "POIDS",
     "BRUT", "ENREGISTRE", "PROPRIETAIRE", "PERMIS", "NUMERO", "NO", "DE", "DU", "VEHICULE", "IDENTIFICATION",
@@ -255,8 +264,36 @@ def find_labels(words: list[Word], threshold: float = 0.75, *, expanded: bool = 
     return found
 
 
+def _has_twin(field: str, seg: list[Word], words: list[Word]) -> bool:
+    twins = TWINS.get(field)
+    if not twins:
+        return True
+    h = max(1, max(w.height for w in seg))
+    L_left, L_right = min(w.left for w in seg), max(w.right for w in seg)
+    L_top, L_bottom = min(w.top for w in seg), max(w.bottom for w in seg)
+    for w in words:
+        if w in seg or not any(_tok_match(w.text, t) >= 0.75 for t in twins):
+            continue
+        same_row = abs(w.cy - (L_top + L_bottom) / 2) <= 0.8 * h and L_left <= w.left <= L_right + 8 * h
+        below = L_bottom - 0.3 * h <= w.top <= L_bottom + 2.5 * h and w.left <= L_right and w.right >= L_left
+        if same_row or below:
+            return True
+    return False
+
+
+def anchored_labels(words: list[Word], *, expanded: bool = False) -> dict[str, list[tuple[list[Word], float]]]:
+    """Labels whose French twin is printed with them (the VIN label has none and is kept as found)."""
+    ex = words if expanded else _expand(words)
+    out: dict[str, list[tuple[list[Word], float]]] = {}
+    for field, occ in find_labels(ex, expanded=True).items():
+        keep = [(seg, q) for seg, q in occ if _has_twin(field, seg, ex)]
+        if keep:
+            out[field] = keep
+    return out
+
+
 def label_score(words: list[Word]) -> int:
-    return len(find_labels(words))
+    return len(anchored_labels(words))
 
 
 def _vin_label_rows(words: list[Word]) -> list[float]:
@@ -313,7 +350,7 @@ def _v_axles(t: str) -> str | None:
 
 def _v_plate(t: str) -> str | None:
     s = re.sub(r"[^A-Z0-9]", "", t.upper())
-    if 4 <= len(s) <= 8 and re.search(r"\d", s) and re.search(r"[A-Z]", s):
+    if 4 <= len(s) <= 8 and re.search(r"\d", s):
         return s
     return None
 
@@ -385,7 +422,7 @@ def _candidates_for(label_seg: list[Word], all_words: list[Word], other_labels: 
         return " ".join(w.text for w in picked)
 
     right_row = sorted(
-        [w for w in all_words if w.left >= L_right - 2 and abs(w.cy - cy) <= 0.6 * h and id(w) not in {id(x) for x in label_seg}],
+        [w for w in all_words if w.left >= L_right - 2 and abs(w.cy - cy) <= 1.3 * h and id(w) not in {id(x) for x in label_seg}],
         key=lambda x: x.left,
     )
     if right_row:
@@ -405,7 +442,7 @@ def _candidates_for(label_seg: list[Word], all_words: list[Word], other_labels: 
 
 def extract_fields(words: list[Word]) -> tuple[dict[str, str | None], dict[str, float | None]]:
     expanded = _expand(words)
-    labels = find_labels(expanded, expanded=True)
+    labels = anchored_labels(expanded, expanded=True)
     segs = [seg for occ in labels.values() for seg, _ in occ]
     fields: dict[str, str | None] = {k: None for k in FIELD_NAMES}
     conf: dict[str, float | None] = {k: None for k in FIELD_NAMES}
@@ -419,6 +456,8 @@ def extract_fields(words: list[Word]) -> tuple[dict[str, str | None], dict[str, 
                 c = round(min(0.95, 0.45 + 0.3 * q + 0.15 * (sum(w.conf for w in seg) / len(seg)) / 100), 2)
                 if field == "owner_name":
                     c = min(c, 0.6)
+                if field == "plate_number" and not re.search(r"[A-Z]", v):
+                    c = min(c, 0.55)
                 if conf[field] is None or c > conf[field]:  # type: ignore[operator]
                     fields[field], conf[field] = v, c
                 break

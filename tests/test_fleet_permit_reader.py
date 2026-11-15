@@ -26,7 +26,7 @@ def layout() -> list[Word]:
         W("2019", 50, 230), W("TESTMAKE", 250, 230), W("X900", 450, 230), W("BLU", 650, 230),
         W("FUEL/CARBURANT", 50, 300), W("AXLES/ESSIEUX", 250, 300), W("GROSS", 450, 300), W("WEIGHT/POIDS", 520, 300),
         W("DIESEL", 50, 330), W("3", 250, 330), W("36,000", 450, 330), W("KG", 560, 330),
-        W("PLATE", 50, 400), W("NO/NO", 130, 400), W("EXPIRY/EXPIRATION", 300, 400), W("PERMIT", 600, 400), W("NO/NUMERO", 690, 400),
+        W("PLATE/PLAQUE", 50, 400), W("EXPIRY/EXPIRATION", 300, 400), W("PERMIT", 600, 400), W("NO/NUMERO", 690, 400),
         W("AB12345", 50, 430), W("2027/05/31", 300, 430), W("987654321", 600, 430),
         W("OWNER/PROPRIETAIRE", 50, 500), W("EXAMPLE", 50, 530), W("TRUCKING", 160, 530), W("LTD", 280, 530),
     ]
@@ -124,7 +124,7 @@ def test_label_anchored_extraction_reads_value_below_label() -> None:
 
 
 def test_value_to_the_right_of_label_on_same_row() -> None:
-    words = [W("YEAR", 50, 100), W("2021", 150, 102), W("AXLES", 50, 160), W("2", 150, 160)]
+    words = [W("YEAR/ANNEE", 50, 100), W("2021", 250, 112), W("AXLES/ESSIEUX", 50, 160), W("2", 250, 160)]
     f, _ = pr.extract_fields(words)
     assert f["year"] == "2021" and f["axles"] == "2"
 
@@ -237,3 +237,32 @@ def test_reader_is_local_only_and_isolated_from_other_parsers() -> None:
     src = inspect.getsource(pr)
     for banned in ("requests", "httpx", "urllib", "socket", "anthropic", "openai", "app.services.dl_", "toll", "fuel", "rate_conf"):
         assert f"import {banned}" not in src and f"from {banned}" not in src
+
+
+def test_notice_text_with_the_same_words_is_not_a_label() -> None:
+    notice = [W("make", 50, 100), W("sure", 100, 100), W("2019", 160, 100), W("owner", 50, 140), W("EXAMPLE", 120, 140), W("LTD", 230, 140)]
+    f, _ = pr.extract_fields(notice)
+    assert all(v is None for v in f.values())
+    assert pr.label_score(notice) == 0
+
+
+def test_digit_only_plate_is_accepted_with_capped_confidence() -> None:
+    words = [W("PLATE/PLAQUE", 50, 100), W("1234567", 250, 104)]
+    f, c = pr.extract_fields(words)
+    assert f["plate_number"] == "1234567" and c["plate_number"] <= 0.55 and f["plate_region"] == "ON"
+
+
+def test_vin_lookalike_made_of_words_ranks_below_a_numeric_tail_vin() -> None:
+    # fabricated: a check-digit-valid 17-char string ending in letters vs a normal VIN
+    word_vin = next(v for v in _letter_tail_vins())
+    cands, _ = pr.find_vin_candidates([W(word_vin, 10, 10), W(VIN_A, 10, 60)])
+    assert cands[0]["vin"] == VIN_A
+
+
+def _letter_tail_vins():
+    base = "1M8GDM9A?KP04ABCD"
+    T = pr._VIN_VALUES
+    for d in "0123456789X":
+        v = base.replace("?", d)
+        if pr.vin_check_digit_ok(v):
+            yield v
