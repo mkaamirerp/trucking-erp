@@ -161,7 +161,7 @@ if [ "${C:-0}" -ne 0 ]; then
   FAILED=1
 fi
 
-# FKs referencing people that do NOT include tenant_id (B19 style; include ref_table in CTE)
+# FKs referencing people that do NOT include tenant_id (B19 style). Exempt: fk_tenant_users_person_id (plain FK by design, TENANT_IDENTITY_MODEL.md)
 FK_BAD=$(psql "$TENANT_DATABASE_URL" "${PSQL_OPTS[@]}" -c "
 with fk_cols as (
   select
@@ -181,7 +181,7 @@ with fk_cols as (
   where con.contype='f' and nsp.nspname='public'
   group by con.oid, con.conname, rel.relname, rel2.relname
 )
-select count(*) from fk_cols where ref_table='people' and not ('tenant_id' = any(cols) and 'tenant_id' = any(ref_cols));
+select count(*) from fk_cols where ref_table='people' and not ('tenant_id' = any(cols) and 'tenant_id' = any(ref_cols)) and fk_name <> 'fk_tenant_users_person_id';
 ")
 if [ "${FK_BAD:-0}" -ne 0 ]; then
   echo "Preflight failed: FKs referencing people that do NOT include tenant_id = $FK_BAD (must be 0)."
