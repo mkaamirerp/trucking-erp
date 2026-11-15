@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import difflib
 import itertools
+import os
 import re
 import subprocess
 import tempfile
@@ -116,13 +117,28 @@ def _ascii(s: str) -> str:
     return unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode()
 
 
+def _with_digit_one_swaps(variants: list[tuple[str, int, float]]) -> list[tuple[str, int, float]]:
+    """OCR often reads the letter J as the digit 1 (same check-digit value). Add a J variant for each 1 in the
+    letter zone (positions 2-11); the VIN decoder, not this code, decides which one is real."""
+    out = list(variants)
+    for v, subs, cost in variants:
+        ones = [i for i in range(1, 11) if v[i] == "1"]
+        for r in (1, 2):
+            for combo in itertools.combinations(ones, r):
+                chars = list(v)
+                for i in combo:
+                    chars[i] = "J"
+                out.append(("".join(chars), subs + r, cost + 0.15 * r))
+    return out
+
+
 def vin_candidates_from_token(raw: str) -> list[dict[str, Any]]:
     """Valid (check-digit-correct) VINs obtainable from one OCR token by the VIN repair rules."""
     t = _alnum(raw)
     found: dict[str, dict[str, Any]] = {}
 
     def consider(token17: str, penalty: float, notes: list[str]) -> None:
-        for variant, subs, cost in _repairs(token17):
+        for variant, subs, cost in _with_digit_one_swaps(_repairs(token17)):
             if subs <= MAX_VIN_SUBSTITUTIONS and sum(c.isdigit() for c in variant) >= MIN_VIN_DIGITS and vin_check_digit_ok(variant):
                 tail = 0.0 if variant[-4:].isdigit() else TAIL_PENALTY
                 score = round(1.0 - penalty - cost - tail, 2)
@@ -482,8 +498,12 @@ def tesseract_words(img: Image.Image, psm: int) -> list[Word]:
             raise PermitReadError(f"OCR failed ({type(exc).__name__})") from exc
     if res.returncode != 0:
         raise PermitReadError("OCR failed")
+    return _parse_tsv(res.stdout)
+
+
+def _parse_tsv(tsv: str) -> list[Word]:
     words: list[Word] = []
-    for line in res.stdout.splitlines()[1:]:
+    for line in tsv.splitlines()[1:]:
         parts = line.split("\t")
         if len(parts) < 12 or parts[0] != "5":
             continue
@@ -495,6 +515,28 @@ def tesseract_words(img: Image.Image, psm: int) -> list[Word]:
         except ValueError:
             continue
     return words
+
+
+VIN_CHARSET = "ABCDEFGHJKLMNPRSTUVWXYZ0123456789"  # no I/O/Q: tesseract must pick a legal character
+QUICK_LONG_SIDES = (2000, 3000)  # first pass small and fast, second pass larger only if the first found no VIN
+
+
+def tesseract_vin_words(img: Image.Image, psm: int = 11) -> list[Word]:
+    """Like tesseract_words but limited to VIN characters and one thread per process (4 rotations run in parallel)."""
+    with tempfile.TemporaryDirectory(prefix="permit_vin_") as tmp:
+        p = Path(tmp) / "in.png"
+        img.save(p)
+        try:
+            res = subprocess.run(
+                ["tesseract", str(p), "stdout", "--psm", str(psm), "-l", "eng", "-c", f"tessedit_char_whitelist={VIN_CHARSET}", "tsv"],
+                capture_output=True, text=True, timeout=OCR_TIMEOUT_SECONDS, check=False,
+                env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise PermitReadError(f"OCR failed ({type(exc).__name__})") from exc
+    if res.returncode != 0:
+        raise PermitReadError("OCR failed")
+    return _parse_tsv(res.stdout)
 
 
 def _sharpen(img: Image.Image) -> Image.Image:
@@ -633,3 +675,38 @@ def read_permit(path: str | Path, *, ocr: OcrFn = tesseract_words) -> dict[str, 
     assert best is not None
     best["page"] = best_page
     return best
+
+
+def find_vin_quick(path: str | Path, *, ocr: OcrFn = tesseract_vin_words) -> dict[str, Any]:
+    """Fast, local, VIN-only read: first page, four rotations in parallel, VIN characters only.
+
+    Returns every check-digit-valid candidate, ranked (a person or the VIN decoder decides). No network here.
+    """
+    from concurrent.futures import ThreadPoolExecutor
+    from time import monotonic
+
+    t0 = monotonic()
+    base = prepare(load_pages(path)[0])
+    warnings: list[str] = []
+    merged: dict[str, dict[str, Any]] = {}
+    for side in QUICK_LONG_SIDES:
+        def one(rot: int, side: int = side) -> tuple[int, list[dict[str, Any]]]:
+            im = base.rotate(rot, expand=True) if rot else base
+            im = im.copy()
+            im.thumbnail((side, side))
+            cands, _ = find_vin_candidates(ocr(im, 11))
+            return rot, cands
+
+        with ThreadPoolExecutor(max_workers=len(ROTATIONS)) as pool:
+            for rot, cands in pool.map(one, ROTATIONS):
+                for c in cands:
+                    if c["vin"] not in merged or merged[c["vin"]]["score"] < c["score"]:
+                        merged[c["vin"]] = {**c, "rotation": rot}
+        if merged:
+            break
+    ranked = sorted(merged.values(), key=lambda c: (-c["score"], c["vin"]))
+    if not ranked:
+        warnings.append("No VIN with a valid check digit was found.")
+    elif len(ranked) > 1:
+        warnings.append("More than one VIN candidate passed the check digit.")
+    return {"vin_candidates": ranked, "warnings": warnings, "seconds": round(monotonic() - t0, 1)}

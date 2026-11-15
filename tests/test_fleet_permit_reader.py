@@ -266,3 +266,42 @@ def _letter_tail_vins():
         v = base.replace("?", d)
         if pr.vin_check_digit_ok(v):
             yield v
+
+
+# --- quick VIN-only path (fabricated) ---
+
+def test_quick_path_returns_ranked_candidates_from_whichever_rotation_reads(tmp_path) -> None:
+    p = tmp_path / "s.png"
+    Image.new("L", (300, 500), 255).save(p)
+    seen = []
+
+    def ocr(img, psm):
+        seen.append(img.size)
+        return [W("noise", 1, 1), W(VIN_A, 10, 10)] if img.size == (500, 300) else [W("noise", 1, 1)]
+
+    res = pr.find_vin_quick(p, ocr=ocr)
+    assert [c["vin"] for c in res["vin_candidates"]] == [VIN_A] and res["vin_candidates"][0]["rotation"] in (90, 270)
+    assert len(seen) == 4  # one pass x four rotations; found, so no second pass
+
+
+def test_quick_path_second_pass_only_when_first_finds_nothing(tmp_path) -> None:
+    p = tmp_path / "s.png"
+    Image.new("L", (300, 500), 255).save(p)
+    calls = []
+    res = pr.find_vin_quick(p, ocr=lambda im, psm: calls.append(1) or [W("noise", 1, 1)])
+    assert res["vin_candidates"] == [] and len(calls) == 8 and any("No VIN" in w for w in res["warnings"])
+
+
+def test_vin_charset_has_no_i_o_q() -> None:
+    assert not set("IOQ") & set(pr.VIN_CHARSET) and len(pr.VIN_CHARSET) == 33
+
+
+def test_digit_one_in_letter_zone_also_offered_as_j() -> None:
+    ocr = VIN_J.replace("J", "1")  # OCR read both J as 1
+    vins = [c["vin"] for c in pr.vin_candidates_from_token(ocr)]
+    assert VIN_J in vins and ocr in vins
+
+
+def test_leading_country_digit_and_tail_ones_are_not_swapped() -> None:
+    vins = [c["vin"] for c in pr.vin_candidates_from_token("11111111111111111")]
+    assert vins[0] == "11111111111111111" and all(v[0] == "1" and v[11:] == "111111" for v in vins)
