@@ -39,6 +39,8 @@ class TruckBase(BaseModel):
     plate_region: Optional[str] = Field(default=None, max_length=20)
     ownership_type: str = Field(default="company", max_length=30)
     owner_person_id: Optional[int] = None
+    registered_owner_name: Optional[str] = Field(default=None, max_length=255)
+    plate_owner_name: Optional[str] = Field(default=None, max_length=255)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     engine_make: Optional[str] = Field(default=None, max_length=100)
@@ -156,6 +158,8 @@ class TruckUpdate(BaseModel):
     plate_region: Optional[str] = Field(default=None, max_length=20)
     ownership_type: Optional[str] = Field(default=None, max_length=30)
     owner_person_id: Optional[int] = None
+    registered_owner_name: Optional[str] = Field(default=None, max_length=255)
+    plate_owner_name: Optional[str] = Field(default=None, max_length=255)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     engine_make: Optional[str] = Field(default=None, max_length=100)

@@ -64,6 +64,8 @@ class Trailer(Base):
 
     ownership_type: Mapped[str] = mapped_column(String(30), nullable=False, server_default="company")
     owner_person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    registered_owner_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    plate_owner_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     purchase_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     purchase_price: Mapped[float | None] = mapped_column(Numeric(14, 2), nullable=True)

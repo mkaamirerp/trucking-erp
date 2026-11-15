@@ -16,10 +16,16 @@ import {
   type Truck,
   type Trailer,
   type Load,
+  uploadRegistrationDocument,
+  type RegistrationReadResult,
 } from "@/api";
 import { firstPickupAppointmentDate, formatRouteFromStops } from "@/utils/loadStops";
 import FleetOwnerPicker from "../components/fleet/FleetOwnerPicker";
-import VinLookupButton from "../components/fleet/VinLookupButton";
+import FleetPanel from "../components/fleet/FleetPanel";
+import AccordionSection from "../components/fleet/AccordionSection";
+import RegistrationUpload from "../components/fleet/RegistrationUpload";
+import RegistrationNotice from "../components/fleet/RegistrationNotice";
+import { initialOpenSections, openFilledSections } from "../lib/fleetPanel";
 import {
   OWNERSHIP_OPTIONS,
   ODOMETER_LAST_UPDATED_MSG,
@@ -27,8 +33,9 @@ import {
   missingMandatoryOnEdit,
   parseApiFieldErrors,
   vinWarning,
-  TRUCK_VIN_FIELDS,
-  TRAILER_VIN_FIELDS,
+  fillOnlyEmpty,
+  joinWarnings,
+  warningsByField,
   type FieldErrors,
 } from "../lib/fleetForm";
 const STATUS_LABELS: Record<string, string> = {
@@ -73,20 +80,25 @@ function FormField({
   required,
   error,
   warning,
+  callout,
+  highlight,
   children,
 }: {
   label: string;
   required?: boolean;
   error?: string;
   warning?: string | null;
+  callout?: string | null;
+  highlight?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className="col-span-2 sm:col-span-1">
+    <div className={clsx("col-span-2 sm:col-span-1", highlight && "rounded ring-2 ring-amber-500 p-2 -m-2")}>
       <label className={FORM_LABEL_CLS}>
         {label} {required && <span className="text-[var(--trk-heading)]">*</span>}
       </label>
       {children}
+      {callout && <p className="mt-1 text-xs font-semibold text-amber-500">{callout}</p>}
       {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
       {!error && warning && <p className="mt-1 text-xs text-amber-500">Warning: {warning}</p>}
     </div>
@@ -608,6 +620,13 @@ const TRUCK_STATUS_OPTIONS = [
   { value: "retired", label: "Retired" },
 ] as const;
 
+const TRUCK_SECTION_IDS = ["required", "vehicle", "registration", "odometer", "insurance", "status"];
+const TRUCK_SECTION_OF: Record<string, string> = {
+  vin: "required", year: "required", make: "required", plate_number: "required", plate_region: "required",
+  model: "vehicle", color: "vehicle", engine_make: "vehicle", engine_model: "vehicle", horsepower: "vehicle", fuel_type: "vehicle", num_axles: "vehicle",
+  registered_owner_name: "registration", plate_owner_name: "registration",
+};
+
 /** Add truck form — full asset creation per fleet inventory spec */
 function AddTruckForm({
   onSuccess,
@@ -659,6 +678,39 @@ function AddTruckForm({
   const [status, setStatus] = useState("active");
   const [notes, setNotes] = useState("");
 
+  const [registeredOwner, setRegisteredOwner] = useState("");
+  const [plateOwner, setPlateOwner] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [regBox, setRegBox] = useState(false);
+  const [regFile, setRegFile] = useState<File | null>(null);
+  const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[] } | null>(null);
+  const [regWarn, setRegWarn] = useState<Record<string, string>>({});
+  const [vinFilled, setVinFilled] = useState(false);
+  const [openSecs, setOpenSecs] = useState<Record<string, boolean>>(() => initialOpenSections(TRUCK_SECTION_IDS));
+  const toggleSec = (id: string) => setOpenSecs((o) => ({ ...o, [id]: !o[id] }));
+  const openSec = (id: string) => setOpenSecs((o) => ({ ...o, [id]: true }));
+
+  const applyRegistration = (result: RegistrationReadResult, file: File) => {
+    const current = { vin, year, make, model, color, engine_make: engineMake, engine_model: engineModel, horsepower, fuel_type: fuelType, num_axles: numAxles, plate_number: plateNumber, plate_region: plateRegion, registered_owner_name: registeredOwner, plate_owner_name: plateOwner };
+    const { patch, filled } = fillOnlyEmpty(current, result.suggestions, Object.keys(result.suggestions));
+    const setters: Record<string, (v: string) => void> = { vin: (v) => setVin(v.toUpperCase()), year: setYear, make: setMake, model: setModel, color: setColor, engine_make: setEngineMake, engine_model: setEngineModel, horsepower: setHorsepower, fuel_type: setFuelType, num_axles: setNumAxles, plate_number: setPlateNumber, plate_region: setPlateRegion, registered_owner_name: setRegisteredOwner, plate_owner_name: setPlateOwner };
+    for (const [k, v] of Object.entries(patch)) setters[k]?.(v);
+    setRegFile(file);
+    setRegInfo({ filled, unclear: result.not_read_clearly });
+    setRegWarn(warningsByField(result.warnings));
+    setVinFilled("vin" in patch);
+    setOpenSecs((o) => openFilledSections(o, Object.keys(patch), TRUCK_SECTION_OF));
+    setDirty(true);
+  };
+  const attachRegistration = async (id: number) => {
+    if (!regFile) return;
+    try {
+      await uploadRegistrationDocument("trucks", id, regFile);
+    } catch {
+      /* the truck is saved; keeping the original file is best effort */
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     onError(null);
@@ -683,6 +735,8 @@ function AddTruckForm({
         plate_region: plateRegion.trim() || undefined,
         ownership_type: ownershipType,
         owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : undefined,
+        registered_owner_name: registeredOwner.trim() || undefined,
+        plate_owner_name: plateOwner.trim() || undefined,
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         engine_make: engineMake.trim() || undefined,
@@ -704,7 +758,8 @@ function AddTruckForm({
         status,
         notes: notes.trim() || undefined,
       };
-      await createTruck(payload);
+      const created = await createTruck(payload);
+      await attachRegistration(created.id);
       onSuccess();
     } catch (err: unknown) {
       const parsed = parseApiFieldErrors(err, "Failed to add truck");
@@ -715,286 +770,172 @@ function AddTruckForm({
     }
   };
 
+  const vinWarn = joinWarnings(vinWarning(vin), regWarn.vin);
   return (
-    <div className="fixed inset-0 z-50 flex">
-      <div
-        className="absolute inset-0 z-0 bg-black/50"
-        role="button"
-        tabIndex={0}
-        onClick={onCancel}
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
-        aria-label="Close"
-      />
-      <div
-        className="relative z-10 ml-auto w-full max-w-xl bg-[var(--trk-bg)] border-l border-[var(--trk-border)] shadow-xl flex flex-col h-full overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--trk-border)] shrink-0">
-          <h2 className="text-lg font-semibold text-[var(--trk-text)]">Add Truck Asset</h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="p-2 text-[var(--trk-text-muted)] hover:text-[var(--trk-text)] rounded hover:bg-[var(--trk-border)]"
-            aria-label="Close"
-          >
-            ✕
-          </button>
+    <>
+      <FleetPanel title="Add Truck Asset" formId="add-truck-form" dirty={dirty} onDirty={() => setDirty(true)} onCancel={onCancel} onSubmit={handleSubmit} saving={saving} saveLabel="Add Truck" savingLabel="Adding…" error={error}>
+        <div className="flex-1 px-6 py-5 space-y-4">
+          <RegistrationNotice what="truck" onOpen={() => setRegBox(true)} info={regInfo} />
+
+          <AccordionSection id="required" title="Required details" open={openSecs.required} onToggle={() => toggleSec("required")} onEdit={() => openSec("required")}>
+            <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
+              <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
+                <option value="">Select…</option>
+                {OWNERSHIP_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            {ownershipType === "owner_operator" && (
+              <FormField label="Owner" required error={fieldErrors.owner_person_id}>
+                <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
+              </FormField>
+            )}
+            <FormField label="Unit #" required error={fieldErrors.unit_number}>
+              <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="101" />
+            </FormField>
+            <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
+              <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
+            </FormField>
+            <FormField label="Year" required error={fieldErrors.year} warning={regWarn.year}>
+              <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
+            </FormField>
+            <FormField label="Make" required error={fieldErrors.make} warning={regWarn.make}>
+              <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Freightliner" />
+            </FormField>
+            <FormField label="Plate #" required error={fieldErrors.plate_number}>
+              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+            </FormField>
+            <FormField label="Plate Region" required error={fieldErrors.plate_region}>
+              <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="ON" />
+            </FormField>
+          </AccordionSection>
+
+          <AccordionSection id="vehicle" title="Vehicle details" note="optional" open={openSecs.vehicle} onToggle={() => toggleSec("vehicle")} onEdit={() => openSec("vehicle")}>
+            <FormField label="Model">
+              <input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="Cascadia" />
+            </FormField>
+            <FormField label="Color">
+              <input value={color} onChange={(e) => setColor(e.target.value)} className={FORM_INPUT_CLS} placeholder="White" />
+            </FormField>
+            <FormField label="Engine Make">
+              <input value={engineMake} onChange={(e) => setEngineMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Detroit" />
+            </FormField>
+            <FormField label="Engine Model">
+              <input value={engineModel} onChange={(e) => setEngineModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="DD15" />
+            </FormField>
+            <FormField label="Engine Serial">
+              <input value={engineSerial} onChange={(e) => setEngineSerial(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC123" />
+            </FormField>
+            <FormField label="Horsepower">
+              <input type="number" min={1} value={horsepower} onChange={(e) => setHorsepower(e.target.value)} className={FORM_INPUT_CLS} placeholder="450" />
+            </FormField>
+            <FormField label="Fuel Type">
+              <select value={fuelType} onChange={(e) => setFuelType(e.target.value)} className={FORM_INPUT_CLS}>
+                <option value="">—</option>
+                {FUEL_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            <FormField label="Transmission">
+              <select value={transmission} onChange={(e) => setTransmission(e.target.value)} className={FORM_INPUT_CLS}>
+                <option value="">—</option>
+                {TRANSMISSION_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            <FormField label="Num Axles">
+              <input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} placeholder="3" />
+            </FormField>
+            <FormField label="GVWR (lbs)">
+              <input type="number" min={1} value={gvwrLbs} onChange={(e) => setGvwrLbs(e.target.value)} className={FORM_INPUT_CLS} placeholder="80000" />
+            </FormField>
+          </AccordionSection>
+
+          <AccordionSection id="registration" title="Registration owners & purchase" note="optional" open={openSecs.registration} onToggle={() => toggleSec("registration")} onEdit={() => openSec("registration")}>
+            <FormField label="Registered owner (vehicle portion)">
+              <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+            </FormField>
+            <FormField label="Plate owner (plate portion)">
+              <input value={plateOwner} onChange={(e) => setPlateOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+            </FormField>
+            <FormField label="Purchase Date">
+              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} />
+            </FormField>
+            <FormField label="Purchase Price ($)">
+              <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="85000" />
+            </FormField>
+          </AccordionSection>
+
+          <AccordionSection id="odometer" title="Odometer" note="optional" open={openSecs.odometer} onToggle={() => toggleSec("odometer")} onEdit={() => openSec("odometer")}>
+            <FormField label="Odometer at Purchase">
+              <input type="number" min={0} value={odometerAtPurchase} onChange={(e) => setOdometerAtPurchase(e.target.value)} className={FORM_INPUT_CLS} placeholder="0" />
+            </FormField>
+            <FormField label="Current Odometer">
+              <input
+                type="number"
+                min={0}
+                value={currentOdometer}
+                onChange={(e) => {
+                  setCurrentOdometer(e.target.value);
+                  if (!e.target.value.trim()) setOdometerLastUpdated("");
+                }}
+                className={FORM_INPUT_CLS}
+                placeholder="125000"
+              />
+            </FormField>
+            <FormField label="Odometer Last Updated" error={fieldErrors.odometer_last_updated}>
+              <input
+                type="datetime-local"
+                value={odometerLastUpdated}
+                onChange={(e) => setOdometerLastUpdated(e.target.value)}
+                disabled={!currentOdometer.trim()}
+                title={!currentOdometer.trim() ? "Enter the current odometer first" : undefined}
+                className={`${FORM_INPUT_CLS} disabled:opacity-50`}
+              />
+            </FormField>
+          </AccordionSection>
+
+          <AccordionSection id="insurance" title="Insurance" note="optional" open={openSecs.insurance} onToggle={() => toggleSec("insurance")} onEdit={() => openSec("insurance")}>
+            <FormField label="Insurance Carrier">
+              <input value={insuranceCarrier} onChange={(e) => setInsuranceCarrier(e.target.value)} className={FORM_INPUT_CLS} placeholder="Progressive" />
+            </FormField>
+            <FormField label="Policy #">
+              <input value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="POL-12345" />
+            </FormField>
+            <FormField label="Expiry">
+              <input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} />
+            </FormField>
+          </AccordionSection>
+
+          <AccordionSection id="status" title="Status & Notes" note="optional" open={openSecs.status} onToggle={() => toggleSec("status")} onEdit={() => openSec("status")}>
+            <FormField label="Status">
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
+                {TRUCK_STATUS_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            <div className="col-span-2">
+              <label className={FORM_LABEL_CLS}>Notes</label>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className={`${FORM_INPUT_CLS} min-h-[80px] resize-y`} placeholder="Additional notes…" rows={3} />
+            </div>
+          </AccordionSection>
         </div>
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col min-h-0 overflow-y-auto"
-        >
-          <div className="flex-1 px-6 py-5 space-y-6">
-            <FormSection title="Basic Info">
-              <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
-                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
-                  <option value="">Select…</option>
-                  {OWNERSHIP_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              {ownershipType === "owner_operator" && (
-                <FormField label="Owner" required error={fieldErrors.owner_person_id}>
-                  <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
-                </FormField>
-              )}
-              <FormField label="Unit #" required error={fieldErrors.unit_number}>
-                <input
-                  value={unitNumber}
-                  onChange={(e) => setUnitNumber(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="101"
-                 
-                />
-              </FormField>
-              <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
-                <input
-                  value={vin}
-                  onChange={(e) => setVin(e.target.value.toUpperCase())}
-                  className={FORM_INPUT_CLS}
-                  placeholder="1HGBH41JXMN109186"
-                 
-                />
-                <VinLookupButton
-                  vin={vin}
-                  allowed={TRUCK_VIN_FIELDS}
-                  current={{ year, make, model, engine_make: engineMake, engine_model: engineModel, horsepower, fuel_type: fuelType }}
-                  onFill={(p) => {
-                    if (p.year) setYear(p.year);
-                    if (p.make) setMake(p.make);
-                    if (p.model) setModel(p.model);
-                    if (p.engine_make) setEngineMake(p.engine_make);
-                    if (p.engine_model) setEngineModel(p.engine_model);
-                    if (p.horsepower) setHorsepower(p.horsepower);
-                    if (p.fuel_type) setFuelType(p.fuel_type);
-                  }}
-                />
-              </FormField>
-              <FormField label="Year" required error={fieldErrors.year}>
-                <input
-                  type="number"
-                  min={1900}
-                  max={2100}
-                  value={year}
-                  onChange={(e) => setYear(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="2024"
-                />
-              </FormField>
-              <FormField label="Make" required error={fieldErrors.make}>
-                <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Freightliner" />
-              </FormField>
-              <FormField label="Model">
-                <input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="Cascadia" />
-              </FormField>
-              <FormField label="Color">
-                <input value={color} onChange={(e) => setColor(e.target.value)} className={FORM_INPUT_CLS} placeholder="White" />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Registration & Ownership">
-              <FormField label="Plate #" required error={fieldErrors.plate_number}>
-                <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
-              </FormField>
-              <FormField label="Plate Region" required error={fieldErrors.plate_region}>
-                <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="CA" />
-              </FormField>
-              <FormField label="Purchase Date">
-                <input
-                  type="date"
-                  value={purchaseDate}
-                  onChange={(e) => setPurchaseDate(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                />
-              </FormField>
-              <FormField label="Purchase Price ($)">
-                <input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  value={purchasePrice}
-                  onChange={(e) => setPurchasePrice(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="85000"
-                />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Powertrain & Specs">
-              <FormField label="Engine Make">
-                <input value={engineMake} onChange={(e) => setEngineMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Detroit" />
-              </FormField>
-              <FormField label="Engine Model">
-                <input value={engineModel} onChange={(e) => setEngineModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="DD15" />
-              </FormField>
-              <FormField label="Engine Serial">
-                <input value={engineSerial} onChange={(e) => setEngineSerial(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC123" />
-              </FormField>
-              <FormField label="Horsepower">
-                <input
-                  type="number"
-                  min={1}
-                  value={horsepower}
-                  onChange={(e) => setHorsepower(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="450"
-                />
-              </FormField>
-              <FormField label="Fuel Type">
-                <select value={fuelType} onChange={(e) => setFuelType(e.target.value)} className={FORM_INPUT_CLS}>
-                  <option value="">—</option>
-                  {FUEL_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Transmission">
-                <select value={transmission} onChange={(e) => setTransmission(e.target.value)} className={FORM_INPUT_CLS}>
-                  <option value="">—</option>
-                  {TRANSMISSION_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Num Axles">
-                <input
-                  type="number"
-                  min={1}
-                  value={numAxles}
-                  onChange={(e) => setNumAxles(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="3"
-                />
-              </FormField>
-              <FormField label="GVWR (lbs)">
-                <input
-                  type="number"
-                  min={1}
-                  value={gvwrLbs}
-                  onChange={(e) => setGvwrLbs(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="80000"
-                />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Odometer">
-              <FormField label="Odometer at Purchase">
-                <input
-                  type="number"
-                  min={0}
-                  value={odometerAtPurchase}
-                  onChange={(e) => setOdometerAtPurchase(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                  placeholder="0"
-                />
-              </FormField>
-              <FormField label="Current Odometer">
-                <input
-                  type="number"
-                  min={0}
-                  value={currentOdometer}
-                  onChange={(e) => {
-                    setCurrentOdometer(e.target.value);
-                    if (!e.target.value.trim()) setOdometerLastUpdated("");
-                  }}
-                  className={FORM_INPUT_CLS}
-                  placeholder="125000"
-                />
-              </FormField>
-              <FormField label="Odometer Last Updated" error={fieldErrors.odometer_last_updated}>
-                <input
-                  type="datetime-local"
-                  value={odometerLastUpdated}
-                  onChange={(e) => setOdometerLastUpdated(e.target.value)}
-                  disabled={!currentOdometer.trim()}
-                  title={!currentOdometer.trim() ? "Enter the current odometer first" : undefined}
-                  className={`${FORM_INPUT_CLS} disabled:opacity-50`}
-                />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Insurance">
-              <FormField label="Insurance Carrier">
-                <input value={insuranceCarrier} onChange={(e) => setInsuranceCarrier(e.target.value)} className={FORM_INPUT_CLS} placeholder="Progressive" />
-              </FormField>
-              <FormField label="Policy #">
-                <input value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="POL-12345" />
-              </FormField>
-              <FormField label="Expiry">
-                <input
-                  type="date"
-                  value={insuranceExpiry}
-                  onChange={(e) => setInsuranceExpiry(e.target.value)}
-                  className={FORM_INPUT_CLS}
-                />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Status & Notes">
-              <FormField label="Status">
-                <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                  {TRUCK_STATUS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              <div className="col-span-2">
-                <label className={FORM_LABEL_CLS}>Notes</label>
-                <textarea
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className={`${FORM_INPUT_CLS} min-h-[80px] resize-y`}
-                  placeholder="Additional notes…"
-                  rows={3}
-                />
-              </div>
-            </FormSection>
-          </div>
-
-          {error && <div className="px-6 py-2 text-sm text-red-400">{error}</div>}
-          <div className="flex gap-3 px-6 py-4 border-t border-[var(--trk-border)] shrink-0 bg-[var(--trk-bg)]">
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded bg-[var(--trk-heading)] text-[var(--trk-bg)] text-sm font-medium hover:bg-[var(--trk-heading)] disabled:opacity-50"
-            >
-              {saving ? "Adding…" : "Add Truck"}
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="px-4 py-2 rounded border border-[var(--trk-border-strong)] text-[var(--trk-text-muted)] text-sm hover:bg-[var(--trk-border)]"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </FleetPanel>
+      <RegistrationUpload kind="trucks" open={regBox} onClose={() => setRegBox(false)} onResult={applyRegistration} />
+    </>
   );
 }
+
+const TRAILER_SECTION_IDS = ["required", "specs", "registration", "reefer", "insurance", "status"];
+const TRAILER_SECTION_OF: Record<string, string> = {
+  vin: "required", year: "required", make: "required", plate_number: "required", plate_region: "required",
+  model: "specs", num_axles: "specs",
+  registered_owner_name: "registration", plate_owner_name: "registration",
+};
 
 /** Add trailer form — full asset creation per fleet inventory spec */
 function AddTrailerForm({
@@ -1043,6 +984,39 @@ function AddTrailerForm({
   const [status, setStatus] = useState("active");
   const [notes, setNotes] = useState("");
 
+  const [registeredOwner, setRegisteredOwner] = useState("");
+  const [plateOwner, setPlateOwner] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [regBox, setRegBox] = useState(false);
+  const [regFile, setRegFile] = useState<File | null>(null);
+  const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[] } | null>(null);
+  const [regWarn, setRegWarn] = useState<Record<string, string>>({});
+  const [vinFilled, setVinFilled] = useState(false);
+  const [openSecs, setOpenSecs] = useState<Record<string, boolean>>(() => initialOpenSections(TRAILER_SECTION_IDS));
+  const toggleSec = (id: string) => setOpenSecs((o) => ({ ...o, [id]: !o[id] }));
+  const openSec = (id: string) => setOpenSecs((o) => ({ ...o, [id]: true }));
+
+  const applyRegistration = (result: RegistrationReadResult, file: File) => {
+    const current = { vin, year, make, model, num_axles: numAxles, plate_number: plateNumber, plate_region: plateRegion, registered_owner_name: registeredOwner, plate_owner_name: plateOwner };
+    const { patch, filled } = fillOnlyEmpty(current, result.suggestions, Object.keys(result.suggestions));
+    const setters: Record<string, (v: string) => void> = { vin: (v) => setVin(v.toUpperCase()), year: setYear, make: setMake, model: setModel, num_axles: setNumAxles, plate_number: setPlateNumber, plate_region: setPlateRegion, registered_owner_name: setRegisteredOwner, plate_owner_name: setPlateOwner };
+    for (const [k, v] of Object.entries(patch)) setters[k]?.(v);
+    setRegFile(file);
+    setRegInfo({ filled, unclear: result.not_read_clearly });
+    setRegWarn(warningsByField(result.warnings));
+    setVinFilled("vin" in patch);
+    setOpenSecs((o) => openFilledSections(o, Object.keys(patch), TRAILER_SECTION_OF));
+    setDirty(true);
+  };
+  const attachRegistration = async (id: number) => {
+    if (!regFile) return;
+    try {
+      await uploadRegistrationDocument("trailers", id, regFile);
+    } catch {
+      /* the trailer is saved; keeping the original file is best effort */
+    }
+  };
+
   const isReefer = trailerType === "reefer";
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1067,6 +1041,8 @@ function AddTrailerForm({
         plate_region: plateRegion.trim() || undefined,
         ownership_type: ownershipType,
         owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : undefined,
+        registered_owner_name: registeredOwner.trim() || undefined,
+        plate_owner_name: plateOwner.trim() || undefined,
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         trailer_type: trailerType,
@@ -1085,7 +1061,8 @@ function AddTrailerForm({
         payload.reefer_model = reeferModel.trim() || undefined;
         payload.reefer_serial = reeferSerial.trim() || undefined;
       }
-      await createTrailer(payload);
+      const created = await createTrailer(payload);
+      await attachRegistration(created.id);
       onSuccess();
     } catch (err: unknown) {
       const parsed = parseApiFieldErrors(err, "Failed to add trailer");
@@ -1096,169 +1073,135 @@ function AddTrailerForm({
     }
   };
 
+  const vinWarn = joinWarnings(vinWarning(vin), regWarn.vin);
   return (
-    <div className="fixed inset-0 z-50 flex">
-      <div
-        className="absolute inset-0 z-0 bg-black/50"
-        role="button"
-        tabIndex={0}
-        onClick={onCancel}
-        onKeyDown={(e) => e.key === "Escape" && onCancel()}
-        aria-label="Close"
-      />
-      <div
-        className="relative z-10 ml-auto w-full max-w-xl bg-[var(--trk-bg)] border-l border-[var(--trk-border)] shadow-xl flex flex-col h-full overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--trk-border)] shrink-0">
-          <h2 className="text-lg font-semibold text-[var(--trk-text)]">Add Trailer Asset</h2>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="p-2 text-[var(--trk-text-muted)] hover:text-[var(--trk-text)] rounded hover:bg-[var(--trk-border)]"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-        <form onSubmit={handleSubmit} className="flex flex-col min-h-0 overflow-y-auto">
-          <div className="flex-1 px-6 py-5 space-y-6">
-            <FormSection title="Basic Info">
-              <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
-                <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
-                  <option value="">Select…</option>
-                  {OWNERSHIP_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              {ownershipType === "owner_operator" && (
-                <FormField label="Owner" required error={fieldErrors.owner_person_id}>
-                  <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
-                </FormField>
-              )}
-              <FormField label="Unit #" required error={fieldErrors.unit_number}>
-                <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="T-101" />
-              </FormField>
-              <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarning(vin)}>
-                <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
-                <VinLookupButton
-                  vin={vin}
-                  allowed={TRAILER_VIN_FIELDS}
-                  current={{ year, make, model }}
-                  onFill={(p) => {
-                    if (p.year) setYear(p.year);
-                    if (p.make) setMake(p.make);
-                    if (p.model) setModel(p.model);
-                  }}
-                />
-              </FormField>
-              <FormField label="Year" required error={fieldErrors.year}>
-                <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
-              </FormField>
-              <FormField label="Make" required error={fieldErrors.make}>
-                <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Wabash" />
-              </FormField>
-              <FormField label="Model">
-                <input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="53 ft Reefer" />
-              </FormField>
-            </FormSection>
+    <>
+      <FleetPanel title="Add Trailer Asset" formId="add-trailer-form" dirty={dirty} onDirty={() => setDirty(true)} onCancel={onCancel} onSubmit={handleSubmit} saving={saving} saveLabel="Add Trailer" savingLabel="Adding…" error={error}>
+        <div className="flex-1 px-6 py-5 space-y-4">
+          <RegistrationNotice what="trailer" onOpen={() => setRegBox(true)} info={regInfo} />
 
-            <FormSection title="Registration & Ownership">
-              <FormField label="Plate #" required error={fieldErrors.plate_number}>
-                <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+          <AccordionSection id="required" title="Required details" open={openSecs.required} onToggle={() => toggleSec("required")} onEdit={() => openSec("required")}>
+            <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
+              <select value={ownershipType} onChange={(e) => setOwnershipType(e.target.value)} className={FORM_INPUT_CLS}>
+                <option value="">Select…</option>
+                {OWNERSHIP_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            {ownershipType === "owner_operator" && (
+              <FormField label="Owner" required error={fieldErrors.owner_person_id}>
+                <FleetOwnerPicker value={ownerPersonId} onChange={setOwnerPersonId} className={FORM_INPUT_CLS} />
               </FormField>
-              <FormField label="Plate Region" required error={fieldErrors.plate_region}>
-                <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="CA" />
-              </FormField>
-              <FormField label="Purchase Date">
-                <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} />
-              </FormField>
-              <FormField label="Purchase Price ($)">
-                <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="45000" />
-              </FormField>
-            </FormSection>
-
-            <FormSection title="Trailer Specs">
-              <FormField label="Trailer Type">
-                <select value={trailerType} onChange={(e) => setTrailerType(e.target.value)} className={FORM_INPUT_CLS}>
-                  {TRAILER_TYPE_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              <FormField label="Length (ft)">
-                <input type="number" min={1} value={lengthFt} onChange={(e) => setLengthFt(e.target.value)} className={FORM_INPUT_CLS} placeholder="53" />
-              </FormField>
-              <FormField label="Num Axles">
-                <input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} placeholder="3" />
-              </FormField>
-              <FormField label="GVWR (lbs)">
-                <input type="number" min={1} value={gvwrLbs} onChange={(e) => setGvwrLbs(e.target.value)} className={FORM_INPUT_CLS} placeholder="80000" />
-              </FormField>
-              <FormField label="Door Type">
-                <select value={doorType} onChange={(e) => setDoorType(e.target.value)} className={FORM_INPUT_CLS}>
-                  <option value="">—</option>
-                  {DOOR_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-            </FormSection>
-
-            {isReefer && (
-              <FormSection title="Reefer Info">
-                <FormField label="Reefer Make">
-                  <input value={reeferMake} onChange={(e) => setReeferMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Carrier" />
-                </FormField>
-                <FormField label="Reefer Model">
-                  <input value={reeferModel} onChange={(e) => setReeferModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="X4 7500" />
-                </FormField>
-                <FormField label="Reefer Serial">
-                  <input value={reeferSerial} onChange={(e) => setReeferSerial(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC123" />
-                </FormField>
-              </FormSection>
             )}
+            <FormField label="Unit #" required error={fieldErrors.unit_number}>
+              <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="T-101" />
+            </FormField>
+            <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
+              <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
+            </FormField>
+            <FormField label="Year" required error={fieldErrors.year} warning={regWarn.year}>
+              <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
+            </FormField>
+            <FormField label="Make" required error={fieldErrors.make} warning={regWarn.make}>
+              <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Wabash" />
+            </FormField>
+            <FormField label="Plate #" required error={fieldErrors.plate_number}>
+              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+            </FormField>
+            <FormField label="Plate Region" required error={fieldErrors.plate_region}>
+              <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="ON" />
+            </FormField>
+          </AccordionSection>
 
-            <FormSection title="Insurance">
-              <FormField label="Insurance Carrier">
-                <input value={insuranceCarrier} onChange={(e) => setInsuranceCarrier(e.target.value)} className={FORM_INPUT_CLS} placeholder="Progressive" />
-              </FormField>
-              <FormField label="Policy #">
-                <input value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="POL-12345" />
-              </FormField>
-              <FormField label="Expiry">
-                <input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} />
-              </FormField>
-            </FormSection>
+          <AccordionSection id="specs" title="Trailer details" note="optional" open={openSecs.specs} onToggle={() => toggleSec("specs")} onEdit={() => openSec("specs")}>
+            <FormField label="Model">
+              <input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="53 ft Reefer" />
+            </FormField>
+            <FormField label="Trailer Type">
+              <select value={trailerType} onChange={(e) => setTrailerType(e.target.value)} className={FORM_INPUT_CLS}>
+                {TRAILER_TYPE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            <FormField label="Length (ft)">
+              <input type="number" min={1} value={lengthFt} onChange={(e) => setLengthFt(e.target.value)} className={FORM_INPUT_CLS} placeholder="53" />
+            </FormField>
+            <FormField label="Num Axles">
+              <input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} placeholder="3" />
+            </FormField>
+            <FormField label="GVWR (lbs)">
+              <input type="number" min={1} value={gvwrLbs} onChange={(e) => setGvwrLbs(e.target.value)} className={FORM_INPUT_CLS} placeholder="80000" />
+            </FormField>
+            <FormField label="Door Type">
+              <select value={doorType} onChange={(e) => setDoorType(e.target.value)} className={FORM_INPUT_CLS}>
+                <option value="">—</option>
+                {DOOR_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+          </AccordionSection>
 
-            <FormSection title="Status & Notes">
-              <FormField label="Status">
-                <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                  {TRAILER_STATUS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
-              <div className="col-span-2">
-                <label className={FORM_LABEL_CLS}>Notes</label>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className={`${FORM_INPUT_CLS} min-h-[80px] resize-y`} placeholder="Additional notes…" rows={3} />
-              </div>
-            </FormSection>
-          </div>
+          <AccordionSection id="registration" title="Registration owners & purchase" note="optional" open={openSecs.registration} onToggle={() => toggleSec("registration")} onEdit={() => openSec("registration")}>
+            <FormField label="Registered owner (vehicle portion)">
+              <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+            </FormField>
+            <FormField label="Plate owner (plate portion)">
+              <input value={plateOwner} onChange={(e) => setPlateOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+            </FormField>
+            <FormField label="Purchase Date">
+              <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} />
+            </FormField>
+            <FormField label="Purchase Price ($)">
+              <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="45000" />
+            </FormField>
+          </AccordionSection>
 
-          {error && <div className="px-6 py-2 text-sm text-red-400">{error}</div>}
-          <div className="flex gap-3 px-6 py-4 border-t border-[var(--trk-border)] shrink-0 bg-[var(--trk-bg)]">
-            <button type="submit" disabled={saving} className="px-4 py-2 rounded bg-[var(--trk-heading)] text-[var(--trk-bg)] text-sm font-medium hover:bg-[var(--trk-heading)] disabled:opacity-50">
-              {saving ? "Adding…" : "Add Trailer"}
-            </button>
-            <button type="button" onClick={onCancel} className="px-4 py-2 rounded border border-[var(--trk-border-strong)] text-[var(--trk-text-muted)] text-sm hover:bg-[var(--trk-border)]">
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+          {isReefer && (
+            <AccordionSection id="reefer" title="Reefer Info" note="optional" open={openSecs.reefer} onToggle={() => toggleSec("reefer")} onEdit={() => openSec("reefer")}>
+              <FormField label="Reefer Make">
+                <input value={reeferMake} onChange={(e) => setReeferMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Carrier" />
+              </FormField>
+              <FormField label="Reefer Model">
+                <input value={reeferModel} onChange={(e) => setReeferModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="X4 7500" />
+              </FormField>
+              <FormField label="Reefer Serial">
+                <input value={reeferSerial} onChange={(e) => setReeferSerial(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC123" />
+              </FormField>
+            </AccordionSection>
+          )}
+
+          <AccordionSection id="insurance" title="Insurance" note="optional" open={openSecs.insurance} onToggle={() => toggleSec("insurance")} onEdit={() => openSec("insurance")}>
+            <FormField label="Insurance Carrier">
+              <input value={insuranceCarrier} onChange={(e) => setInsuranceCarrier(e.target.value)} className={FORM_INPUT_CLS} placeholder="Progressive" />
+            </FormField>
+            <FormField label="Policy #">
+              <input value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="POL-12345" />
+            </FormField>
+            <FormField label="Expiry">
+              <input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} />
+            </FormField>
+          </AccordionSection>
+
+          <AccordionSection id="status" title="Status & Notes" note="optional" open={openSecs.status} onToggle={() => toggleSec("status")} onEdit={() => openSec("status")}>
+            <FormField label="Status">
+              <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
+                {TRAILER_STATUS_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </FormField>
+            <div className="col-span-2">
+              <label className={FORM_LABEL_CLS}>Notes</label>
+              <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className={`${FORM_INPUT_CLS} min-h-[80px] resize-y`} placeholder="Additional notes…" rows={3} />
+            </div>
+          </AccordionSection>
+        </div>
+      </FleetPanel>
+      <RegistrationUpload kind="trailers" open={regBox} onClose={() => setRegBox(false)} onResult={applyRegistration} />
+    </>
   );
 }
 
@@ -1312,6 +1255,8 @@ function EditTruckForm({
 
   const [plateNumber, setPlateNumber] = useState(String(truck.plate_number ?? t.plate_number ?? ""));
   const [plateRegion, setPlateRegion] = useState(String(t.plate_region ?? ""));
+  const [registeredOwner, setRegisteredOwner] = useState(String(t.registered_owner_name ?? ""));
+  const [plateOwner, setPlateOwner] = useState(String(t.plate_owner_name ?? ""));
   const [ownershipType, setOwnershipType] = useState(String(truck.ownership_type ?? t.ownership_type ?? "company"));
   const [purchaseDate, setPurchaseDate] = useState(toDateInputValue(String(t.purchase_date ?? "")));
   const [purchasePrice, setPurchasePrice] = useState((t.purchase_price ?? 0) ? String(t.purchase_price) : "");
@@ -1358,6 +1303,8 @@ function EditTruckForm({
         color: color.trim() || undefined,
         plate_number: plateNumber.trim() || undefined,
         plate_region: plateRegion.trim() || undefined,
+        registered_owner_name: registeredOwner.trim() || null,
+        plate_owner_name: plateOwner.trim() || null,
         // Send ownership/owner only when changed, so unrelated edits to older units are never blocked.
         ...(ownershipType !== String(truck.ownership_type ?? "") || ownerPersonId !== String(t.owner_person_id ?? "")
           ? { ownership_type: ownershipType, owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : null }
@@ -1459,6 +1406,12 @@ function EditTruckForm({
               </FormField>
               <FormField label="Plate Region" required error={fieldErrors.plate_region}>
                 <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} />
+              </FormField>
+              <FormField label="Registered owner (vehicle portion)">
+                <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+              </FormField>
+              <FormField label="Plate owner (plate portion)">
+                <input value={plateOwner} onChange={(e) => setPlateOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
               </FormField>
               <FormField label="Purchase Date">
                 <input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} />
@@ -1574,6 +1527,8 @@ function EditTrailerForm({
 
   const [plateNumber, setPlateNumber] = useState(String(trailer.plate_number ?? t.plate_number ?? ""));
   const [plateRegion, setPlateRegion] = useState(String(t.plate_region ?? ""));
+  const [registeredOwner, setRegisteredOwner] = useState(String(t.registered_owner_name ?? ""));
+  const [plateOwner, setPlateOwner] = useState(String(t.plate_owner_name ?? ""));
   const [ownershipType, setOwnershipType] = useState(String(trailer.ownership_type ?? t.ownership_type ?? "company"));
   const [purchaseDate, setPurchaseDate] = useState(toDateInputValue(String(t.purchase_date ?? "")));
   const [purchasePrice, setPurchasePrice] = useState((t.purchase_price ?? 0) ? String(t.purchase_price) : "");
@@ -1617,6 +1572,8 @@ function EditTrailerForm({
         model: model.trim() || undefined,
         plate_number: plateNumber.trim() || undefined,
         plate_region: plateRegion.trim() || undefined,
+        registered_owner_name: registeredOwner.trim() || null,
+        plate_owner_name: plateOwner.trim() || null,
         // Send ownership/owner only when changed, so unrelated edits to older units are never blocked.
         ...(ownershipType !== String(trailer.ownership_type ?? "") || ownerPersonId !== String(t.owner_person_id ?? "")
           ? { ownership_type: ownershipType, owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : null }
@@ -1690,6 +1647,12 @@ function EditTrailerForm({
             <FormSection title="Registration & Ownership">
               <FormField label="Plate #" required error={fieldErrors.plate_number}><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Plate Region" required error={fieldErrors.plate_region}><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Registered owner (vehicle portion)">
+                <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+              </FormField>
+              <FormField label="Plate owner (plate portion)">
+                <input value={plateOwner} onChange={(e) => setPlateOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
+              </FormField>
               <FormField label="Purchase Date"><input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Purchase Price ($)"><input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>

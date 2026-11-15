@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     tenant_db_app_password: str | None = None
     # New tenant DBs stop at people_user_id_x5 (x5 People schema: user_id, credentials, documents, tenant_users.person_id).
     # Do not use "head" while FMP and x5 sibling heads both exist; provisioning must not apply both lineages.
-    tenant_alembic_target_rev: str = "cp01_company_profile"
+    tenant_alembic_target_rev: str = "fr01_registration_owner_names"
     # Auth. No hardcoded JWT default — production/staging fail closed in enforce_jwt_secret_policy().
     jwt_secret: str | None = None
     jwt_algorithm: str = "HS256"
@@ -139,6 +139,8 @@ class Settings(BaseSettings):
     # Anthropic / Claude (optional). SSM → /truckerp/prod/platform/ANTHROPIC_API_KEY; not required for API startup.
     anthropic_api_key: str | None = None
     anthropic_extraction_model: str = "claude-haiku-4-5-20251001"
+    # Fleet registration reader (Add Truck / Add Trailer upload). Env FLEET_REGISTRATION_MODEL overrides.
+    fleet_registration_model: str = "claude-sonnet-5-5"
     # Load parser semantic LLM only: openai | anthropic (env LOAD_PARSER_LLM_PROVIDER). Pipeline unchanged.
     load_parser_llm_provider: str = "openai"
     load_parser_anthropic_model: str | None = "claude-haiku-4-5-20251001"

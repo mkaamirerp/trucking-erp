@@ -112,6 +112,13 @@ export const VIN_FIELD_LABELS: Record<string, string> = {
   engine_model: "Engine model",
   horsepower: "Horsepower",
   fuel_type: "Fuel type",
+  color: "Colour",
+  num_axles: "Axles",
+  vin: "VIN",
+  plate_number: "Plate number",
+  plate_region: "Plate region",
+  registered_owner_name: "Registered owner",
+  plate_owner_name: "Plate owner",
 };
 export const TRUCK_VIN_FIELDS = ["year", "make", "model", "engine_make", "engine_model", "horsepower", "fuel_type"];
 export const TRAILER_VIN_FIELDS = ["year", "make", "model"];
@@ -132,4 +139,22 @@ export function fillOnlyEmpty(
     filled.push(VIN_FIELD_LABELS[k] ?? k);
   }
   return { patch, filled };
+}
+
+export const REGISTRATION_NOTICE = (what: "truck" | "trailer") =>
+  `We've filled in everything we could read. Please check each field against your registration before you save. You know this ${what} best, and anything we couldn't read is left blank for you.`;
+
+export type RegistrationWarning = { field: string; message: string };
+
+/** Group registration warnings by the form field they belong to. */
+export function warningsByField(warnings: RegistrationWarning[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const w of warnings) out[w.field] = out[w.field] ? `${out[w.field]} ${w.message}` : w.message;
+  return out;
+}
+
+/** Join the VIN-format warning and any registration warning for one field. */
+export function joinWarnings(...parts: Array<string | null | undefined>): string | null {
+  const text = parts.filter((p): p is string => !!p && p.trim() !== "").join(" ");
+  return text || null;
 }

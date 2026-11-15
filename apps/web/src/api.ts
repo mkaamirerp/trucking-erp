@@ -2388,6 +2388,8 @@ export type Truck = {
   model?: string | null;
   plate_number?: string | null;
   status?: string;
+  registered_owner_name?: string | null;
+  plate_owner_name?: string | null;
   ownership_type?: string;
   created_at?: string;
   updated_at?: string;
@@ -2422,6 +2424,29 @@ export async function lookupVin(vin: string) {
   return handle<VinLookupResult>(res);
 }
 
+export type RegistrationKind = "trucks" | "trailers";
+export type RegistrationReadResult = {
+  status: "ok" | "not_available" | "unavailable";
+  message?: string;
+  suggestions: Record<string, string>;
+  warnings: { field: string; message: string }[];
+  not_read_clearly: string[];
+};
+/** Send a registration to the Claude reader; returns form suggestions only, nothing is saved. */
+export async function readRegistration(kind: RegistrationKind, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/registration-read`, { method: "POST", body });
+  return handle<RegistrationReadResult>(res);
+}
+/** Keep the original registration on the saved truck/trailer (called after save). */
+export async function uploadRegistrationDocument(kind: RegistrationKind, id: number, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document`, { method: "POST", body });
+  return handle<{ id: number }>(res);
+}
+
 export async function getTruck(id: number) {
   const res = await fetchWithTenant(`${API_BASE}/trucks/${id}`);
   return handle<Truck>(res);
@@ -2438,6 +2463,8 @@ export type TruckCreatePayload = {
   plate_region?: string | null;
   ownership_type?: string;
   owner_person_id?: number | null;
+  registered_owner_name?: string | null;
+  plate_owner_name?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   engine_make?: string | null;
@@ -2525,6 +2552,8 @@ export type TrailerCreatePayload = {
   reefer_serial?: string | null;
   ownership_type?: string;
   owner_person_id?: number | null;
+  registered_owner_name?: string | null;
+  plate_owner_name?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   insurance_carrier?: string | null;

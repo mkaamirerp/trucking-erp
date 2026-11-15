@@ -59,7 +59,7 @@ def test_tenant_graph_is_one_line_through_eq01_and_f02():
     repo = Path(__file__).resolve().parents[1]
     cfg = Config(str(repo / "alembic_tenant.ini"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["cp01_company_profile"]
+    assert script.get_heads() == ["fr01_registration_owner_names"]
     assert script.get_revision("f02_trailer_placement_x5").down_revision == "eq01_equipment_attachments_x5"
     assert script.get_revision("eq01_equipment_attachments_x5").down_revision == "ln01_load_number_periods_x5"
 

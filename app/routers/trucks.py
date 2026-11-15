@@ -9,7 +9,7 @@ from fastapi import Request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,7 @@ from app.services.equipment_state import (
     change_current_attachment,
     lock_trailer_and_truck_identities_for_eq,
 )
-from app.deps.tenant import require_tenant
+from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.schemas.dispatch_hints import TruckAssignmentHintsOut, TruckSuggestedTrailerOut
 from app.services.equipment_assignment_context import (
@@ -32,7 +32,7 @@ from app.services.equipment_assignment_context import (
 from app.schemas.truck import TruckCreate, TruckResponse, TruckUpdate
 from app.services import trucks as trucks_service
 from app.services.fleet_rules import list_owner_candidates
-from app.services import fleet_vin_lookup
+from app.services import fleet_registration_http, fleet_vin_lookup
 
 router = APIRouter(prefix="/trucks", tags=["trucks"])
 
@@ -246,6 +246,31 @@ async def vin_lookup(
     if not fleet_vin_lookup.vin_lookup_per_tenant.allow(f"vin_lookup:{tenant_id}"):
         raise HTTPException(status_code=429, detail="Too many VIN lookups. Try again in a few minutes.")
     return await fleet_vin_lookup.lookup_vin(clean)
+
+
+@router.post("/registration-read")
+async def registration_read(
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+):
+    """Read an uploaded registration with the Claude API; returns form suggestions only, saves nothing."""
+    return await fleet_registration_http.registration_read(file, tenant_id, "truck")
+
+
+@router.post("/{truck_id}/registration-document", status_code=status.HTTP_201_CREATED)
+async def registration_document(
+    truck_id: int,
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Keep the original registration file on the truck (called after the truck is saved)."""
+    if await trucks_service.get_truck(db, tenant_id, truck_id) is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    return await fleet_registration_http.registration_document(db, tenant_id, tenant_slug, "truck", truck_id, file)
 
 
 @router.post("", response_model=TruckResponse, status_code=status.HTTP_201_CREATED)

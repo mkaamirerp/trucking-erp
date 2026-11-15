@@ -4,16 +4,42 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.deps.auth import get_current_user
-from app.deps.tenant import require_tenant
+from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.schemas.trailer import TrailerCreate, TrailerResponse, TrailerUpdate
+from app.services import fleet_registration_http
 from app.services import trailers as trailers_service
 
 router = APIRouter(prefix="/trailers", tags=["trailers"])
+
+
+@router.post("/registration-read")
+async def registration_read(
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+):
+    """Read an uploaded registration with the Claude API; returns form suggestions only, saves nothing."""
+    return await fleet_registration_http.registration_read(file, tenant_id, "trailer")
+
+
+@router.post("/{trailer_id}/registration-document", status_code=status.HTTP_201_CREATED)
+async def registration_document(
+    trailer_id: int,
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Keep the original registration file on the trailer (called after the trailer is saved)."""
+    if await trailers_service.get_trailer(db, tenant_id, trailer_id) is None:
+        raise HTTPException(status_code=404, detail="Trailer not found")
+    return await fleet_registration_http.registration_document(db, tenant_id, tenant_slug, "trailer", trailer_id, file)
 
 
 @router.post("", response_model=TrailerResponse, status_code=status.HTTP_201_CREATED)

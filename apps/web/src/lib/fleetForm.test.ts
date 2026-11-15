@@ -79,3 +79,41 @@ describe("fillOnlyEmpty (VIN lookup)", () => {
     expect(Object.keys(r.patch).sort()).toEqual(["make", "year"]);
   });
 });
+
+describe("registration fill (fill-only-empty, warnings)", () => {
+  const sug = { vin: "1M8GDM9AXKP042788", year: "2019", make: "Kenworth", model: "T680", color: "Red", plate_number: "AB12345", plate_region: "ON", registered_owner_name: "EXAMPLE ONE INC." };
+  const allowed = Object.keys(sug);
+  it("fills only blank fields from the registration and never overwrites typed values", async () => {
+    const { fillOnlyEmpty } = await import("./fleetForm");
+    const r = fillOnlyEmpty({ vin: "", year: "2021", make: "Peterbilt", model: "  ", color: "", plate_number: "", plate_region: "", registered_owner_name: "" }, sug, allowed);
+    expect(r.patch.year).toBeUndefined();
+    expect(r.patch.make).toBeUndefined();
+    expect(r.patch.vin).toBe("1M8GDM9AXKP042788");
+    expect(r.patch.model).toBe("T680");
+    expect(r.filled).toEqual(expect.arrayContaining(["VIN", "Colour", "Plate number", "Plate region", "Registered owner"]));
+    expect(r.filled).not.toContain("Make");
+  });
+  it("fills nothing when every field already has a value", async () => {
+    const { fillOnlyEmpty } = await import("./fleetForm");
+    const cur = Object.fromEntries(allowed.map((k) => [k, "typed"]));
+    expect(fillOnlyEmpty(cur, sug, allowed).patch).toEqual({});
+  });
+  it("groups warnings per field and joins them with the VIN format warning", async () => {
+    const { warningsByField, joinWarnings } = await import("./fleetForm");
+    const w = warningsByField([
+      { field: "year", message: "A." },
+      { field: "year", message: "B." },
+      { field: "vin", message: "C." },
+    ]);
+    expect(w).toEqual({ year: "A. B.", vin: "C." });
+    expect(joinWarnings("D.", w.vin)).toBe("D. C.");
+    expect(joinWarnings(null, undefined, "")).toBeNull();
+  });
+  it("shows the friendly check-everything notice with the right noun", async () => {
+    const { REGISTRATION_NOTICE } = await import("./fleetForm");
+    expect(REGISTRATION_NOTICE("truck")).toBe(
+      "We've filled in everything we could read. Please check each field against your registration before you save. You know this truck best, and anything we couldn't read is left blank for you.",
+    );
+    expect(REGISTRATION_NOTICE("trailer")).toMatch(/You know this trailer best/);
+  });
+});
