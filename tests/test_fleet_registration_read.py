@@ -54,6 +54,8 @@ def pdf_bytes(pages: int) -> bytes:
 @pytest.fixture(autouse=True)
 def _key(monkeypatch):
     monkeypatch.setattr(settings, "anthropic_api_key", "test-key-not-real")
+    monkeypatch.setattr(rr, "detect_rotation_osd", lambda data, ext: None)
+    monkeypatch.setattr(rr, "render_upright", lambda data, ext, deg: [b"jpeg"])
 
 
 def run(kind="truck", claude_raw=None, lookup=NHTSA_OK, second=None, data=PNG, claude=None):
@@ -221,7 +223,7 @@ def test_claude_call_uses_setting_model_schema_and_the_file() -> None:
     _, claude, *_ = run()
     kw = claude.await_args.kwargs
     assert kw["model"] == settings.fleet_registration_model == "claude-sonnet-5-5"
-    assert kw["input_file_bytes"] == PNG and kw["schema"]["required"] == list(rr.FIELD_LABELS)
+    assert kw["input_file_bytes"] == PNG and kw["schema"]["required"] == [*rr.FIELD_LABELS, rr.ROTATION_KEY]
     props = kw["schema"]["properties"]["vin"]["properties"]
     assert props["confidence"]["enum"] == ["high", "medium", "low"]
 
@@ -311,3 +313,117 @@ def test_schemas_and_responses_carry_the_two_owner_name_fields() -> None:
         mod = __import__(f"app.models.{model}", fromlist=["x"])
         cls = getattr(mod, model.capitalize())
         assert hasattr(cls, "registered_owner_name") and hasattr(cls, "plate_owner_name")
+
+
+# --- the real request shape (mock transport, no network) ---
+
+def test_claude_request_uses_auto_tool_choice_and_never_forces_a_tool() -> None:
+    import json
+
+    import httpx
+
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["body"] = json.loads(request.content)
+        seen["headers"] = dict(request.headers)
+        return httpx.Response(200, json={"content": [{"type": "tool_use", "name": rr.TOOL_NAME, "input": raw()}]})
+
+    out = asyncio.run(rr.call_claude(
+        api_key="k", model="claude-sonnet-5-5", system=rr.SYSTEM_PROMPT, user_text=rr.USER_TEXT,
+        schema=rr.extraction_schema(), input_file_bytes=PNG, input_filename="x.png", transport=httpx.MockTransport(handler)))
+    b = seen["body"]
+    assert out["vin"]["value"] == VIN
+    assert b["tool_choice"] == {"type": "auto"} and b["model"] == "claude-sonnet-5-5"
+    assert b["tools"][0]["name"] == rr.TOOL_NAME and rr.ROTATION_KEY in b["tools"][0]["input_schema"]["required"]
+    assert b["messages"][0]["content"][0]["type"] == "image" and "tool exactly once" in b["system"]
+    assert seen["headers"]["x-api-key"] == "k"
+
+
+def test_claude_http_error_surfaces_as_unavailable_through_read_registration() -> None:
+    import httpx
+
+    async def failing(**kw):
+        raise httpx.HTTPStatusError("bad", request=httpx.Request("POST", "https://x"), response=httpx.Response(400))
+
+    res, *_ = run(claude=failing)
+    assert res["status"] == "unavailable"
+
+
+# --- sideways scans: try the likely rotations, keep the best read ---
+
+def test_upright_page_with_vin_read_makes_one_call_only() -> None:
+    res, claude, *_ = run(claude_raw={**raw(), rr.ROTATION_KEY: 0})
+    assert claude.await_count == 1 and res["status"] == "ok" and res["read_upright"] is False
+
+
+def test_sideways_page_is_read_again_upright_with_the_hinted_rotation(monkeypatch) -> None:
+    first = {**raw(vin=item(VIN, "medium"), plate_number=item("AB12345", "medium")), rr.ROTATION_KEY: 270}
+    second = {**raw(), rr.ROTATION_KEY: 0}
+    claude = AsyncMock(side_effect=[first, second])
+    rendered = []
+    monkeypatch.setattr(rr, "render_upright", lambda data, ext, deg: rendered.append(deg) or [b"jpeg-bytes"])
+    res, *_ = run(claude=claude)
+    assert claude.await_count == 2 and rendered == [270] and res["read_upright"] is True
+    assert claude.await_args_list[1].kwargs["images"] == [b"jpeg-bytes"] and "images" not in claude.await_args_list[0].kwargs
+    assert res["suggestions"]["vin"] == VIN and res["suggestions"]["plate_number"] == "AB12345"
+
+
+def test_wrong_hint_then_local_detection_finds_the_right_rotation(monkeypatch) -> None:
+    monkeypatch.setattr(rr, "detect_rotation_osd", lambda data, ext: 270)
+    rendered = []
+    monkeypatch.setattr(rr, "render_upright", lambda data, ext, deg: rendered.append(deg) or [b"x"])
+    blank = {k: item(None, "low") for k in rr.FIELD_LABELS}
+    first = {**raw(vin=item(VIN, "low")), rr.ROTATION_KEY: 90}
+    claude = AsyncMock(side_effect=[first, {**blank, rr.ROTATION_KEY: 0}, {**raw(), rr.ROTATION_KEY: 0}])
+    res, *_ = run(claude=claude)
+    assert rendered == [90, 270] and claude.await_count == 3
+    assert res["suggestions"]["vin"] == VIN and res["read_upright"] is True
+
+
+def test_retries_are_capped_and_fields_from_every_read_are_combined() -> None:
+    blank = {**{k: item(None, "low") for k in rr.FIELD_LABELS}, rr.ROTATION_KEY: 0}
+    first = {**raw(vin=item(VIN, "medium")), rr.ROTATION_KEY: 0}
+    claude = AsyncMock(side_effect=[first, blank, blank, blank, blank])
+    res, *_ = run(claude=claude)
+    assert claude.await_count == 1 + rr.MAX_UPRIGHT_TRIES and res["read_upright"] is True
+    assert res["suggestions"]["make"] == "Kenworth"  # still there: it came from the first read
+
+
+def test_high_confidence_fields_from_different_reads_are_combined(monkeypatch) -> None:
+    only_plate = {**{k: item(None, "low") for k in rr.FIELD_LABELS}, "plate_number": item("AB12345"), rr.ROTATION_KEY: 0}
+    first = {**raw(vin=item(VIN, "medium"), plate_number=item("AB12345", "medium")), rr.ROTATION_KEY: 270}
+    claude = AsyncMock(side_effect=[first, only_plate, {**raw(), rr.ROTATION_KEY: 0}])
+    res, *_ = run(claude=claude)
+    assert res["suggestions"]["plate_number"] == "AB12345" and res["suggestions"]["vin"] == VIN
+
+
+def test_fields_the_reads_disagree_on_are_dropped_not_guessed() -> None:
+    assert rr.merge_reads([{"plate_number": "AB12345", "colour": "RED"}, {"plate_number": "AB 12345", "colour": "BLUE"}]) == {"plate_number": "AB12345"}
+    assert rr.merge_reads([{"a": "1"}, {"b": "2"}]) == {"a": "1", "b": "2"}
+    assert rr.merge_reads([]) == {}
+
+
+@pytest.mark.parametrize("failure", ["render", "second_call"])
+def test_if_straightening_fails_the_first_answer_is_used(monkeypatch, failure) -> None:
+    first = {**raw(plate_number=item("ZZ999", "medium"), vin=item(VIN, "medium")), rr.ROTATION_KEY: 90}
+    if failure == "render":
+        monkeypatch.setattr(rr, "render_upright", MagicMock(side_effect=RuntimeError("no poppler")))
+        claude = AsyncMock(return_value=first)
+    else:
+        claude = AsyncMock(side_effect=[first] + [RuntimeError("api down")] * rr.MAX_UPRIGHT_TRIES)
+    res, *_ = run(claude=claude)
+    assert res["status"] == "ok" and "plate_number" not in res["suggestions"] and res["read_upright"] is False
+
+
+def test_render_upright_rotates_clockwise_and_returns_jpeg(monkeypatch) -> None:
+    from PIL import Image
+
+    monkeypatch.undo()
+    buf = io.BytesIO()
+    Image.new("RGB", (200, 100), "white").save(buf, "PNG")
+    (jpg,) = rr.render_upright(buf.getvalue(), "png", 90)
+    out = Image.open(io.BytesIO(jpg))
+    assert out.format == "JPEG" and out.size == (100, 200)
+    (same,) = rr.render_upright(buf.getvalue(), "png", 0)
+    assert Image.open(io.BytesIO(same)).size == (200, 100)
