@@ -1,4 +1,4 @@
-# Fleet status rework + unit-number rule — branch people-slice-1, commit 8a89331. LIVE on demo (tenant_demo at fr03_fleet_status_out_of_service).
+# Fleet status rework + unit-number rule — branch people-slice-1, commit 79fc069. LIVE on demo (tenant_demo at fr03_fleet_status_out_of_service).
 - Old-value uses found (A): app/models/fleet_enums.py, schemas/truck.py (TRUCK_STATUSES x2 validators), schemas/trailer.py, FleetPage.tsx (2 option lists, badge). Dispatch/Load/trips/equipment: NO use of "inactive"; web Load/Trip pages only ask for status ["active"], unchanged. Other "inactive" hits are drivers/tenants, untouched.
 - Statuses (B): active, out_of_service, in_shop, retired for trucks AND trailers (trailers gained in_shop); "inactive" rejected with "replaced by 'out_of_service'"; UI labels, dropdowns, badges; new status filter on the Fleet page (All + four).
 - fr03 (C): data only, inactive -> out_of_service on both tables, downgrade reverses; backup /home/admin/backups/tenant_demo_20261115-2225_pre_fr03.sql.gz; preflight passed. Demo had 0 inactive rows (2 active trucks, 0 trailers), so nothing moved.
