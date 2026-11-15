@@ -2454,6 +2454,25 @@ export async function readRegistration(kind: RegistrationKind, file: File) {
   const res = await fetchWithTenant(`${API_BASE}/${kind}/registration-read`, { method: "POST", body });
   return handle<RegistrationReadResult>(res);
 }
+export type SavedRegistrationDocument = { id: number; filename: string; created_at?: string };
+/** The saved registration file of a truck/trailer, or null when none is saved. */
+export async function getSavedRegistrationDocument(kind: RegistrationKind, id: number) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document`);
+  return handle<SavedRegistrationDocument | null>(res);
+}
+/** Open the saved registration file in a new tab (falls back to a download when the browser blocks the tab). */
+export async function openSavedRegistrationFile(kind: RegistrationKind, id: number): Promise<void> {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document/file`);
+  if (!res.ok) throw new Error("Registration file not found");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  if (!window.open(url, "_blank")) {
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "registration";
+    anchor.click();
+  }
+}
 /** Keep the original registration on the saved truck/trailer (called after save). */
 export async function uploadRegistrationDocument(kind: RegistrationKind, id: number, file: File) {
   const body = new FormData();

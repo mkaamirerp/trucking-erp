@@ -57,6 +57,21 @@ async def check_unit_number_free(
         raise _field_error("unit_number", f"Unit number {unit_number} was already used by another {noun} and cannot be used again.")
 
 
+VIN_TAKEN = "VIN is already in the database"
+
+
+async def check_vin_free(db: AsyncSession, tenant_id: int, model, vin: str | None, exclude_id: int | None = None) -> None:
+    """VIN is unique per company on trucks and trailers; compared on the capitals value, blank VINs are ignored.
+    A badly formed VIN is not checked here (the form only warns about it)."""
+    if not vin or not vin.strip():
+        return
+    stmt = select(model.id).where(model.tenant_id == tenant_id, func.upper(model.vin) == vin.strip().upper())
+    if exclude_id is not None:
+        stmt = stmt.where(model.id != exclude_id)
+    if (await db.execute(stmt.limit(1))).first() is not None:
+        raise _field_error("vin", VIN_TAKEN)
+
+
 async def record_unit_number(
     db: AsyncSession, history_model, history_fk: str, tenant_id: int, unit_id: int | None, unit_number: str, reason: str
 ) -> None:

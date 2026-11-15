@@ -191,11 +191,11 @@ async def test_retired_units_keep_their_number_and_stay_in_the_list(db, noun, Cr
 
 
 @with_db
-async def test_db_unique_constraints_exist_for_unit_numbers_and_the_vin_rule_is_unchanged(db) -> None:
+async def test_db_unique_constraints_exist_for_unit_numbers_and_vins(db) -> None:
     await trucks_service.create_truck(db, T1, TruckCreate(**{**TRUCK_NEW, "unit_number": "V1"}))
     with pytest.raises(HTTPException) as exc:
         await trucks_service.create_truck(db, T1, TruckCreate(**{**TRUCK_NEW, "unit_number": "V2"}))  # same VIN
-    assert exc.value.status_code == 409 and "VIN" in exc.value.detail
+    assert exc.value.status_code == 422 and exc.value.detail[0]["loc"][-1] == "vin"  # now a field error, like trailers
     rows = (await db.execute(text(
         "SELECT conrelid::regclass::text, conname FROM pg_constraint "
         "WHERE contype='u' AND conname IN ('uq_trucks_tenant_unit_number','uq_trailers_tenant_unit_number','uq_trucks_tenant_vin')"))).all()

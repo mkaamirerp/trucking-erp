@@ -6,8 +6,10 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.truck_history import TruckUnitNumberHistory
-from app.services.fleet_rules import check_owner_person, check_unit_number_free, record_unit_number
+from datetime import datetime, timezone
+
+from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
+from app.services.fleet_rules import VIN_TAKEN, _field_error, check_owner_person, check_unit_number_free, check_vin_free, record_unit_number
 
 HIST = {"history_model": TruckUnitNumberHistory, "history_fk": "truck_id"}
 from app.models.truck import Truck
@@ -21,6 +23,7 @@ async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -
         db, tenant_id, ownership_type=payload.ownership_type, owner_person_id=payload.owner_person_id
     )
     await check_unit_number_free(db, tenant_id, Truck, "truck", payload.unit_number, **HIST)
+    await check_vin_free(db, tenant_id, Truck, payload.vin)
     data = payload.model_dump()
     data["tenant_id"] = tenant_id
     truck = Truck(**data)
@@ -28,6 +31,10 @@ async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -
     try:
         await db.flush()
         await record_unit_number(db, TruckUnitNumberHistory, "truck_id", tenant_id, truck.id, truck.unit_number, "created")
+        db.add(TruckOwnershipHistory(
+            tenant_id=tenant_id, truck_id=truck.id, ownership_type=truck.ownership_type,
+            effective_from=datetime.now(timezone.utc), reason="created",
+        ))
         await db.commit()
         await db.refresh(truck)
         return truck
@@ -35,6 +42,8 @@ async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -
         await db.rollback()
         if "uq_trucks_tenant_unit_number" in str(e):
             await check_unit_number_free(db, tenant_id, Truck, "truck", payload.unit_number, **HIST)
+        if "uq_trucks_tenant_vin" in str(e):
+            raise _field_error("vin", VIN_TAKEN) from e
         if "uq_trucks_tenant_unit_number" in str(e) or "uq_trucks_tenant_vin" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -101,6 +110,8 @@ async def update_truck(
     if new_number and new_number.upper() != (truck.unit_number or "").upper():
         await check_unit_number_free(db, tenant_id, Truck, "truck", new_number, exclude_id=truck.id, **HIST)
         renamed_from = truck.unit_number
+    if data.get("vin") and data["vin"] != truck.vin:
+        await check_vin_free(db, tenant_id, Truck, data["vin"], exclude_id=truck.id)
     for key, value in data.items():
         setattr(truck, key, value)
     if renamed_from is not None:
@@ -114,6 +125,8 @@ async def update_truck(
         await db.rollback()
         if "uq_trucks_tenant_unit_number" in str(e) and data.get("unit_number"):
             await check_unit_number_free(db, tenant_id, Truck, "truck", data["unit_number"], exclude_id=truck_id, **HIST)
+        if "uq_trucks_tenant_vin" in str(e):
+            raise _field_error("vin", VIN_TAKEN) from e
         if "uq_trucks_tenant_unit_number" in str(e) or "uq_trucks_tenant_vin" in str(e):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,

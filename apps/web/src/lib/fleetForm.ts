@@ -212,3 +212,14 @@ export function statusLabel(status: string | null | undefined): string {
   const value = status || "active";
   return FLEET_STATUS_OPTIONS.find((o) => o.value === value)?.label ?? value;
 }
+
+/** Trailer axle configuration: saved in num_axles (1, 2, 3). */
+export const AXLE_CONFIG_OPTIONS = [
+  { value: "1", label: "Single (1)" },
+  { value: "2", label: "Tandem (2)" },
+  { value: "3", label: "Tridem (3)" },
+] as const;
+
+/** Trailer size presets in feet: saved in length_ft. Anything else is "Other". */
+export const TRAILER_SIZE_PRESETS = ["53", "48", "45", "40", "28"] as const;
+export const isPresetSize = (feet: string): boolean => (TRAILER_SIZE_PRESETS as readonly string[]).includes(feet.trim());

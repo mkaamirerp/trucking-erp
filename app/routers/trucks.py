@@ -9,7 +9,7 @@ from fastapi import Request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,7 +32,7 @@ from app.services.equipment_assignment_context import (
 from app.schemas.truck import TruckCreate, TruckResponse, TruckUpdate
 from app.services import trucks as trucks_service
 from app.services.fleet_rules import list_owner_candidates
-from app.services import fleet_registration_http, fleet_vin_lookup
+from app.services import fleet_registration_document, fleet_registration_http, fleet_vin_lookup
 
 router = APIRouter(prefix="/trucks", tags=["trucks"])
 
@@ -266,6 +266,42 @@ async def registration_read(
 ):
     """Read an uploaded registration with the Claude API; returns form suggestions only, saves nothing."""
     return await fleet_registration_http.registration_read(file, tenant_id, "truck")
+
+
+@router.get("/{truck_id}/registration-document")
+async def registration_document_info(
+    truck_id: int,
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """The saved registration file of this truck (id, name, date), or null when none is saved."""
+    if await trucks_service.get_truck(db, tenant_id, truck_id) is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    return fleet_registration_document.registration_document_info(
+        await fleet_registration_document.latest_registration_document(db, tenant_id, "truck", truck_id)
+    )
+
+
+@router.get("/{truck_id}/registration-document/file")
+async def registration_document_file(
+    truck_id: int,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """View / download the saved registration file."""
+    if await trucks_service.get_truck(db, tenant_id, truck_id) is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    doc = await fleet_registration_document.latest_registration_document(db, tenant_id, "truck", truck_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="No registration saved")
+    try:
+        data, content_type, name = fleet_registration_document.read_registration_file(doc, tenant_slug)
+    except (FileNotFoundError, OSError) as exc:
+        raise HTTPException(status_code=404, detail="Registration file not found") from exc
+    return Response(content=data, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{name}"'})
 
 
 @router.post("/{truck_id}/registration-document", status_code=status.HTTP_201_CREATED)

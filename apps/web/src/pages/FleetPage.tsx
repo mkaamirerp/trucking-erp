@@ -29,6 +29,8 @@ import FormField, { FORM_INPUT_CLS, FORM_LABEL_CLS } from "../components/fleet/F
 import LessorFields from "../components/fleet/LessorFields";
 import AssetTypeInput from "../components/fleet/AssetTypeInput";
 import FleetSearchBox from "../components/fleet/FleetSearchBox";
+import RegistrationFileLink from "../components/fleet/RegistrationFileLink";
+import { AxleConfigSelect, TrailerSizeSelect } from "../components/fleet/TrailerSpecFields";
 import { initialOpenSections, openFilledSections } from "../lib/fleetPanel";
 import {
   OWNERSHIP_OPTIONS,
@@ -1136,11 +1138,11 @@ function AddTrailerForm({
                 ))}
               </select>
             </FormField>
-            <FormField label="Length (ft)">
-              <input type="number" min={1} value={lengthFt} onChange={(e) => setLengthFt(e.target.value)} className={FORM_INPUT_CLS} placeholder="53" />
+            <FormField label="Size">
+              <TrailerSizeSelect value={lengthFt} onChange={setLengthFt} />
             </FormField>
-            <FormField label="Num Axles" check={checkFields.includes("num_axles")}>
-              <input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} placeholder="3" />
+            <FormField label="Axle configuration" check={checkFields.includes("num_axles")}>
+              <AxleConfigSelect value={numAxles} onChange={setNumAxles} />
             </FormField>
             <FormField label="GVWR (lbs)">
               <input type="number" min={1} value={gvwrLbs} onChange={(e) => setGvwrLbs(e.target.value)} className={FORM_INPUT_CLS} placeholder="80000" />
@@ -1427,6 +1429,7 @@ function EditTruckForm({
               </FormField>
             </FormSection>
             <FormSection title="Registration & Ownership">
+              <RegistrationFileLink kind="trucks" id={truck.id} />
               <FormField label="Plate #" required error={fieldErrors.plate_number}>
                 <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
               </FormField>
@@ -1678,6 +1681,7 @@ function EditTrailerForm({
               <FormField label="Model"><input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
             <FormSection title="Registration & Ownership">
+              <RegistrationFileLink kind="trailers" id={trailer.id} />
               <FormField label="Plate #" required error={fieldErrors.plate_number}><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Plate Region" required error={fieldErrors.plate_region}><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Registered owner (vehicle portion)">
@@ -1700,8 +1704,8 @@ function EditTrailerForm({
                   {TRAILER_TYPE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </FormField>
-              <FormField label="Length (ft)"><input type="number" min={1} value={lengthFt} onChange={(e) => setLengthFt(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
-              <FormField label="Num Axles"><input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
+              <FormField label="Size"><TrailerSizeSelect value={lengthFt} onChange={setLengthFt} /></FormField>
+              <FormField label="Axle configuration"><AxleConfigSelect value={numAxles} onChange={setNumAxles} /></FormField>
               <FormField label="GVWR (lbs)"><input type="number" min={1} value={gvwrLbs} onChange={(e) => setGvwrLbs(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Door Type">
                 <select value={doorType} onChange={(e) => setDoorType(e.target.value)} className={FORM_INPUT_CLS}>
