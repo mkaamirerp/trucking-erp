@@ -22,7 +22,7 @@ def script() -> ScriptDirectory:
 
 
 def test_ln01_is_parent_of_eq01_on_the_single_line(script: ScriptDirectory) -> None:
-    assert script.get_heads() == ["fr01_registration_owner_names"]
+    assert script.get_heads() == ["fr02_fleet_lessor_asset_type"]
     assert script.get_revision(EQ01_X5).down_revision == LN01_X5
 
 

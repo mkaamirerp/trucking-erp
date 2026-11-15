@@ -68,21 +68,52 @@ def run(kind="truck", claude_raw=None, lookup=NHTSA_OK, second=None, data=PNG, c
 
 # --- confidence filter ---
 
-def test_only_high_confidence_fields_survive_and_rest_listed() -> None:
-    kept, unclear = rr.keep_high_confidence(raw(make=item("KW", "medium"), colour=item("RED", "low"), axles=item(None, "high")))
-    assert "make" not in kept and "colour" not in kept and "axles" not in kept
-    assert {"make", "colour", "axles"} <= set(unclear) and kept["vin"] == VIN
+def test_high_and_medium_fields_survive_low_and_empty_are_listed() -> None:
+    kept, medium, unclear = rr.keep_readable(raw(make=item("KW", "medium"), colour=item("RED", "low"), axles=item(None, "high")))
+    assert kept["make"] == "KW" and medium == {"make"} and kept["vin"] == VIN
+    assert "colour" not in kept and "axles" not in kept
+    assert set(unclear) == {"colour", "axles"}
 
 
-def test_medium_and_low_fields_stay_blank_and_are_reported() -> None:
-    res, *_ = run(claude_raw=raw(plate_number=item("ZZ999", "medium"), colour=item("RED", "low")))
-    assert "plate_number" not in res["suggestions"] and "color" not in res["suggestions"]
-    assert "Plate number" in res["not_read_clearly"] and "Colour" in res["not_read_clearly"]
+def test_medium_vin_is_never_accepted() -> None:
+    kept, medium, unclear = rr.keep_readable(raw(vin=item(VIN, "medium")))
+    assert "vin" not in kept and "vin" in unclear and "vin" not in medium
+
+
+def test_medium_fields_are_filled_and_marked_low_stay_blank_and_are_reported() -> None:
+    res, *_ = run(claude_raw=raw(plate_number=item("ZZ999", "medium"), registered_owner_name=item("EXAMPLE ONE INC.", "medium"),
+                                 colour=item("RED", "low")))
+    assert res["suggestions"]["plate_number"] == "ZZ999" and res["suggestions"]["registered_owner_name"] == "EXAMPLE ONE INC."
+    assert sorted(res["check_fields"]) == ["plate_number", "registered_owner_name"]
+    assert "color" not in res["suggestions"] and "Colour" in res["not_read_clearly"]
+    assert "Plate number" not in res["not_read_clearly"]
+
+
+def test_high_confidence_fields_get_no_mark() -> None:
+    res, *_ = run()
+    assert res["check_fields"] == []
+
+
+def test_medium_field_overridden_by_nhtsa_is_not_marked() -> None:
+    res, *_ = run(claude_raw=raw(make=item("KW", "medium"), year=item("19", "medium"), colour=item("RED", "medium"), axles=item("3", "medium")))
+    assert res["suggestions"]["make"] == "Kenworth" and res["suggestions"]["year"] == "2019"
+    assert sorted(res["check_fields"]) == ["color", "num_axles"]
+
+
+def test_medium_fields_on_a_trailer_are_filled_and_marked() -> None:
+    res, *_ = run("trailer", claude_raw=raw(plate_number=item("ZZ999", "medium"), colour=item("RED", "medium")))
+    assert res["suggestions"]["plate_number"] == "ZZ999" and res["check_fields"] == ["plate_number"]
+
+
+def test_medium_vin_stays_blank_even_though_other_medium_fields_fill() -> None:
+    res, *_ = run(claude_raw=raw(vin=item(VIN, "medium"), plate_number=item("ZZ999", "medium")))
+    assert "vin" not in res["suggestions"] and "VIN" in res["not_read_clearly"]
+    assert res["suggestions"]["plate_number"] == "ZZ999" and "vin" not in res["check_fields"]
 
 
 def test_malformed_model_output_is_treated_as_nothing_read() -> None:
-    kept, unclear = rr.keep_high_confidence({"vin": "not an object", "year": {"value": 5, "confidence": "high"}})
-    assert "vin" not in kept and kept["year"] == "5" and "vin" in unclear
+    kept, medium, unclear = rr.keep_readable({"vin": "not an object", "year": {"value": 5, "confidence": "high"}})
+    assert "vin" not in kept and kept["year"] == "5" and "vin" in unclear and medium == set()
 
 
 # --- mapping ---
@@ -396,12 +427,20 @@ def test_high_confidence_fields_from_different_reads_are_combined(monkeypatch) -
     claude = AsyncMock(side_effect=[first, only_plate, {**raw(), rr.ROTATION_KEY: 0}])
     res, *_ = run(claude=claude)
     assert res["suggestions"]["plate_number"] == "AB12345" and res["suggestions"]["vin"] == VIN
+    assert "plate_number" not in res["check_fields"]  # a later read had it with high confidence
 
 
 def test_fields_the_reads_disagree_on_are_dropped_not_guessed() -> None:
-    assert rr.merge_reads([{"plate_number": "AB12345", "colour": "RED"}, {"plate_number": "AB 12345", "colour": "BLUE"}]) == {"plate_number": "AB12345"}
-    assert rr.merge_reads([{"a": "1"}, {"b": "2"}]) == {"a": "1", "b": "2"}
-    assert rr.merge_reads([]) == {}
+    both = rr.merge_reads([({"plate_number": "AB12345", "colour": "RED"}, set()), ({"plate_number": "AB 12345", "colour": "BLUE"}, set())])
+    assert both == ({"plate_number": "AB12345"}, set())
+    assert rr.merge_reads([({"a": "1"}, set()), ({"b": "2"}, {"b"})]) == ({"a": "1", "b": "2"}, {"b"})
+    assert rr.merge_reads([]) == ({}, set())
+
+
+def test_a_high_read_beats_a_medium_read_that_disagrees_and_agreement_upgrades_to_high() -> None:
+    assert rr.merge_reads([({"plate_number": "AB12345"}, {"plate_number"}), ({"plate_number": "AB12346"}, set())]) == ({"plate_number": "AB12346"}, set())
+    assert rr.merge_reads([({"plate_number": "AB12345"}, {"plate_number"}), ({"plate_number": "AB 12345"}, set())])[1] == set()
+    assert rr.merge_reads([({"plate_number": "AB12345"}, {"plate_number"}), ({"plate_number": "AB12346"}, {"plate_number"})]) == ({}, set())
 
 
 @pytest.mark.parametrize("failure", ["render", "second_call"])
@@ -413,7 +452,8 @@ def test_if_straightening_fails_the_first_answer_is_used(monkeypatch, failure) -
     else:
         claude = AsyncMock(side_effect=[first] + [RuntimeError("api down")] * rr.MAX_UPRIGHT_TRIES)
     res, *_ = run(claude=claude)
-    assert res["status"] == "ok" and "plate_number" not in res["suggestions"] and res["read_upright"] is False
+    assert res["status"] == "ok" and res["suggestions"]["plate_number"] == "ZZ999" and "plate_number" in res["check_fields"]
+    assert res["read_upright"] is False and "vin" not in res["suggestions"]
 
 
 def test_render_upright_rotates_clockwise_and_returns_jpeg(monkeypatch) -> None:

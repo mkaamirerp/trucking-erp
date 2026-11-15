@@ -2,7 +2,7 @@
  * Fleet — trucks and trailers asset management.
  * List all assets, add new ones, view assignment history (loads each asset was assigned to).
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { clsx } from "clsx";
 import {
@@ -25,6 +25,10 @@ import FleetPanel from "../components/fleet/FleetPanel";
 import AccordionSection from "../components/fleet/AccordionSection";
 import RegistrationUpload from "../components/fleet/RegistrationUpload";
 import RegistrationNotice from "../components/fleet/RegistrationNotice";
+import FormField, { FORM_INPUT_CLS, FORM_LABEL_CLS } from "../components/fleet/FormField";
+import LessorFields from "../components/fleet/LessorFields";
+import AssetTypeInput from "../components/fleet/AssetTypeInput";
+import FleetSearchBox from "../components/fleet/FleetSearchBox";
 import { initialOpenSections, openFilledSections } from "../lib/fleetPanel";
 import {
   OWNERSHIP_OPTIONS,
@@ -36,6 +40,14 @@ import {
   fillOnlyEmpty,
   joinWarnings,
   warningsByField,
+  showsLessorSection,
+  LESSOR_SECTION_TITLE,
+  emptyLessor,
+  lessorFromRecord,
+  lessorPayload,
+  fieldsToCheck,
+  FIELD_CHECK_LABELS,
+  type LessorValues,
   type FieldErrors,
 } from "../lib/fleetForm";
 const STATUS_LABELS: Record<string, string> = {
@@ -62,46 +74,12 @@ const TRAILER_STATUS_OPTIONS = [
   { value: "retired", label: "Retired" },
 ] as const;
 
-const FORM_INPUT_CLS =
-  "w-full rounded border border-[var(--trk-border-strong)] bg-[var(--trk-bg)] px-2.5 py-1.5 text-sm text-[var(--trk-text)] focus:border-[var(--trk-heading)] focus:ring-0 focus:outline-none";
-const FORM_LABEL_CLS = "block text-xs font-medium text-[var(--trk-text-muted)] mb-1";
-
 function FormSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <fieldset>
       <legend className="text-sm font-semibold text-[var(--trk-text)] mb-3">{title}</legend>
       <div className="grid grid-cols-2 gap-3">{children}</div>
     </fieldset>
-  );
-}
-
-function FormField({
-  label,
-  required,
-  error,
-  warning,
-  callout,
-  highlight,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  error?: string;
-  warning?: string | null;
-  callout?: string | null;
-  highlight?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={clsx("col-span-2 sm:col-span-1", highlight && "rounded ring-2 ring-amber-500 p-2 -m-2")}>
-      <label className={FORM_LABEL_CLS}>
-        {label} {required && <span className="text-[var(--trk-heading)]">*</span>}
-      </label>
-      {children}
-      {callout && <p className="mt-1 text-xs font-semibold text-amber-500">{callout}</p>}
-      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
-      {!error && warning && <p className="mt-1 text-xs text-amber-500">Warning: {warning}</p>}
-    </div>
   );
 }
 
@@ -311,20 +289,25 @@ export default function FleetPage() {
   const [addError, setAddError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const [search, setSearch] = useState("");
+  const latestRequest = useRef(0);
+
   const loadFleet = useCallback(() => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
     Promise.all([
-      listTrucks({ page: 1, size: 200 }).then((r) => r.items ?? []),
-      listTrailers({ page: 1, size: 200 }).then((r) => r.items ?? []),
+      listTrucks({ page: 1, size: 200, q: search }).then((r) => r.items ?? []),
+      listTrailers({ page: 1, size: 200, q: search }).then((r) => r.items ?? []),
     ])
       .then(([t, tr]) => {
+        if (request !== latestRequest.current) return;
         setTrucks(t);
         setTrailers(tr);
       })
-      .catch((e) => setError(e?.message ?? "Failed to load fleet"))
-      .finally(() => setLoading(false));
-  }, []);
+      .catch((e) => request === latestRequest.current && setError(e?.message ?? "Failed to load fleet"))
+      .finally(() => request === latestRequest.current && setLoading(false));
+  }, [search]);
 
   useEffect(() => {
     loadFleet();
@@ -357,6 +340,8 @@ export default function FleetPage() {
           </p>
         </div>
       </div>
+
+      <FleetSearchBox onSearch={setSearch} />
 
       <div className="flex gap-2 border-b border-[var(--trk-border)]">
         <button
@@ -411,13 +396,13 @@ export default function FleetPage() {
           </div>
 
           <div className="overflow-x-auto">
-            {loading ? (
+            {loading && trucks.length === 0 ? (
               <div className="px-4 py-12 text-center text-[var(--trk-text-muted)] text-sm">
                 Loading trucks…
               </div>
             ) : trucks.length === 0 && !showAddTruck ? (
               <div className="px-4 py-12 text-center text-[var(--trk-text-muted)] text-sm">
-                No trucks yet. Click &quot;+ Add Truck&quot; to add one.
+                {search ? `No matches for “${search}”.` : <>No trucks yet. Click &quot;+ Add Truck&quot; to add one.</>}
               </div>
             ) : trucks.length === 0 ? (
               /* Form open, no trucks — show minimal placeholder so table area isn't empty during overlay */
@@ -483,13 +468,13 @@ export default function FleetPage() {
           </div>
 
           <div className="overflow-x-auto">
-            {loading ? (
+            {loading && trailers.length === 0 ? (
               <div className="px-4 py-12 text-center text-[var(--trk-text-muted)] text-sm">
                 Loading trailers…
               </div>
             ) : trailers.length === 0 && !showAddTrailer ? (
               <div className="px-4 py-12 text-center text-[var(--trk-text-muted)] text-sm">
-                No trailers yet. Click &quot;+ Add Trailer&quot; to add one.
+                {search ? `No matches for “${search}”.` : <>No trailers yet. Click &quot;+ Add Trailer&quot; to add one.</>}
               </div>
             ) : trailers.length === 0 ? (
               <div className="px-4 py-8 text-center text-[var(--trk-text-muted)] text-sm" aria-hidden="true">
@@ -620,7 +605,7 @@ const TRUCK_STATUS_OPTIONS = [
   { value: "retired", label: "Retired" },
 ] as const;
 
-const TRUCK_SECTION_IDS = ["required", "vehicle", "registration", "odometer", "insurance", "status"];
+const TRUCK_SECTION_IDS = ["required", "vehicle", "registration", "lessor", "odometer", "insurance", "status"];
 const TRUCK_SECTION_OF: Record<string, string> = {
   vin: "required", year: "required", make: "required", plate_number: "required", plate_region: "required",
   model: "vehicle", color: "vehicle", engine_make: "vehicle", engine_model: "vehicle", horsepower: "vehicle", fuel_type: "vehicle", num_axles: "vehicle",
@@ -680,10 +665,13 @@ function AddTruckForm({
 
   const [registeredOwner, setRegisteredOwner] = useState("");
   const [plateOwner, setPlateOwner] = useState("");
+  const [lessor, setLessor] = useState<LessorValues>(emptyLessor());
+  const [assetType, setAssetType] = useState("");
+  const [checkFields, setCheckFields] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [regBox, setRegBox] = useState(false);
   const [regFile, setRegFile] = useState<File | null>(null);
-  const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[] } | null>(null);
+  const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[]; check: string[] } | null>(null);
   const [regWarn, setRegWarn] = useState<Record<string, string>>({});
   const [vinFilled, setVinFilled] = useState(false);
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>(() => initialOpenSections(TRUCK_SECTION_IDS));
@@ -696,7 +684,9 @@ function AddTruckForm({
     const setters: Record<string, (v: string) => void> = { vin: (v) => setVin(v.toUpperCase()), year: setYear, make: setMake, model: setModel, color: setColor, engine_make: setEngineMake, engine_model: setEngineModel, horsepower: setHorsepower, fuel_type: setFuelType, num_axles: setNumAxles, plate_number: setPlateNumber, plate_region: setPlateRegion, registered_owner_name: setRegisteredOwner, plate_owner_name: setPlateOwner };
     for (const [k, v] of Object.entries(patch)) setters[k]?.(v);
     setRegFile(file);
-    setRegInfo({ filled, unclear: result.not_read_clearly });
+    const check = fieldsToCheck(result.check_fields, patch);
+    setCheckFields(check);
+    setRegInfo({ filled, unclear: result.not_read_clearly, check: FIELD_CHECK_LABELS(check) });
     setRegWarn(warningsByField(result.warnings));
     setVinFilled("vin" in patch);
     setOpenSecs((o) => openFilledSections(o, Object.keys(patch), TRUCK_SECTION_OF));
@@ -737,6 +727,8 @@ function AddTruckForm({
         owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : undefined,
         registered_owner_name: registeredOwner.trim() || undefined,
         plate_owner_name: plateOwner.trim() || undefined,
+        asset_type: assetType.trim() || undefined,
+        ...lessorPayload(lessor, undefined),
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         engine_make: engineMake.trim() || undefined,
@@ -797,25 +789,28 @@ function AddTruckForm({
             <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
               <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
             </FormField>
-            <FormField label="Year" required error={fieldErrors.year} warning={regWarn.year}>
+            <FormField label="Year" required error={fieldErrors.year} check={checkFields.includes("year")} warning={regWarn.year}>
               <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
             </FormField>
-            <FormField label="Make" required error={fieldErrors.make} warning={regWarn.make}>
+            <FormField label="Make" required error={fieldErrors.make} check={checkFields.includes("make")} warning={regWarn.make}>
               <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Freightliner" />
             </FormField>
-            <FormField label="Plate #" required error={fieldErrors.plate_number}>
+            <FormField label="Plate #" required error={fieldErrors.plate_number} check={checkFields.includes("plate_number")}>
               <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
             </FormField>
-            <FormField label="Plate Region" required error={fieldErrors.plate_region}>
+            <FormField label="Plate Region" required error={fieldErrors.plate_region} check={checkFields.includes("plate_region")}>
               <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="ON" />
             </FormField>
           </AccordionSection>
 
           <AccordionSection id="vehicle" title="Vehicle details" note="optional" open={openSecs.vehicle} onToggle={() => toggleSec("vehicle")} onEdit={() => openSec("vehicle")}>
-            <FormField label="Model">
+            <FormField label="Asset type">
+              <AssetTypeInput value={assetType} onChange={setAssetType} />
+            </FormField>
+            <FormField label="Model" check={checkFields.includes("model")}>
               <input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="Cascadia" />
             </FormField>
-            <FormField label="Color">
+            <FormField label="Color" check={checkFields.includes("color")}>
               <input value={color} onChange={(e) => setColor(e.target.value)} className={FORM_INPUT_CLS} placeholder="White" />
             </FormField>
             <FormField label="Engine Make">
@@ -830,7 +825,7 @@ function AddTruckForm({
             <FormField label="Horsepower">
               <input type="number" min={1} value={horsepower} onChange={(e) => setHorsepower(e.target.value)} className={FORM_INPUT_CLS} placeholder="450" />
             </FormField>
-            <FormField label="Fuel Type">
+            <FormField label="Fuel Type" check={checkFields.includes("fuel_type")}>
               <select value={fuelType} onChange={(e) => setFuelType(e.target.value)} className={FORM_INPUT_CLS}>
                 <option value="">—</option>
                 {FUEL_OPTIONS.map((o) => (
@@ -846,7 +841,7 @@ function AddTruckForm({
                 ))}
               </select>
             </FormField>
-            <FormField label="Num Axles">
+            <FormField label="Num Axles" check={checkFields.includes("num_axles")}>
               <input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} placeholder="3" />
             </FormField>
             <FormField label="GVWR (lbs)">
@@ -855,10 +850,10 @@ function AddTruckForm({
           </AccordionSection>
 
           <AccordionSection id="registration" title="Registration owners & purchase" note="optional" open={openSecs.registration} onToggle={() => toggleSec("registration")} onEdit={() => openSec("registration")}>
-            <FormField label="Registered owner (vehicle portion)">
+            <FormField label="Registered owner (vehicle portion)" check={checkFields.includes("registered_owner_name")}>
               <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
             </FormField>
-            <FormField label="Plate owner (plate portion)">
+            <FormField label="Plate owner (plate portion)" check={checkFields.includes("plate_owner_name")}>
               <input value={plateOwner} onChange={(e) => setPlateOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
             </FormField>
             <FormField label="Purchase Date">
@@ -868,6 +863,12 @@ function AddTruckForm({
               <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="85000" />
             </FormField>
           </AccordionSection>
+
+          {showsLessorSection(ownershipType) && (
+            <AccordionSection id="lessor" title={LESSOR_SECTION_TITLE} note="optional" open={openSecs.lessor} onToggle={() => toggleSec("lessor")} onEdit={() => openSec("lessor")}>
+              <LessorFields values={lessor} onChange={(k, v) => setLessor((l) => ({ ...l, [k]: v }))} />
+            </AccordionSection>
+          )}
 
           <AccordionSection id="odometer" title="Odometer" note="optional" open={openSecs.odometer} onToggle={() => toggleSec("odometer")} onEdit={() => openSec("odometer")}>
             <FormField label="Odometer at Purchase">
@@ -930,7 +931,7 @@ function AddTruckForm({
   );
 }
 
-const TRAILER_SECTION_IDS = ["required", "specs", "registration", "reefer", "insurance", "status"];
+const TRAILER_SECTION_IDS = ["required", "specs", "registration", "lessor", "reefer", "insurance", "status"];
 const TRAILER_SECTION_OF: Record<string, string> = {
   vin: "required", year: "required", make: "required", plate_number: "required", plate_region: "required",
   model: "specs", num_axles: "specs",
@@ -986,10 +987,12 @@ function AddTrailerForm({
 
   const [registeredOwner, setRegisteredOwner] = useState("");
   const [plateOwner, setPlateOwner] = useState("");
+  const [lessor, setLessor] = useState<LessorValues>(emptyLessor());
+  const [checkFields, setCheckFields] = useState<string[]>([]);
   const [dirty, setDirty] = useState(false);
   const [regBox, setRegBox] = useState(false);
   const [regFile, setRegFile] = useState<File | null>(null);
-  const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[] } | null>(null);
+  const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[]; check: string[] } | null>(null);
   const [regWarn, setRegWarn] = useState<Record<string, string>>({});
   const [vinFilled, setVinFilled] = useState(false);
   const [openSecs, setOpenSecs] = useState<Record<string, boolean>>(() => initialOpenSections(TRAILER_SECTION_IDS));
@@ -1002,7 +1005,9 @@ function AddTrailerForm({
     const setters: Record<string, (v: string) => void> = { vin: (v) => setVin(v.toUpperCase()), year: setYear, make: setMake, model: setModel, num_axles: setNumAxles, plate_number: setPlateNumber, plate_region: setPlateRegion, registered_owner_name: setRegisteredOwner, plate_owner_name: setPlateOwner };
     for (const [k, v] of Object.entries(patch)) setters[k]?.(v);
     setRegFile(file);
-    setRegInfo({ filled, unclear: result.not_read_clearly });
+    const check = fieldsToCheck(result.check_fields, patch);
+    setCheckFields(check);
+    setRegInfo({ filled, unclear: result.not_read_clearly, check: FIELD_CHECK_LABELS(check) });
     setRegWarn(warningsByField(result.warnings));
     setVinFilled("vin" in patch);
     setOpenSecs((o) => openFilledSections(o, Object.keys(patch), TRAILER_SECTION_OF));
@@ -1043,6 +1048,7 @@ function AddTrailerForm({
         owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : undefined,
         registered_owner_name: registeredOwner.trim() || undefined,
         plate_owner_name: plateOwner.trim() || undefined,
+        ...lessorPayload(lessor, undefined),
         purchase_date: purchaseDate || undefined,
         purchase_price: purchasePrice ? parseFloat(purchasePrice) : undefined,
         trailer_type: trailerType,
@@ -1100,22 +1106,22 @@ function AddTrailerForm({
             <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
               <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
             </FormField>
-            <FormField label="Year" required error={fieldErrors.year} warning={regWarn.year}>
+            <FormField label="Year" required error={fieldErrors.year} check={checkFields.includes("year")} warning={regWarn.year}>
               <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
             </FormField>
-            <FormField label="Make" required error={fieldErrors.make} warning={regWarn.make}>
+            <FormField label="Make" required error={fieldErrors.make} check={checkFields.includes("make")} warning={regWarn.make}>
               <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Wabash" />
             </FormField>
-            <FormField label="Plate #" required error={fieldErrors.plate_number}>
+            <FormField label="Plate #" required error={fieldErrors.plate_number} check={checkFields.includes("plate_number")}>
               <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
             </FormField>
-            <FormField label="Plate Region" required error={fieldErrors.plate_region}>
+            <FormField label="Plate Region" required error={fieldErrors.plate_region} check={checkFields.includes("plate_region")}>
               <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value)} className={FORM_INPUT_CLS} placeholder="ON" />
             </FormField>
           </AccordionSection>
 
           <AccordionSection id="specs" title="Trailer details" note="optional" open={openSecs.specs} onToggle={() => toggleSec("specs")} onEdit={() => openSec("specs")}>
-            <FormField label="Model">
+            <FormField label="Model" check={checkFields.includes("model")}>
               <input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} placeholder="53 ft Reefer" />
             </FormField>
             <FormField label="Trailer Type">
@@ -1128,7 +1134,7 @@ function AddTrailerForm({
             <FormField label="Length (ft)">
               <input type="number" min={1} value={lengthFt} onChange={(e) => setLengthFt(e.target.value)} className={FORM_INPUT_CLS} placeholder="53" />
             </FormField>
-            <FormField label="Num Axles">
+            <FormField label="Num Axles" check={checkFields.includes("num_axles")}>
               <input type="number" min={1} value={numAxles} onChange={(e) => setNumAxles(e.target.value)} className={FORM_INPUT_CLS} placeholder="3" />
             </FormField>
             <FormField label="GVWR (lbs)">
@@ -1145,10 +1151,10 @@ function AddTrailerForm({
           </AccordionSection>
 
           <AccordionSection id="registration" title="Registration owners & purchase" note="optional" open={openSecs.registration} onToggle={() => toggleSec("registration")} onEdit={() => openSec("registration")}>
-            <FormField label="Registered owner (vehicle portion)">
+            <FormField label="Registered owner (vehicle portion)" check={checkFields.includes("registered_owner_name")}>
               <input value={registeredOwner} onChange={(e) => setRegisteredOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
             </FormField>
-            <FormField label="Plate owner (plate portion)">
+            <FormField label="Plate owner (plate portion)" check={checkFields.includes("plate_owner_name")}>
               <input value={plateOwner} onChange={(e) => setPlateOwner(e.target.value)} className={FORM_INPUT_CLS} maxLength={255} />
             </FormField>
             <FormField label="Purchase Date">
@@ -1158,6 +1164,12 @@ function AddTrailerForm({
               <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="45000" />
             </FormField>
           </AccordionSection>
+
+          {showsLessorSection(ownershipType) && (
+            <AccordionSection id="lessor" title={LESSOR_SECTION_TITLE} note="optional" open={openSecs.lessor} onToggle={() => toggleSec("lessor")} onEdit={() => openSec("lessor")}>
+              <LessorFields values={lessor} onChange={(k, v) => setLessor((l) => ({ ...l, [k]: v }))} />
+            </AccordionSection>
+          )}
 
           {isReefer && (
             <AccordionSection id="reefer" title="Reefer Info" note="optional" open={openSecs.reefer} onToggle={() => toggleSec("reefer")} onEdit={() => openSec("reefer")}>
@@ -1257,6 +1269,8 @@ function EditTruckForm({
   const [plateRegion, setPlateRegion] = useState(String(t.plate_region ?? ""));
   const [registeredOwner, setRegisteredOwner] = useState(String(t.registered_owner_name ?? ""));
   const [plateOwner, setPlateOwner] = useState(String(t.plate_owner_name ?? ""));
+  const [lessor, setLessor] = useState<LessorValues>(lessorFromRecord(t));
+  const [assetType, setAssetType] = useState(String(t.asset_type ?? ""));
   const [ownershipType, setOwnershipType] = useState(String(truck.ownership_type ?? t.ownership_type ?? "company"));
   const [purchaseDate, setPurchaseDate] = useState(toDateInputValue(String(t.purchase_date ?? "")));
   const [purchasePrice, setPurchasePrice] = useState((t.purchase_price ?? 0) ? String(t.purchase_price) : "");
@@ -1305,6 +1319,8 @@ function EditTruckForm({
         plate_region: plateRegion.trim() || undefined,
         registered_owner_name: registeredOwner.trim() || null,
         plate_owner_name: plateOwner.trim() || null,
+        asset_type: assetType.trim() || null,
+        ...lessorPayload(lessor, null),
         // Send ownership/owner only when changed, so unrelated edits to older units are never blocked.
         ...(ownershipType !== String(truck.ownership_type ?? "") || ownerPersonId !== String(t.owner_person_id ?? "")
           ? { ownership_type: ownershipType, owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : null }
@@ -1400,6 +1416,11 @@ function EditTruckForm({
                 <input value={color} onChange={(e) => setColor(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
             </FormSection>
+            <FormSection title="Asset type">
+              <FormField label="Asset type">
+                <AssetTypeInput value={assetType} onChange={setAssetType} />
+              </FormField>
+            </FormSection>
             <FormSection title="Registration & Ownership">
               <FormField label="Plate #" required error={fieldErrors.plate_number}>
                 <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value)} className={FORM_INPUT_CLS} />
@@ -1420,6 +1441,11 @@ function EditTruckForm({
                 <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
             </FormSection>
+            {showsLessorSection(ownershipType) && (
+              <FormSection title={LESSOR_SECTION_TITLE}>
+                <LessorFields values={lessor} onChange={(k, v) => setLessor((l) => ({ ...l, [k]: v }))} />
+              </FormSection>
+            )}
             <FormSection title="Powertrain & Specs">
               <FormField label="Engine Make"><input value={engineMake} onChange={(e) => setEngineMake(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Engine Model"><input value={engineModel} onChange={(e) => setEngineModel(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
@@ -1529,6 +1555,7 @@ function EditTrailerForm({
   const [plateRegion, setPlateRegion] = useState(String(t.plate_region ?? ""));
   const [registeredOwner, setRegisteredOwner] = useState(String(t.registered_owner_name ?? ""));
   const [plateOwner, setPlateOwner] = useState(String(t.plate_owner_name ?? ""));
+  const [lessor, setLessor] = useState<LessorValues>(lessorFromRecord(t));
   const [ownershipType, setOwnershipType] = useState(String(trailer.ownership_type ?? t.ownership_type ?? "company"));
   const [purchaseDate, setPurchaseDate] = useState(toDateInputValue(String(t.purchase_date ?? "")));
   const [purchasePrice, setPurchasePrice] = useState((t.purchase_price ?? 0) ? String(t.purchase_price) : "");
@@ -1574,6 +1601,7 @@ function EditTrailerForm({
         plate_region: plateRegion.trim() || undefined,
         registered_owner_name: registeredOwner.trim() || null,
         plate_owner_name: plateOwner.trim() || null,
+        ...lessorPayload(lessor, null),
         // Send ownership/owner only when changed, so unrelated edits to older units are never blocked.
         ...(ownershipType !== String(trailer.ownership_type ?? "") || ownerPersonId !== String(t.owner_person_id ?? "")
           ? { ownership_type: ownershipType, owner_person_id: ownershipType === "owner_operator" ? Number(ownerPersonId) : null }
@@ -1656,6 +1684,11 @@ function EditTrailerForm({
               <FormField label="Purchase Date"><input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Purchase Price ($)"><input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
+            {showsLessorSection(ownershipType) && (
+              <FormSection title={LESSOR_SECTION_TITLE}>
+                <LessorFields values={lessor} onChange={(k, v) => setLessor((l) => ({ ...l, [k]: v }))} />
+              </FormSection>
+            )}
             <FormSection title="Trailer Specs">
               <FormField label="Trailer Type">
                 <select value={trailerType} onChange={(e) => setTrailerType(e.target.value)} className={FORM_INPUT_CLS}>

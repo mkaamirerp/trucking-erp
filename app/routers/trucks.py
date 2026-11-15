@@ -232,6 +232,16 @@ async def owner_candidates(
     return [{"person_id": p.id, "first_name": p.first_name, "last_name": p.last_name} for p in rows]
 
 
+@router.get("/asset-type-suggestions", response_model=list[str])
+async def asset_type_suggestions(
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Autocomplete list for the truck asset type: starters plus values already saved for this company."""
+    return await trucks_service.asset_type_suggestions(db, tenant_id)
+
+
 @router.get("/vin-lookup/{vin}")
 async def vin_lookup(
     vin: str,
@@ -293,6 +303,7 @@ async def list_trucks(
     unit_number: Optional[str] = Query(None),
     vin: Optional[str] = Query(None),
     plate_number: Optional[str] = Query(None),
+    q: Optional[str] = Query(None, max_length=100),
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=200),
 ):
@@ -304,6 +315,7 @@ async def list_trucks(
         unit_number=unit_number,
         vin=vin,
         plate_number=plate_number,
+        q=q,
         page=page,
         size=size,
     )

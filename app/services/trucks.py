@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.fleet_rules import check_owner_person
 from app.models.truck import Truck
 from app.schemas.truck import TruckCreate, TruckUpdate
+from app.services.fleet_search import apply_fleet_search
 from app.utils.pagination import paginate
 
 
@@ -50,6 +51,7 @@ async def list_trucks(
     unit_number: str | None = None,
     vin: str | None = None,
     plate_number: str | None = None,
+    q: str | None = None,
     page: int = 1,
     size: int = 25,
 ) -> dict:
@@ -66,6 +68,7 @@ async def list_trucks(
     if plate_number:
         stmt = stmt.where(Truck.plate_number.ilike(f"%{plate_number.strip()}%"))
 
+    stmt = apply_fleet_search(stmt, Truck, tenant_id, q)
     stmt = stmt.order_by(Truck.id.desc())
     return await paginate(db, stmt, page=page, size=size)
 
@@ -100,3 +103,19 @@ async def update_truck(
                 detail="Unit number or VIN already exists for this tenant",
             ) from e
         raise
+
+
+STARTER_ASSET_TYPES = ("Day Cab", "Bunk Bed", "Straight Truck", "Van")
+
+
+async def asset_type_suggestions(db: AsyncSession, tenant_id: int) -> list[str]:
+    """Starter types plus every asset type already saved for this company: merged case-insensitively, no duplicates."""
+    rows = await db.execute(
+        select(Truck.asset_type).where(Truck.tenant_id == tenant_id, Truck.asset_type.is_not(None)).distinct()
+    )
+    merged: dict[str, str] = {t.lower(): t for t in STARTER_ASSET_TYPES}
+    for (value,) in rows.all():
+        text = (value or "").strip()
+        if text:
+            merged.setdefault(text.lower(), text)
+    return sorted(merged.values(), key=str.lower)

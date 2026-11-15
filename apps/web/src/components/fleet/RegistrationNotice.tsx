@@ -8,7 +8,7 @@ export default function RegistrationNotice({
 }: {
   what: "truck" | "trailer";
   onOpen: () => void;
-  info: { filled: string[]; unclear: string[] } | null;
+  info: { filled: string[]; unclear: string[]; check?: string[] } | null;
 }) {
   return (
     <div className="space-y-3">
@@ -26,6 +26,7 @@ export default function RegistrationNotice({
         <div className="rounded border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-[var(--trk-text)]" role="status" data-testid="registration-notice">
           <p>{REGISTRATION_NOTICE(what)}</p>
           {info.filled.length > 0 && <p className="mt-1 text-xs text-[var(--trk-text-muted)]">Filled: {info.filled.join(", ")}.</p>}
+          {info.check && info.check.length > 0 && <p className="mt-1 text-xs text-[var(--trk-text-muted)]">Marked &quot;Please check&quot; (read, but not completely sure): {info.check.join(", ")}.</p>}
           {info.unclear.length > 0 && <p className="mt-1 text-xs text-[var(--trk-text-muted)]">Not read clearly (left blank): {info.unclear.join(", ")}.</p>}
         </div>
       )}

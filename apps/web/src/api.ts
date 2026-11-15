@@ -2390,18 +2390,31 @@ export type Truck = {
   status?: string;
   registered_owner_name?: string | null;
   plate_owner_name?: string | null;
+  lessor_name?: string | null;
+  lessor_address?: string | null;
+  lessor_phone?: string | null;
+  lessor_email?: string | null;
+  lessor_fax?: string | null;
+  asset_type?: string | null;
   ownership_type?: string;
   created_at?: string;
   updated_at?: string;
   [key: string]: unknown;
 };
-export async function listTrucks(params: { page?: number; size?: number; status?: string[] } = {}) {
+export async function listTrucks(params: { page?: number; size?: number; status?: string[]; q?: string } = {}) {
   const url = new URL(`${API_BASE}/trucks`, window.location.origin);
   if (params.page) url.searchParams.set("page", String(params.page));
+  if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
   if (params.size) url.searchParams.set("size", String(params.size));
   if (params.status) params.status.forEach((s) => url.searchParams.append("status", s));
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   return handle<PagedResponse<Truck>>(res);
+}
+
+/** Autocomplete list for the truck asset type: starters plus values already saved for this company. */
+export async function listTruckAssetTypeSuggestions() {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/asset-type-suggestions`);
+  return handle<string[]>(res);
 }
 
 export type FleetOwnerCandidate = { person_id: number; first_name: string; last_name: string };
@@ -2431,6 +2444,8 @@ export type RegistrationReadResult = {
   suggestions: Record<string, string>;
   warnings: { field: string; message: string }[];
   not_read_clearly: string[];
+  /** Form fields filled from a medium-confidence read: the form marks them "Please check". */
+  check_fields?: string[];
 };
 /** Send a registration to the Claude reader; returns form suggestions only, nothing is saved. */
 export async function readRegistration(kind: RegistrationKind, file: File) {
@@ -2465,6 +2480,12 @@ export type TruckCreatePayload = {
   owner_person_id?: number | null;
   registered_owner_name?: string | null;
   plate_owner_name?: string | null;
+  lessor_name?: string | null;
+  lessor_address?: string | null;
+  lessor_phone?: string | null;
+  lessor_email?: string | null;
+  lessor_fax?: string | null;
+  asset_type?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   engine_make?: string | null;
@@ -2520,9 +2541,10 @@ export type Trailer = {
   updated_at?: string;
   [key: string]: unknown;
 };
-export async function listTrailers(params: { page?: number; size?: number; status?: string[] } = {}) {
+export async function listTrailers(params: { page?: number; size?: number; status?: string[]; q?: string } = {}) {
   const url = new URL(`${API_BASE}/trailers`, window.location.origin);
   if (params.page) url.searchParams.set("page", String(params.page));
+  if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
   if (params.size) url.searchParams.set("size", String(params.size));
   if (params.status) params.status.forEach((s) => url.searchParams.append("status", s));
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
@@ -2554,6 +2576,11 @@ export type TrailerCreatePayload = {
   owner_person_id?: number | null;
   registered_owner_name?: string | null;
   plate_owner_name?: string | null;
+  lessor_name?: string | null;
+  lessor_address?: string | null;
+  lessor_phone?: string | null;
+  lessor_email?: string | null;
+  lessor_fax?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   insurance_carrier?: string | null;

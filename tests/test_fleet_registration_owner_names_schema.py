@@ -49,7 +49,7 @@ def _at_new_head():
     assert_integration_db_name_allowed(database_name_from_url(_url()), context="test_fleet_registration_owner_names_schema")
     _alembic("upgrade", AFTER)
     yield
-    _alembic("upgrade", AFTER)
+    _alembic("upgrade", "head")
 
 
 @pytest.mark.parametrize("table", ["trucks", "trailers"])
@@ -70,7 +70,7 @@ def test_existing_rows_get_null_and_downgrade_then_upgrade_round_trips() -> None
         _alembic("downgrade", BEFORE)
         for table in ("trucks", "trailers"):
             assert not set(COLUMNS) & set(_columns(table))
-        _alembic("upgrade", AFTER)
+        _alembic("upgrade", "head")
         for table in ("trucks", "trailers"):
             assert set(COLUMNS) <= set(_columns(table))
     finally:

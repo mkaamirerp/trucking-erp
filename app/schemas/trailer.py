@@ -58,6 +58,11 @@ class TrailerBase(BaseModel):
     owner_person_id: Optional[int] = None
     registered_owner_name: Optional[str] = Field(default=None, max_length=255)
     plate_owner_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_address: Optional[str] = Field(default=None, max_length=500)
+    lessor_phone: Optional[str] = Field(default=None, max_length=50)
+    lessor_email: Optional[str] = Field(default=None, max_length=255)
+    lessor_fax: Optional[str] = Field(default=None, max_length=50)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     insurance_carrier: Optional[str] = Field(default=None, max_length=255)
@@ -65,6 +70,14 @@ class TrailerBase(BaseModel):
     insurance_expiry: Optional[date] = None
     status: str = Field(default="active", max_length=30)
     notes: Optional[str] = Field(default=None, max_length=5000)
+
+
+    @field_validator('lessor_name', 'lessor_address', 'lessor_phone', 'lessor_email', 'lessor_fax', mode="before")
+    @classmethod
+    def trim_optional_text(cls, v):
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod
@@ -166,6 +179,11 @@ class TrailerUpdate(BaseModel):
     owner_person_id: Optional[int] = None
     registered_owner_name: Optional[str] = Field(default=None, max_length=255)
     plate_owner_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_address: Optional[str] = Field(default=None, max_length=500)
+    lessor_phone: Optional[str] = Field(default=None, max_length=50)
+    lessor_email: Optional[str] = Field(default=None, max_length=255)
+    lessor_fax: Optional[str] = Field(default=None, max_length=50)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     insurance_carrier: Optional[str] = Field(default=None, max_length=255)
@@ -173,6 +191,14 @@ class TrailerUpdate(BaseModel):
     insurance_expiry: Optional[date] = None
     status: Optional[str] = Field(default=None, max_length=30)
     notes: Optional[str] = Field(default=None, max_length=5000)
+
+
+    @field_validator('lessor_name', 'lessor_address', 'lessor_phone', 'lessor_email', 'lessor_fax', mode="before")
+    @classmethod
+    def trim_optional_text(cls, v):
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod

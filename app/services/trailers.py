@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.fleet_rules import check_owner_person
 from app.models.trailer import Trailer
 from app.schemas.trailer import TrailerCreate, TrailerUpdate
+from app.services.fleet_search import apply_fleet_search
 from app.utils.pagination import paginate
 
 
@@ -52,6 +53,7 @@ async def list_trailers(
     unit_number: str | None = None,
     vin: str | None = None,
     plate_number: str | None = None,
+    q: str | None = None,
     page: int = 1,
     size: int = 25,
 ) -> dict:
@@ -68,6 +70,7 @@ async def list_trailers(
     if plate_number:
         stmt = stmt.where(Trailer.plate_number.ilike(f"%{plate_number.strip()}%"))
 
+    stmt = apply_fleet_search(stmt, Trailer, tenant_id, q)
     stmt = stmt.order_by(Trailer.id.desc())
     return await paginate(db, stmt, page=page, size=size)
 

@@ -62,6 +62,7 @@ async def list_trailers(
     unit_number: Optional[str] = Query(None),
     vin: Optional[str] = Query(None),
     plate_number: Optional[str] = Query(None),
+    q: Optional[str] = Query(None, max_length=100),
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=200),
 ):
@@ -73,6 +74,7 @@ async def list_trailers(
         unit_number=unit_number,
         vin=vin,
         plate_number=plate_number,
+        q=q,
         page=page,
         size=size,
     )

@@ -158,3 +158,45 @@ export function joinWarnings(...parts: Array<string | null | undefined>): string
   const text = parts.filter((p): p is string => !!p && p.trim() !== "").join(" ");
   return text || null;
 }
+
+/** Fleet page search: pause after typing before the list is asked for (ms). */
+export const FLEET_SEARCH_DELAY_MS = 300;
+
+/** Rental / lease company details: shown only for these ownership types; saved values stay when it changes. */
+export function showsLessorSection(ownershipType: string): boolean {
+  return ownershipType === "rental" || ownershipType === "leased";
+}
+export const LESSOR_SECTION_TITLE = "Rental / lease company";
+
+export type LessorValues = {
+  lessor_name: string;
+  lessor_address: string;
+  lessor_phone: string;
+  lessor_email: string;
+  lessor_fax: string;
+};
+export const LESSOR_FIELDS: { key: keyof LessorValues; label: string; maxLength: number }[] = [
+  { key: "lessor_name", label: "Company name", maxLength: 255 },
+  { key: "lessor_address", label: "Address", maxLength: 500 },
+  { key: "lessor_phone", label: "Phone", maxLength: 50 },
+  { key: "lessor_email", label: "Email", maxLength: 255 },
+  { key: "lessor_fax", label: "Fax", maxLength: 50 },
+];
+export const emptyLessor = (): LessorValues => ({ lessor_name: "", lessor_address: "", lessor_phone: "", lessor_email: "", lessor_fax: "" });
+export function lessorFromRecord(rec: Record<string, unknown>): LessorValues {
+  const out = emptyLessor();
+  for (const f of LESSOR_FIELDS) out[f.key] = String(rec[f.key] ?? "");
+  return out;
+}
+/** Payload fields: add form omits blanks; edit form sends null for a blank so a cleared field is cleared. */
+export function lessorPayload(v: LessorValues, blank: undefined | null): Record<keyof LessorValues, string | null | undefined> {
+  const out = {} as Record<keyof LessorValues, string | null | undefined>;
+  for (const f of LESSOR_FIELDS) out[f.key] = v[f.key].trim() || blank;
+  return out;
+}
+
+/** Form fields the registration reader filled from a medium-confidence read (only ones this form actually filled). */
+export function fieldsToCheck(checkFields: string[] | undefined, filledPatch: Record<string, string>): string[] {
+  return (checkFields ?? []).filter((f) => f in filledPatch);
+}
+export const FIELD_CHECK_LABELS = (fields: string[]): string[] => fields.map((f) => VIN_FIELD_LABELS[f] ?? f);
