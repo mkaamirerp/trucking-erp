@@ -34,7 +34,7 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 - **Phones:** `mobile_phone`, `home_phone`, `work_phone`, stored E.164 (phone rule in `TODO.md`). Replace legacy `people.phone` and `driver_phones`.
 - **Postal:** `postal_code` absorbs `zip_code`.
 - **Tax ID:** `tax_id_encrypted` (SSN or SIN, one column, dedicated key, never returned in full), `tax_id_last4`, `tax_id_type` (`SSN`/`SIN`), `tax_id_country`.
-- **Work single-values:** `employment_relationship_type`, `driver_operating_subtype`, `provides_own_truck`, `provides_own_trailer`, `equipment_contribution_type`, `insurance_commercial_approved`, `is_team_driver`, `team_role_type`, experience fields.
+- **Work single-values** (owner decision 2026-11-16: these live on `people`, not a separate record): `employment_relationship_type`, `driver_operating_subtype`, `provides_own_truck`, `provides_own_trailer`, `equipment_contribution_type`, `insurance_commercial_approved`, `is_team_driver`, `team_role_type`, experience fields.
 - **Hire / termination:** current period only; overwritten on rehire; past periods live in the audit log (no engagements table).
 - From approval: `employment_history`, `personal_references` (JSON), `agree_*` consents.
 - **Every edit** writes `tenant_audit_logs` in the same transaction (old → new, who, when).
@@ -150,7 +150,6 @@ Order: one table per change, inventory writers → readers → stop writes → m
 ## 8. Conflicts found during the merge (owner to decide)
 
 1. **10 roles vs code:** `APPLICATION_TYPES` in `app/models/person_application.py` has 8 codes — no `ACCOUNTING`, no `MANAGER`.
-2. **Work facts on `people` vs onboarding rules:** [`Onboarding_Rules.md`](../application_onboarding/Onboarding_Rules.md) §1 says role-, equipment- and business-specific facts must not be collapsed into generic Person fields. This MASTER (and the code) puts O/O truck/trailer, insurance and team flags on `people`.
-3. **Dispatch eligibility (§4)** still reads `drivers`; no target spec beyond "people + DRIVER role + status".
+2. **Dispatch eligibility (§4)** still reads `drivers`; no target spec beyond "people + DRIVER role + status".
 
 Legacy code found in this review is listed in `TODO.md` (Identity item 8a).

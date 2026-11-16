@@ -22,7 +22,7 @@ Invitation / application
   -> role-specific profile / credentials / operational projections
 ```
 
-The application is the pre-approval working record. `Person` is the canonical approved human/contact identity. Role-specific, business-specific, equipment-specific, payroll-specific, and credential-derived facts must not be collapsed into generic Person fields merely because they were collected during onboarding.
+The application is the pre-approval working record. `Person` is the canonical approved human/contact identity. Driver work facts (employment relationship, own truck/trailer, equipment contribution, insurance approval, team) live on `people` (owner decision 2026-11-16; see [`../people_driver/MASTER.md`](../people_driver/MASTER.md)). Business/company, payroll, and credential-derived facts do not go on Person.
 
 Examples:
 
@@ -78,7 +78,7 @@ The implementation must decide whether this is a new `application_type` value or
 
 ### 2.3 Driver employment relationship = how the Driver is engaged
 
-TruckERP already implements this concept in `driver_person_extensions.employment_relationship_type`.
+Stored on `people.employment_relationship_type` (People MASTER). The legacy `driver_person_extensions` table is being removed.
 
 Current implemented values are:
 
@@ -89,7 +89,7 @@ owner_operator
 
 Existing Driver foundation documentation intentionally reserved `contractor` as a possible later value but did not implement it in v1.
 
-Do **not** create a second competing relationship enum for onboarding. Onboarding must seed/reconcile with the existing Driver extension relationship.
+Do **not** create a second competing relationship enum for onboarding. Approval writes `people.employment_relationship_type`.
 
 ### 2.4 Payee.worker_type = payment/settlement classification
 
@@ -263,7 +263,7 @@ company_driver
 owner_operator
 ```
 
-Do not add `CONTRACTOR`, `EMPLOYEE_OF_CONTRACTED_BUSINESS`, or other new relationship values merely to make onboarding convenient until Phase A proves they are not already represented by existing Driver extension + Payee + carrier/business structures.
+Do not add `CONTRACTOR`, `EMPLOYEE_OF_CONTRACTED_BUSINESS`, or other new relationship values merely to make onboarding convenient until Phase A proves they are not already represented by `people` relationship fields + Payee + carrier/business structures.
 
 ### 5.6 Policy profile
 
@@ -627,11 +627,9 @@ Do not force the Driver regulatory workflow into the generic HR reference form.
 
 ---
 
-## 16. Existing Driver commercial relationship model must be reused
+## 16. Driver commercial relationship lives on `people`
 
-TruckERP already implemented a Driver extension layer.
-
-Current `driver_person_extensions` includes the Driver's operational/commercial setup, including:
+Owner decision 2026-11-16: the Driver's operational/commercial setup is stored on `people` (People MASTER), including:
 
 ```text
 employment_relationship_type = company_driver | owner_operator
@@ -649,7 +647,7 @@ Desired flow:
 Application/admin review
   -> collect/propose Driver commercial relationship
   -> approval/configuration
-  -> seed/reconcile driver_person_extensions
+  -> write the people relationship fields
 ```
 
 The Driver remains Role `DRIVER` regardless of whether relationship is `company_driver` or `owner_operator`.
@@ -671,7 +669,7 @@ Current Payee supports `payee_type = DRIVER | CARRIER` and carries carrier-orien
 
 Rules:
 
-1. Do not replace `driver_person_extensions.employment_relationship_type` with `Payee.worker_type`.
+1. Do not replace `people.employment_relationship_type` with `Payee.worker_type`.
 2. Do not create a duplicate onboarding worker-type enum that shadows `WorkerType`.
 3. On approval/configuration, reconcile the Driver relationship with the correct Payee/Compensation setup through an explicit mapping.
 4. If a future owner-operator business with multiple Drivers needs a shared payee/carrier record, reuse or extend the existing Payee/carrier concept where appropriate rather than creating an overlapping settlement identity.
@@ -1540,7 +1538,6 @@ It must answer:
 
 ### Driver/owner-operator relationship
 
-- how onboarding seeds `driver_person_extensions`
 - mapping from relationship to `Payee.worker_type`
 - whether a dedicated Owner-Operator application type or Driver workflow profile is cleaner in current code
 - how company_driver -> owner_operator conversion works without a duplicate Person
@@ -1640,7 +1637,7 @@ Do not:
 
 1. build one copied form per role;
 2. model Owner-Operator as a replacement for Driver role;
-3. create a second Driver employment relationship enum alongside `driver_person_extensions`;
+3. create a second Driver employment relationship enum alongside `people.employment_relationship_type`;
 4. use `Payee.worker_type` as if it were the Person role;
 5. put business name/HST/company insurance directly on Person as the canonical business model;
 6. put Truck VIN/bill of sale/inspection directly on Person;
