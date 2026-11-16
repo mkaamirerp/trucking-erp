@@ -13,7 +13,7 @@
 2. **Combined mode (small company):** everything is done in Onboarding. The one approval there is **final**: the applicant is hired and moves to People. No second button.
 3. **Segmented mode:** the hiring manager **screens** the application in Onboarding (first approval = screening only). The person then appears in People waiting for HR. **Payroll/HR gives the final approval from the People page.**
 4. **People is a directory** (like Azure AD). There is **no separate HR page**. The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
-5. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire.
+4. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire.
 6. Final approval is required to be hired, but it does not by itself make a person dispatchable, paid or logged in; each module keeps its own checks. A Segmented person who is only screened is **not** hired.
 
 ---
@@ -27,8 +27,8 @@ Routes (file and prefix still carry the old "driver" name): `app/routers/driver_
 3. **Submit** → `SUBMITTED`.
 4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
 5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; approval is blocked until both are saved (code today: `driver-compensation-setup`, `combined-driver-approve-readiness`).
-6. **Approve** (§3) or **reject** (`reject`, `reject-again`).
-7. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
+5. **Approve** (§3) or **reject** (`reject`, `reject-again`).
+6. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
 
 - `status`: `DRAFT → SUBMITTED → APPROVED | REJECTED`.
 - `setup_status`: `pending → pending_downstream` at approval (both modes) → `complete` at `complete-onboarding`. `current_workflow_lane` is a queue hint only.
@@ -61,12 +61,11 @@ After approval:
 ## 4. Code vs owner rules (gaps, tracked in `TODO.md`)
 
 1. **Combined is not final at approval:** `setup_status_after_approval` sets `pending_downstream` in both modes, and an extra `complete-onboarding` click is needed.
-2. **Segmented has no HR final approval on People.** Today the first approval does everything.
+2. **Segmented has no HR final approval on People.** Today the first approval does everything. When built, it saves the logged-in user and the time, like the Onboarding approval (`approved_by_user_id`, `approved_at`).
 3. **Employee ID:** `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes, and only for one role type (`DRIVER` with `company_driver` / `owner_operator`).
-4. **No hired record:** `people` has no `hired_at` / `hired_by`.
-5. **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application (People MASTER §4).
-6. **Only one role works end to end:** the 7 other application types are shown disabled and refused by the backend; the routes, file names and compensation setup are named after one role.
-7. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.
+4. **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application (People MASTER §4).
+5. **Only one role works end to end:** the 7 other application types are shown disabled and refused by the backend; the routes, file names and compensation setup are named after one role.
+6. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.
 
 ---
 
