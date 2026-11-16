@@ -2,7 +2,6 @@
 
 **Status:** **CURRENT PRODUCT BOUNDARY + SHIPPED PARITY NOTE — refreshed 2026-08-28.**  
 **Product lock:** **Load Lab is a proving / debug / regression surface. `LoadWorkspaceForm` is the production load form.** Lab must not become a second product Load implementation.  
-**Merged history:** Durable implementation facts from [`archive/LOAD_LAB_WORKSPACE_FORM_PARITY_SLICE.md`](./archive/LOAD_LAB_WORKSPACE_FORM_PARITY_SLICE.md) are consolidated here.
 
 **Related current truth:**
 
@@ -85,7 +84,6 @@ The production Load Page uses that helper for parsed broker/contact snapshots, l
 
 ## 5. Historical implementation evidence
 
-[`archive/LOAD_LAB_WORKSPACE_FORM_PARITY_SLICE.md`](./archive/LOAD_LAB_WORKSPACE_FORM_PARITY_SLICE.md) records the April implementation details that introduced the shared hydration helper and read-only `LoadWorkspaceForm` rendering in Lab. It is historical evidence, not a second parity source.
 
 ---
 

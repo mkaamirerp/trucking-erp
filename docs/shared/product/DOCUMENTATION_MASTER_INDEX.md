@@ -53,7 +53,6 @@ Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip
 
 - [`load_parser/lab/LOAD_LAB_BASELINE_6PDF.md`](../../load_parser/lab/LOAD_LAB_BASELINE_6PDF.md) — frozen regression evidence; not architecture.
 - [`load_parser/LoadLabCleaner.md`](../../load_parser/LoadLabCleaner.md) — cleanup ledger.
-- [`archive/README.md`](../../archive/README.md) — historical implementation/evaluation reports.
 
 ---
 

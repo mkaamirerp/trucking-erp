@@ -23,7 +23,5 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Platform | [`platform/`](./platform/) | database/, migrations/, … |
 | Shared Engineering | [`shared/engineering/`](./shared/engineering/) | |
 | Shared Product | [`shared/product/`](./shared/product/) | includes [`DOCUMENTATION_MASTER_INDEX.md`](./shared/product/DOCUMENTATION_MASTER_INDEX.md) |
-| Archive | [`archive/`](./archive/) | historical only |
-| Review Queue | [`_review/`](./_review/) | unclear / pending split |
 
-**Fixtures still at:** [`fixtures/fuel/`](./fixtures/fuel/), [`fixtures/load_lab/`](./fixtures/load_lab/) (module-owned later). Unclassified fixture material under [`_review/fixtures/`](./_review/fixtures/).
+**Fixtures still at:** [`fixtures/fuel/`](./fixtures/fuel/), [`fixtures/load_lab/`](./fixtures/load_lab/) (module-owned later).

@@ -12,7 +12,7 @@
 - [`TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](./TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md)
 - [`lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](./lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md)
 
-Earlier pipeline/rollout records are retained under [`archive/`](../archive/README.md); they are not current parser implementation authority.
+
 
 ---
 

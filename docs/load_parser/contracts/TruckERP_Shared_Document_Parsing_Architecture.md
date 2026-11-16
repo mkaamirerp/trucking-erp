@@ -363,4 +363,3 @@ Load Lab is a proving/debug/regression surface. It may retain persisted runs, ex
 4. `CURRENT_PDF_LOAD_PATHS_AND_GAPS.md` for Load/PDF route reality.
 5. Load Lab evidence only for proving/debug history.
 
-Earlier pipeline/rollout reports under [`archive/`](../../archive/README.md) must not override this calling-API → profile → capabilities architecture.
