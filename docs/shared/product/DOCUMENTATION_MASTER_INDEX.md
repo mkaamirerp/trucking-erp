@@ -17,7 +17,7 @@ For other domains, prefer **current code + newer explicit locks/decisions**. His
 
 ## People directory vs occupational roles (all documents)
 
-**Vocabulary lock:** [`PEOPLE_DIRECTORY_AND_ROLES.md`](./PEOPLE_DIRECTORY_AND_ROLES.md) — Person = directory; DRIVER / DISPATCHER / MECHANIC / HR = **`person_roles`**, not a second kind of person.
+**Vocabulary lock:** [`../../people_driver/MASTER.md`](../../people_driver/MASTER.md) §1 — Person = directory; DRIVER / DISPATCHER / MECHANIC / HR = **`person_roles`**, not a second kind of person.
 
 | **People / Directory MASTER** | [`people_driver/MASTER.md`](../../people_driver/MASTER.md) | People, roles, credentials, documents, approval handoff, legacy driver table removal. Draft for owner review. |
 

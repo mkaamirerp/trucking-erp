@@ -106,7 +106,7 @@ Dispatch and assignment touch **drivers** and **people**; wording must stay cons
 - **`people`** = company **directory** (*who* someone is).
 - **Driver, dispatcher, mechanic, HR, …** = occupational **roles** on **`person_roles`**, not separate directory types or “a different kind of record.”
 
-Canonical one-page rule: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
+Canonical one-page rule: [`docs/people_driver/MASTER.md`](../people_driver/MASTER.md) §1.
 
 **Synthesis note:** This master consolidates previously separate Decision / Phase / index / foundation / remediation documents. Implementation status requires **code / test / migration evidence**, not the existence of prose alone.
 

@@ -21,7 +21,7 @@ That file is the **sole** canonical Load/Trip architecture and remediation track
 
 **Canonical phrasing:** *Everyone in the company directory is a Person; driver, dispatcher, mechanic, HR, and similar functions are **roles** (`person_roles`)—not separate kinds of people or parallel directories.*
 
-Full rule, examples, and pointers: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
+Full rule, examples, and pointers: [`docs/people_driver/MASTER.md`](docs/people_driver/MASTER.md) §1.
 
 ## STOP / REPORT / INVESTIGATE / WAIT
 **STOP before making a change** if the task requires, or unexpectedly causes, any of the following outside the approved module scope:
