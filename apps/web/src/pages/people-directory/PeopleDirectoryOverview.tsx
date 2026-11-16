@@ -58,9 +58,6 @@ export default function PeopleDirectoryOverview() {
         <div>
           <div className="pd-eyebrow">Administration workspace</div>
           <p style={{ margin: "0 0 7px", fontSize: 20, fontWeight: 700 }}>One person. One profile. Every responsibility.</p>
-          <p className="pd-sub" style={{ maxWidth: 600, margin: 0 }}>
-            Maintain universal person data here. Application and hiring workflows are occupation-independent; driver-weighted admin tools are bridged until universal queues ship.
-          </p>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button type="button" className="pd-btn pd-btn-primary" disabled title="Not available yet">
