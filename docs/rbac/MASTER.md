@@ -56,7 +56,8 @@ Check order on a request: 1) tenant from host, 2) login (user, session, tenant),
 
 ## 5. What is built (Casbin)
 
-- `casbin==1.41.0`; model + policy files; capability catalog; shadow comparison; simulated decision matrix (generated into `app/authz/DECISION_REPORT.md` by code, checked by `tests/test_authz_matrix.py` — do not hand-edit).
+- `casbin==1.41.0`; model + policy files; capability catalog; shadow comparison; simulated decision matrix.
+- **`app/authz/DECISION_REPORT.md` is a test output, not rules.** It is written by `app/authz/matrix.py` and checked word-for-word by `tests/test_authz_matrix.py` (V1 role-only simulation). Do not read it as policy and do not hand-edit it. **This MASTER wins.**
 - Admin roles keep the access they have today.
 - **Loads pilot** — `CASBIN_LOAD_PILOT_ENFORCEMENT` (default **off**): `GET /api/v1/loads`, `GET /api/v1/loads/{id}` (view), `POST /api/v1/loads` (create), `PATCH /api/v1/loads/{id}` (update).
 - **Dispatch pilot** — `CASBIN_DISPATCH_PILOT_ENFORCEMENT` (default **off**): create trip, convert movement plan, trip assignment, trip schedule / movement plan.
