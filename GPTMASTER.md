@@ -64,7 +64,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 ## REPOSITORY POINTERS / KNOWN CONFLICTS
 
 - People / Directory master: `docs/people_driver/MASTER.md`.
-- Tenant-safe SQL (CI-enforced, every SQL change): `docs/platform/security/tenant_safety_forbidden_sql.md`.
+- Tenant-safe SQL (CI-enforced, every SQL change): rules in `.cursor/rules/core.mdc` §2; checks `scripts/ci_tenant_safety.sh`.
 - Load/Trip canonical rules: `docs/load_trip/MASTER.md`; do not override.
 - Agent safeguards: `AGENTS.md`; existing branch guidance may be stale relative to current worktrees — report conflict, don't silently choose.
 - Historical implementation permits nullable `drivers.person_id` and linked-driver PATCH anti-drift only. This is **known divergence from approved target**, not permission to create more disconnected identities.

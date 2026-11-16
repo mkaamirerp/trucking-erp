@@ -38,7 +38,12 @@ alwaysApply: true
 - **Platform DB** = control plane only. **Tenant DB** (one per company) = all business data, including company users and the company profile.
 - No company data is copied to Platform except the owner's billing/membership profile (`GPTMASTER.md`).
 - Tenant routes use `get_tenant_db`; platform routes use `get_db`. No cross-DB queries.
-- Every tenant query/update/delete is scoped by tenant. Rules (CI-enforced): `docs/platform/security/tenant_safety_forbidden_sql.md`.
+- Every tenant query/update/delete is scoped by tenant. Forbidden in tenant code (CI fails: `scripts/ci_tenant_safety.sh`, `tests/ci/`):
+  - platform session in tenant code (`get_db`, `Depends(get_db)`);
+  - raw SQL strings (`text("SELECT …")`, `session.execute("…")`, f-string SQL);
+  - building SQL from input by string formatting or `+`;
+  - any tenant query without a `tenant_id` filter, even in the tenant DB.
+  Use SQLAlchemy ORM/Core with explicit tenant filters and bound parameters.
 
 ### People
 - `people` + `person_roles` (+ `person_credentials`, `people_documents`). Authority: `docs/people_driver/MASTER.md`.
