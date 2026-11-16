@@ -1,9 +1,11 @@
 ---
-description: Local Dispatch agent — folder, branch, ports; no hook bypass; no shared-settings edits
-alwaysApply: true
+description: WINDOWS LAPTOP ONLY (repo at C:\ERP\trucking-erp-local) — Dispatch line folder, branch, ports. Ignore on EC2 or any other machine.
+alwaysApply: false
 ---
 
-# Parallel agents and local development (mandatory)
+# Parallel agents and local development — Windows laptop only
+
+> **Applies only when the repo is at `C:\ERP\trucking-erp-local` on the owner's Windows laptop.** Anywhere else (EC2, other machines): ignore this file.
 
 This worktree is the **Dispatch** line on the owner’s Windows laptop. These rules stop collisions with other branches and shared runtime. They **complement** `AGENTS.md` and the other rules here. They do not weaken any STOP / tenant / migration / deploy gate.
 
