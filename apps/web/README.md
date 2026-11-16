@@ -26,4 +26,4 @@ For deployment or when serving via nginx from built assets:
 cd apps/web && npm run build
 ```
 
-Output is in `dist/`. On production compose, **`dist` is copied into the nginx image** at image build time — use **`reload_nginx_web.sh`** (build + `docker compose build` + `up -d` for `truckerp-nginx`), not **`restart` only**. See **`docs/FRONTEND_DEPLOY.md`**.
+Output is in `dist/`. On production compose, **`dist` is copied into the nginx image** at image build time — use **`reload_nginx_web.sh`** (build + `docker compose build` + `up -d` for `truckerp-nginx`), not **`restart` only**. Platform/deployment architecture is summarized in **`docs/platform/MASTER.md`**. Verify the current deployment script before running production commands.
