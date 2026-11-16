@@ -3,7 +3,7 @@
 **Status:** DRAFT for owner review (2026-11-16). Merged from `PEOPLE_SOT_MASTER_PLAN.md`, `DIRECTORY_TARGET_SCHEMA_2026-11-06.md`, `PHYSICAL_DEDUPE_PHASE.md`, `PEOPLE_ONBOARDING_CURRENT_BEHAVIOR.md`, `PEOPLE_SLICE_NEXT.md` (all in git history). No new rules were added in the merge; "Code today" lines were checked against `people-slice-1`.
 
 **Vocabulary lock:** [`../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
-**Login / identity:** [`../auth/TENANT_IDENTITY_MODEL.md`](../auth/TENANT_IDENTITY_MODEL.md) — this file does not define logins.
+**Login / identity:** [`../auth/MASTER.md`](../auth/MASTER.md) — this file does not define logins.
 **Open work:** root [`TODO.md`](../../TODO.md) only.
 
 ---
