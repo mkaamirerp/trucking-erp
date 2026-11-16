@@ -3,7 +3,7 @@
 > [!NOTE]
 > **HISTORICAL ARCHIVE — CONTEXT FOR PEOPLE DIRECTORY ROLES**
 > Everyone in the company directory is a `Person`. Driver is an occupational role (`person_roles`) and an owner-operator is a driver associated with an asset ownership record.
-> Living Authority: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md) and [`docs/assets_fleet/MASTER.md`](../../assets_fleet/MASTER.md).
+> Living Authority: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
 
 **Status:** ARCHIVED / HISTORICAL (Dec 2025)  
 **Context:** Fleets need to distinguish company drivers vs owner-operators for payroll/settlements and reporting.

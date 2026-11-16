@@ -52,7 +52,7 @@ The product path does **not** use `PRODUCT_PARSE_DIAGNOSTICS`, `broker_party`, `
 | **Email Intake PDF upload / recompute** | `apply_email_pdf_intake(...)` → public product parser for review snapshot, plus intake-specific broker resolution / QR / duplicate checks | Persists intake/review state; **no automatic Load creation** inside PDF intake | **Production intake review path using the same Rate Confirmation profile for PDF semantics** |
 | **Create draft Load from intake review** | Explicit email-thread action using review/broker-resolution state | Creates a Load only after explicit operator action | **Separate product action; not the parser itself** |
 | **Load Lab upload / semantic evaluation** | Lab-specific services/run models | Persists Lab runs/debug/review state | **Proving/regression surface; not production parser truth** |
-| **Async Load Page parse job** | [`load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md`](./load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md) | Not implemented | **Future transport; does not redefine parser semantics** |
+| **Async Load Page parse job** | [`load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md`](./ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md) | Not implemented | **Future transport; does not redefine parser semantics** |
 
 ---
 

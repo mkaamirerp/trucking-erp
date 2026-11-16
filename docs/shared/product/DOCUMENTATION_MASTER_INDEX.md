@@ -68,20 +68,6 @@ Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip
 
 ---
 
-## Core Business Modules & Current Status
+## Other domains
 
-| Domain | Canonical Master Document | Status | Scope / Description |
-|---|---|---|---|
-| **Fleet / Assets** | [`assets_fleet/MASTER.md`](../../assets_fleet/MASTER.md) | **FINISHED / LOCKED** | Trucks, trailers, unit reuse ban, status enums, Claude registration reader |
-| **Fuel** | [`fuel/MASTER.md`](../../fuel/MASTER.md) | **FINISHED** | BVD, Nationwide, manual entry, card reconciliation, O/O deductions |
-| **Tolls** | [`tolls/MASTER.md`](../../tolls/MASTER.md) | **FINISHED** | Toll transactions, matching, provider integrations |
-| **Signup & Intake** | [`signup/MASTER.md`](../../signup/MASTER.md) | **FINISHED** | Stateless JWT intake, zero pre-OTP writes, OTP commit point |
-| **Tenant Identity & Login** | [`auth/TENANT_IDENTITY_MODEL.md`](../../auth/TENANT_IDENTITY_MODEL.md) | **FINISHED** | Tenant-local auth (`tenant_users` + `people` + `company_profile`) |
-| **Onboarding Application** | [`application_onboarding/ANCHOR_MULTI_ROLE_ONBOARDING_MVP.md`](../../application_onboarding/ANCHOR_MULTI_ROLE_ONBOARDING_MVP.md) | **FINISHED** | Multi-role onboarding engine foundation |
-| **Load & Load Parsing** | [`load_trip/MASTER.md`](../../load_trip/MASTER.md) & [`load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](../../load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) | **FINISHED** | Commercial load contracts, Rate Con semantic extraction |
-| **Brokers** | [`compliance/COMPANY_CONTACT_DOCUMENT_SAFETY.md`](../../compliance/COMPANY_CONTACT_DOCUMENT_SAFETY.md) | **FINISHED** | Broker contact safety and commercial records |
-| **Dispatch** | [`load_trip/MASTER.md`](../../load_trip/MASTER.md) | **ONGOING** | Dispatch board, trip assignment, custody, movement tracking |
-| **Dashboard** | `apps/web/src/pages/DashboardPage.tsx` | **IN PROGRESS** | Fleet, dispatch, and fuel stats widgets |
-| **Email Intake** | [`email_intake/GMAIL_AUTOMATIC_INGESTION.md`](../../email_intake/GMAIL_AUTOMATIC_INGESTION.md) | **MAINTENANCE / CLEAN** | Background Pub/Sub mailbox watcher |
-| **RBAC / AuthZ** | [`reviews/CASBIN_RBAC_DECISIONS.md`](../../reviews/CASBIN_RBAC_DECISIONS.md) | **MIGRATING TO CASBIN** | Casbin RBAC engine consolidation |
-| **Platform Admin** | [`platform/PLATFORM_ADMIN_WEB_SHELL.md`](../../platform/PLATFORM_ADMIN_WEB_SHELL.md) | **ONGOING** | Tenant management, system oversight shell |
+See module-specific docs (Fuel, Tolls, Onboarding, etc.). They must **not** redefine Load/Trip status or dispatch authority — defer to [`load_trip/MASTER.md`](../../load_trip/MASTER.md).
