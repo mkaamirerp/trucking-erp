@@ -46,7 +46,7 @@ alwaysApply: true
   Use SQLAlchemy ORM/Core with explicit tenant filters and bound parameters.
 
 ### People
-- `people` + `person_roles` (+ `person_credentials`, `people_documents`). Authority: `docs/people_driver/MASTER.md`.
+- `people` + `person_roles` (+ `person_credentials`, `people_documents`). Authority: `docs/people/MASTER.md`.
 - `drivers`, `driver_profiles`, `driver_person_extensions`, `driver_phones` are **legacy**: no new logic against them.
 
 ### Input vs read

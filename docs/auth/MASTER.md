@@ -13,7 +13,7 @@
 - **Company profile:** current company data belongs to tenant `company_profile`. The platform holds only the limited owner profile and tenant name; owner/contact/name sync rules are governed by the approved tenant identity decisions. Never restore retired platform-wide user maps or company credential dual-write.
 - **Provisioning:** onboarding/People govern who enters the company and when a person-scoped login may be invited. The token-based `tenant_user_invites` and `POST /auth/accept-invite` mechanism still exists, but its presence does **not** authorize recreating the retired Admin Users invite workflow.
 
-**Source files:** `app/models/tenant_auth.py`, `app/deps/auth.py`, `app/routers/auth.py`, `app/routers/public_signup.py`, `app/models/platform_admin.py`, `alembic_platform/versions/0049_drop_legacy_platform_login_tables.py`. For People business rules see `docs/people_driver/MASTER.md`.
+**Source files:** `app/models/tenant_auth.py`, `app/deps/auth.py`, `app/routers/auth.py`, `app/routers/public_signup.py`, `app/models/platform_admin.py`, `alembic_platform/versions/0049_drop_legacy_platform_login_tables.py`. For People business rules see `docs/people/MASTER.md`.
 
 ## 2. Company workspace login: implemented route contract
 

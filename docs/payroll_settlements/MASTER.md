@@ -2,7 +2,7 @@
 
 **Status (2026-11-16):** The Payroll **product** is **not built yet**; the money design is being worked out with the owner one question at a time. Early payroll code exists (§4) but is **not** the target design — do not extend it without owner approval. This file replaces every other doc in `docs/payroll_settlements/` (git history only).
 
-Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5; who gets paid / pay setup mode — [`../people_driver/MASTER.md`](../people_driver/MASTER.md) §3; fuel — [`../fuel/MASTER.md`](../fuel/MASTER.md).
+Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5; who gets paid / pay setup mode — [`../people/MASTER.md`](../people/MASTER.md) §3; fuel — [`../fuel/MASTER.md`](../fuel/MASTER.md).
 
 ---
 

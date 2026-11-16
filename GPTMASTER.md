@@ -63,7 +63,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 
 ## REPOSITORY POINTERS / KNOWN CONFLICTS
 
-- People / Directory master: `docs/people_driver/MASTER.md`.
+- People / Directory master: `docs/people/MASTER.md`.
 - Tenant-safe SQL (CI-enforced, every SQL change): rules in `.cursor/rules/core.mdc` §2; checks `scripts/ci_tenant_safety.sh`.
 - Load/Trip canonical rules: `docs/load_trip/MASTER.md`; do not override.
 - Agent safeguards: `AGENTS.md`; existing branch guidance may be stale relative to current worktrees — report conflict, don't silently choose.

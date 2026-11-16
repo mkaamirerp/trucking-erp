@@ -15,7 +15,7 @@ The stored-policy RBAC built without Casbin (`app/authz/rbac_*`, `rbac_policy_en
 ## 2. Words
 
 - **Access** (this module) = what a person may see and do in the app.
-- **Job role** = `person_roles` (DRIVER, DISPATCHER, …) — what the person does at work. A job role **does not** grant access by itself. See `docs/people_driver/MASTER.md`.
+- **Job role** = `person_roles` (DRIVER, DISPATCHER, …) — what the person does at work. A job role **does not** grant access by itself. See `docs/people/MASTER.md`.
 - **Policy** = a named set of permissions (e.g. "Dispatcher – standard").
 
 ---
