@@ -1,0 +1,14 @@
+# Finance / Accounting — MASTER
+
+**Status (2026-11-16):** AR, AP, invoicing, factoring, broker deposits and reconciliation are **not designed yet**. This file starts with the one rule that already applies. Open work: root `TODO.md` only.
+
+Related: pay stubs and settlements — [`../payroll_settlements/MASTER.md`](../payroll_settlements/MASTER.md); load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5.
+
+---
+
+## 1. Company contact on business documents
+
+- Invoices, pay stubs and every company-facing PDF use **only** the company's own profile in its company database (`company_profile`): `legal_name`, `address_street`, `address_city`, `address_region`, `address_postal`, `address_country`, `company_phone`, `company_email`.
+- **Never** the owner's or a user's personal contact (`platform_users`, onboarding payloads).
+- A document is **blocked** if any of those fields is missing. Code: `app/services/company_contact.py` `get_canonical_company_contact_for_documents` (`is_document_ready`, `missing_fields`); every document generator must use it.
+- Code today: no invoice or pay-stub generator exists yet. `GET /api/v1/admin/company-profile` reads only `company_profile` and borrows nothing from the owner.

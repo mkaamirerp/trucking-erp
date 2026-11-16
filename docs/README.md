@@ -16,8 +16,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Login / Auth | [`auth/`](./auth/) | operations/ |
 | Email Intake | [`email_intake/`](./email_intake/) | — |
 | Payroll / Settlements | [`payroll_settlements/`](./payroll_settlements/) | settlements/ |
-| Finance / Accounting | [`finance_accounting/`](./finance_accounting/) | scaffold |
-| Compliance | [`compliance/`](./compliance/) | |
+| Finance / Accounting | [`finance_accounting/MASTER.md`](./finance_accounting/MASTER.md) | |
 | CA Certificate | [`ca_certificate/`](./ca_certificate/) | scaffold |
 | Integrations | [`integrations/`](./integrations/) | vendors/ |
 | Messaging | [`messaging/`](./messaging/) | — |

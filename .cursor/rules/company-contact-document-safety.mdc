@@ -34,9 +34,8 @@ contact = result.contact
 ## Allowed Uses of Owner Contact
 
 - Initial prefill during company setup
-- Admin UI display fallback when profile is incomplete (with warning)
 - Internal support/debug visibility
 
 ## Reference
 
-See `docs/compliance/COMPANY_CONTACT_DOCUMENT_SAFETY.md`.
+See `docs/finance_accounting/MASTER.md` §1.
