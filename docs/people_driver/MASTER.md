@@ -42,7 +42,7 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 
 ### `person_roles`
 
-- Allowed codes (10): `ACCOUNTING`, `DISPATCHER`, `DRIVER`, `HR`, `MANAGER`, `MECHANIC`, `OFFICE_ADMIN`, `OTHER`, `PAYROLL`, `SAFETY`. New codes need owner approval.
+- Allowed codes (8, matches `APPLICATION_TYPES` in code; owner decision 2026-11-16): `DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`. New codes need owner approval.
 - Unique per person + role. **Rehire reactivates the same row**; never a second row.
 - `OWNER` is **not** a role. `OWNER_OPERATOR` is not a role — it is `employment_relationship_type` on `people`. Workspace admin strings (`TENANT_*`, `ADMIN`) are never roles; code rejects them (`FORBIDDEN_OCCUPATIONAL_ROLE_CODES`).
 - App permissions are RBAC, not `person_roles`.
@@ -149,7 +149,6 @@ Order: one table per change, inventory writers → readers → stop writes → m
 
 ## 8. Conflicts found during the merge (owner to decide)
 
-1. **10 roles vs code:** `APPLICATION_TYPES` in `app/models/person_application.py` has 8 codes — no `ACCOUNTING`, no `MANAGER`.
-2. **Dispatch eligibility (§4)** still reads `drivers`; no target spec beyond "people + DRIVER role + status".
+1. **Dispatch eligibility (§4)** still reads `drivers`; no target spec beyond "people + DRIVER role + status".
 
 Legacy code found in this review is listed in `TODO.md` (Identity item 8a).

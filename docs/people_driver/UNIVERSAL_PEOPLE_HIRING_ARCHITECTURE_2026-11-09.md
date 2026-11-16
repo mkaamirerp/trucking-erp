@@ -21,7 +21,7 @@
 ## 2. Locked universal People principles
 
 1. **One Person:** Each human has one canonical `people` identity. A Person record by itself does not prove hiring, and neither a separate Driver directory nor an occupational role defines who someone is.
-2. **Job roles:** DRIVER, DISPATCHER, MECHANIC, MANAGER, HR, and other jobs are occupational roles; one Person may hold several. An application's requested role is an input to review, not automatically the final HR job configuration.
+2. **Job roles:** DRIVER, DISPATCHER, MECHANIC, HR, and other jobs are occupational roles; one Person may hold several. An application's requested role is an input to review, not automatically the final HR job configuration.
 3. **Employment relationship:** Employee, contractor, owner-operator, etc. describe engagement, **not** occupational roles. Internal payee classifications are separate financial-domain facts.
 4. **Final approval is mode-dependent:** Combined = first/application approval; Segmented = second/HR approval. **Do not state globally that application approval never means Hired.**
 5. **Hired is a durable business fact:** Record final approval as `people.hired_at`, `people.hired_by`, with mandatory audit, but **do not require a separate universal Hired button**. `people.status` (`ACTIVE` / `SUSPENDED` / `DISABLED`) is not the hiring state.
