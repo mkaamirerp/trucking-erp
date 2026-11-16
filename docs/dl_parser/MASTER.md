@@ -56,7 +56,7 @@ Code: `applicant_dl_preprocess.py` (orchestrator), `applicant_dl_opencv.py` (geo
 ## 5. Barcode (PDF417) and AAMVA fields
 
 - PDF417 runs **only on the BACK**, and only on the image the applicant **confirmed** (the processed crop, after any manual rotation). The front is never a barcode source.
-- **No raw-photo fallback today:** the helper supports "processed first, then original", but the only caller passes the confirmed image as both, so the original is never tried. If decoding fails → manual entry.
+- **No raw-photo fallback today:** the helper supports "processed first, then original", but the only caller passes the confirmed image as both, so the original is never tried. If decoding fails → manual entry. **Owner 2026-11-16: leave as is.**
 - One generic AAMVA parser for all of Canada (not 13 province parsers). Read the header (IIN, version, subfiles) — the **six-digit IIN** identifies the issuer; never infer the province from a `Z` prefix (`ZN` is shared by NB, NL, NS, NT, NU).
 - Standard fields hydrated: `DAQ` licence #, `DCS`/`DAC`/`DAD` names, `DBA`/`DBD`/`DBB` dates, `DBC` sex (`1→M`, `2→F`, `9→X`), `DAU` height, `DAG`/`DAI`/`DAJ`/`DAK` address, `DCG` country. `DCA`/`DCB`/`DCD` (class / restrictions / endorsements) captured raw — meaning is province-specific.
 - `DAY` (eye colour) and any `Z[A-Z0-9]{2}` element are **field boundaries** so they can't leak into the previous field; unknown `Zxx` values are never hydrated.
@@ -69,7 +69,7 @@ Code: `applicant_dl_preprocess.py` (orchestrator), `applicant_dl_opencv.py` (geo
 
 - **Confirm per side** (`POST …/applicant/application/dl-confirm`, "Use This Photo"): only a side with status `PROCESSED` can be confirmed, and only while the application is `DRAFT`. A failed side cannot be confirmed — retry or capture again.
 - Decoded values are written into the application's intake JSON with `field_sources = pdf417`. Status: `SUCCESS`, `NO_FIELDS_FOUND` or `FAILED`. The decode reruns only if the side was not yet confirmed, the rotation changed, or the last status was empty / failed / no fields.
-- The applicant can edit any field; edits are tracked in `user_edited_fields`. Replacing the back photo removes the old PDF417 values **except** fields the applicant edited.
+- The applicant can edit any field; edits are tracked in `user_edited_fields`. Replacing the back photo removes the old PDF417 values **except** fields the applicant edited; the new decode then writes all decoded values, so it can replace an edited field. **Owner 2026-11-16: leave as is.**
 - Licence data becomes a `person_credentials` row only at approval (People MASTER §3).
 
 ## 5B. Image retention
@@ -97,6 +97,5 @@ Built: `https://{tenant}.truckerp.me/dl-capture/{opaque-token}` (token purpose `
 
 ## 8. Known code issues (tracked in `TODO.md`, report-first)
 
-- **Applicant edits can be overwritten:** `dl_pdf417.apply_pdf417_to_intake` writes every decoded value into the intake without checking `user_edited_fields`, so a new decode can replace a value the applicant corrected.
 - **Canadian dates:** `dl_pdf417._parse_date` still tries `YYYYMMDD`, then `MMDDYYYY`, then `DDMMYYYY`. Rule: Canadian issuer → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → empty for manual entry.
 - **Legacy endpoints:** `POST /api/v1/onboarding/driver-license/ocr` is a placeholder returning nothing, and `POST /api/v1/onboarding/driver-license/confirm` works on the legacy `drivers` row and still mirrors into `driver_profiles`. Neither is called by the web app.
