@@ -28,7 +28,7 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 ### `people`
 
 - One row per human per company. **Never hard-deleted.** `status` = `ACTIVE` / `SUSPENDED` / `DISABLED` only (no `APPLICANT`).
-- Name (incl. middle), date of birth, optional sex/height, nationality, email, address, emergency contact.
+- Name (incl. middle), date of birth, sex and height (optional; kept — owner 2026-11-16), nationality, email, address, emergency contact.
 - **Email** unique per company when not empty (`uq_people_tenant_email_norm`, on `lower(btrim(email))`). People are **never merged automatically by email**.
 - **Phones:** `mobile_phone`, `home_phone`, `work_phone`, stored E.164 (phone rule in `TODO.md`). Replace legacy `people.phone` and `driver_phones`.
 - **Postal:** `postal_code` absorbs `zip_code`.
@@ -117,7 +117,6 @@ Order: one table per change, inventory writers → readers → stop writes → m
 
 - Engagements (work periods) table — deferred; hire/term on `people` until then.
 - Payee link — Payroll checkpoint.
-- `sex`, `height` — optional; may be dropped.
 - The three application status fields — kept for now.
 
 ---
