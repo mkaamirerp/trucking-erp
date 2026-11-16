@@ -20,6 +20,12 @@ The master remains authoritative until an **owner-approved decision** explicitly
 
 A new decision / phase / index / tracker document does **not** silently supersede this master and must not be reintroduced as a second Load/Trip authority.
 
+### Operator Workflow Precedence Exception
+As codified in [`.cursor/rules/owner-product-rules.mdc`](../../.cursor/rules/owner-product-rules.mdc) and [`docs/shared/product/DOCUMENTATION_MASTER_INDEX.md`](../shared/product/DOCUMENTATION_MASTER_INDEX.md):
+- **Owner product rules for operator workflow OVERRIDE this file** on operator UX intent (dispatch home, load-first assignment, workspace promote → ready, mark-ready scope).
+- Do **not** STOP solely for workflow conflicts between owner product rules and this master; implement per owner product rules.
+- For all non-workflow architecture (schemas, models, database contracts, tenant isolation, financial immutability, trip numbering, custody), this master remains the sole unchallengeable authority.
+
 After an approved architecture change:
 
 1. update **this** master,

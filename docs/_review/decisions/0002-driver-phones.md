@@ -1,6 +1,12 @@
 # Decision 0002: Driver Phones
 
-**Status:** **IMPLEMENTED — driver-scoped operational phone model; not universal person-contact authority.**
+> [!CAUTION]
+> **SUPERSEDED — DO NOT USE**
+> The dedicated `driver_phones` model was officially superseded by the universal People Directory architecture: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md).
+> Everyone in the company directory is a `Person`. Phone numbers live directly on `people` (`mobile_phone`, `work_phone`) stored in E.164 format. The `driver_phones` table is deprecated and scheduled for deletion (see `TODO.md` § Identity item 8).
+
+**Status:** **SUPERSEDED / DEPRECATED** (Historical decision from December 2025)  
+**Living Authority:** [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](../../shared/product/PEOPLE_DIRECTORY_AND_ROLES.md)
 
 **Context:** A driver can have multiple phone numbers. The current code has a `driver_phones` table/model and driver-phone API surface.
 

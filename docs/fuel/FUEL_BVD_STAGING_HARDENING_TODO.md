@@ -1,6 +1,12 @@
-# BVD import staging — hardening TODO (follow-up)
+# BVD import staging — hardening TODO (Historical)
 
-**Status:** TODO only — do **not** implement during initial staging rollout unless a item blocks the approved Upload → Review → Process / Close flow.
+> [!NOTE]
+> **RETIRED LOCAL CHECKLIST**
+> The BVD staging flow is finished and verified in production code (`app/services/fuel_bvd_*`).
+> Canonical Architecture: [`docs/fuel/MASTER.md`](./MASTER.md).
+> All active backlog items across TruckERP are tracked solely in root [TODO.md](../../TODO.md).
+
+**Status:** RETIRED / CONSOLIDATED INTO MASTER.MD
 
 **Approved staging architecture (locked):** table-based temp tables (`fuel_bvd_import_stage`, `fuel_bvd_stage_row`, `fuel_bvd_stage_field_correction`); `stage_id == permanent import_id` after Process; temp files under `fuel_bvd_stage/stage/{stage_id}/`; Process is the only permanent commit boundary.
 

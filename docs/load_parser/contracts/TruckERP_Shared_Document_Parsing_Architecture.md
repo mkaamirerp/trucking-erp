@@ -6,10 +6,10 @@
 
 **Related current docs:**
 
-- [`TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](./TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) — Rate Confirmation profile contract (frozen).
-- [`TRUCKERP_DRIVER_LICENCE_PIPELINE.md`](./TRUCKERP_DRIVER_LICENCE_PIPELINE.md) — Driver Licence pipeline (frozen).
-- [`CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](./CURRENT_PDF_LOAD_PATHS_AND_GAPS.md) — factual Load/PDF route map.
-- [`LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](./LOAD_LAB_WORKSPACE_PARITY_NOTE.md) — Load Lab vs production Load Page boundary.
+- [`../TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](../TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) — Rate Confirmation profile contract (frozen).
+- [`../../dl_parser/TRUCKERP_DRIVER_LICENCE_PIPELINE.md`](../../dl_parser/TRUCKERP_DRIVER_LICENCE_PIPELINE.md) — Driver Licence pipeline (frozen).
+- [`../CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](../CURRENT_PDF_LOAD_PATHS_AND_GAPS.md) — factual Load/PDF route map.
+- [`../lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](../lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md) — Load Lab vs production Load Page boundary.
 
 **Current runtime checkpoint:** `72917f4a70177ea9daf91074881fd096135934cb`. OpenAI transport and PDF **text extraction** ownership have moved into Document Platform; production callers are **not** rewired. The RateCon PDF acquisition classifier is **not** shared. See **Current state / resume anchor** below.
 

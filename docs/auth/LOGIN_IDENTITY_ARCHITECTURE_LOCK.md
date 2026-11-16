@@ -1,8 +1,14 @@
 # TruckERP Login & Identity Architecture Lock
 
-**Status:** FROZEN TARGET / SOURCE OF TRUTH FOR AUTH IMPLEMENTATION  
-**Date:** 2026-08-30  
-**Scope:** Login identity, user origin, workspace membership, password/reset authority, session authority, multi-tenant identity linking, and migration safety.
+> [!CAUTION]
+> **SUPERSEDED ARCHITECTURE — DO NOT IMPLEMENT**
+> This document describes the legacy platform-centric identity architecture (`platform_users`, `platform_tenant_user_map`, `platform_company_profiles`).
+> It was **officially superseded on 2026-11-12** by [`TENANT_IDENTITY_MODEL.md`](TENANT_IDENTITY_MODEL.md) and [`COMPANY_PROFILE_MOVE_PLAN.md`](COMPANY_PROFILE_MOVE_PLAN.md).
+> In production (Checkpoint B, 2026-11-13), all company users and company profiles are strictly tenant-local (`tenant_users` + `people` + `company_profile`). The platform tables referenced in this document have been dropped (migrations 0048, 0049).
+
+**Status:** SUPERSEDED (Historical Target, 2026-08-30)  
+**Living Canonical Authority:** [`TENANT_IDENTITY_MODEL.md`](TENANT_IDENTITY_MODEL.md)  
+**Scope:** Historical record of the August 2026 identity proposal.
 
 This document freezes the intended TruckERP identity model before the auth code is changed. It exists because the current `TENANT_LOGIN_MANUAL.md` intentionally describes current implementation, while this document defines the target architecture that implementation must converge to.
 

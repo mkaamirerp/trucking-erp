@@ -20,4 +20,4 @@ This module is **separate** from DL Gold. Do not move `gold/load-parser` as part
 
 Exact file lists for a future Load Parser gold bump belong in an update to **this** file, not in `DL_GOLD_MANIFEST.md`.
 
-See [GOLD_MODULES.md](./GOLD_MODULES.md).
+See [GOLD_MODULES.md](../shared/product/GOLD_MODULES.md).

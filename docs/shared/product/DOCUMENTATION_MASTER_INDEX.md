@@ -40,20 +40,20 @@ Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip
 
 | Title | Path | Description |
 |---|---|---|
-| **Shared Document Parsing Architecture** | [`TruckERP_Shared_Document_Parsing_Architecture.md`](./TruckERP_Shared_Document_Parsing_Architecture.md) | **Primary architecture lock: one shared Document Parser engine/pipeline with attached profiles.** Rate Confirmation is first shipped; Fuel/Toll document profiles attach to the same engine. |
-| **Load Rate Confirmation Semantic Parser Design** | [`TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](./TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) | Implemented Rate Confirmation profile contract. Defers Load/Trip lifecycle to the Load/Trip master. |
-| **Current PDF load paths and gaps** | [`CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](./CURRENT_PDF_LOAD_PATHS_AND_GAPS.md) | Current route/integration reality. |
-| **Load Lab ↔ Load Workspace parity** | [`LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](./LOAD_LAB_WORKSPACE_PARITY_NOTE.md) | Lab is proving/debug; `LoadWorkspaceForm` is production. |
-| **Email Intake Filtering and Load Intake Safety** | [`email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md`](./email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md) | Cross-provider intake filtering and safety. |
-| **Async Load Page Parse Job Design** | [`load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md`](./load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md) | Future execution/transport model; does not redefine Trip semantics. |
-| Gmail automatic ingestion | [`GMAIL_AUTOMATIC_INGESTION.md`](./GMAIL_AUTOMATIC_INGESTION.md) | Gmail Pub/Sub/watch definition of done. |
-| Multi-document candidate contract | [`MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md`](./MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md) | Future grouping/merge contract. |
+| **Shared Document Parsing Architecture** | [`load_parser/contracts/TruckERP_Shared_Document_Parsing_Architecture.md`](../../load_parser/contracts/TruckERP_Shared_Document_Parsing_Architecture.md) | **Primary architecture lock: one shared Document Parser engine/pipeline with attached profiles.** Rate Confirmation is first shipped; Fuel/Toll document profiles attach to the same engine. |
+| **Load Rate Confirmation Semantic Parser Design** | [`load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](../../load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) | Implemented Rate Confirmation profile contract. Defers Load/Trip lifecycle to the Load/Trip master. |
+| **Current PDF load paths and gaps** | [`load_parser/CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](../../load_parser/CURRENT_PDF_LOAD_PATHS_AND_GAPS.md) | Current route/integration reality. |
+| **Load Lab ↔ Load Workspace parity** | [`load_parser/lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](../../load_parser/lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md) | Lab is proving/debug; `LoadWorkspaceForm` is production. |
+| **Email Intake Filtering and Load Intake Safety** | [`email_intake/legacy_email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md`](../../email_intake/legacy_email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md) | Cross-provider intake filtering and safety. |
+| **Async Load Page Parse Job Design** | [`load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md`](../../load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md) | Future execution/transport model; does not redefine Trip semantics. |
+| Gmail automatic ingestion | [`email_intake/GMAIL_AUTOMATIC_INGESTION.md`](../../email_intake/GMAIL_AUTOMATIC_INGESTION.md) | Gmail Pub/Sub/watch definition of done. |
+| Multi-document candidate contract | [`load_parser/contracts/MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md`](../../load_parser/contracts/MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md) | Future grouping/merge contract. |
 
 ### Load Lab evidence / cleanup
 
-- [`LOAD_LAB_BASELINE_6PDF.md`](./LOAD_LAB_BASELINE_6PDF.md) — frozen regression evidence; not architecture.
-- [`LoadLabCleaner.md`](./LoadLabCleaner.md) — cleanup ledger.
-- [`archive/README.md`](./archive/README.md) — historical implementation/evaluation reports.
+- [`load_parser/lab/LOAD_LAB_BASELINE_6PDF.md`](../../load_parser/lab/LOAD_LAB_BASELINE_6PDF.md) — frozen regression evidence; not architecture.
+- [`load_parser/LoadLabCleaner.md`](../../load_parser/LoadLabCleaner.md) — cleanup ledger.
+- [`archive/README.md`](../../archive/README.md) — historical implementation/evaluation reports.
 
 ---
 
@@ -68,6 +68,20 @@ Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip
 
 ---
 
-## Other domains
+## Core Business Modules & Current Status
 
-See module-specific docs (Fuel, Tolls, Onboarding, etc.). They must **not** redefine Load/Trip status or dispatch authority — defer to [`load_trip/MASTER.md`](./load_trip/MASTER.md).
+| Domain | Canonical Master Document | Status | Scope / Description |
+|---|---|---|---|
+| **Fleet / Assets** | [`assets_fleet/MASTER.md`](../../assets_fleet/MASTER.md) | **FINISHED / LOCKED** | Trucks, trailers, unit reuse ban, status enums, Claude registration reader |
+| **Fuel** | [`fuel/MASTER.md`](../../fuel/MASTER.md) | **FINISHED** | BVD, Nationwide, manual entry, card reconciliation, O/O deductions |
+| **Tolls** | [`tolls/MASTER.md`](../../tolls/MASTER.md) | **FINISHED** | Toll transactions, matching, provider integrations |
+| **Signup & Intake** | [`signup/MASTER.md`](../../signup/MASTER.md) | **FINISHED** | Stateless JWT intake, zero pre-OTP writes, OTP commit point |
+| **Tenant Identity & Login** | [`auth/TENANT_IDENTITY_MODEL.md`](../../auth/TENANT_IDENTITY_MODEL.md) | **FINISHED** | Tenant-local auth (`tenant_users` + `people` + `company_profile`) |
+| **Onboarding Application** | [`application_onboarding/ANCHOR_MULTI_ROLE_ONBOARDING_MVP.md`](../../application_onboarding/ANCHOR_MULTI_ROLE_ONBOARDING_MVP.md) | **FINISHED** | Multi-role onboarding engine foundation |
+| **Load & Load Parsing** | [`load_trip/MASTER.md`](../../load_trip/MASTER.md) & [`load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](../../load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) | **FINISHED** | Commercial load contracts, Rate Con semantic extraction |
+| **Brokers** | [`compliance/COMPANY_CONTACT_DOCUMENT_SAFETY.md`](../../compliance/COMPANY_CONTACT_DOCUMENT_SAFETY.md) | **FINISHED** | Broker contact safety and commercial records |
+| **Dispatch** | [`load_trip/MASTER.md`](../../load_trip/MASTER.md) | **ONGOING** | Dispatch board, trip assignment, custody, movement tracking |
+| **Dashboard** | `apps/web/src/pages/DashboardPage.tsx` | **IN PROGRESS** | Fleet, dispatch, and fuel stats widgets |
+| **Email Intake** | [`email_intake/GMAIL_AUTOMATIC_INGESTION.md`](../../email_intake/GMAIL_AUTOMATIC_INGESTION.md) | **MAINTENANCE / CLEAN** | Background Pub/Sub mailbox watcher |
+| **RBAC / AuthZ** | [`reviews/CASBIN_RBAC_DECISIONS.md`](../../reviews/CASBIN_RBAC_DECISIONS.md) | **MIGRATING TO CASBIN** | Casbin RBAC engine consolidation |
+| **Platform Admin** | [`platform/PLATFORM_ADMIN_WEB_SHELL.md`](../../platform/PLATFORM_ADMIN_WEB_SHELL.md) | **ONGOING** | Tenant management, system oversight shell |

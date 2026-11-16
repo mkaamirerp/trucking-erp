@@ -6,9 +6,9 @@
 
 **Current semantic truth:**
 
-- [`../TruckERP_Shared_Document_Parsing_Architecture.md`](../TruckERP_Shared_Document_Parsing_Architecture.md)
-- [`../TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](../TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md)
-- [`../CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](../CURRENT_PDF_LOAD_PATHS_AND_GAPS.md)
+- [`contracts/TruckERP_Shared_Document_Parsing_Architecture.md`](./contracts/TruckERP_Shared_Document_Parsing_Architecture.md)
+- [`TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](./TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md)
+- [`CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](./CURRENT_PDF_LOAD_PATHS_AND_GAPS.md)
 
 ---
 

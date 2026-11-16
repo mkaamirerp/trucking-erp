@@ -1,6 +1,11 @@
-# TruckERP Fuel Card Adjustments — TODO
+# TruckERP Fuel Card Adjustments — TODO (Historical)
 
-**Status:** TODO / future Fuel operationalization. Do not implement during BVD Implementation 1 source-review acceptance.
+> [!NOTE]
+> **RETIRED LOCAL CHECKLIST**
+> Canonical Fuel Architecture: [`docs/fuel/MASTER.md`](./MASTER.md).
+> All active backlog items across TruckERP are tracked solely in root [TODO.md](../../TODO.md).
+
+**Status:** RETIRED / CONSOLIDATED INTO MASTER.MD
 
 **Design:** `docs/fuel/FUEL_CARD_ADJUSTMENTS.md`
 

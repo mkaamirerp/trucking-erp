@@ -8,11 +8,11 @@
 
 **Current parser truth:**
 
-- [`TruckERP_Shared_Document_Parsing_Architecture.md`](./TruckERP_Shared_Document_Parsing_Architecture.md)
+- [`contracts/TruckERP_Shared_Document_Parsing_Architecture.md`](./contracts/TruckERP_Shared_Document_Parsing_Architecture.md)
 - [`TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](./TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md)
-- [`LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](./LOAD_LAB_WORKSPACE_PARITY_NOTE.md)
+- [`lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](./lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md)
 
-Earlier pipeline/rollout records are retained under [`archive/`](./archive/README.md); they are not current parser implementation authority.
+Earlier pipeline/rollout records are retained under [`archive/`](../archive/README.md); they are not current parser implementation authority.
 
 ---
 
@@ -99,7 +99,7 @@ Fuel and Toll document parsing should attach new profiles to the same shared Doc
 | **Fuel/Toll document profiles** | Architecture is locked; implementation is future unless separately shipped. |
 | **Persisted product parse runs** | Lab persists runs/version/debug evidence; the synchronous Load Page route remains hydration-oriented. |
 | **Async parse job** | Design-only in this snapshot. |
-| **Multi-document candidate merge** | [`MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md`](./MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md) remains future design. |
+| **Multi-document candidate merge** | [`contracts/MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md`](./contracts/MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md) remains future design. |
 | **Lab cleanup debt** | [`LoadLabCleaner.md`](./LoadLabCleaner.md) remains the cleanup ledger and must be re-audited against v2/shared-parser truth. |
 
 ---
