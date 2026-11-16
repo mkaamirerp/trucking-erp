@@ -64,11 +64,11 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - **Two screens (owner decision 2026-11-16):** the **Dispatch screen** is where all dispatch work happens (assign, reassign, cancel, edit via the load page). The **Dashboard** (`/dashboard`) is **view only** — a watch screen (loads, who is assigned, delivered, delayed / problem loads, stages, driver messages); no assign or other actions on it.
 - **Code today:** top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`), while the loads-first assign row sits on `/dashboard` (`DispatchHomeDashboard`) — the opposite of the decision. Moving it is tracked in `TODO.md`.
 
-### 0.5 Money fields
+### 0.5 Money fields (owner decision 2026-11-16)
 
-- `rate` = the rate-con (broker) rate, the load's revenue.
-- `customer_rate`: if blank on Create/Save while `rate` is set, store the RC rate in both; an explicit value (including 0) is kept. Persistence default only, not a parser rule.
-- A separate **settlement rate** (driver settlement override, blank = broker rate) was decided by the owner but is **not built** (no column today); wiring waits for Payroll. See §18 for the `customer_rate` vs settlement-rate question.
+- **Broker rate (`rate`)** = what **we bill the broker**. It comes from the rate con and **cannot be changed without a new rate con** (Upload Revised RC, §0.6), because the invoice goes to the broker or factoring company with the POD and the RC.
+- **Customer rate (`customer_rate`)** = what **we pay the owner-operator, or sell the load for to another company**. This is the settlement / resale rate; there is no separate settlement-rate field. The difference between the two is company profit.
+- Today: if `customer_rate` is blank on Create/Save while `rate` is set, the RC rate is stored in both; an explicit value (including 0) is kept.
 
 ### 0.6 Rate-con PDFs and revisions
 
@@ -1534,7 +1534,7 @@ If a retained parser or payroll doc conflicts with this master on Load/Trip sema
 5. Shared LTL Trip cost allocation formula.
 6. True one-Load concurrent quantity split (future).
 7. Assign & Send product home (Trip-only vs Load shortcut).
-8. **`customer_rate` vs settlement rate (2026-11-16):** `customer_rate` exists and defaults to the RC rate (§0.5); the owner-decided separate **settlement rate** is not built; older notes call `customer_rate` legacy. `docs/payroll_settlements/SETTLEMENT_RATE_OWNER_DECISION_2026-10-24.md` says `customer_rate` **is** the settlement rate (NULL = same as broker, never copy) — which conflicts with the copy-on-save default in §0.5. Decide one before Payroll wiring.
+8. **Blank customer rate:** copy the broker rate into `customer_rate` on save (today's code) **or** leave it empty meaning "same as broker rate" (older payroll note)? Same money either way; pick one before Payroll.
 
 ---
 
