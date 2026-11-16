@@ -54,15 +54,13 @@ export default function PeopleDirectoryOverview() {
 
   return (
     <>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "stretch", gap: 12 }}>
         <div>
           <div className="pd-eyebrow">People / Identity / Access</div>
           <h1 className="pd-title">Directory overview</h1>
-          <p className="pd-sub">One place to manage everyone in the company. Job roles live on the person; workspace login permissions are separate.</p>
         </div>
-      </div>
 
-      <div className="pd-hero">
+      <div className="pd-hero" style={{ flex: "1 1 520px" }}>
         <div>
           <div className="pd-eyebrow">Administration workspace</div>
           <p style={{ margin: "0 0 7px", fontSize: 20, fontWeight: 700 }}>One person. One profile. Every responsibility.</p>
@@ -81,6 +79,7 @@ export default function PeopleDirectoryOverview() {
             Open directory
           </button>
         </div>
+      </div>
       </div>
 
       <div className="pd-tiles">
