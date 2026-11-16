@@ -9,10 +9,8 @@ export const PEOPLE_DIR = {
   terminated: `${OPS.PEOPLE}/terminated`,
   audit: `${OPS.PEOPLE}/audit`,
   signIns: `${OPS.PEOPLE}/sign-ins`,
-  legacy: `${OPS.PEOPLE}/legacy`,
   person: (id: number | string, tab?: string) =>
     tab ? `${OPS.PEOPLE}/${id}/${tab}` : `${OPS.PEOPLE}/${id}`,
-  legacyPerson: (id: number | string) => `${OPS.PEOPLE}/legacy/${id}`,
 } as const;
 
 export const PERSON_TABS = [

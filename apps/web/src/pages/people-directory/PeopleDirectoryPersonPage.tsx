@@ -9,7 +9,7 @@ import {
   type PeopleDetail,
   type SignInSecurity,
 } from "../../api";
-import { PersonDetailView } from "../PeopleWorkspacePage";
+import { PersonDetailView } from "./PersonDetailView";
 import { PEOPLE_DIR, PERSON_TABS, type PersonTabId } from "./constants";
 import { computePersonAttentionDots } from "./personAttentionDots";
 import { lifecycleLabel, lifecyclePillClass, personDisplayName } from "./peopleDirectoryUtils";
@@ -26,6 +26,8 @@ export default function PeopleDirectoryPersonPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
+  const [openDocumentRequest, setOpenDocumentRequest] = useState(false);
   const [detailNonce, setDetailNonce] = useState(0);
   const [signIn, setSignIn] = useState<SignInSecurity | null>(null);
 
@@ -71,6 +73,7 @@ export default function PeopleDirectoryPersonPage() {
     if (!Number.isFinite(id)) return;
     if ((action === "suspend" || action === "disable") && !reason?.trim()) return;
     setLifecycleBusy(true);
+    setLifecycleError(null);
     try {
       const res =
         action === "reactivate"
@@ -80,8 +83,8 @@ export default function PeopleDirectoryPersonPage() {
             : await disablePersonWorkspace(id, reason!.trim());
       setDetail(res.person);
       setDetailNonce((n) => n + 1);
-    } catch {
-      /* PersonDetailView surfaces errors on save; toolbar stays quiet on failure */
+    } catch (e: unknown) {
+      setLifecycleError(e instanceof Error ? e.message : `${action} failed.`);
     } finally {
       setLifecycleBusy(false);
     }
@@ -366,6 +369,12 @@ export default function PeopleDirectoryPersonPage() {
         </div>
       </div>
 
+      {lifecycleError ? (
+        <div className="pd-note" role="alert" style={{ borderColor: "var(--pd-bad)" }}>
+          {lifecycleError}
+        </div>
+      ) : null}
+
       <div className="pd-cmd" role="toolbar" aria-label="Person actions">
         <button type="button" className="pd-cmd-btn" onClick={() => navigate(PEOPLE_DIR.person(id, "personal"))}>
           Edit
@@ -382,7 +391,10 @@ export default function PeopleDirectoryPersonPage() {
         <button
           type="button"
           className="pd-cmd-btn"
-          onClick={() => navigate(PEOPLE_DIR.person(id, "documents"))}
+          onClick={() => {
+            setOpenDocumentRequest(true);
+            navigate(PEOPLE_DIR.person(id, "documents"));
+          }}
         >
           Request documents
         </button>
@@ -446,7 +458,13 @@ export default function PeopleDirectoryPersonPage() {
           ))}
         </nav>
         <div className="pd-bmain pd-embed-legacy">
-          <PersonDetailView key={detailNonce} embedInDirectory directoryTab={activeTab} />
+          <PersonDetailView
+            key={detailNonce}
+            detail={d}
+            directoryTab={activeTab}
+            autoOpenDocumentRequest={openDocumentRequest}
+            onDocumentRequestOpened={() => setOpenDocumentRequest(false)}
+          />
         </div>
       </div>
     </div>

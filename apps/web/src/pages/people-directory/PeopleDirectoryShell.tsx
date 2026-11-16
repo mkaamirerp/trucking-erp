@@ -18,7 +18,6 @@ function matchPersonRoute(pathname: string): { personId: number } | null {
     "terminated",
     "audit",
     "sign-ins",
-    "legacy",
     "overview",
   ]);
   if (reserved.has(parts[0])) return null;
@@ -140,10 +139,6 @@ function ShellInner() {
           </NavLink>
           <NavLink to={PEOPLE_DIR.signIns} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
             Sign-in log
-          </NavLink>
-          <div className="pd-grp">Until parity verified</div>
-          <NavLink to={PEOPLE_DIR.legacy} className={({ isActive }) => (isActive ? "pd-active" : undefined)}>
-            Classic people UI
           </NavLink>
         </nav>
         <div className="pd-main">

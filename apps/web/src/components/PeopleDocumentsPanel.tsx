@@ -439,6 +439,8 @@ export default function PeopleDocumentsPanel({
   agreements,
   section = "license",
   onDocumentsMutated,
+  autoOpenRequest = false,
+  onAutoOpenRequestHandled,
 }: {
   personId: number;
   hasDriverRole?: boolean;
@@ -447,7 +449,11 @@ export default function PeopleDocumentsPanel({
   section?: PeopleDocumentsPanelSection;
   /** Called after upload/review/request so paired instances can resync. */
   onDocumentsMutated?: () => void;
+  /** Opens the request-documents modal once documents have loaded (license section only). */
+  autoOpenRequest?: boolean;
+  onAutoOpenRequestHandled?: () => void;
 }) {
+  const [docsReady, setDocsReady] = useState(false);
   const [docs, setDocs] = useState<PeopleDocumentOut[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -500,6 +506,8 @@ export default function PeopleDocumentsPanel({
       setFileHints(hints);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load documents");
+    } finally {
+      setDocsReady(true);
     }
   }, [personId]);
 
@@ -605,6 +613,13 @@ export default function PeopleDocumentsPanel({
     setRequestSelection(sel);
     setRequestModalOpen(true);
   };
+
+  useEffect(() => {
+    if (!autoOpenRequest || !docsReady || section !== "license") return;
+    openRequestModal();
+    onAutoOpenRequestHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenRequest, docsReady, section]);
 
   const step4Block = (
     <div>

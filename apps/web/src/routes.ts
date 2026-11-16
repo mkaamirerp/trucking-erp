@@ -15,7 +15,6 @@ export const OPS = {
   /** People — maintained person master (directory + core edit). */
   PEOPLE: "/operations/people",
   PEOPLE_DIRECTORY: "/operations/people/directory",
-  PEOPLE_LEGACY: "/operations/people/legacy",
   PEOPLE_DETAIL: (id: number | string) => `/operations/people/${id}`,
   PEOPLE_DETAIL_TAB: (id: number | string, tab: string) => `/operations/people/${id}/${tab}`,
   DISPATCH: "/dispatch",
