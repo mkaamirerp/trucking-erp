@@ -409,6 +409,15 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ---
 
+## DL parser — code notes from the docs cleanup (2026-11-16)
+
+Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
+
+- [ ] **Canadian AAMVA dates:** `app/services/dl_pdf417.py` `_parse_date` tries `%Y%m%d`, `%m%d%Y`, `%d%m%Y`. Rule: Canadian issuer (IIN / `DCG`) → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → `None` (manual entry).
+- [ ] **Legacy endpoints:** `app/routers/onboarding.py` — `POST /api/v1/onboarding/driver-license/ocr` (placeholder, empty) and `/driver-license/confirm` (legacy `drivers` row + `driver_profiles` mirror). Not used by the web app; remove with the legacy driver tables (Identity item 8a).
+
+---
+
 ## RBAC — Casbin (`app/authz/`)
 
 **Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.
