@@ -422,9 +422,10 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 - [ ] **Combined final approval:** approval must complete onboarding; today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
 - [ ] **Segmented HR final approval on People:** first approval = screening only; HR final approval from the People page does not exist yet.
-- [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, every role.
+- [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, all 8 roles.
 - [ ] **Hired record:** no `hired_at` / `hired_by` on `people` (migration needs owner approval).
-- [ ] **Screened-only people are dispatchable:** eligibility accepts any `APPROVED` driver application; must require the final approval.
+- [ ] **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application; must require the final approval.
+- [ ] **All 8 roles:** only one application type works; the other 7 are refused. Routes/file names (`driver_onboarding.py`, `/api/v1/driver-onboarding`, `driver-compensation-setup`) are role-specific and must become role-neutral.
 - [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
 
 ## RBAC — Casbin (`app/authz/`)

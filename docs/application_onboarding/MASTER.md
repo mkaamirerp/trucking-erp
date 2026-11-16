@@ -9,7 +9,7 @@
 
 ## 1. Owner rules (2026-11-16)
 
-1. **Driver is a role**, like Dispatcher, HR, Mechanic. Onboarding rules are written for every role; Driver is only the first one built. Owner-operator is **not** a role (it is `employment_relationship_type` on `people`).
+1. **One onboarding for all 8 roles** (`DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`). Every rule in this file applies to every role; no role shapes the workflow. Owner-operator is **not** a role (it is `employment_relationship_type` on `people`).
 2. **Combined mode (small company):** everything is done in Onboarding. The one approval there is **final**: the applicant is hired and moves to People. No second button.
 3. **Segmented mode:** the hiring manager **screens** the application in Onboarding (first approval = screening only). The person then appears in People waiting for HR. **Payroll/HR gives the final approval from the People page.**
 4. **People is a directory** (like Azure AD). There is **no separate HR page**. The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
@@ -20,20 +20,19 @@
 
 ## 2. Built flow (code today)
 
-Routes: `app/routers/driver_onboarding.py` (`/api/v1/driver-onboarding`) and `app/routers/admin_onboarding.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
+Routes (file and prefix still carry the old "driver" name): `app/routers/driver_onboarding.py` (`/api/v1/driver-onboarding`) and `app/routers/admin_onboarding.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
 
 1. **Invite:** admin checks the email (`invite-check`) and creates a link (`invite-link`, valid 60 days, only the hash is stored). `resend-link` issues a new one; links are revoked at approval.
-2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`), uploads the licence (DL Parser) and documents (`document-upload`). Status `DRAFT`.
+2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`) and uploads documents (`document-upload`); a licence goes through the DL Parser. Status `DRAFT`.
 3. **Submit** → `SUBMITTED`.
 4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
-5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves driver compensation (`driver-compensation-setup`); `combined-driver-approve-readiness` blocks approval until classification and compensation are saved.
+5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; approval is blocked until both are saved (code today: `driver-compensation-setup`, `combined-driver-approve-readiness`).
 6. **Approve** (§3) or **reject** (`reject`, `reject-again`).
 7. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
 
 - `status`: `DRAFT → SUBMITTED → APPROVED | REJECTED`.
 - `setup_status`: `pending → pending_downstream` at approval (both modes) → `complete` at `complete-onboarding`. `current_workflow_lane` is a queue hint only.
 - Mode setting: `person_setup_ui_mode` (platform DB), `combined` (default) or `segmented`.
-- Role coverage: only **DRIVER** is built end to end; other application types (`APPLICATION_TYPES`: the 8 role codes) are shown disabled and refused by the backend.
 
 ---
 
@@ -63,23 +62,24 @@ After approval:
 
 1. **Combined is not final at approval:** `setup_status_after_approval` sets `pending_downstream` in both modes, and an extra `complete-onboarding` click is needed.
 2. **Segmented has no HR final approval on People.** Today the first approval does everything.
-3. **Employee ID:** `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes and **only** for DRIVER applications with `company_driver` / `owner_operator`.
+3. **Employee ID:** `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes, and only for one role type (`DRIVER` with `company_driver` / `owner_operator`).
 4. **No hired record:** `people` has no `hired_at` / `hired_by`.
-5. **Screened-only people are dispatchable:** dispatch eligibility accepts any `APPROVED` driver application (People MASTER §4).
-6. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.
+5. **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application (People MASTER §4).
+6. **Only one role works end to end:** the 7 other application types are shown disabled and refused by the backend; the routes, file names and compensation setup are named after one role.
+7. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.
 
 ---
 
 ## 5. Future: one onboarding engine for every role (design, not built)
 
-- One engine for every person; Driver is its first consumer, not its shape.
+- One engine for every person and every role.
 - Keep separate: **role** (`person_roles`), **application type** (which form), **employment relationship** (on `people`), **pay classification** (`Payee.worker_type`, Payroll), **work scope** (local, cross-border, yard…), **jurisdiction**.
-- Owner-operator = Driver requirements **plus** additive business, insurance, contract and equipment requirements. Changing relationship never creates a new Person.
+- A person can hold several roles; requirements are the union (e.g. Dispatcher + Safety). Employment relationship adds requirements (e.g. owner-operator adds business, insurance, contract, equipment). Changing role or relationship never creates a new Person.
 - Requirements are definitions with explicit applicability rules (role, scope, jurisdiction, relationship, policy profile); what applied is frozen per application.
-- Evidence and requirements are many-to-many; a company-level document can satisfy several drivers of the same business.
-- Readiness has separate axes: person capability, business/relationship, truck/trailer. Assignment-ready is where they meet.
+- Evidence and requirements are many-to-many; one document can satisfy several requirements or several people.
+- Readiness has separate axes (person, business/relationship, equipment); each module decides what it needs.
 - Reuse the existing document-request flow; no upload subsystem per role.
-- Licence, abstract, medical and drug/alcohol testing are separate requirements. Licence address is evidence, not the People contact address. SIN is collected at the payroll stage under stricter RBAC.
+- Each credential or test is its own requirement (e.g. mechanic certificate, forklift, licence, medical). An address on a credential is evidence, not the People contact address. SIN is collected at the payroll stage under stricter RBAC.
 - Before any schema: a foundation report that reconciles with existing `people`, `person_credentials`, `Payee`, trucks/trailers and Dispatch.
 
 ---
@@ -88,4 +88,4 @@ After approval:
 
 - Which requirements/documents each role needs.
 - How existing People are recognised as hired at cut-over (no invented dates or actors).
-- Whether the owner-operator track is a new application type or a Driver template.
+- Whether an employment relationship (e.g. owner-operator) gets its own application type or a template on top of the role's form.
