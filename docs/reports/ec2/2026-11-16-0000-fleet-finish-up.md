@@ -1,4 +1,4 @@
-# Fleet finish-up — branch people-slice-1, commit 41379ec. LIVE on demo (rebuild only, no migration; images pruned, 9.7 GB free).
+# Fleet finish-up — branch people-slice-1, commit b0ed01d. LIVE on demo (rebuild only, no migration; images pruned, 9.7 GB free).
 - 1) Truck duplicate VIN now a field error under VIN "VIN is already in the database" (create + edit, case-insensitive), same shared check as trailers; a badly formed VIN is still only a warning on both (tested).
 - 2) Trailer form: "Axle configuration" (Single 1 / Tandem 2 / Tridem 3 -> num_axles) and "Size" (53/48/45/40/28 ft or Other + feet -> length_ft); odd saved values show as Other / "N axles (existing)". No new columns.
 - 3) Truck create writes one truck_ownership_history row (ownership type, from now, reason "created", payee empty); nothing on edit; trailers none. NOTE: Fuel reads that table (I did not check or run Fuel, as instructed).
