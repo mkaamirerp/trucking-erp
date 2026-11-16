@@ -54,9 +54,9 @@ Canonical one-page rule: [`docs/shared/product/PEOPLE_DIRECTORY_AND_ROLES.md`](.
 - **Database scope:** Cursor reports `tenant_demo` remains at `x5y6z7a8b9c0` for the isolated release; tenant DW-1/I14 migrations are **not** authorized on production tenants without separate owner approval.
 - **Status convention for rows below:** `LIVE CODE REPORTED — ACCEPTANCE PENDING` means included in the reported isolated release, **not** independently demonstrated correct in production. `PARTIAL` means the full work-item acceptance contract is still open. **Load Integrity is not Gold.**
 
-## WORKSTREAM NOTE — Casbin/RBAC (paused, not superseded)
+## RBAC
 
-**Owner decision (2026-10-15):** Investigate application-wide authorization and establish a reusable Casbin permission foundation **in parallel with** remaining Load Integrity gaps. Default-off Casbin Loads pilot exists on `main`; full RBAC rollout is **not** verified. Authentication alone is not authorization. **No deploy** without separate owner approval.
+Access control (Casbin) is owned by [`../rbac/MASTER.md`](../rbac/MASTER.md). This master does not define permissions.
 
 ---
 

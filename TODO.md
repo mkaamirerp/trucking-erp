@@ -373,25 +373,13 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ---
 
-## RBAC — Casbin authorization (`app/authz/`)
+## RBAC — Casbin (`app/authz/`)
 
-**Authority:** `docs/load_trip/MASTER.md` — *WORKSTREAM NOTE — Casbin/RBAC (paused, not superseded)*. Operational contracts: `app/authz/STARTUP_AND_ROLLBACK.md`, `app/authz/DECISION_REPORT.md`.
+**Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.
 
-| Layer | Status on `main` (`3e3bdab`) |
-|-------|------------------------------|
-| **Implementation** | **Done (foundation + pilot code).** Casbin 1.41.0; Phase 0 loader/model/policies; capability catalog; shadow comparison; simulated decision matrix; route inventory; **default-off** Loads pilot (`CASBIN_LOAD_PILOT_ENFORCEMENT`, four `/api/v1/loads` routes). Primary landing commit: `c46490f`. |
-| **Integration** | **Partial.** Pilot is wired but **off by default**; legacy role/entitlement gates remain authoritative for almost all routes. Full module enforcement and UI are not rolled out. |
-| **Verification** | **Partial.** Substantial unit coverage on `main` (`tests/test_authz_phase0.py` … `test_authz_phase4c.py`, `test_authz_shadow.py`, `test_authz_matrix.py`, etc.). Live pilot-on regression and production-image proof are **open** (separate from Load Integrity F1). |
-| **Future enhancements** | Tenant-admin Roles & Access UI; custom tenant roles; expand enforcement beyond Loads pilot; resolve pending cells in `DECISION_REPORT.md`; AGY P2-C frontend/navigation alignment — **product backlog**, not missing core implementation. |
-
-**Remote branches (historical / integration candidates — do not auto-merge):**
-
-- `origin/casbin-integration` — 16 commits not on `main` (e.g. Load audit-identity alignment, FastAPI pilot auth tests, `docs(authz)` contract notes). **Diverged below `main`** on Load/F1 (`loads.py` / router differ); needs owner replay onto current `main`, not a wholesale merge.
-- `origin/casbin` — earlier Casbin line (14 commits not on `main`; largely superseded by the port in `c46490f`).
-- `origin/casbin-prod-6919ec0` — isolated release `6919ec0` line + `f9c9067` production-schema Casbin candidate; not the current `main` integration target.
-
-**Historical review markdown** (`docs/reviews/CASBIN_RBAC_*.md` in local WIP or backup) is **inspection evidence**, not a second implementation. Do not treat proposed permissions or matrix `pending` rows as “Casbin not built.”
-
+- [ ] **Design** — merge the owner's RBAC logic onto Casbin (MASTER §3–§6): areas/fields/actions, built-in policies, per-person add-ons + taken-away (deny wins), per-company policy storage, People access screen. Owner discussion first; no code until approved.
+- [ ] **Legacy (non-Casbin stored RBAC) — remove, report-first, no code until approved (noted 2026-11-16):** `app/authz/rbac_effective.py`, `rbac_enforce.py`, `rbac_load.py`, `rbac_schema.py`, `rbac_seed.py`, `rbac_starter_specs.py`, `rbac_validate.py`; `policy_resolver.py` / `matrix_items.py` (stored-policy matrix — check what Casbin code still imports); the `rbac_policy_enforcement` switch in `app/core/config.py` and its hook in `app/authz/enforce.py`; tenant tables from `rbac_policy_foundation_x5` (+ `alembic_tenant/rbac_policy_foundation_ddl.py`); `app/routers/rbac_admin.py`, `app/schemas/rbac_admin.py`, `app/services/rbac_admin_service.py`, `apps/web/src/api/rbacAdmin.ts`; User Hub page `apps/web/src/pages/AdminUserHubPage.tsx` + `adminUserHub/` (its Access tab reads the stored policies — rebuild on Casbin per MASTER §6); legacy proof tests/fixtures `tests/test_rbac_step3_proof_capture.py`, `tests/test_rbac_step4_proof_capture.py`, `tests/e2e/rbac_step3_*`, `scripts/rbac_step3_proof_run.py`, `docs/mockups/rbac_step3_proof/`, `docs/mockups/rbac_step4_proof/`.
+- [ ] Casbin pilots (Loads, Dispatch) are built and **off**; live pilot-on proof still open.
 ---
 
 ## AUTH SECURITY HARDENING — PARKED

@@ -35,7 +35,7 @@ This worktree is the **Dispatch** line on the owner’s Windows laptop. These ru
 
 ## Hooks and checks
 
-- Never use `git commit --no-verify`, and never skip or disable a hook or check. If a hook blocks a commit, STOP and report the exact error to the owner (e.g. in `docs/rbac/STEP5_STATUS.md` when the task says so).
+- Never use `git commit --no-verify`, and never skip or disable a hook or check. If a hook blocks a commit, STOP and report the exact error to the owner.
 - **Never set `TRUCKERP_PROTECTED_APPROVED` yourself; only the owner approves protected-path commits.**
 
 ## Scope
