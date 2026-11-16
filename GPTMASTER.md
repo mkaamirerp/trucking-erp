@@ -1,4 +1,8 @@
 # TruckERP — GPTMASTER
+## PLATFORM / TENANT ISOLATION — OWNER RULE (2026-11-15)
+
+Platform, Platform Admin and platform users are isolated in the **platform database**. Each tenant has its **own database, users, passwords and authentication**. **No tenant operational or user data is copied or synchronized to Platform.** The **only exception** is the tenant administrator's designated **billing and membership profile** held on Platform. Platform identities do not grant tenant access; tenant identities do not grant platform access.
+
 > Active investigation and owner-decision checkpoint · 2026-11-05 · **Not a statement that current code conforms**
 
 ## ACTIVE WORK PLAN — REMOVE/CONDENSE AFTER VERIFIED CLOSEOUT
