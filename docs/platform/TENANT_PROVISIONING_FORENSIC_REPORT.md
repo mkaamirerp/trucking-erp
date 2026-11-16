@@ -1,7 +1,7 @@
 # Tenant provisioning failure — forensic report
 
 > **Document type:** Forensic / historical analysis — **not** the canonical production operator runbook.  
-> **Tenant migrations (operators):** use `scripts/tenant_upgrade_head.sh` in `truckerp-api` with `ALEMBIC_TENANT_DATABASE_URL` set (see `docs/secrets.md`, `.cursor/rules/tenant-migrations.mdc`).  
+> **Tenant migrations (operators):** use `scripts/tenant_upgrade_head.sh` in `truckerp-api` with `ALEMBIC_TENANT_DATABASE_URL` set (see `docs/secrets.md`, `.cursor/rules/core.mdc`).  
 > Any raw `alembic -c alembic_tenant.ini …` snippets below are **legacy context, one-off repair discussion, or non-operator** — not the default prod upgrade path.
 
 **Error:** `UndefinedColumnError: column "is_primary" of relation "person_roles" does not exist`

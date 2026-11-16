@@ -175,7 +175,7 @@ Classifications from OME-01 code/test evidence (not documentation alone). **NOT 
 1. F-01 exclusivity (owner decisions recorded §11 — **design approved**; implementation gated separately).  
 2. F-02 read-only history interface.  
 3. F-03 void/correct custody (+ audit pattern for EQ).  
-Each: owner-selected branch **`Dispatch`**, tests, push when authorized, STOP for review per `gpt-review-gates.mdc` / owner workflow.
+Each: owner-selected branch **`Dispatch`**, tests, push when authorized, STOP for review per `core.mdc` / owner workflow.
 
 ---
 

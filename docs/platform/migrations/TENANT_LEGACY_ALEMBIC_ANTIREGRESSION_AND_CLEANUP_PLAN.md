@@ -1,7 +1,7 @@
 # Tenant Demo Legacy Tables — Alembic Anti-Regression Report & Permanent Cleanup Plan
 
 > **Document type:** Historical / anti-regression planning — **not** the canonical production operator runbook.  
-> **Tenant migrations (operators):** use `scripts/tenant_upgrade_head.sh` in `truckerp-api` with `ALEMBIC_TENANT_DATABASE_URL` set (see `docs/secrets.md`, `.cursor/rules/tenant-migrations.mdc`).  
+> **Tenant migrations (operators):** use `scripts/tenant_upgrade_head.sh` in `truckerp-api` with `ALEMBIC_TENANT_DATABASE_URL` set (see `docs/secrets.md`, `.cursor/rules/core.mdc`).  
 > Raw `alembic -c alembic_tenant.ini …` below is **lab / test matrix / autogenerate** — not the default prod upgrade path.
 
 ## 1. Alembic Anti-Regression Report

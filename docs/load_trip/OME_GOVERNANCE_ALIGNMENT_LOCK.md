@@ -85,7 +85,7 @@ Details, evidence, 26-scenario ledger, and decision register: [`OME_FOUNDATION_R
 
 Passing tests alone is not approval. Chat summaries are not GitHub review.
 
-**Branch policy:** Owner selected **`Dispatch`** for OME implementation and review. Repository policy in `.cursor/rules/gpt-review-gates.mdc` also references **`gpt-review`** — reconcile with owner before push/PR (workflow alignment, not an architecture conflict).
+**Branch policy:** Owner selected **`Dispatch`** for OME implementation and review. Repository policy in `.cursor/rules/core.mdc` also references **`gpt-review`** — reconcile with owner before push/PR (workflow alignment, not an architecture conflict).
 
 ---
 

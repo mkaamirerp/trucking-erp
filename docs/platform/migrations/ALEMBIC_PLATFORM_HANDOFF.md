@@ -68,7 +68,7 @@ Then run platform migrations with the **correct** config (see below).
 
 - **Platform DB migrations** MUST always use: **`alembic_platform.ini`**
 - **Tenant DB schema** is driven by **`alembic_tenant.ini`** + `alembic_tenant/versions/` (config/source-of-truth for revisions).
-- **Tenant DB operator upgrades** (prod / routine) MUST go through **`scripts/tenant_upgrade_head.sh`** inside `truckerp-api` at `/app` so **preflight** runs before `upgrade head`. Do **not** use raw `alembic -c alembic_tenant.ini upgrade head` as the default operator path—it skips preflight (see `.cursor/rules/tenant-migrations.mdc` and `docs/secrets.md`).
+- **Tenant DB operator upgrades** (prod / routine) MUST go through **`scripts/tenant_upgrade_head.sh`** inside `truckerp-api` at `/app` so **preflight** runs before `upgrade head`. Do **not** use raw `alembic -c alembic_tenant.ini upgrade head` as the default operator path—it skips preflight (see `.cursor/rules/core.mdc` and `docs/secrets.md`).
 - **Do not** use root **`alembic.ini`** for platform schema changes.
 
 ---
@@ -98,4 +98,4 @@ docker exec truckerp-api sh -lc 'set -a && . /run/secrets/truckerp.env && set +a
 
 ---
 
-That’s what Cursor (and any agent) needs to remember. See also `.cursor/rules/migrations.mdc` for the injected rule.
+That’s what Cursor (and any agent) needs to remember. See also `.cursor/rules/core.mdc` for the injected rule.

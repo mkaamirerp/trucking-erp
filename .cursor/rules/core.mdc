@@ -1,0 +1,148 @@
+---
+description: TruckERP core rules — the only always-on rule file. Way of working, safety, migrations, rebuild/verify, git and review.
+alwaysApply: true
+---
+
+# TruckERP core rules
+
+**`AGENTS.md` (repo root) is the canonical charter** (scope, STOP / REPORT / WAIT, module boundaries, test gates). Read it for every task; this file does not repeat it. Other files in `.cursor/rules/` cover one area each. If any rule conflicts with `AGENTS.md` or another rule: **STOP and report.** Do not pick a winner.
+
+---
+
+## 1. Way of working
+
+1. Restate the goal, the module, the files, and which DB (platform / tenant) is affected.
+2. Smallest safe change, one concern at a time. No refactors or cleanup unless asked.
+3. Bug fix or change in an existing module: edit the module's existing files. A new production file needs a STOP report first (`existing-module-no-new-file-without-report.mdc`).
+4. Do not change request/response contracts or status codes silently; list frontend impact for any contract change.
+5. If unsure, ask for the exact command, log or output. Never guess.
+
+### Docs (owner rule: one logic only)
+
+- Each module has **one** `MASTER.md`; open work lives only in root `TODO.md`. Business rules live in the module MASTER, never in a Cursor rule.
+- When the owner decides something, update that module's MASTER (or `TODO.md`). **Do not create new `.md` files** (reports, trackers, plans, decision records) unless the owner asks.
+- If two documents disagree, STOP and report. Never keep both; the owner picks one and the other is deleted.
+
+---
+
+## 2. Safety (no exceptions)
+
+### Secrets (SSM only)
+- API starts only via `scripts/start_api_with_ssm.sh`; secrets render to `/run/secrets/truckerp.env`.
+- Never put `DATABASE_URL`, `TENANT_DATABASE_URL`, `POSTGRES_ADMIN_URL`, `POSTGRES_PASSWORD` or any secret in `docker-compose*.yml`, code, docs, logs or commits. If the owner pastes a password, don't repeat or store it; remind him to change it.
+
+### Protected config — owner approval required
+`docker-compose*.yml`, `.env*` (except `.env.example`), `infra/nginx/*`, `scripts/start_api_with_ssm.sh`, `scripts/*ssm*.sh`, `app/core/config.py`. Describe the option and risk; ask first. The pre-commit hook (`scripts/check_protected_files.sh`) blocks these. Never use `--no-verify`, never set `APPROVED_CONFIG_CHANGE` or `TRUCKERP_PROTECTED_APPROVED` yourself. Details: `docs/shared/engineering/config-and-infra-guardrails.md`.
+
+### Platform DB vs tenant DB
+- **Platform DB** = control plane only. **Tenant DB** (one per company) = all business data, including company users and the company profile.
+- No company data is copied to Platform except the owner's billing/membership profile (`GPTMASTER.md`).
+- Tenant routes use `get_tenant_db`; platform routes use `get_db`. No cross-DB queries.
+- Every tenant query/update/delete is scoped by tenant. Rules (CI-enforced): `docs/platform/security/tenant_safety_forbidden_sql.md`.
+
+### People
+- `people` + `person_roles` (+ `person_credentials`, `people_documents`). Authority: `docs/people_driver/MASTER.md`.
+- `drivers`, `driver_profiles`, `driver_person_extensions`, `driver_phones` are **legacy**: no new logic against them.
+
+### Input vs read
+- **Strict on input** (signup, setup, forms, OCR, every POST/PUT/PATCH): validate at write time; never relax validation to fix a UI or list bug; reject or save as draft/needs-review. Phones are stored E.164 via the one shared normaliser (`TODO.md` phone rule).
+- **Permissive on read** (lists, dashboards, reports): never fail or hide a row because old data is dirty; show a warning instead.
+
+---
+
+## 3. Migrations (LOCK)
+
+### Permission
+- **No migration without owner approval of the schema change.** Before writing one: STOP report (tables/columns, why, every reader/writer, data impact, rollback). WAIT.
+- **Never edit or delete an existing migration file.** Always add a new revision.
+- **Never** `alembic stamp`, `downgrade`, hand-edit `alembic_version`, or run raw DDL against a shared database (EC2 demo, `tenant_demo`, laptop shared DB) without explicit owner approval for that exact action.
+- One schema change per revision. Migrations must be idempotent and must not silently drop or rewrite data.
+
+### Two tracks — never mix
+| Track | Config | Versions |
+|---|---|---|
+| Platform DB | `alembic_platform.ini` | `alembic_platform/versions/` |
+| Tenant DB (each company) | `alembic_tenant.ini` | `alembic_tenant/versions/` |
+
+- **Never** use root `alembic.ini`.
+- A tenant revision's `down_revision` never points at a platform revision, and the reverse.
+- Business tables live in the tenant DB only. Platform tables never go into a tenant DB.
+
+### Tenant graph: one line, one head
+- Exactly **one head**. A new tenant revision's `down_revision` = the current head.
+- Never commit a second head or a merge revision without owner approval.
+- New companies are built to `settings.tenant_alembic_target_rev` (`app/core/config.py`). Adding a tenant revision: say in the report whether the pin should move; the owner decides.
+
+### Before commit (all must pass)
+```bash
+bash scripts/check_migration_conflicts.sh
+bash scripts/ci_check_alembic_down_revision.sh
+bash scripts/ci_check_alembic_platform_tenant_ids.sh
+```
+
+### Running migrations — inside the API container only
+Tenant — **only** through the wrapper (preflight: one head, env, orphan / cross-tenant / FK checks). Never run `alembic ... upgrade` directly for tenants.
+```bash
+docker exec truckerp-api bash -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && bash scripts/tenant_upgrade_head.sh'
+```
+If preflight prints STOP: do not work around it. Report the exact output and wait.
+
+Platform:
+```bash
+docker exec truckerp-api sh -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && alembic -c alembic_platform.ini upgrade head'
+```
+- `ALEMBIC_TENANT_DATABASE_URL` must be set for any tenant command; never edit `env.py` to bypass it.
+- Rebuild the API image first so the container has the new revision (§4). After a migration: restart the API and prove the revision with `alembic -c alembic_tenant.ini current` inside the container.
+
+---
+
+## 4. Rebuild, restart, verify (owner decision 2026-11-16)
+
+After **every** code change, rebuild and restart what changed **in the same turn**. **No permission needed.** Applies to backend, UI and migrations. "Done" = proven on the **running** containers, not the git tree. Until proven, say: **"coded, not verified live."**
+
+Commands (EC2 dev host: `/home/admin/trucking_erp`, `docker compose -f docker-compose.yml`):
+
+| Changed | Run |
+|---|---|
+| Python (`app/**`), Dockerfile | `scripts/dev_reload_api.sh` |
+| UI (`apps/web/**`) | `cd apps/web && npm run build`, then `scripts/reload_nginx_web.sh` |
+| `package.json` | `npm install`, `npm run build`, then `scripts/reload_nginx_web.sh` |
+| `infra/nginx/default.conf` only | `docker compose -f docker-compose.yml exec truckerp-nginx nginx -s reload` |
+| Migration | rebuild API, run it (§3), restart API |
+
+- UI is baked into the nginx image: `docker compose restart truckerp-nginx` does **not** pick up new JS. Rebuild the image.
+- Always `docker compose` (v2), never `docker-compose`.
+- The EC2 reload scripts only rebuild **`main`** from a clean `/home/admin/trucking_erp` (built-in guard). Never bypass that guard. On another branch (e.g. the Windows laptop line): rebuild and restart **that line's own stack** after every change.
+
+Prove it:
+- API: `docker ps --filter name=truckerp-api` shows a fresh container; `docker logs --tail 50 truckerp-api` shows a clean startup; curl the changed endpoint or `docker exec truckerp-api grep -n '<new code>' /app/app/...`.
+- UI: grep a new UI string in `/usr/share/nginx/html/assets/*.js` inside `truckerp-nginx`, then check the screen in a real browser.
+- Passing tests alone is not done. Exercise the real flow end to end.
+
+Tests on the dev host:
+- `tenant_demo` / `demo.truckerp.me` only when exported explicitly: `TRUCKERP_DEV_PLAYGROUND=1`, `TRUCKERP_INTEGRATION_TENANT_SLUG=demo`, `TRUCKERP_INTEGRATION_TENANT_DB=tenant_demo`. Never default it in conftest. HTTP tests use `Host: demo.truckerp.me`.
+- CI / strict: `TRUCKERP_DEV_PLAYGROUND=0` with the isolated pytest tenant.
+- Never set `TEST_BYPASS_AUTH=1` on the running `truckerp-api` container.
+
+---
+
+## 5. Git and review
+
+| Item | Value |
+|---|---|
+| Review branch (default) | `gpt-review` → push to `origin/gpt-review`. The owner's task may name another branch; that wins. |
+| Integration branch | `main` — only after owner-approved merge |
+| EC2 review worktree | `/home/admin/trucking_erp-gpt-review` (primary `/home/admin/trucking_erp` stays on `main`) |
+
+After each logical change:
+1. Run the relevant tests; rebuild and prove live (§4).
+2. Commit only the changed files (no secrets, private PDFs, unrelated dirty work).
+3. Push to the review branch.
+4. Report: full commit SHA, changed files, behaviour changed, tests passed/failed with counts, how it was proven live, known limitations, shared modules touched.
+5. **STOP.** Do not start the next checkpoint without owner approval.
+
+- Review needs **pushed code on GitHub**; a summary is not evidence. Passing tests ≠ review approval.
+- Incomplete or failing: say so, mark **NOT READY FOR MERGE**, then STOP.
+- New modules / big refactors: separate reviewable commits per layer — 1 schema/architecture → 2 business logic → 3 transactions/security → 4 API/integration → 5 final review. STOP after each. Small fixes may be one checkpoint.
+
+Never, without the owner: merge into `main`; run production migrations or modify production data; force-push; reset or discard uncommitted work in another worktree (e.g. `/home/admin/trucking_erp`).

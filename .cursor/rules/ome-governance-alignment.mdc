@@ -29,7 +29,7 @@ Required before substantial OME work: `AGENTS.md`, `docs/load_trip/MASTER.md`, `
 
 An instruction to install governance **does not** override this STOP. Do not invent audit findings or approve database constraints not recorded as **approved** in the reference doc.
 
-Also read before OME code: **`.cursor/rules/load-trip-master-architecture.mdc`**, **`.cursor/rules/gpt-review-gates.mdc`**, **`.cursor/rules/existing-module-no-new-file-without-report.mdc`** when adding services/files.
+Also read before OME code: **`.cursor/rules/load-trip-master-architecture.mdc`**, **`.cursor/rules/core.mdc`**, **`.cursor/rules/existing-module-no-new-file-without-report.mdc`** when adding services/files.
 
 ---
 
@@ -58,7 +58,7 @@ Implementation order: **F-01 → F-02 → F-03** (separate owner approvals). **P
 
 **F-03 (approved):** Append-only linked corrections; **review_required** on downstream conflict; no cascade void; no silent financial changes.
 
-**OME implementation branch (owner):** **`Dispatch`**. Reconcile with `gpt-review-gates.mdc` before push/PR.
+**OME implementation branch (owner):** **`Dispatch`**. Reconcile with `core.mdc` before push/PR.
 
 ---
 
@@ -72,7 +72,7 @@ At the end of **each** OME phase or contract checkpoint, deliver a written hando
 - Risks and open gaps
 - **Explicit request for owner approval** before the next OME phase or contract
 
-Do **not** start the next OME checkpoint without **explicit owner approval** (same spirit as `gpt-review-gates.mdc`).
+Do **not** start the next OME checkpoint without **explicit owner approval** (same spirit as `core.mdc`).
 
 ---
 

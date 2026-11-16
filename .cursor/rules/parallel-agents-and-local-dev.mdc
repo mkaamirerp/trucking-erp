@@ -16,12 +16,12 @@ This worktree is the **Dispatch** line on the owner’s Windows laptop. These ru
 
 - Work only in this folder on this branch. Never edit, commit in, or switch branches in another agent’s checkout without owner instruction.
 - Never work on `main`. Never push to `main`. Merging into `main` happens only after the owner approves.
-- The owner’s task names the branch to push to; that **overrides** the default `gpt-review` branch in `gpt-review-gates.mdc` when they conflict.
+- The owner’s task names the branch to push to; that **overrides** the default `gpt-review` branch in `core.mdc` when they conflict.
 - Commit and push only when the task explicitly authorizes it. Report the **full 40-character commit hash**.
 
 ## Local stack: do not touch what is not yours
 
-- Never edit `C:\ERP\Truck_erp\local.env` or reconfigure containers without owner approval. Rebuild and restart this line's stack after every code change (`rebuild-and-verify.mdc`) — no approval needed.
+- Never edit `C:\ERP\Truck_erp\local.env` or reconfigure containers without owner approval. Rebuild and restart this line's stack after every code change (`core.mdc`) — no approval needed.
 - Local site for this line: **`http://demo.localhost:8080`** (API **8000**, nginx **8080**, Postgres **5433** on this laptop).
 - If you start anything for a proof or test, clean up only what you started, and report what you stopped.
 

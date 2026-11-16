@@ -46,7 +46,7 @@ No approval → CI fails.
 
 - **Deploy / public server (canonical):**  
   `docker compose -f docker-compose.yml up -d`  
-  Rebuild API/nginx via `.cursor/rules/rebuild-and-verify.mdc`, `scripts/reload_api.sh`, and `scripts/publish_frontend.sh`.
+  Rebuild API/nginx via `.cursor/rules/core.mdc`, `scripts/reload_api.sh`, and `scripts/publish_frontend.sh`.
 
 - **Local machine (same compose as server):**  
   `./scripts/dev-up.sh` — same as **`docker compose -f docker-compose.yml`** build/up only.
