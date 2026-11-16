@@ -413,6 +413,8 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
+- [ ] **Applicant edits overwritten by a new decode:** `app/services/dl_pdf417.py` `apply_pdf417_to_intake` sets every decoded field without respecting `user_edited_fields` (the clear step respects it, the write step does not). Owner to confirm the rule: applicant edit wins, or barcode wins.
+- [ ] **No raw-photo PDF417 fallback in practice:** `driver_onboarding.py` `_confirm_applicant_dl_side` passes the confirmed image as both processed and original, so `apply_stored_cdl_back_pdf417` never tries the original upload. Decide: keep (confirmed image only) or wire the original as fallback.
 - [ ] **Canadian AAMVA dates:** `app/services/dl_pdf417.py` `_parse_date` tries `%Y%m%d`, `%m%d%Y`, `%d%m%Y`. Rule: Canadian issuer (IIN / `DCG`) → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → `None` (manual entry).
 - [ ] **Legacy endpoints:** `app/routers/onboarding.py` — `POST /api/v1/onboarding/driver-license/ocr` (placeholder, empty) and `/driver-license/confirm` (legacy `drivers` row + `driver_profiles` mirror). Not used by the web app; remove with the legacy driver tables (Identity item 8a).
 
