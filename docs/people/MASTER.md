@@ -121,8 +121,6 @@ Order: one table per change, inventory writers → readers → stop writes → m
 
 ---
 
-## 8. Conflicts found during the merge (owner to decide)
+## 8. Legacy code
 
-1. **Dispatch eligibility (§4)** still reads `drivers`; no target spec beyond "people + DRIVER role + status".
-
-Legacy code found in this review is listed in `TODO.md` (Identity item 8a).
+Legacy driver code found in the reviews is listed in `TODO.md` (Identity items 8 and 8a, People code notes). Dispatch eligibility target is in §4.
