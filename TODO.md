@@ -431,6 +431,7 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 - [x] **Old People screen (owner 2026-11-16: mark for removal):** the new directory (`apps/web/src/pages/people-directory/`) is in use; the old screen is still at `/operations/people/legacy` (`OPS.PEOPLE_LEGACY` in `apps/web/src/routes.ts`, old `PersonDetailView` in `PeopleWorkspacePage.tsx`). Claude on EC2 reports first (what the old screen has that the new one lacks, what code goes); removal only after the owner's OK.
 - [ ] **Compensation shows for one role only:** the People employment tab shows compensation only when the DRIVER role is active (EC2 report 2026-11-16-2203). Owner rule: all roles are treated the same. Separate from the old-screen removal.
+- [ ] **"+ Add person" temporary-access invite (owner 2026-11-16, see `docs/people/MASTER.md` §3A):** button is disabled; rebuild the send side of the invite (accept side `POST /api/v1/auth/accept-invite` exists), permissions via RBAC, and an access end date set by the admin with automatic removal on that date. Agree the open details with the owner first; report-first.
 - [ ] **Employment relationship is driver-only in code:** `app/schemas/driver_person_extension.py` `EMPLOYMENT_RELATIONSHIP_TYPES = {company_driver, owner_operator}`. Owner rule: relationship applies to every role (e.g. employee, contractor, staffing/agency, owner-operator). Final value list to be agreed with the owner before code.
 
 ## RBAC — Casbin (`app/authz/`)
