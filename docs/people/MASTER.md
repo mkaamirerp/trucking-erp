@@ -77,10 +77,10 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 ## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built)
 
 - For someone who needs time-limited access without being hired: e.g. a contract auditor, someone checking payroll, a temporary dispatcher.
-- The admin sends an invite from the People "+ Add person" button; what the person can see is set by RBAC permissions.
+- The admin sends an invite from the People "+ Add person" button and **picks the role when creating it**. The person **shows in People**. What they can see is set by RBAC permissions.
 - **The admin sets the date access ends**; access is removed automatically on that date.
 - Hiring still goes through Onboarding only.
-- Code today: the button is disabled; the accept side exists (`tenant_user_invites`, `POST /api/v1/auth/accept-invite`); the send side was removed (TODO 3b); there is no access end date (only the link expires). Details to agree before code: whether the person gets a `people` row, and which permissions can be given.
+- Code today: the button is disabled; the accept side exists (`tenant_user_invites`, `POST /api/v1/auth/accept-invite`); the send side was removed (TODO 3b); there is no access end date (only the link expires).
 
 ---
 
