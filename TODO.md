@@ -395,6 +395,20 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ---
 
+## Security — dev DB inspector password (found 2026-11-16, URGENT)
+
+- [ ] **Check EC2 now:** does `/api/v1/tools/…` (DB inspector, `/tools/diagnostics`) answer on `demo.truckerp.me`? It is only mounted when `allow_tenant_resolution_shortcuts` is on in an allowed environment. If it answers, set a private `TOOLS_DEV_PASSWORD` (and `TOOLS_DEV_SECRET`) in SSM or turn the flag off.
+- [ ] **Code (report-first):** `app/tools/dev_tools_auth.py` hard-codes `DEFAULT_PASSWORD` / `DEFAULT_SECRET`; the same password was printed in the deleted `ENGINEERING_CHECKLIST.md` and is in git history of this **public** repo. Remove the defaults (refuse to mount the tools when no env password is set) and rotate.
+- [ ] **CI:** `.github/workflows/config_guard.yml` accepts an update to `docs/CONFIG_CHANGE_APPROVAL.md` as config-change approval — that file does not exist (deleted). Remove that option; keep PR title / commit message `CONFIG-CHANGE:`.
+
+---
+
+## Tech debt — pytest warnings on the login smoke run
+
+- [ ] The two canonical login smoke tests print many deprecation warnings (Pydantic v2 `Config`, FastAPI `on_event`, SQLAlchemy `datetime.utcnow`). Fix the call sites in app code / shared test utilities; never weaken or grow the two smoke files, never change login behaviour as "warning cleanup". Find the biggest sources with `pytest -W error::DeprecationWarning`.
+
+---
+
 ## RBAC — Casbin (`app/authz/`)
 
 **Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.

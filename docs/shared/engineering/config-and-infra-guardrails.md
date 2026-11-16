@@ -31,7 +31,6 @@ If the diff vs base branch changes any protected file, the **Config Guard** work
 
 - PR title contains `CONFIG-CHANGE: <reason>`
 - Any commit message in the PR contains `CONFIG-CHANGE: <reason>`
-- `docs/CONFIG_CHANGE_APPROVAL.md` is updated in the same change set with a short justification
 
 No approval → CI fails.
 
