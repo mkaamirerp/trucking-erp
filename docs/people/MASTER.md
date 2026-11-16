@@ -77,9 +77,13 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 ## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built)
 
 - For someone who needs time-limited access without being hired: e.g. a contract auditor, someone checking payroll, a temporary dispatcher.
-- The admin sends an invite from the People "+ Add person" button and **picks the role when creating it**. The person **shows in People**. What they can see is set by RBAC permissions.
-- **The admin sets the date access ends**; access is removed automatically on that date.
-- Hiring still goes through Onboarding only.
+- **Send:** the admin sends an invite from the People "+ Add person" button and **picks the role** when creating it. The audit log records who sent the link, when, and to whom.
+- **Form the person sees:** first name, last name, phone, address, company name (e.g. their audit company), and set password. Nothing else.
+- **One-time link:** it has an expiry; once the form is submitted the link expires and is **deleted** (no leftover tokens or files).
+- **Approval:** same as hiring — the person shows in People, and HR or an admin opens them there, decides the **compensation** (how they get paid) and approves.
+- **No Employee ID** for temporary access.
+- **End of access:** the admin sets the end date; access is removed automatically on that date.
+- What they can see is set by RBAC permissions. Hiring still goes through Onboarding only.
 - Code today: the button is disabled; the accept side exists (`tenant_user_invites`, `POST /api/v1/auth/accept-invite`); the send side was removed (TODO 3b); there is no access end date (only the link expires).
 
 ---
