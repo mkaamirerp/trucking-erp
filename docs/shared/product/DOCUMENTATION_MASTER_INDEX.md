@@ -35,19 +35,12 @@ Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip
 
 | Title | Path | Description |
 |---|---|---|
-| **Shared Document Parsing Architecture** | [`load_parser/contracts/TruckERP_Shared_Document_Parsing_Architecture.md`](../../load_parser/contracts/TruckERP_Shared_Document_Parsing_Architecture.md) | **Primary architecture lock: one shared Document Parser engine/pipeline with attached profiles.** Rate Confirmation is first shipped; Fuel/Toll document profiles attach to the same engine. |
-| **Load Rate Confirmation Semantic Parser Design** | [`load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md`](../../load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md) | Implemented Rate Confirmation profile contract. Defers Load/Trip lifecycle to the Load/Trip master. |
-| **Current PDF load paths and gaps** | [`load_parser/CURRENT_PDF_LOAD_PATHS_AND_GAPS.md`](../../load_parser/CURRENT_PDF_LOAD_PATHS_AND_GAPS.md) | Current route/integration reality. |
-| **Load Lab ↔ Load Workspace parity** | [`load_parser/lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md`](../../load_parser/lab/LOAD_LAB_WORKSPACE_PARITY_NOTE.md) | Lab is proving/debug; `LoadWorkspaceForm` is production. |
+| **Load Parser MASTER** | [`load_parser/MASTER.md`](../../load_parser/MASTER.md) | Rate-con PDF → form: pipeline, gates, AI provider, contract, Load Lab, regression cases. |
 | **Email Intake Filtering and Load Intake Safety** | [`email_intake/legacy_email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md`](../../email_intake/legacy_email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md) | Cross-provider intake filtering and safety. |
-| **Async Load Page Parse Job Design** | [`load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md`](../../load_parser/ASYNC_LOAD_PAGE_PARSE_JOB_DESIGN.md) | Future execution/transport model; does not redefine Trip semantics. |
 | Gmail automatic ingestion | [`email_intake/GMAIL_AUTOMATIC_INGESTION.md`](../../email_intake/GMAIL_AUTOMATIC_INGESTION.md) | Gmail Pub/Sub/watch definition of done. |
-| Multi-document candidate contract | [`load_parser/contracts/MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md`](../../load_parser/contracts/MULTI_DOCUMENT_LOAD_CANDIDATE_CONTRACT.md) | Future grouping/merge contract. |
 
 ### Load Lab evidence / cleanup
 
-- [`load_parser/lab/LOAD_LAB_BASELINE_6PDF.md`](../../load_parser/lab/LOAD_LAB_BASELINE_6PDF.md) — frozen regression evidence; not architecture.
-- [`load_parser/LoadLabCleaner.md`](../../load_parser/LoadLabCleaner.md) — cleanup ledger.
 
 ---
 

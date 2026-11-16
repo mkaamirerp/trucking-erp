@@ -159,7 +159,7 @@ Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists 
 - [ ] Keep Re-parse proposal and field-level **Change** actions non-persistent until the dispatcher deliberately accepts and saves; closing/discarding a popup must never silently approve the PDF or divert an ordinary Save into Re-parse.
 - [ ] Verify RBAC, tenant isolation, concurrency, form/verified-JSON alignment, failed-Save behavior, PDF associations and browser user acknowledgement before marking complete.
 
-**Documentation reference:** [Load Parser README](docs/load_parser/README.md). The existing PDF parser and its original field-extraction contract must remain unchanged by this TODO.
+**Documentation reference:** [Load Parser MASTER](docs/load_parser/MASTER.md). The existing PDF parser and its original field-extraction contract must remain unchanged by this TODO.
 
 ---
 
@@ -182,11 +182,20 @@ Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists 
 
 ---
 
+## Load parser — code notes from the docs cleanup (2026-11-16)
+
+Report-first, no code until approved. Details: `docs/load_parser/MASTER.md` §8.
+
+- [ ] Load Lab reads `docs/CRITICAL_EXTRACTION_CONTRACT_v1.1.json.md` (`load_lab_truckerjson_prompt.py`, `critical_extraction_v11_prompt.py`, `app/schemas/critical_extraction_v11.py`); that file is gone, so Lab runs on a short fallback prompt. Decide: retire the old Lab pipeline or point it at the production contract.
+- [ ] Stale docstrings: `load_parser_mechanical_validation.py` ("not wired into production" — it is), `load_rate_confirmation_duplicate.py` (claims an exact-PDF check — that is `load_parser_duplicate_precheck.py`).
+
+---
+
 ## Load parser — side-by-side PDF evidence verification
 
 **Status:** TODO — locked product requirement; implement after current GPT-5-mini / parser architecture validation.
 
-**Design reference:** `docs/load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md` — section **"Human verification / temporary PDF evidence review — LOCKED"**.
+**Design reference:** the checklist below is the full requirement (parser behaviour: `docs/load_parser/MASTER.md`).
 
 **Reason:** Visible source evidence is required because even a single wrong ZIP/postal code, address, appointment time, or operational reference can materially misroute or disrupt a shipment.
 
@@ -207,16 +216,6 @@ Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists 
 - [ ] Regression test that parser output cannot silently overwrite an operator correction
 
 Do **not** implement this UI in the current parser-architecture validation slice.
-
----
-
-## Load parser — digital PDF OpenAI handoff (no duplicate page text)
-
-**Status:** INCOMPLETE — not on `main`; do not treat as shipped.
-
-**Intent:** For digital rate confirmations, OpenAI receives the original PDF bytes plus rules/schema; locally extracted page text stays in `raw_text` / mechanical validation but must **not** be duplicated into `document.pages` in the AI user message (see reconciliation backup `gpt_review_reconcile_20261019_0150Z` and prior `gpt-review` worktree WIP).
-
-**Remaining before merge to `main`:** land `load_parser_openai_handoff_v2.py`, `load_document_parse_rate_con.py`, guarded + digital handoff tests; TQLRC regression; owner review. **Do not** label parser module Gold until batch results are reviewed.
 
 ---
 
