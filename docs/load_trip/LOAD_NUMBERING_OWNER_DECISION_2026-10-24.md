@@ -4,7 +4,6 @@
 
 **Authority:** Operator identifier rules align with [`.cursor/rules/owner-product-rules.mdc`](../../.cursor/rules/owner-product-rules.mdc) (“Load identifiers — do not mix”). Architecture and migration work must still respect [`load_trip/MASTER.md`](./MASTER.md) and tenant migration locks.
 
-**Related investigation:** [`LOAD_NUMBERING_READ_ONLY_REPORT_2026-10-24.md`](./LOAD_NUMBERING_READ_ONLY_REPORT_2026-10-24.md).
 
 ---
 

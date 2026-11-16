@@ -477,5 +477,4 @@ See **§7**. Corrections append-only, linked, reconcile when safe, **`review_req
 
 - [`MASTER.md`](./MASTER.md) — architecture authority (unchanged by OME governance)  
 - [`OME_GOVERNANCE_ALIGNMENT_LOCK.md`](./OME_GOVERNANCE_ALIGNMENT_LOCK.md)  
-- [`EQ01_MIGRATION_TARGETS.md`](./EQ01_MIGRATION_TARGETS.md)  
 - [`AGENTS.md`](../../AGENTS.md)
