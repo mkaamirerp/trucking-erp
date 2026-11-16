@@ -13,7 +13,7 @@ Driver pay, owner-operator settlement, pay runs, and settlement liability/paymen
 
 - [`PAYROLL_OO_FUEL_SETTLEMENT_LINKAGE.md`](./PAYROLL_OO_FUEL_SETTLEMENT_LINKAGE.md) — fuel deduction timing vs settlement
 - [`HR_PAYROLL_ONBOARDING_LOGIC_ANCHOR.md`](./HR_PAYROLL_ONBOARDING_LOGIC_ANCHOR.md) — onboarding / compensation entry points
-- Load commercial semantics: [`../load_trip/MASTER.md`](../load_trip/MASTER.md), [`.cursor/rules/owner-product-rules.mdc`](../../.cursor/rules/owner-product-rules.mdc)
+- Load commercial semantics: [`../load_trip/MASTER.md`](../load_trip/MASTER.md)
 
 ## Current behavior — modern vs legacy pay (moved from People docs, as of 2026-10-30)
 

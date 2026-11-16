@@ -45,7 +45,7 @@ A job/queue/background-worker design may change **when and where** the shared pa
 
 ## Re-parse — owner rules, locked 2026-10-28
 
-Re-parse reads a PDF again on a load that is already chosen and shows what differs. The locked rules are in [`.cursor/rules/owner-product-rules.mdc`](../../.cursor/rules/owner-product-rules.mdc) under **RE-PARSE (owner rules, locked 2026-10-28)**.
+Re-parse reads a PDF again on a load that is already chosen and shows what differs. The rules (parked) are in §0.6 of [`../load_trip/MASTER.md`](../load_trip/MASTER.md) under **RE-PARSE (owner rules, locked 2026-10-28)**.
 
 ## Dispatcher verification and approval — OWNER-LOCKED TODO (2026-10-28)
 

@@ -20,18 +20,83 @@ The master remains authoritative until an **owner-approved decision** explicitly
 
 A new decision / phase / index / tracker document does **not** silently supersede this master and must not be reintroduced as a second Load/Trip authority.
 
-### Operator Workflow Precedence Exception
-As codified in [`.cursor/rules/owner-product-rules.mdc`](../../.cursor/rules/owner-product-rules.mdc) and [`docs/shared/product/DOCUMENTATION_MASTER_INDEX.md`](../shared/product/DOCUMENTATION_MASTER_INDEX.md):
-- **Owner product rules for operator workflow OVERRIDE this file** on operator UX intent (dispatch home, load-first assignment, workspace promote → ready, mark-ready scope).
-- Do **not** STOP solely for workflow conflicts between owner product rules and this master; implement per owner product rules.
-- For all non-workflow architecture (schemas, models, database contracts, tenant isolation, financial immutability, trip numbering, custody), this master remains the sole unchallengeable authority.
-
 After an approved architecture change:
 
 1. update **this** master,
 2. then implement.
 
 **Required-read scope:** Load, Trip, TripLoad, Dispatch, Trip Container, Load Workspace, Trip Workspace, assignment, `Load.status`, `Trip.status`, trip number, `dispatch_trips`, `active_trip_id`, custody, terminal/yard, handoff, recovery/repower, LTL, operational board/planning queue, payroll/read-model dependencies involving Load/Trip.
+
+### Owner product rules live in this file
+
+The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 from `.cursor/rules/owner-product-rules.mdc`, `trip-container-dispatch-boundary.mdc`, `load-trip-master-architecture.mdc`, `ome-governance-alignment.mdc`, and the load-numbering / draft / OME docs, all deleted). **On operator workflow and UX, §0 wins** over older text further down this file; on schema, custody, tenant isolation and financial immutability the rest of this file applies. If §0 and another section disagree, report it — do not pick one.
+
+---
+
+## 0. Owner product rules (operator workflow)
+
+### 0.1 Small-carrier load flow
+
+1. **Parse rate con → review → Create load** → the load is stored `ready` and is **available to dispatch** at once. No "Mark ready" step on this path. Create load lands on the load page in one click.
+2. **Drafts** (`load_workspace_drafts`) are only **"Save for later"** for incomplete work. No `loads` row exists until **Create load** (promote). Promote inserts `ready` with **no** completeness gate (no broker / broker load # / stop gate); the dispatcher fixes gaps on the load page.
+3. **Create load from a parsed PDF is never field-blocked** for missing optional fields ("not provided" hints are fine).
+4. **Manual load — required fields only:** pickup city + state/province, delivery city + state/province, pickup and delivery date/time (picker, month-first typed mask, or **"Anytime"**). Everything else optional.
+5. `POST /api/v1/loads` and email intake still create `draft` until `mark_load_ready` (legacy). Do not remove that guard without owner approval.
+
+### 0.2 Words on screen
+
+- Operators never see **"workspace"** or **"Ready"**. A stored `ready` load with no open trip / future plan shows as **Unassigned**. Labels: **Draft, Unassigned, Assigned, In transit, Delivered, Cancelled** (derived in the frontend; no new stored statuses).
+- `ready` is not execution: it does not assign, create a trip, dispatch or start movement.
+
+### 0.3 Load identifiers (never mix)
+
+- **Broker load # / PO #** = the broker's reference from the rate con (`broker_load_reference`). Label it "broker" or "PO", never "load number".
+- **Load number** = **our** internal number (`load_number`): `<Mon>-<YY>-<NNNN>` (e.g. `Oct-26-0001`), month/year from the load's **creation time in the company time zone** (default `America/Toronto`), counter **per tenant per month**, resets monthly, ≥ 4 digits (grows past 9999, never truncated or reused), minted race-safely by one minter for every create path (`app/services/load_numbering.py` `mint_next_load_number`). Existing loads keep their numbers.
+- **Load numbers are system-minted and nobody can edit them.** The parser never writes `load_number`.
+
+### 0.4 Dispatch and assignment
+
+- **Loads-first:** loads not on an open trip are shown for dispatch; the dispatcher **assigns a driver to a load** (e.g. drag); **the Trip is created automatically**. Dispatchers are not required to "Create Planned Trip" or search an empty trip as the first-leg flow.
+- **Trip Container** (`/trips/:id`, `TripWorkspacePage`) = trip detail and execution (membership, equipment, movement, custody). Backend says Trip; operators may say Dispatch — same thing, not a second app.
+- **Load page** = load directory + commercial / document detail, not the execution control center.
+- Legacy `/dispatch` (`DeprecatedDispatchPage`) = visual salvage only; no new logic there. Never revive `Load.status = dispatched`; never write `dispatch_trips` from new Trip flows.
+- Follow-up / onward movement (in-progress load, yard, future plan) is a separate path (§9A).
+- **Screens in code today (2026-11-16):** top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`); `/dashboard` renders `DispatchHomeDashboard` (holds the loads-first assign row). Which screen is "Dispatch home" vs the watch-only Dashboard is an **open owner decision** (see §18) — do not move screens until decided.
+
+### 0.5 Money fields
+
+- `rate` = the rate-con (broker) rate, the load's revenue.
+- `customer_rate`: if blank on Create/Save while `rate` is set, store the RC rate in both; an explicit value (including 0) is kept. Persistence default only, not a parser rule.
+- A separate **settlement rate** (driver settlement override, blank = broker rate) was decided by the owner but is **not built** (no column today); wiring waits for Payroll. See §18 for the `customer_rate` vs settlement-rate question.
+
+### 0.6 Rate-con PDFs and revisions
+
+- Every load created from a PDF keeps a viewable RC PDF (`load_commercial_evidence`); missing PDF after promote is a bug. "Open in new tab" opens inline, never downloads.
+- **Revised rate con (current flow):** the dispatcher opens the load, edits fields by hand and uses **Upload Revised RC** (stores the new PDF, keeps every older one). Save returns to where the dispatcher started.
+- **Re-parse is parked:** code kept, button hidden (`REPARSE_UI_ENABLED = false` in `LoadWorkspacePage.tsx`). If revived, the locked rules are: re-parse never changes the form; AI compares the saved corrected JSON with the new PDF's JSON and lists changed fields; a popup offers per-field "Change"; Save replaces the saved JSON and keeps all PDFs; a new PO is a normal change; hard stop for non-RC / unreadable files, warning (with recorded reason) when broker / load # / stops disagree.
+
+### 0.7 Dispatcher authority and conflict alerts (2026-11-02)
+
+- Inform; never replace dispatch judgment with system guesses. Override-eligible conflicts (old trip assignment, schedule/resource overlap, equipment attached elsewhere, unconfirmed placement, shop flag) show a specific modal: **Cancel / Proceed anyway**. Proceed needs authorized dispatch, a fresh check, audit (actor, reason, before/after) and one atomic operation.
+- Never assume a trailer's location or contents from assignment or time. A plan is never physical fact.
+- Assigning a trailer to a future Trip changes **planned** assignment only; it never claims a hook or deletes the prior physical link. A confirmed physical change goes through the equipment writers (release old + record new, atomically, audited). Trip completion does not detach a trailer.
+- Freight custody is independent of equipment/trip changes; use normal custody transitions or append-only corrections (§12E).
+- Hard stops stay hard (invalid IDs, tenant/auth/RBAC, stale writes, contradictory immutable history, invalid lifecycle, DB integrity) — shown as a clear alert with **no** "Proceed anyway".
+
+### 0.8 Equipment suggestions (2026-10-25)
+
+- One backend equipment-association policy for every screen (`app/services/equipment_assignment_policy.py`); no per-screen guesses.
+- A driver's usual truck is not proof of current attachment; driver↔truck, truck↔trailer hook and duty status are three separate facts. Delivering or going off duty does not unhook a trailer; only an explicit drop does.
+- Picking a driver suggests his confirmed current truck and its hooked trailer; with no current truck, suggest a dedicated/default truck without claiming attachment or inferring a trailer. City drivers have no assumed default. Picking a truck suggests its confirmed current driver and trailer; multiple/missing = human picks.
+- Suggestions are editable before confirmation; unknown or conflicting evidence = blank + warning. Equipment on a future Trip does not change current physical attachments. Trip is the only assignment authority (no Load-level assignment writes).
+
+### 0.9 Reporting Load/Dispatch work
+
+- Every task report states the **dispatcher step count before and after** the change (numbered operator actions on the happy path).
+- Done = the full journey run in a real browser, a screenshot per step. Tests alone are not done.
+- Before touching the Trip page, Load page or legacy board UI, say whether the change is visual salvage, Trip read-model integration, operational mutation, or legacy cleanup.
+
+---
 
 ## Shared vocabulary — People directory vs occupational roles
 
@@ -478,13 +543,9 @@ Owns:
 
 **Locked product identity:** Trip Container = **trip detail / execution** (`TripWorkspacePage`). Operator language may say “Dispatch”; backend may say “Trip.” That must **not** imply a second lifecycle from `Load.status` lanes.
 
-### Dispatch home (`/dashboard`)
+### Dispatch screen
 
-**Dispatch home** = **`DispatchHomeDashboard`** at **`/dashboard`** — dispatcher landing and **loads-first** assignment surface (owner product rules; see `.cursor/rules/owner-product-rules.mdc`).
-
-**Target operator flow:** **ready** loads **not on an open trip** appear on Dispatch home; dispatcher **assigns a driver to a load** (e.g. drag driver onto load); **Trip is created automatically**. Trip Container remains where execution, equipment, and movement are managed.
-
-**Implementation note:** Until that queue and assign API ship, code may still expose trip-first or manual “Create Planned Trip” paths — treat those as **gaps**, not the owner workflow.
+See **§0.4** (loads-first assignment, which screen is Dispatch home is an open decision in §18).
 
 ### Legacy `/dispatch` board
 
@@ -506,7 +567,7 @@ Primary detail: Appendix J (UI); §2 / Issue 0A–0C work order.
 
 Based on **`loads.status = ready`** and **no open trip membership** (owner product rules).
 
-- **Ready loads not on an open trip** are shown on **Dispatch home** (`DispatchHomeDashboard` / `/dashboard`).
+- **Ready loads not on an open trip** are shown on the Dispatch screen (§0.4).
 - Dispatcher **assigns a driver to a load** (e.g. drag driver onto load); **Trip is created automatically** with that assignment.
 - Also used for: combining, splitting, holding, onward/FMP flows per §9A (separate from first-leg ready queue).
 
@@ -777,6 +838,26 @@ Do **not** design schema / history in a way that prevents future partial quantit
 Do **NOT** implement quantity transfer now.
 
 Primary detail: Appendix E.
+---
+
+## 12E. Operational tracking (OME) — owner-approved 2026-11-01
+
+**What it is:** one shared way to answer "where is this driver / truck / trailer / freight, and was it free?" — built **on the existing stores** (Trip, TripLoad, Load custody, EQ01/EQ02 equipment attachments, Future Movement Plans) through a thin check/read layer that calls the existing writers. **No second movement ledger, no competing source of truth.** It does not change §2–§13 semantics.
+
+**F-01 — No double-booking (time-aware):**
+- Trip `planned` and open future plans = **tentative** (equipment IDs are intent; warnings only, no reservation).
+- Trip `assigned` = **committed**: overlap rules apply when schedule bounds exist; missing bounds → warn "availability unverified", never invent dates, never hard-block for missing dates alone. Half-open `[start, end)`, zero turnaround buffer.
+- Trip `in_progress` = **hard exclusivity** per driver / truck / trailer, enforced at assignment, schedule change and start-of-execution. Confirmed physical or simultaneous active conflicts are never overridable.
+- Future-plan convert validates atomically; complete dates are not required to convert.
+- Locking: trip / plan row → drivers / trucks / trailers `FOR UPDATE` (sorted) → peer check → write.
+- Code: Decision-10 overlap guard on assignment and plan convert is shipped (verify with `tests/test_trip_assignment_issue15_issue16.py` before claiming more).
+
+**F-02 — Equipment history:** confirmed empty-trailer yard placement lives on `trailers` (`placement_confidence`, `placement_terminal_id`, `placement_confirmed_at`, `placement_version` — built); writes only through `equipment_state.py`; history in trailer-scoped `audit_events`. Answers are labelled **confirmed / planned / unknown**; never infer a yard from unrelated loads.
+
+**F-03 — Fixing history safely:** original events are never edited; corrections are appended and linked (`corrects_event_id`); a correction that contradicts later confirmed movements becomes **`review_required`** (manual resolution), never a silent rewrite or cascade void; finalized pay / settlements / invoices are never changed silently. Custody correction columns and `review_required` are built (`app/models/load_custody_event.py`, `app/constants/custody.py`).
+
+**Known gaps from the 26-scenario audit (2026-11-01):** driver or truck replacement after pickup (repower), trailer swap / cross-dock in transit, partial delivery, empty moves and empty-trailer repositioning, yard jobs without freight, team drivers on one trip, GPS / telematics, out-of-order offline events, trip mileage after payroll finalize, post-pickup cancel disposition. Passing today: driver replacement before pickup; same equipment numbers in two companies. Everything else partial.
+
 ---
 
 ## 13. Exception / recovery / repower
@@ -1452,6 +1533,8 @@ If a retained parser or payroll doc conflicts with this master on Load/Trip sema
 5. Shared LTL Trip cost allocation formula.
 6. True one-Load concurrent quantity split (future).
 7. Assign & Send product home (Trip-only vs Load shortcut).
+8. **Dispatch home vs Dashboard (2026-11-16):** code puts the loads-first assign surface on `/dashboard` (`DispatchHomeDashboard`) while top-nav Dispatch opens `/trips/container`. Owner direction: Dashboard is a separate watch-only screen and Dispatch is the one screen to redesign. Decide which route/component becomes the Dispatch screen before moving code.
+9. **`customer_rate` vs settlement rate (2026-11-16):** `customer_rate` exists and defaults to the RC rate (§0.5); the owner-decided separate **settlement rate** is not built; older notes call `customer_rate` legacy. `docs/payroll_settlements/SETTLEMENT_RATE_OWNER_DECISION_2026-10-24.md` says `customer_rate` **is** the settlement rate (NULL = same as broker, never copy) — which conflicts with the copy-on-save default in §0.5. Decide one before Payroll wiring.
 
 ---
 

@@ -6,13 +6,12 @@
 
 **Load / Trip / TripLoad / Dispatch / Custody:** [`load_trip/MASTER.md`](../../load_trip/MASTER.md) is the canonical architecture **and** remediation/work-order document.
 
-**Operator workflow (dispatch home, load-first assignment, workspace promote → ready):** [`.cursor/rules/owner-product-rules.mdc`](../../../.cursor/rules/owner-product-rules.mdc) **overrides** `MASTER.md`. Do **not** STOP solely for workflow conflicts between those two — implement per owner product rules and update `MASTER.md` when directed.
+**Operator workflow (dispatch, load-first assignment, Create load → ready):** §0 of [`load_trip/MASTER.md`](../../load_trip/MASTER.md).
 
 When any other document conflicts with the master on **non-workflow** architecture: **STOP and report**.
 
 For other domains, prefer **current code + newer explicit locks/decisions**. Historical reports remain evidence but do not override current architecture.
 
-| **Owner product rules (workflow)** | [`.cursor/rules/owner-product-rules.mdc`](../../../.cursor/rules/owner-product-rules.mdc) | Dispatch home, loads-first assign, Create load → ready, Mark ready scope |
 
 ---
 
@@ -26,10 +25,7 @@ For other domains, prefer **current code + newer explicit locks/decisions**. His
 
 | Title | Path | Status / purpose |
 |---|---|---|
-| **Load / Trip Master Architecture** | [`load_trip/MASTER.md`](../../load_trip/MASTER.md) | Load/Trip/TripLoad/Dispatch/custody architecture + work order (workflow overrides: owner-product-rules). |
-| **OME governance & alignment lock** | [`load_trip/OME_GOVERNANCE_ALIGNMENT_LOCK.md`](../../load_trip/OME_GOVERNANCE_ALIGNMENT_LOCK.md) | OME process, authority stack, F-01–F-03 order; does not supersede MASTER. |
-| **OME foundation reference (findings)** | [`load_trip/OME_FOUNDATION_REFERENCE.md`](../../load_trip/OME_FOUNDATION_REFERENCE.md) | OME-01 + Phase 2 audit/evaluation/impact evidence ledger. |
-| **Load numbering (owner decision)** | [`load_trip/LOAD_NUMBERING_OWNER_DECISION_2026-10-24.md`](../../load_trip/LOAD_NUMBERING_OWNER_DECISION_2026-10-24.md) | Internal `Mon-YY-NNNN` minting; monthly reset; Toronto creation month; one minter; no new DRAFT/INT (Amir, 2026-10-24) |
+| **Load / Trip Master Architecture** | [`load_trip/MASTER.md`](../../load_trip/MASTER.md) | Load/Trip/Dispatch/custody architecture + work order; §0 = owner operator-workflow rules |
 
 Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip-number rule, and related foundation/index MDs were consolidated into that master and removed.
 
