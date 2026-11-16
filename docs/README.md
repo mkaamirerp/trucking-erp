@@ -10,7 +10,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Fuel | [`fuel/`](./fuel/) | |
 | Tolls | [`tolls/`](./tolls/) | Canonical: [`tolls/MASTER.md`](./tolls/MASTER.md) |
 | People / Driver | [`people_driver/`](./people_driver/) | — |
-| Application / Onboarding | [`application_onboarding/`](./application_onboarding/) | |
+| Application / Onboarding | [`application_onboarding/MASTER.md`](./application_onboarding/MASTER.md) | DL Parser is a component: [`dl_parser/MASTER.md`](./dl_parser/MASTER.md) |
 | Assets / Fleet | [`assets_fleet/`](./assets_fleet/) | scaffold |
 | Signup / Workspace Intake | [`signup/`](./signup/) | Canonical: [`signup/MASTER.md`](./signup/MASTER.md); owner identity reference |
 | Login / Auth | [`auth/`](./auth/) | operations/ |

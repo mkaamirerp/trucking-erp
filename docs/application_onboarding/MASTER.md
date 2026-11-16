@@ -1,0 +1,91 @@
+# Onboarding — MASTER
+
+**Status:** owner rules locked 2026-11-16. Merged from `Onboarding_Rules.md` and `people_driver/UNIVERSAL_PEOPLE_HIRING_ARCHITECTURE_2026-11-09.md` (both deleted; in git history) and People MASTER §3 (moved here). "Code today" lines checked against `people-slice-1`.
+
+**Scope:** the application workflow, hiring approvals, applicant documents, the application lifecycle and the hand-off into People.
+**Not here:** licence capture and decoding → [`../dl_parser/MASTER.md`](../dl_parser/MASTER.md) (a component of Onboarding). Person, roles, credentials, documents after hand-off → [`../people_driver/MASTER.md`](../people_driver/MASTER.md). Permissions → [`../rbac/MASTER.md`](../rbac/MASTER.md). Open work → root `TODO.md` only.
+
+---
+
+## 1. Owner rules (2026-11-16)
+
+1. **Driver is a role**, like Dispatcher, HR, Mechanic. Onboarding rules are written for every role; Driver is only the first one built. Owner-operator is **not** a role (it is `employment_relationship_type` on `people`).
+2. **Combined mode (small company):** everything is done in Onboarding. The one approval there is **final**: the applicant is hired and moves to People. No second button.
+3. **Segmented mode:** the hiring manager **screens** the application in Onboarding (first approval = screening only). The person then appears in People waiting for HR. **Payroll/HR gives the final approval from the People page.**
+4. **People is a directory** (like Azure AD). There is **no separate HR page**. The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
+5. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire.
+6. Final approval is required to be hired, but it does not by itself make a person dispatchable, paid or logged in; each module keeps its own checks. A Segmented person who is only screened is **not** hired.
+
+---
+
+## 2. Built flow (code today)
+
+Routes: `app/routers/driver_onboarding.py` (`/api/v1/driver-onboarding`) and `app/routers/admin_onboarding.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
+
+1. **Invite:** admin checks the email (`invite-check`) and creates a link (`invite-link`, valid 60 days, only the hash is stored). `resend-link` issues a new one; links are revoked at approval.
+2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`), uploads the licence (DL Parser) and documents (`document-upload`). Status `DRAFT`.
+3. **Submit** → `SUBMITTED`.
+4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
+5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves driver compensation (`driver-compensation-setup`); `combined-driver-approve-readiness` blocks approval until classification and compensation are saved.
+6. **Approve** (§3) or **reject** (`reject`, `reject-again`).
+7. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
+
+- `status`: `DRAFT → SUBMITTED → APPROVED | REJECTED`.
+- `setup_status`: `pending → pending_downstream` at approval (both modes) → `complete` at `complete-onboarding`. `current_workflow_lane` is a queue hint only.
+- Mode setting: `person_setup_ui_mode` (platform DB), `combined` (default) or `segmented`.
+- Role coverage: only **DRIVER** is built end to end; other application types (`APPLICATION_TYPES`: the 8 role codes) are shown disabled and refused by the backend.
+
+---
+
+## 3. Approval transaction (Onboarding → People)
+
+One transaction, all or nothing:
+
+1. Find or create the Person (identity links or admin action — **not** by email alone).
+2. Add / reactivate the `person_roles` row for `requested_role_code`.
+3. Copy every uploaded file to People storage (`people_documents`); any failure aborts (`409 approval_document_copy_failed`).
+4. Write the `people` fields (field map below).
+5. Insert `people_hire_packets` (full intake + docs; tax ID last4/type/country only).
+6. Set the application `APPROVED` (idempotent); revoke applicant links; delete staging files after commit.
+
+After approval:
+
+- The application is **locked** (`409 application_locked` on every write) and keeps its frozen snapshot.
+- **No sync either way.** People edits never change the application.
+- New documents are requested from People (`POST /api/v1/people/{id}/request-documents`); the old accepted file stays current until the new one is accepted.
+- Onboarding owns `person_applications` until approval; People owns everything after.
+
+**Field map:** names, DOB, sex, height, nationality, email → `people`; JSON `phone` → `mobile_phone` (`home_phone`/`work_phone` only if present); address → `people` (`postal_code` absorbs zip); emergency contact → `people`; tax ID columns → `people`; work single-values and hire/term → `people`; `requested_role_code` → `person_roles`; licence / medical → `person_credentials`; uploaded files → `people_documents`; `jobs[]` → `employment_history`; `refs[]` → `personal_references`; consents → `agree_*`.
+
+---
+
+## 4. Code vs owner rules (gaps, tracked in `TODO.md`)
+
+1. **Combined is not final at approval:** `setup_status_after_approval` sets `pending_downstream` in both modes, and an extra `complete-onboarding` click is needed.
+2. **Segmented has no HR final approval on People.** Today the first approval does everything.
+3. **Employee ID:** `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes and **only** for DRIVER applications with `company_driver` / `owner_operator`.
+4. **No hired record:** `people` has no `hired_at` / `hired_by`.
+5. **Screened-only people are dispatchable:** dispatch eligibility accepts any `APPROVED` driver application (People MASTER §4).
+6. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.
+
+---
+
+## 5. Future: one onboarding engine for every role (design, not built)
+
+- One engine for every person; Driver is its first consumer, not its shape.
+- Keep separate: **role** (`person_roles`), **application type** (which form), **employment relationship** (on `people`), **pay classification** (`Payee.worker_type`, Payroll), **work scope** (local, cross-border, yard…), **jurisdiction**.
+- Owner-operator = Driver requirements **plus** additive business, insurance, contract and equipment requirements. Changing relationship never creates a new Person.
+- Requirements are definitions with explicit applicability rules (role, scope, jurisdiction, relationship, policy profile); what applied is frozen per application.
+- Evidence and requirements are many-to-many; a company-level document can satisfy several drivers of the same business.
+- Readiness has separate axes: person capability, business/relationship, truck/trailer. Assignment-ready is where they meet.
+- Reuse the existing document-request flow; no upload subsystem per role.
+- Licence, abstract, medical and drug/alcohol testing are separate requirements. Licence address is evidence, not the People contact address. SIN is collected at the payroll stage under stricter RBAC.
+- Before any schema: a foundation report that reconciles with existing `people`, `person_credentials`, `Payee`, trucks/trailers and Dispatch.
+
+---
+
+## 6. Not decided
+
+- Which requirements/documents each role needs.
+- How existing People are recognised as hired at cut-over (no invented dates or actors).
+- Whether the owner-operator track is a new application type or a Driver template.

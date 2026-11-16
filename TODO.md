@@ -418,6 +418,15 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 ---
 
+## Onboarding — code vs owner rules (2026-11-16; see `docs/application_onboarding/MASTER.md` §1, §4)
+
+- [ ] **Combined final approval:** approval must complete onboarding; today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
+- [ ] **Segmented HR final approval on People:** first approval = screening only; HR final approval from the People page does not exist yet.
+- [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, every role.
+- [ ] **Hired record:** no `hired_at` / `hired_by` on `people` (migration needs owner approval).
+- [ ] **Screened-only people are dispatchable:** eligibility accepts any `APPROVED` driver application; must require the final approval.
+- [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
+
 ## RBAC — Casbin (`app/authz/`)
 
 **Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.

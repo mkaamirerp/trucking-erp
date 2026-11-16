@@ -2,7 +2,7 @@
 
 **Status:** Completed module. Checked against code on `people-slice-1` (2026-11-16). Replaces every other doc in `docs/dl_parser/` (git history only).
 
-**Scope:** licence image capture, cropping, deskewing, PDF417 decoding, field extraction, validation, confirmation and image retention. DL Parser is a **component of Onboarding**, not a separate app module; the onboarding workflow (applications, approvals, applicant documents, hand-off to People) is owned by the Onboarding MASTER, which references this file instead of repeating it. Licences are stored as `person_credentials` ([`../people_driver/MASTER.md`](../people_driver/MASTER.md)). Test fixture rules: `tests/fixtures/dl/README.md` (real licence photos never go in the repo).
+**Scope:** licence image capture, cropping, deskewing, PDF417 decoding, field extraction, validation, confirmation and image retention. DL Parser is a **component of Onboarding**, not a separate app module; the onboarding workflow (applications, approvals, applicant documents, hand-off to People) is owned by the Onboarding MASTER ([`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md)), which references this file instead of repeating it. Licences are stored as `person_credentials` ([`../people_driver/MASTER.md`](../people_driver/MASTER.md)). Test fixture rules: `tests/fixtures/dl/README.md` (real licence photos never go in the repo).
 
 ---
 
