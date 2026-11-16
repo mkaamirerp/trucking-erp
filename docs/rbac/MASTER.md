@@ -68,6 +68,8 @@ Check order on a request: 1) tenant from host, 2) login (user, session, tenant),
 
 ## 6. Not decided yet (discuss when merging the two designs)
 
+- **Field-level hiding per person (future, owner 2026-11-16):** when a role is given, choose which fields that person cannot see (e.g. a temporary dispatcher sees less than a company dispatcher). Until then, temporary-access invites use only Read and write / Read only (People MASTER §3A).
+
 - The full list of data areas, fields and actions, and the built-in policies.
 - How policies are stored and edited per company.
 - "Own records only" conditions beyond drivers.

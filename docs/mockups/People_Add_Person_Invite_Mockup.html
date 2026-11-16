@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>People — "+ Add person" temporary-access invite (approved mockup 2026-11-16)</title>
+<style>body{margin:0;background:#070b14;font-family:system-ui,sans-serif} input,select{font:inherit} .cap{color:#9aa8c0;padding:16px 24px 6px;font-size:13px} .sheet{display:flex;flex-wrap:wrap;gap:40px;padding:24px}</style>
+</head>
+<body>
+<!-- Owner-approved mockup (2026-11-16). Rules: docs/people/MASTER.md section 3A. Static picture: buttons do nothing. -->
+<div class="cap">1 · Admin: People overview → "+ Add person" (temporary access by invite link)</div>
+<div class="sheet">
+
+<div style="width: 960px; height: 820px; box-sizing: border-box; position: relative; background: #0c1322; color: #e5ecf6; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45; overflow: hidden">
+  <div style="padding: 28px 32px; display: flex; flex-direction: column; gap: 14px; opacity: 0.35">
+    <div style="font-size: 22px; font-weight: 700">Directory overview</div>
+    <div style="display: flex; gap: 8px">
+      <div style="padding: 8px 14px; border-radius: 6px; background: #d56a17; color: #1b0f04; font-weight: 700">+ Add person</div>
+      <div style="padding: 8px 14px; border-radius: 6px; border: 1px solid #2c3c5e">Waiting for HR (2)</div>
+      <div style="padding: 8px 14px; border-radius: 6px; border: 1px solid #2c3c5e">Open directory</div>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px">
+      <div style="height: 84px; border: 1px solid #22304d; border-radius: 8px; background: #121b2e"></div>
+      <div style="height: 84px; border: 1px solid #22304d; border-radius: 8px; background: #121b2e"></div>
+      <div style="height: 84px; border: 1px solid #22304d; border-radius: 8px; background: #121b2e"></div>
+      <div style="height: 84px; border: 1px solid #22304d; border-radius: 8px; background: #121b2e"></div>
+    </div>
+  </div>
+
+  <div style="position: absolute; inset: 0; background: rgba(4, 8, 16, 0.62); display: flex; align-items: center; justify-content: center">
+    <div role="dialog" aria-label="Add person" style="width: 520px; box-sizing: border-box; background: #121b2e; border: 1px solid #2c3c5e; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <div style="display: flex; flex-direction: column; gap: 2px"><div style="font-size: 18px; font-weight: 700">Add person</div><div style="font-size: 12px; color: #9aa8c0">Temporary access by invite link</div></div>
+        <button type="button" aria-label="Close" style="background: none; border: 0; color: #9aa8c0; width: 44px; height: 44px; cursor: pointer">
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round"></path></svg>
+        </button>
+      </div>
+
+        <div style="display: flex; flex-direction: column; gap: 14px">
+          <label style="display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Email</span>
+            <input type="email" placeholder="name@company.com" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+          </label>
+
+          <label style="display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Role</span>
+            <select style="height: 40px; box-sizing: border-box; padding: 0 10px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+              <option>Select a role…</option>
+              <option>Driver</option>
+              <option>Dispatcher</option>
+              <option>HR</option>
+              <option>Mechanic</option>
+              <option>Payroll</option>
+              <option>Safety</option>
+              <option>Office admin</option>
+              <option>Other</option>
+            </select>
+          </label>
+
+          <fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px">
+            <legend style="color: #9aa8c0; font-size: 12px; font-weight: 600; padding: 0; margin-bottom: 6px">Access</legend>
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+              <label style="display: flex; gap: 8px; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; cursor: pointer">
+                <input type="radio" name="access" checked style="accent-color: #d56a17">
+                <span>Read and write</span>
+              </label>
+              <label style="display: flex; gap: 8px; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; cursor: pointer">
+                <input type="radio" name="access" style="accent-color: #d56a17">
+                <span>Read only</span>
+              </label>
+            </div>
+          </fieldset>
+
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Works for us as</span>
+            <div style="display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 6px; border: 1px solid #22304d; background: #0f1728">
+              <span style="font-weight: 600">Contractor</span>
+              <span style="font-size: 12px; color: #fbbf24; background: #2d2208; padding: 2px 8px; border-radius: 999px">Not an employee · no Employee ID</span>
+            </div>
+          </div>
+
+          <label style="display: flex; flex-direction: column; gap: 6px">
+            <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Access ends on</span>
+            <input type="date" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6; color-scheme: dark">
+          </label>
+
+          <label style="display: flex; gap: 10px; align-items: center; min-height: 44px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; cursor: pointer">
+            <input type="checkbox" style="width: 18px; height: 18px; accent-color: #d56a17">
+            <span style="font-weight: 600">No HR approval required</span>
+          </label>
+
+          <div style="font-size: 12px; color: #9aa8c0; border-top: 1px solid #22304d; padding-top: 12px">
+            One-time link. It is deleted once the form is submitted. Sent by: you (logged in) — recorded in the audit log.
+          </div>
+        </div>
+
+      <div style="display: flex; justify-content: flex-end; gap: 8px">
+        <button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 1px solid #2c3c5e; background: transparent; color: #e5ecf6; cursor: pointer">Cancel</button>
+        <button type="button" style="min-height: 44px; padding: 0 16px; border-radius: 6px; border: 0; background: #d56a17; color: #1b0f04; font-weight: 700; cursor: pointer">Send invite</button>
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+<div class="cap">2 · What the invited person sees (one-time link)</div>
+<div class="sheet">
+
+<div style="width: 960px; height: 760px; box-sizing: border-box; background: #0c1322; color: #e5ecf6; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.45; display: flex; align-items: center; justify-content: center">
+  <form style="width: 520px; box-sizing: border-box; background: #121b2e; border: 1px solid #2c3c5e; border-radius: 10px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <div style="font-size: 18px; font-weight: 700">Set up your access</div>
+      <div style="color: #9aa8c0">You were invited as <b style="color: #e5ecf6">Payroll</b> · Contractor · access until <b style="color: #e5ecf6">[END DATE]</b></div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+      <label style="display: flex; flex-direction: column; gap: 6px">
+        <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">First name</span>
+        <input type="text" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px">
+        <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Last name</span>
+        <input type="text" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+      </label>
+    </div>
+
+    <label style="display: flex; flex-direction: column; gap: 6px">
+      <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Company name</span>
+      <input type="text" placeholder="e.g. your audit company" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+    </label>
+
+    <label style="display: flex; flex-direction: column; gap: 6px">
+      <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Phone</span>
+      <input type="tel" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+    </label>
+
+    <label style="display: flex; flex-direction: column; gap: 6px">
+      <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Address</span>
+      <input type="text" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+    </label>
+
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+      <label style="display: flex; flex-direction: column; gap: 6px">
+        <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Password</span>
+        <input type="password" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+      </label>
+      <label style="display: flex; flex-direction: column; gap: 6px">
+        <span style="color: #9aa8c0; font-size: 12px; font-weight: 600">Confirm password</span>
+        <input type="password" style="height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 6px; border: 1px solid #2c3c5e; background: #0f1728; color: #e5ecf6">
+      </label>
+    </div>
+
+    <div style="font-size: 12px; color: #9aa8c0; border-top: 1px solid #22304d; padding-top: 12px">
+      This link works once. After you submit, it is closed and removed.
+    </div>
+
+    <button type="button" style="min-height: 44px; border-radius: 6px; border: 0; background: #d56a17; color: #1b0f04; font-weight: 700; cursor: pointer">Submit</button>
+  </form>
+</div>
+</div>
+</body>
+</html>

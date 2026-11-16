@@ -76,11 +76,15 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 
 ## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built)
 
+**Approved mockup:** [`../mockups/People_Add_Person_Invite_Mockup.html`](../mockups/People_Add_Person_Invite_Mockup.html) — build to it, nothing added.
+
 - For someone who needs time-limited access without being hired: e.g. a contract auditor, someone checking payroll, a temporary dispatcher.
-- **Send:** the admin sends an invite from the People "+ Add person" button and **picks the role** when creating it. The audit log records who sent the link, when, and to whom.
-- **Form the person sees:** first name, last name, phone, address, company name (e.g. their audit company), and set password. Nothing else.
+- **The button is only for temporary access** (no extra checkbox to turn the invite on).
+- **Admin box:** email, **role** (the 8 roles), **access: Read and write or Read only**, "works for us as" **Contractor** (fixed: not an employee, no Employee ID; a contractor can be anyone, e.g. a part-time mechanic or an auditor), **access end date**, and a **"No HR approval required"** checkbox. The audit log records who sent the link (the logged-in user), when, and to whom.
+- **Sign-in:** with "No HR approval required" ticked, the person can sign in as soon as the form is submitted; otherwise only after HR or an admin approves them on People.
+- **Form the person sees:** first name, last name, company name (e.g. their audit company), phone, address, password and confirm password. Nothing else.
 - **One-time link:** it has an expiry; once the form is submitted the link expires and is **deleted** (no leftover tokens or files).
-- **Approval:** same as hiring — the person shows in People, and HR or an admin opens them there, decides the **compensation** (how they get paid) and approves.
+- **Approval** (when required): same as hiring — the person shows in People, and HR or an admin opens them there, decides the **compensation** (how they get paid) and approves.
 - **No Employee ID** for temporary access.
 - **End of access:** the admin sets the end date; access is removed automatically on that date.
 - What they can see is set by RBAC permissions. Hiring still goes through Onboarding only.
