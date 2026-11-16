@@ -373,6 +373,14 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ---
 
+## Dispatch vs Dashboard — owner decision 2026-11-16
+
+**Rule:** `docs/load_trip/MASTER.md` §0.4 — Dashboard is view only; all dispatch work happens on the Dispatch screen.
+
+- [ ] **Code conflicts with the rule (report-first, no code until approved):** the loads-first assign row (`DispatchUnassignedLoadAssignRow`, `useDispatchHomeDashboard`) lives on `/dashboard` (`DashboardPage` → `DispatchHomeDashboard`), while top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`). Move assign/actions to the Dispatch screen and make `/dashboard` view-only — together with the Dispatch screen redesign.
+
+---
+
 ## RBAC — Casbin (`app/authz/`)
 
 **Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.

@@ -61,7 +61,8 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - **Load page** = load directory + commercial / document detail, not the execution control center.
 - Legacy `/dispatch` (`DeprecatedDispatchPage`) = visual salvage only; no new logic there. Never revive `Load.status = dispatched`; never write `dispatch_trips` from new Trip flows.
 - Follow-up / onward movement (in-progress load, yard, future plan) is a separate path (§9A).
-- **Screens in code today (2026-11-16):** top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`); `/dashboard` renders `DispatchHomeDashboard` (holds the loads-first assign row). Which screen is "Dispatch home" vs the watch-only Dashboard is an **open owner decision** (see §18) — do not move screens until decided.
+- **Two screens (owner decision 2026-11-16):** the **Dispatch screen** is where all dispatch work happens (assign, reassign, cancel, edit via the load page). The **Dashboard** (`/dashboard`) is **view only** — a watch screen (loads, who is assigned, delivered, delayed / problem loads, stages, driver messages); no assign or other actions on it.
+- **Code today:** top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`), while the loads-first assign row sits on `/dashboard` (`DispatchHomeDashboard`) — the opposite of the decision. Moving it is tracked in `TODO.md`.
 
 ### 0.5 Money fields
 
@@ -545,7 +546,7 @@ Owns:
 
 ### Dispatch screen
 
-See **§0.4** (loads-first assignment, which screen is Dispatch home is an open decision in §18).
+See **§0.4**: all dispatch work on the Dispatch screen; the Dashboard is view only.
 
 ### Legacy `/dispatch` board
 
@@ -1533,8 +1534,7 @@ If a retained parser or payroll doc conflicts with this master on Load/Trip sema
 5. Shared LTL Trip cost allocation formula.
 6. True one-Load concurrent quantity split (future).
 7. Assign & Send product home (Trip-only vs Load shortcut).
-8. **Dispatch home vs Dashboard (2026-11-16):** code puts the loads-first assign surface on `/dashboard` (`DispatchHomeDashboard`) while top-nav Dispatch opens `/trips/container`. Owner direction: Dashboard is a separate watch-only screen and Dispatch is the one screen to redesign. Decide which route/component becomes the Dispatch screen before moving code.
-9. **`customer_rate` vs settlement rate (2026-11-16):** `customer_rate` exists and defaults to the RC rate (§0.5); the owner-decided separate **settlement rate** is not built; older notes call `customer_rate` legacy. `docs/payroll_settlements/SETTLEMENT_RATE_OWNER_DECISION_2026-10-24.md` says `customer_rate` **is** the settlement rate (NULL = same as broker, never copy) — which conflicts with the copy-on-save default in §0.5. Decide one before Payroll wiring.
+8. **`customer_rate` vs settlement rate (2026-11-16):** `customer_rate` exists and defaults to the RC rate (§0.5); the owner-decided separate **settlement rate** is not built; older notes call `customer_rate` legacy. `docs/payroll_settlements/SETTLEMENT_RATE_OWNER_DECISION_2026-10-24.md` says `customer_rate` **is** the settlement rate (NULL = same as broker, never copy) — which conflicts with the copy-on-save default in §0.5. Decide one before Payroll wiring.
 
 ---
 
