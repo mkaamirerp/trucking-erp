@@ -76,11 +76,11 @@ export default function PeopleDirectoryOverview() {
       </div>
 
       <div className="pd-tiles">
-        <button type="button" className="pd-tile" onClick={() => navigate(PEOPLE_DIR.directory)}>
+        <button type="button" className="pd-tile" onClick={() => navigate(`${PEOPLE_DIR.directory}?status=ACTIVE`)}>
           <span>Active</span>
           <b className="pd-big">{loading ? "…" : stats.active}</b>
         </button>
-        <button type="button" className="pd-tile" onClick={() => navigate(PEOPLE_DIR.directory)}>
+        <button type="button" className="pd-tile" onClick={() => navigate(`${PEOPLE_DIR.directory}?status=SUSPENDED`)}>
           <span>Suspended</span>
           <b className="pd-big">{loading ? "…" : stats.suspended}</b>
         </button>

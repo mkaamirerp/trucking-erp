@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { listPeopleForWorkspace, type PeopleListItem } from "../../api";
 import { usePeopleDirectorySearch } from "./PeopleDirectorySearchContext";
 
@@ -9,11 +10,15 @@ const PEOPLE_LIST_ONBOARDING_FILTER_ALL = "";
 
 export function usePeopleDirectoryList(options?: { includeDisabledDefault?: boolean }) {
   const { query } = usePeopleDirectorySearch();
+  const urlStatus = (new URLSearchParams(useLocation().search).get("status") || "").toUpperCase();
+  const initialStatus = ["ACTIVE", "SUSPENDED", "DISABLED"].includes(urlStatus) ? urlStatus : "";
   const [items, setItems] = useState<PeopleListItem[]>([]);
   const [roleFilter, setRoleFilter] = useState(PEOPLE_LIST_ROLE_FILTER_ALL);
   const [onboardingFilter, setOnboardingFilter] = useState(PEOPLE_LIST_ONBOARDING_FILTER_ALL);
-  const [statusFilter, setStatusFilter] = useState<string>("");
-  const [includeDisabled, setIncludeDisabled] = useState(options?.includeDisabledDefault ?? false);
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
+  const [includeDisabled, setIncludeDisabled] = useState(
+    (options?.includeDisabledDefault ?? false) || initialStatus === "DISABLED",
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
