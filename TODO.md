@@ -186,7 +186,13 @@ Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists 
 
 Report-first, no code until approved. Details: `docs/load_parser/MASTER.md` §8.
 
-- [ ] Load Lab reads `docs/CRITICAL_EXTRACTION_CONTRACT_v1.1.json.md` (`load_lab_truckerjson_prompt.py`, `critical_extraction_v11_prompt.py`, `app/schemas/critical_extraction_v11.py`); that file is gone, so Lab runs on a short fallback prompt. Decide: retire the old Lab pipeline or point it at the production contract.
+- [ ] **Remove Load Lab (owner decision 2026-11-16).** It is an older test pipeline, not the parser. Report the full dependency list first, then remove:
+  - backend: `app/routers/load_lab.py` (+ registration in `app/main.py`), `app/models/load_lab.py` (+ `app/models/__init__.py`), `app/schemas/load_lab.py`, `app/schemas/load_lab_semantic.py`, `app/services/load_lab*.py` (9 files), `app/services/critical_extraction_v11_*.py` (3) and `app/schemas/critical_extraction_v11.py` (Lab's old contract — it reads a doc that no longer exists, so Lab runs on a fallback prompt today);
+  - check first: `app/models/extraction_field_learning.py`, `app/services/extraction_field_learning.py`, `app/schemas/extraction_field_learning.py`, `app/routers/platform_extraction_learning.py` read Lab runs — decide keep or remove with Lab; `app/authz/matrix.py` mentions Lab;
+  - scripts: `app/scripts/load_lab_eval_6pdf.py`, `app/scripts/compare_load_lab_contracts_eval.py`; Lab references in `app/scripts/dev_purge_loads_and_trips.py`;
+  - frontend: `apps/web/src/pages/LoadLabPage.tsx`, its route in `App.tsx`, Lab calls in `api.ts`, links in `LoadInboxPage.tsx`, `TripWorkspacePage.tsx`, `DLUploadStep.tsx`;
+  - database: Lab tables from tenant migrations `l9a8b7c6d5e4`, `m8n7o6p5q4r3`, `k9j8h7g6f5e4`, `v0a1b2c3d4e5`, `w1a2b3c4d5e6` — drop with a **new** migration (owner-approved), never by editing old ones;
+  - keep `docs/fixtures/load_lab/` (production parser tests use it) — rename/move with the tests.
 - [ ] Stale docstrings: `load_parser_mechanical_validation.py` ("not wired into production" — it is), `load_rate_confirmation_duplicate.py` (claims an exact-PDF check — that is `load_parser_duplicate_precheck.py`).
 
 ---

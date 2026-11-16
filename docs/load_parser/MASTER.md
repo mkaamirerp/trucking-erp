@@ -57,10 +57,10 @@ Switch = change env + restart API; the pipeline is the same. Code: `load_documen
 
 ---
 
-## 5. Load Lab (debug tool, not production)
+## 5. Load Lab — legacy, to be removed
 
-- `/loads/lab` (`app/routers/load_lab.py`, `load_lab*.py`) stores extraction runs in the company DB for testing PDFs. It is a **separate, older pipeline** (own prompts, no OCR, never creates loads). It is **not** the production parser; production behaviour is §2 only.
-- Test fixtures: `docs/fixtures/load_lab/` (2 synthetic PDFs + expected responses, used by parser tests).
+- `/loads/lab` is an **older, separate test pipeline** (own prompts, no OCR, never creates loads). It is **not** the parser; production behaviour is §2 only. **Owner decision 2026-11-16: remove it** — tracked in `TODO.md` (Load Lab removal). Do not build on it.
+- Test fixtures used by the **production** parser tests live in `docs/fixtures/load_lab/` (2 synthetic PDFs + expected responses) — keep them (rename when Lab is removed).
 
 ---
 
@@ -81,6 +81,5 @@ Switch = change env + restart API; the pipeline is the same. Code: `load_documen
 
 ## 8. Known code issues (tracked in `TODO.md`, report-first)
 
-- Load Lab reads `docs/CRITICAL_EXTRACTION_CONTRACT_v1.1.json.md`, which no longer exists at that path, so Lab silently runs on a short fallback prompt (`load_lab_truckerjson_prompt.py`, `critical_extraction_v11_prompt.py`).
 - `load_parser_mechanical_validation.py` docstring says "not wired into production" — it is (§2 step 6).
 - `load_rate_confirmation_duplicate.py` docstring says it also checks the exact PDF hash — it only checks the broker load # (the PDF hash check is `load_parser_duplicate_precheck.py`).

@@ -5,7 +5,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Module | Path | Notes |
 |---|---|---|
 | Load / Trip | [`load_trip/`](./load_trip/) | Canonical: [`load_trip/MASTER.md`](./load_trip/MASTER.md) |
-| Load Parser | [`load_parser/`](./load_parser/) | contracts/, lab/ |
+| Load Parser | [`load_parser/`](./load_parser/) | — |
 | DL Parser | [`dl_parser/`](./dl_parser/) | |
 | Fuel | [`fuel/`](./fuel/) | |
 | Tolls | [`tolls/`](./tolls/) | Canonical: [`tolls/MASTER.md`](./tolls/MASTER.md) |
