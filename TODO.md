@@ -427,6 +427,10 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [ ] **All 8 roles:** only one application type works; the other 7 are refused. Routes/file names (`driver_onboarding.py`, `/api/v1/driver-onboarding`, `driver-compensation-setup`) are role-specific and must become role-neutral.
 - [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
 
+## People — code notes from the docs cleanup (2026-11-16)
+
+- [ ] **Employment relationship is driver-only in code:** `app/schemas/driver_person_extension.py` `EMPLOYMENT_RELATIONSHIP_TYPES = {company_driver, owner_operator}`. Owner rule: relationship applies to every role (e.g. employee, contractor, staffing/agency, owner-operator). Final value list to be agreed with the owner before code.
+
 ## RBAC — Casbin (`app/authz/`)
 
 **Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.
