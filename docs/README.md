@@ -20,6 +20,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Compliance | [`compliance/`](./compliance/) | |
 | CA Certificate | [`ca_certificate/`](./ca_certificate/) | scaffold |
 | Integrations | [`integrations/`](./integrations/) | vendors/ |
+| Messaging | [`messaging/`](./messaging/) | — |
 | Platform | [`platform/`](./platform/) | database/, migrations/, … |
 | Shared Engineering | [`shared/engineering/`](./shared/engineering/) | |
 | Shared Product | [`shared/product/`](./shared/product/) | includes [`DOCUMENTATION_MASTER_INDEX.md`](./shared/product/DOCUMENTATION_MASTER_INDEX.md) |

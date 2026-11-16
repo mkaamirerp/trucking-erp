@@ -1,8 +1,12 @@
-# TruckERP WhatsApp Driver Messaging Design
+# Messaging (driver WhatsApp / SMS) — MASTER
 
-**Status:** Design checkpoint — no implementation yet.  
-**Date:** 2026-09-25  
-**Purpose:** Preserve the agreed TruckERP WhatsApp driver-messaging direction so it can be implemented later without repeating the design discussion.
+**Status:** Design — **not built** (no WhatsApp, SMS or Twilio code exists; checked 2026-11-16). Agreed 2026-09-25; moved here from `docs/integrations/vendors/` as the messaging module MASTER (2026-11-16). Verify Meta pricing / policy again right before building.
+
+## Where messaging touches the app today
+
+- **Manual ETA:** a dispatcher types in an ETA the driver sent on WhatsApp (`manual_from_whatsapp` source) — rules in [`../load_trip/MASTER.md`](../load_trip/MASTER.md). No automatic WhatsApp link is authorized there.
+- **Dispatch screen** shows a placeholder: "Driver messaging (e.g. WhatsApp) is not integrated in TruckERP yet."
+- **WhatsApp phone number:** the People / onboarding phone editor has a "WhatsApp" phone kind that is saved into the legacy `people.phone` column — open decision in `TODO.md` (Phone numbers 2b).
 
 ---
 
