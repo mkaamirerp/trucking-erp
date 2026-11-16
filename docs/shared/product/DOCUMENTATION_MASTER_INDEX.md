@@ -36,8 +36,7 @@ Former Decision 6–14, Phase3L, Trip Container 000/001, integrity tracker, trip
 | Title | Path | Description |
 |---|---|---|
 | **Load Parser MASTER** | [`load_parser/MASTER.md`](../../load_parser/MASTER.md) | Rate-con PDF → form: pipeline, gates, AI provider, contract, Load Lab, regression cases. |
-| **Email Intake Filtering and Load Intake Safety** | [`email_intake/legacy_email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md`](../../email_intake/legacy_email/EMAIL_INTAKE_FILTERING_AND_LOAD_INTAKE_SAFETY.md) | Cross-provider intake filtering and safety. |
-| Gmail automatic ingestion | [`email_intake/GMAIL_AUTOMATIC_INGESTION.md`](../../email_intake/GMAIL_AUTOMATIC_INGESTION.md) | Gmail Pub/Sub/watch definition of done. |
+| **Email Intake MASTER** | [`email_intake/MASTER.md`](../../email_intake/MASTER.md) | Gmail / Microsoft / IMAP ingestion, routing, broker match, review queue, QR, outbound SES. |
 
 ---
 

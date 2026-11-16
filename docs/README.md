@@ -14,7 +14,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Assets / Fleet | [`assets_fleet/`](./assets_fleet/) | scaffold |
 | Signup / Workspace Intake | [`signup/`](./signup/) | Canonical: [`signup/MASTER.md`](./signup/MASTER.md); owner identity reference |
 | Login / Auth | [`auth/`](./auth/) | operations/ |
-| Email Intake | [`email_intake/`](./email_intake/) | legacy_email/, operations/ |
+| Email Intake | [`email_intake/`](./email_intake/) | — |
 | Payroll / Settlements | [`payroll_settlements/`](./payroll_settlements/) | settlements/ |
 | Finance / Accounting | [`finance_accounting/`](./finance_accounting/) | scaffold |
 | Compliance | [`compliance/`](./compliance/) | |
