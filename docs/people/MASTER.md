@@ -76,7 +76,7 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 
 ## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built)
 
-**Approved mockup:** [`../mockups/People_Add_Person_Invite_Mockup.html`](../mockups/People_Add_Person_Invite_Mockup.html) — build to it, nothing added.
+**Approved mockup:** [`./Add_Person_Invite_Mockup.html`](./Add_Person_Invite_Mockup.html) — build to it, nothing added.
 
 - For someone who needs time-limited access without being hired: e.g. a contract auditor, someone checking payroll, a temporary dispatcher.
 - **The button is only for temporary access** (no extra checkbox to turn the invite on).
