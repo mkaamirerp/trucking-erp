@@ -20,7 +20,7 @@ For other domains, prefer **current code + newer explicit locks/decisions**. His
 
 **Vocabulary lock:** [`PEOPLE_DIRECTORY_AND_ROLES.md`](./PEOPLE_DIRECTORY_AND_ROLES.md) — Person = directory; DRIVER / DISPATCHER / MECHANIC / HR = **`person_roles`**, not a second kind of person.
 
-| **People Directory target schema (2026-11-06)** | [`people_driver/DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](../../people_driver/DIRECTORY_TARGET_SCHEMA_2026-11-06.md) | Pending owner review; `people`, `person_roles`, `person_credentials`, documents, onboarding |
+| **People / Directory MASTER** | [`people_driver/MASTER.md`](../../people_driver/MASTER.md) | People, roles, credentials, documents, approval handoff, legacy driver table removal. Draft for owner review. |
 
 ## Trip / Dispatch / Load–Trip architecture
 

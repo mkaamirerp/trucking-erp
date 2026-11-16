@@ -6,11 +6,9 @@
 
 ## Purpose
 
-Person identity, occupational roles, worker relationships, driver profile extension, onboarding, and people-first architecture.
+Person identity, occupational roles, credentials, documents, and the onboarding → People handoff.
 
 ## Pointers
 
-- **Target schema (columns, pending review):** [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md)
-- Master plan: [`PEOPLE_SOT_MASTER_PLAN.md`](./PEOPLE_SOT_MASTER_PLAN.md)
-- Physical dedupe: [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md)
-- Application / DL parser modules remain separate; see [`../driver_onboarding/`](../driver_onboarding/) where applicable.
+- **MASTER (single source of truth):** [`MASTER.md`](./MASTER.md)
+- DL parser: [`../dl_parser/`](../dl_parser/)
