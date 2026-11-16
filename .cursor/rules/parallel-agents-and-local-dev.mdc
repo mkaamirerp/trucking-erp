@@ -21,7 +21,7 @@ This worktree is the **Dispatch** line on the owner’s Windows laptop. These ru
 
 ## Local stack: do not touch what is not yours
 
-- Never edit `C:\ERP\Truck_erp\local.env`, and never stop, restart, rebuild or reconfigure containers without owner approval for that task.
+- Never edit `C:\ERP\Truck_erp\local.env` or reconfigure containers without owner approval. Rebuild and restart this line's stack after every code change (`rebuild-and-verify.mdc`) — no approval needed.
 - Local site for this line: **`http://demo.localhost:8080`** (API **8000**, nginx **8080**, Postgres **5433** on this laptop).
 - If you start anything for a proof or test, clean up only what you started, and report what you stopped.
 
@@ -30,7 +30,6 @@ This worktree is the **Dispatch** line on the owner’s Windows laptop. These ru
 - Never use `tenant_demo` on EC2 or shared demo hosts for disposable test runs; on this laptop, follow the task’s DB policy.
 - Do not run tests, browsers or heavy builds on the EC2 demo server.
 - A passing isolated test is not proof of done. Check the real end-to-end flow (real login, real API, no mocked responses) and say exactly what you checked.
-- Do not deploy or rebuild unless the owner says REBUILD (or the task explicitly approves rebuild for that checkpoint).
 
 ## Hooks and checks
 

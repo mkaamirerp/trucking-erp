@@ -1,23 +1,25 @@
 ---
-description: Always-on bridge to AGENTS.md — TruckERP engineering/agent charter (canonical at repo root)
+description: Always-on bridge to AGENTS.md plus the core way of working (scope, small changes, docs discipline).
 alwaysApply: true
 ---
 
-# TruckERP agent charter (enforcement bridge)
+# TruckERP agent charter (bridge)
 
-## Canonical authority
+- **`AGENTS.md` (repo root) is the canonical charter.** Read and follow it for every task. This file does not repeat it.
+- Core rules (always on): this file, `safety.mdc`, `migrations.mdc`, `rebuild-and-verify.mdc`, `gpt-review-gates.mdc`. The rest of `.cursor/rules/` covers one module or one area.
+- If any rule conflicts with `AGENTS.md` or another rule: **STOP and report.** Do not pick a winner.
 
-- **`AGENTS.md` at the repository root is the sole canonical TruckERP engineering/agent charter.**
-- This `.mdc` file is an **always-on Cursor enforcement bridge** to that charter. It is **not** a second independent source of truth.
-- **Do not maintain a full duplicate of `AGENTS.md` here.** Change the charter by editing **`AGENTS.md` on `main`** only.
+## Way of working
 
-## Required agent behavior
+1. Restate the goal, the module, the files, and which DB (platform / tenant) is affected.
+2. Smallest safe change, one concern at a time. No refactors or cleanup unless asked.
+3. Bug fix or change in an existing module: edit the module's existing files. A new production file needs a STOP report first (`existing-module-no-new-file-without-report.mdc`).
+4. Do not change request/response contracts or status codes silently; list frontend impact for any contract change.
+5. If unsure, ask for the exact command, log or output. Never guess.
+6. Report: changed files, tests run with counts, how it was proven live, what is left.
 
-1. **Read and follow `AGENTS.md` for every task** (new modules, enhancements, bug fixes, refactors, and AI-generated changes alike).
-2. Obey its **scope-first**, **STOP / REPORT / INVESTIGATE / WAIT**, **module-boundary**, **test/release**, and **working-style** gates before editing shared or cross-module surfaces.
-3. **If this bridge text, `.cursor/rules.md`, or any other general Cursor rule conflicts with `AGENTS.md`:** **STOP and report** the conflict. Do not guess which document wins and do not silently weaken `AGENTS.md`.
-4. **Module-specific** `.cursor/rules/*` and module docs may add **stricter** requirements for their domain. They **must not weaken** `AGENTS.md` safety gates.
+## Docs (owner rule: one logic only)
 
-## Pointer
-
-Canonical charter: [`AGENTS.md`](../../AGENTS.md)
+- Each module has **one** `MASTER.md`; open work lives only in root `TODO.md`. Business rules live in the module MASTER, never in a Cursor rule.
+- When the owner decides something, update that module's MASTER (or `TODO.md`). **Do not create new `.md` files** (reports, trackers, plans, decision records) unless the owner asks.
+- If two documents disagree, STOP and report. Never keep both; the owner picks one and the other is deleted.

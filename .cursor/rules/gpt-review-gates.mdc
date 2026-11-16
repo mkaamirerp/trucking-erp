@@ -44,7 +44,7 @@ If a checkpoint is incomplete or tests fail: say so, mark **NOT READY FOR MERGE*
 
 **Claude or ChatGPT** review requires **pushed source on GitHub** — a Cursor summary alone is **not** sufficient evidence.
 
-**Deploy:** **Push to `origin/gpt-review` before deploy.** Deploy to shared/demo/production hosts **only with the owner's explicit approval** — never from unpushed local-only changes.
+**Rebuild / restart:** after every code change, per `rebuild-and-verify.mdc` (no permission needed). Merging to `main` still needs owner approval.
 
 ---
 
@@ -94,11 +94,8 @@ Wait for **explicit owner approval**. Never make a new module work by **silently
 Cursor must **never** automatically:
 
 - Merge `gpt-review` into `main`
-- Deploy review-branch code to production
 - Run production migrations or modify production data
 - Force-push branches
 - Reset or discard uncommitted work in another worktree
 
-**Merge** requires explicit owner approval. **Deployment** requires **separate** owner approval. Production verification is separate from code review and test completion.
-
-When `main`-bound deploy rules apply (e.g. `reload_api.sh`), they apply only after merge to `main` and explicit deploy authorization — not from `gpt-review` alone.
+**Merge** requires explicit owner approval. Rebuild/restart follows `rebuild-and-verify.mdc`.

@@ -63,7 +63,6 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 
 ## REPOSITORY POINTERS / KNOWN CONFLICTS
 
-- People design rule: `.cursor/rules/people-first-operational-projections.mdc` (updated to reflect approved workforce model).
 - People / Directory master: `docs/people_driver/MASTER.md`.
 - Tenant-safe SQL (CI-enforced, every SQL change): `docs/platform/security/tenant_safety_forbidden_sql.md`.
 - Load/Trip canonical rules: `docs/load_trip/MASTER.md`; do not override.

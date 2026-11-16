@@ -1,3 +1,9 @@
+---
+description: UI standard for database-backed entity fields (searchable type-ahead; stores entity ID).
+globs: "apps/web/**"
+alwaysApply: false
+---
+
 # TruckERP Entity Field / Type-Ahead Standard
 
 This is a project-wide UX rule for TruckERP.

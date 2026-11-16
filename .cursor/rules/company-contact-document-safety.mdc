@@ -1,21 +1,21 @@
 ---
 description: Company contact must be canonical for business documents. Owner info is not business identity.
 globs: "app/routers/tenant_admin.py,app/services/company_contact.py,**/pay_runs*.py,**/invoice*,**/payroll/**"
-alwaysApply: true
+alwaysApply: false
 ---
 
 # Company Contact Document Safety (LOCK)
 
 ## Rule
 
-Business documents (invoices, pay stubs, company-facing PDFs) must use **ONLY** canonical company profile data from `platform_company_profiles`:
+Business documents (invoices, pay stubs, company-facing PDFs) must use **ONLY** the company's own profile in its tenant database (`company_profile`):
 
 - `company_phone`
 - `company_email`
 - `address_street`, `address_city`, `address_region`, `address_postal`, `address_country`
 - `legal_name`
 
-**Owner/user contact from `platform_users` must NOT be used** for documents.
+**Owner/user personal contact must NOT be used** for documents.
 
 ## Document-Safe Accessor
 

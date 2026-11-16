@@ -1,6 +1,6 @@
 # Company Contact Document Safety
 
-**Rule:** Business documents (invoices, pay stubs, company-facing PDFs) must use only canonical company profile data from `platform_company_profiles`. Owner/user contact from `platform_users` must never be used as the source for document-facing company identity.
+**Rule:** Business documents (invoices, pay stubs, company-facing PDFs) must use only the company's own profile in its tenant database (`company_profile`). Owner/user contact from `platform_users` must never be used as the source for document-facing company identity.
 
 ---
 
@@ -8,7 +8,7 @@
 
 | Source | Use For |
 |--------|---------|
-| **Canonical** (`platform_company_profiles`) | Invoices, pay stubs, business PDFs, official business contact display |
+| **Canonical** (tenant `company_profile`) | Invoices, pay stubs, business PDFs, official business contact display |
 | **Fallback** (owner `platform_users` / onboarding payload) | Admin UI display only when profile is incomplete; initial prefill; support/debug |
 
 ---
@@ -17,7 +17,7 @@
 
 `GET /api/v1/admin/company-profile` returns:
 
-### Canonical Fields (from `platform_company_profiles` only when present)
+### Canonical Fields (from tenant `company_profile` only when present)
 
 - `legal_name`, `street`, `city`, `region`, `postal`, `country`
 - `company_phone`, `company_email`
@@ -70,7 +70,7 @@ else:
 
 ## Document Readiness
 
-A company is "document ready" when canonical `platform_company_profiles` has:
+A company is "document ready" when canonical tenant `company_profile` has:
 
 1. `legal_name`
 2. Full business address: `address_street`, `address_city`, `address_region`, `address_postal`, `address_country`

@@ -12,7 +12,7 @@ When implementing operator-facing Load / Trip / Dispatch behavior, follow this f
 ## Development and release
 
 - Develop on branch **`gpt-review`**; review on **GitHub** by **Claude or ChatGPT**; merge to **`main` only after owner approval**.
-- **Push to `origin/gpt-review` before deploy.** Deploy to any shared or demo host **only with the owner's explicit approval**; the running host must match a **pushed** commit on `gpt-review` (not unpushed local-only changes).
+- Rebuild and restart after every code change (`rebuild-and-verify.mdc`); no approval needed.
 - **One small checkpoint at a time**, then **STOP** for owner review on GitHub — do not stack the next task without approval.
 - **Every task report** must state **dispatcher step count** **before** and **after** the change (numbered operator actions on the happy path).
 - **“Done”** means the full journey was exercised in a **real browser** on a **disposable clone**, with a **screenshot per step**. Passing automated tests alone is **not** done.

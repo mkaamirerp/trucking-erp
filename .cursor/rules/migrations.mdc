@@ -1,0 +1,58 @@
+---
+description: Database migrations (platform + tenant) — the only migration rule. Tight, no exceptions.
+alwaysApply: true
+---
+
+# Migrations (LOCK — no exceptions)
+
+## 1. Permission
+
+- **No migration without owner approval of the schema change.** Before writing one: STOP report (tables/columns, why, every reader/writer, data impact, rollback). WAIT.
+- **Never edit or delete an existing migration file.** Always add a new revision.
+- **Never** `alembic stamp`, `downgrade`, hand-edit `alembic_version`, or run raw DDL against a shared database (EC2 demo, `tenant_demo`, laptop shared DB) without explicit owner approval for that exact action.
+- One schema change per revision. Migrations must be idempotent and must not silently drop or rewrite data.
+
+## 2. Two tracks — never mix
+
+| Track | Config | Versions |
+|---|---|---|
+| Platform DB | `alembic_platform.ini` | `alembic_platform/versions/` |
+| Tenant DB (each company) | `alembic_tenant.ini` | `alembic_tenant/versions/` |
+
+- **Never** use root `alembic.ini`.
+- A tenant revision's `down_revision` never points at a platform revision, and the reverse.
+- Business tables live in the tenant DB only. Platform tables never go into a tenant DB.
+
+## 3. Tenant graph: one line, one head
+
+- The tenant graph has exactly **one head**. A new tenant revision's `down_revision` = the current head.
+- Never commit a second head or a merge revision without owner approval.
+- New companies are built to `settings.tenant_alembic_target_rev` (`app/core/config.py`). Adding a tenant revision: say in the report whether the pin should move; the owner decides.
+
+## 4. Before commit (all must pass)
+
+```bash
+bash scripts/check_migration_conflicts.sh
+bash scripts/ci_check_alembic_down_revision.sh
+bash scripts/ci_check_alembic_platform_tenant_ids.sh
+```
+
+## 5. Running migrations — inside the API container only
+
+Tenant — **only** through the wrapper (it runs the preflight: one head, env, orphan / cross-tenant / FK checks). Never run `alembic ... upgrade` directly for tenants.
+
+```bash
+docker exec truckerp-api bash -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && bash scripts/tenant_upgrade_head.sh'
+```
+
+If preflight prints STOP: do not work around it. Report the exact output and wait.
+
+Platform:
+
+```bash
+docker exec truckerp-api sh -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && alembic -c alembic_platform.ini upgrade head'
+```
+
+- `ALEMBIC_TENANT_DATABASE_URL` must be set for any tenant command; never edit `env.py` to bypass it.
+- The container runs the image's code: rebuild the API image first so it contains the new revision (see `rebuild-and-verify.mdc`).
+- After a migration: rebuild/restart the API and prove the revision with `alembic -c alembic_tenant.ini current` (inside the container).

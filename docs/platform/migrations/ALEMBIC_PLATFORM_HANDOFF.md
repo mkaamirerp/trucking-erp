@@ -98,4 +98,4 @@ docker exec truckerp-api sh -lc 'set -a && . /run/secrets/truckerp.env && set +a
 
 ---
 
-That’s what Cursor (and any agent) needs to remember. See also `.cursor/rules/alembic-platform-tenant-config.mdc` for the injected rule.
+That’s what Cursor (and any agent) needs to remember. See also `.cursor/rules/migrations.mdc` for the injected rule.
