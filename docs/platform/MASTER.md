@@ -4,9 +4,9 @@
 
 ## 1. Owner's governing isolation rule
 
-**Platform, Platform Admin, and platform users are isolated within Platform. Every tenant has its own database, People, users, passwords, authentication, permissions and operations. Nothing belonging to the tenant is copied or synchronized into Platform, except the designated tenant administrator's billing and membership profile.** Platform credentials do not grant tenant access; tenant credentials do not grant Platform Admin access.
+**Platform, Platform Admin, and platform users are isolated within Platform. Every tenant has its own database, People, users, passwords, authentication, permissions, operations and tenant-local audit. No tenant operational data or user-directory details are copied to Platform.** Approved Platform exceptions are the designated tenant administrator's billing/membership profile **and centrally managed authentication security metadata** (signup tokens/OTP; existing tenant login failures, challenges, security throttling and support unlock state). Tenant login passwords and primary identity records stay in the tenant database. Platform credentials do not grant tenant access; tenant credentials do not grant Platform Admin access.
 
-Platform may maintain its own tenant registry, provisioning/routing metadata, plan, subscription, billing and membership facts, and the expressly authorized billing contact profile. Existing implementations that violate this boundary are **known reconciliation work**, not newly permitted exceptions. Never remove their data or disable critical security functions merely to claim compliance.
+Platform maintains its own tenant registry, provisioning/routing metadata, plans, subscriptions, billing/membership records, and pre-tenant signup verification. **Centralized login-security state is intentional** so Platform support can diagnose sign-in problems and unlock a tenant account's security lock when authorized; it does not become the tenant's primary user database or replace the tenant's own audit trail. Other cross-boundary data flows remain reconciliation work. Never disable security controls merely to claim compliance.
 
 ## 2. Implemented — short definitions
 
@@ -18,9 +18,9 @@ Platform may maintain its own tenant registry, provisioning/routing metadata, pl
 | Admin console | Apex-only `/platform` shell; tenant list/detail, provisioning actions, login-failure diagnostics, testing/unlock and booking-broker screens |
 | Owner billing profile | `platform_owner_profiles` stores contact fields with **no tenant login password**; `platform_subscriptions` stores plan/status |
 | Tenant provisioning | Creates isolated tenant database, runs tenant migrations, seeds first tenant Person/user and company profile; records READY/ERROR; retry endpoints |
-| Signup intake | Platform-side pre-tenant signup intake/OTP and registry creation; tenant login itself is tenant-local |
+| Signup and login security | Platform-side pre-tenant signup tokens/OTP and centrally managed existing-tenant login challenges, failed-attempt monitoring, throttling and authorized support unlock; tenant passwords/users remain tenant-local |
 | Cleanup | Expiry cleanup for certain Platform signup/login scratch records |
-| Additional existing features | Platform-wide broker reference/merge, sanitized extraction patterns, integration-secret storage, mailbox index and tenant-login security state—**not automatically approved by the new isolation rule** |
+| Additional existing features | Platform-wide broker reference/merge, sanitized extraction patterns, integration-secret storage and mailbox index; review these separately against the isolation rule |
 
 **Code anchors:** `app/models/platform.py`, `platform_admin.py`, `platform_integration.py`, `platform_extraction_learning.py`; `app/routers/platform_tenants.py`, `platform_admin_auth.py`, `platform_diagnostics.py`, `platform_testing.py`, `platform_global_booking_brokers.py`, `platform_extraction_learning.py`; `app/services/tenant_provisioning.py`, `owner_profile_sync.py`, `platform_admin_session.py`; `apps/web/src/lib/platformAdminFetch.ts`; `apps/web/src/pages/Platform*Page.tsx`.
 
@@ -30,9 +30,9 @@ Platform may maintain its own tenant registry, provisioning/routing metadata, pl
 
 ### A. Bring the implemented data flow into compliance with isolation (first priority)
 
-**Audit first, then owner-approved changes in small reversible slices.** Several existing Platform tables and services have tenant-origin data or tenant-specific behavior:
+**Audit first, then owner-approved changes in small reversible slices.** Centralized tenant-login security is **approved and must be preserved**. Examine other Platform tables/services for unapproved tenant-origin data or operations:
 
-1. **Tenant login security data on Platform.** `platform_login_password_fail_streaks`, `platform_login_failure_events`, `platform_login_otp_challenges`, tenant-linked `platform_otp_tokens` and `platform_login_unlock_step_up_pending` support tenant login throttling, email step-up and operator unlocking. Some fields contain normalized emails, hashes/fingerprints or request metadata. They conflict with the owner rule beyond its billing-profile exception. Locate every reader/writer before designing tenant-local storage or safer routing. Preserve abuse prevention, rate limits, OTP single use and cross-tenant isolation throughout migration; never just drop tables.
+1. **Approved centralized authentication security.** `platform_login_password_fail_streaks`, `platform_login_failure_events`, `platform_login_otp_challenges`, relevant `platform_otp_tokens` and `platform_login_unlock_step_up_pending` are intentional Platform security/support facilities. They protect existing tenant sign-in, track lock/challenge state and enable authorized troubleshooting/unlock. **Keep them on Platform**; they are not tenant user accounts and must not be misclassified as a migration-to-tenant TODO. Store only necessary security metadata, protect access, audit support unlock actions, and never copy tenant operational records. Each tenant has a separate local audit system for its own events.
 2. **Tenant integration credentials.** `tenant_integration_secrets` currently stores encrypted company integration credentials on Platform. Trace reference IDs, encryption/decryption, key rotation, API/webhook consumers and backup behavior. Tenant credentials must remain tenant-owned under the new rule; require a tested migration and secret rotation/revocation plan.
 3. **Global broker and extraction learning.** Existing global booking-broker directory/merge and sanitized extraction patterns need explicit classification: independent Platform-owned public/reference data versus tenant-derived business data. Sanitizing a tenant-derived pattern alone does **not** authorize tenant-to-Platform transfer. Audit original sources, write paths and read-side effects before retaining or relocating.
 4. **Onboarding token lookup and intake.** Platform carries signup intake/OTP and an onboarding token-to-tenant/application lookup. Distinguish **pre-tenant signup** (Platform business process) from an existing tenant's applicant and document records. Review payload fields, token routing, retention and security before deciding which tenant references belong outside the company DB.
@@ -40,7 +40,7 @@ Platform may maintain its own tenant registry, provisioning/routing metadata, pl
 6. **Authorized billing administrator.** `owner_profile_sync.py` currently copies selected owner People contact fields to `platform_owner_profiles` and does not automatically sync email. The new rule permits only the designated administrator's billing/membership profile. Define designation, verification, transfer, replacement and permitted fields; no general People synchronization or login linkage.
 7. **Legacy login mode.** `PlatformTenant.tenant_auth_mode` still has a `platform` default/comment in ORM code. Check migrations, provisioning and actual live values; do not revive retired platform-mode company login.
 
-**Acceptance:** inventoried table-by-table ownership, all producers/consumers and actual runtime revisions; no non-exempt tenant business, user or secret data stored centrally; authentication safeguards intact; owner-approved migration with rollback, tenant isolation tests and no history loss.
+**Acceptance:** inventoried table-by-table ownership, all producers/consumers and runtime revisions; centralized security state retained as an approved exception; no unapproved tenant operational/user-directory or integration-secret data stored centrally; tenant-local audit remains independent; support actions appropriately authorized/audited; owner-approved migrations (if needed) have rollback, isolation tests and no history loss.
 
 ### B. Platform Admin and platform users
 
@@ -72,7 +72,7 @@ Keep platform **commercial membership** separate from company **employee/People 
 
 ### E. Tenant safety, audit, storage and route boundaries
 
-Tenant audit is **tenant-local**, separate from Platform Admin audit. Preserve existing `tenant_audit_logs` until a read-only audit proves the need for a tenant-wide append-only contract, safe writer, actor/correlation, redaction, RBAC read access, retention and compatible migration. Do **not** copy tenant audit trails into Platform.
+Tenant audit is **tenant-local**, separate from Platform Admin audit and the Platform's approved centralized login-security diagnostics. Preserve existing `tenant_audit_logs` until a read-only audit proves the need for a tenant-wide append-only contract, safe writer, actor/correlation, redaction, RBAC read access, retention and compatible migration. Do **not** copy tenant audit trails into Platform.
 
 Tenant records must remain tenant-scoped in read/write/delete paths and FK integrity. Old composite-FK and driver/load/payroll safety findings are *historical investigation leads*; re-check current code and DB before migrations. Use source-owned tenant document storage and immutable original evidence; approved durable committed files use tenant/module-scoped S3 keys, while uncommitted staging is ephemeral. Complete any remaining Fuel/Load routing only with owner approval.
 
