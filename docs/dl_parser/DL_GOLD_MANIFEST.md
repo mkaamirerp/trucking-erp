@@ -82,7 +82,7 @@ Do not treat Load Parser, Fuel, or Trip/Dispatch files as DL gold.
 
 ### Frozen scale contract
 
-- `docs/people_driver/onboarding/DL_OPENCV_WORKING_SCALE.md` — 2400 store / 1544 detect / 1000×631 preview. Warp pixel **source** is now the original still, not the 1544 copy.
+- `docs/dl_parser/DL_OPENCV_WORKING_SCALE.md` — 2400 store / 1544 detect / 1000×631 preview. Warp pixel **source** is now the original still, not the 1544 copy.
 
 ## Canadian AAMVA jurisdiction reference
 

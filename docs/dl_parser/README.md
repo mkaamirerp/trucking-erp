@@ -7,7 +7,7 @@ Status:
 Module documentation folder active.
 
 Current files:
-`DL_GOLD_MANIFEST.md`, `TRUCKERP_DRIVER_LICENCE_PIPELINE.md`. Additional DL-oriented notes may still sit under `people_driver/onboarding/` until a later DL-specific split.
+`DL_GOLD_MANIFEST.md`, `TRUCKERP_DRIVER_LICENCE_PIPELINE.md`. Also here: `DL_OPENCV_WORKING_SCALE.md`, `DL_ORIENTATION_ARCHITECTURE.md`.
 
 Note:
 DL Parser is its own module — not a subdirectory of People / Driver.

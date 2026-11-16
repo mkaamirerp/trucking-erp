@@ -16,4 +16,4 @@
 - [ ] No default/guessed tenant_id
 - [ ] Smoke tests updated & passing
 - [ ] Logs inspected after start/restart
-- [ ] New tenant seed / demo data: validation-safe emails (e.g. @demo.test not @demo.local), driver list/summary use DriverListOut (see docs/driver-list-root-cause-and-prevention.md)
+- [ ] New tenant seed / demo data: validation-safe emails (e.g. @demo.test not @demo.local), driver list/summary use DriverListOut

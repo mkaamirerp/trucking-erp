@@ -85,4 +85,3 @@ If validation fails → **reject write** or save as **draft / pending review**.
 
 **Strict on input (signup, setup, OCR). Permissive on read (lists, dashboards). Never hide data. Never weaken validation.**
 
-Reference: `docs/driver-list-root-cause-and-prevention.md` for driver list/summary pattern and prevention checklist.

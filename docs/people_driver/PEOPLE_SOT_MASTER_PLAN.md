@@ -538,7 +538,7 @@ Rewire execution FKs so **`drivers`** is no longer required; then drop **`driver
 - [x] Checkpoint 1C — login ↔ Person + provisioning *(creator `people.status` in 1B; login/invite accept fills **null** `tenant_users.person_id` from existing `people.platform_user_id` only — **no** unaudited People writes)*  
 - [x] Checkpoint 1D — driver quarantine *(linked GET `/drivers`, approve sync, load/trip/pay/board read overlay; column quarantine → CP4)*  
 - [x] Checkpoint 1E — People workspace maintenance audit required *(onboarding create + all People workspace PATCH/lifecycle commits)*  
-- [x] Checkpoint 2 — optional admin repair *(laptop `tenant_demo` A2 survivor map; see [`CHECKPOINT_2_DATA_REPAIR.md`](./CHECKPOINT_2_DATA_REPAIR.md))*  
+- [x] Checkpoint 2 — optional admin repair *(laptop `tenant_demo` A2 survivor map)*  
 - [x] Checkpoint 3 — API/UI rewire *(slices 1–6)*  
 - [ ] **Directory target schema owner sign-off** — [`DIRECTORY_TARGET_SCHEMA_2026-11-06.md`](./DIRECTORY_TARGET_SCHEMA_2026-11-06.md)  
 - [ ] **Physical dedupe (accelerated CP4)** — [`PHYSICAL_DEDUPE_PHASE.md`](./PHYSICAL_DEDUPE_PHASE.md)  

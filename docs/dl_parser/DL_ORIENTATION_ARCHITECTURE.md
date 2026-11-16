@@ -3,7 +3,7 @@
 **Status:** design/test plan only — **not production implementation**.  
 **Purpose:** preserve the complete image path and isolate the orientation problem so future DL changes can be made one stage at a time without disturbing the proven OpenCV/PDF417 pipeline.
 
-This document is a companion to `docs/DL_GOLD_MANIFEST.md`.
+This document is a companion to `docs/dl_parser/DL_GOLD_MANIFEST.md`.
 
 ## Current problem in hand
 

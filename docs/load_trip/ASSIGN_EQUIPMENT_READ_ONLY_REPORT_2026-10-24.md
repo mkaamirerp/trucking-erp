@@ -51,7 +51,7 @@ Evidence: full column list `app/models/driver.py` lines 19–48; DB `\d drivers`
 
 Allowed subtype values: `DRIVER_OPERATING_SUBTYPES` at `app/schemas/driver_person_extension.py` lines 15–15, 43–51.
 
-**Not stored here:** `default_truck_id`, `home_terminal_id` (documented as future-only in `docs/people_driver/DRIVER_ADMIN_CONFIG_PHASE1_FIELD_LOCK.md` — not in schema).
+**Not stored here:** `default_truck_id`, `home_terminal_id` (future-only; not in schema).
 
 **DB (`tenant_demo`):** `SELECT COUNT(*) FROM driver_person_extensions` → **3** rows.
 

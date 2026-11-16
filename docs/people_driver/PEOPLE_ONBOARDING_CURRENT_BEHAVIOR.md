@@ -100,6 +100,3 @@ Superseded **for implemented behavior** by this file (kept as design history; do
   combined/segmented model is what shipped; its "future design" framing is outdated.
 - `docs/application_onboarding/ONBOARDING_PHASE1_MULTI_ROLE_FOUNDATION_LOCK.md` — the separation of
   `application_type` and `requested_role_code` shipped; the multi-role workflows did not.
-- `docs/people_driver/DRIVER_ONBOARDING_AND_ADMIN_CONFIGURATION_FOUNDATION.md` and
-  `docs/people_driver/Driver_Onboarding_Architecture_2026-03-05.md` — early architecture; ownership in
-  the table above replaces them where they differ.
