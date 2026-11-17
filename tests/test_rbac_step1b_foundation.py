@@ -114,7 +114,7 @@ def test_resolve_dispatcher_from_seeded_rows(disposable_tenant_db) -> None:
         assert ("loads.records", "create") in pairs
         assert ("payroll.runs", "view") not in pairs
         assert ("people.compensation", "view") not in pairs
-        assert ("tenant.users", "list") not in pairs
+        assert ("people.account", "list") not in pairs
 
 
 def test_dispatcher_plus_fuel_view_adds_fuel_read_only(disposable_tenant_db) -> None:

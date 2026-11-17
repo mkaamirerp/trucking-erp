@@ -85,14 +85,6 @@ This list is not evidence that the routes are universally accessible.
 |---|---|---|---|---|---|---|
 | tenant.admin/access | admin | none | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
 | tenant.full_access/access | full_access_same_as_admin | none | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.users/list | member | admin_sensitive | no | allow → allow (match) | allow → allow (match) | allow → allow (match) |
-| tenant.users/invite | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.users/suspend | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.users/reactivate | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.users/resend_invite | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.users/remove | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.users/unlock_sign_in | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
-| tenant.signin_security/view | member | admin_sensitive | no | allow → allow (match) | allow → allow (match) | allow → allow (match) |
 | tenant.company/view | admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
 | tenant.company/manage | admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
 | tenant.broker_intake/view | admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
@@ -165,6 +157,14 @@ This list is not evidence that the routes are universally accessible.
 | people.role_configuration/view | admin | admin_sensitive | required | allow → pending (pending) | deny → pending (pending) | deny → pending (pending) |
 | people.role_configuration/manage | admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
 | people.audit/view | admin | admin_sensitive | required | allow → pending (pending) | deny → pending (pending) | deny → pending (pending) |
+| people.account/list | member | admin_sensitive | no | allow → allow (match) | allow → allow (match) | allow → allow (match) |
+| people.account/invite | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
+| people.account/suspend | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
+| people.account/reactivate | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
+| people.account/resend_invite | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
+| people.account/remove | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
+| people.signin_security/view | member | admin_sensitive | required | allow → pending (pending) | allow → pending (pending) | allow → pending (pending) |
+| people.signin_security/unlock_sign_in | full_access_same_as_admin | admin_sensitive | no | allow → allow (match) | deny → deny (match) | deny → deny (match) |
 
 ### payroll
 

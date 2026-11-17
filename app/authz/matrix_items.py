@@ -361,14 +361,14 @@ CATALOG = (
         "Users & invitations",
         "Invite people and assign policies",
         "L",
-        view_pairs=(_pair("tenant.users", "list"),),
+        view_pairs=(_pair("people.account", "list"),),
         edit_extra_pairs=(
-            _pair("tenant.users", "invite"),
-            _pair("tenant.users", "remove"),
-            _pair("tenant.users", "suspend"),
-            _pair("tenant.users", "reactivate"),
-            _pair("tenant.users", "resend_invite"),
-            _pair("tenant.users", "unlock_sign_in"),
+            _pair("people.account", "invite"),
+            _pair("people.account", "remove"),
+            _pair("people.account", "suspend"),
+            _pair("people.account", "reactivate"),
+            _pair("people.account", "resend_invite"),
+            _pair("people.signin_security", "unlock_sign_in"),
         ),
     ),
     MatrixItem(
@@ -388,7 +388,7 @@ CATALOG = (
         "L",
         view_pairs=(
             _pair("tenant.company", "view"),
-            _pair("tenant.signin_security", "view"),
+            _pair("people.signin_security", "view"),
             _pair("tenant.broker_intake", "view"),
         ),
         edit_extra_pairs=(

@@ -196,7 +196,7 @@ def test_unavailable_casbin_is_not_an_allow() -> None:
 def test_existing_allow_versus_prospective_deny(tmp_path: Path) -> None:
     policy = tmp_path / "policy.csv"
     policy.write_text(
-        "# policy_version: 1\np, TENANT_MEMBER, *, tenant.users, list, deny\n",
+        "# policy_version: 1\np, TENANT_MEMBER, *, people.account, list, deny\n",
         encoding="utf-8",
     )
     enforcer = load_policy(MODEL_PATH, policy, shipped=False).enforcer
@@ -211,7 +211,7 @@ def test_existing_allow_versus_prospective_deny(tmp_path: Path) -> None:
         enforcer,
         role=TENANT_MEMBER_ROLE,
         domain="17",
-        resource="tenant.users",
+        resource="people.account",
         action="list",
     )
     assert raw.code is DecisionCode.DENY
