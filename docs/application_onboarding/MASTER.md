@@ -20,7 +20,7 @@
 
 ## 2. Built flow (code today)
 
-Routes (file and prefix still carry the old "driver" name): `app/routers/driver_onboarding.py` (`/api/v1/driver-onboarding`) and `app/routers/admin_onboarding.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
+Routes (file and prefix still carry the old "driver" name): `app/routers/driver_onboarding.py` (`/api/v1/driver-onboarding`) and `app/routers/application_onboarding_admin.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
 
 1. **Invite:** admin checks the email (`invite-check`) and creates a link (`invite-link`, valid 60 days, only the hash is stored). `resend-link` issues a new one; links are revoked at approval.
 2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`) and uploads documents (`document-upload`); a licence goes through the DL Parser. Status `DRAFT`.

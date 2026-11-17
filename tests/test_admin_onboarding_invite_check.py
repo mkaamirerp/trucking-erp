@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.models.person import PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_DISABLED
-from app.routers.admin_onboarding import (
+from app.routers.application_onboarding_admin import (
     InviteCheckApplication,
     InviteCheckPerson,
     InviteCheckResponse,
@@ -103,7 +103,7 @@ async def test_invite_lookup_disabled_with_open_rehire_application() -> None:
 
 @pytest.mark.asyncio
 async def test_create_invite_link_409_when_open_rehire_application(monkeypatch: pytest.MonkeyPatch) -> None:
-    from app.routers import admin_onboarding as mod
+    from app.routers import application_onboarding_admin as mod
 
     async def fake_lookup(*_args, **_kwargs):
         return InviteCheckResponse(
