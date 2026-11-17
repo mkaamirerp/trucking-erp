@@ -238,6 +238,60 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **PATCH** `/api/v1/people/{person_id}` — `app/routers/people_workspace.py:771` · `patch_person_core` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **GET** `/api/v1/fleet` — `app/routers/fleet.py:22` · `get_fleet` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 
+### Router registrations 15–21
+
+- [ ] **GET** `/api/v1/driver-phones` — `app/routers/driver_phones.py:21` · `list_driver_phones` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-09
+- [ ] **POST** `/api/v1/driver-phones` — `app/routers/driver_phones.py:41` · `create_driver_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **DELETE** `/api/v1/driver-phones/{phone_id}` — `app/routers/driver_phones.py:54` · `deactivate_driver_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-phones/{phone_id}/reactivate` — `app/routers/driver_phones.py:80` · `reactivate_driver_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people-documents/{person_id}` — `app/routers/people_documents.py:178` · `list_people_documents` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-01, BEH-01
+- [ ] **POST** `/api/v1/people-documents/{person_id}` — `app/routers/people_documents.py:196` · `create_people_document_for_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people-documents/{document_id}/deactivate` — `app/routers/people_documents.py:233` · `deactivate_people_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people-documents/{document_id}/review` — `app/routers/people_documents.py:264` · `review_people_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people-documents/{document_id}/files` — `app/routers/people_documents.py:346` · `upload_people_document_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people-documents/{document_id}/files` — `app/routers/people_documents.py:408` · `list_people_document_files` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-01, SEC-04
+- [ ] **GET** `/api/v1/people-documents/{document_id}/files/{file_id}/download` — `app/routers/people_documents.py:430` · `download_people_document_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-01
+- [ ] **GET** `/api/v1/people-document-upload/session` — `app/routers/people_documents.py:470` · `get_people_document_upload_session` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/people-document-upload/upload` — `app/routers/people_documents.py:517` · `upload_people_document_via_token` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/admin/onboarding/invite-check` — `app/routers/admin_onboarding.py:169` · `invite_check` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/invite-link` — `app/routers/admin_onboarding.py:281` · `create_invite_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/applications/{application_id}/resend-link` — `app/routers/admin_onboarding.py:337` · `resend_invite_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/applications/{application_id}/reject-again` — `app/routers/admin_onboarding.py:407` · `reject_again` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applicant/application` — `app/routers/driver_onboarding.py:1406` · `get_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applicant/application/events` — `app/routers/driver_onboarding.py:1426` · `stream_applicant_application_events` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/driver-onboarding/applicant/application` — `app/routers/driver_onboarding.py:1469` · `update_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/intake` — `app/routers/driver_onboarding.py:1516` · `save_applicant_intake` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/reset` — `app/routers/driver_onboarding.py:1589` · `reset_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-upload` — `app/routers/driver_onboarding.py:1638` · `upload_applicant_dl` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-confirm` — `app/routers/driver_onboarding.py:1667` · `confirm_applicant_dl` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applicant/dl-capture/{token}` — `app/routers/driver_onboarding.py:1701` · `get_dl_capture_session` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/dl-capture/{token}/upload` — `app/routers/driver_onboarding.py:1729` · `upload_dl_capture_side` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/dl-capture/{token}/confirm` — `app/routers/driver_onboarding.py:1805` · `confirm_dl_capture_side` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applicant/dl-capture/{token}/file` — `app/routers/driver_onboarding.py:1874` · `get_dl_capture_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/dl-capture-link` — `app/routers/driver_onboarding.py:1949` · `issue_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-capture-link` — `app/routers/driver_onboarding.py:1968` · `issue_applicant_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-capture-link/email` — `app/routers/driver_onboarding.py:2011` · `email_applicant_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applicant/application/file` — `app/routers/driver_onboarding.py:2055` · `get_applicant_application_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/document-upload` — `app/routers/driver_onboarding.py:2118` · `upload_applicant_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applications` — `app/routers/driver_onboarding.py:2354` · `list_person_applications` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/mark-admin-review-engaged` — `app/routers/driver_onboarding.py:2423` · `mark_admin_review_engaged` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}` — `app/routers/driver_onboarding.py:2451` · `get_person_application_admin` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/driver-onboarding/applications/{application_id}/review-fields` — `app/routers/driver_onboarding.py:2589` · `patch_person_application_review_fields` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/request-documents` — `app/routers/driver_onboarding.py:2636` · `request_person_application_documents` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/documents/accept` — `app/routers/driver_onboarding.py:2718` · `set_person_application_document_acceptance` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/document-upload` — `app/routers/driver_onboarding.py:2759` · `admin_upload_person_application_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/file` — `app/routers/driver_onboarding.py:2798` · `get_admin_application_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/materialize-person-for-combined-setup` — `app/routers/driver_onboarding.py:2827` · `materialize_person_for_combined_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/combined-driver-approve-readiness` — `app/routers/driver_onboarding.py:2878` · `get_combined_driver_approve_readiness` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/approve` — `app/routers/driver_onboarding.py:2919` · `approve_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/reject` — `app/routers/driver_onboarding.py:3058` · `reject_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/driver-compensation-setup` — `app/routers/driver_onboarding.py:3102` · `get_application_driver_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/driver-onboarding/applications/{application_id}/driver-compensation-setup` — `app/routers/driver_onboarding.py:3139` · `put_application_driver_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/complete-onboarding` — `app/routers/driver_onboarding.py:3201` · `complete_person_application_onboarding` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/onboarding/driver-license/ocr` — `app/routers/onboarding.py:35` · `driver_license_ocr` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/onboarding/driver-license/confirm` — `app/routers/onboarding.py:45` · `driver_license_confirm` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/meta/roles` — `app/routers/meta.py:17` · `list_roles` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+
 ## Linked issue register — independent of route review
 
 **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
