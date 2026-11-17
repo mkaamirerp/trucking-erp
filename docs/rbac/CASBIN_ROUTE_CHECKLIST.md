@@ -128,6 +128,24 @@ Entry template (**illustration only; not an actual reviewed route**):
 
 When adding hundreds of routes, use **compact one-line entries** with a stable ID and a linked evidence section if that keeps the file maintainable. Never omit evidence or use a module-level checkbox instead of per-route entries.
 
+## Service-level findings checkpoint — source-reviewed, not full-route sign-off
+
+**New linked evidence:** [CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md) records **P1–P8, L1–L5 and T1–T3**. It distinguishes code-supported findings from tests still needed. *A finding ID is not itself one checked-off route.* The complete route ledger must still be generated and each method/path linked to the relevant finding.
+
+| Finding group | Established from source | Outstanding status |
+|---|---|---|
+| P1–P3 | People account, sign-in panel and login-to-person ID reads lack admin/self restrictions in inspected handlers | `TEST-PENDING`, inspect sign-in panel fields |
+| **P5** | People-document **read/list/download handlers omit `get_current_user`**, while middleware still requires a token; file-list schema includes `storage_key` | **`RISK-OPEN`, priority review of suspended/cross-tenant token behavior** |
+| P4 / P6 / P7 | People account changes, document writes and People profile handlers use active legacy admin checks | Static gates established; deeper field/record checks where necessary |
+| P8 | Driver/driver-phone reads lack a self-only/admin restriction in examined handlers | `RISK-OPEN`, restricted-role response needed |
+| L1 / L2 / L4 / L5 | Load/Rate Confirmation read and modification paths lack enforced fine-grained business-role control under default-off pilots | `RISK-OPEN`; confirm actual environment flags and data scope |
+| **L3** | Physical Load delete currently throws `LOAD_PHYSICAL_DELETE_TEMPORARILY_DISABLED` in service | **Present behavior answered**; check authorization before enabling deletion |
+| T1 / T2 / T3 | Trip cancel/complete/custody paths check authentication/tenant/state but lack assigned-person/business-role enforcement in reviewed code | `RISK-OPEN`; trip cancellation audit and restricted-user tests pending |
+
+**Important:** The P5 issue is *not* proof of an unauthenticated public file download; middleware still checks a valid token. The unresolved concern is missing full user/session/role validation and self/record authorization.
+
+**Next action:** reconcile the canonical method/path manifest, link evidence findings to the relevant exact routes, and increment counters **only after** each reviewed route is represented individually. **Current reviewed-route count remains 0** because the canonical ledger is not populated.
+
 ## Preserved key findings (already answered — do not repeatedly rescan)
 
 - [x] Legacy `is_tenant_admin` and `has_full_access` recognize the same four admin roles. Multiple helpers/inline checks ultimately implement this rule.
@@ -140,8 +158,10 @@ When adding hundreds of routes, use **compact one-line entries** with a stable I
 
 ## Outstanding questions — keep open until evidence closes them
 
-- [ ] **People:** Person account/sign-in information, private documents, profile access, record ownership and sensitive fields; verify deeper service/query checks.
-- [ ] **Loads and Trips:** Sensitive PDF/Rate Confirmation reads and edits, cancellations, completion, custody changes; distinguish role authority from business-state validation.
+*Do not repeat the broad People/Loads/Trips service scan already saved in [the findings report](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md). What remains is verification of the precise issues below.*
+
+- [ ] **People follow-up:** Confirm P5 suspended/cross-tenant token behavior and token TTL; inspect the sign-in security panel fields; safely validate P1/P2/P8 restricted-role reads and whether intended self-only access exists. The relevant code-level gate findings are already captured.
+- [ ] **Loads/Trips follow-up:** Confirm deployed pilot flags, draft-PDF tenant scoping, T1 cancellation audit and intended driver/dispatcher authority. The code-level lack of role checks versus business-state rules is already recorded; do not rescan it from scratch.
 - [ ] **Other active operations:** Brokers, Fuel, Tolls, equipment, email, uploads, downloads, reports and background paths where appropriate.
 - [ ] **Tenant/own record:** Confirm actual tenant boundary and person/record filtering (including `R?` caller-ID uses).
 - [ ] **Configuration:** Confirm live pilot and stored-policy flags in permitted environments; do not infer from source defaults.
@@ -156,5 +176,6 @@ When adding hundreds of routes, use **compact one-line entries** with a stable I
 | Checkpoint | Scope reviewed | Manifest revision | Count reconciled? | Routes checked | Risks/test pending | Reviewer |
 |---|---|---|---|---:|---|---|
 | Initialization | 49 router registrations and 4 direct app routes identified; individual ledger pending | `people-slice-1` (registration file read) | **No** | 0 | Not assessed | GPT-6 |
+| People/Loads/Trips service checkpoint | Linked P1–P8, L1–L5, T1–T3 with code-supported findings and unresolved tests; canonical ledger still not generated | `people-slice-1` source review | **No** | **0** | **RISK-OPEN / TEST-PENDING**, see linked report | GPT-6 |
 
 > **Boundary:** No backend code, RBAC policy, config, database, UI, or enforcement toggle was changed by creating this tracker.
