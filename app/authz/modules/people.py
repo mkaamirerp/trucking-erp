@@ -58,7 +58,7 @@ CATALOG = ModuleCatalog(
             "Driver create/update, driver phones and legacy license confirm require tenant admin.",
         ),
         _spec(
-            "people.driver_profile",
+            "people.credentials",
             "manage",
             "operational",
             "admin",

@@ -237,11 +237,11 @@ p, ADMIN, *, people.drivers, manage, allow
 p, TENANT_ADMIN, *, people.drivers, manage, allow
 p, TENANT_OWNER, *, people.drivers, manage, allow
 p, OPERATIONAL_FULL_ACCESS, *, people.drivers, manage, allow
-p, OWNER, *, people.driver_profile, manage, allow
-p, ADMIN, *, people.driver_profile, manage, allow
-p, TENANT_ADMIN, *, people.driver_profile, manage, allow
-p, TENANT_OWNER, *, people.driver_profile, manage, allow
-p, OPERATIONAL_FULL_ACCESS, *, people.driver_profile, manage, allow
+p, OWNER, *, people.credentials, manage, allow
+p, ADMIN, *, people.credentials, manage, allow
+p, TENANT_ADMIN, *, people.credentials, manage, allow
+p, TENANT_OWNER, *, people.credentials, manage, allow
+p, OPERATIONAL_FULL_ACCESS, *, people.credentials, manage, allow
 p, OWNER, *, people.documents, manage, allow
 p, ADMIN, *, people.documents, manage, allow
 p, TENANT_ADMIN, *, people.documents, manage, allow

@@ -353,7 +353,7 @@ CATALOG = (
         "Applications, approvals and profile edits",
         "L",
         view_pairs=(_pair("people.drivers", "view"),),
-        edit_extra_pairs=(_pair("people.driver_profile", "manage"),),
+        edit_extra_pairs=(_pair("people.credentials", "manage"),),
     ),
     MatrixItem(
         "a_users",
