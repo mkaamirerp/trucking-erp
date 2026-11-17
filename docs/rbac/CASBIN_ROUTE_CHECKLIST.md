@@ -149,23 +149,54 @@ These are source registration **units** seen in `app/main.py`, not 49 routes. A 
 
 Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirect` and other framework-provided paths are counted in the authoritative denominator. Do not silently equate a direct `@app` declaration with the framework's generated routes.
 
-## Route-by-route ledger (canonical section — to be populated by Claude)
+## Route-by-route ledger (source-derived, reconcile with Claude's FastAPI manifest)
 
-> **Not yet populated.** Claude reports having generated an authoritative **451-row** `ledger.tsv` plus JSON manifests in its **scratch folder only**. Those raw rows are not yet present in this repository. Claude must import the exact **444 production-like entries plus 7 flagged dev-only entries** into this section with **one `- [ ]` per registered method/path** and source evidence. Never tick the router registration index as a substitute or silently paste placeholder routes.
+> **Registration baseline:** `a229ab4`. These are **source-derived method/path entries** traced through `app/main.py` mounts and decorators; Claude's actual `app.routes` export remains in its scratch folder and is not accessible here. Do not claim an independently verified runtime manifest until counts and entries match. `[ ]` = **unreviewed**, even if a related issue or preliminary service finding already exists. **HTTP** and **Casbin** reviews are independent. All issues are tracked separately in [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md).
+>
+> **Source of full path:** app mount prefix + router prefix + decorator path. Actual handler names and source lines are included to catch miswired decorators. `UNMAPPED` means the exact Casbin object/action has not yet been assigned; it does not claim no gate runs. Payroll routes must be kept as `DEFERRED` when listed.
 
-Entry template (**illustration only; not an actual reviewed route**):
+### Router registrations 01–07
 
-```markdown
-- [ ] GET /api/v1/<resource>/{id} — UNREVIEWED
-  - Source: app/routers/<module>.py:<line> / <endpoint function>
-  - Access: authentication=?, workspace role=?, entitlement=?, active Casbin=?, stored policy=?, platform/token=?
-  - Scope: tenant=?, record/owner=?, sensitive fields=?, read/list/download parity=?
-  - Other gates: service/helper=?, business-state=?
-  - Policy mapping: proposed object=?, action=?, actual enforcement=?
-  - Outcome: UNKNOWN; evidence: <source lines or linked keyed audit finding>; follow-up: <question>
-```
-
-When adding hundreds of routes, use **compact one-line entries** with a stable ID and a linked evidence section if that keeps the file maintainable. Never omit evidence or use a module-level checkbox instead of per-route entries.
+- [ ] **GET** `/api/v1/health` — `app/routers/health.py:5` · `health` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/public/tenant/{slug}` — `app/routers/public_signup.py:129` · `get_tenant_status` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/check-slug-availability` — `app/routers/public_signup.py:187` · `check_slug_availability` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/check-signup-email` — `app/routers/public_signup.py:220` · `check_signup_email_availability` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/check-signup-phone` — `app/routers/public_signup.py:236` · `check_signup_phone_availability` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/signup/draft` — `app/routers/public_signup.py:291` · `signup_draft_status` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/signup` — `app/routers/public_signup.py:308` · `public_signup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/verify-otp` — `app/routers/public_signup.py:443` · `verify_otp` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/resend-otp` — `app/routers/public_signup.py:677` · `resend_otp` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/cancel-signup` — `app/routers/public_signup.py:725` · `cancel_signup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/company-setup/w9-upload` — `app/routers/public_signup.py:737` · `upload_w9_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/company-setup/document` — `app/routers/public_signup.py:761` · `download_company_setup_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/company-setup/prefill` — `app/routers/public_signup.py:786` · `company_setup_prefill` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/company-setup` — `app/routers/public_signup.py:822` · `company_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/workspace-intake/check-email` — `app/routers/workspace_intake.py:77` · `check_workspace_intake_email` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/workspace-intake` — `app/routers/workspace_intake.py:94` · `create_workspace_intake` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/public/workspace-intake/consume` — `app/routers/workspace_intake.py:140` · `consume_workspace_intake` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/public/workspace-intake/session` — `app/routers/workspace_intake.py:161` · `workspace_intake_session` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/tenants` — `app/routers/platform_tenants.py:35` · `list_tenants` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/tenants` — `app/routers/platform_tenants.py:53` · `create_tenant` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/tenants/{tenant_id}/provision` — `app/routers/platform_tenants.py:77` · `provision_tenant` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/tenants/{tenant_id}` — `app/routers/platform_tenants.py:175` · `get_tenant` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/tenants/{tenant_id}/retry-provision` — `app/routers/platform_tenants.py:195` · `retry_provision` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/auth/login` — `app/routers/platform_admin_auth.py:85` · `platform_admin_login` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/auth/resend-code` — `app/routers/platform_admin_auth.py:108` · `platform_admin_resend_code` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/auth/verify-code` — `app/routers/platform_admin_auth.py:123` · `platform_admin_verify_code` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/auth/logout` — `app/routers/platform_admin_auth.py:166` · `platform_admin_logout` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/auth/me` — `app/routers/platform_admin_auth.py:175` · `platform_admin_me` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/extraction-sanitized-patterns` — `app/routers/platform_extraction_learning.py:21` · `list_sanitized_patterns` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **PUT** `/api/v1/platform/extraction-sanitized-patterns` — `app/routers/platform_extraction_learning.py:34` · `upsert_sanitized_pattern` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/global-booking-brokers` — `app/routers/platform_global_booking_brokers.py:75` · `list_global_booking_brokers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/global-booking-broker-duplicate-candidates` — `app/routers/platform_global_booking_brokers.py:101` · `list_global_booking_broker_duplicate_candidates` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/global-booking-brokers/merge/preview` — `app/routers/platform_global_booking_brokers.py:155` · `preview_global_booking_broker_merge` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/global-booking-brokers/merge/execute` — `app/routers/platform_global_booking_brokers.py:192` · `execute_global_booking_broker_merge_endpoint` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/global-booking-broker-duplicate-candidates/refresh` — `app/routers/platform_global_booking_brokers.py:220` · `refresh_global_booking_broker_duplicate_candidates_endpoint` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **PATCH** `/api/v1/platform/global-booking-broker-duplicate-candidates/{candidate_id}` — `app/routers/platform_global_booking_brokers.py:238` · `patch_global_booking_broker_duplicate_candidate` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/global-booking-brokers` — `app/routers/platform_global_booking_brokers.py:303` · `create_global_booking_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/platform/global-booking-brokers/{broker_id}/audit-events` — `app/routers/platform_global_booking_brokers.py:397` · `list_global_booking_broker_audit_events` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **PATCH** `/api/v1/platform/global-booking-brokers/{broker_id}/profile` — `app/routers/platform_global_booking_brokers.py:431` · `patch_global_booking_broker_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **PATCH** `/api/v1/platform/global-booking-brokers/{broker_id}` — `app/routers/platform_global_booking_brokers.py:468` · `patch_global_booking_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
 
 ## Linked issue register — independent of route review
 
