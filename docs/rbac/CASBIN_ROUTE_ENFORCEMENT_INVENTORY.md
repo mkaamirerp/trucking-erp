@@ -8,6 +8,8 @@
 
 ## 1. Purpose and limits
 
+**Owner scope decision:** Payroll development has not started. **Payroll and pay runs are excluded from the active RBAC investigation and follow-up testing for now.** Their mentions in the original scan are retained solely to preserve what the scanner reported about existing scaffolding; do not interpret them as a production-ready payroll module or active remediation priority. Revisit only when the owner starts Payroll work.
+
 This inventory records **how the API was reported to be protected in the scanned code**, including legacy checks, feature-plan checks, disabled Casbin gates, and public/token endpoints. Its purpose is to preserve the concrete evidence that modules developed different authorization patterns without one enforced contract.
 
 **Important distinction:** Authentication (signed in), tenant selection, plan entitlement, role authorization, object/record ownership, and business-state validation are separate layers. A route with no visible role check is **not automatically an exploitable vulnerability**. The original scan did not fully inspect the service layer or run requests as restricted users.
@@ -142,14 +144,13 @@ The follow-up helper report and the first 430-route inventory disagree. A target
 | `trucks.py` | 16 routes | **9** route decorators; role helper is invoked for equipment writes, not broad CRUD |
 | `trailers.py` | 8 routes | **4** route decorators |
 | `people_account.py` | 8 routes | **10** route decorators; 7 change actions check `has_full_access` |
-| `pay_runs.py` | 4 admin-gated | **3** routes (create, generate, finalize) have `require_tenant_admin`; read endpoints lack that dependency |
 | Platform gate | Platform admin session cookie | `platform_tenants.py` uses `require_platform_admin_key` on the pinned revision. Verify other platform modules individually rather than assuming one path covers all. |
 
 Some counters may differ because reports use different scanning rules; the numbers above are **pinned-file decorator / explicit role check observations**, not a runtime route census. Existing route-summary tables in section 4 are preserved as the **original report**, not silently rewritten to a new interpretation.
 
 ### Still open — focused investigation queue
 
-1. **Sensitive access outcomes (highest priority):** Trace service-level checks and returned data for payroll pay runs/payees/documents and pay-entry edits/voids; People account/sign-in data; private person documents; and rate/compensation fields. Establish what an authenticated non-admin can actually obtain or modify. Use non-destructive test fixtures or controlled tests when explicitly authorized; do not run risky mutations against real data.
+1. **Sensitive access outcomes (highest priority):** Trace service-level checks and returned data for People account/sign-in data, private person documents, and Load rates/Rate Confirmation information. Review compensation fields only if they already exist in a currently active People workflow. Establish what an authenticated non-admin can actually obtain or modify. Use non-destructive test fixtures or controlled tests when explicitly authorized; do not run risky mutations against real data. **Exclude Payroll and pay runs until that module begins development.**
 2. **Operational mutation guards:** Verify service/business-state protections for Loads, Trips, Fuel-related actions, Brokers, Tolls, Trucks/Trailers, and email workflows that lack an apparent role gate. Separate business-state validation from role authorization.
 3. **Record and tenant boundaries:** Inspect query and service checks on individual resources, user-to-person links, tenant DB isolation, and whether caller-ID (`R?`) usages are authorization versus audit stamps. Compare list, detail, download and export behavior.
 4. **Actual environment flags:** Confirm the enabled/disabled state of Casbin pilot and stored-policy enforcement in permitted local, demo, and production configurations. Source-code defaults alone do not settle deployment state.
@@ -159,12 +160,12 @@ Some counters may differ because reports use different scanning rules; the numbe
 8. **Other execution paths:** Verify exports, reports, PDFs, private file downloads, async/background work, token/public flows, OAuth/webhook handlers and remaining platform controllers for appropriate checks. Investigate only where relevant evidence identifies a meaningful gap.
 9. **Negative authorization tests:** When explicitly approved, test admin, ordinary member, self-only and restricted users against the critical paths; never equate “no check found in router” with proof of unrestricted live access.
 
-**Priority order:** establish actual protection and exposure of payroll/People data and critical mutations; reconcile route contradictions; then investigate policy-to-Casbin integration. Keep implementation/flag changes out of this phase.
+**Priority order:** establish actual protection of active People data and critical business mutations; reconcile relevant route contradictions; then investigate policy-to-Casbin integration. **Payroll is out of scope until development starts.** Keep implementation/flag changes out of this phase.
 
 ## 6. Important engineering guardrails
 
 - **Do not add another module-local RBAC scheme.** Future work should use the reviewed common authorization contract, not invent a custom role check in each module.
-- **Do not equate an entitlement with user authorization.** A company paying for Payroll is not a grant to every employee.
+- **Do not equate an entitlement with user authorization.** A company's enabled subscription feature is not a grant to every employee.
 - **Do not remove legacy guards based on a static inventory.** Establish their current behavior first, then design a reviewed migration.
 - **Do not silently preserve overbroad grants either.** “Preserve behavior” is an integration strategy, not approval of insecure access.
 - **Do not treat the prospective CSV as shipped access.** Use the separate prospective inventory for proposed objects and this report for investigated routes.
