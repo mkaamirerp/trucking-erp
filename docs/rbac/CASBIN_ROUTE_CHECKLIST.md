@@ -399,6 +399,62 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **POST** `/api/v1/loads/{load_id}/notes` — `app/routers/loads.py:609` · `add_load_note` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-07
 - [ ] **DELETE** `/api/v1/loads/{load_id}` — `app/routers/loads.py:633` · `delete_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DEFER-01
 
+### Router registrations 29–35
+
+- [ ] **POST** `/api/v1/load-workspace-drafts` — `app/routers/load_workspace_drafts.py:47` · `create_load_workspace_draft` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/load-workspace-drafts` — `app/routers/load_workspace_drafts.py:63` · `list_load_workspace_drafts` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/load-workspace-drafts/{draft_id}` — `app/routers/load_workspace_drafts.py:83` · `get_load_workspace_draft` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-workspace-drafts/{draft_id}/discard` — `app/routers/load_workspace_drafts.py:96` · `discard_load_workspace_draft` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **PATCH** `/api/v1/load-workspace-drafts/{draft_id}` — `app/routers/load_workspace_drafts.py:116` · `update_load_workspace_draft` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-workspace-drafts/{draft_id}/parse-document` — `app/routers/load_workspace_drafts.py:134` · `parse_workspace_draft_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/load-workspace-drafts/{draft_id}/rate-confirmation-pdf` — `app/routers/load_workspace_drafts.py:168` · `download_workspace_draft_rate_confirmation_pdf` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-workspace-drafts/{draft_id}/promote` — `app/routers/load_workspace_drafts.py:187` · `promote_load_workspace_draft` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/terminals` — `app/routers/terminals.py:22` · `list_terminals` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/terminals` — `app/routers/terminals.py:32` · `create_terminal` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/terminals/{terminal_id}` — `app/routers/terminals.py:44` · `get_terminal` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **PUT** `/api/v1/terminals/{terminal_id}` — `app/routers/terminals.py:54` · `update_terminal` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **PATCH** `/api/v1/terminals/{terminal_id}` — `app/routers/terminals.py:67` · `patch_terminal` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trips` — `app/routers/trips.py:39` · `create_planned_trip` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-12, WIRE-01
+- [ ] **POST** `/api/v1/trips/{trip_id}/cancel` — `app/routers/trips.py:71` · `cancel_trip` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-08, AUDIT-01
+- [ ] **POST** `/api/v1/trips/{trip_id}/complete` — `app/routers/trips.py:83` · `complete_trip` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-09
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads` — `app/routers/trips.py:107` · `add_load_to_trip` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/remove` — `app/routers/trips.py:122` · `remove_load_from_trip` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/activate` — `app/routers/trips.py:135` · `activate_trip_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/complete` — `app/routers/trips.py:149` · `complete_trip_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/accept-custody` — `app/routers/trips.py:163` · `accept_load_custody` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/yard-handoff` — `app/routers/trips.py:188` · `yard_handoff_load_custody` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/final-delivery` — `app/routers/trips.py:213` · `final_delivery_load_custody` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/take-custody` — `app/routers/trips.py:238` · `take_load_custody` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/stops/{stop_id}/arrival` — `app/routers/trips.py:269` · `record_stop_arrival` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/stops/{stop_id}/departure` — `app/routers/trips.py:301` · `record_stop_departure` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/stops/{stop_id}/unloading-started` — `app/routers/trips.py:333` · `record_unloading_started` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **POST** `/api/v1/trips/{trip_id}/loads/{load_id}/stops/{stop_id}/unloading-completed` — `app/routers/trips.py:365` · `record_unloading_completed` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-11
+- [ ] **GET** `/api/v1/trips` — `app/routers/trips.py:397` · `list_trips` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-12, WIRE-01
+- [ ] **GET** `/api/v1/trips/{trip_id}` — `app/routers/trips.py:418` · `get_trip` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-13
+- [ ] **PUT** `/api/v1/trips/{trip_id}/assignment` — `app/routers/trips.py:431` · `put_trip_assignment` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-12, WIRE-01
+- [ ] **PUT** `/api/v1/trips/{trip_id}/schedule` — `app/routers/trips.py:457` · `put_trip_schedule` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-12, WIRE-01
+- [ ] **PUT** `/api/v1/trips/{trip_id}/movement-plan` — `app/routers/trips.py:471` · `put_trip_movement_plan` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-12, WIRE-01
+- [ ] **POST** `/api/v1/trips/{trip_id}/execution-signal` — `app/routers/trips.py:497` · `post_trip_execution_signal` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-10
+- [ ] **POST** `/api/v1/future-movement-plans` — `app/routers/future_movement_plans.py:25` · `create_plan` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **GET** `/api/v1/future-movement-plans` — `app/routers/future_movement_plans.py:42` · `list_plans` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **GET** `/api/v1/future-movement-plans/terminal-pool-loads` — `app/routers/future_movement_plans.py:56` · `terminal_pool_loads` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **GET** `/api/v1/future-movement-plans/{plan_id}` — `app/routers/future_movement_plans.py:68` · `get_plan` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **PUT** `/api/v1/future-movement-plans/{plan_id}` — `app/routers/future_movement_plans.py:78` · `update_plan` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **POST** `/api/v1/future-movement-plans/{plan_id}/cancel` — `app/routers/future_movement_plans.py:91` · `cancel_plan` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **POST** `/api/v1/future-movement-plans/{plan_id}/convert` — `app/routers/future_movement_plans.py:106` · `convert_plan` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **POST** `/api/v1/future-movement-plans/loads/{load_id}/yard-drop-instruction` — `app/routers/future_movement_plans.py:128` · `yard_drop_instruction` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **POST** `/api/v1/load-lab/openai-smoke` — `app/routers/load_lab.py:31` · `openai_smoke` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-lab/runs/upload` — `app/routers/load_lab.py:64` · `upload_run` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/load-lab/runs` — `app/routers/load_lab.py:91` · `list_runs` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **DELETE** `/api/v1/load-lab/runs` — `app/routers/load_lab.py:102` · `clear_runs` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/load-lab/runs/{run_id}` — `app/routers/load_lab.py:115` · `get_run` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-lab/runs/{run_id}/semantic-extract` — `app/routers/load_lab.py:128` · `semantic_extract` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/load-lab/runs/{run_id}/field-learning-events` — `app/routers/load_lab.py:161` · `list_field_learning_events` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-lab/runs/{run_id}/field-learning-events` — `app/routers/load_lab.py:198` · `create_field_learning_event` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **POST** `/api/v1/load-lab/runs/{run_id}/lab-review` — `app/routers/load_lab.py:239` · `recompute_lab_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-05
+- [ ] **GET** `/api/v1/audit-events/by-entity` — `app/routers/audit_events.py:29` · `list_audit_events_by_entity` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
+- [ ] **GET** `/api/v1/dispatch/board` — `app/routers/dispatch.py:18` · `get_dispatch_board` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-13
+
 ## Linked issue register — independent of route review
 
 **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
