@@ -10,17 +10,29 @@
 
 The stored-policy RBAC built without Casbin (`app/authz/rbac_*`, `rbac_policy_enforcement`) is **legacy** — see `TODO.md` (RBAC). Its ideas are kept below; its code is not the foundation.
 
-### Owner decision — universal route authorization (2026-11-17)
+### Owner decision — separate HTTP security from user authorization (2026-11-17, clarified)
 
-**Every registered TruckERP route must pass through the central Casbin authorization decision. No business module may bypass Casbin or run an independent RBAC engine.** The audit must map **every HTTP method + full registered path**, including normal tenant endpoints, person/self-service, platform administration, token-based applicants, public/signup, webhooks, health/docs and conditional development endpoints. A route is not covered merely because its router uses middleware or a company entitlement.
+**One permission engine: Casbin. Every user-permission decision in TruckERP must be evaluated through the central Casbin authorization layer (`app/authz/`).** A module must not invent a separate RBAC/permission evaluator, hard-code a second role matrix, or treat a feature subscription as permission for an individual. This is a requirement for **permission-bearing operations**, not an instruction to put a Casbin call on every technical HTTP request.
 
-**Casbin decides whether an identified principal may perform the declared action on a declared resource.** The principal may be an authenticated tenant person, an authenticated platform operator, a validated token-based actor, or a deliberately public/anonymous actor depending on the endpoint. Intentionally public or health endpoints require **explicit, narrowly scoped public policy**, not an accidental bypass; this rule does **not** require a human login for public endpoints. Token verification, signatures, middleware authentication, active-user/session validation, host-derived tenant isolation, subscription entitlements, and rate limits remain independent mandatory checks where applicable. Casbin must **never** substitute for or weaken them.
+**Two distinct, complete audit checklists:**
 
-**People > Access / Roles & Permissions is the management interface**, not a second policy evaluator. The page's named base policy, add-on policies, individual denials, field/record restrictions and audit trail must feed the **same effective Casbin decisions** made by backend routes. A saved permission with no enforcing route is a wiring gap. Job roles in People remain distinct from security policies.
+| Checklist | What it verifies | Who owns the decision |
+|---|---|---|
+| **HTTP / authentication / security** | Route registration, credentials/login, token and webhook signature validity, active account and session version, tenant-host match and membership, entitlements, rate limits, input/security controls and correctly scoped public endpoints | Auth middleware/dependencies and other security controls, **not Casbin instead of authentication** |
+| **User authorization / permissions** | Who may open a protected page/module; list, read, view or download records; create, edit, update, delete, cancel, approve, reject or perform any other protected action; access sensitive fields; act on assigned/own records; manage users and permission settings | **Casbin only**, enforced by the backend and reflected in the UI |
 
-**Application business logic remains on top of authorization:** record state, assignment, custody, concurrency, document handling and service rules still run after the appropriate authentication/tenant/entitlement/Casbin checks. Authorization does not replace business validation; business validation does not replace authorization. Default deny applies when a required policy/actor/resource mapping is missing.
+**For every registered HTTP method + full path**, the route inventory must record the HTTP/security checks and explicitly classify whether it performs a **user-permission decision**. If yes, map its principal, tenant/domain, resource/object, action and record/field scope to Casbin; a missing/bypassed/disabled Casbin decision is a **wiring or authorization issue**, not a completed migration. If no, document the **reason and independent security control**: examples include credential verification during login, token issuance/refresh/revocation, health/docs, genuinely public signup, and verified machine-to-machine webhook processing. These routes are still in the **HTTP/security checklist**; being public or technical is **not** permission to skip authentication/signature controls when they apply. Do not misclassify a protected applicant, platform, or machine-initiated business action as “technical” to avoid authorization.
 
-**Scope and rollout:** this is the **target architecture**, **not a claim it is implemented today**. First produce and reconcile the full registered-route manifest and issue map; then design and approve migration with shadow comparisons, safe module-by-module activation and negative tests. Existing checks must not be removed before verified parity; no pilot flags or backend code are changed by this decision. Payroll remains **deferred from the current audit**, but is not exempt from the eventual universal-route rule when built.
+**Login is authentication, not a normal Casbin grant:** credential verification, account status/suspension, session invalidation and cross-tenant token checks happen in the security layer. Once a user acts in the application, **Casbin determines what the authenticated user may access or do**. Both checks are required where applicable. A login may succeed while a subsequent business action is denied. Casbin does not make unsafe tokens safe and must not silently replace `get_current_user`.
+
+**People → Access / Roles & Permissions is the policy-management interface, not a second engine.** A person's base policy, add-on policies, per-person denials, record/field limits and auditing must drive the **same effective Casbin decisions** enforced on protected backend operations. Job roles (Driver, Dispatcher, etc.) describe work and do not automatically grant access. Frontend page/menu/button visibility should reflect those decisions, but hiding an interface element is **never sufficient authorization**.
+
+**The application/business layer remains in force:** load/trip state transitions, driver assignments, custody, concurrency, document validation, audit and other domain rules still govern **whether a permitted operation is valid**. For example, trip cancellation requires (1) a valid authenticated tenant principal, (2) **Casbin permission to cancel that trip**, and (3) the Trip service's cancellation/state rules. Business rules may be stricter than permission grants. Database list/search/download responses must enforce the same record/field scope as individual-detail authorization; Casbin does not automatically add SQL filters.
+
+**Default deny on protected actions:** absent principal mapping, absent policy, unknown action, missing subject/tenant context or failed authorization must not grant access. Explicitly classify non-permission routes; do not use a blanket “public” or “logged in” fallback for business operations.
+
+**Rollout and scope:** this is the **approved target architecture**, not a statement that all routes already use Casbin. Enumerate and reconcile the complete registered-route manifest; keep two separately tracked checklists and the independent [issue register](CASBIN_ISSUE_REGISTER.md). Preserve existing protections during controlled migration, compare decisions in shadow mode, and require owner-approved activation and negative tests before removing legacy gates. **Payroll remains deferred from the present investigation**, but future Payroll permissions follow the same rule.
+
 
 ---
 
@@ -62,7 +74,7 @@ Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = dat
 | Storage | Files: `app/authz/casbin/model.conf`, `policy.csv`, `policy_prospective.csv` | Company-editable policies (stored per tenant) |
 | Per person | None | Add-ons and taken-away list |
 
-Check order on a request: 1) tenant from host, 2) login (user, session, tenant), 3) existing entitlement, 4) **Casbin**, 5) module business rules (load state, custody, payroll status). Casbin never replaces step 5.
+**Permission-bearing operation order:** 1) authenticated identity/session and tenant context, 2) applicable subscription/HTTP security checks, 3) **Casbin user authorization** (object/action/own-record or field scope), 4) independent module business rules (state, custody, concurrency, documents). Tenant security and business rules are not delegated to Casbin. Login, health and genuine public/technical HTTP endpoints follow their documented security checks and need not invent a user-permission decision; every route still appears in the HTTP/security inventory.
 
 ---
 
