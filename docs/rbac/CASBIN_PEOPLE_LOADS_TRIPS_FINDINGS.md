@@ -54,7 +54,7 @@ Tenant-specific SQL queries help prevent looking up another tenant's records, bu
 | **T2** | Trip complete — `trips.py:83` and `services/trips.py:2181` | Authenticated tenant user; in-progress state and zero open TripLoads required; actor passed to service for audit, but no role authorization | **State rules exist, role gate absent in reviewed path** |
 | **T3** | Custody accept/handoff/final delivery/take, stops and execution-signal; assignment/schedule/movement-plan — `trips.py` and `load_custody_transitions.py` | Actor IDs appear to be audit fields, not driver/dispatcher authority checks. Most transitions lack a role gate, pilot-only routes are no-ops while off | **Assigned-driver/dispatcher authorization unimplemented in reviewed paths**; confirm service variations before broad claim |
 
-**Pilot count correction from the later registered-route manifest (`a229ab4`):** **21 registered method/path entries** carry pilot dependencies; **22 dependency instances** (17 Loads-pilot + 5 Dispatch-pilot), because movement-plan conversion has two. An additional `GET /api/v1/audit-events/by-entity` calls a Loads gate conditionally for `entity_type=load`. The earlier **28** was an erroneous raw text tally; **17** was an earlier partial scan. Full per-route manifest is still not imported.
+**Pilot count correction from the later registered-route manifest (`a229ab4`):** **21 registered method/path entries** carry pilot dependencies; **22 dependency instances** (17 Loads-pilot + 5 Dispatch-pilot), because movement-plan conversion has two. An additional `GET /api/v1/audit-events/by-entity` calls a Loads gate conditionally for `entity_type=load`. The earlier **28** was an erroneous raw text tally; **17** was an earlier partial scan. A **451-entry source-derived route ledger** has now been populated in the checklist; exact row-by-row comparison with Claude's runtime export remains pending.
 
 ## 5. Findings answered vs outstanding (remove resolved tasks from active question queue)
 
@@ -74,7 +74,7 @@ Tenant-specific SQL queries help prevent looking up another tenant's records, bu
 4. **Workspace draft PDF:** inspect `get_workspace_draft_pdf_row` for tenant and document scope.
 5. **Live enforcement configuration:** local/demo/prod flags have not been checked. Defaults do not prove deployed state.
 6. **Membership and self-only business policy:** whether non-admin employees have working sign-ins, and which self-only profile and own-trip pathways are intended (MASTER has target rules, not working enforcement).
-7. **Remaining route inventory:** import the **444 production-like / 451 with dev** registered method/path manifest reported at `a229ab4`, preserving conditional flags and historical 428/430/432 caveats. Link findings to each exact route. 21 pilot entries versus 22 gate dependencies and one conditional use have been explained.
+7. **Remaining route inventory:** verify the newly populated **444 production-like / 451 with dev** source-derived method/path ledger against Claude's runtime export, retaining conditional flags and historical 428/430/432 caveats. Link remaining findings and complete separate HTTP/Casbin static reviews on each exact route. 21 pilot entries versus 22 gate dependencies and one conditional use have been explained.
 8. **UI visibility vs actual security:** verify the frontend's role-based hiding separately; UI is not an authorization gate. Follow only after backend mapping.
 10. **WIRE-06:** wrong `request-documents` registered handler; confirm endpoint registration and intended admin protection; do not fix without owner approval.
 9. **Live negative tests:** after approval, run safe read-only restricted-account checks and separate test fixtures for any mutations. **Never run destructive security tests on operational data.**
@@ -83,7 +83,7 @@ Tenant-specific SQL queries help prevent looking up another tenant's records, bu
 
 ## 6. Tracker integration and implementation boundary
 
-- The master route ledger is **not yet populated**; the latest **reported** manifest count is 444 production-like entries (+7 dev-only = 451) at `a229ab4`, and the 430 historical figure remains unreproduced. These findings are **evidence**, not approval to check arbitrary routes `[x]`.
+- The master route ledger now contains **451 source-derived unchecked entries** (444 production-like + 7 dev-only) at `a229ab4`; runtime export row parity remains pending and the 430 historical figure remains unreproduced. These findings are **evidence**, not approval to check arbitrary routes `[x]`.
 - Once Claude exports the canonical method/path manifest, link affected entries to **P1–P8, L1–L5, T1–T3**. For each, record precise source, active gate, tenant/person scope, state constraints, `TEST-PENDING` or `RISK-OPEN`; then mark an individual checkbox complete *only when its static authorization trace is reviewed*.
 - **One important synchronization issue:** ensure Claude updates the correct `people-slice-1` repository/worktree and can read the GitHub-saved RBAC documents. If it cannot, do not silently create conflicting substitute files.
 - **No authorization changes approved:** no endpoint edits, policy or flag modifications, database changes, migrations, deployments or live tests as a result of this report.
