@@ -292,6 +292,113 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **POST** `/api/v1/onboarding/driver-license/confirm` — `app/routers/onboarding.py:45` · `driver_license_confirm` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **GET** `/api/v1/meta/roles` — `app/routers/meta.py:17` · `list_roles` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 
+### Router registrations 22–28
+
+- [ ] **POST** `/api/v1/payroll/pay-periods` — `app/routers/payroll.py:63` · `create_pay_period` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-periods` — `app/routers/payroll.py:91` · `list_pay_periods` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-periods/{pay_period_id}` — `app/routers/payroll.py:118` · `get_pay_period` · **DEFERRED — Payroll not started**
+- [ ] **PATCH** `/api/v1/payroll/pay-periods/{pay_period_id}` — `app/routers/payroll.py:127` · `update_pay_period` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-periods/{pay_period_id}/open` — `app/routers/payroll.py:157` · `open_pay_period` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-periods/{pay_period_id}/close` — `app/routers/payroll.py:178` · `close_pay_period` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-profiles` — `app/routers/payroll.py:240` · `create_pay_profile` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-profiles` — `app/routers/payroll.py:280` · `list_pay_profiles` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-profiles/{profile_id}` — `app/routers/payroll.py:304` · `get_pay_profile` · **DEFERRED — Payroll not started**
+- [ ] **PATCH** `/api/v1/payroll/pay-profiles/{profile_id}` — `app/routers/payroll.py:313` · `update_pay_profile` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-profiles/{profile_id}/deactivate` — `app/routers/payroll.py:347` · `deactivate_pay_profile` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-entries` — `app/routers/payroll.py:399` · `create_pay_entry` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-entries` — `app/routers/payroll.py:469` · `list_pay_entries` · **DEFERRED — Payroll not started**
+- [ ] **PATCH** `/api/v1/payroll/pay-entries/{entry_id}` — `app/routers/payroll.py:489` · `update_pay_entry` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-entries/{entry_id}/void` — `app/routers/payroll.py:520` · `void_pay_entry` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-periods/{pay_period_id}/summary` — `app/routers/payroll.py:542` · `summarize_pay_period` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-runs` — `app/routers/pay_runs.py:129` · `list_pay_runs` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-runs` — `app/routers/pay_runs.py:154` · `create_pay_run` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-runs/{run_id}/generate` — `app/routers/pay_runs.py:201` · `generate_pay_run` · **DEFERRED — Payroll not started**
+- [ ] **POST** `/api/v1/payroll/pay-runs/{run_id}/finalize` — `app/routers/pay_runs.py:345` · `finalize_pay_run` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-runs/{run_id}` — `app/routers/pay_runs.py:393` · `get_pay_run` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-runs/{run_id}/payees` — `app/routers/pay_runs.py:413` · `list_pay_run_payees` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/pay-runs/{run_id}/items` — `app/routers/pay_runs.py:461` · `list_pay_run_items` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/loads/{load_id}/settlement` — `app/routers/pay_runs.py:499` · `get_load_settlement` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/documents` — `app/routers/pay_runs.py:572` · `list_pay_documents` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/payroll/documents/{document_id}/download` — `app/routers/pay_runs.py:598` · `download_pay_document` · **DEFERRED — Payroll not started**
+- [ ] **GET** `/api/v1/me` — `app/routers/me.py:50` · `get_me` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/me/owner-address` — `app/routers/me.py:96` · `get_me_owner_address` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/me/preferences` — `app/routers/me.py:121` · `patch_me_preferences` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/refresh` — `app/routers/auth.py:98` · `refresh` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/logout` — `app/routers/auth.py:171` · `logout` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/auth/me` — `app/routers/auth.py:186` · `auth_me` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/forgot-password` — `app/routers/auth.py:273` · `forgot_password` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/reset-password` — `app/routers/auth.py:341` · `reset_password` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/accept-invite` — `app/routers/auth.py:393` · `accept_invite` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/login` — `app/routers/auth.py:469` · `login` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/login-step-up/issue` — `app/routers/auth.py:608` · `login_step_up_issue` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/login-step-up/verify` — `app/routers/auth.py:640` · `login_step_up_verify` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/auth/workspaces` — `app/routers/auth.py:670` · `create_workspace` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/brokers` — `app/routers/brokers.py:36` · `create_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers` — `app/routers/brokers.py:47` · `list_brokers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/resolve-identity` — `app/routers/brokers.py:71` · `resolve_broker_identity` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/archive` — `app/routers/brokers.py:92` · `archive_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/unarchive` — `app/routers/brokers.py:103` · `unarchive_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/workspace` — `app/routers/brokers.py:114` · `get_broker_workspace` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}` — `app/routers/brokers.py:130` · `get_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/brokers/{broker_id}` — `app/routers/brokers.py:143` · `update_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **DELETE** `/api/v1/brokers/{broker_id}` — `app/routers/brokers.py:155` · `delete_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/contacts` — `app/routers/brokers.py:169` · `list_contacts` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/contacts` — `app/routers/brokers.py:186` · `create_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/contacts/{contact_id}` — `app/routers/brokers.py:202` · `get_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/brokers/{broker_id}/contacts/{contact_id}` — `app/routers/brokers.py:216` · `update_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/contacts/{contact_id}/archive` — `app/routers/brokers.py:229` · `archive_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/contacts/{contact_id}/unarchive` — `app/routers/brokers.py:241` · `unarchive_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/domains` — `app/routers/brokers.py:256` · `list_domains` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/domains` — `app/routers/brokers.py:273` · `create_domain` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/domains/{domain_id}` — `app/routers/brokers.py:289` · `get_domain` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/brokers/{broker_id}/domains/{domain_id}` — `app/routers/brokers.py:303` · `update_domain` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/domains/{domain_id}/archive` — `app/routers/brokers.py:316` · `archive_domain` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/domains/{domain_id}/unarchive` — `app/routers/brokers.py:328` · `unarchive_domain` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/aliases` — `app/routers/brokers.py:343` · `list_aliases` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/aliases` — `app/routers/brokers.py:360` · `create_alias` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/aliases/{alias_id}` — `app/routers/brokers.py:376` · `get_alias` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/brokers/{broker_id}/aliases/{alias_id}` — `app/routers/brokers.py:390` · `update_alias` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/aliases/{alias_id}/archive` — `app/routers/brokers.py:403` · `archive_alias` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/aliases/{alias_id}/unarchive` — `app/routers/brokers.py:415` · `unarchive_alias` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/known-senders` — `app/routers/brokers.py:430` · `list_known_senders` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/known-senders` — `app/routers/brokers.py:447` · `create_known_sender` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/brokers/{broker_id}/known-senders/{known_sender_id}` — `app/routers/brokers.py:463` · `get_known_sender` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/brokers/{broker_id}/known-senders/{known_sender_id}` — `app/routers/brokers.py:477` · `update_known_sender` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/known-senders/{known_sender_id}/archive` — `app/routers/brokers.py:490` · `archive_known_sender` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/brokers/{broker_id}/known-senders/{known_sender_id}/unarchive` — `app/routers/brokers.py:502` · `unarchive_known_sender` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/customs-brokers/search` — `app/routers/customs_brokers.py:22` · `search_customs_brokers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/customs-brokers` — `app/routers/customs_brokers.py:36` · `create_customs_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/customs-brokers` — `app/routers/customs_brokers.py:46` · `list_customs_brokers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/customs-brokers/{broker_id}` — `app/routers/customs_brokers.py:62` · `get_customs_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/customs-brokers/{broker_id}` — `app/routers/customs_brokers.py:75` · `update_customs_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **DELETE** `/api/v1/customs-brokers/{broker_id}` — `app/routers/customs_brokers.py:86` · `delete_customs_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/customs-brokers/{broker_id}/contacts` — `app/routers/customs_brokers.py:97` · `list_customs_broker_contacts` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/customs-brokers/{broker_id}/contacts` — `app/routers/customs_brokers.py:109` · `create_customs_broker_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **GET** `/api/v1/customs-brokers/{broker_id}/contacts/{contact_id}` — `app/routers/customs_brokers.py:125` · `get_customs_broker_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **PATCH** `/api/v1/customs-brokers/{broker_id}/contacts/{contact_id}` — `app/routers/customs_brokers.py:139` · `update_customs_broker_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **DELETE** `/api/v1/customs-brokers/{broker_id}/contacts/{contact_id}` — `app/routers/customs_brokers.py:151` · `delete_customs_broker_contact` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-01
+- [ ] **POST** `/api/v1/loads` — `app/routers/loads.py:75` · `create_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/loads` — `app/routers/loads.py:96` · `list_loads` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-01
+- [ ] **POST** `/api/v1/loads/parse-document` — `app/routers/loads.py:140` · `parse_load_workspace_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-04
+- [ ] **POST** `/api/v1/loads/{load_id}/rate-confirmation-revised-attachment` — `app/routers/loads.py:201` · `attach_revised_rate_confirmation` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-03
+- [ ] **POST** `/api/v1/loads/{load_id}/rate-confirmation-reparse` — `app/routers/loads.py:233` · `reparse_load_rate_confirmation` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-03
+- [ ] **POST** `/api/v1/loads/{load_id}/rate-confirmation-reparse/save` — `app/routers/loads.py:272` · `save_load_reparse` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-03
+- [ ] **GET** `/api/v1/loads/{load_id}` — `app/routers/loads.py:322` · `get_load_detail` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-01
+- [ ] **PATCH** `/api/v1/loads/{load_id}` — `app/routers/loads.py:346` · `update_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-03
+- [ ] **POST** `/api/v1/loads/{load_id}/confirm-document-snapshot` — `app/routers/loads.py:369` · `confirm_document_snapshot` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-04
+- [ ] **POST** `/api/v1/loads/{load_id}/mark-ready` — `app/routers/loads.py:393` · `mark_load_ready` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-05
+- [ ] **POST** `/api/v1/loads/{load_id}/cancel` — `app/routers/loads.py:427` · `cancel_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-05
+- [ ] **GET** `/api/v1/loads/{load_id}/custody` — `app/routers/loads.py:452` · `get_load_custody` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-07
+- [ ] **GET** `/api/v1/loads/{load_id}/custody-events` — `app/routers/loads.py:463` · `list_load_custody_events` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-07
+- [ ] **POST** `/api/v1/loads/{load_id}/custody-events/{event_id}/correct` — `app/routers/loads.py:478` · `correct_load_custody_event` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-07
+- [ ] **POST** `/api/v1/loads/{load_id}/pod` — `app/routers/loads.py:504` · `upload_load_pod` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-06
+- [ ] **GET** `/api/v1/loads/{load_id}/pod` — `app/routers/loads.py:535` · `list_load_pod` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-06
+- [ ] **GET** `/api/v1/loads/{load_id}/pod/{pod_id}/file` — `app/routers/loads.py:546` · `download_load_pod_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-06
+- [ ] **GET** `/api/v1/loads/{load_id}/rate-confirmation-pdf` — `app/routers/loads.py:566` · `download_load_rate_confirmation_pdf` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-02, PERM-03
+- [ ] **GET** `/api/v1/loads/{load_id}/notes` — `app/routers/loads.py:598` · `list_load_notes` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-07
+- [ ] **POST** `/api/v1/loads/{load_id}/notes` — `app/routers/loads.py:609` · `add_load_note` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-07
+- [ ] **DELETE** `/api/v1/loads/{load_id}` — `app/routers/loads.py:633` · `delete_load` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DEFER-01
+
 ## Linked issue register — independent of route review
 
 **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
