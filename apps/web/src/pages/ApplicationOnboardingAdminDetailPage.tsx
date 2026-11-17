@@ -19,7 +19,7 @@ import {
   type CombinedDriverApproveReadiness,
   type PersonApplicationReviewPatchPayload,
 } from "../api";
-import DriverCompensationSetupAdminPanel from "../components/DriverCompensationSetupAdminPanel";
+import PersonCompensationSetupAdminPanel from "../components/PersonCompensationSetupAdminPanel";
 import PersonWorkDetailsPanel from "../components/PersonWorkDetailsPanel";
 
 type WorkHistoryEntry = {
@@ -1551,7 +1551,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                   />
                 </Panel>
                 <Panel title="Compensation Setup" icon="💰" defaultOpen>
-                  <DriverCompensationSetupAdminPanel
+                  <PersonCompensationSetupAdminPanel
                     key={`dcs-${application.id}-${application.person_id}`}
                     mode="application"
                     applicationId={application.id}

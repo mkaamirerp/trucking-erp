@@ -64,12 +64,12 @@ from app.services.applicant_dl_pdf417 import (
 )
 from app.constants.person_application_workflow import WORKFLOW_LANE_COMPLETE, normalize_workflow_lane
 from app.constants.person_onboarding import PERSON_SETUP_UI_COMBINED, normalize_person_setup_ui_mode
-from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
-from app.services.driver_compensation_setup import (
+from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
+from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
-    assert_combined_driver_onboarding_ready,
-    get_driver_compensation_setup,
-    upsert_driver_compensation_setup,
+    assert_combined_application_onboarding_ready,
+    get_person_compensation_setup,
+    upsert_person_compensation_setup,
 )
 from app.services.person_application_onboarding import (
     apply_rejection_setup_state,
@@ -2904,7 +2904,7 @@ async def get_combined_driver_approve_readiness(
             detail=_combined_approve_guard_http_detail("onboarding_person_missing"),
         )
     try:
-        await assert_combined_driver_onboarding_ready(db, tenant_id=tenant_id, app=app)
+        await assert_combined_application_onboarding_ready(db, tenant_id=tenant_id, app=app)
     except ValueError as exc:
         code = str(exc)
         return CombinedDriverApproveReadinessOut(
@@ -2954,7 +2954,7 @@ async def approve_person_application(
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
     if ui_mode == PERSON_SETUP_UI_COMBINED and is_driver_driver_person_application(app):
         try:
-            await assert_combined_driver_onboarding_ready(db, tenant_id=tenant_id, app=app)
+            await assert_combined_application_onboarding_ready(db, tenant_id=tenant_id, app=app)
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -3100,10 +3100,10 @@ async def reject_person_application(
 
 
 @router.get(
-    "/applications/{application_id}/driver-compensation-setup",
-    response_model=DriverCompensationSetupOut,
+    "/applications/{application_id}/compensation-setup",
+    response_model=PersonCompensationSetupOut,
 )
-async def get_application_driver_compensation_setup(
+async def get_application_compensation_setup(
     application_id: int,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
@@ -3131,18 +3131,18 @@ async def get_application_driver_compensation_setup(
         )
     if not app.person_id:
         raise HTTPException(status_code=409, detail="Application has no linked person")
-    return await get_driver_compensation_setup(
+    return await get_person_compensation_setup(
         db, tenant_id=tenant_id, person_id=int(app.person_id), include_provisional=True
     )
 
 
 @router.put(
-    "/applications/{application_id}/driver-compensation-setup",
-    response_model=DriverCompensationSetupOut,
+    "/applications/{application_id}/compensation-setup",
+    response_model=PersonCompensationSetupOut,
 )
-async def put_application_driver_compensation_setup(
+async def put_application_compensation_setup(
     application_id: int,
-    body: DriverCompensationSetupWrite,
+    body: PersonCompensationSetupWrite,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
@@ -3170,7 +3170,7 @@ async def put_application_driver_compensation_setup(
     if not app.person_id:
         raise HTTPException(status_code=409, detail="Application has no linked person")
     try:
-        out = await upsert_driver_compensation_setup(
+        out = await upsert_person_compensation_setup(
             db,
             tenant_id=tenant_id,
             person_id=int(app.person_id),

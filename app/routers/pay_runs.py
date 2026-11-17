@@ -30,7 +30,7 @@ from app.models.payroll import PayEntry, PayPeriod, PayRun, PayRunItem
 from app.models.enums import SourceType, PayRunStatus, PayoutStatus, PayeeType
 from app.core.storage import download_response
 from app.schemas.pay_documents import PayDocumentSummary
-from app.services.driver_compensation_setup import worker_type_for_employment_relationship
+from app.services.person_compensation_setup import worker_type_for_employment_relationship
 from app.schemas.pay_runs import (
     LoadSettlementItemOut,
     LoadSettlementResponse,

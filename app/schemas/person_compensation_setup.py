@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.models.enums import GrossCalcType, SettlementFrequency
 
 
-class DriverCompensationGrossModel(str, Enum):
+class PersonCompensationGrossModel(str, Enum):
     """UI-facing subset of GrossCalcType for onboarding card (HYBRID deferred)."""
 
     CPM = GrossCalcType.CPM.value
@@ -21,7 +21,7 @@ class DriverCompensationGrossModel(str, Enum):
     SALARY = GrossCalcType.SALARY.value
 
 
-class DriverCompensationSetupOut(BaseModel):
+class PersonCompensationSetupOut(BaseModel):
     payee_id: int | None = None
     worker_type: str | None = Field(
         default=None,
@@ -53,8 +53,8 @@ class DriverCompensationSetupOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class DriverCompensationSetupWrite(BaseModel):
-    gross_calc_type: DriverCompensationGrossModel
+class PersonCompensationSetupWrite(BaseModel):
+    gross_calc_type: PersonCompensationGrossModel
     # percent_rate is a fraction of revenue: 0.75 means 75%. Values above 1 are rejected, never divided.
     percent_rate: Decimal | None = Field(default=None, decimal_places=4)
     cpm_loaded: Decimal | None = Field(default=None, decimal_places=4)
@@ -77,7 +77,7 @@ class DriverCompensationSetupWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
-    def _rates_match_model(self) -> DriverCompensationSetupWrite:
+    def _rates_match_model(self) -> PersonCompensationSetupWrite:
         g = GrossCalcType(self.gross_calc_type.value)
         if self.percent_rate is not None and not (0 < self.percent_rate <= 1):
             raise ValueError("percent_rate must be a fraction > 0 and <= 1 (0.75 = 75%)")

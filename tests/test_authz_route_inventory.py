@@ -118,7 +118,7 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('PUT', '/api/v1/admin/dispatch-numbering'),
     ('PUT', '/api/v1/admin/email-config/primary'),
     ('PUT', '/api/v1/application-onboarding/applicant/application'),
-    ('PUT', '/api/v1/application-onboarding/applications/{application_id}/driver-compensation-setup'),
+    ('PUT', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
     ('PUT', '/api/v1/driver-person-extensions/{person_id}'),
     ('PUT', '/api/v1/terminals/{terminal_id}'),
 ))
@@ -158,7 +158,7 @@ _ACCOUNTED_UNMAPPED_OTHER = frozenset((
     ('GET', '/api/v1/application-onboarding/applications'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/combined-driver-approve-readiness'),
-    ('GET', '/api/v1/application-onboarding/applications/{application_id}/driver-compensation-setup'),
+    ('GET', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/file'),
     ('GET', '/api/v1/driver-person-extensions/{person_id}'),
     ('GET', '/api/v1/driver-phones'),

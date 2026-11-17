@@ -322,23 +322,23 @@ class TestCompensationEffectiveDating:
         ).scalars().all()
 
     async def test_versioning_rules(self, tenant_session: AsyncSession, demo_tenant_id: int) -> None:
-        from app.schemas.driver_compensation_setup import DriverCompensationSetupWrite
-        from app.services.driver_compensation_setup import (
-            get_driver_compensation_setup,
+        from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
+        from app.services.person_compensation_setup import (
+            get_person_compensation_setup,
             select_compensation_profile_for_work_date,
-            upsert_driver_compensation_setup,
+            upsert_person_compensation_setup,
         )
 
         person_id, driver_id = await self._driver_with_extension(tenant_session, demo_tenant_id)
         today = date.today()
 
-        def body(rate: str, start: date | None = None) -> DriverCompensationSetupWrite:
-            return DriverCompensationSetupWrite(
+        def body(rate: str, start: date | None = None) -> PersonCompensationSetupWrite:
+            return PersonCompensationSetupWrite(
                 gross_calc_type="PERCENT_REVENUE", percent_rate=rate, effective_from=start
             )
 
         async def save(rate: str, start: date | None = None):
-            out = await upsert_driver_compensation_setup(
+            out = await upsert_person_compensation_setup(
                 tenant_session, tenant_id=demo_tenant_id, person_id=person_id, payload=body(rate, start)
             )
             await tenant_session.commit()
@@ -402,7 +402,7 @@ class TestCompensationEffectiveDating:
             assert await rate_on(future) == Decimal("0.8100")
             assert await rate_on(future + timedelta(days=400)) == Decimal("0.8100")
 
-            current = await get_driver_compensation_setup(
+            current = await get_person_compensation_setup(
                 tenant_session, tenant_id=demo_tenant_id, person_id=person_id
             )
             assert current.percent_rate == Decimal("0.7200") and current.effective_from == today

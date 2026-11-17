@@ -3563,7 +3563,7 @@ export async function completePersonApplicationOnboarding(id: number): Promise<A
 }
 
 /** Combined-mode driver compensation (payees + compensation_profiles). */
-export type DriverCompensationSetupOut = {
+export type PersonCompensationSetupOut = {
   payee_id: number | null;
   worker_type: string | null;
   gross_calc_type: string | null;
@@ -3581,7 +3581,7 @@ export type DriverCompensationSetupOut = {
   employment_relationship_type: string | null;
 };
 
-export type DriverCompensationSetupWrite = {
+export type PersonCompensationSetupWrite = {
   gross_calc_type: "CPM" | "PERCENT_REVENUE" | "FLAT_PER_LOAD" | "HOURLY" | "SALARY";
   percent_rate?: string | null;
   cpm_loaded?: string | null;
@@ -3596,39 +3596,39 @@ export type DriverCompensationSetupWrite = {
   dispatch_fee_basis: string;
 };
 
-export async function getApplicationDriverCompensationSetup(
+export async function getApplicationCompensationSetup(
   applicationId: number,
-): Promise<DriverCompensationSetupOut> {
+): Promise<PersonCompensationSetupOut> {
   const res = await fetchWithTenant(
-    `${API_BASE}/application-onboarding/applications/${applicationId}/driver-compensation-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/compensation-setup`,
   );
-  return handle<DriverCompensationSetupOut>(res);
+  return handle<PersonCompensationSetupOut>(res);
 }
 
-export async function putApplicationDriverCompensationSetup(
+export async function putApplicationCompensationSetup(
   applicationId: number,
-  payload: DriverCompensationSetupWrite,
-): Promise<DriverCompensationSetupOut> {
+  payload: PersonCompensationSetupWrite,
+): Promise<PersonCompensationSetupOut> {
   const res = await fetchWithTenant(
-    `${API_BASE}/application-onboarding/applications/${applicationId}/driver-compensation-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/compensation-setup`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     },
   );
-  return handle<DriverCompensationSetupOut>(res);
+  return handle<PersonCompensationSetupOut>(res);
 }
 
 /** People workspace: same payload/read model as onboarding compensation (payees + compensation_profiles). */
-export async function getPersonWorkspaceCompensationSetup(personId: number): Promise<DriverCompensationSetupOut> {
+export async function getPersonWorkspaceCompensationSetup(personId: number): Promise<PersonCompensationSetupOut> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/compensation-setup`);
-  return handle<DriverCompensationSetupOut>(res);
+  return handle<PersonCompensationSetupOut>(res);
 }
 
 export async function patchPersonWorkspaceCompensationSetup(
   personId: number,
-  payload: DriverCompensationSetupWrite,
+  payload: PersonCompensationSetupWrite,
 ): Promise<PeoplePatchResult> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/compensation-setup`, {
     method: "PATCH",

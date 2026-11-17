@@ -28,7 +28,7 @@ from app.constants.person_onboarding import (
     normalize_person_setup_ui_mode,
     validate_person_setup_ui_mode_for_write,
 )
-from app.services.driver_compensation_setup import assert_combined_driver_onboarding_ready
+from app.services.person_compensation_setup import assert_combined_application_onboarding_ready
 from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
@@ -179,7 +179,7 @@ async def finalize_person_application_onboarding(
     if person_setup_ui_mode is not None:
         mode = normalize_person_setup_ui_mode(person_setup_ui_mode)
         if mode == PERSON_SETUP_UI_COMBINED and is_driver_driver_person_application(app):
-            await assert_combined_driver_onboarding_ready(tenant_db, tenant_id=tenant_id, app=app)
+            await assert_combined_application_onboarding_ready(tenant_db, tenant_id=tenant_id, app=app)
 
     now = _utcnow()
     app.onboarded_at = now

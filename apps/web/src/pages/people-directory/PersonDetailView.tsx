@@ -7,7 +7,7 @@ import {
   type PeopleAuditLogEntry,
   type PeopleDetail,
 } from "../../api";
-import DriverCompensationSetupAdminPanel from "../../components/DriverCompensationSetupAdminPanel";
+import PersonCompensationSetupAdminPanel from "../../components/PersonCompensationSetupAdminPanel";
 import PersonWorkDetailsPanel from "../../components/PersonWorkDetailsPanel";
 import PeopleDocumentsPanel from "../../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../../components/PeopleHireApplicationPanel";
@@ -1881,7 +1881,7 @@ export function PersonDetailView({
                     <span className="font-mono">driver_person_extensions</span> row (driver classification) so worker type is known when
                     creating the payee.
                   </div>
-                  <DriverCompensationSetupAdminPanel
+                  <PersonCompensationSetupAdminPanel
                     key={`people-comp-${id}`}
                     mode="person"
                     personId={id}

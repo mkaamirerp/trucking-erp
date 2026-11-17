@@ -26,7 +26,7 @@ Routes (file and prefix still carry the old "driver" name): `app/routers/driver_
 2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`) and uploads documents (`document-upload`); a licence goes through the DL Parser. Status `DRAFT`.
 3. **Submit** → `SUBMITTED`.
 4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
-5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; approval is blocked until both are saved (code today: `driver-compensation-setup`, `combined-driver-approve-readiness`).
+5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; approval is blocked until both are saved (code today: `compensation-setup`, `combined-driver-approve-readiness`).
 5. **Approve** (§3) or **reject** (`reject`, `reject-again`).
 6. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
 

@@ -962,9 +962,9 @@ async def build_people_detail_out(
             )
         )
 
-    from app.services.driver_compensation_setup import get_driver_compensation_setup
+    from app.services.person_compensation_setup import get_person_compensation_setup
 
-    comp_raw = await get_driver_compensation_setup(db, tenant_id=tenant_id, person_id=int(person.id))
+    comp_raw = await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=int(person.id))
     compensation = CompensationSummary(
         payee_id=comp_raw.payee_id,
         worker_type=comp_raw.worker_type,

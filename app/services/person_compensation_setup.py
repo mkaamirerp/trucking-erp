@@ -14,7 +14,7 @@ from app.models.enums import GrossCalcType, PayeeType, WorkerType
 from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person
 from app.models.person_application import PersonApplication
-from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
+from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.services.operational_driver_display import operational_driver_payee_display_name
 
 
@@ -109,12 +109,12 @@ async def _next_scheduled_effective_from(
     )
 
 
-async def _apply_driver_compensation_write(
+async def _apply_person_compensation_write(
     db: AsyncSession,
     *,
     tenant_id: int,
     payee: Payee,
-    payload: DriverCompensationSetupWrite,
+    payload: PersonCompensationSetupWrite,
 ) -> None:
     """Write an effective-dated compensation version for ``payee``.
 
@@ -193,13 +193,13 @@ async def _apply_driver_compensation_write(
     await db.flush()
 
 
-async def get_driver_compensation_setup(
+async def get_person_compensation_setup(
     db: AsyncSession,
     *,
     tenant_id: int,
     person_id: int,
     include_provisional: bool = False,
-) -> DriverCompensationSetupOut:
+) -> PersonCompensationSetupOut:
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
     employment = ext.employment_relationship_type if ext else None
 
@@ -207,23 +207,23 @@ async def get_driver_compensation_setup(
         db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
     )
     if not op_driver or not op_driver.payee_id:
-        return DriverCompensationSetupOut(employment_relationship_type=employment)
+        return PersonCompensationSetupOut(employment_relationship_type=employment)
 
     payee = await db.get(Payee, op_driver.payee_id)
     if not payee or payee.tenant_id != tenant_id:
-        return DriverCompensationSetupOut(employment_relationship_type=employment)
+        return PersonCompensationSetupOut(employment_relationship_type=employment)
 
     prof = await _select_current_profile_for_payee(db, tenant_id=tenant_id, payee_id=payee.id)
     scheduled = await _next_scheduled_effective_from(db, tenant_id=tenant_id, payee_id=payee.id)
     if not prof:
-        return DriverCompensationSetupOut(
+        return PersonCompensationSetupOut(
             payee_id=payee.id,
             worker_type=payee.worker_type.value,
             employment_relationship_type=employment,
             scheduled_change_effective_from=scheduled,
         )
 
-    return DriverCompensationSetupOut(
+    return PersonCompensationSetupOut(
         payee_id=payee.id,
         worker_type=payee.worker_type.value,
         gross_calc_type=prof.gross_calc_type.value,
@@ -246,14 +246,14 @@ async def get_driver_compensation_setup(
     )
 
 
-async def upsert_driver_compensation_setup(
+async def upsert_person_compensation_setup(
     db: AsyncSession,
     *,
     tenant_id: int,
     person_id: int,
-    payload: DriverCompensationSetupWrite,
+    payload: PersonCompensationSetupWrite,
     include_provisional: bool = False,
-) -> DriverCompensationSetupOut:
+) -> PersonCompensationSetupOut:
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
     if ext is None:
         raise ValueError("driver_person_extension_required")
@@ -286,8 +286,8 @@ async def upsert_driver_compensation_setup(
             raise ValueError("payee_not_found")
         payee.worker_type = worker_type
 
-    await _apply_driver_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
-    return await get_driver_compensation_setup(
+    await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
+    return await get_person_compensation_setup(
         db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
     )
 
@@ -297,7 +297,7 @@ async def apply_people_workspace_compensation_correction(
     *,
     tenant_id: int,
     person_id: int,
-    payload: DriverCompensationSetupWrite,
+    payload: PersonCompensationSetupWrite,
 ) -> None:
     """
     People workspace: correct payee + open compensation profile for the person's active operational driver.
@@ -339,12 +339,12 @@ async def apply_people_workspace_compensation_correction(
         if ext is not None:
             payee.worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type)
 
-    await _apply_driver_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
+    await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
 
 
 def compensation_setup_audit_diff(
-    before: DriverCompensationSetupOut,
-    after: DriverCompensationSetupOut,
+    before: PersonCompensationSetupOut,
+    after: PersonCompensationSetupOut,
 ) -> dict[str, dict[str, Any]]:
     """Field-level before/after for tenant audit (JSON-serializable)."""
     keys = (
@@ -390,7 +390,7 @@ def compensation_profile_meets_onboarding_minimum(prof: CompensationProfile) -> 
     return False
 
 
-async def assert_combined_driver_onboarding_ready(
+async def assert_combined_application_onboarding_ready(
     db: AsyncSession,
     *,
     tenant_id: int,

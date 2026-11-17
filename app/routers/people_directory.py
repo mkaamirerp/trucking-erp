@@ -24,7 +24,7 @@ from app.models.platform import (
 from app.utils.auth_identity import normalize_auth_email
 from app.models.tenant_auth import TenantUser
 from app.models.person import DriverProfile, Person
-from app.schemas.driver_compensation_setup import DriverCompensationSetupOut, DriverCompensationSetupWrite
+from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
 from app.models.person import (
     PEOPLE_STATUS_ACTIVE,
@@ -47,11 +47,11 @@ from app.schemas.people_workspace import (
     normalize_employment_history_for_storage,
     normalize_personal_references_for_storage,
 )
-from app.services.driver_compensation_setup import (
+from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
     apply_people_workspace_compensation_correction,
     compensation_setup_audit_diff,
-    get_driver_compensation_setup,
+    get_person_compensation_setup,
 )
 from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
 from app.services.owner_profile_sync import (
@@ -255,7 +255,7 @@ async def patch_person_driver_profile(
     return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=synced)
 
 
-@router.get("/{person_id}/compensation-setup", response_model=DriverCompensationSetupOut)
+@router.get("/{person_id}/compensation-setup", response_model=PersonCompensationSetupOut)
 async def get_person_compensation_setup(
     person_id: int,
     tenant_id: int = Depends(require_tenant),
@@ -267,13 +267,13 @@ async def get_person_compensation_setup(
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    return await get_driver_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+    return await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
 
 
 @router.patch("/{person_id}/compensation-setup", response_model=PeoplePatchResultOut)
 async def patch_person_compensation_setup(
     person_id: int,
-    body: DriverCompensationSetupWrite,
+    body: PersonCompensationSetupWrite,
     request: Request,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
@@ -287,7 +287,7 @@ async def patch_person_compensation_setup(
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
-    before = await get_driver_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+    before = await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
     try:
         await apply_people_workspace_compensation_correction(
             db, tenant_id=tenant_id, person_id=person_id, payload=body
@@ -316,7 +316,7 @@ async def patch_person_compensation_setup(
             ) from exc
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=code) from exc
 
-    after = await get_driver_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+    after = await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
     changed = compensation_setup_audit_diff(before, after)
     await _commit_people_maintenance(
         db,

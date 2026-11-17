@@ -206,7 +206,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.commit()
 
         r_comp = await client.put(
-            f"/api/v1/application-onboarding/applications/{app_id}/driver-compensation-setup",
+            f"/api/v1/application-onboarding/applications/{app_id}/compensation-setup",
             headers=AUTH_HEADERS,
             json={
                 "gross_calc_type": "CPM",

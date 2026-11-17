@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import {
-  getApplicationDriverCompensationSetup,
+  getApplicationCompensationSetup,
   getPersonWorkspaceCompensationSetup,
   patchPersonWorkspaceCompensationSetup,
-  putApplicationDriverCompensationSetup,
-  type DriverCompensationSetupOut,
-  type DriverCompensationSetupWrite,
+  putApplicationCompensationSetup,
+  type PersonCompensationSetupOut,
+  type PersonCompensationSetupWrite,
 } from "../api";
 
 const C = {
@@ -22,7 +22,7 @@ const C = {
   muted2:  "var(--trk-border-strong)",
 };
 
-const GROSS_MODELS: DriverCompensationSetupWrite["gross_calc_type"][] = [
+const GROSS_MODELS: PersonCompensationSetupWrite["gross_calc_type"][] = [
   "CPM",
   "PERCENT_REVENUE",
   "FLAT_PER_LOAD",
@@ -51,8 +51,8 @@ function labelModel(m: string) {
   }
 }
 
-function outToForm(row: DriverCompensationSetupOut): DriverCompensationSetupWrite {
-  const g = (row.gross_calc_type || "CPM") as DriverCompensationSetupWrite["gross_calc_type"];
+function outToForm(row: PersonCompensationSetupOut): PersonCompensationSetupWrite {
+  const g = (row.gross_calc_type || "CPM") as PersonCompensationSetupWrite["gross_calc_type"];
   return {
     gross_calc_type: GROSS_MODELS.includes(g) ? g : "CPM",
     percent_rate: row.percent_rate ?? null,
@@ -85,18 +85,18 @@ const labelStyle: CSSProperties = {
   marginBottom: 10,
 };
 
-export type DriverCompensationSetupAdminPanelProps =
+export type PersonCompensationSetupAdminPanelProps =
   | { mode: "application"; applicationId: number; editable: boolean; onAfterPersist?: () => void }
   | { mode: "person"; personId: number; editable: boolean; onAfterPersist?: () => void };
 
-export default function DriverCompensationSetupAdminPanel(props: DriverCompensationSetupAdminPanelProps) {
+export default function PersonCompensationSetupAdminPanel(props: PersonCompensationSetupAdminPanelProps) {
   const { editable, onAfterPersist } = props;
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [out, setOut] = useState<DriverCompensationSetupOut | null>(null);
-  const [form, setForm] = useState<DriverCompensationSetupWrite | null>(null);
+  const [out, setOut] = useState<PersonCompensationSetupOut | null>(null);
+  const [form, setForm] = useState<PersonCompensationSetupWrite | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,7 +104,7 @@ export default function DriverCompensationSetupAdminPanel(props: DriverCompensat
     try {
       const data =
         props.mode === "application"
-          ? await getApplicationDriverCompensationSetup(props.applicationId)
+          ? await getApplicationCompensationSetup(props.applicationId)
           : await getPersonWorkspaceCompensationSetup(props.personId);
       setOut(data);
       setForm(outToForm(data));
@@ -129,7 +129,7 @@ export default function DriverCompensationSetupAdminPanel(props: DriverCompensat
     setError(null);
     try {
       if (props.mode === "application") {
-        const data = await putApplicationDriverCompensationSetup(props.applicationId, form);
+        const data = await putApplicationCompensationSetup(props.applicationId, form);
         setOut(data);
         setForm(outToForm(data));
       } else {
@@ -204,7 +204,7 @@ export default function DriverCompensationSetupAdminPanel(props: DriverCompensat
             value={form.gross_calc_type}
             onChange={(e) =>
               setForm((f) =>
-                f ? { ...f, gross_calc_type: e.target.value as DriverCompensationSetupWrite["gross_calc_type"] } : f,
+                f ? { ...f, gross_calc_type: e.target.value as PersonCompensationSetupWrite["gross_calc_type"] } : f,
               )
             }
             style={selectStyle}

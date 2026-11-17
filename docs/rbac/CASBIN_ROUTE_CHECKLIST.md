@@ -285,8 +285,8 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/combined-driver-approve-readiness` — `app/routers/driver_onboarding.py:2878` · `get_combined_driver_approve_readiness` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/approve` — `app/routers/driver_onboarding.py:2919` · `approve_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/reject` — `app/routers/driver_onboarding.py:3058` · `reject_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/driver-compensation-setup` — `app/routers/driver_onboarding.py:3102` · `get_application_driver_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PUT** `/api/v1/driver-onboarding/applications/{application_id}/driver-compensation-setup` — `app/routers/driver_onboarding.py:3139` · `put_application_driver_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/compensation-setup` — `app/routers/driver_onboarding.py:3102` · `get_application_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/driver-onboarding/applications/{application_id}/compensation-setup` — `app/routers/driver_onboarding.py:3139` · `put_application_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/complete-onboarding` — `app/routers/driver_onboarding.py:3201` · `complete_person_application_onboarding` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/onboarding/driver-license/ocr` — `app/routers/onboarding.py:35` · `driver_license_ocr` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/onboarding/driver-license/confirm` — `app/routers/onboarding.py:45` · `driver_license_confirm` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**

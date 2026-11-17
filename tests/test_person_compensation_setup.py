@@ -10,21 +10,21 @@ from pydantic import ValidationError
 from types import SimpleNamespace
 
 from app.models.enums import GrossCalcType, SettlementFrequency
-from app.schemas.driver_compensation_setup import DriverCompensationSetupWrite
-from app.services.driver_compensation_setup import compensation_profile_meets_onboarding_minimum
+from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
+from app.services.person_compensation_setup import compensation_profile_meets_onboarding_minimum
 
 
-class TestDriverCompensationSetupWrite:
+class TestPersonCompensationSetupWrite:
     def test_cpm_requires_loaded(self) -> None:
         with pytest.raises(ValidationError):
-            DriverCompensationSetupWrite(
+            PersonCompensationSetupWrite(
                 gross_calc_type="CPM",
                 cpm_loaded=None,
                 settlement_frequency=SettlementFrequency.BIWEEKLY,
             )
 
     def test_cpm_ok(self) -> None:
-        row = DriverCompensationSetupWrite(
+        row = PersonCompensationSetupWrite(
             gross_calc_type="CPM",
             cpm_loaded=Decimal("0.62"),
             settlement_frequency=SettlementFrequency.WEEKLY,
@@ -34,7 +34,7 @@ class TestDriverCompensationSetupWrite:
 
     def test_percent_requires_rate(self) -> None:
         with pytest.raises(ValidationError):
-            DriverCompensationSetupWrite(
+            PersonCompensationSetupWrite(
                 gross_calc_type="PERCENT_REVENUE",
                 percent_rate=None,
                 settlement_frequency=SettlementFrequency.BIWEEKLY,
@@ -79,7 +79,7 @@ def test_compensation_profile_meets_onboarding_minimum_percent() -> None:
 def _write(**kw):
     base = {"gross_calc_type": "PERCENT_REVENUE", "settlement_frequency": SettlementFrequency.BIWEEKLY}
     base.update(kw)
-    return DriverCompensationSetupWrite(**base)
+    return PersonCompensationSetupWrite(**base)
 
 
 @pytest.mark.parametrize("value", ["0", "-0.1", "1.01", "75", "100", "0.12345", "abc", "NaN"])
@@ -127,7 +127,7 @@ def test_readiness_rejects_zero_cpm_and_percent_over_one() -> None:
 
 def test_worker_type_mapping_requires_known_classification() -> None:
     from app.models.enums import WorkerType
-    from app.services.driver_compensation_setup import worker_type_for_employment_relationship
+    from app.services.person_compensation_setup import worker_type_for_employment_relationship
 
     assert worker_type_for_employment_relationship("company_driver") == WorkerType.EMPLOYEE_DRIVER
     assert worker_type_for_employment_relationship("owner_operator") == WorkerType.OWNER_OPERATOR_LEASED_ON
