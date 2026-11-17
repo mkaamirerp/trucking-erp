@@ -36,7 +36,6 @@ const DlCapturePage = lazy(() => import("./pages/DlCapturePage"));
 import ToolsDiagnosticsPage from "./pages/ToolsDiagnosticsPage";
 import AdminLayout from "./components/AdminLayout";
 import AdminCompanyProfilePage from "./pages/AdminCompanyProfilePage";
-import { AdminUserHubRedirect, AdminUsersListRedirect } from "./pages/AdminUsersLegacyRedirect";
 import AccessPoliciesPage from "./pages/AccessPoliciesPage";
 import AdminPlaceholderPage from "./pages/AdminPlaceholderPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
@@ -330,8 +329,6 @@ function App() {
           </Layout>
         }
       />
-      <Route path="/admin/users" element={<AdminUsersListRedirect />} />
-      <Route path="/admin/users/:userId" element={<AdminUserHubRedirect />} />
       <Route path="/operations/people/*" element={<Layout><PeopleWorkspacePage /></Layout>} />
       <Route path="/operations/application-onboarding-review" element={<Layout><ApplicationOnboardingAdminListPage /></Layout>} />
       <Route path="/operations/application-onboarding-review/:id" element={<Layout><ApplicationOnboardingAdminDetailPage /></Layout>} />
@@ -446,8 +443,6 @@ function App() {
       >
         <Route index element={<Navigate to="/admin/company-profile" replace />} />
         <Route path="company-profile" element={<AdminCompanyProfilePage />} />
-        <Route path="users" element={<AdminUsersListRedirect />} />
-        <Route path="users/:userId" element={<AdminUserHubRedirect />} />
         <Route path="roles" element={<AccessPoliciesPage />} />
         <Route path="payroll" element={<AdminPlaceholderPage title="Payroll Settings" description="Payroll configuration and defaults." />} />
         <Route path="dispatch-numbering" element={<AdminDispatchNumberingPage />} />
