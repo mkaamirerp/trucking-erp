@@ -178,7 +178,7 @@ export function rbacNotInstalledMessage(): string {
 }
 
 export function rbacPoliciesMissingMessage(detail?: string): string {
-  return detail || "Starter policies are missing. Open Roles & Permissions and run seed first.";
+  return detail || "Starter policies are missing. Open Access Policies and run seed first.";
 }
 
 export function rbacErrorUserMessage(code: RbacErrorCode | undefined, apiMessage: string): string {

@@ -1727,7 +1727,7 @@ export function PersonDetailView({
                 <PeopleRolesReadOnlySection detail={detail} />
                 <div className="pd-card pd-sub">
                   <h3 style={{ margin: "0 0 8px", fontSize: 14, fontWeight: 600, color: C.text }}>Access policy</h3>
-                  <p style={{ margin: 0 }}>Workspace access policy preview is not wired. Use Admin → Roles &amp; Permissions.</p>
+                  <p style={{ margin: 0 }}>Workspace access policy preview is not wired. Use Admin → Access Policies.</p>
                   <button type="button" className="pd-btn" disabled title="Not available yet" style={{ marginTop: 10 }}>
                     Change access
                   </button>

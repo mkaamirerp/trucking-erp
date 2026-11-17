@@ -138,7 +138,7 @@ function CellDisplay({ item, value }: { item: RbacMatrixItem; value: string }) {
   );
 }
 
-export default function AdminRolesPage() {
+export default function AccessPoliciesPage() {
   const [loading, setLoading] = useState(true);
   const [notInstalled, setNotInstalled] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -382,7 +382,7 @@ export default function AdminRolesPage() {
     return (
       <div className="mx-auto max-w-xl py-16 text-center">
         <h1 className="font-['Barlow_Condensed'] text-3xl font-bold text-[var(--trk-text)]">
-          Roles & Permissions
+          Access Policies
         </h1>
         <p className="mt-4 text-[var(--trk-text-muted)]">
           Roles are not set up for this workspace yet. Contact support.
@@ -406,7 +406,7 @@ export default function AdminRolesPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-['Barlow_Condensed'] text-3xl font-bold tracking-tight text-[var(--trk-text)]">
-            Roles & Permissions
+            Access Policies
           </h1>
           <p className="mt-2 max-w-2xl text-sm text-[var(--trk-text-muted)]">
             Every permission against every policy, on one screen. Change a custom policy by clicking its cells.

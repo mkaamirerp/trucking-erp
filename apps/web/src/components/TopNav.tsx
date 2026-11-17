@@ -37,7 +37,7 @@ export const settingsGroups = [
     label: "Company",
     items: [
       { label: "Company Profile", to: ADMIN.COMPANY_PROFILE },
-      { label: "Roles & Permissions", to: ADMIN.ROLES },
+      { label: "Access Policies", to: ADMIN.ROLES },
     ],
   },
   {
@@ -78,7 +78,7 @@ function usePageLabel(): string {
   if (pathname.startsWith("/payroll/pay-periods")) return "Pay Periods";
   if (pathname.startsWith("/payroll/documents")) return "Documents";
   if (pathname.startsWith("/admin/company-profile")) return "Company Profile";
-  if (pathname.startsWith("/admin/roles")) return "Roles & Permissions";
+  if (pathname.startsWith("/admin/roles")) return "Access Policies";
   if (pathname.startsWith("/admin/payroll")) return "Payroll Settings";
   if (pathname.startsWith("/admin/dispatch-numbering")) return "Dispatch Numbering";
   if (pathname.startsWith("/admin/broker-intake")) return "Broker Intake";

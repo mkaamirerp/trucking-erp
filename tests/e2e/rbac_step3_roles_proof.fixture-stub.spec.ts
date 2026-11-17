@@ -74,7 +74,7 @@ test.describe("RBAC Step 3 roles page proof (fixture stub — not integration pr
       });
     });
     await page.reload();
-    await page.waitForSelector("text=Roles & Permissions");
+    await page.waitForSelector("text=Access Policies");
     await page.waitForSelector("text=Admin");
     await page.screenshot({ path: path.join(SHOTS, "02-after-seed.png"), fullPage: true });
 

@@ -25,7 +25,7 @@ vi.mock("../api/rbacAdmin", () => ({
   policyLockedUserMessage: (m: string) => m || "This policy is locked.",
 }));
 
-import AdminRolesPage from "./AdminRolesPage";
+import AccessPoliciesPage from "./AccessPoliciesPage";
 import { RbacApiError } from "../api/rbacAdmin";
 
 const sampleMatrix = {
@@ -109,14 +109,14 @@ async function renderPage() {
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<AdminRolesPage />);
+    root!.render(<AccessPoliciesPage />);
   });
   await act(async () => {
     await Promise.resolve();
   });
 }
 
-describe("AdminRolesPage", () => {
+describe("AccessPoliciesPage", () => {
   it("shows RBAC_NOT_INSTALLED message", async () => {
     apiMocks.fetchRbacMatrix.mockRejectedValue(
       new RbacApiError(503, "not installed", "RBAC_NOT_INSTALLED"),

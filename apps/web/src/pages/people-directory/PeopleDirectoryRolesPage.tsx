@@ -16,11 +16,11 @@ export default function PeopleDirectoryRolesPage() {
           This is not where you assign occupational roles (Driver, Dispatcher, HR, …). Job roles are maintained on each person under <strong>Job roles</strong> in their profile.
         </p>
         <p style={{ margin: 0 }}>
-          Mock policy templates, add-ons, and module grids from the HTML prototype are not implemented — use Admin Roles for RBAC.
+          Mock policy templates, add-ons, and module grids from the HTML prototype are not implemented — use Access Policies for RBAC.
         </p>
       </div>
       <Link to="/admin/roles" className="pd-btn pd-btn-primary" style={{ display: "inline-flex", alignItems: "center", width: "fit-content", textDecoration: "none" }}>
-        Open Admin → Roles &amp; Permissions
+        Open Admin → Access Policies
       </Link>
       <div style={{ marginTop: 16 }}>
         <Link to={PEOPLE_DIR.overview} className="pd-link">

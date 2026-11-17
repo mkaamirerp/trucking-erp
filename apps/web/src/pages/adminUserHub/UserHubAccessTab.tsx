@@ -133,7 +133,7 @@ export default function UserHubAccessTab({
       <div className="rounded-xl border border-[var(--trk-border-strong)] bg-[var(--trk-bg)]/50 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-[var(--trk-text-muted)]">Policies</span>
-          <span className="text-xs text-[var(--trk-text-muted)]">Defined on Roles &amp; Permissions · assigned here</span>
+          <span className="text-xs text-[var(--trk-text-muted)]">Defined on Access Policies · assigned here</span>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {attachedPolicies.map((p) => (
