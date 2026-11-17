@@ -5,6 +5,12 @@
 >
 > This checkpoint preserves the owner's concern that, as modules were built over time, authorization fragmented: each module acquired its own checks, while the system-wide RBAC design was not consistently consulted. **Do not repeat that drift.** It does not authorize code changes, configuration changes, enforcement activation, or a replacement engine.
 
+## Owner's universal-route Casbin rule (2026-11-17)
+
+**Every registered API route must ultimately invoke the central Casbin decision; no module-local RBAC or untracked bypass.** The People Access/Roles page configures the policies consumed by Casbin; tenant/login validation, feature entitlements, domain-specific service checks, assignment, state, custody, concurrency and other business rules **remain separate and mandatory**. The rule includes explicitly public, platform, webhook, applicant-token, health and development routes using their appropriate principals and narrowly scoped policies, **not** by forcing a human login on public operations.
+
+This is the agreed **destination**, not today's backend state or permission to activate pilots. Map every method/path and its principal, object, action, effective gate, missing bindings and applicable issue IDs in [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) and [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md). Preserve all existing safeguards until approved migration and parity testing. The definitive decision is recorded in [MASTER.md](MASTER.md).
+
 ## 1. Central finding: security drift between modules
 
 The earlier static inventory on `people-slice-1` reported approximately **428 API routes** with heterogeneous access-check patterns. It identified old admin checks, a Fuel-specific wrapper, feature-plan checks, login-only checks, and disabled Casbin pilots. The Fuel wrapper was subsequently clarified to be an admin-or-not check, **not a genuinely separate granular permission engine**.
