@@ -6,9 +6,17 @@
 >
 > **Authority:** [MASTER.md](MASTER.md) remains the RBAC design authority; [casbin.md](casbin.md) captures cross-module drift and open design concerns; [CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md](CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md) records the **proposed Casbin objects**, not enforced routes.
 
-> **Ongoing route-by-route progress:** Use [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) for the canonical checkbox ledger and reconciliation of the provisional 432 routes with registered API routes. **This file preserves source-audit findings and resolved/open questions; it does not itself mean every route was mapped.**
+ > **Ongoing route-by-route progress:** Use [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) for the route ledger. The newer FastAPI introspection at `a229ab4` reports **444 production-like / 451 including dev** method/path entries. The **raw manifest is not yet imported** and the historical 430 static scan remains unreproduced. **This file preserves source-audit findings and resolved/open questions; it does not itself mean every route was mapped.**
 
 **Issue tracking:** [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md) contains the full categorized backlog, including earlier-scan risks, and separates real code gaps from unverified exploit scenarios and confirmed protections. Link every issue to the exact route(s) during mapping. This inventory itself remains a historical scan/reference.
+
+## Addendum — later registered-route and dependency correction (Nov 17, `a229ab4`)
+
+**Historical-source warning:** The totals and tables below preserve the earlier static report tied to commit `8c83fd24`. They are **not current**. In Claude's newer FastAPI registration audit at `a229ab4`, the reported count is **444 production-like registered method/path entries (440 router + 4 direct)**, or **451 with 7 development-only**. There are 373 unique production-like paths, no duplicate method/path keys, and four excluded framework-generated docs/OpenAPI endpoints plus a static mount. The full rows remain in Claude's scratch area and **have not yet been imported into the repository checklist**.
+
+The **21** pilot-gated registered entries contain **22 gate dependency instances** (17 Loads + 5 Dispatch), because future-plan conversion has two. One additional audit-events route calls a Loads pilot conditionally. The older **28** claim was erroneous; 17 was a partial scan. Platform gate changed from **key at pinned source** to **session at newer source**; Trucks, Trailers and People Account route counts also changed. This is source-version drift, not reason to erase older evidence.
+
+**Security correction:** the three People Documents read/list/download routes **do have `get_current_user`** through the router's entitlement dependency. **SEC-02 and SEC-03 are closed-refuted**; **SEC-01 remains open for missing person/role authorization** and storage metadata considerations. The `request-documents` route has a **misplaced decorator**, recorded as **WIRE-06**. See [current issue register](CASBIN_ISSUE_REGISTER.md) and [detailed findings](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md).
 
 ## 1. Purpose and limits
 
@@ -34,7 +42,7 @@ The resource labels in the original scan were inferred from the beginning of pat
 
 ## 2. Baseline authentication and isolation — as reported
 
-- `app/middleware/tenant_context.py` / `TenantContextMiddleware`: the report states ordinary tenant routes require a signed-in user, an active tenant membership, and tenant resolution from the host. **Middleware does not decide business roles.**
+- `app/middleware/tenant_context.py` / `TenantContextMiddleware`: ordinary tenant API requests require a valid access token with numeric subject and host-derived tenant context, but **middleware alone does not check the user's ACTIVE/workspace status, session version or token-tenant/host match**. Those stronger checks run in `get_current_user` (`app/deps/auth.py`), including **indirectly via router-level `require_entitlement(...)`**, whose generated dependency calls `get_current_user` (`app/deps/entitlements.py:47–49`). **Middleware does not decide business roles.**
 - The report lists exceptions for login/recovery, selected auth/OTP, public, applicant-token, and Gmail/Microsoft webhook endpoints. Each exception needs its own authentication or token review.
 - `get_tenant_db`: the report states tenant routes use their tenant's database. Individual query predicates and non-tenant resources were **not** inspected for full isolation.
 - Role determination was reported as the JWT's first role or the tenant user's `workspace_role`. Confirm identity/role consistency in each authentication path.
@@ -86,8 +94,8 @@ This is the **reported module-level detail**, not a verified exhaustive 430-row 
 | `pay_runs` | 10 | Create, generate, finalize pay runs | Pay-run list/detail/payees/items, settlement and pay-document read/download (+ payroll plan) |
 | `payroll` | 16 | Create/open/close periods; create/update/deactivate pay profiles | Period/profile reads, period update; pay-entry create/list/edit/void; summary (+ payroll plan) |
 | `people_account` | 10 | Invite, unlock, resend, suspend, remove, reactivate, access-level update | Resolve-login-user, account read, sign-in-security read (+ admin-sensitive plan) |
-| `people_documents` | 9 | Add/deactivate/review/files changes | Person-document reads/files/download (+ driver-documents plan); upload-session paths use entitlement only |
-| `people_workspace` | 15 | 14 People details, compensation, audit, role configuration, editing, suspend/disable/reactivate | Request-documents (+ admin-sensitive plan) |
+| `people_documents` | 9 (historical) | Add/deactivate/review/files changes guarded by legacy admin | Reads/list/downloads require **`get_current_user` indirectly through `driver_documents` entitlement**, but have no separate role/own-record check (P5 corrected); token applicant upload session separate |
+| `people_workspace` | 15 (historical scan) | Normal People detail, compensation, audit, role configuration, editing and lifecycle handlers have admin guards | **Request-documents decorator incorrectly attaches to helper**, so intended admin-protected handler is unregistered (WIRE-06, confirmed in newer source) |
 | `audit_events` | 1 | None shown at route | Read by entity; `load` entity uses disabled Loads gate, other types unverified |
 
 ### No active role gate identified by the scan
@@ -143,24 +151,24 @@ The follow-up helper report and the first 430-route inventory disagree. A target
 |---|---|---|
 | `driver_phones.py` | All 4 admin-gated | **3** mutating routes have `require_tenant_admin`; `GET /` has no such dependency |
 | `onboarding.py` | Both routes admin-gated | **1** confirm route has `require_tenant_admin`; OCR route does not |
-| `drivers.py` | 3 of 6 admin-gated | **2 of 6** (create and patch) have the dependency |
-| `people_workspace.py` | All 15 admin-gated | All 15 handlers call `_require_admin` in the pinned source; **earlier report's 14+1 split was incorrect** |
+| `drivers.py` | 3 of 6 admin-gated | **2 of 6** decorated at the pinned scan; later manifest at `a229ab4` identifies **7 registered methods**, including always-405 `DELETE /api/v1/drivers/{driver_id}` |
+| `people_workspace.py` | All 15 admin-gated | **Corrected after full route registration trace:** `request-documents` decorator is on `_public_request_base_url`, not the intended `_require_admin` handler. Other normal People handlers have the guard; the registered request-documents route is miswired (WIRE-06). |
 | `trucks.py` | 16 routes | **9** route decorators; role helper is invoked for equipment writes, not broad CRUD |
 | `trailers.py` | 8 routes | **4** route decorators |
 | `people_account.py` | 8 routes | **10** route decorators; 7 change actions check `has_full_access` |
-| Platform gate | Platform admin session cookie | `platform_tenants.py` uses `require_platform_admin_key` on the pinned revision. Verify other platform modules individually rather than assuming one path covers all. |
+| Platform gate | Platform admin session cookie | **Code drift:** pinned `8c83fd24` used `require_platform_admin_key`; later `a229ab4` has `require_platform_admin_session` on 21 platform entries. Both are true for their respective revisions, not a contemporaneous contradiction. |
 
 Some counters may differ because reports use different scanning rules; the numbers above are **pinned-file decorator / explicit role check observations**, not a runtime route census. Existing route-summary tables in section 4 are preserved as the **original report**, not silently rewritten to a new interpretation.
 
-**Completed service-level read:** [CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md) now records P1–P8, L1–L5 and T1–T3 with cited source locations. Account-change, People-document-write and People-workspace admin gates, the missing People-document read dependencies and the disabled Load physical delete have been established from code. **Do not repeat the same general scan; pursue the unresolved tests and targeted validations instead.**
+**Completed service-level read with later corrections:** [CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md) records P1–P8, L1–L5 and T1–T3. Account-change and People-document-write admin gates were found. **The earlier claim of missing `get_current_user` on People-document reads was refuted by the transitive entitlement dependency.** Missing person/role authorization on those reads remains open. Request-documents is additionally **miswired** (WIRE-06). Physical Load deletion is disabled by its service. Avoid repeated broad scans; pursue targeted open issues.
 
 ### Still open — focused investigation queue
 
-1. **People sensitive access — targeted verification (highest priority):** The P5 read/list/download handlers omit `get_current_user`, role and self checks; middleware still requires a valid access token. Verify suspended-user and cross-tenant token behavior, TTL, and file metadata exposure in a controlled environment. For P1/P2/P8 verify restricted-role response fields; inspect `build_sign_in_security_panel`. See the linked findings document. **Payroll remains excluded.**
+1. **People sensitive access — targeted verification (highest priority):** P5 document reads **do invoke `get_current_user` via entitlement**, but do not check **role or own-person document scope**. SEC-02 and SEC-03 session/tenant bypass claims are **CLOSED-REFUTED**. Verify permitted reader roles and file metadata exposure; investigate P1/P2/P8 restricted-role response fields and `build_sign_in_security_panel`. **WIRE-06** tracks the misregistered request-documents handler. **Payroll remains excluded.**
 2. **Operational mutations — remaining questions:** For Loads/Trips the inspected service paths already establish that tenant/state checks are not role checks; now verify actual environment flags, draft-PDF scope and trip-cancel audit. For Fuel, Brokers, Tolls, equipment and email, trace service-level checks not yet examined. Avoid repeating the Loads/Trips general scan.
 3. **Record and tenant boundaries:** Inspect query and service checks on individual resources, user-to-person links, tenant DB isolation, and whether caller-ID (`R?`) usages are authorization versus audit stamps. Compare list, detail, download and export behavior.
 4. **Actual environment flags:** Confirm the enabled/disabled state of Casbin pilot and stored-policy enforcement in permitted local, demo, and production configurations. Source-code defaults alone do not settle deployment state.
-5. **Accurate route manifest:** Generate a reproducible HTTP method/path → router/dependency/helper/service gate table on the correct current commit, including dynamically mounted routers and `tenant_api`. Reconcile 428 vs 430, 17 vs 21 pilot gates, 20 vs 21 platform routes, and the per-module contradictions above. **No new generic role-helper scan is necessary.**
+5. **Accurate route manifest:** Claude reports a generated FastAPI manifest at `a229ab4`: **444 production-like method/path entries**, plus **7 dev-only = 451**, with 0 duplicate keys. **Import the 451 scratch rows into the tracked route checklist**; do not invent them from this summary. Keep 428/430/432 as historical figures (430 unreproduced). Pilots: **21 method/path entries, 22 dependency instances** (17 Loads, 5 Dispatch), plus one conditional audit-events call; the old 28 figure was a mistaken text tally. **No new generic helper scan necessary.**
 6. **Policy-to-operation mapping:** Map the screen's stored 33 matrix items, Fuel's capability vocabulary, Casbin's 37 prospective objects, and actual endpoint operations. Identify absent/ambiguous mappings; inspect how stored policies could be fed into Casbin without adding a competing evaluator.
 7. **Casbin capability experiment (read-only/throwaway):** Validate multiple access roles, tenant-scoped policies, an individual deny overriding grants, and a true person-owned record condition. Confirm planned per-record vs SQL-list filter parity; do not make a migration decision solely from the experiment.
 8. **Other execution paths:** Verify exports, reports, PDFs, private file downloads, async/background work, token/public flows, OAuth/webhook handlers and remaining platform controllers for appropriate checks. Investigate only where relevant evidence identifies a meaningful gap.
