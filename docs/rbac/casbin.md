@@ -13,6 +13,17 @@
 
 The **People → Access/Roles page** manages policies consumed by Casbin, not another authorization engine. Authentication/tenant security, entitlements, business-state/assignment/concurrency validations and appropriate SQL filtering remain mandatory separately. Track both route coverage and unresolved issues in [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) and [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md). This is the **target**, not current enforcement or permission to flip pilot flags. The final authority is [MASTER.md](MASTER.md).
 
+## Nov 17 correction checkpoint — keep these resolved distinctions
+
+- **Transitive dependency matters:** `require_entitlement("driver_documents")` invokes `get_current_user` via `_make_entitlement_dep` (`app/deps/entitlements.py:47–49`), so three People Documents read endpoints **do** receive active-user, session-version and tenant-token checks. The previous claim of bypassing them was wrong. **SEC-02/SEC-03 are CLOSED-REFUTED.** The outstanding **SEC-01** is per-person/role document-read permission, not login authentication.
+- **Wrongly registered route:** `POST /api/v1/people/{person_id}/request-documents` is decorated on helper `_public_request_base_url`, leaving the actual admin-guarded handler unregistered (`people_workspace.py:560–572`). **WIRE-06** is an independent functionality/wiring issue. **No code fix authorized.**
+- **Canonical-route baseline:** Claude's FastAPI introspection at `a229ab4` reports **444 production-like registered method/path entries** and **451 including 7 conditional development routes**. Earlier 428/430/432 were inconsistent static counts; **430 remains unreproduced**. Raw rows are scratch-only until imported into [the route checklist](CASBIN_ROUTE_CHECKLIST.md), so individual route-review checkboxes remain unchecked.
+- **Pilot counts:** **21 registered route entries** carry **22 pilot dependency instances** (17 Loads and 5 Dispatch), plus one conditional Loads-pilot use in audit-events. The earlier 28 was a mistaken text tally.
+- **Historical vs newer code:** platform key at the earlier pinned revision versus platform session at newer HEAD, as well as changed Trucks/Trailers/People Account counts, are **code drift**, not necessarily contradictory claims at one commit.
+- **Remaining security investigation:** role/own-record permissions for People/Loads/Trips; controlled restricted-user tests (not yet authorized); service-level checks on other modules; and the correct Casbin mapping. Payroll remains deferred.
+
+The full active problem list, including historical refutations, is [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md). **Do not repeat or resurrect closed-refuted allegations without new evidence.**
+
 ## 1. Central finding: security drift between modules
 
 The earlier static inventory on `people-slice-1` reported approximately **428 API routes** with heterogeneous access-check patterns. It identified old admin checks, a Fuel-specific wrapper, feature-plan checks, login-only checks, and disabled Casbin pilots. The Fuel wrapper was subsequently clarified to be an admin-or-not check, **not a genuinely separate granular permission engine**.
