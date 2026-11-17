@@ -51,18 +51,18 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 | Router registrations from `app/main.py` | **49** | All listed in registration index below |
 | Distinct mounted router source files | **48** | `people_documents.py` mounted twice |
 | Direct `@app` routes noted | **4** | See direct-route source index below |
-| Registered method/path counts | **444 / 451 (reported)** | Reconcile with Claude's actual manifest; 373 distinct paths, no duplicate method/path pairs reported |
-| Routes entered individually in ledger | **0** | Do not infer from module counts |
+| Registered method/path count | **451 source-derived** = **444 production-like + 7 conditional dev** | Exactly matches Claude's reported method counts; actual scratch `app.routes` export not compared row by row |
+| Routes entered individually in ledger | **451** | Each contains method, full path, file, decorator line, registered handler name and review fields; 7 marked DEV-ONLY |
 | Fully statically reviewed routes | **0** | Checkboxes only after documented trace |
 | Reviewed with risk/test outstanding | **0** | Separate from “secure” |
-| Deferred Payroll routes | **PENDING** | Enumerate, preserve as unchecked |
-| Unreconciled/duplicate/conditional entries | **0 duplicate keys reported; 7 conditional dev; 430 unexplained** | Verify from raw ledger and compare to current pinned HEAD before sign-off |
+| Deferred Payroll routes | **26** | Individually present and unchecked; 16 payroll + 10 pay runs |
+| Unreconciled/duplicate/conditional entries | **0 duplicate method/path keys in this ledger; 7 conditional dev; 430 historical count unreproduced** | Confirm exact row parity with Claude's FastAPI export; source-derived counting alone does not settle runtime registration |
 
 **Completeness rule:** All routes must appear in the manifest and the ledger, including public routes and explicitly deferred Payroll. *Audit complete* requires every active non-deferred route to have a checked, evidenced result, every deferred route counted, and no unexplained count difference. A status of `RISK-OPEN` must not be mistaken for remediation.
 
 ## Registered-route snapshot from Claude's Nov 17 report
 
-> **Source is a report, not an imported manifest.** Claude imported FastAPI `app.main` twice in a scratch environment at git commit `a229ab4`, without calling API/business endpoints. The source audit and local worktree have continued to evolve; re-pin and diff on any later scan.
+> **Reconciliation checkpoint:** Claude generated the FastAPI `app.routes` report at commit `a229ab4` without calling business endpoints. GPT-6 independently reconstructed all **451 source-derived method/path entries** at the same pinned commit and inserted them below. **Counts and per-method distribution match** Claude's report, but its raw `ledger.tsv`/`ledger.json` are still inaccessible here, so **row-level parity with the runtime export remains unverified**. Re-pin and diff after any code changes.
 
 | Category | Count |
 |---|---:|
@@ -84,7 +84,7 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 
 **Specific route-wiring defect:** `POST /api/v1/people/{person_id}/request-documents` currently registers `_public_request_base_url`, **not** the intended admin-protected request handler, due to a misplaced decorator in `people_workspace.py:560–572`. See **WIRE-06** in [issue register](CASBIN_ISSUE_REGISTER.md). No repair approved.
 
-**Manifest next step:** Claude should import the actual **451 method/path rows, with 7 marked dev-only**, into this checklist and link SEC/PERM/WIRE/etc. issues per route. Keep boxes unchecked until their **individual auth/security and permission traces are examined and documented**; old findings can be linked as evidence, but a newly mapped route is not automatically reviewed.
+**Manifest milestone reached — source-derived ledger populated:** **451 separate method/path entries**, including **7 DEV-ONLY** and **26 DEFERRED Payroll**, with **312 entries linked to candidate existing issue IDs** (many issues span entire modules). No method/path duplicates and no missing endpoint handler names were detected. The remaining tasks are to **compare each entry to Claude's raw FastAPI export** and then review actual HTTP/security dependency chains and Casbin resource/action enforcement individually. All 451 ledger checkboxes are still unchecked; no live or negative tests were performed.
 
 ## Router registration index (source coverage; NOT individual permission review)
 
@@ -151,7 +151,7 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 
 ## Route-by-route ledger (source-derived, reconcile with Claude's FastAPI manifest)
 
-> **Registration baseline:** `a229ab4`. These are **source-derived method/path entries** traced through `app/main.py` mounts and decorators; Claude's actual `app.routes` export remains in its scratch folder and is not accessible here. Do not claim an independently verified runtime manifest until counts and entries match. `[ ]` = **unreviewed**, even if a related issue or preliminary service finding already exists. **HTTP** and **Casbin** reviews are independent. All issues are tracked separately in [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md).
+> **Registration baseline:** `a229ab4`. These are **source-derived method/path entries** traced through `app/main.py` mounts and decorators; they match Claude's reported totals and method distribution, but its actual `app.routes` row export remains in its scratch folder and has **not** been compared. Do not claim independently verified runtime row parity until comparison. `[ ]` = **unreviewed**, even if a related issue or preliminary service finding already exists. **HTTP** and **Casbin** reviews are independent. All issues are tracked separately in [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md).
 >
 > **Source of full path:** app mount prefix + router prefix + decorator path. Actual handler names and source lines are included to catch miswired decorators. `UNMAPPED` means the exact Casbin object/action has not yet been assigned; it does not claim no gate runs. Payroll routes must be kept as `DEFERRED` when listed.
 
@@ -683,6 +683,7 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 |---|---|---|---|---:|---|---|
 | Initialization | 49 router registrations and 4 direct app routes identified; individual ledger pending | `people-slice-1` (registration file read) | **No** | 0 | Not assessed | GPT-6 |
 | People/Loads/Trips service checkpoint | Linked P1–P8, L1–L5, T1–T3 with code-supported findings and unresolved tests; canonical ledger still not generated | `people-slice-1` source review | **No** | **0** | **RISK-OPEN / TEST-PENDING**, see linked report | GPT-6 |
-| Route manifest + correction checkpoint | Claude reports 444 production-like / 451 incl. dev at `a229ab4`; SEC-02/SEC-03 refuted and WIRE-06 registered; raw ledger not imported | `a229ab4` reported | **Partially; 430 unresolved** | **0** | P5 permission and WIRE-06 open | Claude report / GPT-6 documentation |
+| Route manifest + correction checkpoint | Claude reports 444 production-like / 451 incl. dev at `a229ab4`; SEC-02/SEC-03 refuted and WIRE-06 registered | `a229ab4` report | **Partially; 430 historical unresolved** | **0** | P5 permission and WIRE-06 open | Claude report / GPT-6 documentation |
+| Source-derived route ledger populated | **451 unique method/path rows** traced from pinned router decorators and mounts; 7 DEV-ONLY, 26 Payroll DEFERRED, 0 duplicate method/path keys; FastAPI export row comparison pending | `a229ab4` source | **Counts match; row parity not tested** | **0** | Existing issue IDs linked without closing issues | GPT-6 |
 
 > **Boundary:** No backend code, RBAC policy, config, database, UI, or enforcement toggle was changed by creating this tracker.
