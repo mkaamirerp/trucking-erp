@@ -102,8 +102,6 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('POST', '/api/v1/load-lab/runs/{run_id}/field-learning-events'),
     ('POST', '/api/v1/load-lab/runs/{run_id}/lab-review'),
     ('POST', '/api/v1/load-lab/runs/{run_id}/semantic-extract'),
-    ('POST', '/api/v1/onboarding/driver-license/confirm'),
-    ('POST', '/api/v1/onboarding/driver-license/ocr'),
     ('POST', '/api/v1/terminals'),
     ('POST', '/api/v1/loads/{load_id}/pod'),
     ('POST', '/api/v1/trips/{trip_id}/loads/{load_id}/final-delivery'),

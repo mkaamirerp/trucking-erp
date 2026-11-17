@@ -27,7 +27,6 @@ WRITES = [
     ("POST", "/api/v1/driver-phones", {"driver_id": MISSING}),
     ("DELETE", f"/api/v1/driver-phones/{MISSING}", None),
     ("POST", f"/api/v1/driver-phones/{MISSING}/reactivate", None),
-    ("POST", "/api/v1/onboarding/driver-license/confirm", {"driver_id": MISSING}),
     ("POST", "/api/v1/payroll/pay-profiles", {"driver_id": MISSING}),
     ("PATCH", f"/api/v1/payroll/pay-profiles/{MISSING}", {"notes": "x"}),
     ("POST", f"/api/v1/payroll/pay-profiles/{MISSING}/deactivate", None),
