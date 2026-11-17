@@ -6,7 +6,6 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from app.routers.fleet import router as fleet_router
 
 from app.core.config import (
     enforce_jwt_secret_policy,
@@ -176,7 +175,6 @@ app.include_router(drivers_router, prefix="/api/v1")
 app.include_router(driver_person_extension_router, prefix="/api/v1")
 app.include_router(people_account_router)
 app.include_router(people_directory_router)
-app.include_router(fleet_router, prefix="/api/v1")
 app.include_router(driver_phones_router, prefix="/api/v1")
 app.include_router(people_documents_router, prefix="/api/v1")
 app.include_router(people_document_upload_public_router)
