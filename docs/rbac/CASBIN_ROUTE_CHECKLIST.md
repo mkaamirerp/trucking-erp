@@ -8,6 +8,14 @@
 >
 > **Authority and evidence:** [MASTER](MASTER.md) (RBAC decisions), [casbin.md](casbin.md) (cross-module lessons), [CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md](CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md) (investigative findings and open questions), [CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md](CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md) (37 *proposed*, not active, Casbin objects). These files retain findings; this file owns the **route-by-route audit progress**.
 
+## Owner rule — no route bypasses Casbin in the target design
+
+**Every registered method/path must have an explicit Casbin authorization decision.** The ledger must also identify the correct principal category (tenant person, platform operator, validated applicant/token actor, explicit public), the **object/action**, and any authentication, tenant, entitlement and business-state checks that remain independently required. No route should be declared “complete for migration” with `Casbin: missing` unless it is intentionally logged as an unresolved wiring issue in [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md).
+
+**Public, health, login, webhooks, platform and development routes are included**: use an explicit, narrowly scoped policy and principal context appropriate to each, rather than forcing human login or silently exempting them. For a webhook, an allow rule **does not** replace signature/token validation; for a tenant route, Casbin does **not** replace `get_current_user` or tenant checks. The People Access page is the policy management interface, not an alternative evaluator. Business-state and assignment checks stay separate.
+
+This is the **approved architectural requirement, not current enforcement status**. Checkboxes still mean investigation completed, not Casbin wired or security fixed. The current migration remains read-only; preserve legacy gates until an owner-approved, tested rollout. Payroll remains counted but deferred.
+
 ## How to use this file — required process
 
 1. **Enumerate from the running FastAPI registration table without calling business endpoints.** In a read-only local context, inspect `app.routes` / `APIRoute` to export each registered **method + full path**, router module, endpoint function and source reference. Also account separately for direct `@app` routes, automatically provided docs/OpenAPI endpoints, conditional mounts, and any nested/dynamic routers. Record the revision and environment used for enumeration. **Do not confuse source decorator count with registered-route count.**
