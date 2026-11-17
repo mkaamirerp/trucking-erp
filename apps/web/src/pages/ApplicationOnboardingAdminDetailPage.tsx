@@ -790,7 +790,7 @@ function RefCard({ e, i }: { e: ReferenceEntry; i: number }) {
   );
 }
 
-export default function DriverOnboardingAdminDetailPage() {
+export default function ApplicationOnboardingAdminDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [application, setApplication] = useState<ApplicantApplication | null>(null);
@@ -973,7 +973,7 @@ export default function DriverOnboardingAdminDetailPage() {
           <div style={{ fontSize: 40, marginBottom: 12 }}>⚠️</div>
           <div style={{ color: C.red, fontSize: 14 }}>{error ?? "Not found"}</div>
           <button
-            onClick={() => navigate("/operations/driver-onboarding-review")}
+            onClick={() => navigate("/operations/application-onboarding-review")}
             style={{ marginTop: 16, color: C.accent, background: "none", border: "none", cursor: "pointer", fontSize: 13 }}
           >
             ← Back
@@ -1472,7 +1472,7 @@ export default function DriverOnboardingAdminDetailPage() {
       <div style={{ background: C.surface, borderBottom: `2px solid ${C.accent}`, padding: "0 28px", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ maxWidth: 1060, margin: "0 auto", height: 64, display: "flex", alignItems: "center", gap: 14 }}>
           <button
-            onClick={() => navigate("/operations/driver-onboarding-review")}
+            onClick={() => navigate("/operations/application-onboarding-review")}
             style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 13, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
           >
             ← Back

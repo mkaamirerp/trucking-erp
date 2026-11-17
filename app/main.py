@@ -23,7 +23,7 @@ from app.routers.driver_phones import router as driver_phones_router
 from app.routers.people_documents import router as people_documents_router
 from app.routers.people_documents import upload_public_router as people_document_upload_public_router
 from app.routers.admin_onboarding import router as admin_onboarding_router
-from app.routers.driver_onboarding import router as driver_onboarding_router
+from app.routers.application_onboarding import router as application_onboarding_router
 from app.routers.public_signup import router as public_signup_router
 from app.routers.workspace_intake import router as workspace_intake_router
 from app.routers.platform_extraction_learning import router as platform_extraction_learning_router
@@ -181,7 +181,7 @@ app.include_router(driver_phones_router, prefix="/api/v1")
 app.include_router(people_documents_router, prefix="/api/v1")
 app.include_router(people_document_upload_public_router)
 app.include_router(admin_onboarding_router)
-app.include_router(driver_onboarding_router)
+app.include_router(application_onboarding_router)
 app.include_router(onboarding_router)
 app.include_router(meta_router)
 app.include_router(payroll_router)

@@ -1,6 +1,6 @@
 """Lock: legacy DriverOnboardingSubmission HTTP surface is gone."""
 
-from app.routers.driver_onboarding import router
+from app.routers.application_onboarding import router
 
 
 def test_legacy_submission_routes_removed() -> None:

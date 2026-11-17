@@ -7,7 +7,7 @@ from cryptography.fernet import Fernet
 
 from app.models.person import Person
 from app.models.person_application import PersonApplication
-from app.routers.driver_onboarding import _person_application_canonical_data
+from app.routers.application_onboarding import _person_application_canonical_data
 from app.services.person_application_tax_pii import (
     assert_application_has_stored_tax_for_submit,
     freeze_intake_submitted_snapshot,

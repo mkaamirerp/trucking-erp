@@ -19,7 +19,7 @@ export const dispatchLinks = [
 
 const fleetLinks = [
   { label: "People", to: OPS.PEOPLE },
-  { label: "Review", to: OPS.DRIVER_ONBOARDING_REVIEW },
+  { label: "Review", to: OPS.APPLICATION_ONBOARDING_REVIEW },
   { label: "Fleet", to: OPS.FLEET },
   { label: "Brokers", to: OPS.BROKERS },
 ];
@@ -71,7 +71,7 @@ function usePageLabel(): string {
   if (pathname.startsWith("/inbox")) return "Email";
   if (pathname.startsWith("/intake")) return "Intake";
   if (pathname.startsWith("/operations/people")) return "People";
-  if (pathname.startsWith("/operations/driver-onboarding")) return "Onboarding Review";
+  if (pathname.startsWith("/operations/application-onboarding")) return "Onboarding Review";
   if (pathname.startsWith("/fleet")) return "Fleet";
   if (pathname.startsWith("/brokers")) return "Brokers";
   if (pathname.startsWith("/payroll/pay-runs")) return "Pay Runs";

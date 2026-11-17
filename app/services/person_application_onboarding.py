@@ -31,7 +31,7 @@ from app.constants.person_onboarding import (
 from app.services.driver_compensation_setup import assert_combined_driver_onboarding_ready
 from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import DriverOnboardingStatus
 
 
 def _utcnow() -> datetime:

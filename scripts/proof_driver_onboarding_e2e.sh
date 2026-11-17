@@ -39,7 +39,7 @@ echo "OK $HTTP"
 # 3) GET application by token
 echo ""
 echo "--- GET applicant/application?token=... ---"
-HTTP=$(curl -s -o /tmp/proof_app.json -w "%{http_code}" -H "X-Tenant-Slug: $SLUG" "$API/driver-onboarding/applicant/application?token=$PROOF_TOKEN")
+HTTP=$(curl -s -o /tmp/proof_app.json -w "%{http_code}" -H "X-Tenant-Slug: $SLUG" "$API/application-onboarding/applicant/application?token=$PROOF_TOKEN")
 if [[ "$HTTP" != "200" ]]; then
   echo "FAIL: GET application returned $HTTP"
   cat /tmp/proof_app.json | head -5
@@ -53,7 +53,7 @@ echo "--- POST applicant/application/intake ---"
 HTTP=$(curl -s -o /tmp/proof_intake.json -w "%{http_code}" -X POST \
   -H "Content-Type: application/json" -H "X-Tenant-Slug: $SLUG" \
   -d '{"intake_payload":{"step":1,"first_name":"Proof","last_name":"User"},"submit":false}' \
-  "$API/driver-onboarding/applicant/application/intake?token=$PROOF_TOKEN")
+  "$API/application-onboarding/applicant/application/intake?token=$PROOF_TOKEN")
 if [[ "$HTTP" != "200" ]]; then
   echo "FAIL: POST intake returned $HTTP"
   cat /tmp/proof_intake.json | head -5
@@ -69,7 +69,7 @@ printf '\x89PNG\r\n\x1a\n' > "$TMP_DL"
 HTTP=$(curl -s -o /tmp/proof_dl_resp.json -w "%{http_code}" -X POST \
   -H "X-Tenant-Slug: $SLUG" \
   -F "doc_type=CDL_FRONT" -F "file=@$TMP_DL;filename=front.png" \
-  "$API/driver-onboarding/applicant/application/dl-upload?token=$PROOF_TOKEN")
+  "$API/application-onboarding/applicant/application/dl-upload?token=$PROOF_TOKEN")
 if [[ "$HTTP" != "200" ]]; then
   echo "FAIL: POST dl-upload returned $HTTP"
   cat /tmp/proof_dl_resp.json | head -5
@@ -86,7 +86,7 @@ if [[ -n "$FILE_ID" ]]; then
   echo ""
   echo "--- GET applicant/application/file?file_id=... ---"
   HTTP=$(curl -s -o /tmp/proof_file.bin -w "%{http_code}" -H "X-Tenant-Slug: $SLUG" \
-    "$API/driver-onboarding/applicant/application/file?token=$PROOF_TOKEN&file_id=$FILE_ID")
+    "$API/application-onboarding/applicant/application/file?token=$PROOF_TOKEN&file_id=$FILE_ID")
   if [[ "$HTTP" != "200" ]]; then
     echo "FAIL: GET file returned $HTTP"
     exit 1
@@ -102,7 +102,7 @@ echo "proof document" > "$TMP_DOC"
 HTTP=$(curl -s -o /tmp/proof_doc_resp.json -w "%{http_code}" -X POST \
   -H "X-Tenant-Slug: $SLUG" \
   -F "doc_type=dot_medical" -F "file=@$TMP_DOC;filename=medical.pdf" \
-  "$API/driver-onboarding/applicant/application/document-upload?token=$PROOF_TOKEN")
+  "$API/application-onboarding/applicant/application/document-upload?token=$PROOF_TOKEN")
 if [[ "$HTTP" != "200" ]]; then
   echo "FAIL: POST document-upload returned $HTTP"
   cat /tmp/proof_doc_resp.json | head -5
@@ -116,7 +116,7 @@ echo "--- POST applicant/application/intake (submit=true) ---"
 HTTP=$(curl -s -o /tmp/proof_submit.json -w "%{http_code}" -X POST \
   -H "Content-Type: application/json" -H "X-Tenant-Slug: $SLUG" \
   -d '{"intake_payload":{"step":3,"first_name":"Proof","last_name":"User"},"submit":true}' \
-  "$API/driver-onboarding/applicant/application/intake?token=$PROOF_TOKEN")
+  "$API/application-onboarding/applicant/application/intake?token=$PROOF_TOKEN")
 if [[ "$HTTP" != "200" ]]; then
   echo "FAIL: POST intake submit returned $HTTP"
   cat /tmp/proof_submit.json | head -5

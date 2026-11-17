@@ -92,7 +92,7 @@ PUBLIC_AUTH_PATHS: Set[str] = {
 }
 
 # Prefix for applicant (invite-link token) routes: resolve tenant but skip membership (auth is token in query)
-APPLICANT_ROUTE_PREFIX = "/api/v1/driver-onboarding/applicant/"
+APPLICANT_ROUTE_PREFIX = "/api/v1/application-onboarding/applicant/"
 
 # Apex/marketing host has no tenant subdomain; session probes must still work. Tenant id comes only from the
 # signed JWT issued at login (not from client headers), same trust model as subdomain requests.

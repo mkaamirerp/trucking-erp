@@ -110,7 +110,7 @@ class TestApplicantFileTenantIsolation:
     async def test_404_with_invalid_token(self, client) -> None:
         """Invalid or expired token returns 404."""
         resp = await client.get(
-            "/api/v1/driver-onboarding/applicant/application/file",
+            "/api/v1/application-onboarding/applicant/application/file",
             params={"token": "invalid-token-xyz", "file_id": "any"},
             headers={"host": "pytest.truckerp.me"},
         )

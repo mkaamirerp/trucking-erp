@@ -5,12 +5,12 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from app.models.person_application import PersonApplication
-from app.routers.driver_onboarding import (
+from app.routers.application_onboarding import (
     _applicant_email_for_capture,
     _apply_person_application_review_patch,
     _person_application_canonical_data,
 )
-from app.schemas.driver_onboarding import PersonApplicationReviewPatch
+from app.schemas.application_onboarding import PersonApplicationReviewPatch
 from app.services.people_workspace import person_application_admin_list_contact
 
 

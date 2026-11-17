@@ -125,7 +125,7 @@ export default function PeopleDirectoryNewHires() {
       </div>
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-        <Link to={OPS.DRIVER_ONBOARDING_REVIEW} className="pd-btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
+        <Link to={OPS.APPLICATION_ONBOARDING_REVIEW} className="pd-btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
           Application review queue
         </Link>
         <Link to={PEOPLE_DIR.directory} className="pd-btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.routers import driver_onboarding as ro
+from app.routers import application_onboarding as ro
 
 
 def test_phone_step_stays_front_until_user_confirms() -> None:

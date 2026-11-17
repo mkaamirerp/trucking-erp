@@ -27,8 +27,8 @@ import TripContainerPage from "./pages/trip-container/TripContainerPage";
 import TripsListPage from "./pages/TripsListPage";
 import FutureMovementPlansPage from "./pages/FutureMovementPlansPage";
 import LoadLabPage from "./pages/LoadLabPage";
-import DriverOnboardingAdminListPage from "./pages/DriverOnboardingAdminListPage";
-import DriverOnboardingAdminDetailPage from "./pages/DriverOnboardingAdminDetailPage";
+import ApplicationOnboardingAdminListPage from "./pages/ApplicationOnboardingAdminListPage";
+import ApplicationOnboardingAdminDetailPage from "./pages/ApplicationOnboardingAdminDetailPage";
 import PeopleWorkspacePage from "./pages/PeopleWorkspacePage";
 import OnboardingApplicantPage from "./pages/OnboardingApplicantPage";
 import PeopleDocumentUploadPage from "./pages/PeopleDocumentUploadPage";
@@ -69,9 +69,9 @@ import PlatformLoginFailuresPage from "./pages/PlatformLoginFailuresPage";
 import PlatformUnlockLoginPage from "./pages/PlatformUnlockLoginPage";
 import PlatformGlobalBookingBrokersPage from "./pages/PlatformGlobalBookingBrokersPage";
 
-function RedirectDriverOnboardingDetail() {
+function RedirectApplicationOnboardingDetail() {
   const { id } = useParams<{ id: string }>();
-  return <Navigate to={`/operations/driver-onboarding-review/${id ?? ""}`} replace />;
+  return <Navigate to={`/operations/application-onboarding-review/${id ?? ""}`} replace />;
 }
 
 function App() {
@@ -333,8 +333,8 @@ function App() {
       <Route path="/admin/users" element={<AdminUsersListRedirect />} />
       <Route path="/admin/users/:userId" element={<AdminUserHubRedirect />} />
       <Route path="/operations/people/*" element={<Layout><PeopleWorkspacePage /></Layout>} />
-      <Route path="/operations/driver-onboarding-review" element={<Layout><DriverOnboardingAdminListPage /></Layout>} />
-      <Route path="/operations/driver-onboarding-review/:id" element={<Layout><DriverOnboardingAdminDetailPage /></Layout>} />
+      <Route path="/operations/application-onboarding-review" element={<Layout><ApplicationOnboardingAdminListPage /></Layout>} />
+      <Route path="/operations/application-onboarding-review/:id" element={<Layout><ApplicationOnboardingAdminDetailPage /></Layout>} />
       <Route
         path="/fuel"
         element={
@@ -430,9 +430,11 @@ function App() {
           </Layout>
         }
       />
-      {/* Redirect legacy /admin/driver-onboarding to operations namespace */}
-      <Route path="/admin/driver-onboarding" element={<Navigate to={OPS.DRIVER_ONBOARDING_REVIEW} replace />} />
-      <Route path="/admin/driver-onboarding/:id" element={<RedirectDriverOnboardingDetail />} />
+      {/* Redirect legacy /admin/driver-onboarding and the old /operations/driver-onboarding-review (bookmarks) to the current review screen */}
+      <Route path="/admin/driver-onboarding" element={<Navigate to={OPS.APPLICATION_ONBOARDING_REVIEW} replace />} />
+      <Route path="/admin/driver-onboarding/:id" element={<RedirectApplicationOnboardingDetail />} />
+      <Route path="/operations/driver-onboarding-review" element={<Navigate to={OPS.APPLICATION_ONBOARDING_REVIEW} replace />} />
+      <Route path="/operations/driver-onboarding-review/:id" element={<RedirectApplicationOnboardingDetail />} />
       {/* Tenant Admin (config) shell — company profile, users, settings. Role-gated. */}
       <Route
         path="/admin"

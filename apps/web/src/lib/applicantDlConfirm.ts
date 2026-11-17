@@ -11,7 +11,7 @@ export function nextDlManualRotateCw(deg: number): number {
   return (((Math.round(deg / 90) * 90) % 360) + 90) % 360;
 }
 
-const DL_CONFIRM_PATH = "driver-onboarding/applicant/application/dl-confirm";
+const DL_CONFIRM_PATH = "application-onboarding/applicant/application/dl-confirm";
 
 /**
  * Build the laptop dl-confirm request URL.

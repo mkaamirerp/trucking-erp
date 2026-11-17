@@ -10,7 +10,7 @@ from app.core.storage import (
     serve_file,
 )
 from app.models.people_document_file import PeopleDocumentFile
-from app.routers import driver_onboarding as ro
+from app.routers import application_onboarding as ro
 from app.services.people_workspace import (
     OnboardingDocumentPromotionError,
     _license_people_copy_source,

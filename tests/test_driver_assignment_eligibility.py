@@ -19,7 +19,7 @@ from app.main import app
 from app.models.driver import Driver
 from app.models.person import Person
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import DriverOnboardingStatus
 from app.services.trips import DRIVER_NOT_ASSIGNABLE
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,

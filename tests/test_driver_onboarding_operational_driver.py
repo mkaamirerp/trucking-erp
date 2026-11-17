@@ -26,9 +26,9 @@ from app.constants.person_onboarding import (
     SETUP_STATUS_COMPLETE,
     SETUP_STATUS_PENDING_DOWNSTREAM,
 )
-from app.routers import driver_onboarding as driver_onboarding_router
+from app.routers import application_onboarding as application_onboarding_router
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import DriverOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -81,7 +81,7 @@ def segmented_mode(monkeypatch):
     async def _segmented(_platform_db, _tenant_id):
         return PERSON_SETUP_UI_SEGMENTED
 
-    monkeypatch.setattr(driver_onboarding_router, "get_person_setup_ui_mode", _segmented)
+    monkeypatch.setattr(application_onboarding_router, "get_person_setup_ui_mode", _segmented)
 
 
 async def _fresh_app(session: AsyncSession, app_id: int) -> PersonApplication:
@@ -136,7 +136,7 @@ class TestOperationalDriverOnApproval:
         demo_tenant_id: int,
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
-        email = f"opdrv.{suffix}@driver-onboarding-test.invalid"
+        email = f"opdrv.{suffix}@application-onboarding-test.invalid"
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
@@ -159,7 +159,7 @@ class TestOperationalDriverOnApproval:
         app_id = int(app_row.id)
 
         r_mat = await client.post(
-            f"/api/v1/driver-onboarding/applications/{app_id}/materialize-person-for-combined-setup",
+            f"/api/v1/application-onboarding/applications/{app_id}/materialize-person-for-combined-setup",
             headers=AUTH_HEADERS,
         )
         assert r_mat.status_code == 200, r_mat.text
@@ -206,7 +206,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.commit()
 
         r_comp = await client.put(
-            f"/api/v1/driver-onboarding/applications/{app_id}/driver-compensation-setup",
+            f"/api/v1/application-onboarding/applications/{app_id}/driver-compensation-setup",
             headers=AUTH_HEADERS,
             json={
                 "gross_calc_type": "CPM",
@@ -221,7 +221,7 @@ class TestOperationalDriverOnApproval:
         assert r_comp.status_code == 200, r_comp.text
 
         r = await client.post(
-            f"/api/v1/driver-onboarding/applications/{app_id}/approve",
+            f"/api/v1/application-onboarding/applications/{app_id}/approve",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text
@@ -232,7 +232,7 @@ class TestOperationalDriverOnApproval:
         assert getattr(fresh, "setup_status", None) == SETUP_STATUS_PENDING_DOWNSTREAM
 
         r2 = await client.post(
-            f"/api/v1/driver-onboarding/applications/{app_id}/complete-onboarding",
+            f"/api/v1/application-onboarding/applications/{app_id}/complete-onboarding",
             headers=AUTH_HEADERS,
         )
         assert r2.status_code == 200, r2.text
@@ -297,7 +297,7 @@ class TestOperationalDriverOnApproval:
         demo_tenant_id: int,
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
-        email = f"idemp.{suffix}@driver-onboarding-test.invalid"
+        email = f"idemp.{suffix}@application-onboarding-test.invalid"
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
@@ -317,7 +317,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(app_row)
         app_id = int(app_row.id)
 
-        r1 = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+        r1 = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r1.status_code == 200, r1.text
         person_id = int((await tenant_session.scalar(select(PersonApplication.person_id).where(PersonApplication.id == app_id))) or 0)
         cnt1 = await tenant_session.scalar(
@@ -334,7 +334,7 @@ class TestOperationalDriverOnApproval:
         person1.phone = "+15555550999"
         await tenant_session.commit()
 
-        r2 = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+        r2 = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r2.status_code == 200, r2.text
         assert r2.json()["status"] == DriverOnboardingStatus.APPROVED.value
         cnt2 = await tenant_session.scalar(
@@ -366,7 +366,7 @@ class TestOperationalDriverOnApproval:
         demo_tenant_id: int,
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
-        email = f"hr.{suffix}@driver-onboarding-test.invalid"
+        email = f"hr.{suffix}@application-onboarding-test.invalid"
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
@@ -384,7 +384,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(app_row)
         app_id = int(app_row.id)
 
-        r = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+        r = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r.status_code == 200, r.text
 
         person_id = int((await tenant_session.scalar(select(PersonApplication.person_id).where(PersonApplication.id == app_id))) or 0)
@@ -409,7 +409,7 @@ class TestOperationalDriverOnApproval:
         demo_tenant_id: int,
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
-        email = f"draft.{suffix}@driver-onboarding-test.invalid"
+        email = f"draft.{suffix}@application-onboarding-test.invalid"
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
@@ -444,7 +444,7 @@ class TestOperationalDriverOnApproval:
         demo_tenant_id: int,
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
-        email = f"preop.{suffix}@driver-onboarding-test.invalid"
+        email = f"preop.{suffix}@application-onboarding-test.invalid"
 
         person = Person(
             tenant_id=demo_tenant_id,
@@ -488,7 +488,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(app_row)
         app_id = int(app_row.id)
 
-        r = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+        r = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r.status_code == 200, r.text
 
         # Approval used another DB session; reload the same ORM instance from the database.
@@ -529,7 +529,7 @@ class TestOperationalDriverOnApproval:
         demo_tenant_id: int,
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
-        email = f"dup.{suffix}@driver-onboarding-test.invalid"
+        email = f"dup.{suffix}@application-onboarding-test.invalid"
 
         person = Person(
             tenant_id=demo_tenant_id,
@@ -579,7 +579,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(app_row)
         app_id = int(app_row.id)
 
-        r = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+        r = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r.status_code == 200, r.text
 
         await tenant_session.refresh(survivor)
@@ -681,7 +681,7 @@ class TestOperationalDriverOnApproval:
         )
         app_id = await self._submitted_app(tenant_session, demo_tenant_id, suffix, int(person.id))
         try:
-            r = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+            r = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
             assert r.status_code == 409, r.text
             assert "terminated" in r.text.lower()
             assert (await _fresh_app(tenant_session, app_id)).status == DriverOnboardingStatus.SUBMITTED.value
@@ -695,7 +695,7 @@ class TestOperationalDriverOnApproval:
     ) -> None:
         suffix = uuid.uuid4().hex[:10]
         app_id = await self._submitted_app(tenant_session, demo_tenant_id, suffix, None)
-        r = await client.post(f"/api/v1/driver-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
+        r = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r.status_code == 200, r.text
         person_id = int((await _fresh_app(tenant_session, app_id)).person_id)
         try:
@@ -703,7 +703,7 @@ class TestOperationalDriverOnApproval:
             drv.is_active = False
             await tenant_session.commit()
             r2 = await client.patch(
-                f"/api/v1/driver-onboarding/applications/{app_id}/review-fields",
+                f"/api/v1/application-onboarding/applications/{app_id}/review-fields",
                 headers=AUTH_HEADERS,
                 json={"first_name": "Corrected", "phone": "+15555550777"},
             )
@@ -725,14 +725,14 @@ class TestOperationalDriverOnApproval:
         suffix = uuid.uuid4().hex[:10]
         app_id = await self._submitted_app(tenant_session, demo_tenant_id, suffix, None)
         r_mat = await client.post(
-            f"/api/v1/driver-onboarding/applications/{app_id}/materialize-person-for-combined-setup",
+            f"/api/v1/application-onboarding/applications/{app_id}/materialize-person-for-combined-setup",
             headers=AUTH_HEADERS,
         )
         assert r_mat.status_code == 200, r_mat.text
         person_id = int((await _fresh_app(tenant_session, app_id)).person_id)
         try:
             r = await client.post(
-                f"/api/v1/driver-onboarding/applications/{app_id}/reject",
+                f"/api/v1/application-onboarding/applications/{app_id}/reject",
                 headers=AUTH_HEADERS,
                 json={"rejection_reason": "integration test"},
             )
@@ -750,7 +750,7 @@ class TestOperationalDriverOnApproval:
         app_id = await self._submitted_app(tenant_session, demo_tenant_id, suffix, int(person.id))
         try:
             r = await client.post(
-                f"/api/v1/driver-onboarding/applications/{app_id}/reject",
+                f"/api/v1/application-onboarding/applications/{app_id}/reject",
                 headers=AUTH_HEADERS,
                 json={"rejection_reason": "integration test"},
             )

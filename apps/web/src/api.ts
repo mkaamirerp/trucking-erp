@@ -2859,7 +2859,7 @@ export type ApplicantApplicationUpdatePayload = {
 };
 
 export async function getApplicantApplication(token: string): Promise<ApplicantApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application`, window.location.origin);
   url.searchParams.set("token", token);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   return handle<ApplicantApplication>(res);
@@ -2870,7 +2870,7 @@ export async function listPersonApplicationsForAdmin(params: {
   limit?: number;
   offset?: number;
 } = {}): Promise<PersonApplicationListItem[]> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applications`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applications`, window.location.origin);
   if (params.status) url.searchParams.set("status", params.status);
   if (params.limit) url.searchParams.set("limit", String(params.limit));
   if (params.offset) url.searchParams.set("offset", String(params.offset));
@@ -2879,14 +2879,14 @@ export async function listPersonApplicationsForAdmin(params: {
 }
 
 export async function getPersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}`);
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}`);
   return handle<ApplicantApplication>(res);
 }
 
 /** Idempotent: while SUBMITTED, sets reviewed_at so the admin queue moves the row to Processing. */
 export async function markAdminReviewEngaged(applicationId: number): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/mark-admin-review-engaged`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/mark-admin-review-engaged`,
     { method: "POST" },
   );
   return handle<ApplicantApplication>(res);
@@ -3442,7 +3442,7 @@ export async function requestPersonApplicationDocuments(
   payload: PersonApplicationDocumentRequestPayload,
 ): Promise<PersonApplicationDocumentRequestResult> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/request-documents`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/request-documents`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3462,7 +3462,7 @@ export async function adminUploadPersonApplicationDocument(params: {
   form.append("doc_type", params.docType);
   form.append("file", params.file);
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${params.applicationId}/document-upload`,
+    `${API_BASE}/application-onboarding/applications/${params.applicationId}/document-upload`,
     { method: "POST", body: form },
   );
   return handle<ApplicantApplication>(res);
@@ -3475,7 +3475,7 @@ export async function setPersonApplicationDocumentAccepted(params: {
   accepted: boolean;
 }): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${params.applicationId}/documents/accept`,
+    `${API_BASE}/application-onboarding/applications/${params.applicationId}/documents/accept`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3490,7 +3490,7 @@ export async function patchPersonApplicationReviewFields(
   payload: PersonApplicationReviewPatchPayload,
 ): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/review-fields`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/review-fields`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -3502,7 +3502,7 @@ export async function patchPersonApplicationReviewFields(
 
 /** Fetch application file (DL or document) for admin review. Returns object URL for preview. */
 export async function getAdminApplicationFileUrl(applicationId: number, fileId: string): Promise<string> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applications/${applicationId}/file`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applications/${applicationId}/file`, window.location.origin);
   url.searchParams.set("file_id", fileId);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   if (!res.ok) throw new Error("File not found");
@@ -3520,7 +3520,7 @@ export type CombinedDriverApproveReadiness = {
 /** Combined tenant: create Person (+ driver entities) while SUBMITTED so admin setup cards can be used before approve. */
 export async function materializePersonForCombinedSetup(applicationId: number): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/materialize-person-for-combined-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/materialize-person-for-combined-setup`,
     { method: "POST" },
   );
   return handle<ApplicantApplication>(res);
@@ -3531,13 +3531,13 @@ export async function getCombinedDriverApproveReadiness(
   applicationId: number,
 ): Promise<CombinedDriverApproveReadiness> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/combined-driver-approve-readiness`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/combined-driver-approve-readiness`,
   );
   return handle<CombinedDriverApproveReadiness>(res);
 }
 
 export async function approvePersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}/approve`, {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/approve`, {
     method: "POST",
   });
   return handle<ApplicantApplication>(res);
@@ -3547,7 +3547,7 @@ export async function rejectPersonApplicationForAdmin(
   id: number,
   payload: PersonApplicationRejectRequest,
 ): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}/reject`, {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/reject`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -3556,7 +3556,7 @@ export async function rejectPersonApplicationForAdmin(
 }
 
 export async function completePersonApplicationOnboarding(id: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}/complete-onboarding`, {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/complete-onboarding`, {
     method: "POST",
   });
   return handle<ApplicantApplication>(res);
@@ -3600,7 +3600,7 @@ export async function getApplicationDriverCompensationSetup(
   applicationId: number,
 ): Promise<DriverCompensationSetupOut> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/driver-compensation-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/driver-compensation-setup`,
   );
   return handle<DriverCompensationSetupOut>(res);
 }
@@ -3610,7 +3610,7 @@ export async function putApplicationDriverCompensationSetup(
   payload: DriverCompensationSetupWrite,
 ): Promise<DriverCompensationSetupOut> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/driver-compensation-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/driver-compensation-setup`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
@@ -3747,7 +3747,7 @@ export async function getPersonApplicationByOnboardingToken(token: string): Prom
 /** SSE URL for invite-token application change signals (EventSource; no custom headers). */
 export function buildApplicantApplicationEventsUrl(onboardingToken: string): string {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/events`,
+    `${API_BASE}/application-onboarding/applicant/application/events`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);
@@ -3763,7 +3763,7 @@ export async function updateApplicantApplication(
   token: string,
   payload: ApplicantApplicationUpdatePayload
 ): Promise<ApplicantApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application`, window.location.origin);
   url.searchParams.set("token", token);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "PUT",
@@ -3779,7 +3779,7 @@ export async function savePersonApplicationIntake(params: {
   onboardingToken: string;
   intakePayload: Record<string, unknown>;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/intake`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/intake`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "POST",
@@ -3795,7 +3795,7 @@ export async function submitPersonApplication(params: {
   onboardingToken: string;
   intakePayload: Record<string, unknown>;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/intake`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/intake`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "POST",
@@ -3809,7 +3809,7 @@ export async function resetPersonApplicationDraft(params: {
   appId: number;
   onboardingToken: string;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/reset`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/reset`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "POST",
@@ -3829,7 +3829,7 @@ export type DlCaptureLinkResult = {
 /** Issue restricted phone DL capture link (applicant invite token auth). */
 export async function issueApplicantDlCaptureLink(onboardingToken: string): Promise<DlCaptureLinkResult> {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/dl-capture-link`,
+    `${API_BASE}/application-onboarding/applicant/application/dl-capture-link`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);
@@ -3842,7 +3842,7 @@ export async function issueApplicantDlCaptureLink(onboardingToken: string): Prom
 /** Issue a new restricted capture token and email it to the applicant address in intake_payload. */
 export async function emailApplicantDlCaptureLink(onboardingToken: string): Promise<DlCaptureLinkResult> {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/dl-capture-link/email`,
+    `${API_BASE}/application-onboarding/applicant/application/dl-capture-link/email`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);
@@ -3859,7 +3859,7 @@ export async function uploadPersonApplicationDlFile(params: {
   docType: string;
   file: File;
 }): Promise<{ file_id?: string; intake_payload?: Record<string, unknown>; license_extract_status?: string; sanitized_file_id?: string }> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/dl-upload`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/dl-upload`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const form = new FormData();
   form.append("doc_type", params.docType);
@@ -3892,7 +3892,7 @@ export async function getPersonApplicationFileThumbnail(params: {
   fileId: string;
   onboardingToken: string;
 }): Promise<string> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/file`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/file`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   url.searchParams.set("file_id", params.fileId);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
@@ -3908,7 +3908,7 @@ export async function uploadPersonApplicationDocument(params: {
   docType: string;
   file: File;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/document-upload`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/document-upload`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const form = new FormData();
   form.append("doc_type", params.docType);

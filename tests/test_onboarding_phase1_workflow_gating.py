@@ -17,11 +17,11 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.routers.driver_onboarding import _is_driver_workflow_application, _sanitize_intake_for_workflow
+from app.routers.application_onboarding import _is_driver_workflow_application, _sanitize_intake_for_workflow
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.driver import Driver
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import DriverOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -176,7 +176,7 @@ class TestOnboardingPhase1ApplicantGating:
         files = {"file": ("x.jpg", b"\xff\xd8\xff", "image/jpeg")}
         data = {"doc_type": "CDL_FRONT"}
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-upload?token={token}",
+            f"/api/v1/application-onboarding/applicant/application/dl-upload?token={token}",
             data=data,
             files=files,
             headers=AUTH_HEADERS,
@@ -198,7 +198,7 @@ class TestOnboardingPhase1ApplicantGating:
             email=f"hr.{suffix}@phase1-test.invalid",
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/intake?token={token}",
+            f"/api/v1/application-onboarding/applicant/application/intake?token={token}",
             json={
                 "intake_payload": {
                     "first_name": "Alex",
@@ -253,7 +253,7 @@ class TestOnboardingPhase1ApplicantGating:
         app_row.intake_payload = {"form_country_default": "US"}
         await tenant_session.commit()
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/reset?token={raw_token}",
+            f"/api/v1/application-onboarding/applicant/application/reset?token={raw_token}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text
@@ -296,7 +296,7 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         app_id = int(app_row.id)
 
         r = await client.post(
-            f"/api/v1/driver-onboarding/applications/{app_id}/approve",
+            f"/api/v1/application-onboarding/applications/{app_id}/approve",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text

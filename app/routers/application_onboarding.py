@@ -41,7 +41,7 @@ from app.models.driver import Driver
 from app.models.platform import PlatformTenant
 from app.models.person import Person, PersonRole, DriverProfile
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
-from app.schemas.driver_onboarding import (
+from app.schemas.application_onboarding import (
     ApplicantApplicationOut,
     ApplicantIntakeRequest,
     ApplicantApplicationUpdate,
@@ -107,7 +107,7 @@ from app.utils.email import send_dl_capture_link_email, send_onboarding_document
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/v1/driver-onboarding", tags=["driver-onboarding"])
+router = APIRouter(prefix="/api/v1/application-onboarding", tags=["application-onboarding"])
 
 
 class CombinedDriverApproveReadinessOut(BaseModel):
@@ -3208,7 +3208,7 @@ async def complete_person_application_onboarding(
 ):
     """Mark person application onboarding fully complete (onboarded_* + setup_status=complete). Admin only.
 
-    People/onboarding completion (not driver-only); this path lives under ``driver-onboarding`` today because
+    People/onboarding completion (not driver-only); this path lives under ``application-onboarding`` today because
     that router owns ``PersonApplication`` — acceptable for this slice; a future cleanup may relocate it.
     """
     if not is_tenant_admin(current_user.role):

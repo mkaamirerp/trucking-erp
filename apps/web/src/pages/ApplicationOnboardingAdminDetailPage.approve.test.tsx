@@ -19,7 +19,7 @@ vi.mock("../api", () => ({
   approvePersonApplicationForAdmin: (...a: unknown[]) => approvePersonApplicationForAdmin(...a),
 }));
 
-import DriverOnboardingAdminDetailPage from "./DriverOnboardingAdminDetailPage";
+import ApplicationOnboardingAdminDetailPage from "./ApplicationOnboardingAdminDetailPage";
 
 const submitted = (over: Record<string, unknown> = {}) => ({
   id: 60,
@@ -63,7 +63,7 @@ describe("approve confirmation", () => {
       root.render(
         <MemoryRouter initialEntries={["/admin/onboarding/60"]}>
           <Routes>
-            <Route path="/admin/onboarding/:id" element={<DriverOnboardingAdminDetailPage />} />
+            <Route path="/admin/onboarding/:id" element={<ApplicationOnboardingAdminDetailPage />} />
           </Routes>
         </MemoryRouter>,
       );

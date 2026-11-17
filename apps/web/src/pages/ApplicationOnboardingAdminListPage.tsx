@@ -180,7 +180,7 @@ function InviteLookupBox({
             </button>
           )}
           <Link
-            to={`/operations/driver-onboarding-review/${a.id}`}
+            to={`/operations/application-onboarding-review/${a.id}`}
             className="inline-block rounded border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-500/20"
           >
             Open application
@@ -266,7 +266,7 @@ function queueBadgeClass(bucket: QueueBucket) {
   }
 }
 
-export default function DriverOnboardingAdminListPage() {
+export default function ApplicationOnboardingAdminListPage() {
   const [items, setItems] = useState<PersonApplicationListItem[]>([]);
   const [queueTab, setQueueTab] = useState<QueueTab>("ALL");
   const [query, setQuery] = useState("");
@@ -836,7 +836,7 @@ export default function DriverOnboardingAdminListPage() {
                           <div>
                             <Link
                               className="text-[15px] font-semibold text-[var(--trk-text)] transition hover:text-[var(--trk-heading)]"
-                              to={`/operations/driver-onboarding-review/${item.id}`}
+                              to={`/operations/application-onboarding-review/${item.id}`}
                             >
                               {displayName(item)}
                             </Link>

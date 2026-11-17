@@ -101,7 +101,7 @@ export async function emailApplicantDlCaptureLink(onboardingToken: string): Prom
   email_error?: string | null;
 }> {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/dl-capture-link/email`,
+    `${API_BASE}/application-onboarding/applicant/application/dl-capture-link/email`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);

@@ -91,7 +91,7 @@ echo "   DISPATCHER app_id=$APP_DISP_ID token=${TOKEN_DISP:0:8}..."
 # 4. Applicant submit DRIVER (intake_payload has first_name, last_name + driver fields)
 echo ""
 echo "4. Applicant submit DRIVER (token auth, no session)..."
-DRIVER_SUBMIT=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/driver-onboarding/applicant/application/intake?token=$TOKEN_DRIVER" \
+DRIVER_SUBMIT=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/application-onboarding/applicant/application/intake?token=$TOKEN_DRIVER" \
   -H "Content-Type: application/json" \
   -H "Host: ${TENANT}.truckerp.me" \
   -d '{"intake_payload":{"first_name":"Driver","last_name":"Test","driver_license_number":"DL123","license_region":"CA","license_expiry":"2028-12-31","step":"complete"},"submit":true}')
@@ -105,7 +105,7 @@ fi
 # 5. Applicant submit DISPATCHER (minimal common intake)
 echo ""
 echo "5. Applicant submit DISPATCHER..."
-DISP_SUBMIT=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/driver-onboarding/applicant/application/intake?token=$TOKEN_DISP" \
+DISP_SUBMIT=$(curl -sS -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/application-onboarding/applicant/application/intake?token=$TOKEN_DISP" \
   -H "Content-Type: application/json" \
   -H "Host: ${TENANT}.truckerp.me" \
   -d '{"intake_payload":{"first_name":"Dispatcher","last_name":"Test","step":"common"},"submit":true}')
@@ -119,7 +119,7 @@ fi
 # 6. Admin approve DRIVER
 echo ""
 echo "6. Admin approve DRIVER application..."
-APPROVE_DRIVER=$(_admin_curl -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/driver-onboarding/applications/$APP_DRIVER_ID/approve" \
+APPROVE_DRIVER=$(_admin_curl -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/application-onboarding/applications/$APP_DRIVER_ID/approve" \
   -H "Host: ${TENANT}.truckerp.me")
 APPROVE_DRIVER_HTTP=$(echo "$APPROVE_DRIVER" | tail -1)
 echo "   Status: $APPROVE_DRIVER_HTTP"
@@ -131,7 +131,7 @@ fi
 # 7. Admin approve DISPATCHER
 echo ""
 echo "7. Admin approve DISPATCHER application..."
-APPROVE_DISP=$(_admin_curl -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/driver-onboarding/applications/$APP_DISP_ID/approve" \
+APPROVE_DISP=$(_admin_curl -w "\n%{http_code}" -X POST "$BASE_URL/api/v1/application-onboarding/applications/$APP_DISP_ID/approve" \
   -H "Host: ${TENANT}.truckerp.me")
 APPROVE_DISP_HTTP=$(echo "$APPROVE_DISP" | tail -1)
 echo "   Status: $APPROVE_DISP_HTTP"

@@ -1894,7 +1894,7 @@ export function PersonDetailView({
                 <Link
                   className="mt-4 inline-block text-xs font-medium hover:underline"
                   style={{ color: C.accent }}
-                  to={OPS.DRIVER_ONBOARDING_REVIEW_DETAIL(detail.latest_application.id)}
+                  to={OPS.APPLICATION_ONBOARDING_REVIEW_DETAIL(detail.latest_application.id)}
                 >
                   Open linked onboarding application (workflow history) →
                 </Link>

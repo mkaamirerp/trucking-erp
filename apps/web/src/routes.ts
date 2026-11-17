@@ -10,8 +10,8 @@ export const OPS = {
   EMAIL_LOAD: "/inbox",
   /** Load Intake — verify broker docs, KPIs, draft loads from email queues. */
   INTAKE: "/intake",
-  DRIVER_ONBOARDING_REVIEW: "/operations/driver-onboarding-review",
-  DRIVER_ONBOARDING_REVIEW_DETAIL: (id: number | string) => `/operations/driver-onboarding-review/${id}`,
+  APPLICATION_ONBOARDING_REVIEW: "/operations/application-onboarding-review",
+  APPLICATION_ONBOARDING_REVIEW_DETAIL: (id: number | string) => `/operations/application-onboarding-review/${id}`,
   /** People — maintained person master (directory + core edit). */
   PEOPLE: "/operations/people",
   PEOPLE_DIRECTORY: "/operations/people/directory",

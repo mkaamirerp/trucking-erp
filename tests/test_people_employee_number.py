@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.models.person import Person
 from app.models.person_application import PersonApplication
-from app.routers import driver_onboarding as driver_onboarding_router
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.routers import application_onboarding as application_onboarding_router
+from app.schemas.application_onboarding import DriverOnboardingStatus
 from app.schemas.people_workspace import PeopleCorePatch
 from app.services.people_workspace import (
     application_qualifies_for_employee_number,
@@ -191,7 +191,7 @@ async def test_combined_materialize_no_number_before_approve(
     disposable_session.add(app)
     await disposable_session.commit()
     await disposable_session.refresh(app)
-    person = await driver_onboarding_router._ensure_person_entities_for_application(
+    person = await application_onboarding_router._ensure_person_entities_for_application(
         disposable_session,
         app,
         activate=False,

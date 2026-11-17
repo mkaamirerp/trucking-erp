@@ -38,7 +38,7 @@ def test_combined_mode_still_promotes_intake_on_first_approve() -> None:
 def test_approved_application_intake_mutations_locked() -> None:
     from pathlib import Path
 
-    text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
+    text = Path("app/routers/application_onboarding.py").read_text(encoding="utf-8")
     assert "_require_submitted_for_intake_mutation" in text
     assert "application_locked" in text
     assert "APPLICATION_LOCKED_DETAIL" in text
@@ -47,7 +47,7 @@ def test_approved_application_intake_mutations_locked() -> None:
 def test_directory_promotion_runs_on_first_approve_not_person_id_null() -> None:
     from pathlib import Path
 
-    text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
+    text = Path("app/routers/application_onboarding.py").read_text(encoding="utf-8")
     assert "should_promote_intake_from_application_on_approve" in text
     assert "promote_person_directory_from_application(" in text
 
@@ -56,7 +56,7 @@ def test_onboarding_approve_reactivation_uses_lifecycle_audit() -> None:
     """Contract: approval must not silently set people.status ACTIVE (D1 gap)."""
     from pathlib import Path
 
-    text = Path("app/routers/driver_onboarding.py").read_text(encoding="utf-8")
+    text = Path("app/routers/application_onboarding.py").read_text(encoding="utf-8")
     assert "set_person_status(" in text
     assert 'action="people_reactivate"' in text
     assert "person.status = PEOPLE_STATUS_ACTIVE" not in text

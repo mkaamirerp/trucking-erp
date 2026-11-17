@@ -569,7 +569,7 @@ async def driver_assignment_block_reason(db: AsyncSession, tenant_id: int, drive
     """
     from app.models.person import Person
     from app.models.person_application import PersonApplication
-    from app.schemas.driver_onboarding import DriverOnboardingStatus
+    from app.schemas.application_onboarding import DriverOnboardingStatus
 
     if not driver.is_active:
         return "Driver is inactive"

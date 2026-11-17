@@ -40,7 +40,7 @@ function isInvalidCaptureLinkStatus(status: number): boolean {
 }
 
 function captureUrl(token: string, suffix = ""): string {
-  return `${API_BASE}/driver-onboarding/applicant/dl-capture/${encodeURIComponent(token)}${suffix}`;
+  return `${API_BASE}/application-onboarding/applicant/dl-capture/${encodeURIComponent(token)}${suffix}`;
 }
 
 async function loadSession(token: string): Promise<CaptureSession> {

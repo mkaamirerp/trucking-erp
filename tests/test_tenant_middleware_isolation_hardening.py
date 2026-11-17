@@ -235,7 +235,7 @@ def test_applicant_path_skips_jwt_match_and_membership(
         db_status="READY",
         tenant_auth_mode="platform",
     )
-    path = "/api/v1/driver-onboarding/applicant/application"
+    path = "/api/v1/application-onboarding/applicant/application"
     request = _make_request(host="beta.truckerp.me", path=path, user_id=None)
 
     async def run() -> None:
