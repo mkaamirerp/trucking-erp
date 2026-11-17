@@ -17,7 +17,7 @@ from app.main import app  # noqa: F401  (imports every model so all mappers reso
 from app.core.database import AsyncSessionLocal
 from app.models.person import Person
 from app.models.platform import PlatformOwnerProfile, PlatformTenant
-from app.routers.people_workspace import patch_person_core
+from app.routers.people_directory import patch_person_core
 from app.schemas.people_workspace import PeopleCorePatch
 from app.services.owner_profile_sync import normalize_postal_for_country, sync_owner_profile_from_person
 

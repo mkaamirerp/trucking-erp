@@ -474,7 +474,7 @@ class TestPeopleLifecycleThreeState:
                 # Patch at router call site — the helper is imported into the router module.
                 pass
             with patch(
-                "app.routers.people_workspace.write_people_patch_audit",
+                "app.routers.people_directory.write_people_patch_audit",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("forced audit failure"),
             ):
