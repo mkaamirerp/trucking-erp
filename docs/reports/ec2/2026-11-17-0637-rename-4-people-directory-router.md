@@ -1,0 +1,8 @@
+# Rename 4 of 7 — routers/people_workspace.py → people_directory.py (sheet #8)
+
+- Branch `people-slice-1`; code commit `dcaddc66f8bcb8fd2c1049296259b16261a4f73d` (report is a second commit).
+- Changed: `app/routers/people_workspace.py` → `people_directory.py` (git mv, content unchanged); `app/main.py` import + `include_router` (alias `people_workspace_router` → `people_directory_router`); `tests/test_people_lifecycle_status.py:477` patch-target string; `tests/test_owner_profile_sync.py:20` import. URL prefix `/api/v1/people` unchanged. Services and schemas `people_workspace.py` untouched (later, after dependency review).
+- Verified: zero remaining router-module references in app/tests/scripts/tools/infra; dummy-env route smoke identical (448 app routes, 444 operations, method+path hash 7f0f38e8b699). `tools/run_tests.sh` on test_owner_profile_sync, test_people_lifecycle_status, test_people_workspace_core_fields, test_authz_route_inventory: 50 passed, 6 skipped, 2 failed — the same 2 failed before the rename (pre-existing, left alone): `test_people_workspace_core_fields.py::test_apply_person_directory_promotes_tax_metadata`, `test_authz_route_inventory.py::test_unmapped_routes_are_explicit_and_new_writes_fail`.
+- Not done: no deploy (the running API still uses the old file name until a rebuild).
+- Stale doc references for owner: docs/rbac/CASBIN_ROUTE_CHECKLIST.md (R13 and lines ~224-238), CASBIN_ISSUE_REGISTER.md:62, CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md (~98, 155), casbin.md:19, CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md:34, TODO.md:45, and an older EC2 report.
+- Decision for owner: 1. OK to start rename 5 (entitlement key driver_documents → people_documents and Casbin people.driver_documents → people.documents, with DECISION_REPORT.md regenerated)?
