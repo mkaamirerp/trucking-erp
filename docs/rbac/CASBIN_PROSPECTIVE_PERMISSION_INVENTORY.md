@@ -64,7 +64,7 @@ Every table below is derived from the CSV. An action not listed for an object ha
 | `trips.execution` | `signal` (**Ops**) |
 | `trips.custody` | `transition` (**Ops**) |
 
-### Dispatch (1 objects)
+### Dispatch (1 object)
 
 | Casbin object | Action → subjects granted |
 |---|---|
