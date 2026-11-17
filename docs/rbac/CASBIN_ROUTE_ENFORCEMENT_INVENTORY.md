@@ -6,6 +6,8 @@
 >
 > **Authority:** [MASTER.md](MASTER.md) remains the RBAC design authority; [casbin.md](casbin.md) captures cross-module drift and open design concerns; [CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md](CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md) records the **proposed Casbin objects**, not enforced routes.
 
+> **Ongoing route-by-route progress:** Use [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) for the canonical checkbox ledger and reconciliation of the provisional 432 routes with registered API routes. **This file preserves source-audit findings and resolved/open questions; it does not itself mean every route was mapped.**
+
 ## 1. Purpose and limits
 
 **Owner scope decision:** Payroll development has not started. **Payroll and pay runs are excluded from the active RBAC investigation and follow-up testing for now.** Their mentions in the original scan are retained solely to preserve what the scanner reported about existing scaffolding; do not interpret them as a production-ready payroll module or active remediation priority. Revisit only when the owner starts Payroll work.
