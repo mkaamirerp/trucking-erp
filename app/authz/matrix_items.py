@@ -343,8 +343,8 @@ CATALOG = (
         "Driver documents",
         "Licences, medicals and uploads",
         "L",
-        view_pairs=(_pair("people.driver_documents", "view"),),
-        edit_extra_pairs=(_pair("people.driver_documents", "manage"),),
+        view_pairs=(_pair("people.documents", "view"),),
+        edit_extra_pairs=(_pair("people.documents", "manage"),),
     ),
     MatrixItem(
         "p_prof",

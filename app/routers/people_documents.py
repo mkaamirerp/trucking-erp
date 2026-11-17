@@ -42,7 +42,7 @@ from app.services.people_workspace import (
     retire_superseded_people_dl_documents,
 )
 
-router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("driver_documents"))])
+router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("people_documents"))])
 
 _PEOPLE_DL_DOC_TYPES = frozenset({"CDL_FRONT", "CDL_BACK"})
 

@@ -19,7 +19,7 @@ _ENTITLEMENT_LABELS: Final[dict[str, str]] = {
     "email_inbox": "Email inbox",
     "email_mailbox": "Email mailbox configuration",
     "admin_sensitive": "Workspace admin tools",
-    "driver_documents": "People documents",
+    "people_documents": "People documents",
     "onboarding": "Onboarding",
 }
 
@@ -60,14 +60,14 @@ require_payroll_entitlement = _make_entitlement_dep("payroll")
 require_email_inbox_entitlement = _make_entitlement_dep("email_inbox")
 require_email_mailbox_entitlement = _make_entitlement_dep("email_mailbox")
 require_admin_sensitive_entitlement = _make_entitlement_dep("admin_sensitive")
-require_driver_documents_entitlement = _make_entitlement_dep("driver_documents")
+require_people_documents_entitlement = _make_entitlement_dep("people_documents")
 
 _ENTITLEMENT_REGISTRY: dict[str, object] = {
     "payroll": require_payroll_entitlement,
     "email_inbox": require_email_inbox_entitlement,
     "email_mailbox": require_email_mailbox_entitlement,
     "admin_sensitive": require_admin_sensitive_entitlement,
-    "driver_documents": require_driver_documents_entitlement,
+    "people_documents": require_people_documents_entitlement,
 }
 
 

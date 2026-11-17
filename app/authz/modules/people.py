@@ -65,14 +65,14 @@ CATALOG = ModuleCatalog(
             "People workspace driver-profile patch still requires tenant admin.",
         ),
         _spec(
-            "people.driver_documents",
+            "people.documents",
             "view",
             "read",
             "member",
             enforcement_approval="owner_required",
         ),
         _spec(
-            "people.driver_documents",
+            "people.documents",
             "manage",
             "operational",
             "full_access_same_as_admin",
