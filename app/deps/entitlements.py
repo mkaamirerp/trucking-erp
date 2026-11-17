@@ -20,7 +20,7 @@ _ENTITLEMENT_LABELS: Final[dict[str, str]] = {
     "email_mailbox": "Email mailbox configuration",
     "admin_sensitive": "Workspace admin tools",
     "driver_documents": "People documents",
-    "onboarding": "Driver onboarding",
+    "onboarding": "Onboarding",
 }
 
 
