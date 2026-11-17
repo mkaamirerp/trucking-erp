@@ -204,11 +204,11 @@ function CheckboxRow({
   );
 }
 
-export type DriverPersonExtensionAdminPanelProps =
+export type PersonWorkDetailsPanelProps =
   | { mode: "onboarding"; personId: number; editable: boolean; onAfterPersist?: () => void }
   | { mode: "people"; personId: number; editable: boolean; onAfterPersist?: () => void };
 
-export default function DriverPersonExtensionAdminPanel(props: DriverPersonExtensionAdminPanelProps) {
+export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProps) {
   const { personId, editable, onAfterPersist } = props;
   const [loading, setLoading] = useState(editable);
   const [saving, setSaving] = useState(false);

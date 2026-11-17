@@ -20,7 +20,7 @@ import {
   type PersonApplicationReviewPatchPayload,
 } from "../api";
 import DriverCompensationSetupAdminPanel from "../components/DriverCompensationSetupAdminPanel";
-import DriverPersonExtensionAdminPanel from "../components/DriverPersonExtensionAdminPanel";
+import PersonWorkDetailsPanel from "../components/PersonWorkDetailsPanel";
 
 type WorkHistoryEntry = {
   company_name?: string;
@@ -1542,7 +1542,7 @@ export default function DriverOnboardingAdminDetailPage() {
             ) : (
               <>
                 <Panel title="Driver Setup" icon="🚛" defaultOpen>
-                  <DriverPersonExtensionAdminPanel
+                  <PersonWorkDetailsPanel
                     key={`dpe-${application.person_id}-${application.status}`}
                     mode="onboarding"
                     personId={application.person_id}

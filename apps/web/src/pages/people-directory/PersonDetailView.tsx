@@ -8,7 +8,7 @@ import {
   type PeopleDetail,
 } from "../../api";
 import DriverCompensationSetupAdminPanel from "../../components/DriverCompensationSetupAdminPanel";
-import DriverPersonExtensionAdminPanel from "../../components/DriverPersonExtensionAdminPanel";
+import PersonWorkDetailsPanel from "../../components/PersonWorkDetailsPanel";
 import PeopleDocumentsPanel from "../../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../../components/PeopleHireApplicationPanel";
 import PeoplePersonAccountSections from "../../components/PeoplePersonAccountSections";
@@ -1824,7 +1824,7 @@ export function PersonDetailView({
                   none exists.
                 </div>
               ) : (
-                <DriverPersonExtensionAdminPanel
+                <PersonWorkDetailsPanel
                   key={`people-dpe-${id}`}
                   mode="people"
                   personId={id}
