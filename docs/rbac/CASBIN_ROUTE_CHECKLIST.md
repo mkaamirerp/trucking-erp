@@ -455,6 +455,58 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **GET** `/api/v1/audit-events/by-entity` — `app/routers/audit_events.py:29` · `list_audit_events_by_entity` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-01
 - [ ] **GET** `/api/v1/dispatch/board` — `app/routers/dispatch.py:18` · `get_dispatch_board` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: PERM-13
 
+### Router registrations 36–42
+
+- [ ] **GET** `/api/v1/trucks/{truck_id}/equipment-state` — `app/routers/trucks.py:97` · `read_current_equipment` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trucks/{truck_id}/equipment-state` — `app/routers/trucks.py:116` · `change_physical_equipment` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trucks/{truck_id}/confirm-current` — `app/routers/trucks.py:152` · `confirm_current_equipment_pair` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/owner-candidates` — `app/routers/trucks.py:224` · `owner_candidates` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/asset-type-suggestions` — `app/routers/trucks.py:235` · `asset_type_suggestions` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/vin-lookup/{vin}` — `app/routers/trucks.py:245` · `vin_lookup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trucks/registration-read` — `app/routers/trucks.py:261` · `registration_read` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/{truck_id}/registration-document` — `app/routers/trucks.py:271` · `registration_document_info` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/{truck_id}/registration-document/file` — `app/routers/trucks.py:286` · `registration_document_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trucks/{truck_id}/registration-document` — `app/routers/trucks.py:307` · `registration_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trucks` — `app/routers/trucks.py:322` · `create_truck` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks` — `app/routers/trucks.py:332` · `list_trucks` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/{truck_id}/assignment-hints` — `app/routers/trucks.py:362` · `get_truck_assignment_hints` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/{truck_id}/suggested-trailer` — `app/routers/trucks.py:377` · `get_truck_suggested_trailer` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trucks/{truck_id}` — `app/routers/trucks.py:394` · `get_truck` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **PATCH** `/api/v1/trucks/{truck_id}` — `app/routers/trucks.py:407` · `update_truck` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trailers/registration-read` — `app/routers/trailers.py:20` · `registration_read` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trailers/{trailer_id}/registration-document` — `app/routers/trailers.py:30` · `registration_document_info` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trailers/{trailer_id}/registration-document/file` — `app/routers/trailers.py:45` · `registration_document_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trailers/{trailer_id}/registration-document` — `app/routers/trailers.py:66` · `registration_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **POST** `/api/v1/trailers` — `app/routers/trailers.py:81` · `create_trailer` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trailers` — `app/routers/trailers.py:91` · `list_trailers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/trailers/{trailer_id}` — `app/routers/trailers.py:121` · `get_trailer` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **PATCH** `/api/v1/trailers/{trailer_id}` — `app/routers/trailers.py:134` · `update_trailer` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-02
+- [ ] **GET** `/api/v1/dashboard/summary` — `app/routers/dashboard.py:42` · `dashboard_summary` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/tools/send-test-email` — `app/routers/dev_tools.py:29` · `send_test_email_endpoint` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **POST** `/api/v1/tools/unlock` — `app/routers/dev_tools.py:37` · `unlock` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **GET** `/api/v1/tools/ping` — `app/routers/dev_tools.py:55` · `ping` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **GET** `/api/v1/tools/db/describe` — `app/routers/dev_tools_db.py:23` · `describe_table` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **GET** `/api/v1/tools/db/count` — `app/routers/dev_tools_db.py:58` · `count_table` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **GET** `/api/v1/tools/db/tables` — `app/routers/dev_tools_db.py:73` · `list_tables` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **GET** `/api/v1/tools/db/sample` — `app/routers/dev_tools_db.py:104` · `sample_table` · **DEV-ONLY** · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-07
+- [ ] **GET** `/api/v1/admin/company-profile` — `app/routers/tenant_admin.py:97` · `get_company_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/admin/person-setup-ui-mode` — `app/routers/tenant_admin.py:159` · `patch_person_setup_ui_mode` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/admin/doc-request-link-expiry` — `app/routers/tenant_admin.py:190` · `patch_doc_request_link_expiry` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/broker-intake-settings` — `app/routers/tenant_admin.py:218` · `get_broker_intake_settings` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/admin/broker-intake-settings` — `app/routers/tenant_admin.py:232` · `patch_broker_intake_settings` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/rbac/matrix` — `app/routers/rbac_admin.py:57` · `get_matrix` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/admin/rbac/seed` — `app/routers/rbac_admin.py:65` · `post_seed` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/admin/rbac/backfill` — `app/routers/rbac_admin.py:82` · `post_backfill` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/admin/rbac/audit` — `app/routers/rbac_admin.py:112` · `get_rbac_audit` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/admin/rbac/policies` — `app/routers/rbac_admin.py:122` · `create_policy` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **PUT** `/api/v1/admin/rbac/policies/{policy_id}` — `app/routers/rbac_admin.py:143` · `update_policy` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **DELETE** `/api/v1/admin/rbac/policies/{policy_id}` — `app/routers/rbac_admin.py:167` · `delete_policy` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/admin/rbac/members` — `app/routers/rbac_admin.py:186` · `list_members` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **PUT** `/api/v1/admin/rbac/members/{member_source}/{member_id}/policies` — `app/routers/rbac_admin.py:198` · `set_member_policies_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **PUT** `/api/v1/admin/rbac/members/{member_source}/{member_id}/limits` — `app/routers/rbac_admin.py:226` · `set_member_limits_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/admin/rbac/members/{member_source}/{member_id}/person` — `app/routers/rbac_admin.py:254` · `get_member_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/admin/rbac/members/{member_source}/{member_id}/effective` — `app/routers/rbac_admin.py:276` · `get_member_effective` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+
 ## Linked issue register — independent of route review
 
 **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
