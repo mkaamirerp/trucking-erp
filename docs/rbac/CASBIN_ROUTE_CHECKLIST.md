@@ -2,7 +2,7 @@
 
 > **Living audit tracker.** A route is not accounted for because a module was scanned; it is accounted for only when its **HTTP method + complete registered path** appears in the route ledger, with its security checks and evidence. This file tracks investigation and does not authorize code changes.
 >
-> **Owner working count:** **432 routes** to reconcile. The previous read-only scan reported **430** at `8c83fd24d00eb73ad8ad3ff965c03852cab4a3a7`. **Neither count has been verified by a canonical registered-route manifest here.** Never create 432 fake/blank “verified routes” to make the totals match.
+> **Updated working baseline:** Claude reports **444 registered method/path entries in a production-like FastAPI import at commit `a229ab4`**, or **451 including 7 conditional dev-tools entries**. The earlier **428 / 430 / 432** are historical/static figures, **not the current mapping target**; 430 remains unreproduced. The raw manifest files are still on Claude's scratch filesystem, **not yet imported into this repository**. Do not mark all 444 reviewed or invent route rows.
 >
 > **Branch:** `people-slice-1`. **Registration reference:** `app/main.py` as reviewed for this checkpoint. **Scope:** all mounted API routes, including public/token, platform, health, conditional development and unfinished modules. **Payroll is explicitly DEFERRED from security investigation** at the owner's direction; it must remain present in the full route count (if mounted), and must never be marked completed merely because deferred.
 >
@@ -24,7 +24,7 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 ## How to use this file — required process
 
 1. **Enumerate from the running FastAPI registration table without calling business endpoints.** In a read-only local context, inspect `app.routes` / `APIRoute` to export each registered **method + full path**, router module, endpoint function and source reference. Also account separately for direct `@app` routes, automatically provided docs/OpenAPI endpoints, conditional mounts, and any nested/dynamic routers. Record the revision and environment used for enumeration. **Do not confuse source decorator count with registered-route count.**
-2. **Reconcile the denominator first.** Report *registered method/path entries*, *excluded framework-generated paths*, *environment-conditional entries*, *duplicate method/path keys*, *routes in modules not found in the source registration list*, and *unmatched source decorators*. Explain **432 vs 430** before declaring a final total. A route with two methods is two entries; a route mounted twice is not automatically one entry. Do not silently drop public, platform, dev, or deferred routes.
+2. **Reconcile the denominator first.** Report *registered method/path entries*, *excluded framework-generated paths*, *environment-conditional entries*, *duplicate method/path keys*, *routes in modules not found in the source registration list*, and *unmatched source decorators*. Use the **444/451** registered baseline at the pinned revision; document **428/430/432** as historical scan differences before declaring a final total. A route with two methods is two entries; a route mounted twice is not automatically one entry. Do not silently drop public, platform, dev, or deferred routes.
 3. **Populate the one-to-one route ledger** below, grouped by module, with an unchecked `- [ ]` per **actual route**. Use a stable identifier `METHOD full/path` plus source/router identity when needed. Keep alphabetical or registered order consistent. No route can vanish in later updates; mark removed/replaced with commit evidence.
 4. **Investigate one route at a time**, tracing authentication, tenant, plan, route dependencies, inline/helper and service checks, record/field scoping, any Casbin/stored-policy flags, and the actual business action. Put **file/function/line evidence** with each entry or in a uniquely keyed linked evidence report. The source path alone is not sufficient to complete it.
 5. **Check `[x]` only when the static authorization path has been reviewed and recorded** (or when intentional public/token/conditional behavior is reviewed and recorded). “Checked” means *investigation accounted for*, **not** “secure” or “live-tested.” If restricted-user testing is still needed, mark `TEST-PENDING` or `RISK-OPEN` in the entry even when `[x]`.
@@ -46,19 +46,45 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 
 | Metric | Current value | Required proof |
 |---|---:|---|
-| Reported working target | **432 (provisional)** | Owner-provided current number; not a registry count |
-| Earlier static route count | **430 (historical)** | Prior report only |
+| New registered-route baseline | **444 production-like / 451 including 7 dev routes (reported)** | Claude FastAPI introspection at `a229ab4`; raw manifest to be checked into documentation |
+| Earlier counts | **428 / 430 / 432 (historical)** | 432 may equal 428 source decorators + 4 direct; 430 unreproduced |
 | Router registrations from `app/main.py` | **49** | All listed in registration index below |
 | Distinct mounted router source files | **48** | `people_documents.py` mounted twice |
 | Direct `@app` routes noted | **4** | See direct-route source index below |
-| Canonical registered method/path count | **PENDING** | Extract from `app.routes` on a pinned revision |
+| Registered method/path counts | **444 / 451 (reported)** | Reconcile with Claude's actual manifest; 373 distinct paths, no duplicate method/path pairs reported |
 | Routes entered individually in ledger | **0** | Do not infer from module counts |
 | Fully statically reviewed routes | **0** | Checkboxes only after documented trace |
 | Reviewed with risk/test outstanding | **0** | Separate from “secure” |
 | Deferred Payroll routes | **PENDING** | Enumerate, preserve as unchecked |
-| Unreconciled/duplicate/conditional entries | **PENDING** | Must be zero unexplained before audit sign-off |
+| Unreconciled/duplicate/conditional entries | **0 duplicate keys reported; 7 conditional dev; 430 unexplained** | Verify from raw ledger and compare to current pinned HEAD before sign-off |
 
 **Completeness rule:** All routes must appear in the manifest and the ledger, including public routes and explicitly deferred Payroll. *Audit complete* requires every active non-deferred route to have a checked, evidenced result, every deferred route counted, and no unexplained count difference. A status of `RISK-OPEN` must not be mistaken for remediation.
+
+## Registered-route snapshot from Claude's Nov 17 report
+
+> **Source is a report, not an imported manifest.** Claude imported FastAPI `app.main` twice in a scratch environment at git commit `a229ab4`, without calling API/business endpoints. The source audit and local worktree have continued to evolve; re-pin and diff on any later scan.
+
+| Category | Count |
+|---|---:|
+| Production-like registered methods + paths | **444** |
+| Conditional development-only methods + paths | **7** |
+| Combined route manifest (`ledger.tsv`) | **451** |
+| Distinct production-like paths | 373 |
+| Duplicate method/path keys observed | 0 |
+| Production-like router entries | 440 |
+| Direct app entries | 4 |
+| Framework OpenAPI/docs paths excluded | 4 |
+| Static mounts excluded | 1 |
+| Production-like registered pilot-gated entries | **21** |
+| Pilot dependency instances across those entries | **22** (17 Loads, 5 Dispatch) |
+| Additional conditional Loads pilot call | **1** (`GET /api/v1/audit-events/by-entity`, only when `entity_type=load`) |
+| Payroll/pay-run route entries | **26 — DEFERRED** |
+
+**Coarse per-entry gate labels (reported; not service-level proof):** 172 signed-in-only; 147 legacy admin; 51 public/token; 26 deferred Payroll; 22 signed-in with disabled pilot or conditional audit; 21 platform session; 3 public direct; 2 no user dependency (HTML shell GET `/dashboard`, permanently 405 DELETE `/api/v1/drivers/{driver_id}`). These add to 444, but do **not** establish that missing helper/service checks are absent.
+
+**Specific route-wiring defect:** `POST /api/v1/people/{person_id}/request-documents` currently registers `_public_request_base_url`, **not** the intended admin-protected request handler, due to a misplaced decorator in `people_workspace.py:560–572`. See **WIRE-06** in [issue register](CASBIN_ISSUE_REGISTER.md). No repair approved.
+
+**Manifest next step:** Claude should import the actual **451 method/path rows, with 7 marked dev-only**, into this checklist and link SEC/PERM/WIRE/etc. issues per route. Keep boxes unchecked until their **individual auth/security and permission traces are examined and documented**; old findings can be linked as evidence, but a newly mapped route is not automatically reviewed.
 
 ## Router registration index (source coverage; NOT individual permission review)
 
@@ -125,7 +151,7 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 
 ## Route-by-route ledger (canonical section — to be populated by Claude)
 
-> **Not yet populated.** The code scan did **not** provide the full method/path list. Claude must generate the authoritative registered-route manifest, then replace this note with **one `- [ ]` entry per real registered method/path**, grouped by module. Do not mark source registration index checkboxes as completed to substitute for this.
+> **Not yet populated.** Claude reports having generated an authoritative **451-row** `ledger.tsv` plus JSON manifests in its **scratch folder only**. Those raw rows are not yet present in this repository. Claude must import the exact **444 production-like entries plus 7 flagged dev-only entries** into this section with **one `- [ ]` per registered method/path** and source evidence. Never tick the router registration index as a substitute or silently paste placeholder routes.
 
 Entry template (**illustration only; not an actual reviewed route**):
 
@@ -152,14 +178,14 @@ When adding hundreds of routes, use **compact one-line entries** with a stable I
 | Finding group | Established from source | Outstanding status |
 |---|---|---|
 | P1–P3 | People account, sign-in panel and login-to-person ID reads lack admin/self restrictions in inspected handlers | `TEST-PENDING`, inspect sign-in panel fields |
-| **P5** | People-document **read/list/download handlers omit `get_current_user`**, while middleware still requires a token; file-list schema includes `storage_key` | **`RISK-OPEN`, priority review of suspended/cross-tenant token behavior** |
+| **P5** | People-document read/list/download routes **do invoke `get_current_user` via router-level `require_entitlement('driver_documents')`**; active session and host-tenant checks exist. They still lack **role/own-person document permission**; file-list exposes `storage_key` | **`RISK-OPEN` for per-person authorization; `SEC-02`/`SEC-03` CLOSED-REFUTED** |
 | P4 / P6 / P7 | People account changes, document writes and People profile handlers use active legacy admin checks | Static gates established; deeper field/record checks where necessary |
 | P8 | Driver/driver-phone reads lack a self-only/admin restriction in examined handlers | `RISK-OPEN`, restricted-role response needed |
 | L1 / L2 / L4 / L5 | Load/Rate Confirmation read and modification paths lack enforced fine-grained business-role control under default-off pilots | `RISK-OPEN`; confirm actual environment flags and data scope |
 | **L3** | Physical Load delete currently throws `LOAD_PHYSICAL_DELETE_TEMPORARILY_DISABLED` in service | **Present behavior answered**; check authorization before enabling deletion |
 | T1 / T2 / T3 | Trip cancel/complete/custody paths check authentication/tenant/state but lack assigned-person/business-role enforcement in reviewed code | `RISK-OPEN`; trip cancellation audit and restricted-user tests pending |
 
-**Important:** The P5 issue is *not* proof of an unauthenticated public file download; middleware still checks a valid token. The unresolved concern is missing full user/session/role validation and self/record authorization.
+**Important correction:** The P5 routes are not public and **do receive full `get_current_user` validation through the entitlement dependency**. The unresolved concern is missing **per-person/role document authorization**, not suspended-session or cross-tenant-token bypass. The earlier P5 wording was incorrect.
 
 **Next action:** reconcile the canonical method/path manifest, link evidence findings to the relevant exact routes, and increment counters **only after** each reviewed route is represented individually. **Current reviewed-route count remains 0** because the canonical ledger is not populated.
 
@@ -177,12 +203,12 @@ When adding hundreds of routes, use **compact one-line entries** with a stable I
 
 *Do not repeat the broad People/Loads/Trips service scan already saved in [the findings report](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md). What remains is verification of the precise issues below.*
 
-- [ ] **People follow-up:** Confirm P5 suspended/cross-tenant token behavior and token TTL; inspect the sign-in security panel fields; safely validate P1/P2/P8 restricted-role reads and whether intended self-only access exists. The relevant code-level gate findings are already captured.
+- [ ] **People follow-up:** P5 per-person/role document access and `storage_key` exposure; inspect sign-in panel fields; safely validate P1/P2/P8 restricted-role reads and intended self-only behavior. **SEC-02 and SEC-03 are CLOSED-REFUTED; do not retest their incorrect premise without new evidence.**
 - [ ] **Loads/Trips follow-up:** Confirm deployed pilot flags, draft-PDF tenant scoping, T1 cancellation audit and intended driver/dispatcher authority. The code-level lack of role checks versus business-state rules is already recorded; do not rescan it from scratch.
 - [ ] **Other active operations:** Brokers, Fuel, Tolls, equipment, email, uploads, downloads, reports and background paths where appropriate.
 - [ ] **Tenant/own record:** Confirm actual tenant boundary and person/record filtering (including `R?` caller-ID uses).
 - [ ] **Configuration:** Confirm live pilot and stored-policy flags in permitted environments; do not infer from source defaults.
-- [ ] **Inventory fidelity:** Reconcile 432/430 and method/path/registration differences, conditional development routes, platform authentication discrepancies, `tenant_api` and nested routes.
+- [ ] **Inventory fidelity:** Import and audit Claude's **444 production-like / 451 including dev** manifest at `a229ab4`; account for 4 direct routes, 7 dev routes, 4 framework-generated endpoints excluded, 1 webhook with GET and POST, 5 hidden-schema routes, and changed platform session gating. Historical **430 remains unreproduced**; `tenant_api`/nested routes need checking against the actual manifest.
 - [ ] **Casbin design fit:** Experiment with multiple roles, tenant-scoped subjects, person-specific deny and record-owned conditions, then map existing 33 stored matrix items and proposed 37 Casbin objects to real operations. Preserve SQL-list versus one-record decision parity.
 - [ ] **Negative tests:** Only when authorized, safely confirm restricted-user outcomes. Do not turn a static suspicion into a claimed exploit.
 
@@ -194,5 +220,6 @@ When adding hundreds of routes, use **compact one-line entries** with a stable I
 |---|---|---|---|---:|---|---|
 | Initialization | 49 router registrations and 4 direct app routes identified; individual ledger pending | `people-slice-1` (registration file read) | **No** | 0 | Not assessed | GPT-6 |
 | People/Loads/Trips service checkpoint | Linked P1–P8, L1–L5, T1–T3 with code-supported findings and unresolved tests; canonical ledger still not generated | `people-slice-1` source review | **No** | **0** | **RISK-OPEN / TEST-PENDING**, see linked report | GPT-6 |
+| Route manifest + correction checkpoint | Claude reports 444 production-like / 451 incl. dev at `a229ab4`; SEC-02/SEC-03 refuted and WIRE-06 registered; raw ledger not imported | `a229ab4` reported | **Partially; 430 unresolved** | **0** | P5 permission and WIRE-06 open | Claude report / GPT-6 documentation |
 
 > **Boundary:** No backend code, RBAC policy, config, database, UI, or enforcement toggle was changed by creating this tracker.
