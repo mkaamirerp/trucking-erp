@@ -37,6 +37,10 @@ Source: `app/authz/casbin/policy_prospective.csv` on `people-slice-1`; detailed,
 9. **Tenant isolation is separate and mandatory.** The request's authenticated tenant context and the policy's company scope must agree; a wildcard policy must not become cross-tenant authority. Authentication, subscription entitlements, authorization, and business-state rules solve different problems.
 10. **Never let documentation outrun enforcement.** For each permission exposed in the UI, record which backend operations consume it, which restrictions apply, and whether enforcement is active, pilot-only, or absent. Tests must include denied cases, not just successful admin requests.
 
+## Living route checklist
+
+**The authoritative audit-progress tracker is [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md).** It starts with 49 registered router mounts (48 source files) and four direct app routes from `app/main.py`. Claude must expand it into **one checkbox per registered HTTP method + full path**, reconcile the owner's provisional **432** against the older static count **430**, and record source/authorization evidence before marking any route reviewed. Do **not** mistake module-level checks for route coverage. Payroll routes remain **listed as deferred**, not checked off or investigated until development starts.
+
 ## 4. References and evidence still needed
 
 Maintain **two separate inventories**:
