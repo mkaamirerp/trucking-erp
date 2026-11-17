@@ -20,8 +20,8 @@ The label is not evidence that a route is universally accessible.
 ## Unresolved decisions
 
 1. **Operational access versus tenant administration.** FULL_ACCESS invites still store TENANT_ADMIN. OPERATIONAL_FULL_ACCESS is simulated only. Live admin gates deny it where the prospective policy would allow: people.credentials/manage, people.directory/manage, people.documents/manage.
-2. **People and Payroll sensitive reads.** These reads stay pending and are not approved denials. Current admin role gates that remain allow: people.audit/view, people.compensation/view, people.directory/view, people.role_configuration/view. All pending reads: payroll.documents/view, payroll.entries/view, payroll.periods/view, payroll.profiles/view, payroll.runs/view, payroll.settlement/view, people.audit/view, people.compensation/view, people.directory/view, people.documents/view, people.drivers/view, people.role_configuration/view.
-3. **Existing ungated operational routes.** No live role gate exists, so the existing side stays UNKNOWN rather than allow. Risk label NO_EXPLICIT_ROLE_GATE. Other protections may still apply. This is not evidence that the routes are universally accessible. Capabilities: assets.fleet/view, assets.trailers/manage, assets.trailers/view, assets.trucks/manage, assets.trucks/view, dispatch.board/view, loads.custody/view, loads.documents/confirm, loads.documents/parse, loads.notes/create, loads.notes/view, loads.records/create, loads.records/mark_ready, loads.records/update, loads.records/view, payroll.documents/view, payroll.entries/manage, payroll.entries/view, payroll.periods/update, payroll.periods/view, payroll.profiles/manage, payroll.profiles/view, payroll.runs/view, payroll.settlement/view, people.drivers/manage, people.drivers/view, tolls.imports/manage, tolls.manual/manage, tolls.records/view, tolls.review/manage, trips.assignment/manage, trips.custody/transition, trips.execution/signal, trips.membership/manage, trips.records/cancel, trips.records/complete, trips.records/create, trips.records/view, trips.schedule/manage.
+2. **People and Payroll sensitive reads.** These reads stay pending and are not approved denials. Current admin role gates that remain allow: people.audit/view, people.compensation/view, people.directory/view, people.role_configuration/view. All pending reads: payroll.documents/view, payroll.entries/view, payroll.periods/view, payroll.profiles/view, payroll.runs/view, payroll.settlement/view, people.audit/view, people.compensation/view, people.directory/view, people.documents/view, people.driver_roster/view, people.role_configuration/view.
+3. **Existing ungated operational routes.** No live role gate exists, so the existing side stays UNKNOWN rather than allow. Risk label NO_EXPLICIT_ROLE_GATE. Other protections may still apply. This is not evidence that the routes are universally accessible. Capabilities: assets.fleet/view, assets.trailers/manage, assets.trailers/view, assets.trucks/manage, assets.trucks/view, dispatch.board/view, loads.custody/view, loads.documents/confirm, loads.documents/parse, loads.notes/create, loads.notes/view, loads.records/create, loads.records/mark_ready, loads.records/update, loads.records/view, payroll.documents/view, payroll.entries/manage, payroll.entries/view, payroll.periods/update, payroll.periods/view, payroll.profiles/manage, payroll.profiles/view, payroll.runs/view, payroll.settlement/view, people.driver_roster/manage, people.driver_roster/view, tolls.imports/manage, tolls.manual/manage, tolls.records/view, tolls.review/manage, trips.assignment/manage, trips.custody/transition, trips.execution/signal, trips.membership/manage, trips.records/cancel, trips.records/complete, trips.records/create, trips.records/view, trips.schedule/manage.
 4. **Mixed route-level decisions.** No capability currently has routes with different simulated outcomes.
 5. **Unmapped modules.** Not in the capability catalog: brokers (/api/v1/brokers), customs_brokers (/api/v1/customs-brokers), terminals (/api/v1/terminals), load_lab (/api/v1/load-lab), email_intake (/api/v1/email-threads).
 6. **Load Integrity I5 hard deletion.** DELETE /api/v1/loads/{load_id} does not physically delete an existing Load on current main. The Load service returns 409 LOAD_PHYSICAL_DELETE_TEMPORARILY_DISABLED. Casbin has no delete grant. The domain policy remains unresolved.
@@ -34,7 +34,7 @@ The existing decision stays UNKNOWN.
 Authentication, tenant isolation, entitlements, or domain rules may still apply.
 This list is not evidence that the routes are universally accessible.
 
-- PATCH /api/v1/drivers/{driver_id} (people.drivers/manage)
+- PATCH /api/v1/drivers/{driver_id} (people.driver_roster/manage)
 - PATCH /api/v1/loads/{load_id} (loads.records/update)
 - PATCH /api/v1/payroll/pay-entries/{entry_id} (payroll.entries/manage)
 - PATCH /api/v1/payroll/pay-periods/{pay_period_id} (payroll.periods/update)
@@ -43,7 +43,7 @@ This list is not evidence that the routes are universally accessible.
 - PATCH /api/v1/tolls/pdf-reviews/{batch_id}/rows/{row_id} (tolls.review/manage)
 - PATCH /api/v1/trailers/{trailer_id} (assets.trailers/manage)
 - PATCH /api/v1/trucks/{truck_id} (assets.trucks/manage)
-- POST /api/v1/drivers (people.drivers/manage)
+- POST /api/v1/drivers (people.driver_roster/manage)
 - POST /api/v1/loads (loads.records/create)
 - POST /api/v1/loads/parse-document (loads.documents/parse)
 - POST /api/v1/loads/{load_id}/confirm-document-snapshot (loads.documents/confirm)
@@ -155,8 +155,8 @@ This list is not evidence that the routes are universally accessible.
 |---|---|---|---|---|---|---|
 | people.directory/view | admin | admin_sensitive | required | allow → pending (pending) | deny → pending (pending) | deny → pending (pending) |
 | people.directory/manage | admin | admin_sensitive | no | allow → allow (match) | deny → allow (disagreement) | deny → deny (match) |
-| people.drivers/view | ungated | none | required | unknown → pending (pending) | unknown → pending (pending) | unknown → pending (pending) |
-| people.drivers/manage | ungated | none | no | unknown → allow (unknown) | unknown → allow (unknown) | unknown → deny (unknown) |
+| people.driver_roster/view | ungated | none | required | unknown → pending (pending) | unknown → pending (pending) | unknown → pending (pending) |
+| people.driver_roster/manage | ungated | none | no | unknown → allow (unknown) | unknown → allow (unknown) | unknown → deny (unknown) |
 | people.credentials/manage | admin | admin_sensitive | no | allow → allow (match) | deny → allow (disagreement) | deny → deny (match) |
 | people.documents/view | member | people_documents | required | allow → pending (pending) | allow → pending (pending) | allow → pending (pending) |
 | people.documents/manage | full_access_same_as_admin | people_documents | no | allow → allow (match) | deny → allow (disagreement) | deny → deny (match) |

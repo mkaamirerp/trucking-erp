@@ -329,11 +329,11 @@ CATALOG = (
         "Enough to pick a driver for a trip",
         "L",
         view_pairs=(
-            _pair("people.drivers", "view"),
+            _pair("people.driver_roster", "view"),
             _pair("people.directory", "view"),
         ),
         edit_extra_pairs=(
-            _pair("people.drivers", "manage"),
+            _pair("people.driver_roster", "manage"),
             _pair("people.directory", "manage"),
         ),
     ),
@@ -352,7 +352,7 @@ CATALOG = (
         "Driver profile & onboarding",
         "Applications, approvals and profile edits",
         "L",
-        view_pairs=(_pair("people.drivers", "view"),),
+        view_pairs=(_pair("people.driver_roster", "view"),),
         edit_extra_pairs=(_pair("people.credentials", "manage"),),
     ),
     MatrixItem(

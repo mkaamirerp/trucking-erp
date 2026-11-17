@@ -232,11 +232,11 @@ p, ADMIN, *, people.directory, manage, allow
 p, TENANT_ADMIN, *, people.directory, manage, allow
 p, TENANT_OWNER, *, people.directory, manage, allow
 p, OPERATIONAL_FULL_ACCESS, *, people.directory, manage, allow
-p, OWNER, *, people.drivers, manage, allow
-p, ADMIN, *, people.drivers, manage, allow
-p, TENANT_ADMIN, *, people.drivers, manage, allow
-p, TENANT_OWNER, *, people.drivers, manage, allow
-p, OPERATIONAL_FULL_ACCESS, *, people.drivers, manage, allow
+p, OWNER, *, people.driver_roster, manage, allow
+p, ADMIN, *, people.driver_roster, manage, allow
+p, TENANT_ADMIN, *, people.driver_roster, manage, allow
+p, TENANT_OWNER, *, people.driver_roster, manage, allow
+p, OPERATIONAL_FULL_ACCESS, *, people.driver_roster, manage, allow
 p, OWNER, *, people.credentials, manage, allow
 p, ADMIN, *, people.credentials, manage, allow
 p, TENANT_ADMIN, *, people.credentials, manage, allow

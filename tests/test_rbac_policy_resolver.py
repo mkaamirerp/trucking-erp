@@ -101,7 +101,7 @@ def test_dispatcher_like_policy_resolves_expected_pairs() -> None:
     assert ("dispatch.board", "view") in pairs
     assert ("assets.trucks", "manage") in pairs
     assert ("trips.assignment", "manage") in pairs
-    assert ("people.drivers", "view") in pairs
+    assert ("people.driver_roster", "view") in pairs
     assert ("tenant.admin", "access") not in pairs
 
 

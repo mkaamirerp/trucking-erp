@@ -44,14 +44,14 @@ CATALOG = ModuleCatalog(
         ),
         _spec("people.directory", "manage", "operational", "admin"),
         _spec(
-            "people.drivers",
+            "people.driver_roster",
             "view",
             "read",
             "ungated",
             enforcement_approval="owner_required",
         ),
         _spec(
-            "people.drivers",
+            "people.driver_roster",
             "manage",
             "operational",
             "admin",
