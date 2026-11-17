@@ -128,6 +128,10 @@ Entry template (**illustration only; not an actual reviewed route**):
 
 When adding hundreds of routes, use **compact one-line entries** with a stable ID and a linked evidence section if that keeps the file maintainable. Never omit evidence or use a module-level checkbox instead of per-route entries.
 
+## Linked issue register — independent of route review
+
+**[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
+
 ## Service-level findings checkpoint — source-reviewed, not full-route sign-off
 
 **New linked evidence:** [CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md) records **P1–P8, L1–L5 and T1–T3**. It distinguishes code-supported findings from tests still needed. *A finding ID is not itself one checked-off route.* The complete route ledger must still be generated and each method/path linked to the relevant finding.
