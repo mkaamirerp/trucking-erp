@@ -41,6 +41,10 @@ Source: `app/authz/casbin/policy_prospective.csv` on `people-slice-1`; detailed,
 
 **The authoritative audit-progress tracker is [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md).** It starts with 49 registered router mounts (48 source files) and four direct app routes from `app/main.py`. Claude must expand it into **one checkbox per registered HTTP method + full path**, reconcile the owner's provisional **432** against the older static count **430**, and record source/authorization evidence before marking any route reviewed. Do **not** mistake module-level checks for route coverage. Payroll routes remain **listed as deferred**, not checked off or investigated until development starts.
 
+## People, Loads and Trips service checkpoint
+
+The completed static review is preserved in [CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md), with **P1–P8, L1–L5 and T1–T3**. It confirms the code-level differences between middleware token checks and full `get_current_user` validation, missing self/role checks on several sensitive reads and operational mutations, active admin guards on other People operations, and the fact that physical Load deletion is currently disabled. **Outstanding:** safe suspended/cross-tenant token tests, sign-in panel fields, restricted-user outcomes, trip cancellation audit, actual deployed pilot flags and complete route-level mapping. Treat the report as code evidence, not proof of exploitability.
+
 ## 4. References and evidence still needed
 
 Maintain **two separate inventories**:
