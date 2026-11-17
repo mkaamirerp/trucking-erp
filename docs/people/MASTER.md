@@ -74,7 +74,9 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 
 ---
 
-## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built)
+## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built — **FROZEN**)
+
+**Frozen (owner 2026-11-16) until RBAC can give a "Read and write" permission that is not company admin.** Today the only full level maps to `TENANT_ADMIN` and Casbin runs in shadow/pilot only. Do not build any part of this until the owner unfreezes it.
 
 **Approved mockup:** [`./Add_Person_Invite_Mockup.html`](./Add_Person_Invite_Mockup.html) — build to it, nothing added.
 
