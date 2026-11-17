@@ -507,6 +507,129 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **GET** `/api/v1/admin/rbac/members/{member_source}/{member_id}/person` — `app/routers/rbac_admin.py:254` · `get_member_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
 - [ ] **GET** `/api/v1/admin/rbac/members/{member_source}/{member_id}/effective` — `app/routers/rbac_admin.py:276` · `get_member_effective` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
 
+### Router registrations 43–49
+
+- [ ] **GET** `/api/v1/admin/dispatch-numbering` — `app/routers/dispatch_numbering_admin.py:33` · `get_dispatch_numbering` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/admin/dispatch-numbering` — `app/routers/dispatch_numbering_admin.py:51` · `put_dispatch_numbering` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/gmail/authorize` — `app/routers/admin_email_config.py:384` · `gmail_authorize` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/gmail/ingestion-health` — `app/routers/admin_email_config.py:407` · `gmail_ingestion_health` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/gmail/callback` — `app/routers/admin_email_config.py:485` · `gmail_callback` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/microsoft/oauth-status` — `app/routers/admin_email_config.py:683` · `microsoft_oauth_status` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/microsoft/authorize` — `app/routers/admin_email_config.py:695` · `microsoft_authorize` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/microsoft/callback` — `app/routers/admin_email_config.py:717` · `microsoft_callback` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/microsoft/renew-subscription` — `app/routers/admin_email_config.py:820` · `microsoft_renew_subscription_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/microsoft/sync-now` — `app/routers/admin_email_config.py:851` · `microsoft_sync_now` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/primary/disconnect` — `app/routers/admin_email_config.py:877` · `disconnect_primary_email_config` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/admin/email-config/primary` — `app/routers/admin_email_config.py:940` · `get_primary_email_config` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/admin/email-config/primary` — `app/routers/admin_email_config.py:974` · `upsert_primary_email_config` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/primary/test` — `app/routers/admin_email_config.py:1183` · `test_primary_email_config` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/primary/test-inbound` — `app/routers/admin_email_config.py:1334` · `test_primary_inbound_only` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/primary/test-outbound` — `app/routers/admin_email_config.py:1420` · `test_primary_outbound_only` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/other/sync-now` — `app/routers/admin_email_config.py:1501` · `other_imap_sync_now` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/gmail/register-watch` — `app/routers/admin_email_config.py:1540` · `gmail_register_watch` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/gmail/renew-watch` — `app/routers/admin_email_config.py:1585` · `gmail_renew_watch` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/email-config/gmail/sync-now` — `app/routers/admin_email_config.py:1646` · `gmail_sync_now` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/fuel/providers` — `app/routers/fuel.py:99` · `list_fuel_providers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/providers/{provider_code}` — `app/routers/fuel.py:107` · `get_fuel_provider` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/provider-connections` — `app/routers/fuel.py:119` · `list_fuel_provider_connections` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/provider-connections` — `app/routers/fuel.py:130` · `create_fuel_provider_connection` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/provider-connections/{connection_id}` — `app/routers/fuel.py:148` · `get_fuel_provider_connection` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **PUT** `/api/v1/fuel/provider-connections/{connection_id}` — `app/routers/fuel.py:162` · `update_fuel_provider_connection` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/provider-connections/{connection_id}/test` — `app/routers/fuel.py:180` · `test_fuel_provider_connection` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/provider-connections/{connection_id}/sync` — `app/routers/fuel.py:196` · `sync_fuel_provider_connection` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/dashboard/stats` — `app/routers/fuel.py:215` · `get_fuel_dashboard_stats` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/processed` — `app/routers/fuel.py:229` · `list_processed_fuel_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/processed/{batch_id}` — `app/routers/fuel.py:247` · `get_processed_fuel_batch_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/review/queue` — `app/routers/fuel.py:272` · `list_fuel_review_queue` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/review/batches/{batch_id}` — `app/routers/fuel.py:283` · `get_fuel_review_workspace` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/review/batches/{batch_id}/document` — `app/routers/fuel.py:298` · `get_fuel_review_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/review/batches/{batch_id}/start` — `app/routers/fuel.py:334` · `start_fuel_batch_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/review/batches/{batch_id}/rows/{entity_type}/{entity_id}/confirm` — `app/routers/fuel.py:361` · `confirm_fuel_review_row` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/review/batches/{batch_id}/process` — `app/routers/fuel.py:396` · `process_fuel_batch_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/reconciliation/batches/{batch_id}` — `app/routers/fuel.py:423` · `get_fuel_batch_reconciliation` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/reconciliation/batches/{batch_id}/run` — `app/routers/fuel.py:456` · `run_fuel_batch_reconciliation` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/bvd/imports` — `app/routers/fuel.py:490` · `upload_bvd_import` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports` — `app/routers/fuel.py:522` · `list_bvd_imports` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/history` — `app/routers/fuel.py:540` · `list_bvd_completed_history` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/completed-basic` — `app/routers/fuel.py:551` · `get_bvd_completed_basic` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/rows` — `app/routers/fuel.py:568` · `list_bvd_import_rows` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/source-reconciliation` — `app/routers/fuel.py:584` · `get_bvd_import_source_reconciliation` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/summary` — `app/routers/fuel.py:601` · `get_bvd_import_summary` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/bvd/imports/{import_id}/save-review` — `app/routers/fuel.py:614` · `save_bvd_import_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/bvd/imports/{import_id}/process` — `app/routers/fuel.py:633` · `process_bvd_import_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/bvd/imports/{import_id}/discard` — `app/routers/fuel.py:656` · `discard_bvd_import_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/charge-categories` — `app/routers/fuel.py:678` · `list_fuel_charge_categories` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/canonical-transactions` — `app/routers/fuel.py:707` · `list_bvd_import_canonical_transactions` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/bvd/imports/{import_id}/classify-canonical` — `app/routers/fuel.py:730` · `classify_bvd_import_canonical_transactions` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **PATCH** `/api/v1/fuel/transactions/{transaction_id}/classification` — `app/routers/fuel.py:753` · `set_fuel_transaction_classification` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/classification-summary` — `app/routers/fuel.py:787` · `get_bvd_import_classification_summary` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/classification-unresolved-groups` — `app/routers/fuel.py:812` · `list_bvd_import_unresolved_classification_groups` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/bvd/imports/{import_id}/classification-reason-group` — `app/routers/fuel.py:837` · `classify_bvd_import_reason_group` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/classification-audit` — `app/routers/fuel.py:872` · `list_bvd_import_classification_audit` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/nationwide/history` — `app/routers/fuel.py:893` · `list_nationwide_completed_history` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/nationwide/imports/{import_id}/completed-basic` — `app/routers/fuel.py:906` · `get_nationwide_completed_basic` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/nationwide/imports` — `app/routers/fuel.py:920` · `upload_nationwide_import` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/nationwide/imports/{import_id}/rows` — `app/routers/fuel.py:950` · `list_nationwide_import_rows` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/nationwide/imports/{import_id}/source-reconciliation` — `app/routers/fuel.py:966` · `get_nationwide_import_source_reconciliation` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/nationwide/imports/{import_id}/summary` — `app/routers/fuel.py:983` · `get_nationwide_import_summary` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/nationwide/imports/{import_id}/save-review` — `app/routers/fuel.py:997` · `save_nationwide_import_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/nationwide/imports/{import_id}/process` — `app/routers/fuel.py:1016` · `process_nationwide_import_review_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/nationwide/imports/{import_id}/discard` — `app/routers/fuel.py:1039` · `discard_nationwide_import_stage_route` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/nationwide/imports/{import_id}/document` — `app/routers/fuel.py:1061` · `get_nationwide_import_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/manual-entry/stages` — `app/routers/fuel.py:1088` · `create_manual_entry_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/manual-entry/stages/receipt` — `app/routers/fuel.py:1107` · `create_manual_entry_receipt_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/manual-entry/stages/{stage_id}` — `app/routers/fuel.py:1142` · `get_manual_entry_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **PATCH** `/api/v1/fuel/manual-entry/stages/{stage_id}` — `app/routers/fuel.py:1156` · `patch_manual_entry_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/manual-entry/stages/{stage_id}/validate` — `app/routers/fuel.py:1181` · `validate_manual_entry_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/manual-entry/stages/{stage_id}/process` — `app/routers/fuel.py:1206` · `process_manual_entry_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **POST** `/api/v1/fuel/manual-entry/stages/{stage_id}/discard` — `app/routers/fuel.py:1231` · `discard_manual_entry_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/fuel/bvd/imports/{import_id}/document` — `app/routers/fuel.py:1244` · `get_bvd_import_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-04
+- [ ] **GET** `/api/v1/tolls/providers` — `app/routers/tolls.py:68` · `list_toll_providers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/files/upload` — `app/routers/tolls.py:73` · `upload_toll_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/files/csv` — `app/routers/tolls.py:105` · `upload_toll_csv_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **GET** `/api/v1/tolls/files` — `app/routers/tolls.py:132` · `list_toll_csv_files` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **GET** `/api/v1/tolls/files/{batch_id}` — `app/routers/tolls.py:144` · `get_toll_csv_file_batch` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/files/pdf` — `app/routers/tolls.py:168` · `upload_toll_pdf_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **GET** `/api/v1/tolls/pdf-reviews` — `app/routers/tolls.py:197` · `list_toll_pdf_review_batches` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **GET** `/api/v1/tolls/pdf-reviews/{batch_id}` — `app/routers/tolls.py:209` · `get_toll_pdf_review_batch` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **PATCH** `/api/v1/tolls/pdf-reviews/{batch_id}/rows/{row_id}` — `app/routers/tolls.py:233` · `patch_toll_pdf_review_row` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/pdf-reviews/{batch_id}/process` — `app/routers/tolls.py:267` · `process_toll_pdf_review_batch` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/manual-entry/stages` — `app/routers/tolls.py:291` · `create_toll_manual_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **GET** `/api/v1/tolls/manual-entry/stages` — `app/routers/tolls.py:311` · `list_toll_manual_stages` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **GET** `/api/v1/tolls/manual-entry/stages/{stage_id}` — `app/routers/tolls.py:322` · `get_toll_manual_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **PATCH** `/api/v1/tolls/manual-entry/stages/{stage_id}` — `app/routers/tolls.py:337` · `patch_toll_manual_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/manual-entry/stages/{stage_id}/validate` — `app/routers/tolls.py:358` · `validate_toll_manual_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/manual-entry/stages/{stage_id}/discard` — `app/routers/tolls.py:377` · `discard_toll_manual_stage` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/tolls/manual-entry/stages/{stage_id}/process` — `app/routers/tolls.py:392` · `process_toll_manual_stage_endpoint` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-03
+- [ ] **POST** `/api/v1/email-threads/gmail/pull-delta` — `app/routers/email_threads.py:78` · `gmail_pull_delta_from_inbox` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **GET** `/api/v1/email-threads` — `app/routers/email_threads.py:131` · `list_email_threads` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/create-draft-load` — `app/routers/email_threads.py:154` · `create_draft_load_from_email_thread` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/link-load` — `app/routers/email_threads.py:170` · `link_load_to_email_thread` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **GET** `/api/v1/email-threads/{thread_id}` — `app/routers/email_threads.py:187` · `get_email_thread_detail` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **GET** `/api/v1/email-threads/{thread_id}/intake-qr-extractions` — `app/routers/email_threads.py:197` · `list_email_thread_intake_qr_extractions` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **GET** `/api/v1/email-threads/{thread_id}/messages` — `app/routers/email_threads.py:210` · `list_email_thread_messages` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/recompute-intake` — `app/routers/email_threads.py:228` · `recompute_email_thread_intake` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/upload-pdf` — `app/routers/email_threads.py:239` · `upload_pdf_to_email_thread` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/disregard` — `app/routers/email_threads.py:258` · `disregard_email_thread` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **GET** `/api/v1/email-threads/{thread_id}/intake-review` — `app/routers/email_threads.py:268` · `get_email_thread_intake_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/claim` — `app/routers/email_threads.py:285` · `claim_email_thread_intake_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/resolve` — `app/routers/email_threads.py:313` · `resolve_email_thread_intake_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/dismiss` — `app/routers/email_threads.py:338` · `dismiss_email_thread_intake_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/duplicate/link-prior` — `app/routers/email_threads.py:363` · `duplicate_intake_review_link_prior` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/duplicate/confirm` — `app/routers/email_threads.py:393` · `duplicate_intake_review_confirm` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/duplicate/dismiss-false-positive` — `app/routers/email_threads.py:417` · `duplicate_intake_review_dismiss_false_positive` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/email-threads/{thread_id}/intake-review/reopen` — `app/routers/email_threads.py:441` · `reopen_email_thread_intake_review` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-04
+- [ ] **POST** `/api/v1/webhooks/gmail/pubsub` — `app/routers/gmail_pubsub.py:62` · `gmail_pubsub_push` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **GET** `/api/v1/webhooks/microsoft-graph` — `app/routers/microsoft_graph_webhook.py:22` · `microsoft_graph_notification` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/webhooks/microsoft-graph` — `app/routers/microsoft_graph_webhook.py:22` · `microsoft_graph_notification` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+
+### Direct application routes
+
+- [ ] **GET** `/dashboard` — `app/main.py:225` · `serve_dashboard` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · static HTML shell (reported)
+- [ ] **GET** `/` — `app/main.py:240` · `root` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/healthz` — `app/main.py:245` · `healthz` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/healthz` — `app/main.py:250` · `healthz_v1` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+
 ## Linked issue register — independent of route review
 
 **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
