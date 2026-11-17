@@ -198,6 +198,46 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **PATCH** `/api/v1/platform/global-booking-brokers/{broker_id}/profile` — `app/routers/platform_global_booking_brokers.py:431` · `patch_global_booking_broker_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
 - [ ] **PATCH** `/api/v1/platform/global-booking-brokers/{broker_id}` — `app/routers/platform_global_booking_brokers.py:468` · `patch_global_booking_broker` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
 
+### Router registrations 08–14
+
+- [ ] **GET** `/api/v1/platform/login-failures` — `app/routers/platform_diagnostics.py:21` · `list_login_failures` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/testing/login-lock-status` — `app/routers/platform_testing.py:33` · `testing_login_lock_status` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/testing/unlock-login` — `app/routers/platform_testing.py:60` · `testing_unlock_login` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/platform/testing/unlock-platform-admin` — `app/routers/platform_testing.py:138` · `testing_unlock_platform_admin` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
+- [ ] **POST** `/api/v1/drivers` — `app/routers/drivers.py:66` · `create_driver` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/drivers` — `app/routers/drivers.py:104` · `list_drivers` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-08
+- [ ] **GET** `/api/v1/drivers/{driver_id}/assignment-hints` — `app/routers/drivers.py:185` · `get_driver_assignment_hints` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-08
+- [ ] **GET** `/api/v1/drivers/{driver_id}` — `app/routers/drivers.py:203` · `get_driver` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-08
+- [ ] **PATCH** `/api/v1/drivers/{driver_id}` — `app/routers/drivers.py:236` · `update_driver` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **DELETE** `/api/v1/drivers/{driver_id}` — `app/routers/drivers.py:332` · `delete_driver` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · KNOWN 405 stub
+- [ ] **GET** `/api/v1/drivers/{driver_id}/summary` — `app/routers/drivers.py:340` · `driver_summary` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-08
+- [ ] **GET** `/api/v1/driver-person-extensions/{person_id}` — `app/routers/driver_person_extension.py:25` · `get_driver_person_extension` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/driver-person-extensions/{person_id}` — `app/routers/driver_person_extension.py:52` · `upsert_driver_person_extension` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/resolve-login-user/{platform_user_id}` — `app/routers/people_account.py:105` · `resolve_login_user` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-07
+- [ ] **GET** `/api/v1/people/{person_id}/account` — `app/routers/people_account.py:119` · `get_person_account` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-05
+- [ ] **GET** `/api/v1/people/{person_id}/account/sign-in-security` — `app/routers/people_account.py:130` · `get_person_sign_in_security` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-06
+- [ ] **POST** `/api/v1/people/{person_id}/account/unlock-sign-in` — `app/routers/people_account.py:144` · `unlock_person_sign_in` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/account/suspend` — `app/routers/people_account.py:211` · `suspend_person_workspace_access` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/account/reactivate` — `app/routers/people_account.py:239` · `reactivate_person_workspace_access` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/account/remove-workspace-access` — `app/routers/people_account.py:257` · `remove_person_workspace_access` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}/account/access-level` — `app/routers/people_account.py:288` · `patch_person_workspace_access_level` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people` — `app/routers/people_workspace.py:137` · `list_people` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
+- [ ] **PATCH** `/api/v1/people/{person_id}/driver-profile` — `app/routers/people_workspace.py:182` · `patch_person_driver_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_workspace.py:258` · `get_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_workspace.py:273` · `patch_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_workspace.py:335` · `get_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_workspace.py:359` · `patch_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/audit-log` — `app/routers/people_workspace.py:428` · `list_person_maintenance_audit_log` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}` — `app/routers/people_workspace.py:489` · `get_person_detail` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
+- [ ] **GET** `/api/v1/people/{person_id}/hire-packets` — `app/routers/people_workspace.py:506` · `list_person_hire_packets` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/hire-packets/file` — `app/routers/people_workspace.py:536` · `get_person_hire_packet_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/request-documents` — `app/routers/people_workspace.py:560` · `_public_request_base_url` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-06
+- [ ] **POST** `/api/v1/people/{person_id}/suspend` — `app/routers/people_workspace.py:667` · `suspend_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/disable` — `app/routers/people_workspace.py:705` · `disable_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/reactivate` — `app/routers/people_workspace.py:738` · `reactivate_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}` — `app/routers/people_workspace.py:771` · `patch_person_core` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/fleet` — `app/routers/fleet.py:22` · `get_fleet` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+
 ## Linked issue register — independent of route review
 
 **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** is the categorized open-issues tracker (SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR, DESIGN, DEFERRED). As each canonical method/path is reviewed, **attach all applicable issue IDs** to that route. A reviewed `[x]` route does **not** close any issue: only evidence of resolution and required tests do. The register also retains cross-module risks from earlier scans without calling them verified exploits.
