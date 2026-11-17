@@ -8,13 +8,18 @@
 >
 > **Authority and evidence:** [MASTER](MASTER.md) (RBAC decisions), [casbin.md](casbin.md) (cross-module lessons), [CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md](CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md) (investigative findings and open questions), [CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md](CASBIN_PROSPECTIVE_PERMISSION_INVENTORY.md) (37 *proposed*, not active, Casbin objects). These files retain findings; this file owns the **route-by-route audit progress**.
 
-## Owner rule — no route bypasses Casbin in the target design
+## Owner rule — two checklists, one user-permission engine
 
-**Every registered method/path must have an explicit Casbin authorization decision.** The ledger must also identify the correct principal category (tenant person, platform operator, validated applicant/token actor, explicit public), the **object/action**, and any authentication, tenant, entitlement and business-state checks that remain independently required. No route should be declared “complete for migration” with `Casbin: missing` unless it is intentionally logged as an unresolved wiring issue in [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md).
+**[MASTER.md](MASTER.md) is authoritative:** every **permission-bearing user operation** must use the central Casbin engine (page/module access; view/list/read/download; create/update/delete/cancel/approve; field and own-record scope). HTTP login, session/token validity, tenant checks, entitlements and service business rules are independent requirements; they are not permission grants.
 
-**Public, health, login, webhooks, platform and development routes are included**: use an explicit, narrowly scoped policy and principal context appropriate to each, rather than forcing human login or silently exempting them. For a webhook, an allow rule **does not** replace signature/token validation; for a tenant route, Casbin does **not** replace `get_current_user` or tenant checks. The People Access page is the policy management interface, not an alternative evaluator. Business-state and assignment checks stay separate.
+**Two separate reviews for every registered HTTP method + full path:**
 
-This is the **approved architectural requirement, not current enforcement status**. Checkboxes still mean investigation completed, not Casbin wired or security fixed. The current migration remains read-only; preserve legacy gates until an owner-approved, tested rollout. Payroll remains counted but deferred.
+1. **HTTP/security checklist:** Is the route correctly registered? Does it use the required login/session, tenant, token/signature, subscription, public/technical, and security controls? A legitimate login, health, docs or verified webhook route may have **no user-permission decision**, with an explicit reason and appropriate security checks.
+2. **Casbin user-permission checklist:** Is this a permission-bearing action? If so, identify its principal, tenant/domain, object, action, field/record scope, and whether Casbin actually enforces that decision. A missing or disabled Casbin binding is **an open issue**, not an acceptable “login-only” completion. Do not use “technical” as an exemption for a protected applicant/platform/business operation.
+
+The **People → Access** screen manages policies; it is not a separate evaluator. Application business-state/assignment checks still apply. For each route, the ledger must carry **both** classifications, the matched issue IDs from [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md), and evidence. A route's static-review checkbox never means its permission issue is fixed. Retain all registered routes, including public and Payroll (Payroll is **DEFERRED** for current investigation).
+
+**The target requirement is not fully enforced in code today.** Continue read-only mapping; retain current safeguards pending owner-approved migration and negative testing.
 
 ## How to use this file — required process
 
