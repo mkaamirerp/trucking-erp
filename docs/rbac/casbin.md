@@ -45,6 +45,10 @@ Source: `app/authz/casbin/policy_prospective.csv` on `people-slice-1`; detailed,
 
 The completed static review is preserved in [CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md](CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md), with **P1–P8, L1–L5 and T1–T3**. It confirms the code-level differences between middleware token checks and full `get_current_user` validation, missing self/role checks on several sensitive reads and operational mutations, active admin guards on other People operations, and the fact that physical Load deletion is currently disabled. **Outstanding:** safe suspended/cross-tenant token tests, sign-in panel fields, restricted-user outcomes, trip cancellation audit, actual deployed pilot flags and complete route-level mapping. Treat the report as code evidence, not proof of exploitability.
 
+## Categorized unresolved issue register
+
+Use **[CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md)** as the persistent list of security, authorization, incorrect wiring, auditing and behavior issues identified in the investigations. It preserves original P/L/T references, follow-up tests, resolved protections and earlier router-scan risks. **The separate [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) records review coverage; checking a route never means its issue is fixed.**
+
 ## 4. References and evidence still needed
 
 Maintain **two separate inventories**:
