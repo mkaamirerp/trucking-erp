@@ -28,7 +28,7 @@ from app.constants.person_onboarding import (
 )
 from app.routers import application_onboarding as application_onboarding_router
 from app.models.person_application import PersonApplication
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -140,7 +140,7 @@ class TestOperationalDriverOnApproval:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
             intake_payload={
@@ -301,7 +301,7 @@ class TestOperationalDriverOnApproval:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
             intake_payload={
@@ -336,7 +336,7 @@ class TestOperationalDriverOnApproval:
 
         r2 = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
         assert r2.status_code == 200, r2.text
-        assert r2.json()["status"] == DriverOnboardingStatus.APPROVED.value
+        assert r2.json()["status"] == ApplicationOnboardingStatus.APPROVED.value
         cnt2 = await tenant_session.scalar(
             select(func.count()).select_from(Driver).where(Driver.tenant_id == demo_tenant_id, Driver.person_id == person_id)
         )
@@ -370,7 +370,7 @@ class TestOperationalDriverOnApproval:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DISPATCHER",
             application_type="DRIVER",
             intake_payload={
@@ -413,7 +413,7 @@ class TestOperationalDriverOnApproval:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="integration_test",
-            status=DriverOnboardingStatus.DRAFT.value,
+            status=ApplicationOnboardingStatus.DRAFT.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
             intake_payload={
@@ -470,7 +470,7 @@ class TestOperationalDriverOnApproval:
             tenant_id=demo_tenant_id,
             source="integration_test",
             person_id=person.id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
             intake_payload={
@@ -562,7 +562,7 @@ class TestOperationalDriverOnApproval:
             tenant_id=demo_tenant_id,
             source="integration_test",
             person_id=person.id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
             intake_payload={
@@ -657,7 +657,7 @@ class TestOperationalDriverOnApproval:
             tenant_id=tenant_id,
             source="integration_test",
             person_id=person_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DRIVER",
             intake_payload={
@@ -684,7 +684,7 @@ class TestOperationalDriverOnApproval:
             r = await client.post(f"/api/v1/application-onboarding/applications/{app_id}/approve", headers=AUTH_HEADERS)
             assert r.status_code == 409, r.text
             assert "terminated" in r.text.lower()
-            assert (await _fresh_app(tenant_session, app_id)).status == DriverOnboardingStatus.SUBMITTED.value
+            assert (await _fresh_app(tenant_session, app_id)).status == ApplicationOnboardingStatus.SUBMITTED.value
             again = await _fresh_driver(tenant_session, demo_tenant_id, int(person.id))
             assert again.is_active is False
         finally:

@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.routers import application_onboarding as application_onboarding_router
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.schemas.people_workspace import PeopleCorePatch
 from app.services.people_workspace import (
     application_qualifies_for_employee_number,
@@ -107,7 +107,7 @@ async def test_mint_two_drivers_get_300_and_301(
         app = PersonApplication(
             tenant_id=tenant_id,
             source="test",
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             application_type="DRIVER",
             requested_role_code="DRIVER",
             intake_payload={"employment_relationship_type": "company_driver"},
@@ -148,7 +148,7 @@ async def test_mint_idempotent(
     app = PersonApplication(
         tenant_id=tenant_id,
         source="test",
-        status=DriverOnboardingStatus.APPROVED.value,
+        status=ApplicationOnboardingStatus.APPROVED.value,
         application_type="DRIVER",
         requested_role_code="DRIVER",
         intake_payload={"employment_relationship_type": "owner_operator"},
@@ -178,7 +178,7 @@ async def test_combined_materialize_no_number_before_approve(
     app = PersonApplication(
         tenant_id=tenant_id,
         source="test",
-        status=DriverOnboardingStatus.SUBMITTED.value,
+        status=ApplicationOnboardingStatus.SUBMITTED.value,
         application_type="DRIVER",
         requested_role_code="DRIVER",
         intake_payload={

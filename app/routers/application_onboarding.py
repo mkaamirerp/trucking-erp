@@ -51,7 +51,7 @@ from app.schemas.application_onboarding import (
     PersonApplicationDocumentRequest,
     PersonApplicationDocumentRequestResponse,
     PersonApplicationReviewPatch,
-    DriverOnboardingStatus,
+    ApplicationOnboardingStatus,
     PersonApplicationRejectRequest,
     PersonApplicationListItem,
 )
@@ -142,7 +142,7 @@ async def _maybe_ensure_person_for_combined_admin_setup(
         return
     if not is_driver_driver_person_application(app):
         return
-    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         return
     if app.person_id is not None:
         return
@@ -167,7 +167,7 @@ _NO_APPLICANT_EMAIL = "No applicant email is available for this application."
 # Applicant may upload / resubmit documents only while SUBMITTED (not after approval).
 _POST_SUBMIT_DOC_RESUME_STATUSES = frozenset(
     {
-        DriverOnboardingStatus.SUBMITTED.value,
+        ApplicationOnboardingStatus.SUBMITTED.value,
     }
 )
 
@@ -251,17 +251,17 @@ APPLICATION_LOCKED_DETAIL = "application_locked"
 APPLICATION_CLOSED_MESSAGE = "This application is closed."
 _CLOSED_APPLICATION_STATUSES = frozenset(
     {
-        DriverOnboardingStatus.APPROVED.value,
-        DriverOnboardingStatus.REJECTED.value,
+        ApplicationOnboardingStatus.APPROVED.value,
+        ApplicationOnboardingStatus.REJECTED.value,
     }
 )
 
 
 def _require_unlocked_application_for_mutation(app: PersonApplication) -> None:
     """Approved applications are permanently locked; only SUBMITTED allows hiring mutations."""
-    if app.status == DriverOnboardingStatus.APPROVED.value:
+    if app.status == ApplicationOnboardingStatus.APPROVED.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
-    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application intake can only be edited while status is SUBMITTED.",
@@ -1475,7 +1475,7 @@ async def update_applicant_application(
 ):
     """Update and optionally submit person application by invite token (no session required)."""
     app = await _get_application_by_token(db, tenant_id, token)
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application already submitted",
@@ -1504,7 +1504,7 @@ async def update_applicant_application(
             assert_application_has_stored_tax_for_submit(app)
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-        app.status = DriverOnboardingStatus.SUBMITTED.value
+        app.status = ApplicationOnboardingStatus.SUBMITTED.value
         app.submitted_at = _utcnow()
         set_submitted_lane_on_applicant_submit(app)
         freeze_intake_submitted_snapshot(app)
@@ -1525,10 +1525,10 @@ async def save_applicant_intake(
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     incoming = dict(payload.intake_payload or {})
 
-    if app.status == DriverOnboardingStatus.APPROVED.value:
+    if app.status == ApplicationOnboardingStatus.APPROVED.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
 
-    if app.status == DriverOnboardingStatus.DRAFT.value:
+    if app.status == ApplicationOnboardingStatus.DRAFT.value:
         merged = _merge_applicant_intake_payload(app.intake_payload, incoming)
         await _guard_applicant_intake_email(db, app, merged)
         app.intake_payload = _finalize_intake_payload(app, merged)
@@ -1542,7 +1542,7 @@ async def save_applicant_intake(
                 assert_application_has_stored_tax_for_submit(app)
             except ValueError as exc:
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-            app.status = DriverOnboardingStatus.SUBMITTED.value
+            app.status = ApplicationOnboardingStatus.SUBMITTED.value
             app.submitted_at = _utcnow()
             set_submitted_lane_on_applicant_submit(app)
             freeze_intake_submitted_snapshot(app)
@@ -1595,7 +1595,7 @@ async def reset_applicant_application(
 ):
     """Clear saved draft onboarding data for the current invite token."""
     app = await _get_application_by_token(db, tenant_id, token)
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application already submitted",
@@ -1649,7 +1649,7 @@ async def upload_applicant_dl(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="doc_type must be CDL_FRONT or CDL_BACK")
     app = await _get_application_by_token(db, tenant_id, token)
     _require_driver_workflow(app)
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application already submitted",
@@ -1683,7 +1683,7 @@ async def confirm_applicant_dl(
     rotate_cw_deg = _parse_manual_rotate_cw(rotate_cw_deg)
     app = await _get_application_by_token(db, tenant_id, token)
     _require_driver_workflow(app)
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application already submitted",
@@ -1757,7 +1757,7 @@ async def upload_dl_capture_side(
             status_code=status.HTTP_409_CONFLICT,
             detail="Driver licence capture is already complete",
         )
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application already submitted",
@@ -1832,7 +1832,7 @@ async def confirm_dl_capture_side(
     if access.completed_at is not None:
         return _dl_capture_session_out(access, intake, message=_pdf417_confirm_message(intake))
 
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Application already submitted",
@@ -1999,7 +1999,7 @@ async def _require_applicant_may_issue_dl_capture(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the main application invite link can request a phone capture link",
         )
-    if app.status != DriverOnboardingStatus.DRAFT.value:
+    if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Phone capture links are only available while the application is in draft",
@@ -2129,12 +2129,12 @@ async def upload_applicant_document(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"doc_type must be one of {sorted(_ALLOWED_DOC_TYPES)}")
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
     _require_driver_workflow(app)
-    if app.status == DriverOnboardingStatus.APPROVED.value:
+    if app.status == ApplicationOnboardingStatus.APPROVED.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     if purpose not in (TOKEN_PURPOSE_INVITE, TOKEN_PURPOSE_DOCUMENT_RESUME):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid or expired invite link")
-    allowed = app.status == DriverOnboardingStatus.DRAFT.value or (
+    allowed = app.status == ApplicationOnboardingStatus.DRAFT.value or (
         app.status in _POST_SUBMIT_DOC_RESUME_STATUSES and purpose == TOKEN_PURPOSE_DOCUMENT_RESUME
     )
     if not allowed:
@@ -2368,7 +2368,7 @@ async def list_person_applications(
     await db.flush()
     stmt = select(PersonApplication).where(PersonApplication.tenant_id == tenant_id)
     # Post-submit queue only; unsubmitted invites stay in tenant DB but off this list.
-    stmt = stmt.where(PersonApplication.status != DriverOnboardingStatus.DRAFT.value)
+    stmt = stmt.where(PersonApplication.status != ApplicationOnboardingStatus.DRAFT.value)
     stmt = stmt.where(PersonApplication.current_workflow_lane != WORKFLOW_LANE_COMPLETE)
     if status:
         stmt = stmt.where(PersonApplication.status == status)
@@ -2438,7 +2438,7 @@ async def mark_admin_review_engaged(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    if app.status == DriverOnboardingStatus.SUBMITTED.value and app.reviewed_at is None:
+    if app.status == ApplicationOnboardingStatus.SUBMITTED.value and app.reviewed_at is None:
         now = _utcnow()
         app.reviewed_at = now
         app.reviewed_by_user_id = current_user.member_id
@@ -2770,7 +2770,7 @@ async def admin_upload_person_application_document(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     _require_driver_workflow(app)
-    if app.status == DriverOnboardingStatus.DRAFT.value:
+    if app.status == ApplicationOnboardingStatus.DRAFT.value:
         pass
     else:
         _require_submitted_for_intake_mutation(app)
@@ -2856,7 +2856,7 @@ async def materialize_person_for_combined_setup(
             status_code=status.HTTP_409_CONFLICT,
             detail="Person materialization for setup applies only to DRIVER workflow with DRIVER requested role.",
         )
-    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Person can only be materialized for setup while the application is SUBMITTED.",
@@ -2894,7 +2894,7 @@ async def get_combined_driver_approve_readiness(
     if ui_mode != PERSON_SETUP_UI_COMBINED or not is_driver_driver_person_application(app):
         return CombinedDriverApproveReadinessOut(applies=False, ready=True)
     _require_driver_workflow(app)
-    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         return CombinedDriverApproveReadinessOut(applies=False, ready=True)
     if not app.person_id:
         return CombinedDriverApproveReadinessOut(
@@ -2939,12 +2939,12 @@ async def approve_person_application(
             detail="This is a rehire of a former employee. Rehire approval is handled by HR and is not built yet.",
         )
     if app.status not in {
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
+        ApplicationOnboardingStatus.SUBMITTED.value,
+        ApplicationOnboardingStatus.APPROVED.value,
     }:
         raise HTTPException(status_code=409, detail="Application must be SUBMITTED or already APPROVED")
 
-    if app.status == DriverOnboardingStatus.APPROVED.value:
+    if app.status == ApplicationOnboardingStatus.APPROVED.value:
         # Idempotent: no rematerialization, reactivation, or contact overwrite after approval.
         await db.rollback()
         await db.refresh(app)
@@ -3039,7 +3039,7 @@ async def approve_person_application(
     app.setup_status = setup_status_after_approval(ui_mode)
     set_lane_after_manager_approve(app, person_setup_ui_mode=ui_mode)
 
-    app.status = DriverOnboardingStatus.APPROVED.value
+    app.status = ApplicationOnboardingStatus.APPROVED.value
     app.rejection_reason = None
 
     await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
@@ -3067,10 +3067,10 @@ async def reject_person_application(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         raise HTTPException(status_code=409, detail="Application is not in SUBMITTED status")
 
-    app.status = DriverOnboardingStatus.REJECTED.value
+    app.status = ApplicationOnboardingStatus.REJECTED.value
     app.reviewed_at = _utcnow()
     app.reviewed_by_user_id = current_user.member_id
     app.approved_at = None
@@ -3122,8 +3122,8 @@ async def get_application_driver_compensation_setup(
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
     _require_driver_workflow(app)
     if app.status not in (
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
+        ApplicationOnboardingStatus.SUBMITTED.value,
+        ApplicationOnboardingStatus.APPROVED.value,
     ):
         raise HTTPException(
             status_code=409,
@@ -3160,8 +3160,8 @@ async def put_application_driver_compensation_setup(
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
     _require_driver_workflow(app)
     if app.status not in (
-        DriverOnboardingStatus.SUBMITTED.value,
-        DriverOnboardingStatus.APPROVED.value,
+        ApplicationOnboardingStatus.SUBMITTED.value,
+        ApplicationOnboardingStatus.APPROVED.value,
     ):
         raise HTTPException(
             status_code=409,

@@ -23,7 +23,7 @@ from app.main import app as fastapi_app
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.person_application import PersonApplication
 from app.routers import application_onboarding as onboarding
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -154,7 +154,7 @@ async def _add_app(
     *,
     tenant_id: int,
     intake: dict | None = None,
-    status: str = DriverOnboardingStatus.DRAFT.value,
+    status: str = ApplicationOnboardingStatus.DRAFT.value,
 ) -> tuple[int, str]:
     suffix = uuid.uuid4().hex[:10]
     row = PersonApplication(
@@ -248,7 +248,7 @@ async def test_dl_capture_cannot_upload_step4_document(
         submitted_id, _submitted_invite = await _add_app(
             tenant_session,
             tenant_id=tenant_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
         )
         created.extend([draft_id, submitted_id])
         capture = await _add_token(
@@ -522,7 +522,7 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
         assert capture_doc_attempt.status_code == 404
 
         # Submitted document-resume link still cannot overwrite file pointers.
-        poisoned.status = DriverOnboardingStatus.SUBMITTED.value
+        poisoned.status = ApplicationOnboardingStatus.SUBMITTED.value
         poisoned.intake_payload = {
             "files": {"CDL_FRONT": {"storage_key": own_dl, "file_id": own_dl}},
             "documents": {"mvr": {"storage_key": f"{slug}/applicant_docs/application/{attacker_id}/keep.pdf", "file_id": "keep"}},
@@ -549,7 +549,7 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
 
         # Normal document upload + applicant download. Reset to draft so the invite can upload.
         await tenant_session.refresh(poisoned)
-        poisoned.status = DriverOnboardingStatus.DRAFT.value
+        poisoned.status = ApplicationOnboardingStatus.DRAFT.value
         await tenant_session.commit()
         uploaded = await client.post(
             "/api/v1/application-onboarding/applicant/application/document-upload",

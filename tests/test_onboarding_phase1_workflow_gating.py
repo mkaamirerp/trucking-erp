@@ -21,7 +21,7 @@ from app.routers.application_onboarding import _is_driver_workflow_application, 
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.driver import Driver
 from app.models.person_application import PersonApplication
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -129,7 +129,7 @@ async def _make_tokenized_application(
     app_row = PersonApplication(
         tenant_id=demo_tenant_id,
         source="phase1_test",
-        status=DriverOnboardingStatus.DRAFT.value,
+        status=ApplicationOnboardingStatus.DRAFT.value,
         requested_role_code=requested_role_code,
         application_type=application_type,
         intake_payload={
@@ -226,7 +226,7 @@ class TestOnboardingPhase1ApplicantGating:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="phase1_test",
-            status=DriverOnboardingStatus.DRAFT.value,
+            status=ApplicationOnboardingStatus.DRAFT.value,
             requested_role_code="OTHER",
             application_type="OTHER",
             intake_payload={
@@ -280,7 +280,7 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="phase1_test",
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DISPATCHER",
             intake_payload={

@@ -13,7 +13,7 @@ from app.core.validators import normalize_optional_phone
 from app.core.validators import normalize_phone_number as normalize_phone
 
 
-class DriverOnboardingStatus(str, Enum):
+class ApplicationOnboardingStatus(str, Enum):
     DRAFT = "DRAFT"
     SUBMITTED = "SUBMITTED"
     APPROVED = "APPROVED"

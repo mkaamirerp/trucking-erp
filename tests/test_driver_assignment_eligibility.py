@@ -19,7 +19,7 @@ from app.main import app
 from app.models.driver import Driver
 from app.models.person import Person
 from app.models.person_application import PersonApplication
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.services.trips import DRIVER_NOT_ASSIGNABLE
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
@@ -191,15 +191,15 @@ class TestDriverAssignmentEligibility:
     @pytest.mark.parametrize(
         "kwargs, reason_fragment",
         [
-            ({"app_status": DriverOnboardingStatus.SUBMITTED.value}, "not approved"),
-            ({"app_status": DriverOnboardingStatus.REJECTED.value}, "not approved"),
-            ({"app_status": DriverOnboardingStatus.DRAFT.value}, "not approved"),
+            ({"app_status": ApplicationOnboardingStatus.SUBMITTED.value}, "not approved"),
+            ({"app_status": ApplicationOnboardingStatus.REJECTED.value}, "not approved"),
+            ({"app_status": ApplicationOnboardingStatus.DRAFT.value}, "not approved"),
             ({"app_status": None, "termination_date": date(2026, 1, 1), "is_active": True}, "terminated"),
             ({"app_status": None, "is_active": False}, "inactive"),
-            ({"app_status": DriverOnboardingStatus.APPROVED.value, "person_active": False}, "not active"),
+            ({"app_status": ApplicationOnboardingStatus.APPROVED.value, "person_active": False}, "not active"),
             (
                 {
-                    "app_status": DriverOnboardingStatus.APPROVED.value,
+                    "app_status": ApplicationOnboardingStatus.APPROVED.value,
                     "person_status": "SUSPENDED",
                 },
                 "not active",
@@ -223,7 +223,7 @@ class TestDriverAssignmentEligibility:
 
     @pytest.mark.parametrize(
         "app_status",
-        [DriverOnboardingStatus.APPROVED.value, None],
+        [ApplicationOnboardingStatus.APPROVED.value, None],
         ids=["approved_application", "grandfathered_no_application"],
     )
     async def test_eligible_driver_assigned_to_no_load_trip(
@@ -244,7 +244,7 @@ class TestDriverAssignmentEligibility:
     ):
         fx = _Fixtures(tenant_session, tenant_id)
         try:
-            d_id = await fx.driver(app_status=DriverOnboardingStatus.APPROVED.value)
+            d_id = await fx.driver(app_status=ApplicationOnboardingStatus.APPROVED.value)
             trip_id = await _new_no_load_trip(client, fx)
             assert (await _assign(client, trip_id, d_id)).status_code == 200
             await tenant_session.execute(

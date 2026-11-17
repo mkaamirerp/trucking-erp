@@ -29,7 +29,7 @@ from app.models.person import (
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
 from app.services.company_profile import get_company_profile_row
 from app.models.platform import OnboardingTokenLookup, PlatformTenant
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.email import send_onboarding_invite_email
 
@@ -323,7 +323,7 @@ async def create_invite_link(
         tenant_id=tenant_id,
         application_type=application_type,
         requested_role_code=requested_role_code,
-        status=DriverOnboardingStatus.DRAFT.value,
+        status=ApplicationOnboardingStatus.DRAFT.value,
         current_workflow_lane=WORKFLOW_LANE_PROCESSING,
         source="invite_link",
         intake_payload=invite_intake,

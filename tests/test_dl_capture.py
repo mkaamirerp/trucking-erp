@@ -17,7 +17,7 @@ from app.core.db_url import to_async_pg_url
 from app.main import app as fastapi_app
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.person_application import PersonApplication
-from app.schemas.application_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.routers import application_onboarding as ro
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
@@ -140,7 +140,7 @@ async def _make_draft_driver_app_with_invite(
     tenant_session: AsyncSession,
     *,
     demo_tenant_id: int,
-    status: str = DriverOnboardingStatus.DRAFT.value,
+    status: str = ApplicationOnboardingStatus.DRAFT.value,
     email: str | None = "__auto__",
     application_type: str = "DRIVER",
 ) -> tuple[int, str]:
@@ -253,7 +253,7 @@ class TestApplicantDlCaptureLinkIssue:
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
         )
         r = await client.post(
             f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
@@ -559,7 +559,7 @@ class TestApplicantDlCaptureLinkEmail:
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
         )
         r = await client.post(
             f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
