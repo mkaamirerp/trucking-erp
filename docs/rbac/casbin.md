@@ -5,11 +5,13 @@
 >
 > This checkpoint preserves the owner's concern that, as modules were built over time, authorization fragmented: each module acquired its own checks, while the system-wide RBAC design was not consistently consulted. **Do not repeat that drift.** It does not authorize code changes, configuration changes, enforcement activation, or a replacement engine.
 
-## Owner's universal-route Casbin rule (2026-11-17)
+## Owner-approved split: Casbin permissions vs HTTP security (2026-11-17, clarified)
 
-**Every registered API route must ultimately invoke the central Casbin decision; no module-local RBAC or untracked bypass.** The People Access/Roles page configures the policies consumed by Casbin; tenant/login validation, feature entitlements, domain-specific service checks, assignment, state, custody, concurrency and other business rules **remain separate and mandatory**. The rule includes explicitly public, platform, webhook, applicant-token, health and development routes using their appropriate principals and narrowly scoped policies, **not** by forcing a human login on public operations.
+**Every user-permission decision must go through the central Casbin engine**, including protected page/module access, reads and downloads, create/update/delete/cancel/approval actions, sensitive fields and own/assigned records. **Do not require an artificial Casbin permission evaluation for purely technical HTTP routes** such as credential verification, session issuance, health or correctly authenticated webhooks when they perform no user-permission decision.
 
-This is the agreed **destination**, not today's backend state or permission to activate pilots. Map every method/path and its principal, object, action, effective gate, missing bindings and applicable issue IDs in [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) and [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md). Preserve all existing safeguards until approved migration and parity testing. The definitive decision is recorded in [MASTER.md](MASTER.md).
+**Every registered route still belongs in the complete HTTP/security inventory.** Each one must be classified as permission-bearing (with Casbin principal/domain/object/action, effective gate and record/field scope) or non-permission (with a documented reason and required credential/session, tenant, token/signature or public controls). No protected business operation is exempted merely because it uses an applicant token, machine caller, entitlement or existing legacy guard.
+
+The **People → Access/Roles page** manages policies consumed by Casbin, not another authorization engine. Authentication/tenant security, entitlements, business-state/assignment/concurrency validations and appropriate SQL filtering remain mandatory separately. Track both route coverage and unresolved issues in [CASBIN_ROUTE_CHECKLIST.md](CASBIN_ROUTE_CHECKLIST.md) and [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md). This is the **target**, not current enforcement or permission to flip pilot flags. The final authority is [MASTER.md](MASTER.md).
 
 ## 1. Central finding: security drift between modules
 
