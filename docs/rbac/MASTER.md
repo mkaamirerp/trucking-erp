@@ -10,6 +10,18 @@
 
 The stored-policy RBAC built without Casbin (`app/authz/rbac_*`, `rbac_policy_enforcement`) is **legacy** — see `TODO.md` (RBAC). Its ideas are kept below; its code is not the foundation.
 
+### Owner decision — universal route authorization (2026-11-17)
+
+**Every registered TruckERP route must pass through the central Casbin authorization decision. No business module may bypass Casbin or run an independent RBAC engine.** The audit must map **every HTTP method + full registered path**, including normal tenant endpoints, person/self-service, platform administration, token-based applicants, public/signup, webhooks, health/docs and conditional development endpoints. A route is not covered merely because its router uses middleware or a company entitlement.
+
+**Casbin decides whether an identified principal may perform the declared action on a declared resource.** The principal may be an authenticated tenant person, an authenticated platform operator, a validated token-based actor, or a deliberately public/anonymous actor depending on the endpoint. Intentionally public or health endpoints require **explicit, narrowly scoped public policy**, not an accidental bypass; this rule does **not** require a human login for public endpoints. Token verification, signatures, middleware authentication, active-user/session validation, host-derived tenant isolation, subscription entitlements, and rate limits remain independent mandatory checks where applicable. Casbin must **never** substitute for or weaken them.
+
+**People > Access / Roles & Permissions is the management interface**, not a second policy evaluator. The page's named base policy, add-on policies, individual denials, field/record restrictions and audit trail must feed the **same effective Casbin decisions** made by backend routes. A saved permission with no enforcing route is a wiring gap. Job roles in People remain distinct from security policies.
+
+**Application business logic remains on top of authorization:** record state, assignment, custody, concurrency, document handling and service rules still run after the appropriate authentication/tenant/entitlement/Casbin checks. Authorization does not replace business validation; business validation does not replace authorization. Default deny applies when a required policy/actor/resource mapping is missing.
+
+**Scope and rollout:** this is the **target architecture**, **not a claim it is implemented today**. First produce and reconcile the full registered-route manifest and issue map; then design and approve migration with shadow comparisons, safe module-by-module activation and negative tests. Existing checks must not be removed before verified parity; no pilot flags or backend code are changed by this decision. Payroll remains **deferred from the current audit**, but is not exempt from the eventual universal-route rule when built.
+
 ---
 
 ## 2. Words
