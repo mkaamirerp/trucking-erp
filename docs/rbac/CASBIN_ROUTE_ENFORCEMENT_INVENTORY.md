@@ -111,20 +111,55 @@ This is the **reported module-level detail**, not a verified exhaustive 430-row 
 - `platform_tenants`, `platform_global_booking_brokers`, `platform_extraction_learning`, `platform_testing`, and `platform_diagnostics` were reported to use `require_platform_admin_key` with a shared header secret; no person-based roles. Report's per-module counts total 20 vs 21 in summary.
 - `public_signup` (12), `workspace_intake` (3), `gmail_pubsub` (1), health, root/`healthz`/`docs` and some auth routes were classified as intentionally public or token-based. Confirm authentication/token protection appropriate to each endpoint.
 
-## 5. Highest-value verification questions
+## 5. Investigation status after the follow-up helper audit
 
-These are **open investigations**, not claims that a restricted user successfully accessed protected data:
+**Follow-up source:** Owner-supplied read-only audit of permission helpers outside `app/authz/` and the 47 router files (Nov 17 investigation). This additional report is a **static analysis**, not an executed authorization test. The points below distinguish **closed code-level questions**, **discrepancies**, and **remaining unknowns**. Closed questions are removed from the actionable investigation queue rather than requested again.
 
-1. **Payroll exposure and modification:** Can a non-admin active member read pay-run payees/items or download another person's pay documents? Can that member create/edit/void pay entries or update pay periods? Check full response models, service-layer guards, entitlements and actual restricted-user outcomes.
-2. **People account/security visibility:** Can one member request another person's `/people/{id}/account` and `sign-in-security` response? What sensitive fields are returned, and are any service-level constraints present?
-3. **Trip and Load mutations:** Do service/business-state checks restrict cancellation, completion, custody transitions, load deletion, Rate Confirmation edits and document operations despite missing/disabled route-level role gates?
-4. **Tenant and own-record boundaries:** Verify membership, tenant DB routing, user/person linkage, query constraints, and whether `R?` usages represent actual ownership checks or merely audit stamps.
-5. **Environment flags:** Inspect permitted config sources separately for local, demo and production. The source scan confirmed **defaults**, not actual flag values in deployed environments; local.env / EC2 settings were not inspected.
-6. **Full enforcement surface:** Inspect service calls, router-level dependencies, mounted subrouters/dynamic routes, `tenant_api`, exports, PDFs, file downloads, background jobs and non-HTTP callers.
-7. **Route totals and coverage:** Reconcile 430 versus 428, 21 versus 17 Casbin-gated routes, and 21 versus 20 platform-key routes using a generated endpoint table with source evidence.
-8. **Policy consumption:** Map every business operation to a canonical resource/action, to the existing enforcement function (if any), and to the proposed 37-object Casbin catalog; do not assume the catalog covers a route merely because a matching object name exists.
-9. **Stored-policy behavior:** Verify which 33 matrix items are saved and read, whether they ever reach Casbin, and whether the disabled stored-policy path can supersede Casbin when flags change.
-10. **Negative tests and parity:** After the exact access contract is agreed, validate as admin, dispatcher, other member and self-only principal; include denied requests and list-vs-detail record-scope parity. Do not infer security from successful administrator tests.
+### Closed from source-code review — do not re-audit without new contrary evidence
+
+| Previously open question | Established answer / limit |
+|---|---|
+| Which roles does the legacy admin rule accept? | `app/deps/admin.py` defines `TENANT_ADMIN_ROLES` and `FULL_ACCESS_ROLES` as the **same four subjects**: `OWNER`, `ADMIN`, `TENANT_ADMIN`, `TENANT_OWNER`. `require_tenant_admin`, common local helpers, and inline checks reuse this logic. |
+| Are named Fuel permissions granular? | No: `require_fuel_capability` ultimately checks legacy tenant admin. Fuel's eight capability names **do not** independently apply stored person policies. |
+| Are feature entitlements role permissions? | No: `require_entitlement` checks company-level feature availability, not a person's business permissions. |
+| Is the RBAC admin router itself generally unguarded? | No: `app/routers/rbac_admin.py` uses a router-level `require_tenant_admin` dependency; the **separate** concern is that saved matrix changes are not enforced on most business routes. |
+| What are the current competing evaluators? | Legacy admin checks are active at many routes; Casbin pilots and the stored-policy path are independent, disabled-by-default paths. The stored policy is not automatically a Casbin policy. |
+| Are People job roles and active workspace authorization interchangeable? | No. People job roles such as Dispatcher/Driver do not by themselves cause the legacy `workspace_role` checks to grant access. |
+| Does the source have *any* dedicated platform gate? | Yes. On pinned commit `8c83fd24d00eb73ad8ad3ff965c03852cab4a3a7`, `app/routers/platform_tenants.py` uses `require_platform_admin_key`. Its security properties still deserve the separate platform review if in scope. |
+
+**Not closed by these findings:** actual flag values deployed on EC2/demo, concrete non-admin API responses, record/field scoping, service-level authorization, and full coverage.
+
+### Contradictions found — do not use newer counts as verified
+
+The follow-up helper report and the first 430-route inventory disagree. A targeted read of the **same pinned commit** `8c83fd24d00eb73ad8ad3ff965c03852cab4a3a7` shows:
+
+| Module | New helper-audit claim | Source check at pinned commit |
+|---|---|---|
+| `driver_phones.py` | All 4 admin-gated | **3** mutating routes have `require_tenant_admin`; `GET /` has no such dependency |
+| `onboarding.py` | Both routes admin-gated | **1** confirm route has `require_tenant_admin`; OCR route does not |
+| `drivers.py` | 3 of 6 admin-gated | **2 of 6** (create and patch) have the dependency |
+| `people_workspace.py` | All 15 admin-gated | All 15 handlers call `_require_admin` in the pinned source; **earlier report's 14+1 split was incorrect** |
+| `trucks.py` | 16 routes | **9** route decorators; role helper is invoked for equipment writes, not broad CRUD |
+| `trailers.py` | 8 routes | **4** route decorators |
+| `people_account.py` | 8 routes | **10** route decorators; 7 change actions check `has_full_access` |
+| `pay_runs.py` | 4 admin-gated | **3** routes (create, generate, finalize) have `require_tenant_admin`; read endpoints lack that dependency |
+| Platform gate | Platform admin session cookie | `platform_tenants.py` uses `require_platform_admin_key` on the pinned revision. Verify other platform modules individually rather than assuming one path covers all. |
+
+Some counters may differ because reports use different scanning rules; the numbers above are **pinned-file decorator / explicit role check observations**, not a runtime route census. Existing route-summary tables in section 4 are preserved as the **original report**, not silently rewritten to a new interpretation.
+
+### Still open — focused investigation queue
+
+1. **Sensitive access outcomes (highest priority):** Trace service-level checks and returned data for payroll pay runs/payees/documents and pay-entry edits/voids; People account/sign-in data; private person documents; and rate/compensation fields. Establish what an authenticated non-admin can actually obtain or modify. Use non-destructive test fixtures or controlled tests when explicitly authorized; do not run risky mutations against real data.
+2. **Operational mutation guards:** Verify service/business-state protections for Loads, Trips, Fuel-related actions, Brokers, Tolls, Trucks/Trailers, and email workflows that lack an apparent role gate. Separate business-state validation from role authorization.
+3. **Record and tenant boundaries:** Inspect query and service checks on individual resources, user-to-person links, tenant DB isolation, and whether caller-ID (`R?`) usages are authorization versus audit stamps. Compare list, detail, download and export behavior.
+4. **Actual environment flags:** Confirm the enabled/disabled state of Casbin pilot and stored-policy enforcement in permitted local, demo, and production configurations. Source-code defaults alone do not settle deployment state.
+5. **Accurate route manifest:** Generate a reproducible HTTP method/path → router/dependency/helper/service gate table on the correct current commit, including dynamically mounted routers and `tenant_api`. Reconcile 428 vs 430, 17 vs 21 pilot gates, 20 vs 21 platform routes, and the per-module contradictions above. **No new generic role-helper scan is necessary.**
+6. **Policy-to-operation mapping:** Map the screen's stored 33 matrix items, Fuel's capability vocabulary, Casbin's 37 prospective objects, and actual endpoint operations. Identify absent/ambiguous mappings; inspect how stored policies could be fed into Casbin without adding a competing evaluator.
+7. **Casbin capability experiment (read-only/throwaway):** Validate multiple access roles, tenant-scoped policies, an individual deny overriding grants, and a true person-owned record condition. Confirm planned per-record vs SQL-list filter parity; do not make a migration decision solely from the experiment.
+8. **Other execution paths:** Verify exports, reports, PDFs, private file downloads, async/background work, token/public flows, OAuth/webhook handlers and remaining platform controllers for appropriate checks. Investigate only where relevant evidence identifies a meaningful gap.
+9. **Negative authorization tests:** When explicitly approved, test admin, ordinary member, self-only and restricted users against the critical paths; never equate “no check found in router” with proof of unrestricted live access.
+
+**Priority order:** establish actual protection and exposure of payroll/People data and critical mutations; reconcile route contradictions; then investigate policy-to-Casbin integration. Keep implementation/flag changes out of this phase.
 
 ## 6. Important engineering guardrails
 
