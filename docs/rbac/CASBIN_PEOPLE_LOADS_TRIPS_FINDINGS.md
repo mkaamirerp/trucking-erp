@@ -6,6 +6,8 @@
 >
 > **Scope:** People, Loads and Trips only; **Payroll deferred**, as the owner directed. Design authority: [MASTER.md](MASTER.md); working conclusions: [casbin.md](casbin.md); previous static route findings: [CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md](CASBIN_ROUTE_ENFORCEMENT_INVENTORY.md).
 
+**Issue tracking:** [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md) classifies every P/L/T finding into SECURITY, PERMISSION, WIRING, AUDIT, BEHAVIOR or DESIGN. This findings file preserves the evidence, while the issue register tracks unresolved defects/questions and the route checklist tracks individual endpoint coverage.
+
 ## 1. Critical distinction: middleware ≠ a full login dependency
 
 The report identifies two different gates on ordinary company endpoints:
