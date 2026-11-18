@@ -1,7 +1,7 @@
 from app.models.base import Base
 
 from app.models.driver import Driver
-from app.models.driver_phone import DriverPhone
+from app.models.person_phone import PersonPhone
 from app.models.truck import Truck
 from app.models.trailer import Trailer
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment

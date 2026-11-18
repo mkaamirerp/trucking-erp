@@ -1,21 +1,27 @@
-from sqlalchemy import String, Boolean, ForeignKey, DateTime, Integer, func
+from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKeyConstraint, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 
-class DriverPhone(Base):
-    __tablename__ = "driver_phones"
+class PersonPhone(Base):
+    __tablename__ = "person_phones"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_person_phones_tenant_person_to_people",
+            ondelete="CASCADE",
+        ),
+        Index("ix_person_phones_tenant_id", "tenant_id"),
+        Index("ix_person_phones_person_id", "person_id"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(
         Integer, nullable=False, index=True
     )
 
-    driver_id: Mapped[int] = mapped_column(
-        ForeignKey("drivers.id", ondelete="CASCADE"),
-        index=True,
-        nullable=False,
-    )
+    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
     label: Mapped[str | None] = mapped_column(String(50), nullable=True)
     phone: Mapped[str] = mapped_column(String(30), nullable=False)
@@ -33,4 +39,3 @@ class DriverPhone(Base):
     deactivated_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deactivated_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    driver = relationship("Driver", back_populates="phones")

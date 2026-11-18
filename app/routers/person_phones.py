@@ -4,66 +4,66 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.driver_phone import DriverPhone
-from app.schemas.driver_phone import DriverPhoneCreate, DriverPhoneRead
+from app.models.person_phone import PersonPhone
+from app.schemas.person_phone import PersonPhoneCreate, PersonPhoneRead
 from app.dependencies.authz import require_tenant_admin
 from app.deps.auth import get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 
 router = APIRouter(
-    prefix="/driver-phones",
-    tags=["Driver Phones"],
+    prefix="/person-phones",
+    tags=["Person Phones"],
     dependencies=[Depends(get_current_user)],
 )
 
 
-@router.get("", response_model=list[DriverPhoneRead])
-async def list_driver_phones(
+@router.get("", response_model=list[PersonPhoneRead])
+async def list_person_phones(
     tenant_id: int = Depends(require_tenant),
-    driver_id: int | None = None,
+    person_id: int | None = None,
     include_inactive: bool = False,
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    stmt = select(DriverPhone).where(DriverPhone.tenant_id == tenant_id)
+    stmt = select(PersonPhone).where(PersonPhone.tenant_id == tenant_id)
 
-    if driver_id is not None:
-        stmt = stmt.where(DriverPhone.driver_id == driver_id)
+    if person_id is not None:
+        stmt = stmt.where(PersonPhone.person_id == person_id)
 
     if not include_inactive:
-        stmt = stmt.where(DriverPhone.is_active.is_(True))
+        stmt = stmt.where(PersonPhone.is_active.is_(True))
 
-    stmt = stmt.order_by(DriverPhone.id.asc())
+    stmt = stmt.order_by(PersonPhone.id.asc())
     res = await db.execute(stmt)
     return res.scalars().all()
 
 
-@router.post("", response_model=DriverPhoneRead, dependencies=[Depends(require_tenant_admin)])
-async def create_driver_phone(
-    payload: DriverPhoneCreate,
+@router.post("", response_model=PersonPhoneRead, dependencies=[Depends(require_tenant_admin)])
+async def create_person_phone(
+    payload: PersonPhoneCreate,
     tenant_id: int = Depends(require_tenant),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    phone = DriverPhone(**payload.model_dump(), tenant_id=tenant_id)
+    phone = PersonPhone(**payload.model_dump(), tenant_id=tenant_id)
     db.add(phone)
     await db.commit()
     await db.refresh(phone)
     return phone
 
 
-@router.delete("/{phone_id}", response_model=DriverPhoneRead, dependencies=[Depends(require_tenant_admin)])
-async def deactivate_driver_phone(
+@router.delete("/{phone_id}", response_model=PersonPhoneRead, dependencies=[Depends(require_tenant_admin)])
+async def deactivate_person_phone(
     phone_id: int,
     tenant_id: int = Depends(require_tenant),
     reason: str | None = None,
     db: AsyncSession = Depends(get_tenant_db),
 ):
     res = await db.execute(
-        select(DriverPhone).where(DriverPhone.id == phone_id, DriverPhone.tenant_id == tenant_id)
+        select(PersonPhone).where(PersonPhone.id == phone_id, PersonPhone.tenant_id == tenant_id)
     )
     phone = res.scalar_one_or_none()
     if not phone:
-        raise HTTPException(status_code=404, detail="Driver phone not found")
+        raise HTTPException(status_code=404, detail="Person phone not found")
 
     if not phone.is_active:
         return phone  # idempotent
@@ -78,19 +78,19 @@ async def deactivate_driver_phone(
 
 
 @router.post(
-    "/{phone_id}/reactivate", response_model=DriverPhoneRead, dependencies=[Depends(require_tenant_admin)]
+    "/{phone_id}/reactivate", response_model=PersonPhoneRead, dependencies=[Depends(require_tenant_admin)]
 )
-async def reactivate_driver_phone(
+async def reactivate_person_phone(
     phone_id: int,
     tenant_id: int = Depends(require_tenant),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     res = await db.execute(
-        select(DriverPhone).where(DriverPhone.id == phone_id, DriverPhone.tenant_id == tenant_id)
+        select(PersonPhone).where(PersonPhone.id == phone_id, PersonPhone.tenant_id == tenant_id)
     )
     phone = res.scalar_one_or_none()
     if not phone:
-        raise HTTPException(status_code=404, detail="Driver phone not found")
+        raise HTTPException(status_code=404, detail="Person phone not found")
 
     phone.is_active = True
     phone.deactivated_at = None

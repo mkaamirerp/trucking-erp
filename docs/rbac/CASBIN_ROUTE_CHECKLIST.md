@@ -105,7 +105,7 @@ These are source registration **units** seen in `app/main.py`, not 49 routes. A 
 - [ ] **R12** — `app/routers/people_account.py` · `router` · `app/main.py:175`
 - [ ] **R13** — `app/routers/people_directory.py` · `router` · `app/main.py:176`
 - [ ] **R14** — `app/routers/fleet.py` · `router` · include prefix `/api/v1` · `app/main.py:179` · **REMOVED** in commit `70721a2` (registration and source file deleted)
-- [ ] **R15** — `app/routers/driver_phones.py` · `router` · include prefix `/api/v1` · `app/main.py:177`
+- [ ] **R15** — `app/routers/person_phones.py` · `router` · include prefix `/api/v1` · `app/main.py:177`
 - [ ] **R16** — `app/routers/people_documents.py` · `router` · include prefix `/api/v1` · `app/main.py:178`
 - [ ] **R17** — `app/routers/people_documents.py` · `upload_public_router` · `app/main.py:179`
 - [ ] **R18** — `app/routers/application_onboarding_admin.py` · `router` · `app/main.py:180`
@@ -241,10 +241,10 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 
 ### Router registrations 15–21
 
-- [ ] **GET** `/api/v1/driver-phones` — `app/routers/driver_phones.py:21` · `list_driver_phones` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-09
-- [ ] **POST** `/api/v1/driver-phones` — `app/routers/driver_phones.py:41` · `create_driver_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **DELETE** `/api/v1/driver-phones/{phone_id}` — `app/routers/driver_phones.py:54` · `deactivate_driver_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-phones/{phone_id}/reactivate` — `app/routers/driver_phones.py:80` · `reactivate_driver_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/person-phones` — `app/routers/person_phones.py:21` · `list_person_phones` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-09
+- [ ] **POST** `/api/v1/person-phones` — `app/routers/person_phones.py:41` · `create_person_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **DELETE** `/api/v1/person-phones/{phone_id}` — `app/routers/person_phones.py:54` · `deactivate_person_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/person-phones/{phone_id}/reactivate` — `app/routers/person_phones.py:80` · `reactivate_person_phone` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **GET** `/api/v1/people-documents/{person_id}` — `app/routers/people_documents.py:178` · `list_people_documents` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-01, BEH-01
 - [ ] **POST** `/api/v1/people-documents/{person_id}` — `app/routers/people_documents.py:196` · `create_people_document_for_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/people-documents/{document_id}/deactivate` — `app/routers/people_documents.py:233` · `deactivate_people_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**

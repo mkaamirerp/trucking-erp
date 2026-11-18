@@ -35,10 +35,4 @@ class Driver(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    phones = relationship(
-        "DriverPhone",
-        back_populates="driver",
-        cascade="all, delete-orphan",
-    )
-
     loads = relationship("Load", back_populates="driver")

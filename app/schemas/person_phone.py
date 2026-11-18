@@ -2,7 +2,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 
-class DriverPhoneBase(BaseModel):
+class PersonPhoneBase(BaseModel):
     label: str | None = Field(None, examples=["mobile", "home", "dispatch"])
     phone: str = Field(..., examples=["4165550102"])
     extension: str | None = None
@@ -10,13 +10,13 @@ class DriverPhoneBase(BaseModel):
     notes: str | None = None
 
 
-class DriverPhoneCreate(DriverPhoneBase):
-    driver_id: int
+class PersonPhoneCreate(PersonPhoneBase):
+    person_id: int
     # allow create to set verification flag if needed; default is False
     is_verified: bool = False
 
 
-class DriverPhoneUpdate(BaseModel):
+class PersonPhoneUpdate(BaseModel):
     label: str | None = None
     phone: str | None = None
     extension: str | None = None
@@ -25,9 +25,9 @@ class DriverPhoneUpdate(BaseModel):
     notes: str | None = None
 
 
-class DriverPhoneRead(DriverPhoneBase):
+class PersonPhoneRead(PersonPhoneBase):
     id: int
-    driver_id: int
+    person_id: int
     is_verified: bool
     created_at: datetime
     updated_at: datetime

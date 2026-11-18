@@ -24,9 +24,9 @@ WRITES = [
     ("PATCH", f"/api/v1/drivers/{MISSING}", {"is_active": False}),
     ("PATCH", f"/api/v1/drivers/{MISSING}", {"termination_date": "2026-01-01"}),
     ("PATCH", f"/api/v1/drivers/{MISSING}", {"hire_date": "2020-01-01"}),
-    ("POST", "/api/v1/driver-phones", {"driver_id": MISSING}),
-    ("DELETE", f"/api/v1/driver-phones/{MISSING}", None),
-    ("POST", f"/api/v1/driver-phones/{MISSING}/reactivate", None),
+    ("POST", "/api/v1/person-phones", {"person_id": MISSING}),
+    ("DELETE", f"/api/v1/person-phones/{MISSING}", None),
+    ("POST", f"/api/v1/person-phones/{MISSING}/reactivate", None),
     ("POST", "/api/v1/payroll/pay-profiles", {"driver_id": MISSING}),
     ("PATCH", f"/api/v1/payroll/pay-profiles/{MISSING}", {"notes": "x"}),
     ("POST", f"/api/v1/payroll/pay-profiles/{MISSING}/deactivate", None),
@@ -75,7 +75,7 @@ async def test_non_admin_driver_writes_are_forbidden(client: AsyncClient, role: 
             assert resp.json()["detail"]["code"] == "RBAC_FORBIDDEN"
         roster = await client.get("/api/v1/drivers", headers=_headers())
         assert roster.status_code == 200, roster.text
-        phones = await client.get("/api/v1/driver-phones", headers=_headers())
+        phones = await client.get("/api/v1/person-phones", headers=_headers())
         assert phones.status_code == 200, phones.text
     finally:
         clear_current_user_and_tenant_overrides(fastapi_app)

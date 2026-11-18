@@ -427,11 +427,11 @@ def test_dump_permissions_are_restrictive() -> None:
 def test_sensitive_replacements_respect_constraints() -> None:
     with pytest.raises(CloneError, match="foreign key"):
         runner._column_profile(("brokers", "email", "YES", "character varying", 255, "0", "1"))
-    short = runner._SensitiveColumn("driver_phones", "phone", "phone", False, "character varying", 8, False, False)
+    short = runner._SensitiveColumn("person_phones", "phone", "phone", False, "character varying", 8, False, False)
     with pytest.raises(CloneError, match="collision-safe"):
-        runner._replacement_expr(short, '"driver_phones"')
-    required = runner._SensitiveColumn("driver_phones", "phone", "phone", False, "character varying", 30, False, False)
-    assert "NULL" not in runner._replacement_expr(required, '"driver_phones"')
+        runner._replacement_expr(short, '"person_phones"')
+    required = runner._SensitiveColumn("person_phones", "phone", "phone", False, "character varying", 30, False, False)
+    assert "NULL" not in runner._replacement_expr(required, '"person_phones"')
 
 
 def test_cli_requires_module_schema() -> None:
