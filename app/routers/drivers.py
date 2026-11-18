@@ -82,6 +82,15 @@ async def create_driver(
     )
     if person is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    from app.services.people_workspace import person_has_active_driver_role
+
+    if not await person_has_active_driver_role(db, tenant_id=tenant_id, person_id=int(payload.person_id)):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Person does not have an active DRIVER role")
+    existing = await db.scalar(
+        select(Driver.id).where(Driver.tenant_id == tenant_id, Driver.person_id == int(payload.person_id)).limit(1)
+    )
+    if existing is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This person is already on the driver roster")
     driver = Driver(
         tenant_id=tenant_id,
         person_id=int(payload.person_id),
