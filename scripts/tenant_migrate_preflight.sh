@@ -119,12 +119,7 @@ run_count() {
 
 FAILED=0
 
-# Orphan rows: driver_profiles -> people
-C=$(run_count "select count(*) from public.driver_profiles dp left join public.people p on p.tenant_id = dp.tenant_id and p.id = dp.person_id where dp.person_id is not null and p.id is null")
-if [ "${C:-0}" -ne 0 ]; then
-  echo "Preflight failed: orphan rows driver_profiles->people = $C (must be 0)."
-  FAILED=1
-fi
+# (driver_profiles retired 2026-11-18, rename sheet row 4: its orphan/cross-tenant/NULL checks were removed)
 
 # Orphan rows: person_roles -> people
 C=$(run_count "select count(*) from public.person_roles pr left join public.people p on p.tenant_id = pr.tenant_id and p.id = pr.person_id where pr.person_id is not null and p.id is null")
@@ -137,13 +132,6 @@ fi
 C=$(run_count "select count(*) from public.drivers d left join public.people p on p.tenant_id = d.tenant_id and p.id = d.person_id where d.person_id is not null and p.id is null")
 if [ "${C:-0}" -ne 0 ]; then
   echo "Preflight failed: orphan rows drivers->people = $C (must be 0)."
-  FAILED=1
-fi
-
-# Cross-tenant: driver_profiles -> people
-C=$(run_count "select count(*) from public.driver_profiles dp join public.people p on p.id = dp.person_id where dp.tenant_id <> p.tenant_id")
-if [ "${C:-0}" -ne 0 ]; then
-  echo "Preflight failed: cross-tenant mismatches driver_profiles->people = $C (must be 0)."
   FAILED=1
 fi
 
@@ -192,11 +180,6 @@ fi
 NULL_PEOPLE=$(run_count "select count(*) from public.people where tenant_id is null or id is null")
 if [ "${NULL_PEOPLE:-0}" -ne 0 ]; then
   echo "Preflight failed: people.tenant_id or people.id NULL rows = $NULL_PEOPLE (must be 0)."
-  FAILED=1
-fi
-NULL_DP=$(run_count "select count(*) from public.driver_profiles where tenant_id is null or id is null or person_id is null")
-if [ "${NULL_DP:-0}" -ne 0 ]; then
-  echo "Preflight failed: driver_profiles critical NULL rows = $NULL_DP (must be 0)."
   FAILED=1
 fi
 NULL_PR=$(run_count "select count(*) from public.person_roles where tenant_id is null or id is null or person_id is null")
