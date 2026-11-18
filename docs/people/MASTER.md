@@ -108,14 +108,14 @@ New trip / plan assignment needs: `drivers.is_active`, no `termination_date` on 
 
 ## 5. Removing the legacy driver tables
 
-End state: `drivers`, `person_work_details`, `driver_phones` are dropped (`driver_profiles` already dropped, migration `pp04_drop_driver_profiles`).
+End state: `drivers` is dropped. Already done 2026-11-18: `driver_profiles` dropped (`pp04`), `driver_person_extensions` renamed `person_work_details` (`pp03`, owner decision A: it stays as the person-keyed work-details table), `driver_phones` replaced by `person_phones` (`pp02`, owner decision B).
 
 | Dropped | Moves to |
 |---|---|
 | `drivers` | hire/term → `people`; "is a driver" → `person_roles.DRIVER` |
 | `driver_profiles` | `person_credentials` (DONE 2026-11-18) |
-| `person_work_details` | `people` columns |
-| `driver_phones` | `people` phone columns |
+| `driver_person_extensions` | renamed `person_work_details` (DONE 2026-11-18, kept as a person-keyed table) |
+| `driver_phones` | `person_phones` (DONE 2026-11-18) |
 
 Before `drivers` can go, these re-point from `driver_id` to `person_id` (composite FK, delete blocked; **fail-closed** — migration stops and lists rows it cannot resolve): `loads`, `trips`, `future_movement_plans`, `driver_equipment_defaults`, `equipment_current_attachments`, `fuel_transactions`, `fuel_card_account_assignments`.
 
