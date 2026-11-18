@@ -100,4 +100,4 @@ Built: `https://{tenant}.truckerp.me/dl-capture/{opaque-token}` (token purpose `
 ## 8. Known code issues (tracked in `TODO.md`, report-first)
 
 - **Canadian dates:** `dl_pdf417._parse_date` still tries `YYYYMMDD`, then `MMDDYYYY`, then `DDMMYYYY`. Rule: Canadian issuer → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → empty for manual entry.
-- **Legacy endpoints:** `POST /api/v1/onboarding/driver-license/ocr` is a placeholder returning nothing, and `POST /api/v1/onboarding/driver-license/confirm` works on the legacy `drivers` row and still mirrors into `driver_profiles`. Neither is called by the web app.
+- **Legacy endpoints:** `POST /api/v1/onboarding/driver-license/ocr` is a placeholder returning nothing, and `POST /api/v1/onboarding/driver-license/confirm` works on the legacy `drivers` row (the `driver_profiles` mirror it described is gone: table dropped 2026-11-18). Neither is called by the web app.

@@ -223,7 +223,7 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **POST** `/api/v1/people/{person_id}/account/remove-workspace-access` — `app/routers/people_account.py:257` · `remove_person_workspace_access` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **PATCH** `/api/v1/people/{person_id}/account/access-level` — `app/routers/people_account.py:288` · `patch_person_workspace_access_level` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **GET** `/api/v1/people` — `app/routers/people_directory.py:137` · `list_people` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
-- [ ] **PATCH** `/api/v1/people/{person_id}/driver-profile` — `app/routers/people_directory.py:182` · `patch_person_driver_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}/driver-profile` — `app/routers/people_directory.py:182` · `patch_person_driver_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · **REMOVED** in commit `e8d83d3` (rename sheet row 4: route, handler and driver_profiles table retired; licence edits use PATCH /people/{person_id})
 - [ ] **GET** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_directory.py:258` · `get_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **PATCH** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_directory.py:273` · `patch_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **GET** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_directory.py:335` · `get_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**

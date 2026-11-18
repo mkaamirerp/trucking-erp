@@ -3,7 +3,7 @@
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`).
 
 **Rule:** one row at a time; rename the file and rewire what calls it; no other code change; a basic module-scoped test, not the whole suite; one report per row in `docs/reports/ec2/`. **Update the Status and Evidence columns in this file in the same commit as each row.**
-**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 9 DONE, 5 PARTIAL (rename done, retire/migration part still open), 12 OPEN, 16 KEEP.
+**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 10 DONE, 4 PARTIAL (3, 8, 12, 17), 12 OPEN (1, 2, 5, 16, 19, 20, 21, 23, 24, 26, 28, 29), 16 KEEP.
 
 Status: DONE = finished as the sheet describes; PARTIAL = the rename or first part is done, the rest is open; OPEN = not started; KEEP = owner said keep as is.
 Not in the table (owner has not picked them): `people.phone` / `zip_code` / `platform_user_id`, and the people_workspace onboarding approval code. Reports are named `docs/reports/ec2/<date>-rename-N-*` or `-rowN-*`.
@@ -13,7 +13,7 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 1 | Change | People | drivers (model, router /api/v1/drivers, schema, table) | Retire after all operational foreign keys, reads, writes and history are migrated to People + person_roles.DRIVER | **OPEN** | STOP report `2026-11-18-0506-rows-1-5-STOP.md` (Decision D); awaiting approval. |
 | 2 | Change | People | driver_phones (model, router, schema, table) | Retire after phones are copied and validated on people | **OPEN** | STOP report `…rows-1-5-STOP.md` (Decision B); awaiting approval. |
 | 3 | Change | People | driver_person_extension (model, router, schema, table); DriverPersonExtensionAdminPanel.tsx | Retire legacy record after moving fields to people; rename panel PersonWorkDetailsPanel | **PARTIAL** | Panel renamed: `698dc6c`, rename-2 report. Legacy record retire still open.  Remaining part in STOP report `…rows-1-5-STOP.md` (Decision A). |
-| 4 | Change | People | DriverProfile / driver_profiles; Casbin people.driver_profile | Retire legacy profiles after credentials migrate; Casbin people.credentials | **PARTIAL** | Casbin name done: `17fe1d1`, rename-6 report. Legacy profiles retire still open.  Remaining part in STOP report `…rows-1-5-STOP.md`. |
+| 4 | Change | People | DriverProfile / driver_profiles; Casbin people.driver_profile | Retire legacy profiles after credentials migrate; Casbin people.credentials | **DONE** | `17fe1d1` (Casbin people.credentials), `e8d83d3` (driver_profiles table, model, route, mirror, UI card retired; migration pp04). Licence is on person_credentials. |
 | 5 | Change | People | driver_id on loads, trips, future_movement_plans, driver_equipment_defaults, equipment_current_attachments, fuel_transactions, fuel_card_account_assignments | Migrate operational links to person_id; keep Payroll driver_id until Payroll checkpoint | **OPEN** | STOP report `…rows-1-5-STOP.md` (Decision C); awaiting approval. |
 | 6 | Change | People | Casbin people.driver_documents; entitlement driver_documents | people.documents (Casbin) and people_documents (entitlement), with consumers migrated | **DONE** | `8a33c71`, rename-5 report (deployed). |
 | 7 | Change | People | Casbin people.drivers | Verify actual policy use, then name it for its real People action (not automatically people.directory) | **DONE** | `8005efc` -> people.driver_roster (owner-chosen); row7 report. |
