@@ -48,7 +48,7 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 |---|---:|---|
 | New registered-route baseline | **444 production-like / 451 including 7 dev routes (reported)** | Claude FastAPI introspection at `a229ab4`; raw manifest to be checked into documentation |
 | Earlier counts | **428 / 430 / 432 (historical)** | 432 may equal 428 source decorators + 4 direct; 430 unreproduced |
-| Router registrations from `app/main.py` | **49** | All listed in registration index below |
+| Router registrations from `app/main.py` | **47 mounted (49 listed; R14 fleet and R20 onboarding REMOVED, kept for history)** | All listed in registration index below; reconciled 2026-11-18 |
 | Distinct mounted router source files | **48** | `people_documents.py` mounted twice |
 | Direct `@app` routes noted | **4** | See direct-route source index below |
 | Registered method/path count | **451 source-derived** = **444 production-like + 7 conditional dev** | Exactly matches Claude's reported method counts; actual scratch `app.routes` export not compared row by row |
@@ -56,6 +56,7 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 | Fully statically reviewed routes | **0** | Checkboxes only after documented trace |
 | Reviewed with risk/test outstanding | **0** | Separate from “secure” |
 | Deferred Payroll routes | **26** | Individually present and unchecked; 16 payroll + 10 pay runs |
+| **FastAPI reconciliation 2026-11-18 (`people-slice-1`)** | **441 registered API routes** (one-off isolated import, `ENVIRONMENT=test`) + 7 conditional dev-tools (not mounted in that import; verified from router source) + 3 **REMOVED** entries (`GET /api/v1/fleet` `70721a2`; `POST /api/v1/onboarding/driver-license/ocr` and `/confirm` `3e792f8`) = **451 ledger rows**; 0 unmatched, 0 duplicate method/path keys in the ledger; 5 framework entries (`/openapi.json`, `/docs`, `/docs/oauth2-redirect`, `/redoc`, `/static`) intentionally not ledgered | Path, file, handler and decorator line of every row compared with the registered route; the 4 direct routes are repeated in the source index (lines 145-148) by design |
 | Unreconciled/duplicate/conditional entries | **0 duplicate method/path keys in this ledger; 7 conditional dev; 430 historical count unreproduced** | Confirm exact row parity with Claude's FastAPI export; source-derived counting alone does not settle runtime registration |
 
 **Completeness rule:** All routes must appear in the manifest and the ledger, including public routes and explicitly deferred Payroll. *Audit complete* requires every active non-deferred route to have a checked, evidenced result, every deferred route counted, and no unexplained count difference. A status of `RISK-OPEN` must not be mistaken for remediation.
@@ -90,62 +91,62 @@ The **People → Access** screen manages policies; it is not a separate evaluato
 
 These are source registration **units** seen in `app/main.py`, not 49 routes. A checkbox here is marked only when **all route entries for that registration** have been reconciled against the canonical registered-route ledger. None is reviewed yet.
 
-- [ ] **R01** — `app/routers/health.py` · `router` · include prefix `/api/v1` · `app/main.py:166`
-- [ ] **R02** — `app/routers/public_signup.py` · `router` · `app/main.py:167`
-- [ ] **R03** — `app/routers/workspace_intake.py` · `router` · include prefix `/api/v1/public` · `app/main.py:168`
-- [ ] **R04** — `app/routers/platform_tenants.py` · `router` · `app/main.py:169`
-- [ ] **R05** — `app/routers/platform_admin_auth.py` · `router` · `app/main.py:170`
-- [ ] **R06** — `app/routers/platform_extraction_learning.py` · `router` · `app/main.py:171`
-- [ ] **R07** — `app/routers/platform_global_booking_brokers.py` · `router` · `app/main.py:172`
-- [ ] **R08** — `app/routers/platform_diagnostics.py` · `router` · `app/main.py:173`
-- [ ] **R09** — `app/routers/platform_testing.py` · `router` · `app/main.py:174`
-- [ ] **R10** — `app/routers/drivers.py` · `router` · include prefix `/api/v1` · `app/main.py:175`
-- [ ] **R11** — `app/routers/driver_person_extension.py` · `router` · include prefix `/api/v1` · `app/main.py:176`
-- [ ] **R12** — `app/routers/people_account.py` · `router` · `app/main.py:177`
-- [ ] **R13** — `app/routers/people_workspace.py` · `router` · `app/main.py:178`
-- [ ] **R14** — `app/routers/fleet.py` · `router` · include prefix `/api/v1` · `app/main.py:179`
-- [ ] **R15** — `app/routers/driver_phones.py` · `router` · include prefix `/api/v1` · `app/main.py:180`
-- [ ] **R16** — `app/routers/people_documents.py` · `router` · include prefix `/api/v1` · `app/main.py:181`
-- [ ] **R17** — `app/routers/people_documents.py` · `upload_public_router` · `app/main.py:182`
-- [ ] **R18** — `app/routers/admin_onboarding.py` · `router` · `app/main.py:183`
-- [ ] **R19** — `app/routers/driver_onboarding.py` · `router` · `app/main.py:184`
-- [ ] **R20** — `app/routers/onboarding.py` · `router` · `app/main.py:185`
-- [ ] **R21** — `app/routers/meta.py` · `router` · `app/main.py:186`
-- [ ] **R22** — `app/routers/payroll.py` · `router` · `app/main.py:187`
-- [ ] **R23** — `app/routers/pay_runs.py` · `router` · `app/main.py:188`
-- [ ] **R24** — `app/routers/me.py` · `router` · `app/main.py:189`
-- [ ] **R25** — `app/routers/auth.py` · `router` · `app/main.py:190`
-- [ ] **R26** — `app/routers/brokers.py` · `router` · include prefix `/api/v1` · `app/main.py:191`
-- [ ] **R27** — `app/routers/customs_brokers.py` · `router` · include prefix `/api/v1` · `app/main.py:192`
-- [ ] **R28** — `app/routers/loads.py` · `router` · include prefix `/api/v1` · `app/main.py:193`
-- [ ] **R29** — `app/routers/load_workspace_drafts.py` · `router` · include prefix `/api/v1` · `app/main.py:194`
-- [ ] **R30** — `app/routers/terminals.py` · `router` · include prefix `/api/v1` · `app/main.py:195`
-- [ ] **R31** — `app/routers/trips.py` · `router` · include prefix `/api/v1` · `app/main.py:196`
-- [ ] **R32** — `app/routers/future_movement_plans.py` · `router` · include prefix `/api/v1` · `app/main.py:197`
-- [ ] **R33** — `app/routers/load_lab.py` · `router` · include prefix `/api/v1` · `app/main.py:198`
-- [ ] **R34** — `app/routers/audit_events.py` · `router` · include prefix `/api/v1` · `app/main.py:199`
-- [ ] **R35** — `app/routers/dispatch.py` · `router` · include prefix `/api/v1` · `app/main.py:200`
-- [ ] **R36** — `app/routers/trucks.py` · `router` · include prefix `/api/v1` · `app/main.py:201`
-- [ ] **R37** — `app/routers/trailers.py` · `router` · include prefix `/api/v1` · `app/main.py:202`
-- [ ] **R38** — `app/routers/dashboard.py` · `router` · include prefix `/api/v1` · `app/main.py:203`
-- [ ] **R39** — `app/routers/dev_tools.py` · `router` · `app/main.py:206` · **Dev/CI conditional registration**
-- [ ] **R40** — `app/routers/dev_tools_db.py` · `router` · `app/main.py:207` · **Dev/CI conditional registration**
-- [ ] **R41** — `app/routers/tenant_admin.py` · `router` · `app/main.py:208`
-- [ ] **R42** — `app/routers/rbac_admin.py` · `router` · `app/main.py:209`
-- [ ] **R43** — `app/routers/dispatch_numbering_admin.py` · `router` · `app/main.py:210`
-- [ ] **R44** — `app/routers/admin_email_config.py` · `router` · `app/main.py:211`
-- [ ] **R45** — `app/routers/fuel.py` · `router` · include prefix `/api/v1` · `app/main.py:212`
-- [ ] **R46** — `app/routers/tolls.py` · `router` · include prefix `/api/v1` · `app/main.py:213`
-- [ ] **R47** — `app/routers/email_threads.py` · `router` · include prefix `/api/v1` · `app/main.py:214`
-- [ ] **R48** — `app/routers/gmail_pubsub.py` · `router` · include prefix `/api/v1` · `app/main.py:215`
-- [ ] **R49** — `app/routers/microsoft_graph_webhook.py` · `router` · include prefix `/api/v1` · `app/main.py:216`
+- [ ] **R01** — `app/routers/health.py` · `router` · include prefix `/api/v1` · `app/main.py:164`
+- [ ] **R02** — `app/routers/public_signup.py` · `router` · `app/main.py:165`
+- [ ] **R03** — `app/routers/workspace_intake.py` · `router` · include prefix `/api/v1/public` · `app/main.py:166`
+- [ ] **R04** — `app/routers/platform_tenants.py` · `router` · `app/main.py:167`
+- [ ] **R05** — `app/routers/platform_admin_auth.py` · `router` · `app/main.py:168`
+- [ ] **R06** — `app/routers/platform_extraction_learning.py` · `router` · `app/main.py:169`
+- [ ] **R07** — `app/routers/platform_global_booking_brokers.py` · `router` · `app/main.py:170`
+- [ ] **R08** — `app/routers/platform_diagnostics.py` · `router` · `app/main.py:171`
+- [ ] **R09** — `app/routers/platform_testing.py` · `router` · `app/main.py:172`
+- [ ] **R10** — `app/routers/drivers.py` · `router` · include prefix `/api/v1` · `app/main.py:173`
+- [ ] **R11** — `app/routers/driver_person_extension.py` · `router` · include prefix `/api/v1` · `app/main.py:174`
+- [ ] **R12** — `app/routers/people_account.py` · `router` · `app/main.py:175`
+- [ ] **R13** — `app/routers/people_directory.py` · `router` · `app/main.py:176`
+- [ ] **R14** — `app/routers/fleet.py` · `router` · include prefix `/api/v1` · `app/main.py:179` · **REMOVED** in commit `70721a2` (registration and source file deleted)
+- [ ] **R15** — `app/routers/driver_phones.py` · `router` · include prefix `/api/v1` · `app/main.py:177`
+- [ ] **R16** — `app/routers/people_documents.py` · `router` · include prefix `/api/v1` · `app/main.py:178`
+- [ ] **R17** — `app/routers/people_documents.py` · `upload_public_router` · `app/main.py:179`
+- [ ] **R18** — `app/routers/application_onboarding_admin.py` · `router` · `app/main.py:180`
+- [ ] **R19** — `app/routers/application_onboarding.py` · `router` · `app/main.py:181`
+- [ ] **R20** — `app/routers/onboarding.py` · `router` · `app/main.py:185` · **REMOVED** in commit `3e792f8` (registration and source file deleted)
+- [ ] **R21** — `app/routers/meta.py` · `router` · `app/main.py:182`
+- [ ] **R22** — `app/routers/payroll.py` · `router` · `app/main.py:183`
+- [ ] **R23** — `app/routers/pay_runs.py` · `router` · `app/main.py:184`
+- [ ] **R24** — `app/routers/me.py` · `router` · `app/main.py:185`
+- [ ] **R25** — `app/routers/auth.py` · `router` · `app/main.py:186`
+- [ ] **R26** — `app/routers/brokers.py` · `router` · include prefix `/api/v1` · `app/main.py:187`
+- [ ] **R27** — `app/routers/customs_brokers.py` · `router` · include prefix `/api/v1` · `app/main.py:188`
+- [ ] **R28** — `app/routers/loads.py` · `router` · include prefix `/api/v1` · `app/main.py:189`
+- [ ] **R29** — `app/routers/load_workspace_drafts.py` · `router` · include prefix `/api/v1` · `app/main.py:190`
+- [ ] **R30** — `app/routers/terminals.py` · `router` · include prefix `/api/v1` · `app/main.py:191`
+- [ ] **R31** — `app/routers/trips.py` · `router` · include prefix `/api/v1` · `app/main.py:192`
+- [ ] **R32** — `app/routers/future_movement_plans.py` · `router` · include prefix `/api/v1` · `app/main.py:193`
+- [ ] **R33** — `app/routers/load_lab.py` · `router` · include prefix `/api/v1` · `app/main.py:194`
+- [ ] **R34** — `app/routers/audit_events.py` · `router` · include prefix `/api/v1` · `app/main.py:195`
+- [ ] **R35** — `app/routers/dispatch.py` · `router` · include prefix `/api/v1` · `app/main.py:196`
+- [ ] **R36** — `app/routers/trucks.py` · `router` · include prefix `/api/v1` · `app/main.py:197`
+- [ ] **R37** — `app/routers/trailers.py` · `router` · include prefix `/api/v1` · `app/main.py:198`
+- [ ] **R38** — `app/routers/dashboard.py` · `router` · include prefix `/api/v1` · `app/main.py:199`
+- [ ] **R39** — `app/routers/dev_tools.py` · `router` · `app/main.py:202` · **Dev/CI conditional registration**
+- [ ] **R40** — `app/routers/dev_tools_db.py` · `router` · `app/main.py:203` · **Dev/CI conditional registration**
+- [ ] **R41** — `app/routers/tenant_admin.py` · `router` · `app/main.py:204`
+- [ ] **R42** — `app/routers/rbac_admin.py` · `router` · `app/main.py:205`
+- [ ] **R43** — `app/routers/dispatch_numbering_admin.py` · `router` · `app/main.py:206`
+- [ ] **R44** — `app/routers/admin_email_config.py` · `router` · `app/main.py:207`
+- [ ] **R45** — `app/routers/fuel.py` · `router` · include prefix `/api/v1` · `app/main.py:208`
+- [ ] **R46** — `app/routers/tolls.py` · `router` · include prefix `/api/v1` · `app/main.py:209`
+- [ ] **R47** — `app/routers/email_threads.py` · `router` · include prefix `/api/v1` · `app/main.py:210`
+- [ ] **R48** — `app/routers/gmail_pubsub.py` · `router` · include prefix `/api/v1` · `app/main.py:211`
+- [ ] **R49** — `app/routers/microsoft_graph_webhook.py` · `router` · include prefix `/api/v1` · `app/main.py:212`
 
 ### Direct application routes (source-only index)
 
-- [ ] **GET** `/dashboard` — `app/main.py:225`
-- [ ] **GET** `/` — `app/main.py:240`
-- [ ] **GET** `/healthz` — `app/main.py:245`
-- [ ] **GET** `/api/v1/healthz` — `app/main.py:250`
+- [ ] **GET** `/dashboard` — `app/main.py:221`
+- [ ] **GET** `/` — `app/main.py:236`
+- [ ] **GET** `/healthz` — `app/main.py:241`
+- [ ] **GET** `/api/v1/healthz` — `app/main.py:246`
 
 Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirect` and other framework-provided paths are counted in the authoritative denominator. Do not silently equate a direct `@app` declaration with the framework's generated routes.
 
@@ -221,22 +222,22 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **POST** `/api/v1/people/{person_id}/account/reactivate` — `app/routers/people_account.py:239` · `reactivate_person_workspace_access` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **POST** `/api/v1/people/{person_id}/account/remove-workspace-access` — `app/routers/people_account.py:257` · `remove_person_workspace_access` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 - [ ] **PATCH** `/api/v1/people/{person_id}/account/access-level` — `app/routers/people_account.py:288` · `patch_person_workspace_access_level` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/people` — `app/routers/people_workspace.py:137` · `list_people` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
-- [ ] **PATCH** `/api/v1/people/{person_id}/driver-profile` — `app/routers/people_workspace.py:182` · `patch_person_driver_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_workspace.py:258` · `get_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PATCH** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_workspace.py:273` · `patch_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_workspace.py:335` · `get_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PATCH** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_workspace.py:359` · `patch_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/people/{person_id}/audit-log` — `app/routers/people_workspace.py:428` · `list_person_maintenance_audit_log` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/people/{person_id}` — `app/routers/people_workspace.py:489` · `get_person_detail` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
-- [ ] **GET** `/api/v1/people/{person_id}/hire-packets` — `app/routers/people_workspace.py:506` · `list_person_hire_packets` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/people/{person_id}/hire-packets/file` — `app/routers/people_workspace.py:536` · `get_person_hire_packet_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/people/{person_id}/request-documents` — `app/routers/people_workspace.py:560` · `_public_request_base_url` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-06
-- [ ] **POST** `/api/v1/people/{person_id}/suspend` — `app/routers/people_workspace.py:667` · `suspend_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/people/{person_id}/disable` — `app/routers/people_workspace.py:705` · `disable_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/people/{person_id}/reactivate` — `app/routers/people_workspace.py:738` · `reactivate_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PATCH** `/api/v1/people/{person_id}` — `app/routers/people_workspace.py:771` · `patch_person_core` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/fleet` — `app/routers/fleet.py:22` · `get_fleet` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people` — `app/routers/people_directory.py:137` · `list_people` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
+- [ ] **PATCH** `/api/v1/people/{person_id}/driver-profile` — `app/routers/people_directory.py:182` · `patch_person_driver_profile` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_directory.py:258` · `get_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}/compensation-setup` — `app/routers/people_directory.py:273` · `patch_person_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_directory.py:335` · `get_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}/driver-role-configuration` — `app/routers/people_directory.py:359` · `patch_person_driver_role_configuration` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/audit-log` — `app/routers/people_directory.py:428` · `list_person_maintenance_audit_log` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}` — `app/routers/people_directory.py:489` · `get_person_detail` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: DESIGN-01
+- [ ] **GET** `/api/v1/people/{person_id}/hire-packets` — `app/routers/people_directory.py:506` · `list_person_hire_packets` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/people/{person_id}/hire-packets/file` — `app/routers/people_directory.py:536` · `get_person_hire_packet_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/request-documents` — `app/routers/people_directory.py:560` · `_public_request_base_url` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: WIRE-06
+- [ ] **POST** `/api/v1/people/{person_id}/suspend` — `app/routers/people_directory.py:667` · `suspend_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/disable` — `app/routers/people_directory.py:705` · `disable_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/people/{person_id}/reactivate` — `app/routers/people_directory.py:738` · `reactivate_person` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/people/{person_id}` — `app/routers/people_directory.py:771` · `patch_person_core` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/fleet` — `app/routers/fleet.py:22` · `get_fleet` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · **REMOVED** in commit `70721a2` (route and source file deleted; entry kept for history)
 
 ### Router registrations 15–21
 
@@ -253,43 +254,43 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **GET** `/api/v1/people-documents/{document_id}/files/{file_id}/download` — `app/routers/people_documents.py:430` · `download_people_document_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-01
 - [ ] **GET** `/api/v1/people-document-upload/session` — `app/routers/people_documents.py:470` · `get_people_document_upload_session` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
 - [ ] **POST** `/api/v1/people-document-upload/upload` — `app/routers/people_documents.py:517` · `upload_people_document_via_token` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
-- [ ] **POST** `/api/v1/admin/onboarding/invite-check` — `app/routers/admin_onboarding.py:169` · `invite_check` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/admin/onboarding/invite-link` — `app/routers/admin_onboarding.py:281` · `create_invite_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/admin/onboarding/applications/{application_id}/resend-link` — `app/routers/admin_onboarding.py:337` · `resend_invite_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/admin/onboarding/applications/{application_id}/reject-again` — `app/routers/admin_onboarding.py:407` · `reject_again` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applicant/application` — `app/routers/driver_onboarding.py:1406` · `get_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applicant/application/events` — `app/routers/driver_onboarding.py:1426` · `stream_applicant_application_events` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PUT** `/api/v1/driver-onboarding/applicant/application` — `app/routers/driver_onboarding.py:1469` · `update_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/intake` — `app/routers/driver_onboarding.py:1516` · `save_applicant_intake` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/reset` — `app/routers/driver_onboarding.py:1589` · `reset_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-upload` — `app/routers/driver_onboarding.py:1638` · `upload_applicant_dl` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-confirm` — `app/routers/driver_onboarding.py:1667` · `confirm_applicant_dl` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applicant/dl-capture/{token}` — `app/routers/driver_onboarding.py:1701` · `get_dl_capture_session` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/dl-capture/{token}/upload` — `app/routers/driver_onboarding.py:1729` · `upload_dl_capture_side` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/dl-capture/{token}/confirm` — `app/routers/driver_onboarding.py:1805` · `confirm_dl_capture_side` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applicant/dl-capture/{token}/file` — `app/routers/driver_onboarding.py:1874` · `get_dl_capture_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/dl-capture-link` — `app/routers/driver_onboarding.py:1949` · `issue_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-capture-link` — `app/routers/driver_onboarding.py:1968` · `issue_applicant_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/dl-capture-link/email` — `app/routers/driver_onboarding.py:2011` · `email_applicant_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applicant/application/file` — `app/routers/driver_onboarding.py:2055` · `get_applicant_application_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applicant/application/document-upload` — `app/routers/driver_onboarding.py:2118` · `upload_applicant_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applications` — `app/routers/driver_onboarding.py:2354` · `list_person_applications` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/mark-admin-review-engaged` — `app/routers/driver_onboarding.py:2423` · `mark_admin_review_engaged` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}` — `app/routers/driver_onboarding.py:2451` · `get_person_application_admin` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PATCH** `/api/v1/driver-onboarding/applications/{application_id}/review-fields` — `app/routers/driver_onboarding.py:2589` · `patch_person_application_review_fields` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/request-documents` — `app/routers/driver_onboarding.py:2636` · `request_person_application_documents` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/documents/accept` — `app/routers/driver_onboarding.py:2718` · `set_person_application_document_acceptance` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/document-upload` — `app/routers/driver_onboarding.py:2759` · `admin_upload_person_application_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/file` — `app/routers/driver_onboarding.py:2798` · `get_admin_application_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/materialize-person-for-combined-setup` — `app/routers/driver_onboarding.py:2827` · `materialize_person_for_combined_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/combined-approve-readiness` — `app/routers/driver_onboarding.py:2878` · `get_combined_approve_readiness` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/approve` — `app/routers/driver_onboarding.py:2919` · `approve_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/reject` — `app/routers/driver_onboarding.py:3058` · `reject_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/driver-onboarding/applications/{application_id}/compensation-setup` — `app/routers/driver_onboarding.py:3102` · `get_application_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PUT** `/api/v1/driver-onboarding/applications/{application_id}/compensation-setup` — `app/routers/driver_onboarding.py:3139` · `put_application_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/driver-onboarding/applications/{application_id}/complete-onboarding` — `app/routers/driver_onboarding.py:3201` · `complete_person_application_onboarding` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/onboarding/driver-license/ocr` — `app/routers/onboarding.py:35` · `driver_license_ocr` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **POST** `/api/v1/onboarding/driver-license/confirm` — `app/routers/onboarding.py:45` · `driver_license_confirm` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/invite-check` — `app/routers/application_onboarding_admin.py:169` · `invite_check` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/invite-link` — `app/routers/application_onboarding_admin.py:281` · `create_invite_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/applications/{application_id}/resend-link` — `app/routers/application_onboarding_admin.py:337` · `resend_invite_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/admin/onboarding/applications/{application_id}/reject-again` — `app/routers/application_onboarding_admin.py:407` · `reject_again` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applicant/application` — `app/routers/application_onboarding.py:1406` · `get_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applicant/application/events` — `app/routers/application_onboarding.py:1426` · `stream_applicant_application_events` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/application-onboarding/applicant/application` — `app/routers/application_onboarding.py:1469` · `update_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/intake` — `app/routers/application_onboarding.py:1516` · `save_applicant_intake` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/reset` — `app/routers/application_onboarding.py:1589` · `reset_applicant_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/dl-upload` — `app/routers/application_onboarding.py:1638` · `upload_applicant_dl` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/dl-confirm` — `app/routers/application_onboarding.py:1667` · `confirm_applicant_dl` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applicant/dl-capture/{token}` — `app/routers/application_onboarding.py:1701` · `get_dl_capture_session` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/dl-capture/{token}/upload` — `app/routers/application_onboarding.py:1729` · `upload_dl_capture_side` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/dl-capture/{token}/confirm` — `app/routers/application_onboarding.py:1805` · `confirm_dl_capture_side` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applicant/dl-capture/{token}/file` — `app/routers/application_onboarding.py:1874` · `get_dl_capture_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/dl-capture-link` — `app/routers/application_onboarding.py:1949` · `issue_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/dl-capture-link` — `app/routers/application_onboarding.py:1968` · `issue_applicant_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/dl-capture-link/email` — `app/routers/application_onboarding.py:2011` · `email_applicant_dl_capture_link` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applicant/application/file` — `app/routers/application_onboarding.py:2055` · `get_applicant_application_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applicant/application/document-upload` — `app/routers/application_onboarding.py:2118` · `upload_applicant_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applications` — `app/routers/application_onboarding.py:2354` · `list_person_applications` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/mark-admin-review-engaged` — `app/routers/application_onboarding.py:2423` · `mark_admin_review_engaged` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applications/{application_id}` — `app/routers/application_onboarding.py:2451` · `get_person_application_admin` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PATCH** `/api/v1/application-onboarding/applications/{application_id}/review-fields` — `app/routers/application_onboarding.py:2589` · `patch_person_application_review_fields` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/request-documents` — `app/routers/application_onboarding.py:2636` · `request_person_application_documents` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/documents/accept` — `app/routers/application_onboarding.py:2718` · `set_person_application_document_acceptance` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/document-upload` — `app/routers/application_onboarding.py:2759` · `admin_upload_person_application_document` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applications/{application_id}/file` — `app/routers/application_onboarding.py:2798` · `get_admin_application_file` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/materialize-person-for-combined-setup` — `app/routers/application_onboarding.py:2827` · `materialize_person_for_combined_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applications/{application_id}/combined-approve-readiness` — `app/routers/application_onboarding.py:2878` · `get_combined_approve_readiness` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/approve` — `app/routers/application_onboarding.py:2919` · `approve_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/reject` — `app/routers/application_onboarding.py:3058` · `reject_person_application` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/application-onboarding/applications/{application_id}/compensation-setup` — `app/routers/application_onboarding.py:3102` · `get_application_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **PUT** `/api/v1/application-onboarding/applications/{application_id}/compensation-setup` — `app/routers/application_onboarding.py:3139` · `put_application_compensation_setup` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/application-onboarding/applications/{application_id}/complete-onboarding` — `app/routers/application_onboarding.py:3201` · `complete_person_application_onboarding` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **POST** `/api/v1/onboarding/driver-license/ocr` — `app/routers/onboarding.py:35` · `driver_license_ocr` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · **REMOVED** in commit `3e792f8` (route and source file deleted; entry kept for history)
+- [ ] **POST** `/api/v1/onboarding/driver-license/confirm` — `app/routers/onboarding.py:45` · `driver_license_confirm` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · **REMOVED** in commit `3e792f8` (route and source file deleted; entry kept for history)
 - [ ] **GET** `/api/v1/meta/roles` — `app/routers/meta.py:17` · `list_roles` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 
 ### Router registrations 22–28
@@ -625,10 +626,10 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 
 ### Direct application routes
 
-- [ ] **GET** `/dashboard` — `app/main.py:225` · `serve_dashboard` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · static HTML shell (reported)
-- [ ] **GET** `/` — `app/main.py:240` · `root` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/healthz` — `app/main.py:245` · `healthz` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **GET** `/api/v1/healthz` — `app/main.py:250` · `healthz_v1` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/dashboard` — `app/main.py:221` · `serve_dashboard` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · static HTML shell (reported)
+- [ ] **GET** `/` — `app/main.py:236` · `root` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/healthz` — `app/main.py:241` · `healthz` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/healthz` — `app/main.py:246` · `healthz_v1` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
 
 ## Linked issue register — independent of route review
 
@@ -685,5 +686,6 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 | People/Loads/Trips service checkpoint | Linked P1–P8, L1–L5, T1–T3 with code-supported findings and unresolved tests; canonical ledger still not generated | `people-slice-1` source review | **No** | **0** | **RISK-OPEN / TEST-PENDING**, see linked report | GPT-6 |
 | Route manifest + correction checkpoint | Claude reports 444 production-like / 451 incl. dev at `a229ab4`; SEC-02/SEC-03 refuted and WIRE-06 registered | `a229ab4` report | **Partially; 430 historical unresolved** | **0** | P5 permission and WIRE-06 open | Claude report / GPT-6 documentation |
 | Source-derived route ledger populated | **451 unique method/path rows** traced from pinned router decorators and mounts; 7 DEV-ONLY, 26 Payroll DEFERRED, 0 duplicate method/path keys; FastAPI export row comparison pending | `a229ab4` source | **Counts match; row parity not tested** | **0** | Existing issue IDs linked without closing issues | GPT-6 |
+| Naming cleanup reconciliation (docs only) | All 451 ledger rows compared with registered FastAPI routes: 30 `driver-onboarding` URLs -> `application-onboarding`; files `driver_onboarding.py` -> `application_onboarding.py`, `people_workspace.py` -> `people_directory.py`; handler names/line numbers refreshed; 3 routes marked REMOVED with commits; statuses, checkboxes and issue references unchanged | `people-slice-1` | **Yes (441 + 7 dev + 3 removed)** | **0** | Unchanged | Claude |
 
 > **Boundary:** No backend code, RBAC policy, config, database, UI, or enforcement toggle was changed by creating this tracker.
