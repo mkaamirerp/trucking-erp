@@ -274,7 +274,7 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         tenant_session: AsyncSession,
         demo_tenant_id: int,
     ) -> None:
-        """MVP mismatch: workflow is not DRIVER — do not materialize DriverProfile/drivers."""
+        """MVP mismatch: workflow is not DRIVER — do not materialize drivers."""
         suffix = uuid.uuid4().hex[:10]
         email = f"mismatch.{suffix}@phase1-test.invalid"
         app_row = PersonApplication(

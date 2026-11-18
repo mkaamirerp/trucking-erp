@@ -23,7 +23,7 @@ from app.models.platform import (
 )
 from app.utils.auth_identity import normalize_auth_email
 from app.models.tenant_auth import TenantUser
-from app.models.person import DriverProfile, Person
+from app.models.person import Person
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
 from app.models.person import (
@@ -32,7 +32,6 @@ from app.models.person import (
     PEOPLE_STATUS_SUSPENDED,
 )
 from app.schemas.people_workspace import (
-    DriverProfilePatch,
     PeopleAuditLogEntryOut,
     PeopleCorePatch,
     PeopleDetailOut,
@@ -74,7 +73,6 @@ from app.services.people_workspace import (
     people_search_filter,
     person_has_active_driver_role,
     set_person_status,
-    sync_driver_profile_license_from_person,
     validate_people_core_patch_field_value,
     sync_operational_drivers_core_from_person,
     write_people_patch_audit,
@@ -177,82 +175,6 @@ async def list_people(
         people=list(rows),
         owner_person_ids=owner_person_ids,
     )
-
-
-@router.patch("/{person_id}/driver-profile", response_model=PeoplePatchResultOut)
-async def patch_person_driver_profile(
-    person_id: int,
-    payload: DriverProfilePatch,
-    request: Request,
-    tenant_id: int = Depends(require_tenant),
-    current_user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_tenant_db),
-):
-    """Update `driver_profiles` license fields (D2: no copy onto operational ``drivers``)."""
-    _require_admin(current_user)
-    person = await db.scalar(
-        select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
-    )
-    if not person:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    if not await person_has_active_driver_role(db, tenant_id=tenant_id, person_id=person_id):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Driver profile edits require an active DRIVER role on this person",
-        )
-
-    data = payload.model_dump(exclude_unset=True)
-    if not data:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
-
-    dp = await db.scalar(
-        select(DriverProfile)
-        .where(DriverProfile.tenant_id == tenant_id, DriverProfile.person_id == person_id)
-        .with_for_update()
-    )
-    if dp is None:
-        dp = DriverProfile(
-            tenant_id=tenant_id,
-            person_id=person_id,
-            license_number=None,
-            license_region=None,
-            license_expiry=None,
-            is_active=True,
-        )
-        db.add(dp)
-        await db.flush()
-
-    changed: dict[str, Any] = {}
-    touched_keys: set[str] = set()
-    for key in ("license_number", "license_region", "license_expiry", "is_active"):
-        if key not in data:
-            continue
-        new_val = data[key]
-        old = getattr(dp, key)
-        if old != new_val:
-            changed[key] = {"before": old, "after": new_val}
-            setattr(dp, key, new_val)
-            touched_keys.add(key)
-
-    if not changed:
-        detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
-
-    synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
-
-    await _commit_people_maintenance(
-        db,
-        tenant_id=tenant_id,
-        person_id=person_id,
-        actor_user_id=current_user.member_id,
-        changed=changed,
-        request=request,
-        action="people_driver_profile_patch",
-    )
-    await db.refresh(person)
-    await db.refresh(dp)
-    detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
-    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=synced)
 
 
 @router.get("/{person_id}/compensation-setup", response_model=PersonCompensationSetupOut)
@@ -882,12 +804,6 @@ async def patch_person_core(
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
     synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
-    await sync_driver_profile_license_from_person(
-        db,
-        tenant_id=tenant_id,
-        person=person,
-        changed_keys=set(credential_changed.keys()),
-    )
 
     try:
         await db.flush()

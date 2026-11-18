@@ -14,7 +14,6 @@ from app.deps.auth import get_current_user
 logger = logging.getLogger(__name__)
 from app.models.driver import Driver
 from app.models.load import Load, LoadStop
-from app.models.person import DriverProfile
 from app.schemas.dispatch_hints import DriverAssignmentHintsOut
 from app.services.equipment_assignment_context import (
     assignment_suggestion_to_hints,
@@ -30,7 +29,6 @@ from app.policies.people_first_operational_projection import (
 )
 from app.services.people_workspace import (
     apply_people_first_dispatch_roster_filters,
-    batch_driver_profiles_for_people,
     batch_people_for_operational_drivers,
 )
 from app.models.person_credential import CREDENTIAL_TYPE_CDL
@@ -92,14 +90,8 @@ async def create_driver(
     db.add(driver)
     await db.commit()
     await db.refresh(driver)
-    profile = await db.scalar(
-        select(DriverProfile).where(
-            DriverProfile.tenant_id == tenant_id,
-            DriverProfile.person_id == int(payload.person_id),
-        )
-    )
     cdl = await _current_cdl_for_person(db, tenant_id, int(payload.person_id))
-    return driver_row_to_out(driver, person=person, profile=profile, cdl=cdl)
+    return driver_row_to_out(driver, person=person, cdl=cdl)
 
 @router.get("", response_model=list[DriverListOut])
 async def list_drivers(
@@ -157,7 +149,6 @@ async def list_drivers(
     rows = list(result.scalars().all())
     people_by_id = await batch_people_for_operational_drivers(db, tenant_id, rows)
     person_ids = {int(d.person_id) for d in rows if d.person_id is not None}
-    profiles_by_person = await batch_driver_profiles_for_people(db, tenant_id, person_ids)
     from app.services.person_credentials import batch_current_cdl_for_people
 
     cdl_by_person = await batch_current_cdl_for_people(db, tenant_id=tenant_id, person_ids=person_ids)
@@ -166,7 +157,6 @@ async def list_drivers(
             driver_row_to_list_out(
                 d,
                 person=people_by_id.get(int(d.person_id)) if d.person_id is not None else None,
-                profile=profiles_by_person.get(int(d.person_id)) if d.person_id is not None else None,
                 cdl=cdl_by_person.get(int(d.person_id)) if d.person_id is not None else None,
             )
             for d in rows
@@ -212,7 +202,6 @@ async def get_driver(
     if not driver:
         raise HTTPException(status_code=404, detail="Driver not found")
     person: Person | None = None
-    profile: DriverProfile | None = None
     if driver.person_id is not None:
         person = await db.scalar(
             select(Person).where(
@@ -220,18 +209,12 @@ async def get_driver(
                 Person.id == driver.person_id,
             )
         )
-        profile = await db.scalar(
-            select(DriverProfile).where(
-                DriverProfile.tenant_id == tenant_id,
-                DriverProfile.person_id == driver.person_id,
-            )
-        )
     cdl = (
         await _current_cdl_for_person(db, tenant_id, int(driver.person_id))
         if driver.person_id is not None
         else None
     )
-    return driver_row_to_out(driver, person=person, profile=profile, cdl=cdl)
+    return driver_row_to_out(driver, person=person, cdl=cdl)
 
 @router.patch("/{driver_id}", response_model=DriverOut, dependencies=[Depends(require_tenant_admin)])
 async def update_driver(
@@ -260,7 +243,7 @@ async def update_driver(
                         person_id=int(driver.person_id),
                         blocked_fields=blocked,
                         operational_table="drivers",
-                        workspace_edit_hint="person core fields and driver profile (license)",
+                        workspace_edit_hint="person core fields and licence credentials",
                         operational_fields_hint="is_active, hire_date, termination_date",
                         stable_api_code="use_people_workspace_for_driver_master_data",
                     ),
@@ -284,7 +267,7 @@ async def update_driver(
                     person_id=int(driver.person_id),
                     blocked_fields=blocked,
                     operational_table="drivers",
-                    workspace_edit_hint="person core fields and driver profile (license)",
+                    workspace_edit_hint="person core fields and licence credentials",
                     operational_fields_hint="is_active, hire_date, termination_date",
                     stable_api_code="use_people_workspace_for_driver_master_data",
                 ),
@@ -311,23 +294,16 @@ async def update_driver(
     await db.commit()
     await db.refresh(driver)
     person: Person | None = None
-    profile: DriverProfile | None = None
     if driver.person_id is not None:
         person = await db.scalar(
             select(Person).where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
-        )
-        profile = await db.scalar(
-            select(DriverProfile).where(
-                DriverProfile.tenant_id == tenant_id,
-                DriverProfile.person_id == driver.person_id,
-            )
         )
     cdl = (
         await _current_cdl_for_person(db, tenant_id, int(driver.person_id))
         if driver.person_id is not None
         else None
     )
-    return driver_row_to_out(driver, person=person, profile=profile, cdl=cdl)
+    return driver_row_to_out(driver, person=person, cdl=cdl)
 
 @router.api_route("/{driver_id}", methods=["DELETE"], include_in_schema=False)
 async def delete_driver(driver_id: int):
@@ -414,18 +390,16 @@ async def driver_summary(
         return None
 
     person: Person | None = None
-    profile: DriverProfile | None = None
     if driver.person_id is not None:
         person = await db.scalar(
             select(Person).where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
         )
-        profile = await db.scalar(
-            select(DriverProfile).where(
-                DriverProfile.tenant_id == tenant_id,
-                DriverProfile.person_id == driver.person_id,
-            )
-        )
-    contact = driver_row_to_list_out(driver, person=person, profile=profile)
+    cdl = (
+        await _current_cdl_for_person(db, tenant_id, int(driver.person_id))
+        if driver.person_id is not None
+        else None
+    )
+    contact = driver_row_to_list_out(driver, person=person, cdl=cdl)
     driver_data = {
         "id": driver.id,
         "license_number": contact.license_number,

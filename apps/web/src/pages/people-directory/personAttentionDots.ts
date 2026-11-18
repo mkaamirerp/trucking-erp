@@ -8,7 +8,7 @@ export function computePersonAttentionDots(detail: PeopleDetail | null | undefin
   const dots: Partial<Record<PersonTabId, AttentionLevel>> = {};
   if (!detail) return dots;
 
-  const licExp = detail.license_expiry || detail.driver_profile?.license_expiry;
+  const licExp = detail.license_expiry;
   if (licExp) {
     const d = new Date(licExp);
     if (!Number.isNaN(d.getTime())) {

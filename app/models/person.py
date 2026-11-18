@@ -1,4 +1,4 @@
-"""People-first models: Person, PersonRole, DriverProfile.
+"""People-first models: Person, PersonRole.
 
 Onboarding intake/review is modeled here. The operational dispatch roster row is `Driver` in
 `app.models.driver`, materialized on canonical DRIVER application approval (see application_onboarding router).
@@ -147,12 +147,6 @@ class Person(Base):
         back_populates="person",
         cascade="all, delete-orphan",
     )
-    driver_profile: Mapped["DriverProfile | None"] = relationship(
-        "DriverProfile",
-        back_populates="person",
-        uselist=False,
-        cascade="all, delete-orphan",
-    )
     driver_person_extension: Mapped["DriverPersonExtension | None"] = relationship(
         "DriverPersonExtension",
         back_populates="person",
@@ -188,34 +182,3 @@ class PersonRole(Base):
     )
 
     person: Mapped["Person"] = relationship("Person", back_populates="roles")
-
-
-class DriverProfile(Base):
-    __tablename__ = "driver_profiles"
-    __table_args__ = (
-        ForeignKeyConstraint(
-            ["tenant_id", "person_id"],
-            ["people.tenant_id", "people.id"],
-            name="fk_driver_profiles_tenant_person_to_people",
-            ondelete="CASCADE",
-        ),
-        Index("ix_driver_profiles_tenant_id", "tenant_id"),
-        Index("ix_driver_profiles_person_id", "person_id", unique=True),
-    )
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
-    license_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    license_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    license_expiry: Mapped[date | None] = mapped_column(Date, nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
-
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
-    )
-
-    person: Mapped["Person"] = relationship("Person", back_populates="driver_profile")

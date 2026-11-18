@@ -131,13 +131,6 @@ class PersonRoleSummary(BaseModel):
     updated_at: Optional[datetime] = None
 
 
-class DriverProfileSummary(BaseModel):
-    license_number: Optional[str] = None
-    license_region: Optional[str] = None
-    license_expiry: Optional[date] = None
-    is_active: bool = True
-
-
 class DriverPersonExtensionSummary(BaseModel):
     employment_relationship_type: str
     driver_operating_subtype: str
@@ -313,7 +306,6 @@ class PeopleDetailOut(PeopleListItemOut):
     tenant_user_id: Optional[int] = None
 
     roles: list[PersonRoleSummary] = Field(default_factory=list)
-    driver_profile: Optional[DriverProfileSummary] = None
     driver_person_extension: Optional[DriverPersonExtensionSummary] = None
     operational_drivers: list[OperationalDriverSummary] = Field(default_factory=list)
     compensation: CompensationSummary
@@ -557,25 +549,6 @@ class PeoplePatchResultOut(BaseModel):
             "does not copy contact onto drivers (D1)."
         ),
     )
-
-
-class DriverProfilePatch(BaseModel):
-    """PATCH `driver_profiles` for a person (People workspace; not onboarding workflow)."""
-
-    license_number: Optional[str] = Field(None, max_length=100)
-    license_region: Optional[str] = Field(None, max_length=100)
-    license_expiry: Optional[date] = None
-    is_active: Optional[bool] = None
-
-    model_config = {"extra": "forbid"}
-
-    @field_validator("license_number", "license_region")
-    @classmethod
-    def strip_empty(cls, v: Optional[str]) -> Optional[str]:
-        if v is None:
-            return None
-        t = v.strip()
-        return t or None
 
 
 class PeopleAuditLogEntryOut(BaseModel):

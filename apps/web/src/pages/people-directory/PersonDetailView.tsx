@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   listPersonWorkspaceAuditLog,
-  patchPersonDriverProfile,
   patchPersonWorkspaceCore,
   type PeopleAuditLogEntry,
   type PeopleDetail,
@@ -334,13 +333,6 @@ function fmtDateTime(v: string | null | undefined) {
   return d.toLocaleString();
 }
 
-type DriverFormState = {
-  license_number: string;
-  license_region: string;
-  license_expiry: string;
-  is_active: boolean;
-};
-
 function hasActiveDriverRole(d: PeopleDetail): boolean {
   return d.roles.some((r) => r.role_code.toUpperCase() === "DRIVER" && r.is_active);
 }
@@ -394,11 +386,6 @@ function PeopleRolesReadOnlySection({ detail }: { detail: PeopleDetail }) {
         </div>
         {isDriver ? (
           <div className={badgeWrap}>
-            {detail.driver_profile ? (
-              <span className={badgeCls} style={{ border: `1px solid ${C.border}` }}>
-                Driver profile
-              </span>
-            ) : null}
             {detail.driver_person_extension ? (
               <span className={badgeCls} style={{ border: `1px solid ${C.border}` }}>
                 Role config (driver)
@@ -554,17 +541,6 @@ function SavePersonCoreButton({
   );
 }
 
-function detailToDriverForm(d: PeopleDetail): DriverFormState {
-  const dp = d.driver_profile;
-  const exp = dp?.license_expiry;
-  return {
-    license_number: dp?.license_number ?? "",
-    license_region: dp?.license_region ?? "",
-    license_expiry: typeof exp === "string" && exp.length >= 10 ? exp.slice(0, 10) : "",
-    is_active: dp?.is_active ?? true,
-  };
-}
-
 export type PersonDetailViewProps = {
   detail: PeopleDetail;
   directoryTab?: string;
@@ -590,10 +566,8 @@ export function PersonDetailView({
     { ...EMPTY_PEOPLE_REF },
     { ...EMPTY_PEOPLE_REF },
   ]);
-  const [driverForm, setDriverForm] = useState<DriverFormState | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [savingDriver, setSavingDriver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [auditEntries, setAuditEntries] = useState<PeopleAuditLogEntry[]>([]);
@@ -628,7 +602,6 @@ export function PersonDetailView({
       );
       setJobs(parseJobsFromDetail(d));
       setRefs(parseRefsFromDetail(d));
-      setDriverForm(detailToDriverForm(d));
       setAuditEntries(audit);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to load person.");
@@ -636,7 +609,6 @@ export function PersonDetailView({
       setForm(null);
       setJobs([{ ...EMPTY_PEOPLE_JOB }]);
       setRefs([{ ...EMPTY_PEOPLE_REF }, { ...EMPTY_PEOPLE_REF }]);
-      setDriverForm(null);
       setAuditEntries([]);
     } finally {
       setLoading(false);
@@ -728,7 +700,6 @@ export function PersonDetailView({
       );
       setJobs(parseJobsFromDetail(res.person));
       setRefs(parseRefsFromDetail(res.person));
-      setDriverForm(detailToDriverForm(res.person));
       const syncMsg =
         res.linked_operational_driver_ids.length > 0
           ? ` Linked operational driver row(s): ${res.linked_operational_driver_ids.join(", ")}.`
@@ -742,35 +713,6 @@ export function PersonDetailView({
     }
   };
 
-  const onSaveDriverProfile = async () => {
-    if (!Number.isFinite(id) || !driverForm || !detail) return;
-    if (!hasActiveDriverRole(detail)) return;
-    setSavingDriver(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const res = await patchPersonDriverProfile(id, {
-        license_number: driverForm.license_number.trim() || null,
-        license_region: driverForm.license_region.trim() || null,
-        license_expiry: driverForm.license_expiry.trim() || null,
-        is_active: driverForm.is_active,
-      });
-      setDetail(res.person);
-      setForm(detailToForm(res.person));
-      setDriverForm(detailToDriverForm(res.person));
-      const syncMsg =
-        res.linked_operational_driver_ids.length > 0
-          ? ` Linked operational driver row(s): ${res.linked_operational_driver_ids.join(", ")}.`
-          : "";
-      setNotice(`Driver license saved.${syncMsg}`);
-      setAuditEntries(await fetchMaintenanceAudit());
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Save failed.");
-    } finally {
-      setSavingDriver(false);
-    }
-  };
-
   if (!Number.isFinite(id)) {
     return (
       <div className="p-0 text-rose-300">
@@ -779,7 +721,7 @@ export function PersonDetailView({
     );
   }
 
-  if (loading || !form || !detail || !driverForm) {
+  if (loading || !form || !detail) {
     return (
       <div className="p-0" style={{ color: C.muted }}>
         {error ? <div className="text-rose-300">{error}</div> : "Loading…"}
@@ -1737,77 +1679,6 @@ export function PersonDetailView({
 
             {show(["employment", "classic"]) ? (
             <>
-            <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
-              <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
-                Driver profile (license)
-              </h3>
-              {!hasActiveDriverRole(detail) ? (
-                <p className="text-xs" style={{ color: C.muted }}>
-                  This person does not have an active DRIVER role. Activate or assign the role before editing license fields.
-                </p>
-              ) : (
-                <>
-                  {!detail.driver_profile && (
-                    <p className="mb-3 text-xs" style={{ color: C.muted }}>
-                      No driver profile row yet — saving will create one.
-                    </p>
-                  )}
-                  <div className="space-y-3 text-xs">
-                    <FormField label="License number">
-                      <input
-                        value={driverForm.license_number}
-                        onChange={(e) => setDriverForm((f) => (f ? { ...f, license_number: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 font-mono text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <FormField label="Issuing region (state/province)">
-                      <input
-                        value={driverForm.license_region}
-                        onChange={(e) => setDriverForm((f) => (f ? { ...f, license_region: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <FormField label="Expiry">
-                      <input
-                        type="date"
-                        value={driverForm.license_expiry}
-                        onChange={(e) => setDriverForm((f) => (f ? { ...f, license_expiry: e.target.value } : f))}
-                        className="w-full rounded-lg border px-3 py-2 text-sm outline-none"
-                        style={{ borderColor: C.border, background: "var(--trk-bg)", color: C.text }}
-                      />
-                    </FormField>
-                    <label className="flex cursor-pointer items-center gap-2 text-sm" style={{ color: C.muted }}>
-                      <input
-                        type="checkbox"
-                        checked={driverForm.is_active}
-                        onChange={(e) => setDriverForm((f) => (f ? { ...f, is_active: e.target.checked } : f))}
-                        className="rounded border"
-                        style={{ borderColor: C.border }}
-                      />
-                      Driver profile active
-                    </label>
-                  </div>
-                  <div className="mt-4">
-                    <button
-                      type="button"
-                      disabled={savingDriver}
-                      onClick={() => void onSaveDriverProfile()}
-                      className="rounded-lg px-5 py-2 text-sm font-bold text-[var(--trk-bg)] disabled:opacity-50"
-                      style={{ background: C.accent }}
-                    >
-                      {savingDriver ? "Saving…" : "Save license"}
-                    </button>
-                  </div>
-                  <p className="mt-3 text-[11px] leading-relaxed" style={{ color: "var(--trk-text-muted)" }}>
-                    Updates the canonical <span className="font-mono">driver_profiles</span> row and copies license fields onto active operational{" "}
-                    <span className="font-mono">drivers</span> rows for this person.
-                  </p>
-                </>
-              )}
-            </section>
-
             <section className="rounded-2xl border p-5" style={{ borderColor: C.border, background: C.card }}>
               <h3 className="mb-3 text-sm font-semibold" style={{ color: C.text }}>
                 Role-attached configuration (driver)

@@ -18,7 +18,7 @@ from app.core.validators import normalize_phone_number as normalize_phone
 class DriverOperationalFields(BaseModel):
     """Stored on ``drivers`` (D1: not name/email/phone — those live on ``people``).
 
-    D2: licence facts live on ``driver_profiles`` only; ``drivers`` keeps roster state (hire/term/active, payee).
+    D2: licence facts live on ``person_credentials`` only; ``drivers`` keeps roster state (hire/term/active, payee).
     """
 
     hire_date: Optional[date] = None
@@ -166,22 +166,6 @@ class DriverListOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-def _apply_driver_profile_license_to_driver_dict(
-    attrs: dict,
-    profile: object | None,
-) -> dict:
-    """Licence fields from ``driver_profiles`` when no Person overlay is applied."""
-    if profile is None:
-        return attrs
-    attrs["issuing_country"] = None
-    attrs["issuing_region"] = getattr(profile, "license_region", None)
-    attrs["license_number"] = getattr(profile, "license_number", None)
-    attrs["license_class"] = None
-    attrs["license_issue_date"] = None
-    attrs["license_expiry_date"] = getattr(profile, "license_expiry", None)
-    return attrs
-
-
 def _optional_person_text(person: object, attr: str) -> str | None:
     raw = getattr(person, attr, None)
     if raw is None:
@@ -195,23 +179,17 @@ def _optional_person_text(person: object, attr: str) -> str | None:
 def _apply_person_canonical_license_to_driver_dict(
     attrs: dict,
     person: object | None,
-    profile: object | None,
     cdl: object | None = None,
 ) -> dict:
-    """When linked, current CDL credential is primary; ``driver_profiles`` fills gaps for dispatch list API."""
-    prof = profile
+    """When linked, the current CDL credential (``person_credentials``) is the licence source."""
     if cdl is not None and bool(getattr(cdl, "is_current", False)):
         attrs["issuing_country"] = getattr(cdl, "country", None)
-        region = getattr(cdl, "region", None)
-        attrs["issuing_region"] = region or (getattr(prof, "license_region", None) if prof else None)
-        number = getattr(cdl, "number", None)
-        attrs["license_number"] = number or (getattr(prof, "license_number", None) if prof else None)
+        attrs["issuing_region"] = getattr(cdl, "region", None)
+        attrs["license_number"] = getattr(cdl, "number", None)
         attrs["license_class"] = getattr(cdl, "class_", None)
         attrs["license_issue_date"] = getattr(cdl, "issue_date", None)
-        expiry = getattr(cdl, "expiry_date", None)
-        attrs["license_expiry_date"] = expiry or (getattr(prof, "license_expiry", None) if prof else None)
-        return attrs
-    return _apply_driver_profile_license_to_driver_dict(attrs, prof)
+        attrs["license_expiry_date"] = getattr(cdl, "expiry_date", None)
+    return attrs
 
 
 def _person_primary_phone_for_overlay(person: object) -> str | None:
@@ -245,7 +223,6 @@ def _apply_person_canonical_contact_to_driver_dict(
 def driver_row_to_list_out(
     d: object,
     person: object | None = None,
-    profile: object | None = None,
     cdl: object | None = None,
 ) -> DriverListOut:
     """Build DriverListOut from ORM row; never raises (uses safe coercion).
@@ -255,7 +232,7 @@ def driver_row_to_list_out(
     d = _driver_attrs_to_dict(d)
     d = _apply_person_canonical_contact_to_driver_dict(d, person)
     if person is not None or cdl is not None:
-        d = _apply_person_canonical_license_to_driver_dict(d, person, profile, cdl=cdl)
+        d = _apply_person_canonical_license_to_driver_dict(d, person, cdl=cdl)
     if d.get("termination_date") is not None:
         d["is_active"] = False
     return DriverListOut.model_validate(d)
@@ -264,14 +241,13 @@ def driver_row_to_list_out(
 def driver_row_to_out(
     d: object,
     person: object | None = None,
-    profile: object | None = None,
     cdl: object | None = None,
 ) -> DriverOut:
     """Build DriverOut with People canonical contact when linked."""
     attrs = _driver_attrs_to_dict(d)
     attrs = _apply_person_canonical_contact_to_driver_dict(attrs, person)
     if person is not None or cdl is not None:
-        attrs = _apply_person_canonical_license_to_driver_dict(attrs, person, profile, cdl=cdl)
+        attrs = _apply_person_canonical_license_to_driver_dict(attrs, person, cdl=cdl)
     if attrs.get("termination_date") is not None:
         attrs["is_active"] = False
     return DriverOut.model_validate(attrs)

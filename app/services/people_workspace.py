@@ -22,7 +22,6 @@ from app.models.person import (
     PEOPLE_STATUS_DISABLED,
     PEOPLE_STATUS_SUSPENDED,
     PEOPLE_STATUSES,
-    DriverProfile,
     Person,
     PersonRole,
 )
@@ -32,7 +31,6 @@ from app.models.tenant_auth import TenantUser
 from app.schemas.people_workspace import (
     CompensationSummary,
     DriverPersonExtensionSummary,
-    DriverProfileSummary,
     LinkedPersonApplicationSummary,
     OperationalDriverSummary,
     PeopleDetailOut,
@@ -262,27 +260,6 @@ async def batch_people_for_operational_drivers(
         ).all()
     )
     return {int(p.id): p for p in rows}
-
-
-async def batch_driver_profiles_for_people(
-    db: AsyncSession,
-    tenant_id: int,
-    person_ids: set[int],
-) -> dict[int, DriverProfile]:
-    """Batch-load ``driver_profiles`` for People-linked operational drivers."""
-    if not person_ids:
-        return {}
-    rows = list(
-        (
-            await db.scalars(
-                select(DriverProfile).where(
-                    DriverProfile.tenant_id == tenant_id,
-                    DriverProfile.person_id.in_(person_ids),
-                )
-            )
-        ).all()
-    )
-    return {int(r.person_id): r for r in rows}
 
 
 def operational_driver_contact_for_read_model(
@@ -546,7 +523,7 @@ def driver_role_attached_configuration_audit_diff(
 PEOPLE_MAINTENANCE_AUDIT_ACTIONS: frozenset[str] = frozenset(
     {
         "people_core_patch",
-        "people_driver_profile_patch",
+        "people_driver_profile_patch",  # retired route (row 4); keep so past audit rows stay visible
         "people_compensation_patch",
         "people_driver_role_configuration_patch",
         "people_disable",
@@ -698,39 +675,6 @@ def validate_people_core_patch_field_value(key: str, new_val: object) -> None:
         norm = str(new_val).strip().upper()
         if norm and norm not in {"SSN", "SIN"}:
             raise ValueError("tax_id_type_invalid")
-
-
-async def sync_driver_profile_license_from_person(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    person: Person,
-    changed_keys: set[str],
-) -> bool:
-    """Mirror the three overlapping licence scalars onto ``driver_profiles`` when People core patch changes them."""
-    from app.schemas.people_workspace import PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE
-
-    if not changed_keys & PEOPLE_LICENSE_FIELDS_SYNCED_TO_DRIVER_PROFILE:
-        return False
-    profile = await db.scalar(
-        select(DriverProfile).where(
-            DriverProfile.tenant_id == tenant_id,
-            DriverProfile.person_id == person.id,
-        )
-    )
-    if profile is None:
-        return False
-    cdl = await current_credential(
-        db, tenant_id=tenant_id, person_id=int(person.id), credential_type=CREDENTIAL_TYPE_CDL
-    )
-    state = cdl_state_from_credential(cdl)
-    if "driver_license_number" in changed_keys:
-        profile.license_number = state.get("driver_license_number")
-    if "license_region" in changed_keys:
-        profile.license_region = state.get("license_region")
-    if "license_expiry" in changed_keys:
-        profile.license_expiry = state.get("license_expiry")
-    return True
 
 
 async def sync_operational_drivers_core_from_person(
@@ -911,21 +855,6 @@ async def build_people_detail_out(
     active_rows = [r for r in role_rows if r.is_active]
     active_role_codes, primary_role_code = summarize_active_person_roles(active_rows)
 
-    dp = await db.scalar(
-        select(DriverProfile).where(
-            DriverProfile.tenant_id == tenant_id,
-            DriverProfile.person_id == person.id,
-        )
-    )
-    driver_profile: DriverProfileSummary | None = None
-    if dp:
-        driver_profile = DriverProfileSummary(
-            license_number=dp.license_number,
-            license_region=dp.license_region,
-            license_expiry=dp.license_expiry,
-            is_active=bool(dp.is_active),
-        )
-
     ext = await db.scalar(
         select(DriverPersonExtension).where(
             DriverPersonExtension.tenant_id == tenant_id,
@@ -1071,7 +1000,6 @@ async def build_people_detail_out(
         platform_user_id=person.platform_user_id,
         tenant_user_id=login_tenant_user_id,
         roles=roles,
-        driver_profile=driver_profile,
         driver_person_extension=driver_ext,
         operational_drivers=operational,
         compensation=compensation,

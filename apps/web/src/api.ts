@@ -2903,13 +2903,6 @@ export type PersonRoleSummary = {
   updated_at?: string | null;
 };
 
-export type DriverProfileSummary = {
-  license_number?: string | null;
-  license_region?: string | null;
-  license_expiry?: string | null;
-  is_active: boolean;
-};
-
 export type DriverPersonExtensionSummary = {
   employment_relationship_type: string;
   driver_operating_subtype: string;
@@ -3051,7 +3044,6 @@ export type PeopleDetail = PeopleListItem & {
   /** the person's workspace login in the company database (null/absent = no sign-in) */
   tenant_user_id?: number | null;
   roles: PersonRoleSummary[];
-  driver_profile?: DriverProfileSummary | null;
   driver_person_extension?: DriverPersonExtensionSummary | null;
   operational_drivers: OperationalDriverSummary[];
   compensation: CompensationSummary;
@@ -3114,13 +3106,6 @@ export type PeopleCorePatchPayload = {
   zip_code?: string | null;
   country?: string | null;
   notes?: string | null;
-};
-
-export type DriverProfilePatchPayload = {
-  license_number?: string | null;
-  license_region?: string | null;
-  license_expiry?: string | null;
-  is_active?: boolean;
 };
 
 export type PeoplePatchResult = {
@@ -3409,18 +3394,6 @@ export async function reactivatePersonWorkspace(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reason: reason ?? null }),
-  });
-  return handle<PeoplePatchResult>(res);
-}
-
-export async function patchPersonDriverProfile(
-  personId: number,
-  payload: DriverProfilePatchPayload,
-): Promise<PeoplePatchResult> {
-  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driver-profile`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
   });
   return handle<PeoplePatchResult>(res);
 }

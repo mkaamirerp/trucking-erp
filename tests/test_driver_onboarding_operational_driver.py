@@ -20,7 +20,7 @@ from app.main import app
 from app.models.driver import Driver
 from app.models.driver_person_extension import DriverPersonExtension
 from app.models.payee import CompensationProfile, Payee
-from app.models.person import DriverProfile, Person, PersonRole
+from app.models.person import Person, PersonRole
 from app.constants.person_onboarding import (
     PERSON_SETUP_UI_SEGMENTED,
     SETUP_STATUS_COMPLETE,
@@ -172,14 +172,6 @@ class TestOperationalDriverOnApproval:
         assert person is not None
         assert person.tenant_id == demo_tenant_id
 
-        prof = await tenant_session.scalar(
-            select(DriverProfile).where(
-                DriverProfile.tenant_id == demo_tenant_id,
-                DriverProfile.person_id == person.id,
-            )
-        )
-        assert prof is not None
-
         provisional = await _fresh_driver(tenant_session, demo_tenant_id, int(person.id))
         assert provisional is not None
         assert provisional.is_active is False, "pre-approval driver must not be dispatchable"
@@ -245,16 +237,6 @@ class TestOperationalDriverOnApproval:
         assert drv is not None
         assert drv.is_active is True
         assert drv.person_id == person.id
-        prof2 = await tenant_session.scalar(
-            select(DriverProfile).where(
-                DriverProfile.tenant_id == demo_tenant_id,
-                DriverProfile.person_id == person.id,
-            )
-        )
-        assert prof2 is not None
-        assert prof2.license_number == f"DL-{suffix}"
-        assert prof2.license_region == "TX"
-        assert prof2.license_expiry == date(2031, 6, 15)
 
         listed = await client.get(
             "/api/v1/drivers",
@@ -282,7 +264,6 @@ class TestOperationalDriverOnApproval:
                 DriverPersonExtension.person_id == person.id,
             )
         )
-        await tenant_session.execute(delete(DriverProfile).where(DriverProfile.id == prof.id))
         await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id))
         await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
@@ -347,11 +328,9 @@ class TestOperationalDriverOnApproval:
         assert (await _fresh_app(tenant_session, app_id)).approved_at == first_approved_at
 
         drv = await tenant_session.scalar(select(Driver).where(Driver.tenant_id == demo_tenant_id, Driver.person_id == person_id))
-        prof = await tenant_session.scalar(select(DriverProfile).where(DriverProfile.person_id == person_id, DriverProfile.tenant_id == demo_tenant_id))
         person = await tenant_session.get(Person, person_id)
-        assert drv and prof and person
+        assert drv and person
         await tenant_session.execute(delete(Driver).where(Driver.id == drv.id))
-        await tenant_session.execute(delete(DriverProfile).where(DriverProfile.id == prof.id))
         await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id))
         await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
@@ -496,25 +475,13 @@ class TestOperationalDriverOnApproval:
         again = existing
         assert again is not None
         assert again.is_active is True
-        prof_after = await tenant_session.scalar(
-            select(DriverProfile).where(DriverProfile.person_id == person.id, DriverProfile.tenant_id == demo_tenant_id)
-        )
-        assert prof_after is not None
-        assert prof_after.license_number == f"NEW-{suffix}"
-        assert prof_after.license_region == "NY"
-        assert prof_after.license_expiry == date(2032, 3, 20)
 
         cnt = await tenant_session.scalar(
             select(func.count()).select_from(Driver).where(Driver.tenant_id == demo_tenant_id, Driver.person_id == person.id)
         )
         assert int(cnt) == 1
 
-        prof = await tenant_session.scalar(
-            select(DriverProfile).where(DriverProfile.person_id == person.id, DriverProfile.tenant_id == demo_tenant_id)
-        )
         await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
-        if prof:
-            await tenant_session.execute(delete(DriverProfile).where(DriverProfile.id == prof.id))
         await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id))
         await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
@@ -597,13 +564,6 @@ class TestOperationalDriverOnApproval:
         assert len(active_for_person) == 1
         assert active_for_person[0].id == survivor.id
         assert survivor.is_active is True
-        prof_dup = await tenant_session.scalar(
-            select(DriverProfile).where(DriverProfile.person_id == person.id, DriverProfile.tenant_id == demo_tenant_id)
-        )
-        assert prof_dup is not None
-        assert prof_dup.license_number == f"DUP-CANON-{suffix}"
-        assert prof_dup.license_region == "OK"
-        assert prof_dup.license_expiry == date(2033, 1, 10)
         assert duplicate.is_active is False
 
         listed = await client.get("/api/v1/drivers", params={"q": email, "limit": 20}, headers=AUTH_HEADERS)
@@ -612,12 +572,7 @@ class TestOperationalDriverOnApproval:
         assert len(body) == 1
         assert int(body[0]["id"]) == survivor.id
 
-        prof = await tenant_session.scalar(
-            select(DriverProfile).where(DriverProfile.person_id == person.id, DriverProfile.tenant_id == demo_tenant_id)
-        )
         await tenant_session.execute(delete(Driver).where(Driver.id.in_([survivor.id, duplicate.id])))
-        if prof:
-            await tenant_session.execute(delete(DriverProfile).where(DriverProfile.id == prof.id))
         await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id))
         await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
@@ -631,7 +586,6 @@ class TestOperationalDriverOnApproval:
                 DriverPersonExtension.tenant_id == tenant_id, DriverPersonExtension.person_id == person_id
             )
         )
-        await session.execute(delete(DriverProfile).where(DriverProfile.tenant_id == tenant_id, DriverProfile.person_id == person_id))
         await session.execute(delete(PersonRole).where(PersonRole.tenant_id == tenant_id, PersonRole.person_id == person_id))
         await session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
         await session.execute(delete(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))

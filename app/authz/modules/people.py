@@ -62,7 +62,7 @@ CATALOG = ModuleCatalog(
             "manage",
             "operational",
             "admin",
-            "People workspace driver-profile patch still requires tenant admin.",
+            "Licence/credential edits go through PATCH /people/{id} and still require tenant admin.",
         ),
         _spec(
             "people.documents",

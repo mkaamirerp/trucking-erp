@@ -39,7 +39,7 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.driver import Driver
 from app.models.platform import PlatformTenant
-from app.models.person import Person, PersonRole, DriverProfile
+from app.models.person import Person, PersonRole
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
 from app.schemas.application_onboarding import (
     ApplicantApplicationOut,
@@ -376,7 +376,7 @@ async def _get_person_application_admin_for_update_or_404(
 
 
 def _payload_to_people_fields(data: dict) -> dict:
-    """Map submission payload to people/driver_profiles fields. tenant_id set by caller; status lives on submission."""
+    """Map submission payload to people fields. tenant_id set by caller; status lives on submission."""
     return {
         "first_name": data["first_name"],
         "last_name": data["last_name"],
@@ -459,7 +459,7 @@ def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
 
 
 def _person_application_canonical_data(app: PersonApplication) -> dict:
-    """Extract canonical data for Person/DriverProfile promotion. Shared fields + driver-only when DRIVER."""
+    """Extract canonical data for Person promotion. Shared fields + driver-only when DRIVER."""
     intake = workflow_intake_dict(app)
     data = {
         "first_name": _clean_text(intake_payload_scalar(intake, "first_name")),
@@ -495,7 +495,6 @@ async def _upsert_operational_driver_for_person(
     db: AsyncSession,
     tenant_id: int,
     person: Person,
-    driver_profile: DriverProfile,
     *,
     activate: bool,
 ) -> Driver:
@@ -559,7 +558,7 @@ async def _ensure_person_entities_for_application(
 ) -> Person:
     """Create/update Person, PersonRole(requested_role_code).
 
-    DriverProfile and operational ``drivers`` rows are created only when both the **workflow**
+    The operational ``drivers`` row is created only when both the **workflow**
     (``application_type``) and the **approval role** (``requested_role_code``) are DRIVER—so
     non-driver invite workflows never materialize driver entities even if columns were inconsistent.
 
@@ -707,37 +706,12 @@ async def _ensure_person_entities_for_application(
                 )
             )
 
-    # DriverProfile + operational Driver row: DRIVER workflow + DRIVER approval role only
+    # Operational Driver row: DRIVER workflow + DRIVER approval role only
     if materialize_driver_extension:
-        driver_profile_fields = {
-            "license_number": data.get("driver_license_number"),
-            "license_region": data.get("license_region"),
-            "license_expiry": data.get("license_expiry"),
-        }
-        driver_profile = await db.scalar(
-            select(DriverProfile).where(
-                DriverProfile.tenant_id == app.tenant_id,
-                DriverProfile.person_id == person.id,
-            )
-        )
-        if driver_profile is None:
-            driver_profile = DriverProfile(
-                tenant_id=app.tenant_id,
-                person_id=person.id,
-                **driver_profile_fields,
-            )
-            db.add(driver_profile)
-        else:
-            driver_profile.is_active = True
-            if not person_already_linked:
-                for field_name, value in driver_profile_fields.items():
-                    if value is not None:
-                        setattr(driver_profile, field_name, value)
-
         await db.flush()
         # PersonApplication is intake/review state only; `drivers` is the dispatch roster.
         await _upsert_operational_driver_for_person(
-            db, app.tenant_id, person, driver_profile, activate=activate
+            db, app.tenant_id, person, activate=activate
         )
 
     if promote_intake_on_approve and should_promote_intake_from_application_on_approve(app, activate=activate):

@@ -76,7 +76,7 @@ def test_person_primary_phone_prefers_mobile_over_legacy_phone() -> None:
     assert _person_primary_phone_for_overlay(SimpleNamespace(phone="111", mobile_phone=None)) == "111"
 
 
-def test_driver_overlay_license_prefers_cdl_over_profile() -> None:
+def test_driver_overlay_license_uses_cdl_credential() -> None:
     from types import SimpleNamespace
 
     cdl = SimpleNamespace(
@@ -88,8 +88,7 @@ def test_driver_overlay_license_prefers_cdl_over_profile() -> None:
         issue_date=None,
         expiry_date=None,
     )
-    profile = SimpleNamespace(license_number="OLD", license_region="XX", license_expiry=None)
-    out = _apply_person_canonical_license_to_driver_dict({}, None, profile, cdl=cdl)
+    out = _apply_person_canonical_license_to_driver_dict({}, None, cdl=cdl)
     assert out["license_number"] == "P-123"
     assert out["issuing_region"] == "ON"
     assert out["license_class"] == "A"
