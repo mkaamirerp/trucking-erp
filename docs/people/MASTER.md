@@ -25,7 +25,7 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 | `people_documents`, `people_document_files` | Files linked to `person_id` (renamed from `driver_documents`) | Exists |
 | `people_hire_packets` | Immutable copy of the application at approval | Exists |
 | `person_applications` | Onboarding workflow only (JSON) | Exists |
-| `drivers`, `driver_phones` | **Legacy — to be dropped** | Still exist (see §8). `driver_profiles` was dropped 2026-11-18 (rename sheet row 4; licence lives on `person_credentials`) |
+| `drivers` | **Legacy — to be dropped** | Still exist (see §8). `driver_profiles` was dropped 2026-11-18 (rename sheet row 4; licence lives on `person_credentials`) |
 
 ### `people`
 
