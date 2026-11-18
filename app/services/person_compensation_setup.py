@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
@@ -21,8 +21,22 @@ from app.services.operational_driver_display import operational_driver_payee_dis
 COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {
     "compensation_effective_from_in_past": "Compensation changes cannot start before today; earlier pay periods keep their rates.",
     "compensation_future_version_exists": "A later compensation change is already scheduled; edit that version's date instead.",
+    "compensation_storage_unavailable": "Compensation cannot be saved yet: it needs the payroll tables, which are not built.",
     "driver_classification_unknown": "Driver classification must be company driver or owner-operator before compensation can be saved.",
 }
+
+
+async def compensation_storage_available(db: AsyncSession) -> bool:
+    """True when the compensation tables exist in this tenant DB.
+
+    Compensation is one model that needs the Payroll tables first (docs/payroll_settlements/MASTER.md §3A);
+    until they exist every read returns empty and every write is refused with a clear 409, never a server error.
+    """
+    return bool(
+        await db.scalar(
+            text("SELECT to_regclass('payees') IS NOT NULL AND to_regclass('compensation_profiles') IS NOT NULL")
+        )
+    )
 
 
 def _utc_today() -> date:
@@ -270,6 +284,9 @@ async def get_person_compensation_setup(
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
     employment = ext.employment_relationship_type if ext else None
 
+    if not await compensation_storage_available(db):
+        return PersonCompensationSetupOut(employment_relationship_type=employment)
+
     op_driver = await _get_operational_driver_for_person(
         db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
     )
@@ -318,6 +335,8 @@ async def upsert_person_compensation_setup(
     payload: PersonCompensationSetupWrite,
     include_provisional: bool = False,
 ) -> PersonCompensationSetupOut:
+    if not await compensation_storage_available(db):
+        raise ValueError("compensation_storage_unavailable")
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
     if ext is None:
         raise ValueError("driver_person_extension_required")
@@ -354,6 +373,8 @@ async def apply_people_workspace_compensation_correction(
     * If payee exists and extension exists, refreshes `payees.worker_type` from extension; if extension is missing,
       leaves `payees.worker_type` unchanged (correction-only path).
     """
+    if not await compensation_storage_available(db):
+        raise ValueError("compensation_storage_unavailable")
     op_driver = await _get_operational_driver_for_person(db, tenant_id=tenant_id, person_id=person_id)
     if not op_driver:
         raise ValueError("operational_driver_missing")
@@ -435,6 +456,10 @@ async def assert_combined_application_onboarding_ready(
     )
     if not op_driver:
         raise ValueError("onboarding_operational_driver_missing")
+
+    if not await compensation_storage_available(db):
+        # No compensation tables yet (payroll not built): nothing to require, so approval must not be blocked.
+        return
 
     person_id = int(app.person_id)
     payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)

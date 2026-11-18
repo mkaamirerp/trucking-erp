@@ -148,6 +148,9 @@ class _FakeDb:
     async def get(self, model, pk):
         return self.people.get(pk)
 
+    async def scalar(self, *a, **k):  # compensation_storage_available -> tables exist
+        return True
+
 
 def _person(pid, user_id, first="Ana", last="Lopez", tenant_id=1):
     return SimpleNamespace(id=pid, tenant_id=tenant_id, user_id=user_id, first_name=first, last_name=last)
@@ -195,3 +198,45 @@ def test_identity_check_rejects_name_mismatch_and_unlinked_payee(monkeypatch) ->
         _run_readiness(monkeypatch, payee=SimpleNamespace(id=5, person_id=10, display_name="Ana Perez"), people=people)
     with pytest.raises(ValueError, match="onboarding_payee_identity_mismatch"):
         _run_readiness(monkeypatch, payee=SimpleNamespace(id=5, person_id=None, display_name="Ana Lopez"), people=people)
+
+
+# ---- compensation storage not built yet (payroll tables first): fail safe, never a server error ----
+
+
+class _NoTablesDb:
+    async def scalar(self, *a, **k):
+        return False
+
+
+def test_reads_are_empty_and_writes_refused_when_storage_missing(monkeypatch) -> None:
+    from app.services import person_compensation_setup as svc
+
+    async def ext(*a, **k):
+        return SimpleNamespace(employment_relationship_type="company_driver")
+
+    monkeypatch.setattr(svc, "_get_driver_extension", ext)
+    out = asyncio.run(svc.get_person_compensation_setup(_NoTablesDb(), tenant_id=1, person_id=2))
+    assert out.payee_id is None and out.gross_calc_type is None
+    assert out.employment_relationship_type == "company_driver"
+    with pytest.raises(ValueError, match="compensation_storage_unavailable"):
+        asyncio.run(svc.upsert_person_compensation_setup(_NoTablesDb(), tenant_id=1, person_id=2, payload=_write(percent_rate="0.7")))
+    with pytest.raises(ValueError, match="compensation_storage_unavailable"):
+        asyncio.run(
+            svc.apply_people_workspace_compensation_correction(_NoTablesDb(), tenant_id=1, person_id=2, payload=_write(percent_rate="0.7"))
+        )
+
+
+def test_approval_guard_does_not_require_compensation_when_storage_missing(monkeypatch) -> None:
+    from app.services import person_compensation_setup as svc
+
+    async def ext(*a, **k):
+        return object()
+
+    async def drv(*a, **k):
+        return SimpleNamespace(payee_id=None)
+
+    monkeypatch.setattr(svc, "_get_driver_extension", ext)
+    monkeypatch.setattr(svc, "_get_operational_driver_for_person", drv)
+    asyncio.run(
+        svc.assert_combined_application_onboarding_ready(_NoTablesDb(), tenant_id=1, app=SimpleNamespace(person_id=10))
+    )

@@ -1,5 +1,13 @@
 # TruckERP TODO
 
+## Delete when payroll is designed — legacy `pay_profiles` (second compensation model)
+
+Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` §3A, `GPTMASTER.md` decision 8). The old driver-keyed `pay_profiles` table (`app/models/payroll.py` `PayProfile`, CRUD at `/payroll/pay-profiles` in `app/routers/payroll.py`, schemas `PayProfile*` in `app/schemas/payroll.py`, migration `b6f6bba0c1d3`, 0 rows, no web UI) is a second compensation logic. It stays untouched for now, but it must **not survive into the payroll work**.
+
+- [ ] **Delete `pay_profiles`** (table, model, routes, schemas, tests) when the payroll database is designed; do not migrate its shape into the new design. Needs owner approval for the drop. Pending `pc01` (`payees`, `compensation_profiles`) is likewise not the final schema.
+
+---
+
 ## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, BUILT on `people-slice-1`; items 1–4, 6 done, 5 open)
 
 **SIGNUP SCOPE CLOSED by owner, 2026-11-12.** Final shape: intake (name, email, phone, company name) → emailed link → signup page (slug, owner address required, terms) → OTP + password = commit → company setup (optional, prefilled from owner address, Skip allowed). No more signup changes unless the owner reopens it. Still open and tracked elsewhere: Turnstile (item 5 below), owner phone E.164 check in People (Phone section), drop old signup tables (item 6 follow-up), company profile move (identity step 7). On-screen check list: `docs/reports/ec2/2026-11-13-signup-screen-checklist.md`.

@@ -51,7 +51,7 @@ from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
     apply_people_workspace_compensation_correction,
     compensation_setup_audit_diff,
-    get_person_compensation_setup,
+    get_person_compensation_setup as read_person_compensation_setup,
 )
 from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
 from app.services.owner_profile_sync import (
@@ -267,7 +267,7 @@ async def get_person_compensation_setup(
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    return await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+    return await read_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
 
 
 @router.patch("/{person_id}/compensation-setup", response_model=PeoplePatchResultOut)
@@ -287,7 +287,7 @@ async def patch_person_compensation_setup(
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
-    before = await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+    before = await read_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
     try:
         await apply_people_workspace_compensation_correction(
             db, tenant_id=tenant_id, person_id=person_id, payload=body
@@ -316,7 +316,7 @@ async def patch_person_compensation_setup(
             ) from exc
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=code) from exc
 
-    after = await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+    after = await read_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
     changed = compensation_setup_audit_diff(before, after)
     await _commit_people_maintenance(
         db,
