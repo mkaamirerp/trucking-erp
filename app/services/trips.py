@@ -565,12 +565,10 @@ DRIVER_NOT_ASSIGNABLE = "DRIVER_NOT_ASSIGNABLE"
 async def person_assignment_block_reason(db: AsyncSession, tenant_id: int, person_id: int) -> str | None:
     """Why a Person cannot take a new driver assignment on a Trip, or None when assignable.
 
-    Assignable: the Person is ACTIVE, holds an active DRIVER role, is not terminated on or before today, and has
-    either an APPROVED DRIVER application or no DRIVER application at all. Pay readiness is not checked here.
+    Assignable: the Person is ACTIVE, holds an active DRIVER role (granted only by HR approval), and is not
+    terminated on or before today. Pay readiness is not checked here.
     """
     from app.models.person import PEOPLE_STATUS_ACTIVE
-    from app.models.person_application import PersonApplication
-    from app.schemas.application_onboarding import ApplicationOnboardingStatus
     from app.services.people_workspace import person_has_active_driver_role
 
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
@@ -582,19 +580,6 @@ async def person_assignment_block_reason(db: AsyncSession, tenant_id: int, perso
     term = getattr(person, "termination_date", None)
     if term is not None and term <= datetime.now(timezone.utc).date():
         return "Person is terminated"
-    statuses = set(
-        (
-            await db.scalars(
-                select(PersonApplication.status).where(
-                    PersonApplication.tenant_id == tenant_id,
-                    PersonApplication.person_id == person_id,
-                    func.upper(func.coalesce(PersonApplication.requested_role_code, "DRIVER")) == "DRIVER",
-                )
-            )
-        ).all()
-    )
-    if statuses and ApplicationOnboardingStatus.APPROVED.value not in statuses:
-        return "Onboarding application is not approved"
     return None
 
 
