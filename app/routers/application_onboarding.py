@@ -2876,10 +2876,10 @@ async def materialize_person_for_combined_setup(
 
 
 @router.get(
-    "/applications/{application_id}/combined-driver-approve-readiness",
+    "/applications/{application_id}/combined-approve-readiness",
     response_model=CombinedDriverApproveReadinessOut,
 )
-async def get_combined_driver_approve_readiness(
+async def get_combined_approve_readiness(
     application_id: int,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),

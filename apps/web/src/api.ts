@@ -3531,7 +3531,7 @@ export async function getCombinedDriverApproveReadiness(
   applicationId: number,
 ): Promise<CombinedDriverApproveReadiness> {
   const res = await fetchWithTenant(
-    `${API_BASE}/application-onboarding/applications/${applicationId}/combined-driver-approve-readiness`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/combined-approve-readiness`,
   );
   return handle<CombinedDriverApproveReadiness>(res);
 }
