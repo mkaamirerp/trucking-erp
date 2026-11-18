@@ -17,18 +17,20 @@
 4. **People is a directory** (like Azure AD). There is **no separate HR page**. The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
 4. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire. Temporary-access people (People MASTER §3A) never get one.
 6. Final approval is required to be hired, but it does not by itself make a person dispatchable, paid or logged in; each module keeps its own checks. A Segmented person who is only screened is **not** hired.
+7. **Application type = role form.** When generating the invite link, the admin picks the application type (role). The applicant fills only what that role needs (a dispatcher is not asked for CVOR, abstract and other driver documents), and the review page shows only what the applicant was asked to fill. Today only `DRIVER` is built; the other role forms come later.
+8. **Compensation is optional at approval until the Payroll tables exist** (owner 2026-11-18; Payroll MASTER §3A). Approval must not be blocked by missing compensation.
 
 ---
 
 ## 2. Built flow (code today)
 
-Routes (file and prefix still carry the old "driver" name): `app/routers/driver_onboarding.py` (`/api/v1/driver-onboarding`) and `app/routers/application_onboarding_admin.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
+Routes: `app/routers/application_onboarding.py` (`/api/v1/application-onboarding`) and `app/routers/application_onboarding_admin.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).
 
 1. **Invite:** admin checks the email (`invite-check`) and creates a link (`invite-link`, valid 60 days, only the hash is stored). `resend-link` issues a new one; links are revoked at approval.
 2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`) and uploads documents (`document-upload`); a licence goes through the DL Parser. Status `DRAFT`.
 3. **Submit** → `SUBMITTED`.
 4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
-5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; approval is blocked until both are saved (code today: `compensation-setup`, `combined-approve-readiness`).
+5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; code today blocks approval until both are saved (`compensation-setup`, `combined-approve-readiness`) — conflicts with owner rule §1.8, see §4.
 5. **Approve** (§3) or **reject** (`reject`, `reject-again`).
 6. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
 
@@ -66,8 +68,9 @@ After approval:
 2. **Segmented has no HR final approval on People.** Today the first approval does everything. When built, it saves the logged-in user and the time, like the Onboarding approval (`approved_by_user_id`, `approved_at`).
 3. **Employee ID:** `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes, and only for one role type (`DRIVER` with `company_driver` / `owner_operator`).
 4. **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application (People MASTER §4).
-5. **Only one role works end to end:** the 7 other application types are shown disabled and refused by the backend; the routes, file names and compensation setup are named after one role.
+5. **Only one role works end to end:** the 7 other application types are shown disabled and refused by the backend; compensation can be saved only for a person classified as company driver or owner-operator.
 6. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.
+7. **Approval blocked by compensation:** Combined approval requires saved compensation, which cannot be saved until the Payroll tables exist (owner rule §1.8).
 
 ---
 

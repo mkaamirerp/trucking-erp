@@ -432,7 +432,7 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [ ] **Segmented HR final approval on People:** first approval = screening only; HR final approval from the People page does not exist yet. It saves the logged-in user and the time, like the Onboarding approval does.
 - [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, all 8 roles.
 - [ ] **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application; must require the final approval.
-- [ ] **All 8 roles:** only one application type works; the other 7 are refused. Routes/file names (`driver_onboarding.py`, `/api/v1/driver-onboarding`, `driver-compensation-setup`) are role-specific and must become role-neutral.
+- [ ] **All 8 roles:** only one application type works; the other 7 are refused (role-specific forms come later, Onboarding MASTER §1.7).
 - [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
 
 ## People — code notes from the docs cleanup (2026-11-16)

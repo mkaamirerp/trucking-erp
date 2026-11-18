@@ -62,7 +62,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 5. **External access-only identities:** explicitly deferred; do not mix them with workforce onboarding in the current audit.
 6. **Data and money safety:** preserve tenant isolation, historical financial records, audit attribution, and snapshots; no silent financial edits or destructive cleanup.
 7. **Investigation discipline:** establish actual code and DB state first; distinguish decisions from implemented behavior; use read-only audit before any approved change.
-8. **Compensation: ONE model (owner decision 2026-11-18):** every Person has at most one compensation model, whatever their role; driver is only a role. It is keyed by tenant-scoped `person_id` (the 24-character `people.user_id` and the name are additional identity checks; employee number is assigned at final approval and is never required before it). Onboarding (admin decides pay at hiring approval) and People (authorized admin/HR view/update) must use the same service, rules and data. The admin chooses the method (mileage, hourly, percent/commission, salary, flat, hybrid); no role-based defaults. Existing rates, calculations and history are preserved. **It requires the Payroll tables first**: the payroll database will be designed from scratch, so pending `pc01` (`payees`, `compensation_profiles`) stays pending and is not activated, and the driver-keyed `pay_profiles` is not the target. Details: `docs/payroll_settlements/MASTER.md` §3A.
+8. **Compensation: ONE model (owner decision 2026-11-18).** The rule lives only in `docs/payroll_settlements/MASTER.md` §3A; do not restate it here.
 
 ## REPOSITORY POINTERS / KNOWN CONFLICTS
 

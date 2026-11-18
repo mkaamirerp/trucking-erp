@@ -53,10 +53,10 @@ Pay structure is set either during onboarding (`combined` mode) or later by HR i
 
 - **One compensation model for every Person**, regardless of role. Driver is only a role; Payroll is not built yet.
 - **Two entry points, one system:** (1) Onboarding — admin sets compensation at hiring approval; (2) People — authorized admin/HR views or updates it. Both use the **same service, rules and data**; no second implementation.
-- **Method is the admin's choice:** mileage (CPM loaded/empty), hourly, percent/commission, salary, flat per load, hybrid. **No hardcoded defaults based on role** (a role may only pre-fill a suggestion).
+- **Same model whoever approves and whatever the role:** the methods are the ones on the compensation screen today — per mile (CPM loaded/empty), percent of revenue (commission), flat per load, hourly, salary. The admin chooses; **no defaults based on role**.
 - **Ownership:** compensation belongs to the Person by tenant-scoped `person_id`. The 24-character `people.user_id` and the name are extra identity checks on approval. **Employee number is assigned at final approval and must never be required before it.**
 - **Preserve:** existing calculations, rates, effective-dated history (no overlap, past dates not rewritten).
-- **Storage requires the Payroll tables first.** The payroll database is designed from scratch before compensation gets a live table. Pending `pc01` (`payees`, `compensation_profiles`) stays pending and is **not** activated or assumed as the final schema; legacy `pay_profiles` (driver-keyed) is **not** the target. Until then, compensation reads/writes must fail safe (no server error) — open item.
+- **Storage requires the Payroll tables first.** The payroll database is designed from scratch before compensation gets a live table. Pending `pc01` (`payees`, `compensation_profiles`) stays pending and is **not** activated or assumed as the final schema; legacy `pay_profiles` (driver-keyed) is **not** the target. Until then, compensation reads/writes must fail safe (no server error) — open item — and **compensation is optional at hiring approval** (see `docs/application_onboarding/MASTER.md` §1).
 - **Requirements carried into the payroll design:** person_id-keyed lookup (one active compensation per person per tenant), no Driver-row prerequisite, admin-chosen worker/pay type, identity check (UUID + name), same tables for Onboarding and People.
 
 ---
