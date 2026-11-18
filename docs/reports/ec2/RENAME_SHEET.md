@@ -3,7 +3,7 @@
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`).
 
 **Rule:** one row at a time; rename the file and rewire what calls it; no other code change; a basic module-scoped test, not the whole suite; one report per row in `docs/reports/ec2/`. **Update the Status and Evidence columns in this file in the same commit as each row.**
-**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 13 DONE, 3 PARTIAL (8, 12, 17), 10 OPEN (1, 16, 19, 20, 21, 23, 24, 26, 28, 29), 16 KEEP.
+**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 14 DONE, 3 PARTIAL (8, 12, 17), 9 OPEN (1, 16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
 
 Status: DONE = finished as the sheet describes; PARTIAL = the rename or first part is done, the rest is open; OPEN = not started; KEEP = owner said keep as is.
 Not in the table (owner has not picked them): `people.phone` / `zip_code` / `platform_user_id`, and the people_workspace onboarding approval code. Reports are named `docs/reports/ec2/<date>-rename-N-*` or `-rowN-*`.
@@ -38,7 +38,7 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 26 | Change | Trips & Dispatch | dispatch.py (/dispatch/board), DeprecatedDispatchPage.tsx | Retire old board when new Dispatch journey is proven equivalent | **OPEN** |  |
 | 27 | Keep | Trips & Dispatch | dispatch_numbering_admin.py, AdminDispatchNumberingPage, tenant_dispatch_numbering | Keep as is | **KEEP** |  |
 | 28 | Change | Trips & Dispatch | dispatch_trips (service, model, table) | KEEP legacy compatibility until read/mirror/payroll dependencies are retired | **OPEN** |  |
-| 29 | Change | Trips & Dispatch | drivers.py assignment-hints, dispatch_hints.py, equipment_assignment_*.py | Move hints to a People/Trip/Dispatch API after driver ID migration; keep shared equipment policy | **OPEN** |  |
+| 29 | Change | Trips & Dispatch | drivers.py assignment-hints, dispatch_hints.py, equipment_assignment_*.py | Move hints to a People/Trip/Dispatch API after driver ID migration; keep shared equipment policy | **DONE** | Hints moved by row 5: driver hints route removed; `GET /api/v1/people/{person_id}/assignment-hints` (`person_assignment_hints.py`, Casbin people.driver_roster) and truck hints on `/trucks/{id}/assignment-hints`; shared equipment policy kept (`equipment_assignment_*`, person_id since pp05b). Row29 report. |
 | 30 | Keep | Trips & Dispatch | DispatchHomeDashboard.tsx on /dashboard | Keep as is | **KEEP** |  |
 | 31 | Keep | Trips & Dispatch | load_dispatch_instruction(s) | Keep as is | **KEEP** |  |
 | 32 | Keep | Trips & Dispatch | Casbin dispatch.board and trips.* | Keep as is | **KEEP** |  |
