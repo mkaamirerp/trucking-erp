@@ -386,7 +386,7 @@ function PeopleRolesReadOnlySection({ detail }: { detail: PeopleDetail }) {
         </div>
         {isDriver ? (
           <div className={badgeWrap}>
-            {detail.driver_person_extension ? (
+            {detail.person_work_details ? (
               <span className={badgeCls} style={{ border: `1px solid ${C.border}` }}>
                 Role config (driver)
               </span>
@@ -1685,7 +1685,7 @@ export function PersonDetailView({
               </h3>
               <p className="mb-3 text-xs leading-relaxed" style={{ color: C.muted }}>
                 Classification and equipment rules for the <strong className="font-normal">driver</strong> role live on{" "}
-                <span className="font-mono">driver_person_extensions</span> — not on <span className="font-mono">people</span>. Edit here
+                <span className="font-mono">person_work_details</span> — not on <span className="font-mono">people</span>. Edit here
                 as the maintained path; onboarding is workflow only.
               </p>
               {!hasActiveDriverRole(detail) ? (
@@ -1749,7 +1749,7 @@ export function PersonDetailView({
                 <>
                   <div className="mb-3 text-[11px] leading-relaxed" style={{ color: "var(--trk-text-muted)" }}>
                     If <span className="font-mono">payee_id</span> is empty on the roster row, saving below requires a{" "}
-                    <span className="font-mono">driver_person_extensions</span> row (driver classification) so worker type is known when
+                    <span className="font-mono">person_work_details</span> row (driver classification) so worker type is known when
                     creating the payee.
                   </div>
                   <PersonCompensationSetupAdminPanel

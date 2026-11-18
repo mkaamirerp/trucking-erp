@@ -131,7 +131,7 @@ class PersonRoleSummary(BaseModel):
     updated_at: Optional[datetime] = None
 
 
-class DriverPersonExtensionSummary(BaseModel):
+class PersonWorkDetailsSummary(BaseModel):
     employment_relationship_type: str
     driver_operating_subtype: str
     is_team_driver: bool
@@ -306,7 +306,7 @@ class PeopleDetailOut(PeopleListItemOut):
     tenant_user_id: Optional[int] = None
 
     roles: list[PersonRoleSummary] = Field(default_factory=list)
-    driver_person_extension: Optional[DriverPersonExtensionSummary] = None
+    person_work_details: Optional[PersonWorkDetailsSummary] = None
     operational_drivers: list[OperationalDriverSummary] = Field(default_factory=list)
     compensation: CompensationSummary
     credentials: list[PersonCredentialOut] = Field(default_factory=list)

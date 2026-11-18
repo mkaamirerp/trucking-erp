@@ -31,7 +31,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 if TYPE_CHECKING:
-    from app.models.driver_person_extension import DriverPersonExtension
+    from app.models.person_work_details import PersonWorkDetails
 
 # Canonical workforce lifecycle (Slice 1). Login LOCKED is a separate account concern.
 PEOPLE_STATUS_ACTIVE = "ACTIVE"
@@ -147,8 +147,8 @@ class Person(Base):
         back_populates="person",
         cascade="all, delete-orphan",
     )
-    driver_person_extension: Mapped["DriverPersonExtension | None"] = relationship(
-        "DriverPersonExtension",
+    person_work_details: Mapped["PersonWorkDetails | None"] = relationship(
+        "PersonWorkDetails",
         back_populates="person",
         uselist=False,
         cascade="all, delete-orphan",

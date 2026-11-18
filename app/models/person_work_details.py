@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from app.models.person import Person
 
 
-class DriverPersonExtension(Base):
+class PersonWorkDetails(Base):
     """Role-attached driver configuration: one row per (tenant_id, person_id).
 
     Source of truth for these fields stays in this table — not in ``people`` or applications.
@@ -22,17 +22,17 @@ class DriverPersonExtension(Base):
     onboarding remains workflow-only.
     """
 
-    __tablename__ = "driver_person_extensions"
+    __tablename__ = "person_work_details"
     __table_args__ = (
         ForeignKeyConstraint(
             ["tenant_id", "person_id"],
             ["people.tenant_id", "people.id"],
-            name="fk_driver_person_extensions_tenant_person_to_people",
+            name="fk_person_work_details_tenant_person_to_people",
             ondelete="CASCADE",
         ),
-        UniqueConstraint("tenant_id", "person_id", name="uq_driver_person_extensions_tenant_person"),
-        Index("ix_driver_person_extensions_tenant_id", "tenant_id"),
-        Index("ix_driver_person_extensions_person_id", "person_id"),
+        UniqueConstraint("tenant_id", "person_id", name="uq_person_work_details_tenant_person"),
+        Index("ix_person_work_details_tenant_id", "tenant_id"),
+        Index("ix_person_work_details_person_id", "person_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -57,4 +57,4 @@ class DriverPersonExtension(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    person: Mapped["Person"] = relationship("Person", back_populates="driver_person_extension")
+    person: Mapped["Person"] = relationship("Person", back_populates="person_work_details")

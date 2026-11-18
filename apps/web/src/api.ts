@@ -2903,7 +2903,7 @@ export type PersonRoleSummary = {
   updated_at?: string | null;
 };
 
-export type DriverPersonExtensionSummary = {
+export type PersonWorkDetailsSummary = {
   employment_relationship_type: string;
   driver_operating_subtype: string;
   is_team_driver: boolean;
@@ -3044,7 +3044,7 @@ export type PeopleDetail = PeopleListItem & {
   /** the person's workspace login in the company database (null/absent = no sign-in) */
   tenant_user_id?: number | null;
   roles: PersonRoleSummary[];
-  driver_person_extension?: DriverPersonExtensionSummary | null;
+  person_work_details?: PersonWorkDetailsSummary | null;
   operational_drivers: OperationalDriverSummary[];
   compensation: CompensationSummary;
   credentials?: PersonCredentialOut[];
@@ -3632,7 +3632,7 @@ export async function patchDocRequestLinkExpiryDays(days: number): Promise<{ doc
 }
 
 /** Phase 3A driver extension (tenant admin + admin_sensitive). */
-export type DriverPersonExtensionWrite = {
+export type PersonWorkDetailsWrite = {
   employment_relationship_type: string;
   driver_operating_subtype: string;
   is_team_driver: boolean;
@@ -3643,7 +3643,7 @@ export type DriverPersonExtensionWrite = {
   insurance_commercial_approved: boolean;
 };
 
-export type DriverPersonExtensionOut = DriverPersonExtensionWrite & {
+export type PersonWorkDetailsOut = PersonWorkDetailsWrite & {
   id: number;
   tenant_id: number;
   person_id: number;
@@ -3652,8 +3652,8 @@ export type DriverPersonExtensionOut = DriverPersonExtensionWrite & {
 };
 
 /** Returns null when no extension row exists (person must exist). */
-export async function getDriverPersonExtension(personId: number): Promise<DriverPersonExtensionOut | null> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-person-extensions/${personId}`);
+export async function getPersonWorkDetails(personId: number): Promise<PersonWorkDetailsOut | null> {
+  const res = await fetchWithTenant(`${API_BASE}/person-work-details/${personId}`);
   if (res.status === 404) {
     const text = await res.text();
     let detail = "";
@@ -3668,28 +3668,28 @@ export async function getDriverPersonExtension(personId: number): Promise<Driver
     if (detail === "Driver extension not found") return null;
     throw new Error(text || "Not found");
   }
-  return handle<DriverPersonExtensionOut>(res);
+  return handle<PersonWorkDetailsOut>(res);
 }
 
-export async function putDriverPersonExtension(
+export async function putPersonWorkDetails(
   personId: number,
-  payload: DriverPersonExtensionWrite,
-): Promise<DriverPersonExtensionOut> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-person-extensions/${personId}`, {
+  payload: PersonWorkDetailsWrite,
+): Promise<PersonWorkDetailsOut> {
+  const res = await fetchWithTenant(`${API_BASE}/person-work-details/${personId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  return handle<DriverPersonExtensionOut>(res);
+  return handle<PersonWorkDetailsOut>(res);
 }
 
 /**
- * People workspace: role-attached driver configuration (`driver_person_extensions`).
+ * People workspace: role-attached driver configuration (`person_work_details`).
  * Returns null when no row exists yet (person must exist).
  */
 export async function getPersonWorkspaceDriverRoleConfiguration(
   personId: number,
-): Promise<DriverPersonExtensionOut | null> {
+): Promise<PersonWorkDetailsOut | null> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driver-role-configuration`);
   if (!res.ok) {
     const text = await res.text();
@@ -3697,12 +3697,12 @@ export async function getPersonWorkspaceDriverRoleConfiguration(
   }
   const raw: unknown = await res.json();
   if (raw == null) return null;
-  return raw as DriverPersonExtensionOut;
+  return raw as PersonWorkDetailsOut;
 }
 
 export async function patchPersonWorkspaceDriverRoleConfiguration(
   personId: number,
-  payload: DriverPersonExtensionWrite,
+  payload: PersonWorkDetailsWrite,
 ): Promise<PeoplePatchResult> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driver-role-configuration`, {
     method: "PATCH",

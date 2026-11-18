@@ -3123,7 +3123,7 @@ async def put_application_compensation_setup(
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
 ):
-    """Combined mode only: upsert payee + open compensation profile (tenant truth; not driver_person_extensions)."""
+    """Combined mode only: upsert payee + open compensation profile (tenant truth; not person_work_details)."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
@@ -3163,7 +3163,7 @@ async def put_application_compensation_setup(
             ) from exc
         if code == "payee_not_found":
             raise HTTPException(status_code=404, detail="Payee not found") from exc
-        if code == "driver_person_extension_required":
+        if code == "person_work_details_required":
             raise HTTPException(
                 status_code=400,
                 detail="Save Driver Configuration before compensation setup.",

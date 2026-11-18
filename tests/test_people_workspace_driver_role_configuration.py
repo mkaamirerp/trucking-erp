@@ -1,4 +1,4 @@
-"""People workspace driver-role-configuration GET/PATCH (`driver_person_extensions`)."""
+"""People workspace driver-role-configuration GET/PATCH (`person_work_details`)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.person import Person, PersonRole
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
@@ -200,21 +200,21 @@ class TestPeopleWorkspaceDriverRoleConfiguration:
             )
             assert r.status_code == 200, r.text
             body = r.json()
-            assert body["person"]["driver_person_extension"] is not None
-            assert body["person"]["driver_person_extension"]["employment_relationship_type"] == "company_driver"
+            assert body["person"]["person_work_details"] is not None
+            assert body["person"]["person_work_details"]["employment_relationship_type"] == "company_driver"
 
             ext = await tenant_session.scalar(
-                select(DriverPersonExtension).where(
-                    DriverPersonExtension.tenant_id == demo_tenant_id,
-                    DriverPersonExtension.person_id == pid,
+                select(PersonWorkDetails).where(
+                    PersonWorkDetails.tenant_id == demo_tenant_id,
+                    PersonWorkDetails.person_id == pid,
                 )
             )
             assert ext is not None
             assert ext.driver_operating_subtype == "long_haul"
         finally:
             await tenant_session.execute(
-                delete(DriverPersonExtension).where(
-                    DriverPersonExtension.person_id == pid, DriverPersonExtension.tenant_id == demo_tenant_id
+                delete(PersonWorkDetails).where(
+                    PersonWorkDetails.person_id == pid, PersonWorkDetails.tenant_id == demo_tenant_id
                 )
             )
             await tenant_session.execute(

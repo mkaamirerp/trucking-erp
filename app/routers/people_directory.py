@@ -16,7 +16,7 @@ from app.deps.entitlements import require_entitlement
 from app.core.storage import serve_file
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.platform import (
     PlatformOwnerProfile,
     PlatformTenant,
@@ -25,7 +25,7 @@ from app.utils.auth_identity import normalize_auth_email
 from app.models.tenant_auth import TenantUser
 from app.models.person import Person
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
-from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
+from app.schemas.person_work_details import PersonWorkDetailsOut, PersonWorkDetailsWrite
 from app.models.person import (
     PEOPLE_STATUS_ACTIVE,
     PEOPLE_STATUS_DISABLED,
@@ -256,7 +256,7 @@ async def patch_person_compensation_setup(
 
 @router.get(
     "/{person_id}/driver-role-configuration",
-    response_model=DriverPersonExtensionOut | None,
+    response_model=PersonWorkDetailsOut | None,
 )
 async def get_person_driver_role_configuration(
     person_id: int,
@@ -264,15 +264,15 @@ async def get_person_driver_role_configuration(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """People-first read for role-attached driver configuration row (`driver_person_extensions`); null if none yet."""
+    """People-first read for role-attached driver configuration row (`person_work_details`); null if none yet."""
     _require_admin(current_user)
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     row = await db.scalar(
-        select(DriverPersonExtension).where(
-            DriverPersonExtension.tenant_id == tenant_id,
-            DriverPersonExtension.person_id == person_id,
+        select(PersonWorkDetails).where(
+            PersonWorkDetails.tenant_id == tenant_id,
+            PersonWorkDetails.person_id == person_id,
         )
     )
     return row
@@ -281,14 +281,14 @@ async def get_person_driver_role_configuration(
 @router.patch("/{person_id}/driver-role-configuration", response_model=PeoplePatchResultOut)
 async def patch_person_driver_role_configuration(
     person_id: int,
-    body: DriverPersonExtensionWrite,
+    body: PersonWorkDetailsWrite,
     request: Request,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """
-    People workspace: upsert role-attached driver configuration on `driver_person_extensions`.
+    People workspace: upsert role-attached driver configuration on `person_work_details`.
 
     Concrete table today: driver person extension (not onboarding-specific; workflow remains separate).
     Requires an active DRIVER role on the person.
@@ -309,17 +309,17 @@ async def patch_person_driver_role_configuration(
         )
 
     row = await db.scalar(
-        select(DriverPersonExtension)
+        select(PersonWorkDetails)
         .where(
-            DriverPersonExtension.tenant_id == tenant_id,
-            DriverPersonExtension.person_id == person_id,
+            PersonWorkDetails.tenant_id == tenant_id,
+            PersonWorkDetails.person_id == person_id,
         )
         .with_for_update()
     )
     before_snap = driver_role_attached_config_audit_snapshot(row)
     data = body.model_dump()
     if row is None:
-        row = DriverPersonExtension(
+        row = PersonWorkDetails(
             tenant_id=tenant_id,
             person_id=person_id,
             **data,

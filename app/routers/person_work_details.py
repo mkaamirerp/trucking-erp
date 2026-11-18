@@ -1,4 +1,4 @@
-"""Phase 3A: admin API for driver_person_extensions (person-centered, tenant-safe)."""
+"""Phase 3A: admin API for person_work_details (person-centered, tenant-safe)."""
 
 from __future__ import annotations
 
@@ -11,19 +11,19 @@ from app.deps.auth import CurrentUser, get_current_user
 from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.person import Person
-from app.schemas.driver_person_extension import DriverPersonExtensionOut, DriverPersonExtensionWrite
+from app.schemas.person_work_details import PersonWorkDetailsOut, PersonWorkDetailsWrite
 
 router = APIRouter(
-    prefix="/driver-person-extensions",
-    tags=["driver-person-extensions"],
+    prefix="/person-work-details",
+    tags=["person-work-details"],
     dependencies=[Depends(require_entitlement("admin_sensitive"))],
 )
 
 
-@router.get("/{person_id}", response_model=DriverPersonExtensionOut)
-async def get_driver_person_extension(
+@router.get("/{person_id}", response_model=PersonWorkDetailsOut)
+async def get_person_work_details(
     person_id: int,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
@@ -39,9 +39,9 @@ async def get_driver_person_extension(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
     row = await db.scalar(
-        select(DriverPersonExtension).where(
-            DriverPersonExtension.tenant_id == tenant_id,
-            DriverPersonExtension.person_id == person_id,
+        select(PersonWorkDetails).where(
+            PersonWorkDetails.tenant_id == tenant_id,
+            PersonWorkDetails.person_id == person_id,
         )
     )
     if not row:
@@ -49,10 +49,10 @@ async def get_driver_person_extension(
     return row
 
 
-@router.put("/{person_id}", response_model=DriverPersonExtensionOut)
-async def upsert_driver_person_extension(
+@router.put("/{person_id}", response_model=PersonWorkDetailsOut)
+async def upsert_person_work_details(
     person_id: int,
-    payload: DriverPersonExtensionWrite,
+    payload: PersonWorkDetailsWrite,
     tenant_id: int = Depends(require_tenant),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
@@ -67,14 +67,14 @@ async def upsert_driver_person_extension(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
     row = await db.scalar(
-        select(DriverPersonExtension).where(
-            DriverPersonExtension.tenant_id == tenant_id,
-            DriverPersonExtension.person_id == person_id,
+        select(PersonWorkDetails).where(
+            PersonWorkDetails.tenant_id == tenant_id,
+            PersonWorkDetails.person_id == person_id,
         )
     )
     data = payload.model_dump()
     if row is None:
-        row = DriverPersonExtension(
+        row = PersonWorkDetails(
             tenant_id=tenant_id,
             person_id=person_id,
             **data,

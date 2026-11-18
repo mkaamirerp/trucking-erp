@@ -1,4 +1,4 @@
-"""Role-attached driver configuration DTOs (`driver_person_extensions`) — no compensation, no payee.
+"""Role-attached driver configuration DTOs (`person_work_details`) — no compensation, no payee.
 
 Validation is shared by onboarding workflow and the People workspace correction path.
 """
@@ -19,7 +19,7 @@ EQUIPMENT_CONTRIBUTION_TYPES = frozenset(
 )
 
 
-class DriverPersonExtensionBase(BaseModel):
+class PersonWorkDetailsBase(BaseModel):
     employment_relationship_type: str = Field(..., max_length=50)
     driver_operating_subtype: str = Field(..., max_length=50)
     is_team_driver: bool = False
@@ -32,7 +32,7 @@ class DriverPersonExtensionBase(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     @model_validator(mode="after")
-    def _validate_phase3a_rules(self) -> DriverPersonExtensionBase:
+    def _validate_phase3a_rules(self) -> PersonWorkDetailsBase:
         ert = self.employment_relationship_type.strip()
         if ert not in EMPLOYMENT_RELATIONSHIP_TYPES:
             raise ValueError(
@@ -90,11 +90,11 @@ class DriverPersonExtensionBase(BaseModel):
         return self
 
 
-class DriverPersonExtensionWrite(DriverPersonExtensionBase):
+class PersonWorkDetailsWrite(PersonWorkDetailsBase):
     """Payload for PUT (replace / upsert)."""
 
 
-class DriverPersonExtensionOut(BaseModel):
+class PersonWorkDetailsOut(BaseModel):
     """Row returned from API."""
 
     id: int

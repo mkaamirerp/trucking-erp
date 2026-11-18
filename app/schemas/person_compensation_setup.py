@@ -25,7 +25,7 @@ class PersonCompensationSetupOut(BaseModel):
     payee_id: int | None = None
     worker_type: str | None = Field(
         default=None,
-        description="Tenant payees.worker_type; aligned with DriverPersonExtension when present.",
+        description="Tenant payees.worker_type; aligned with PersonWorkDetails when present.",
     )
     gross_calc_type: str | None = None
     percent_rate: Decimal | None = None
@@ -41,7 +41,7 @@ class PersonCompensationSetupOut(BaseModel):
     dispatch_fee_basis: str = "GROSS"
     employment_relationship_type: str | None = Field(
         default=None,
-        description="From driver_person_extensions when row exists (read-only context for UI).",
+        description="From person_work_details when row exists (read-only context for UI).",
     )
     effective_from: date | None = Field(
         default=None, description="First day the returned (current) compensation version applies."

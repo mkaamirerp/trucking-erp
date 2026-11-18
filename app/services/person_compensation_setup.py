@@ -1,4 +1,4 @@
-"""Person payee (payees.person_id) + compensation_profiles for combined-mode onboarding (no driver_person_extensions writes)."""
+"""Person payee (payees.person_id) + compensation_profiles for combined-mode onboarding (no person_work_details writes)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.driver import Driver
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.enums import GrossCalcType, PayeeType, WorkerType
 from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person
@@ -144,11 +144,11 @@ async def _find_or_create_payee_for_person(
 
 async def _get_driver_extension(
     db: AsyncSession, *, tenant_id: int, person_id: int
-) -> DriverPersonExtension | None:
+) -> PersonWorkDetails | None:
     return await db.scalar(
-        select(DriverPersonExtension).where(
-            DriverPersonExtension.tenant_id == tenant_id,
-            DriverPersonExtension.person_id == person_id,
+        select(PersonWorkDetails).where(
+            PersonWorkDetails.tenant_id == tenant_id,
+            PersonWorkDetails.person_id == person_id,
         )
     )
 
@@ -339,7 +339,7 @@ async def upsert_person_compensation_setup(
         raise ValueError("compensation_storage_unavailable")
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
     if ext is None:
-        raise ValueError("driver_person_extension_required")
+        raise ValueError("person_work_details_required")
     worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type)
 
     op_driver = await _get_operational_driver_for_person(
@@ -369,7 +369,7 @@ async def apply_people_workspace_compensation_correction(
     People workspace: correct payee + open compensation profile for the person's active operational driver.
 
     * Requires an active operational `drivers` row for the person.
-    * If `drivers.payee_id` is null, creates a payee only when `driver_person_extensions` exists (worker type).
+    * If `drivers.payee_id` is null, creates a payee only when `person_work_details` exists (worker type).
     * If payee exists and extension exists, refreshes `payees.worker_type` from extension; if extension is missing,
       leaves `payees.worker_type` unchanged (correction-only path).
     """

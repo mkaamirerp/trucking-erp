@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.utils.auth_identity import normalize_auth_email
 
 from app.models.driver import Driver
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.person import (
     PEOPLE_STATUS_ACTIVE,
     PEOPLE_STATUS_DISABLED,
@@ -30,7 +30,7 @@ from app.models.person_application import PersonApplication
 from app.models.tenant_auth import TenantUser
 from app.schemas.people_workspace import (
     CompensationSummary,
-    DriverPersonExtensionSummary,
+    PersonWorkDetailsSummary,
     LinkedPersonApplicationSummary,
     OperationalDriverSummary,
     PeopleDetailOut,
@@ -486,7 +486,7 @@ async def resolve_person_for_application_materialization(
     return person
 
 
-# People workspace: audit diff for role-attached driver configuration (`driver_person_extensions`).
+# People workspace: audit diff for role-attached driver configuration (`person_work_details`).
 DRIVER_ROLE_ATTACHED_CONFIG_AUDIT_FIELDS: tuple[str, ...] = (
     "employment_relationship_type",
     "driver_operating_subtype",
@@ -499,7 +499,7 @@ DRIVER_ROLE_ATTACHED_CONFIG_AUDIT_FIELDS: tuple[str, ...] = (
 )
 
 
-def driver_role_attached_config_audit_snapshot(ext: DriverPersonExtension | None) -> dict[str, Any] | None:
+def driver_role_attached_config_audit_snapshot(ext: PersonWorkDetails | None) -> dict[str, Any] | None:
     """JSON-friendly field snapshot for tenant audit (no ORM object)."""
     if ext is None:
         return None
@@ -856,14 +856,14 @@ async def build_people_detail_out(
     active_role_codes, primary_role_code = summarize_active_person_roles(active_rows)
 
     ext = await db.scalar(
-        select(DriverPersonExtension).where(
-            DriverPersonExtension.tenant_id == tenant_id,
-            DriverPersonExtension.person_id == person.id,
+        select(PersonWorkDetails).where(
+            PersonWorkDetails.tenant_id == tenant_id,
+            PersonWorkDetails.person_id == person.id,
         )
     )
-    driver_ext: DriverPersonExtensionSummary | None = None
+    driver_ext: PersonWorkDetailsSummary | None = None
     if ext:
-        driver_ext = DriverPersonExtensionSummary(
+        driver_ext = PersonWorkDetailsSummary(
             employment_relationship_type=ext.employment_relationship_type,
             driver_operating_subtype=ext.driver_operating_subtype,
             is_team_driver=bool(ext.is_team_driver),
@@ -1000,7 +1000,7 @@ async def build_people_detail_out(
         platform_user_id=person.platform_user_id,
         tenant_user_id=login_tenant_user_id,
         roles=roles,
-        driver_person_extension=driver_ext,
+        person_work_details=driver_ext,
         operational_drivers=operational,
         compensation=compensation,
         latest_application=latest_application,

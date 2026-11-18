@@ -17,7 +17,7 @@ from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.models.driver import Driver
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.load import Load
 from app.models.payee import (
     ChargeCategory,
@@ -276,9 +276,9 @@ async def generate_pay_run(
                     )
                 ext = (
                     await db.scalar(
-                        select(DriverPersonExtension).where(
-                            DriverPersonExtension.tenant_id == tenant_id,
-                            DriverPersonExtension.person_id == driver.person_id,
+                        select(PersonWorkDetails).where(
+                            PersonWorkDetails.tenant_id == tenant_id,
+                            PersonWorkDetails.person_id == driver.person_id,
                         )
                     )
                     if driver.person_id is not None

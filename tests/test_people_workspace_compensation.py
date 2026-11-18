@@ -269,14 +269,14 @@ class TestCompensationEffectiveDating:
     """C2/C4: versions never overlap; unchanged saves are no-ops; past dates never rewritten."""
 
     async def _driver_with_extension(self, session: AsyncSession, tenant_id: int) -> tuple[int, int]:
-        from app.models.driver_person_extension import DriverPersonExtension
+        from app.models.person_work_details import PersonWorkDetails
 
         sfx = uuid.uuid4().hex[:8]
         p = Person(tenant_id=tenant_id, first_name="Ver", last_name=f"S{sfx}")
         session.add(p)
         await session.flush()
         session.add(
-            DriverPersonExtension(
+            PersonWorkDetails(
                 tenant_id=tenant_id,
                 person_id=p.id,
                 employment_relationship_type="owner_operator",
@@ -295,7 +295,7 @@ class TestCompensationEffectiveDating:
         return int(p.id), int(drv.id)
 
     async def _cleanup(self, session: AsyncSession, tenant_id: int, person_id: int, driver_id: int) -> None:
-        from app.models.driver_person_extension import DriverPersonExtension
+        from app.models.person_work_details import PersonWorkDetails
 
         await session.rollback()
         payee_id = await session.scalar(select(Driver.payee_id).where(Driver.id == driver_id))
@@ -304,8 +304,8 @@ class TestCompensationEffectiveDating:
             await session.execute(delete(CompensationProfile).where(CompensationProfile.payee_id == payee_id))
             await session.execute(delete(Payee).where(Payee.id == payee_id))
         await session.execute(
-            delete(DriverPersonExtension).where(
-                DriverPersonExtension.tenant_id == tenant_id, DriverPersonExtension.person_id == person_id
+            delete(PersonWorkDetails).where(
+                PersonWorkDetails.tenant_id == tenant_id, PersonWorkDetails.person_id == person_id
             )
         )
         await session.execute(delete(Person).where(Person.id == person_id))

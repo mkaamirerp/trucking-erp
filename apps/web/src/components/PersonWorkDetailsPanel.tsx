@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import {
-  getDriverPersonExtension,
+  getPersonWorkDetails,
   getPersonWorkspaceDriverRoleConfiguration,
   patchPersonWorkspaceDriverRoleConfiguration,
-  putDriverPersonExtension,
-  type DriverPersonExtensionOut,
-  type DriverPersonExtensionWrite,
+  putPersonWorkDetails,
+  type PersonWorkDetailsOut,
+  type PersonWorkDetailsWrite,
 } from "../api";
 
 const C = {
@@ -22,7 +22,7 @@ const C = {
   muted2:  "var(--trk-border-strong)",
 };
 
-const DEFAULT_FORM: DriverPersonExtensionWrite = {
+const DEFAULT_FORM: PersonWorkDetailsWrite = {
   employment_relationship_type: "company_driver",
   driver_operating_subtype: "long_haul",
   is_team_driver: false,
@@ -59,7 +59,7 @@ function labelEquipment(v: string) {
   return v;
 }
 
-function outToForm(row: DriverPersonExtensionOut): DriverPersonExtensionWrite {
+function outToForm(row: PersonWorkDetailsOut): PersonWorkDetailsWrite {
   return {
     employment_relationship_type: row.employment_relationship_type,
     driver_operating_subtype: row.driver_operating_subtype,
@@ -73,7 +73,7 @@ function outToForm(row: DriverPersonExtensionOut): DriverPersonExtensionWrite {
 }
 
 /** Canonical values for hidden fields when employment is company driver (UI collapse; still sent on PUT). */
-function applyCompanyDriverHiddenDefaults(f: DriverPersonExtensionWrite): DriverPersonExtensionWrite {
+function applyCompanyDriverHiddenDefaults(f: PersonWorkDetailsWrite): PersonWorkDetailsWrite {
   return {
     ...f,
     equipment_contribution_type: "company_equipment",
@@ -83,7 +83,7 @@ function applyCompanyDriverHiddenDefaults(f: DriverPersonExtensionWrite): Driver
   };
 }
 
-function validateDriverPersonExtensionForm(f: DriverPersonExtensionWrite): string | null {
+function validatePersonWorkDetailsForm(f: PersonWorkDetailsWrite): string | null {
   const ert = (f.employment_relationship_type || "").trim();
   if (!EMPLOYMENT.includes(ert as (typeof EMPLOYMENT)[number])) {
     return "Employment type must be company driver or owner operator.";
@@ -212,7 +212,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
   const { personId, editable, onAfterPersist } = props;
   const [loading, setLoading] = useState(editable);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState<DriverPersonExtensionWrite>(DEFAULT_FORM);
+  const [form, setForm] = useState<PersonWorkDetailsWrite>(DEFAULT_FORM);
   const [clientError, setClientError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
@@ -224,7 +224,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     try {
       const row =
         props.mode === "onboarding"
-          ? await getDriverPersonExtension(personId)
+          ? await getPersonWorkDetails(personId)
           : await getPersonWorkspaceDriverRoleConfiguration(personId);
       if (row) {
         const mapped = outToForm(row);
@@ -259,7 +259,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
   const showForm = !loading || !editable;
   const isCompanyDriver = form.employment_relationship_type.trim() === "company_driver";
 
-  const setField = <K extends keyof DriverPersonExtensionWrite>(key: K, value: DriverPersonExtensionWrite[K]) => {
+  const setField = <K extends keyof PersonWorkDetailsWrite>(key: K, value: PersonWorkDetailsWrite[K]) => {
     if (!editable) return;
     setForm((prev) => {
       let next = { ...prev, [key]: value };
@@ -292,7 +292,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
 
   const onSave = async () => {
     if (!editable) return;
-    let base: DriverPersonExtensionWrite = {
+    let base: PersonWorkDetailsWrite = {
       ...form,
       team_role_type: form.is_team_driver ? (form.team_role_type || "").trim() || null : null,
     };
@@ -300,7 +300,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       base = applyCompanyDriverHiddenDefaults(base);
     }
     const payload = base;
-    const v = validateDriverPersonExtensionForm(payload);
+    const v = validatePersonWorkDetailsForm(payload);
     if (v) {
       setClientError(v);
       return;
@@ -310,7 +310,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     setServerError(null);
     try {
       if (props.mode === "onboarding") {
-        const row = await putDriverPersonExtension(personId, payload);
+        const row = await putPersonWorkDetails(personId, payload);
         setForm(outToForm(row));
       } else {
         await patchPersonWorkspaceDriverRoleConfiguration(personId, payload);
@@ -340,7 +340,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       </div>
       {props.mode === "people" && (
         <div style={{ fontSize: 11, color: C.muted2, marginBottom: 12, lineHeight: 1.45 }}>
-          Driver role configuration stored on <span style={{ color: C.text }}>driver_person_extensions</span> (people-first correction
+          Driver role configuration stored on <span style={{ color: C.text }}>person_work_details</span> (people-first correction
           path). Onboarding remains workflow only.
         </div>
       )}

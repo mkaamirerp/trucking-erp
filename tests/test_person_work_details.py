@@ -1,4 +1,4 @@
-"""Phase 3A driver_person_extensions API and validation (tenant DB when available)."""
+"""Phase 3A person_work_details API and validation (tenant DB when available)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from app.schemas.driver_person_extension import DriverPersonExtensionWrite
+from app.schemas.person_work_details import PersonWorkDetailsWrite
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,7 +19,7 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.person import Person
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
@@ -57,37 +57,37 @@ def _valid_body(**overrides):
     return base
 
 
-class TestDriverPersonExtensionWriteValidation:
+class TestPersonWorkDetailsWriteValidation:
     """No DB — Pydantic rules only."""
 
     def test_owner_operator_forbidden_as_subtype(self) -> None:
         with pytest.raises(ValidationError) as ei:
-            DriverPersonExtensionWrite(
+            PersonWorkDetailsWrite(
                 **_valid_body(driver_operating_subtype="owner_operator"),
             )
         assert "owner_operator" in str(ei.value).lower()
 
     def test_contractor_rejected(self) -> None:
         with pytest.raises(ValidationError):
-            DriverPersonExtensionWrite(
+            PersonWorkDetailsWrite(
                 **_valid_body(employment_relationship_type="contractor"),
             )
 
     def test_team_role_required_when_team(self) -> None:
         with pytest.raises(ValidationError):
-            DriverPersonExtensionWrite(
+            PersonWorkDetailsWrite(
                 **_valid_body(is_team_driver=True, team_role_type=None),
             )
 
     def test_team_role_forbidden_when_not_team(self) -> None:
         with pytest.raises(ValidationError):
-            DriverPersonExtensionWrite(
+            PersonWorkDetailsWrite(
                 **_valid_body(is_team_driver=False, team_role_type="primary"),
             )
 
     def test_equipment_contradiction_company_equipment(self) -> None:
         with pytest.raises(ValidationError):
-            DriverPersonExtensionWrite(
+            PersonWorkDetailsWrite(
                 **_valid_body(
                     equipment_contribution_type="company_equipment",
                     provides_own_truck=True,
@@ -96,7 +96,7 @@ class TestDriverPersonExtensionWriteValidation:
             )
 
     def test_valid_team_payload(self) -> None:
-        m = DriverPersonExtensionWrite(
+        m = PersonWorkDetailsWrite(
             **_valid_body(
                 is_team_driver=True,
                 team_role_type="primary",
@@ -150,7 +150,7 @@ async def tenant_session():
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(REQUIRES_INTEGRATION_DB, reason="DATABASE_URL + tenant DB URL required for integration")
-class TestDriverPersonExtensionAPI:
+class TestPersonWorkDetailsAPI:
     async def test_put_get_round_trip(
         self,
         client: AsyncClient,
@@ -171,7 +171,7 @@ class TestDriverPersonExtensionAPI:
         pid = int(p.id)
 
         r = await client.put(
-            f"/api/v1/driver-person-extensions/{pid}",
+            f"/api/v1/person-work-details/{pid}",
             json=_valid_body(),
             headers=AUTH_HEADERS,
         )
@@ -180,11 +180,11 @@ class TestDriverPersonExtensionAPI:
         assert data["person_id"] == pid
         assert data["employment_relationship_type"] == "company_driver"
 
-        g = await client.get(f"/api/v1/driver-person-extensions/{pid}", headers=AUTH_HEADERS)
+        g = await client.get(f"/api/v1/person-work-details/{pid}", headers=AUTH_HEADERS)
         assert g.status_code == 200
         assert g.json()["id"] == data["id"]
 
-        ext = await tenant_session.get(DriverPersonExtension, data["id"])
+        ext = await tenant_session.get(PersonWorkDetails, data["id"])
         assert ext is not None
         await tenant_session.delete(ext)
         await tenant_session.delete(p)
@@ -209,7 +209,7 @@ class TestDriverPersonExtensionAPI:
         await tenant_session.refresh(p)
         pid = int(p.id)
 
-        r = await client.get(f"/api/v1/driver-person-extensions/{pid}", headers=AUTH_HEADERS)
+        r = await client.get(f"/api/v1/person-work-details/{pid}", headers=AUTH_HEADERS)
         assert r.status_code == 404
 
         await tenant_session.delete(p)
@@ -235,7 +235,7 @@ class TestDriverPersonExtensionAPI:
 
         body = _valid_body(driver_operating_subtype="owner_operator")
         r = await client.put(
-            f"/api/v1/driver-person-extensions/{pid}",
+            f"/api/v1/person-work-details/{pid}",
             json=body,
             headers=AUTH_HEADERS,
         )
@@ -264,7 +264,7 @@ class TestDriverPersonExtensionAPI:
 
         body = _valid_body(employment_relationship_type="contractor")
         r = await client.put(
-            f"/api/v1/driver-person-extensions/{pid}",
+            f"/api/v1/person-work-details/{pid}",
             json=body,
             headers=AUTH_HEADERS,
         )
@@ -293,7 +293,7 @@ class TestDriverPersonExtensionAPI:
 
         body = _valid_body(is_team_driver=True, team_role_type=None)
         r = await client.put(
-            f"/api/v1/driver-person-extensions/{pid}",
+            f"/api/v1/person-work-details/{pid}",
             json=body,
             headers=AUTH_HEADERS,
         )
@@ -326,7 +326,7 @@ class TestDriverPersonExtensionAPI:
             provides_own_trailer=False,
         )
         r = await client.put(
-            f"/api/v1/driver-person-extensions/{pid}",
+            f"/api/v1/person-work-details/{pid}",
             json=body,
             headers=AUTH_HEADERS,
         )
@@ -358,14 +358,14 @@ class TestDriverPersonExtensionAPI:
 
         try:
             holder["tenant_id"] = demo_tenant_id + 999_999
-            r = await client.get(f"/api/v1/driver-person-extensions/{pid}", headers=AUTH_HEADERS)
+            r = await client.get(f"/api/v1/person-work-details/{pid}", headers=AUTH_HEADERS)
             assert r.status_code == 404
         finally:
             clear_current_user_and_tenant_overrides(app)
             install_host_aligned_current_user_and_tenant(app)
 
         ext = await tenant_session.scalar(
-            select(DriverPersonExtension).where(DriverPersonExtension.person_id == pid)
+            select(PersonWorkDetails).where(PersonWorkDetails.person_id == pid)
         )
         if ext:
             await tenant_session.delete(ext)
@@ -375,7 +375,7 @@ class TestDriverPersonExtensionAPI:
 
 @pytest.mark.asyncio
 @pytest.mark.skipif(REQUIRES_INTEGRATION_DB, reason="DATABASE_URL + tenant DB URL required for integration")
-class TestDriverPersonExtensionUniqueness:
+class TestPersonWorkDetailsUniqueness:
     async def test_duplicate_tenant_person_raises(
         self,
         tenant_session: AsyncSession,
@@ -391,7 +391,7 @@ class TestDriverPersonExtensionUniqueness:
         tenant_session.add(p)
         await tenant_session.flush()
 
-        a = DriverPersonExtension(
+        a = PersonWorkDetails(
             tenant_id=demo_tenant_id,
             person_id=p.id,
             employment_relationship_type="company_driver",
@@ -403,7 +403,7 @@ class TestDriverPersonExtensionUniqueness:
             equipment_contribution_type="company_equipment",
             insurance_commercial_approved=False,
         )
-        b = DriverPersonExtension(
+        b = PersonWorkDetails(
             tenant_id=demo_tenant_id,
             person_id=p.id,
             employment_relationship_type="company_driver",
@@ -423,9 +423,9 @@ class TestDriverPersonExtensionUniqueness:
 
         await tenant_session.rollback()
         ex = await tenant_session.scalar(
-            select(DriverPersonExtension).where(
-                DriverPersonExtension.tenant_id == demo_tenant_id,
-                DriverPersonExtension.person_id == p.id,
+            select(PersonWorkDetails).where(
+                PersonWorkDetails.tenant_id == demo_tenant_id,
+                PersonWorkDetails.person_id == p.id,
             )
         )
         if ex:

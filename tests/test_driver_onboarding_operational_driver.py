@@ -18,7 +18,7 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 from app.core.db_url import to_async_pg_url
 from app.main import app
 from app.models.driver import Driver
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person, PersonRole
 from app.constants.person_onboarding import (
@@ -182,7 +182,7 @@ class TestOperationalDriverOnApproval:
         assert provisional.id not in {int(x["id"]) for x in listed_pre.json()}
 
         tenant_session.add(
-            DriverPersonExtension(
+            PersonWorkDetails(
                 tenant_id=demo_tenant_id,
                 person_id=person.id,
                 employment_relationship_type="company_driver",
@@ -259,9 +259,9 @@ class TestOperationalDriverOnApproval:
             )
             await tenant_session.execute(delete(Payee).where(Payee.id == payee_id))
         await tenant_session.execute(
-            delete(DriverPersonExtension).where(
-                DriverPersonExtension.tenant_id == demo_tenant_id,
-                DriverPersonExtension.person_id == person.id,
+            delete(PersonWorkDetails).where(
+                PersonWorkDetails.tenant_id == demo_tenant_id,
+                PersonWorkDetails.person_id == person.id,
             )
         )
         await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id))
@@ -582,8 +582,8 @@ class TestOperationalDriverOnApproval:
         await session.rollback()
         await session.execute(delete(Driver).where(Driver.tenant_id == tenant_id, Driver.person_id == person_id))
         await session.execute(
-            delete(DriverPersonExtension).where(
-                DriverPersonExtension.tenant_id == tenant_id, DriverPersonExtension.person_id == person_id
+            delete(PersonWorkDetails).where(
+                PersonWorkDetails.tenant_id == tenant_id, PersonWorkDetails.person_id == person_id
             )
         )
         await session.execute(delete(PersonRole).where(PersonRole.tenant_id == tenant_id, PersonRole.person_id == person_id))

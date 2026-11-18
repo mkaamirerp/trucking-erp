@@ -15,7 +15,7 @@ from app.core.config import (
 )
 from app.routers.health import router as health_router
 from app.routers.drivers import router as drivers_router
-from app.routers.driver_person_extension import router as driver_person_extension_router
+from app.routers.person_work_details import router as person_work_details_router
 from app.routers.people_directory import router as people_directory_router
 from app.routers.people_account import router as people_account_router
 from app.routers.driver_phones import router as driver_phones_router
@@ -171,7 +171,7 @@ app.include_router(platform_global_booking_brokers_router)
 app.include_router(platform_diagnostics_router)
 app.include_router(platform_testing_router)
 app.include_router(drivers_router, prefix="/api/v1")
-app.include_router(driver_person_extension_router, prefix="/api/v1")
+app.include_router(person_work_details_router, prefix="/api/v1")
 app.include_router(people_account_router)
 app.include_router(people_directory_router)
 app.include_router(driver_phones_router, prefix="/api/v1")
