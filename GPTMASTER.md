@@ -37,7 +37,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 - Dual Alembic tracks: platform `alembic_platform.ini`; tenant `alembic_tenant.ini`.
 - Reported platform head: `0045_platform_identity_link_type`; tenant graph is now a single line with one head (`f03_custody_event_corrections_x5`); the former FMP sibling line, including `rbac_policy_foundation_fmp`, was retired 2026-11-13.
 - Cursor reported `tenant_demo` applied FMP RBAC head and platform DB applied 0045; verify against target environment before any operation.
-- Cursor reported RBAC sibling pair missing from preflight/CI allowlists, and payroll/payee model-to-demo-schema drift: `payees` and `compensation_profiles` absent while ORM references them; PC01 remains pending. These are audit findings, not authorization to migrate.
+- Cursor reported RBAC sibling pair missing from preflight/CI allowlists, and payroll/payee model-to-demo-schema drift: `payees` and `compensation_profiles` absent while ORM references them; PC01 remains pending and may be superseded by the payroll database design (decision 8). These are audit findings, not authorization to migrate.
 - Remote `Dispatch` observed at `8ab4005`, `main` at `0a05bcc`, RBAC at `250e0ab` during the 2026-11-05 audit. Local worktrees may differ; verify current SHA each time.
 
 ### Step 4 — Review and controlled remediation (NOT STARTED)
@@ -60,6 +60,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 5. **External access-only identities:** explicitly deferred; do not mix them with workforce onboarding in the current audit.
 6. **Data and money safety:** preserve tenant isolation, historical financial records, audit attribution, and snapshots; no silent financial edits or destructive cleanup.
 7. **Investigation discipline:** establish actual code and DB state first; distinguish decisions from implemented behavior; use read-only audit before any approved change.
+8. **Compensation: ONE model (owner decision 2026-11-18):** every Person has at most one compensation model, whatever their role; driver is only a role. It is keyed by tenant-scoped `person_id` (the 24-character `people.user_id` and the name are additional identity checks; employee number is assigned at final approval and is never required before it). Onboarding (admin decides pay at hiring approval) and People (authorized admin/HR view/update) must use the same service, rules and data. The admin chooses the method (mileage, hourly, percent/commission, salary, flat, hybrid); no role-based defaults. Existing rates, calculations and history are preserved. **It requires the Payroll tables first**: the payroll database will be designed from scratch, so pending `pc01` (`payees`, `compensation_profiles`) stays pending and is not activated, and the driver-keyed `pay_profiles` is not the target. Details: `docs/payroll_settlements/MASTER.md` §3A.
 
 ## REPOSITORY POINTERS / KNOWN CONFLICTS
 

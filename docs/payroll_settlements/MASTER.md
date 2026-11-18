@@ -47,11 +47,23 @@ Pay structure is set either during onboarding (`combined` mode) or later by HR i
 
 ---
 
+## 3A. Compensation — ONE model (owner decision 2026-11-18)
+
+- **One compensation model for every Person**, regardless of role. Driver is only a role; Payroll is not built yet.
+- **Two entry points, one system:** (1) Onboarding — admin sets compensation at hiring approval; (2) People — authorized admin/HR views or updates it. Both use the **same service, rules and data**; no second implementation.
+- **Method is the admin's choice:** mileage (CPM loaded/empty), hourly, percent/commission, salary, flat per load, hybrid. **No hardcoded defaults based on role** (a role may only pre-fill a suggestion).
+- **Ownership:** compensation belongs to the Person by tenant-scoped `person_id`. The 24-character `people.user_id` and the name are extra identity checks on approval. **Employee number is assigned at final approval and must never be required before it.**
+- **Preserve:** existing calculations, rates, effective-dated history (no overlap, past dates not rewritten).
+- **Storage requires the Payroll tables first.** The payroll database is designed from scratch before compensation gets a live table. Pending `pc01` (`payees`, `compensation_profiles`) stays pending and is **not** activated or assumed as the final schema; legacy `pay_profiles` (driver-keyed) is **not** the target. Until then, compensation reads/writes must fail safe (no server error) — open item.
+- **Requirements carried into the payroll design:** person_id-keyed lookup (one active compensation per person per tenant), no Driver-row prerequisite, admin-chosen worker/pay type, identity check (UUID + name), same tables for Onboarding and People.
+
+---
+
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 
 - **Entry-driven:** `pay_periods`, `pay_entries` (types `MILES`, `HOURS`, `GROSS`, `ADJUSTMENT`, `DEDUCTION`; amount or quantity × rate), `pay_runs` / `pay_run_items` (`app/routers/payroll.py`, `app/routers/pay_runs.py`).
 - **No pay is computed from `loads.rate` or `loads.customer_rate`.** Load link is only optional metadata (`reference_code` matching a load id); `GET /payroll/loads/{id}/settlement` sums posted lines.
-- **Two rate systems:** modern `payees` + `compensation_profiles` (`gross_calc_type`: CPM, PERCENT_REVENUE, FLAT_PER_LOAD, HOURLY, SALARY, HYBRID; `percent_rate` is a fraction 0–1; `cpm_loaded` > 0, `cpm_empty` ≥ 0; effective-dated versions, never overlapping, past dates not rewritten; `dispatch_fee_basis` default `GROSS`, no calculator for other values) and legacy `pay_profiles` (per_mile / hourly / percentage / salary, read-only).
+- **Two rate systems (both superseded by §3A — one model, payroll tables first):** modern `payees` + `compensation_profiles` (`gross_calc_type`: CPM, PERCENT_REVENUE, FLAT_PER_LOAD, HOURLY, SALARY, HYBRID; `percent_rate` is a fraction 0–1; `cpm_loaded` > 0, `cpm_empty` ≥ 0; effective-dated versions, never overlapping, past dates not rewritten; `dispatch_fee_basis` default `GROSS`, no calculator for other values) and legacy `pay_profiles` (per_mile / hourly / percentage / salary, read-only).
 - `DEDUCTION` entries are stored positive and become negative signed lines in a run. A driver gets a payee only when classified (`company_driver` → employee driver, `owner_operator` → owner-operator); otherwise generation stops with `PAYRUN_PAYEE_CLASSIFICATION_REQUIRED`. A finalized run cannot be regenerated; finalize stores totals only (no per-load rate snapshot).
 - Fuel has settlement-candidate fields; tolls, ELD, escrow and charge rules are **not** rolled into pay runs.
 - Pay tables still key on `driver_id` (legacy `drivers`) until the People Payroll checkpoint (People MASTER §5).
