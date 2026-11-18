@@ -18,14 +18,14 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.driver import Driver
+from app.models.person import Person
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment
 from app.models.terminal import Terminal
 from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.services.audit_events import write_audit_event
 from app.services.equipment_assignment_policy import (
-    DriverTruckLink,
+    PersonTruckLink,
     EquipmentContext,
     TruckTrailerLink,
 )
@@ -88,7 +88,7 @@ async def _lock_truck(db: AsyncSession, tenant_id: int, truck_id: int) -> None:
 def _physical_snapshot(row: EquipmentCurrentAttachment | None, truck_id: int) -> dict:
     return {
         "truck_id": truck_id,
-        "driver_id": row.driver_id if row else None,
+        "person_id": row.person_id if row else None,
         "trailer_id": row.trailer_id if row else None,
     }
 
@@ -314,7 +314,7 @@ async def change_current_attachment(
     expected_version: int,
     actor_user_id: int | None,
     actor_label: str | None = None,
-    driver_id: int | None = None,
+    person_id: int | None = None,
     trailer_id: int | None = None,
     terminal_id: int | None = None,
     expected_trailer_placement_version: int | None = None,
@@ -338,16 +338,16 @@ async def change_current_attachment(
     if operation not in {"confirm_driver", "release_driver", "hook_trailer", "drop_trailer"}:
         raise EquipmentStateError("Unknown equipment operation")
     if operation == "confirm_driver":
-        driver_id = _id(driver_id, "driver_id")
+        person_id = _id(person_id, "person_id")
         if trailer_id is not None:
             raise EquipmentStateError("confirm_driver cannot also change trailer")
-        await _require_asset(db, tenant_id, Driver, driver_id)
+        await _require_asset(db, tenant_id, Person, person_id)
     elif operation == "hook_trailer":
         trailer_id = _id(trailer_id, "trailer_id")
-        if driver_id is not None:
+        if person_id is not None:
             raise EquipmentStateError("hook_trailer cannot also change driver")
         await _require_asset(db, tenant_id, Trailer, trailer_id)
-    elif driver_id is not None or trailer_id is not None:
+    elif person_id is not None or trailer_id is not None:
         raise EquipmentStateError("release/drop operations do not accept equipment IDs")
     if terminal_id is not None:
         if operation != "drop_trailer":
@@ -406,12 +406,12 @@ async def change_current_attachment(
         raise EquipmentStateConflict("No confirmed association to release")
 
     before = _physical_snapshot(row, truck_id)
-    existing_driver = row.driver_id if row else None
+    existing_driver = row.person_id if row else None
     existing_trailer = row.trailer_id if row else None
     if operation == "confirm_driver":
-        if existing_driver is not None and existing_driver != driver_id:
+        if existing_driver is not None and existing_driver != person_id:
             raise EquipmentStateConflict("Release existing driver before changing drivers")
-        new_driver, new_trailer = driver_id, existing_trailer
+        new_driver, new_trailer = person_id, existing_trailer
     elif operation == "release_driver":
         new_driver, new_trailer = None, existing_trailer
     elif operation == "hook_trailer":
@@ -432,7 +432,7 @@ async def change_current_attachment(
         row = EquipmentCurrentAttachment(
             tenant_id=tenant_id,
             truck_id=truck_id,
-            driver_id=new_driver,
+            person_id=new_driver,
             trailer_id=new_trailer,
             version=1,
             confirmed_at=now,
@@ -440,7 +440,7 @@ async def change_current_attachment(
         )
         db.add(row)
     else:
-        row.driver_id = new_driver
+        row.person_id = new_driver
         row.trailer_id = new_trailer
         row.version = expected_version + 1
         row.confirmed_at = now
@@ -512,7 +512,7 @@ async def set_driver_equipment_default(
     db: AsyncSession,
     *,
     tenant_id: int,
-    driver_id: int,
+    person_id: int,
     default_truck_id: int | None,
     equipment_binding_mode: Literal["dedicated", "owner_bound", "shift_based", "pooled"],
     actor_user_id: int | None,
@@ -526,18 +526,18 @@ async def set_driver_equipment_default(
     must exactly match (truck_id, binding_mode), preventing lost updates.
     """
     tenant_id = _id(tenant_id, "tenant_id")
-    driver_id = _id(driver_id, "driver_id")
+    person_id = _id(person_id, "person_id")
     _require_actor(actor_user_id, actor_label)
     if default_truck_id is not None:
         default_truck_id = _id(default_truck_id, "default_truck_id")
     if equipment_binding_mode not in {"dedicated", "owner_bound", "shift_based", "pooled"}:
         raise EquipmentStateError("Unknown equipment binding mode")
     # Lock driver identity to serialize even simultaneous first inserts.
-    driver = await db.scalar(
-        select(Driver.id).where(Driver.tenant_id == tenant_id, Driver.id == driver_id).with_for_update()
+    found = await db.scalar(
+        select(Person.id).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
     )
-    if driver is None:
-        raise EquipmentStateNotFound("Driver not found in tenant")
+    if found is None:
+        raise EquipmentStateNotFound("Person not found in tenant")
     if default_truck_id is not None:
         await _require_asset(db, tenant_id, Truck, default_truck_id)
 
@@ -545,7 +545,7 @@ async def set_driver_equipment_default(
         select(DriverEquipmentDefault)
         .where(
             DriverEquipmentDefault.tenant_id == tenant_id,
-            DriverEquipmentDefault.driver_id == driver_id,
+            DriverEquipmentDefault.person_id == person_id,
         )
         .with_for_update()
     )
@@ -554,12 +554,12 @@ async def set_driver_equipment_default(
     if row is not None and expected_before != (row.default_truck_id, row.equipment_binding_mode):
         raise EquipmentStateConflict("Equipment default changed since it was read")
     before = {
-        "driver_id": driver_id,
+        "person_id": person_id,
         "default_truck_id": row.default_truck_id if row else None,
         "equipment_binding_mode": row.equipment_binding_mode if row else None,
     }
     after = {
-        "driver_id": driver_id,
+        "person_id": person_id,
         "default_truck_id": default_truck_id,
         "equipment_binding_mode": equipment_binding_mode,
     }
@@ -570,7 +570,7 @@ async def set_driver_equipment_default(
     if row is None:
         row = DriverEquipmentDefault(
             tenant_id=tenant_id,
-            driver_id=driver_id,
+            person_id=person_id,
             default_truck_id=default_truck_id,
             equipment_binding_mode=equipment_binding_mode,
             created_at=now,
@@ -586,7 +586,7 @@ async def set_driver_equipment_default(
         db,
         tenant_id=tenant_id,
         entity_type="driver_equipment_default",
-        entity_id=driver_id,
+        entity_id=person_id,
         action="equipment_default_set",
         actor_user_id=actor_user_id,
         actor_label=actor_label,
@@ -617,16 +617,16 @@ async def load_confirmed_equipment_context(
         )
     ).all()
     return EquipmentContext(
-        current_driver_trucks=tuple(
-            DriverTruckLink(int(row.driver_id), int(row.truck_id))
-            for row in currents if row.driver_id is not None
+        current_person_trucks=tuple(
+            PersonTruckLink(int(row.person_id), int(row.truck_id))
+            for row in currents if row.person_id is not None
         ),
         hooked_trailers=tuple(
             TruckTrailerLink(int(row.truck_id), int(row.trailer_id))
             for row in currents if row.trailer_id is not None
         ),
-        default_driver_trucks=tuple(
-            DriverTruckLink(int(row.driver_id), int(row.default_truck_id))
+        default_person_trucks=tuple(
+            PersonTruckLink(int(row.person_id), int(row.default_truck_id))
             for row in defaults if row.default_truck_id is not None
         ),
     )

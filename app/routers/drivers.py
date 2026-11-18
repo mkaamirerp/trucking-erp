@@ -14,11 +14,6 @@ from app.deps.auth import get_current_user
 logger = logging.getLogger(__name__)
 from app.models.driver import Driver
 from app.models.load import Load, LoadStop
-from app.schemas.dispatch_hints import DriverAssignmentHintsOut
-from app.services.equipment_assignment_context import (
-    assignment_suggestion_to_hints,
-    suggest_assignment_for_driver,
-)
 from app.schemas.driver import DriverCreate, DriverOut, DriverUpdate, DriverListOut, DriverOperationalFields, driver_row_to_list_out, driver_row_to_out
 from app.models.person import Person
 from app.deps.tenant import require_tenant
@@ -179,25 +174,6 @@ async def list_drivers(
                 "code": "DRIVERS_LIST_SERIALIZE_ERROR",
             },
         ) from e
-
-
-@router.get("/{driver_id}/assignment-hints", response_model=DriverAssignmentHintsOut)
-async def get_driver_assignment_hints(
-    driver_id: int,
-    tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
-    db: AsyncSession = Depends(get_tenant_db),
-):
-    """Suggest truck/trailer for a driver via shared equipment assignment policy."""
-    result = await db.execute(select(Driver).where(Driver.id == driver_id, Driver.tenant_id == tenant_id))
-    driver = result.scalar_one_or_none()
-    if not driver:
-        raise HTTPException(status_code=404, detail="Driver not found")
-
-    suggestion = await suggest_assignment_for_driver(db, tenant_id, driver_id)
-    payload = assignment_suggestion_to_hints(suggestion, anchor_driver_id=driver_id)
-    payload["person_id"] = driver.person_id
-    return DriverAssignmentHintsOut(**payload)
 
 
 @router.get("/{driver_id}", response_model=DriverOut)

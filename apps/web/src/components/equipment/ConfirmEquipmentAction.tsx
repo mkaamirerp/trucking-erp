@@ -7,9 +7,9 @@ import {
 
 /** Explicit physical events; never coupled to saving, starting, or completing a Trip. */
 export function ConfirmEquipmentAction({
-  driverId, truckId, trailerId, allowConfirm = true,
+  personId, truckId, trailerId, allowConfirm = true,
 }: {
-  driverId: number | null | undefined;
+  personId: number | null | undefined;
   truckId: number | null | undefined;
   trailerId: number | null | undefined;
   allowConfirm?: boolean;
@@ -19,7 +19,7 @@ export function ConfirmEquipmentAction({
   if (truckId == null) return null;
 
   const confirm = async () => {
-    if (driverId == null || trailerId == null) return;
+    if (personId == null || trailerId == null) return;
     if (!window.confirm(
       "Confirm this driver is CURRENTLY with this truck and this trailer is PHYSICALLY HOOKED?\n\n" +
       "This is NOT a future Trip assignment. It will stay recorded after Trip completion."
@@ -29,7 +29,7 @@ export function ConfirmEquipmentAction({
     try {
       const existing = await getCurrentEquipmentState(truckId);
       const saved = await confirmCurrentEquipment(truckId, {
-        driver_id: driverId,
+        person_id: personId,
         trailer_id: trailerId,
         expected_version: existing.version,
       });
@@ -51,7 +51,7 @@ export function ConfirmEquipmentAction({
       if (operation === "drop_trailer" && (trailerId == null || current.trailer_id !== trailerId)) {
         throw new Error("Current trailer differs from this Trip: reopen current equipment before dropping.");
       }
-      if (operation === "release_driver" && (driverId == null || current.driver_id !== driverId)) {
+      if (operation === "release_driver" && (personId == null || current.person_id !== personId)) {
         throw new Error("Current driver differs from this Trip: reopen current equipment before release.");
       }
       const saved = await changeCurrentEquipment(truckId, {
@@ -71,7 +71,7 @@ export function ConfirmEquipmentAction({
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-[10px]">
-      {allowConfirm && driverId != null && trailerId != null ? (
+      {allowConfirm && personId != null && trailerId != null ? (
         <button
           type="button"
           disabled={busy}

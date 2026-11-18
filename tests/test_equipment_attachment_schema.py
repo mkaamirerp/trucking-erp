@@ -20,14 +20,14 @@ from alembic_tenant.equipment_attachments_ddl import (
 def test_only_two_new_equipment_tables_and_tenant_composite_fk_contracts():
     defaults = DriverEquipmentDefault.__table__
     current = EquipmentCurrentAttachment.__table__
-    assert defaults.primary_key.columns.keys() == ["tenant_id", "driver_id"]
+    assert defaults.primary_key.columns.keys() == ["tenant_id", "person_id"]
     assert current.primary_key.columns.keys() == ["tenant_id", "truck_id"]
     assert set(defaults.columns.keys()) == {
-        "tenant_id", "driver_id", "default_truck_id",
+        "tenant_id", "person_id", "default_truck_id",
         "equipment_binding_mode", "created_at", "updated_at",
     }
     assert set(current.columns.keys()) == {
-        "tenant_id", "truck_id", "driver_id", "trailer_id",
+        "tenant_id", "truck_id", "person_id", "trailer_id",
         "confirmed_at", "updated_at", "version",
     }
     def fk_sets(table):
@@ -36,10 +36,10 @@ def test_only_two_new_equipment_tables_and_tenant_composite_fk_contracts():
             for fk in table.foreign_key_constraints
         }
     assert fk_sets(defaults) == {
-        ("driver_id", "tenant_id"), ("default_truck_id", "tenant_id"),
+        ("person_id", "tenant_id"), ("default_truck_id", "tenant_id"),
     }
     assert fk_sets(current) == {
-        ("tenant_id", "truck_id"), ("driver_id", "tenant_id"),
+        ("tenant_id", "truck_id"), ("person_id", "tenant_id"),
         ("tenant_id", "trailer_id"),
     }
 
@@ -47,7 +47,7 @@ def test_only_two_new_equipment_tables_and_tenant_composite_fk_contracts():
 def test_database_uniqueness_prevents_one_driver_or_trailer_claimed_by_two_trucks():
     by_name = {index.name: index for index in EquipmentCurrentAttachment.__table__.indexes}
     for name in (
-        "uq_equipment_current_tenant_driver",
+        "uq_equipment_current_tenant_person",
         "uq_equipment_current_tenant_trailer",
     ):
         assert by_name[name].unique is True
@@ -59,7 +59,7 @@ def test_tenant_graph_is_one_line_through_eq01_and_f02():
     repo = Path(__file__).resolve().parents[1]
     cfg = Config(str(repo / "alembic_tenant.ini"))
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["pp05a_trips_loads_person_id"]
+    assert script.get_heads() == ["pp05b_equipment_person_id"]
     assert script.get_revision("f02_trailer_placement_x5").down_revision == "eq01_equipment_attachments_x5"
     assert script.get_revision("eq01_equipment_attachments_x5").down_revision == "ln01_load_number_periods_x5"
 

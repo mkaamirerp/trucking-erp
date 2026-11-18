@@ -348,7 +348,6 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("POST", f"{_API}/drivers", "people", "people.driver_roster", "manage", "write", None),
             _bind("GET", f"{_API}/drivers", "people", "people.driver_roster", "view", "read", None),
             _bind("GET", f"{_API}/people/{{person_id}}/assignment-hints", "people", "people.driver_roster", "view", "read", None),
-            _bind("GET", f"{_API}/drivers/{{driver_id}}/assignment-hints", "people", "people.driver_roster", "view", "read", None),
             _bind("GET", f"{_API}/drivers/{{driver_id}}", "people", "people.driver_roster", "view", "read", None),
             _bind("PATCH", f"{_API}/drivers/{{driver_id}}", "people", "people.driver_roster", "manage", "write", None),
             _bind("DELETE", f"{_API}/drivers/{{driver_id}}", "people", None, None, "not_a_grant", None, "Handler always returns 405."),

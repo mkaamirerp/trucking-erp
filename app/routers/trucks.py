@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.admin import has_full_access
-from app.models.driver import Driver
 from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.truck import Truck
 from app.services.equipment_state import (
@@ -40,13 +39,13 @@ router = APIRouter(prefix="/trucks", tags=["trucks"])
 
 class EquipmentStateOut(BaseModel):
     truck_id: int
-    driver_id: int | None = None
+    person_id: int | None = None
     trailer_id: int | None = None
     version: int = 0
 
 
 class ConfirmCurrentEquipmentBody(BaseModel):
-    driver_id: int = Field(gt=0)
+    person_id: int = Field(gt=0)
     trailer_id: int = Field(gt=0)
     expected_version: int = Field(ge=0)
 
@@ -54,7 +53,7 @@ class ConfirmCurrentEquipmentBody(BaseModel):
 class PhysicalEquipmentOperationBody(BaseModel):
     operation: Literal["confirm_driver", "release_driver", "hook_trailer", "drop_trailer"]
     expected_version: int = Field(ge=0)
-    driver_id: int | None = None
+    person_id: int | None = None
     trailer_id: int | None = None
     terminal_id: int | None = Field(default=None, gt=0)
     expected_trailer_placement_version: int | None = Field(default=None, ge=0)
@@ -63,7 +62,7 @@ class PhysicalEquipmentOperationBody(BaseModel):
 def _equipment_out(truck_id: int, row: EquipmentCurrentAttachment | None) -> EquipmentStateOut:
     return EquipmentStateOut(
         truck_id=truck_id,
-        driver_id=row.driver_id if row else None,
+        person_id=row.person_id if row else None,
         trailer_id=row.trailer_id if row else None,
         version=int(row.version) if row else 0,
     )
@@ -130,7 +129,7 @@ async def change_physical_equipment(
             db,
             tenant_id=tenant_id, truck_id=truck_id,
             operation=body.operation, expected_version=body.expected_version,
-            driver_id=body.driver_id, trailer_id=body.trailer_id,
+            person_id=body.person_id, trailer_id=body.trailer_id,
             terminal_id=body.terminal_id,
             expected_trailer_placement_version=body.expected_trailer_placement_version,
             request_id=getattr(request.state, "request_id", None),
@@ -185,16 +184,16 @@ async def confirm_current_equipment_pair(
         if not row and body.expected_version != 0:
             raise EquipmentStateConflict("Equipment state version mismatch")
         if row and (
-            row.driver_id not in (None, body.driver_id)
+            row.person_id not in (None, body.person_id)
             or row.trailer_id not in (None, body.trailer_id)
         ):
             raise EquipmentStateConflict("Different equipment already confirmed: release/drop first")
         version = body.expected_version
-        if row is None or row.driver_id is None:
+        if row is None or row.person_id is None:
             row = await change_current_attachment(
                 db, tenant_id=tenant_id, truck_id=truck_id,
                 operation="confirm_driver", expected_version=version,
-                driver_id=body.driver_id,
+                person_id=body.person_id,
                 request_id=getattr(request.state, "request_id", None),
                 **_equipment_actor(user),
             )
@@ -372,10 +371,6 @@ async def get_truck_assignment_hints(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Truck not found")
     suggestion = await suggest_assignment_for_truck(db, tenant_id, truck_id)
     payload = assignment_suggestion_to_hints(suggestion, anchor_truck_id=truck_id)
-    if payload.get("driver_id") is not None:
-        payload["person_id"] = await db.scalar(
-            select(Driver.person_id).where(Driver.tenant_id == tenant_id, Driver.id == int(payload["driver_id"]))
-        )
     return TruckAssignmentHintsOut(**payload)
 
 

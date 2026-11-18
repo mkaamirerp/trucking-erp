@@ -589,7 +589,7 @@ class TestF02TrailerPlacement:
         """confirm-current lock path vs release_driver on hooked truck; either order."""
         scope, Session = f02_ready
         tenant_id = scope.tenant_id
-        driver_id, truck_id, trailer_id = await scope.create_fleet_bundle(
+        person_id, truck_id, trailer_id = await scope.create_fleet_bundle(
             f"F02DL-{run_idx}-{uuid.uuid4().hex[:4]}"
         )
         tenant_url = scope.tenant_url
@@ -601,7 +601,7 @@ class TestF02TrailerPlacement:
                 truck_id=truck_id,
                 operation="confirm_driver",
                 expected_version=0,
-                driver_id=driver_id,
+                person_id=person_id,
                 actor_user_id=1,
                 request_id=f"f02-dl-d-{run_idx}",
             )

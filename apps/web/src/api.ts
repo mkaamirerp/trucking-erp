@@ -1074,8 +1074,6 @@ export function isOpenTripMembership(m: {
 }
 
 export type TripDetail = {
-  /** Equipment seam (until row 5 module 2): the legacy operational drivers.id of the assigned person. */
-  operational_driver_id?: number | null;
   id: number;
   tenant_id: number;
   trip_number: string;
@@ -2650,7 +2648,6 @@ export async function listDrivers(
 }
 
 export type EquipmentAssignmentHints = {
-  driver_id?: number | null;
   person_id?: number | null;
   truck_id: number | null;
   trailer_id: number | null;
@@ -2663,7 +2660,7 @@ export type EquipmentAssignmentHints = {
 /** EQ02 confirmed physical equipment, independent of Trip planned assignment. */
 export type CurrentEquipmentState = {
   truck_id: number;
-  driver_id: number | null;
+  person_id: number | null;
   trailer_id: number | null;
   version: number;
 };
@@ -2675,7 +2672,7 @@ export async function getCurrentEquipmentState(truckId: number): Promise<Current
 
 export async function confirmCurrentEquipment(
   truckId: number,
-  body: { driver_id: number; trailer_id: number; expected_version: number },
+  body: { person_id: number; trailer_id: number; expected_version: number },
 ): Promise<CurrentEquipmentState> {
   const res = await fetchWithTenant(`${API_BASE}/trucks/${truckId}/confirm-current`, {
     method: "POST",
@@ -2690,7 +2687,7 @@ export async function changeCurrentEquipment(
   body: {
     operation: "confirm_driver" | "release_driver" | "hook_trailer" | "drop_trailer";
     expected_version: number;
-    driver_id?: number | null;
+    person_id?: number | null;
     trailer_id?: number | null;
   },
 ): Promise<CurrentEquipmentState> {

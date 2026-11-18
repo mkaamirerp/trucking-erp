@@ -733,7 +733,7 @@ export default function TripWorkspacePage() {
               {trip && !trip.cancelled_at && ["assigned", "in_progress", "completed"].includes(trip.status) ? (
                 <div className="mt-3 border-t border-[var(--trk-border)] pt-2">
                   <ConfirmEquipmentAction
-                    driverId={trip.operational_driver_id}
+                    personId={trip.person_id}
                     truckId={trip.truck_id}
                     trailerId={trip.trailer_id}
                     allowConfirm={trip.status !== "completed"}

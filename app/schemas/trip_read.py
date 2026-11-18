@@ -87,8 +87,6 @@ class TripDetailResponse(BaseModel):
     """Read-only trip container for operations workspace."""
 
     id: int
-    #: Equipment-module seam (row 5 module 2): the legacy operational ``drivers.id`` of the assigned Person, if any.
-    operational_driver_id: Optional[int] = None
     tenant_id: int
     trip_number: str
     status: str

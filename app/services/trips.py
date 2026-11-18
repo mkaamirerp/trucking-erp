@@ -43,7 +43,6 @@ from app.constants.trip_dispatch import (
     TRAILER_PHYSICAL_PLANNING_MISMATCH,
     OPERATIONAL_OVERRIDE_STALE,
 )
-from app.models.driver import Driver  # equipment seam only (operational_driver_id), removed with module 2
 from app.models.person import Person
 from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.future_movement_plan import FutureMovementPlanLoad
@@ -519,22 +518,11 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
             trailer = None
 
     nd = _nd_from_person(assignee) if assignee else None
-    operational_driver_id = (
-        await db.scalar(
-            select(Driver.id)
-            .where(Driver.tenant_id == tenant_id, Driver.person_id == tr.person_id)
-            .order_by(Driver.is_active.desc(), Driver.id.asc())
-            .limit(1)
-        )
-        if tr.person_id is not None
-        else None
-    )
     nt = NestedTruck.model_validate(truck) if truck else None
     ntr = NestedTrailer.model_validate(trailer) if trailer else None
 
     return TripDetailResponse(
         id=int(tr.id),
-        operational_driver_id=int(operational_driver_id) if operational_driver_id is not None else None,
         tenant_id=int(tr.tenant_id),
         trip_number=tr.trip_number,
         status=tr.status,

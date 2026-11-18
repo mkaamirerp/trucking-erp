@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     tenant_db_app_password: str | None = None
     # New tenant DBs stop at people_user_id_x5 (x5 People schema: user_id, credentials, documents, tenant_users.person_id).
     # Do not use "head" while FMP and x5 sibling heads both exist; provisioning must not apply both lineages.
-    tenant_alembic_target_rev: str = "pp05a_trips_loads_person_id"
+    tenant_alembic_target_rev: str = "pp05b_equipment_person_id"
     # Auth. No hardcoded JWT default — production/staging fail closed in enforce_jwt_secret_policy().
     jwt_secret: str | None = None
     jwt_algorithm: str = "HS256"

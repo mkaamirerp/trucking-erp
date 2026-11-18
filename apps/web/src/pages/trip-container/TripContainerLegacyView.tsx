@@ -1396,7 +1396,7 @@ export function TripContainerLegacyView() {
                     ["assigned", "in_progress", "completed"].includes(focusedDetail.status) ? (
                     <div className="border-b border-[var(--trk-border)] bg-[var(--trk-bg)]/25 px-3 py-2">
                       <ConfirmEquipmentAction
-                        driverId={focusedDetail.operational_driver_id}
+                        personId={focusedDetail.person_id}
                         truckId={focusedDetail.truck_id}
                         trailerId={focusedDetail.trailer_id}
                         allowConfirm={focusedDetail.status !== "completed"}

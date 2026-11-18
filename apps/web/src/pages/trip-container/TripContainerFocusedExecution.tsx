@@ -337,7 +337,7 @@ export function TripContainerFocusedExecution({
       {detail && !detail.cancelled_at && ["assigned", "in_progress", "completed"].includes(detail.status) ? (
         <div className="border-b border-[var(--trk-border)] bg-[var(--trk-bg)]/25 px-3 py-2">
           <ConfirmEquipmentAction
-            driverId={detail.operational_driver_id}
+            personId={detail.person_id}
             truckId={detail.truck_id}
             trailerId={detail.trailer_id}
             allowConfirm={detail.status !== "completed"}
