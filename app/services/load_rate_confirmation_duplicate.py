@@ -76,7 +76,7 @@ async def _trip_snapshot_for_load(
     return (
         int(trip.id),
         str(trip.status),
-        int(trip.driver_id) if trip.driver_id is not None else None,
+        int(trip.person_id) if trip.person_id is not None else None,
         int(trip.truck_id) if trip.truck_id is not None else None,
         int(trip.trailer_id) if trip.trailer_id is not None else None,
     )
@@ -97,7 +97,7 @@ async def snapshot_existing_load(
         (s for s in reversed(stops) if (s.stop_type or "").upper() in {"DROP", "DELIVERY"}),
         None,
     )
-    trip_id, trip_status, driver_id, truck_id, trailer_id = await _trip_snapshot_for_load(
+    trip_id, trip_status, person_id, truck_id, trailer_id = await _trip_snapshot_for_load(
         db, tenant_id, int(load.id)
     )
     broker_name = load.broker_name_snapshot
@@ -120,7 +120,7 @@ async def snapshot_existing_load(
         "delivery": _place(delivery),
         "trip_id": trip_id,
         "trip_status": trip_status,
-        "driver_id": driver_id,
+        "person_id": person_id,
         "truck_id": truck_id,
         "trailer_id": trailer_id,
     }

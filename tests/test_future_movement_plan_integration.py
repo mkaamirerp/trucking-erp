@@ -102,7 +102,7 @@ async def test_convert_creates_numbered_trip_and_planned_membership(client, inte
         f"/api/v1/future-movement-plans/{plan['id']}/convert",
         headers=AUTH_HEADERS,
         json={
-            "driver_id": driver_id,
+            "person_id": driver_id,
             "concurrency_version": plan["concurrency_version"],
             "conversion_idempotency_key": key,
         },
@@ -116,7 +116,7 @@ async def test_convert_creates_numbered_trip_and_planned_membership(client, inte
         f"/api/v1/future-movement-plans/{plan['id']}/convert",
         headers=AUTH_HEADERS,
         json={
-            "driver_id": driver_id,
+            "person_id": driver_id,
             "concurrency_version": plan["concurrency_version"],
             "conversion_idempotency_key": key,
         },
@@ -166,7 +166,7 @@ async def test_foreign_fmp_blocks_convert(client, integration_scope):
     cv = await client.post(
         f"/api/v1/future-movement-plans/{plan['id']}/convert",
         headers=AUTH_HEADERS,
-        json={"driver_id": driver_id, "concurrency_version": plan["concurrency_version"]},
+        json={"person_id": driver_id, "concurrency_version": plan["concurrency_version"]},
     )
     assert cv.status_code == 200, cv.text
 
@@ -192,12 +192,12 @@ async def test_ltl_four_plus_six_two_plans_one_trip_each(client, integration_sco
     ta = await client.post(
         f"/api/v1/future-movement-plans/{pa.json()['id']}/convert",
         headers=AUTH_HEADERS,
-        json={"driver_id": driver_a, "concurrency_version": pa.json()["concurrency_version"]},
+        json={"person_id": driver_a, "concurrency_version": pa.json()["concurrency_version"]},
     )
     tb = await client.post(
         f"/api/v1/future-movement-plans/{pb.json()['id']}/convert",
         headers=AUTH_HEADERS,
-        json={"driver_id": driver_b, "concurrency_version": pb.json()["concurrency_version"]},
+        json={"person_id": driver_b, "concurrency_version": pb.json()["concurrency_version"]},
     )
     assert ta.status_code == 200 and tb.status_code == 200, f"{ta.text} {tb.text}"
     trip_a, trip_b = ta.json(), tb.json()
@@ -267,7 +267,7 @@ class _FakeFmpPlan:
         self.pickup_terminal_id = None
         self.planned_start_at = None
         self.expected_completion_at = None
-        self.driver_id = None
+        self.person_id = None
         self.truck_id = None
         self.trailer_id = None
         self.converted_trip_id = kwargs.get("converted_trip_id")

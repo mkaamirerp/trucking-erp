@@ -96,7 +96,7 @@ class LoadBase(BaseModel):
     broker_contact_extension_snapshot: Optional[str] = Field(default=None, max_length=20)
     broker_contact_email_snapshot: Optional[str] = Field(default=None, max_length=255)
     broker_load_reference: Optional[str] = Field(default=None, max_length=100)
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     mode: Optional[str] = Field(default=None, max_length=50)
@@ -164,7 +164,7 @@ class LoadUpdate(BaseModel):
     broker_contact_extension_snapshot: Optional[str] = Field(default=None, max_length=20)
     broker_contact_email_snapshot: Optional[str] = Field(default=None, max_length=255)
     broker_load_reference: Optional[str] = Field(default=None, max_length=100)
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     mode: Optional[str] = Field(default=None, max_length=50)

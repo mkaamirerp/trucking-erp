@@ -329,25 +329,25 @@ async def driver_summary(
 
     pickup_in_week = select(Load.id).join(
         LoadStop, and_(Load.id == LoadStop.load_id, LoadStop.stop_type == "PICKUP", LoadStop.appointment_date >= week_start)
-    ).where(Load.tenant_id == tenant_id, Load.driver_id == driver_id)
+    ).where(Load.tenant_id == tenant_id, Load.person_id == driver.person_id)
     miles_week = await db.scalar(
         select(func.coalesce(func.sum(Load.miles), 0)).where(
             Load.tenant_id == tenant_id,
-            Load.driver_id == driver_id,
+            Load.person_id == driver.person_id,
             Load.id.in_(pickup_in_week),
         )
     )
     revenue_week = await db.scalar(
         select(func.coalesce(func.sum(Load.rate), 0)).where(
             Load.tenant_id == tenant_id,
-            Load.driver_id == driver_id,
+            Load.person_id == driver.person_id,
             Load.id.in_(pickup_in_week),
         )
     )
     active_loads = await db.scalar(
         select(func.count()).where(
             Load.tenant_id == tenant_id,
-            Load.driver_id == driver_id,
+            Load.person_id == driver.person_id,
             Load.status.in_(["assigned", "dispatched", "arrived_pickup", "in_transit", "arrived_delivery"]),
         )
     )
@@ -355,7 +355,7 @@ async def driver_summary(
         LoadStop, and_(Load.id == LoadStop.load_id, LoadStop.stop_type == "PICKUP")
     ).where(
         Load.tenant_id == tenant_id,
-        Load.driver_id == driver_id,
+        Load.person_id == driver.person_id,
         ~Load.status.in_(["delivered", "issue_hold"]),
     ).group_by(Load.id).subquery()
     upcoming_stmt = (

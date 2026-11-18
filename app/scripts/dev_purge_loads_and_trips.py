@@ -139,7 +139,7 @@ async def _purge(db: AsyncSession, tenant_id: int) -> None:
             active_dispatch_trip_id = NULL,
             custody_trip_id = NULL,
             trip_number = NULL,
-            driver_id = NULL,
+            person_id = NULL,
             truck_id = NULL,
             trailer_id = NULL,
             custody_trailer_id = NULL

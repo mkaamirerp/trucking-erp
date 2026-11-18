@@ -87,7 +87,7 @@ async def _first_trip_driver_assignment(
         async with Session() as db:
             row = await db.execute(
                 text(
-                    "select id, driver_id from trips where tenant_id=:t order by id asc limit 1"
+                    "select id, person_id from trips where tenant_id=:t order by id asc limit 1"
                 ),
                 {"t": scope.tenant_id},
             )
@@ -166,7 +166,7 @@ async def test_teardown_fails_when_untracked_trip_references_test_driver(
     asg = await client.put(
         f"/api/v1/trips/{untracked_trip_id}/assignment",
         headers=AUTH_HEADERS,
-        json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
+        json={"person_id": d0, "truck_id": t0, "trailer_id": r0},
     )
     assert asg.status_code == 200
 
@@ -224,7 +224,7 @@ async def test_fleet_teardown_does_not_clear_preexisting_trip_driver_assignment(
         asg = await scope.client.put(
             f"/api/v1/trips/{trip_id}/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": d0, "truck_id": t0, "trailer_id": r0},
+            json={"person_id": d0, "truck_id": t0, "trailer_id": r0},
         )
         assert asg.status_code == 200
 
@@ -235,7 +235,7 @@ async def test_fleet_teardown_does_not_clear_preexisting_trip_driver_assignment(
     try:
         async with Session() as db:
             row = await db.execute(
-                text("select driver_id from trips where tenant_id=:t and id=:i"),
+                text("select person_id from trips where tenant_id=:t and id=:i"),
                 {"t": verify.tenant_id, "i": peer_trip_id},
             )
             peer_driver_after = row.scalar()

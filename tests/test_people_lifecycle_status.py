@@ -500,7 +500,7 @@ async def test_assignment_rejects_suspended_and_disabled_person(
     demo_tenant_id: int,
 ):
     from app.models.driver import Driver
-    from app.services.trips import driver_assignment_block_reason
+    from app.services.trips import person_assignment_block_reason
 
     suffix = uuid.uuid4().hex[:8]
     created: list[tuple[int, int]] = []
@@ -523,7 +523,7 @@ async def test_assignment_rejects_suspended_and_disabled_person(
             await tenant_session.commit()
             await tenant_session.refresh(drv)
             created.append((int(person.id), int(drv.id)))
-            reason = await driver_assignment_block_reason(tenant_session, demo_tenant_id, drv)
+            reason = await person_assignment_block_reason(tenant_session, demo_tenant_id, int(person.id))
             assert reason is not None
             assert "not ACTIVE" in reason
     finally:

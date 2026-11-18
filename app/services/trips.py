@@ -44,7 +44,6 @@ from app.constants.trip_dispatch import (
     OPERATIONAL_OVERRIDE_STALE,
 )
 from app.models.person import Person
-from app.models.driver import Driver
 from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.future_movement_plan import FutureMovementPlanLoad
 from app.models.load import Load, LoadStop
@@ -291,11 +290,17 @@ async def _stop_route_summary_map(
     return out
 
 
-def _nd_from_driver(d: Driver, people_by_id: dict[int, Person] | None = None) -> NestedDriver:
-    from app.services.people_workspace import operational_driver_contact_for_read_model
+def _nd_from_person(person: Person) -> NestedDriver:
+    """Nested read model of the assigned Person (has the driver role); ``id`` is the person id."""
+    from app.schemas.driver import _person_primary_phone_for_overlay
 
-    person = (people_by_id or {}).get(int(d.person_id)) if d.person_id is not None else None
-    return NestedDriver.model_validate(operational_driver_contact_for_read_model(d, person))
+    return NestedDriver(
+        id=int(person.id),
+        first_name=str(person.first_name or "").strip() or " ",
+        last_name=str(person.last_name or "").strip() or " ",
+        phone=_person_primary_phone_for_overlay(person),
+        email=(str(person.email).strip() or None) if person.email else None,
+    )
 
 
 async def list_trips(
@@ -379,23 +384,14 @@ async def list_trips(
     first_load_ids = [int(lo.id) for _, lo in first_by_trip.values()]
     route_by = await _stop_route_summary_map(db, tenant_id, first_load_ids)
 
-    driver_ids = {t.driver_id for t in trips if t.driver_id is not None}
+    person_ids = {t.person_id for t in trips if t.person_id is not None}
     truck_ids = {t.truck_id for t in trips if t.truck_id is not None}
     trailer_ids = {t.trailer_id for t in trips if t.trailer_id is not None}
-    dr_map: dict[int, Driver] = {}
-    if driver_ids:
-        res = await db.execute(
-            select(Driver).where(Driver.tenant_id == tenant_id, Driver.id.in_(driver_ids))
-        )
-        for d in res.scalars():
-            dr_map[int(d.id)] = d
     people_by_id: dict[int, Person] = {}
-    if dr_map:
-        from app.services.people_workspace import batch_people_for_operational_drivers
-
-        people_by_id = await batch_people_for_operational_drivers(
-            db, tenant_id, list(dr_map.values())
-        )
+    if person_ids:
+        res = await db.execute(select(Person).where(Person.tenant_id == tenant_id, Person.id.in_(person_ids)))
+        for pr in res.scalars():
+            people_by_id[int(pr.id)] = pr
     tk_map: dict[int, Truck] = {}
     if truck_ids:
         res = await db.execute(select(Truck).where(Truck.tenant_id == tenant_id, Truck.id.in_(truck_ids)))
@@ -410,8 +406,8 @@ async def list_trips(
     items: list[TripListItemResponse] = []
     for tr in trips:
         tid = int(tr.id)
-        d_obj = dr_map.get(tr.driver_id) if tr.driver_id is not None else None
-        nd = _nd_from_driver(d_obj, people_by_id) if d_obj else None
+        p_obj = people_by_id.get(int(tr.person_id)) if tr.person_id is not None else None
+        nd = _nd_from_person(p_obj) if p_obj else None
         t_obj = tk_map.get(tr.truck_id) if tr.truck_id is not None else None
         nt = NestedTruck.model_validate(t_obj) if t_obj else None
         r_obj = trr_map.get(tr.trailer_id) if tr.trailer_id is not None else None
@@ -434,7 +430,7 @@ async def list_trips(
                 trip_number=tr.trip_number,
                 status=tr.status,
                 job_type=tr.job_type,
-                driver_id=tr.driver_id,
+                person_id=tr.person_id,
                 driver=nd,
                 truck_id=tr.truck_id,
                 truck=nt,
@@ -505,11 +501,11 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
         key=lambda m: (m.sequence_hint is None, m.sequence_hint or 0, m.added_at),
     )
 
-    driver: Driver | None = None
-    if tr.driver_id is not None:
-        driver = await db.get(Driver, tr.driver_id)
-        if driver and driver.tenant_id != tenant_id:
-            driver = None
+    assignee: Person | None = None
+    if tr.person_id is not None:
+        assignee = await db.get(Person, tr.person_id)
+        if assignee and int(assignee.tenant_id) != tenant_id:
+            assignee = None
     truck: Truck | None = None
     if tr.truck_id is not None:
         truck = await db.get(Truck, tr.truck_id)
@@ -521,13 +517,7 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
         if trailer and trailer.tenant_id != tenant_id:
             trailer = None
 
-    people_by_id: dict[int, Person] = {}
-    if driver:
-        from app.services.people_workspace import batch_people_for_operational_drivers
-
-        people_by_id = await batch_people_for_operational_drivers(db, tenant_id, [driver])
-
-    nd = _nd_from_driver(driver, people_by_id) if driver else None
+    nd = _nd_from_person(assignee) if assignee else None
     nt = NestedTruck.model_validate(truck) if truck else None
     ntr = NestedTrailer.model_validate(trailer) if trailer else None
 
@@ -537,7 +527,7 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
         trip_number=tr.trip_number,
         status=tr.status,
         job_type=tr.job_type,
-        driver_id=tr.driver_id,
+        person_id=tr.person_id,
         driver=nd,
         truck_id=tr.truck_id,
         truck=nt,
@@ -560,44 +550,39 @@ async def get_trip_detail(db: AsyncSession, tenant_id: int, trip_id: int) -> Tri
 DRIVER_NOT_ASSIGNABLE = "DRIVER_NOT_ASSIGNABLE"
 
 
-async def driver_assignment_block_reason(db: AsyncSession, tenant_id: int, driver: Driver) -> str | None:
-    """Why a driver cannot take a new trip assignment, or None when assignable.
+async def person_assignment_block_reason(db: AsyncSession, tenant_id: int, person_id: int) -> str | None:
+    """Why a Person cannot take a new driver assignment on a Trip, or None when assignable.
 
-    Assignable: active operational row, no termination on or before today, linked Person (if any)
-    active, and either an APPROVED DRIVER application or no DRIVER application at all
-    (grandfathered roster rows). Pay readiness is not checked here.
+    Assignable: the Person is ACTIVE, holds an active DRIVER role, is not terminated on or before today, and has
+    either an APPROVED DRIVER application or no DRIVER application at all. Pay readiness is not checked here.
     """
-    from app.models.person import Person
+    from app.models.person import PEOPLE_STATUS_ACTIVE
     from app.models.person_application import PersonApplication
     from app.schemas.application_onboarding import ApplicationOnboardingStatus
+    from app.services.people_workspace import person_has_active_driver_role
 
-    if not driver.is_active:
-        return "Driver is inactive"
-    if driver.termination_date is not None and driver.termination_date <= datetime.now(timezone.utc).date():
-        return "Driver is terminated"
-    if driver.person_id is None:
-        return None
-    person = await db.scalar(
-        select(Person).where(Person.tenant_id == tenant_id, Person.id == driver.person_id)
-    )
-    from app.models.person import PEOPLE_STATUS_ACTIVE
-
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if person is None or str(person.status or "") != PEOPLE_STATUS_ACTIVE:
         # SUSPENDED and DISABLED cannot receive new operational assignments.
-        return "Driver's person record is not ACTIVE"
+        return "Person record is not ACTIVE"
+    if not await person_has_active_driver_role(db, tenant_id=tenant_id, person_id=person_id):
+        return "Person does not have an active DRIVER role"
+    term = getattr(person, "termination_date", None)
+    if term is not None and term <= datetime.now(timezone.utc).date():
+        return "Person is terminated"
     statuses = set(
         (
             await db.scalars(
                 select(PersonApplication.status).where(
                     PersonApplication.tenant_id == tenant_id,
-                    PersonApplication.person_id == driver.person_id,
+                    PersonApplication.person_id == person_id,
                     func.upper(func.coalesce(PersonApplication.requested_role_code, "DRIVER")) == "DRIVER",
                 )
             )
         ).all()
     )
     if statuses and ApplicationOnboardingStatus.APPROVED.value not in statuses:
-        return "Driver onboarding application is not approved"
+        return "Onboarding application is not approved"
     return None
 
 
@@ -605,18 +590,18 @@ async def _validate_assignment_targets(
     db: AsyncSession,
     tenant_id: int,
     *,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
-    current_driver_id: int | None = None,
+    current_person_id: int | None = None,
 ) -> None:
-    """Existence + tenant checks; eligibility only for a newly assigned driver (not current_driver_id)."""
-    if driver_id is not None:
-        d = await db.get(Driver, driver_id)
-        if d is None or d.tenant_id != tenant_id:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found")
-        if driver_id != current_driver_id:
-            reason = await driver_assignment_block_reason(db, tenant_id, d)
+    """Existence + tenant checks; eligibility only for a newly assigned driver (not current_person_id)."""
+    if person_id is not None:
+        pr = await db.get(Person, person_id)
+        if pr is None or int(pr.tenant_id) != tenant_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+        if person_id != current_person_id:
+            reason = await person_assignment_block_reason(db, tenant_id, person_id)
             if reason:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
@@ -812,7 +797,7 @@ async def create_planned_trip(
     *,
     status: str | None = None,
     job_type: str | None = None,
-    driver_id: int | None = None,
+    person_id: int | None = None,
     truck_id: int | None = None,
     trailer_id: int | None = None,
     load_ids: list[int] | None = None,
@@ -846,7 +831,7 @@ async def create_planned_trip(
         movement_destination=movement_destination,
     )
 
-    await _validate_assignment_targets(db, tenant_id, driver_id=driver_id, truck_id=truck_id, trailer_id=trailer_id)
+    await _validate_assignment_targets(db, tenant_id, person_id=person_id, truck_id=truck_id, trailer_id=trailer_id)
 
     origin_norm = _normalize_optional_text(movement_origin) if jt in OPERATIONAL_MOVEMENT_JOB_TYPES else None
     dest_norm = _normalize_optional_text(movement_destination) if jt in OPERATIONAL_MOVEMENT_JOB_TYPES else None
@@ -859,7 +844,7 @@ async def create_planned_trip(
         job_type=jt,
         trailer_move_id=None,
         legacy_dispatch_trip_id=None,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
         assigned_at=None,
@@ -1131,7 +1116,7 @@ async def _activate_trip_load_membership_locked(
         )
 
     if trip.status == TRIP_CONTAINER_STATUS_ASSIGNED and (
-        trip.driver_id is None or trip.truck_id is None or trip.trailer_id is None
+        trip.person_id is None or trip.truck_id is None or trip.trailer_id is None
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1313,7 +1298,7 @@ async def complete_trip_load_membership(
 
 def _assignment_snapshot(trip: Trip) -> dict[str, object | None]:
     return {
-        "driver_id": trip.driver_id,
+        "person_id": trip.person_id,
         "truck_id": trip.truck_id,
         "trailer_id": trip.trailer_id,
         "status": trip.status,
@@ -1333,14 +1318,14 @@ def _half_open_intervals_overlap(
     return start_a < end_b and start_b < end_a
 
 
-async def _lock_driver_identity(db: AsyncSession, tenant_id: int, driver_id: int) -> None:
+async def _lock_person_identity(db: AsyncSession, tenant_id: int, person_id: int) -> None:
     found = await db.scalar(
-        select(Driver.id)
-        .where(Driver.tenant_id == tenant_id, Driver.id == driver_id)
+        select(Person.id)
+        .where(Person.tenant_id == tenant_id, Person.id == person_id)
         .with_for_update()
     )
     if found is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
 
 
 async def _lock_truck_identity(db: AsyncSession, tenant_id: int, truck_id: int) -> None:
@@ -1366,7 +1351,7 @@ async def _lock_trailer_identity(db: AsyncSession, tenant_id: int, trailer_id: i
 def _assignment_resource_id_sets(
     trip: Trip,
     *,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
 ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
@@ -1374,7 +1359,7 @@ def _assignment_resource_id_sets(
     drivers: set[int] = set()
     trucks: set[int] = set()
     trailers: set[int] = set()
-    for d in (trip.driver_id, driver_id):
+    for d in (trip.person_id, person_id):
         if d is not None:
             drivers.add(int(d))
     for t in (trip.truck_id, truck_id):
@@ -1391,19 +1376,19 @@ async def _lock_trip_assignment_resource_identities(
     tenant_id: int,
     trip: Trip,
     *,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
 ) -> None:
     """F-01-TX: deterministic driver → truck → trailer identity locks (ascending id within each kind)."""
-    driver_ids, truck_ids, trailer_ids = _assignment_resource_id_sets(
+    person_ids, truck_ids, trailer_ids = _assignment_resource_id_sets(
         trip,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
     )
-    for did in driver_ids:
-        await _lock_driver_identity(db, tenant_id, did)
+    for did in person_ids:
+        await _lock_person_identity(db, tenant_id, did)
     for tid in truck_ids:
         await _lock_truck_identity(db, tenant_id, tid)
     for rid in trailer_ids:
@@ -1417,7 +1402,7 @@ async def _lock_trip_current_resource_identities(
         db,
         tenant_id,
         trip,
-        driver_id=trip.driver_id,
+        person_id=trip.person_id,
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
     )
@@ -1428,7 +1413,7 @@ async def _assert_f01_committed_assignment_gates(
     tenant_id: int,
     trip: Trip,
     *,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
     conflicts: list[dict[str, Any]] | None = None,
@@ -1438,7 +1423,7 @@ async def _assert_f01_committed_assignment_gates(
         db,
         tenant_id,
         trip,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
     )
@@ -1446,7 +1431,7 @@ async def _assert_f01_committed_assignment_gates(
         db,
         tenant_id,
         trip=trip,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
         conflicts=conflicts,
@@ -1455,7 +1440,7 @@ async def _assert_f01_committed_assignment_gates(
         db,
         tenant_id,
         trip=trip,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
         conflicts=conflicts,
@@ -1614,7 +1599,7 @@ async def _gather_trip_assignment_operational_conflicts(
     tenant_id: int,
     trip: Trip,
     *,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
 ) -> list[dict[str, Any]]:
@@ -1623,7 +1608,7 @@ async def _gather_trip_assignment_operational_conflicts(
         db,
         tenant_id,
         trip,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
         conflicts=conflicts,
@@ -1657,7 +1642,7 @@ async def _validate_committed_assignment_schedule_exclusivity(
     tenant_id: int,
     *,
     trip: Trip,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
     conflicts: list[dict[str, Any]] | None = None,
@@ -1666,7 +1651,7 @@ async def _validate_committed_assignment_schedule_exclusivity(
 
     Planned-only trips (incomplete assignment) skip this check. Missing schedule bounds do not block (F-01-D1).
     """
-    if driver_id is None or truck_id is None or trailer_id is None:
+    if person_id is None or truck_id is None or trailer_id is None:
         return
 
     start_self = trip.planned_start_at
@@ -1675,8 +1660,8 @@ async def _validate_committed_assignment_schedule_exclusivity(
         return
 
     asset_filters = []
-    if driver_id is not None:
-        asset_filters.append(Trip.driver_id == driver_id)
+    if person_id is not None:
+        asset_filters.append(Trip.person_id == person_id)
     if truck_id is not None:
         asset_filters.append(Trip.truck_id == truck_id)
     if trailer_id is not None:
@@ -1704,9 +1689,9 @@ async def _validate_committed_assignment_schedule_exclusivity(
             continue
         resource = "trailer"
         resource_id = trailer_id
-        if peer.driver_id == driver_id and driver_id is not None:
+        if peer.person_id == person_id and person_id is not None:
             resource = "driver"
-            resource_id = driver_id
+            resource_id = person_id
         elif peer.truck_id == truck_id and truck_id is not None:
             resource = "truck"
             resource_id = truck_id
@@ -1740,8 +1725,8 @@ async def _assert_no_conflicting_in_progress_execution(
 ) -> None:
     """F-01 T2: at most one in_progress trip per driver/truck/trailer."""
     asset_filters = []
-    if trip.driver_id is not None:
-        asset_filters.append(Trip.driver_id == trip.driver_id)
+    if trip.person_id is not None:
+        asset_filters.append(Trip.person_id == trip.person_id)
     if trip.truck_id is not None:
         asset_filters.append(Trip.truck_id == trip.truck_id)
     if trip.trailer_id is not None:
@@ -1772,7 +1757,7 @@ async def _validate_decision10_schedule_overlap(
     tenant_id: int,
     *,
     trip: Trip,
-    driver_id: int | None,
+    person_id: int | None,
     truck_id: int | None,
     trailer_id: int | None,
     conflicts: list[dict[str, Any]] | None = None,
@@ -1785,8 +1770,8 @@ async def _validate_decision10_schedule_overlap(
     if trip.planned_start_at is None:
         return
     asset_filters = []
-    if driver_id is not None:
-        asset_filters.append(Trip.driver_id == driver_id)
+    if person_id is not None:
+        asset_filters.append(Trip.person_id == person_id)
     if truck_id is not None:
         asset_filters.append(Trip.truck_id == truck_id)
     if trailer_id is not None:
@@ -1809,8 +1794,8 @@ async def _validate_decision10_schedule_overlap(
             entry = _conflict_record(
                 code=TRIP_ASSIGNMENT_SCHEDULE_OVERLAP,
                 message="Planned start overlaps current in-progress trip expected completion",
-                resource="driver" if driver_id == other.driver_id else "truck",
-                resource_id=int(driver_id or truck_id or trailer_id or 0) or None,
+                resource="driver" if person_id == other.person_id else "truck",
+                resource_id=int(person_id or truck_id or trailer_id or 0) or None,
                 peer_trip_id=int(other.id),
                 peer_trip_number=str(other.trip_number or ""),
                 trip_id=int(trip.id),
@@ -1850,7 +1835,7 @@ async def update_trip_assignment(
     _raise_if_trip_already_completed(trip)
 
     if trip.status == TRIP_CONTAINER_STATUS_IN_PROGRESS and (
-        body.driver_id == trip.driver_id
+        body.person_id == trip.person_id
         and body.truck_id == trip.truck_id
         and body.trailer_id == trip.trailer_id
     ):
@@ -1859,7 +1844,7 @@ async def update_trip_assignment(
         return detail
 
     if trip.status == TRIP_CONTAINER_STATUS_IN_PROGRESS and (
-        body.driver_id != trip.driver_id
+        body.person_id != trip.person_id
         or body.truck_id != trip.truck_id
         or body.trailer_id != trip.trailer_id
     ):
@@ -1874,10 +1859,10 @@ async def update_trip_assignment(
     await _validate_assignment_targets(
         db,
         tenant_id,
-        driver_id=body.driver_id,
+        person_id=body.person_id,
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
-        current_driver_id=trip.driver_id,
+        current_person_id=trip.person_id,
     )
 
     before = _assignment_snapshot(trip)
@@ -1886,7 +1871,7 @@ async def update_trip_assignment(
         db,
         tenant_id,
         trip,
-        driver_id=body.driver_id,
+        person_id=body.person_id,
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
     )
@@ -1913,7 +1898,7 @@ async def update_trip_assignment(
             snapshot_before={"assignment": dict(before), "conflicts": conflicts},
             snapshot_after={
                 "assignment": {
-                    "driver_id": body.driver_id,
+                    "person_id": body.person_id,
                     "truck_id": body.truck_id,
                     "trailer_id": body.trailer_id,
                 },
@@ -1933,12 +1918,12 @@ async def update_trip_assignment(
             },
         )
 
-    trip.driver_id = body.driver_id
+    trip.person_id = body.person_id
     trip.truck_id = body.truck_id
     trip.trailer_id = body.trailer_id
 
     complete = (
-        body.driver_id is not None and body.truck_id is not None and body.trailer_id is not None
+        body.person_id is not None and body.truck_id is not None and body.trailer_id is not None
     )
     now = datetime.now(timezone.utc)
     if complete:
@@ -1996,12 +1981,12 @@ async def update_trip_schedule(
         )
     _raise_if_trip_already_completed(trip)
 
-    if trip.driver_id is not None or trip.truck_id is not None or trip.trailer_id is not None:
+    if trip.person_id is not None or trip.truck_id is not None or trip.trailer_id is not None:
         await _lock_trip_assignment_resource_identities(
             db,
             tenant_id,
             trip,
-            driver_id=trip.driver_id,
+            person_id=trip.person_id,
             truck_id=trip.truck_id,
             trailer_id=trip.trailer_id,
         )
@@ -2015,7 +2000,7 @@ async def update_trip_schedule(
         db,
         tenant_id,
         trip=trip,
-        driver_id=trip.driver_id,
+        person_id=trip.person_id,
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
     )
@@ -2024,7 +2009,7 @@ async def update_trip_schedule(
         db,
         tenant_id,
         trip=trip,
-        driver_id=trip.driver_id,
+        person_id=trip.person_id,
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
     )
@@ -2075,12 +2060,12 @@ async def update_trip_movement_plan(
             },
         )
 
-    if trip.driver_id is not None or trip.truck_id is not None or trip.trailer_id is not None:
+    if trip.person_id is not None or trip.truck_id is not None or trip.trailer_id is not None:
         await _lock_trip_assignment_resource_identities(
             db,
             tenant_id,
             trip,
-            driver_id=trip.driver_id,
+            person_id=trip.person_id,
             truck_id=trip.truck_id,
             trailer_id=trip.trailer_id,
         )
@@ -2097,7 +2082,7 @@ async def update_trip_movement_plan(
         db,
         tenant_id,
         trip=trip,
-        driver_id=trip.driver_id,
+        person_id=trip.person_id,
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
     )
@@ -2106,7 +2091,7 @@ async def update_trip_movement_plan(
         db,
         tenant_id,
         trip=trip,
-        driver_id=trip.driver_id,
+        person_id=trip.person_id,
         truck_id=trip.truck_id,
         trailer_id=trip.trailer_id,
     )

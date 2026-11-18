@@ -185,7 +185,7 @@ def _require_trip_eligible_for_custody(trip: Trip) -> None:
             f"Trip status '{trip.status}' cannot accept/take custody",
         )
     if trip.status == TRIP_CONTAINER_STATUS_ASSIGNED and (
-        trip.driver_id is None or trip.truck_id is None or trip.trailer_id is None
+        trip.person_id is None or trip.truck_id is None or trip.trailer_id is None
     ):
         raise _conflict(
             "TRIP_ASSIGNMENT_INCOMPLETE",

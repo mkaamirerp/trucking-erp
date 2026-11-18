@@ -18,6 +18,7 @@ class Load(Base):
     __tablename__ = "loads"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_loads_tenant_id_id"),
+        ForeignKeyConstraint(["tenant_id", "person_id"], ["people.tenant_id", "people.id"], name="fk_loads_tenant_person_to_people", ondelete="RESTRICT"),
         ForeignKeyConstraint(
             ["tenant_id", "customs_broker_id"],
             ["customs_brokers.tenant_id", "customs_brokers.id"],
@@ -54,7 +55,8 @@ class Load(Base):
     document_snapshot_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     document_snapshot_confirmed_by_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     document_snapshot_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    driver_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("drivers.id", ondelete="SET NULL"), nullable=True, index=True)
+    #: Legacy read-only snapshot of the assigned Person (no new Load-level assignment; Load/Trip master).
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     truck_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("trucks.id", ondelete="SET NULL"), nullable=True, index=True)
     trailer_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("trailers.id", ondelete="SET NULL"), nullable=True, index=True)
     #: Read-model only — canonical trip state lives on dispatch_trips.
@@ -153,7 +155,6 @@ class Load(Base):
         uselist=False,
         cascade="all, delete-orphan",
     )
-    driver = relationship("Driver", back_populates="loads")
     truck = relationship("Truck", backref="loads")
     trailer = relationship("Trailer", foreign_keys=[trailer_id], backref="loads")
     dispatch_trips = relationship("DispatchTrip", back_populates="load")

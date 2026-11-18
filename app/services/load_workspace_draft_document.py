@@ -87,7 +87,7 @@ _REPARSE_COMPARABLE_SCALARS = tuple(name for name in _SCALAR_FIELDS if name != "
 _LOAD_FORM_PERSISTED_KEYS = (
     "load_number",
     "status",
-    "driver_id",
+    "person_id",
     "truck_id",
     "trailer_id",
     "customs_broker_id",

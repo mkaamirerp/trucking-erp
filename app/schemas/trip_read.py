@@ -46,7 +46,7 @@ class TripListItemResponse(BaseModel):
     trip_number: str
     status: str
     job_type: str
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     driver: Optional[NestedDriver] = None
     truck_id: Optional[int] = None
     truck: Optional[NestedTruck] = None
@@ -91,7 +91,7 @@ class TripDetailResponse(BaseModel):
     trip_number: str
     status: str
     job_type: str
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     driver: Optional[NestedDriver] = None
     truck_id: Optional[int] = None
     truck: Optional[NestedTruck] = None
@@ -133,7 +133,7 @@ class CreatePlannedTripBody(BaseModel):
         description="Only 'planned' (or omit/null/blank); other values rejected",
     )
     job_type: Optional[str] = Field(default=None, max_length=32, description="Default freight_load")
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     load_ids: list[int] = Field(default_factory=list, description="Optional loads to attach after trip insert")
@@ -181,7 +181,7 @@ class TripAssignmentBody(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    driver_id: int | None
+    person_id: int | None
     truck_id: int | None
     trailer_id: int | None
     dispatcher_operational_override: TripDispatcherOperationalOverride | None = None

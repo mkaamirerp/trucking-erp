@@ -335,50 +335,34 @@ async def overlay_nested_drivers_on_load_responses(
     tenant_id: int,
     items: list,
 ) -> list:
-    """Replace ``LoadResponse.driver`` nested contact with People overlay when linked."""
-    from app.schemas.load import LoadResponse, NestedDriver
+    """Fill ``LoadResponse.driver`` (nested assigned Person) from People when the legacy snapshot has a person_id."""
+    from app.schemas.load import LoadResponse
+    from app.services.trips import _nd_from_person
 
     if not items:
         return items
-    driver_ids: set[int] = set()
+    person_ids: set[int] = set()
     for item in items:
-        if isinstance(item, LoadResponse):
-            if item.driver is not None:
-                driver_ids.add(int(item.driver.id))
-            elif item.driver_id is not None:
-                driver_ids.add(int(item.driver_id))
-    if not driver_ids:
+        if isinstance(item, LoadResponse) and item.person_id is not None:
+            person_ids.add(int(item.person_id))
+    if not person_ids:
         return items
-    driver_rows = list(
-        (
-            await db.scalars(
-                select(Driver).where(
-                    Driver.tenant_id == tenant_id,
-                    Driver.id.in_(driver_ids),
-                )
-            )
+    people_by_id = {
+        int(p.id): p
+        for p in (
+            await db.scalars(select(Person).where(Person.tenant_id == tenant_id, Person.id.in_(person_ids)))
         ).all()
-    )
-    driver_by_id = {int(d.id): d for d in driver_rows}
-    people_by_id = await batch_people_for_operational_drivers(db, tenant_id, driver_rows)
+    }
     out: list = []
     for item in items:
-        if not isinstance(item, LoadResponse):
+        if not isinstance(item, LoadResponse) or item.person_id is None:
             out.append(item)
             continue
-        did = int(item.driver.id) if item.driver is not None else (
-            int(item.driver_id) if item.driver_id is not None else None
-        )
-        if did is None:
+        person = people_by_id.get(int(item.person_id))
+        if person is None:
             out.append(item)
             continue
-        d = driver_by_id.get(did)
-        if d is None:
-            out.append(item)
-            continue
-        person = people_by_id.get(int(d.person_id)) if d.person_id is not None else None
-        nd = NestedDriver.model_validate(operational_driver_contact_for_read_model(d, person))
-        out.append(item.model_copy(update={"driver": nd}))
+        out.append(item.model_copy(update={"driver": _nd_from_person(person)}))
     return out
 
 APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE = (
