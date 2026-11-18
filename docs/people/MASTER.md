@@ -74,6 +74,8 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 
 Approval rules, the approval transaction, the field map, Combined/Segmented modes and Employee ID: [`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md). In Segmented mode, HR's final approval is done from the People page; People sections are shown by RBAC permission.
 
+**Compensation after hiring:** People provides the authorized HR/Payroll surface for reviewing or changing a person's **current approved compensation**, including after a role change. Changes are effective-dated and audited; the original Onboarding application and its approved compensation snapshot are never reopened or overwritten. Payroll is not operational yet; when it is, it consumes the applicable approved compensation rather than choosing a different method or rate. The **single compensation model and available methods** are defined in [Payroll MASTER §3A](../payroll_settlements/MASTER.md), not duplicated here.
+
 ---
 
 ## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built — **FROZEN**)
@@ -88,7 +90,7 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 - **Sign-in:** with "No HR approval required" ticked, the person can sign in as soon as the form is submitted; otherwise only after HR or an admin approves them on People.
 - **Form the person sees:** first name, last name, company name (e.g. their audit company), phone, address, password and confirm password. Nothing else.
 - **One-time link:** it has an expiry; once the form is submitted the link expires and is **deleted** (no leftover tokens or files).
-- **Approval** (when required): same as hiring — the person shows in People, and HR or an admin opens them there, decides the **compensation** (how they get paid) and approves.
+- **Approval** (when required): same as hiring — the person shows in People, and HR or an admin opens them there, approves **compensation terms**, if applicable; payment calculation belongs to future Payroll (see Payroll MASTER §3A), and this does not reopen an Onboarding application.
 - **No Employee ID** for temporary access.
 - **End of access:** the admin sets the end date; access is removed automatically on that date.
 - What they can see is set by RBAC permissions. Hiring still goes through Onboarding only.
@@ -117,7 +119,7 @@ End state: `drivers`, `driver_person_extensions`, `driver_phones` are dropped (`
 
 Before `drivers` can go, these re-point from `driver_id` to `person_id` (composite FK, delete blocked; **fail-closed** — migration stops and lists rows it cannot resolve): `loads`, `trips`, `future_movement_plans`, `driver_equipment_defaults`, `equipment_current_attachments`, `fuel_transactions`, `fuel_card_account_assignments`.
 
-Payroll tables (`pay_profiles`, `pay_entries`, `pay_run_items`) stay on `driver_id` until the **Payroll checkpoint**. How `people` links to `payees` is decided **only** there.
+Non-operational Payroll scaffolding (`pay_profiles`, `pay_entries`, `pay_run_items`) still uses `driver_id`; its migration stays at a separately approved Payroll checkpoint. The **target** compensation/payee ownership is already decided: tenant-scoped `person_id` (Payroll MASTER §3A). This does not authorize any schema or Payroll code change now.
 
 Order: one table per change, inventory writers → readers → stop writes → migration → screen proof. Do not reorder without owner approval.
 
@@ -138,7 +140,7 @@ Order: one table per change, inventory writers → readers → stop writes → m
 ## 7. Not decided
 
 - Engagements (work periods) table — deferred; hire/term on `people` until then.
-- Payee link — Payroll checkpoint.
+- Payee-link implementation and migration — Payroll checkpoint; **target `person_id` ownership is already decided** in Payroll MASTER §3A.
 - The three application status fields — kept for now.
 
 ---

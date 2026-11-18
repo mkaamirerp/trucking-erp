@@ -15,10 +15,11 @@
 2. **Combined mode (small company):** everything is done in Onboarding. The one approval there is **final**: the applicant is hired and moves to People. No second button.
 3. **Segmented mode:** the hiring manager **screens** the application in Onboarding (first approval = screening only). The person then appears in People waiting for HR. **Payroll/HR gives the final approval from the People page.**
 4. **People is a directory** (like Azure AD). There is **no separate HR page**. The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
-4. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire. Temporary-access people (People MASTER §3A) never get one.
+5. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire. Temporary-access people (People MASTER §3A) never get one.
 6. Final approval is required to be hired, but it does not by itself make a person dispatchable, paid or logged in; each module keeps its own checks. A Segmented person who is only screened is **not** hired.
 7. **Application type = role form.** When generating the invite link, the admin picks the application type (role). The applicant fills only what that role needs (a dispatcher is not asked for CVOR, abstract and other driver documents), and the review page shows only what the applicant was asked to fill. Today only `DRIVER` is built; the other role forms come later.
-8. **Compensation is optional at approval until the Payroll tables exist** (owner 2026-11-18; Payroll MASTER §3A). Approval must not be blocked by missing compensation.
+8. **Temporary compensation-storage exception (owner 2026-11-18):** until the compensation storage described in [Payroll MASTER §3A](../payroll_settlements/MASTER.md) is available, an absent saved compensation record must not block final hiring approval. This does not change who determines compensation or authorize Payroll to choose different terms. Current code still blocks approval; see §4.
+9. **Hiring compensation and immutable history:** The final approver determines the compensation method and rate using the available compensation fields, without role-based defaults (Combined: hiring admin in Onboarding; Segmented: HR in People). At **final** approval, the application and its approved compensation snapshot become locked historical evidence. Later authorized HR/Payroll compensation changes use effective-dated People-linked records and never alter the original application. Payroll, when operational, consumes the approved terms to calculate payment; it does not choose the terms independently. The single compensation model is defined only in [Payroll MASTER §3A](../payroll_settlements/MASTER.md).
 
 ---
 
@@ -31,8 +32,8 @@ Routes: `app/routers/application_onboarding.py` (`/api/v1/application-onboarding
 3. **Submit** → `SUBMITTED`.
 4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
 5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; code today blocks approval until both are saved (`compensation-setup`, `combined-approve-readiness`) — conflicts with owner rule §1.8, see §4.
-5. **Approve** (§3) or **reject** (`reject`, `reject-again`).
-6. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
+6. **Approve** (§3) or **reject** (`reject`, `reject-again`).
+7. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
 
 - `status`: `DRAFT → SUBMITTED → APPROVED | REJECTED`.
 - `setup_status`: `pending → pending_downstream` at approval (both modes) → `complete` at `complete-onboarding`. `current_workflow_lane` is a queue hint only.
@@ -53,8 +54,9 @@ One transaction, all or nothing:
 
 After approval:
 
-- The application is **locked** (`409 application_locked` on every write) and keeps its frozen snapshot.
-- **No sync either way.** People edits never change the application.
+- **Owner target:** after **final hiring approval** (Onboarding in Combined mode; HR in People in Segmented mode), the application and its approved compensation snapshot are immutable historical evidence. Subsequent compensation changes belong to the Person's effective-dated records in People, never to Onboarding.
+- **Code today:** the application is locked at the existing `APPROVED` status (`409 application_locked` on every write), including before the missing Segmented HR-final step is built (see §4). Do not mistake that current behavior for the target two-stage approval design.
+- **No sync either way.** Changes to People or future Payroll records never rewrite the application.
 - New documents are requested from People (`POST /api/v1/people/{id}/request-documents`); the old accepted file stays current until the new one is accepted.
 - Onboarding owns `person_applications` until approval; People owns everything after.
 

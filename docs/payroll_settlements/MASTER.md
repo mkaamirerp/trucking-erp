@@ -11,9 +11,10 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 ## 1. Owner decisions (money)
 
 - **Broker rate** (`loads.rate`) = what we bill the broker; changes only with a new rate con. **Customer rate** (`loads.customer_rate`) = what we pay the owner-operator or sell the load for. The difference is company profit. (load_trip MASTER §0.5)
-- **Two ways a driver is paid:**
-  - **Company driver** — hourly or per mile. The load amount does not matter.
-  - **Owner-operator** — settled on load gross (customer rate) **minus** a company-set dispatch fee (% or per mile), then deductions: fuel, tolls, ELD, other.
+- **Examples of driver payment arrangements (not exclusive choices or role-based defaults):**
+  - **Company driver** — may be paid hourly or per mile; the load amount does not determine those rates.
+  - **Owner-operator** — may be settled on load gross (customer rate) minus an agreed dispatch fee (% or per mile) and applicable deductions such as fuel, tolls and ELD.
+  - The hiring approver selects the applicable compensation method and rate; a DRIVER role or owner-operator relationship never automatically selects a method (§3A).
 - **Worker kinds at JAYSM:** employee driver, contractor company driver, owner-operator leased on, third-party carrier, and drivers supplied by a staffing company (the fifth kind is **not** in code yet). **Anyone who gets paid is a payee.**
 - **Split loads** (yard handoff, two drivers on one load) must pay each driver correctly: city driver, company driver, O/O on miles, O/O on commission. A per-mile O/O who picks up at a yard is paid **his** miles, not the whole load's.
 - A truck has nothing to do with payroll except a payment on it.
@@ -45,18 +46,19 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 
 ## 3. Pay setup during hiring
 
-Pay structure is set either during onboarding (`combined` mode) or later by HR in People (`segmented` mode) — People MASTER §3. Mandatory pay fields stay mandatory in **both** modes; a field hidden from one user must not block that user's save (the next owner of the step completes it). Not driver-only: other roles define their own downstream setup.
+The **final hiring approver** determines compensation terms: in Onboarding for `combined` mode or from People for the HR-final step in `segmented` mode ([Onboarding MASTER §1](../application_onboarding/MASTER.md)). The approved terms and application snapshot are historical after final approval; later changes occur only in People. The current temporary exception for **missing compensation storage** is recorded in Onboarding MASTER §1.8; it does not change who owns approval. When compensation is recorded, validate the fields required by the admin-selected method, not by the person's role, and do not block an intermediate step because a field is only available to its later approver. The one compensation model is defined in §3A.
 
 ---
 
 ## 3A. Compensation — ONE model (owner decision 2026-11-18)
 
 - **One compensation model for every Person**, regardless of role. Driver is only a role; Payroll is not built yet.
-- **Two entry points, one system:** (1) Onboarding — admin sets compensation at hiring approval; (2) People — authorized admin/HR views or updates it. Both use the **same service, rules and data**; no second implementation.
-- **Same model whoever approves and whatever the role:** the methods are the ones on the compensation screen today — per mile (CPM loaded/empty), percent of revenue (commission), flat per load, hourly, salary. The admin chooses; **no defaults based on role**.
-- **Ownership:** compensation belongs to the Person by tenant-scoped `person_id`. The 24-character `people.user_id` and the name are extra identity checks on approval. **Employee number is assigned at final approval and must never be required before it.**
+- **Two entry points, one system:** (1) Onboarding — hiring admin reviews/selects the full compensation terms for Combined final approval; (2) People — HR performs Segmented final approval and authorized HR/Payroll staff can later review or amend the current terms. Both use the **same service, rules and data**, never separate compensation implementations. This describes the target design; non-driver functionality is not complete today.
+- **What to pay:** the final hiring approver selects the applicable method **and rate/parameters** from the existing compensation screen — per mile (CPM loaded/empty), percent of revenue (commission), flat per load, hourly, salary. All available methods can be chosen regardless of role; **no role defaults, preselection, or automatic method changes upon role change**. A role change may prompt an authorized person to approve new terms; it does not rewrite history.
+- **Correct person:** approved compensation belongs to a Person through tenant-scoped `person_id`. The 24-character UUID-derived `people.user_id` and name provide additional checks/display at approval; they must not substitute for the database relationship or be compared only to values read from the very same record. **Employee number is assigned at final approval and must never be required before it.**
+- **How Payroll uses approved terms (future module):** Payroll consumes the applicable HR-approved compensation method and rate/parameters to calculate payment (for example, approved hours × hourly rate or approved miles × mileage rate). Payroll does **not** independently choose another method or rate. Authorized HR/Payroll staff may approve later effective-dated changes from People; the **Onboarding application and approved snapshot are locked historical evidence** after final approval and never updated by later changes.
 - **Preserve:** existing calculations, rates, effective-dated history (no overlap, past dates not rewritten).
-- **Storage requires the Payroll tables first.** The payroll database is designed from scratch before compensation gets a live table. Pending `pc01` (`payees`, `compensation_profiles`) stays pending and is **not** activated or assumed as the final schema; legacy `pay_profiles` (driver-keyed) is **not** the target. Until then, compensation reads/writes must fail safe (no server error) — open item — and **compensation is optional at hiring approval** (see `docs/application_onboarding/MASTER.md` §1).
+- **Temporary storage limitation, not a second business rule:** compensation persistence requires an approved schema. Pending `pc01` (`payees`, `compensation_profiles`) stays pending and is **not** activated or assumed as the final schema; legacy `pay_profiles` (driver-keyed) is **not** the target. Until storage exists, compensation reads/writes must fail safe (no server error) — open item — and **absence of a saved compensation record does not block final hiring approval** under [Onboarding MASTER §1.8](../application_onboarding/MASTER.md). No database migration or code change is authorized by this document.
 - **Requirements carried into the payroll design:** person_id-keyed lookup (one active compensation per person per tenant), no Driver-row prerequisite, admin-chosen worker/pay type, identity check (UUID + name), same tables for Onboarding and People.
 
 ---
