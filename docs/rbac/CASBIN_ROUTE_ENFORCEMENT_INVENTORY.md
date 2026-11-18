@@ -72,7 +72,7 @@ This is the **reported module-level detail**, not a verified exhaustive 430-row 
 | `admin_email_config` | 18 | A + `email_mailbox` | Authorization, mailbox test/sync; 2 OAuth callbacks remain unclear |
 | `admin_onboarding` | 4 | A + `admin_sensitive` | Invite/reject/onboarding administrative actions |
 | `dispatch_numbering_admin` | 2 | A + `admin_sensitive` | Dispatch numbering GET/PUT |
-| `driver_person_extension` | 2 | A + `admin_sensitive` | GET/PUT person extension |
+| `person_work_details` | 2 | A + `admin_sensitive` | GET/PUT person extension |
 | `tenant_admin` | 5 | A + `admin_sensitive` | Company/setup/admin settings |
 | `rbac_admin` | 12 | A | Matrix, audit, policies, member assignments and limits |
 | `fuel` | 55 | A + `admin_sensitive` | Providers, review, reconciliation, uploads and manual entry |

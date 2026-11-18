@@ -25,7 +25,7 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 | `people_documents`, `people_document_files` | Files linked to `person_id` (renamed from `driver_documents`) | Exists |
 | `people_hire_packets` | Immutable copy of the application at approval | Exists |
 | `person_applications` | Onboarding workflow only (JSON) | Exists |
-| `drivers`, `driver_person_extensions`, `driver_phones` | **Legacy — to be dropped** | Still exist (see §8). `driver_profiles` was dropped 2026-11-18 (rename sheet row 4; licence lives on `person_credentials`) |
+| `drivers`, `driver_phones` | **Legacy — to be dropped** | Still exist (see §8). `driver_profiles` was dropped 2026-11-18 (rename sheet row 4; licence lives on `person_credentials`) |
 
 ### `people`
 
@@ -108,13 +108,13 @@ New trip / plan assignment needs: `drivers.is_active`, no `termination_date` on 
 
 ## 5. Removing the legacy driver tables
 
-End state: `drivers`, `driver_person_extensions`, `driver_phones` are dropped (`driver_profiles` already dropped, migration `pp04_drop_driver_profiles`).
+End state: `drivers`, `person_work_details`, `driver_phones` are dropped (`driver_profiles` already dropped, migration `pp04_drop_driver_profiles`).
 
 | Dropped | Moves to |
 |---|---|
 | `drivers` | hire/term → `people`; "is a driver" → `person_roles.DRIVER` |
 | `driver_profiles` | `person_credentials` (DONE 2026-11-18) |
-| `driver_person_extensions` | `people` columns |
+| `person_work_details` | `people` columns |
 | `driver_phones` | `people` phone columns |
 
 Before `drivers` can go, these re-point from `driver_id` to `person_id` (composite FK, delete blocked; **fail-closed** — migration stops and lists rows it cannot resolve): `loads`, `trips`, `future_movement_plans`, `driver_equipment_defaults`, `equipment_current_attachments`, `fuel_transactions`, `fuel_card_account_assignments`.
