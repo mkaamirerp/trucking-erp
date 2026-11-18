@@ -4,6 +4,7 @@
 revision ever created them (c9f8e7d6b5a4 and b3cfb1d0d9f0 only alter them when present).
 This creates both tables when absent, with:
 
+* payees.person_id (nullable, tenant-scoped FK to people, one payee per person per tenant)
 * tenant-scoped identity: payees (tenant_id, id) unique; profiles reference it compositely
 * effective dating: effective_to is the inclusive last day; one open version per payee;
   one version per (payee, effective_from); effective_to >= effective_from
@@ -50,6 +51,7 @@ def upgrade_payee_compensation() -> None:
             sa.Column("payee_type", _enum("payee_type"), nullable=False),
             sa.Column("worker_type", _enum("worker_type"), nullable=False),
             sa.Column("display_name", sa.Text(), nullable=False),
+            sa.Column("person_id", sa.BigInteger(), nullable=True),
             sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
             sa.Column("carrier_mc_number", sa.Text(), nullable=True),
             sa.Column("carrier_dot_number", sa.Text(), nullable=True),
@@ -58,8 +60,22 @@ def upgrade_payee_compensation() -> None:
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
             sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("now()")),
             sa.UniqueConstraint("tenant_id", "id", name="uq_payees_tenant_id_id"),
+            sa.ForeignKeyConstraint(
+                ["tenant_id", "person_id"],
+                ["people.tenant_id", "people.id"],
+                name="fk_payees_tenant_person_to_people",
+                ondelete="RESTRICT",
+            ),
         )
         op.create_index("ix_payees_tenant_id", "payees", ["tenant_id"])
+        # Role-neutral lookup (sheet #12 Part B): at most one payee per person per tenant.
+        op.create_index(
+            "uq_payees_tenant_person_id",
+            "payees",
+            ["tenant_id", "person_id"],
+            unique=True,
+            postgresql_where=sa.text("person_id IS NOT NULL"),
+        )
 
     if not insp.has_table("compensation_profiles"):
         op.create_table(

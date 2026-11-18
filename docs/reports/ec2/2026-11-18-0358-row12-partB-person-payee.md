@@ -1,0 +1,8 @@
+# Row 12 Part B — person-based payee lookup + identity check (Option A, owner approved in chat; dev, no live data)
+- Branch people-slice-1; commits: see git log (code commit + this report).
+- Payee lookup is now person -> payee via new `Payee.person_id` (model + pending DDL); `drivers.payee_id` kept and still set for fuel/legacy readers; get-setup no longer needs a Driver row.
+- Writers (upsert, People correction) find-or-create the payee by person, stamp `person_id`, link `drivers.payee_id`, refresh `display_name` from the person's name.
+- Approve guard `assert_combined_application_onboarding_ready`: payee must belong to the application's person — UUID (`people.user_id`) and name match; employee number not used. New code `onboarding_payee_identity_mismatch` (+ message).
+- Migration: NOT a live revision. `payees` exists in no tenant DB (only pending `alembic_tenant/pending/pc01`), so a live ALTER cannot apply; `person_id`, FK and unique index were added to `payee_compensation_ddl.py` instead. Nothing migrated; tenant head still `fr04_fleet_unit_history_normalize`; API rebuilt/restarted (healthy), image prune run.
+- Verified: tools/run_tests.sh on 3 files: 29 passed, 6 failed (same 6 as before: 5 compensation DB tests, no payees table/no subscription; 1 route inventory). 3 new identity unit tests pass. Migration hygiene scripts pass. DB path NOT live-tested (no payees table).
+- Decisions: 1. Activate pc01 (move to versions/, rebase `down_revision` from f03_custody... to current head, move pin) so compensation works on tenant_demo and Part B gets exercised live? 2. Until then, saving compensation fails on demo (pre-existing).
