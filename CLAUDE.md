@@ -4,6 +4,8 @@ Read `AGENTS.md` first; it still applies.
 
 **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver is a role (`person_roles`). Never write "driver application", "driver approval" or "driver compensation" for something every Person has; say person, and mention the role only as an attribute.
 
+**Rename sheet:** the owner's 42-row rename list and its status are in `docs/reports/ec2/RENAME_SHEET.md`. Read it before any rename work and update the row's Status/Evidence in the same commit.
+
 ## Final report (every task)
 
 The owner watches the terminal while you work. He does not want the work history copied around — he wants one short report at the end.
