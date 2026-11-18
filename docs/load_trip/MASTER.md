@@ -670,6 +670,8 @@ The one equipment policy is shared by all Load/Parser, Dispatch, Trip, Driver, a
 
 Legacy `Load.driver_id` / `Load.truck_id` / `Load.trailer_id` may remain **readable** as historical compatibility snapshots.
 
+**Row 5 module 1 (owner-approved 2026-11-18, rename sheet):** the assignee is a Person. `trips`, `loads` and `future_movement_plans` carry `person_id` (tenant-scoped composite FK to `people`, RESTRICT) instead of `driver_id`; API fields, draft JSON keys (`personId`) and the UI use `person_id`. `Load.person_id` stays the legacy read-only snapshot (no new Load-level assignment). Eligibility for a new assignment is checked on the Person: ACTIVE, active DRIVER role, not terminated, approved DRIVER application if any (`person_assignment_block_reason`). Equipment and fuel still use `drivers.id` until their modules; the seams are `TripDetail.operational_driver_id` and `GET /api/v1/people/{person_id}/assignment-hints`.
+
 - Do **not** create new Load-level operational assignment.
 - Do **not** remove historical snapshots until readers / payroll / history are migrated.
 - Do **not** silently sync Trip assignment back onto Load assignment fields as the default.
