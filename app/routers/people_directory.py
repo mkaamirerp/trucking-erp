@@ -226,7 +226,7 @@ async def patch_person_compensation_setup(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=(
                     "No payee is linked on the operational driver row. "
-                    "Save driver classification (driver person extension) first, then retry — "
+                    "Save driver classification (person work details) first, then retry — "
                     "or link an existing payee on the operational driver record."
                 ),
             ) from exc
@@ -290,7 +290,7 @@ async def patch_person_driver_role_configuration(
     """
     People workspace: upsert role-attached driver configuration on `person_work_details`.
 
-    Concrete table today: driver person extension (not onboarding-specific; workflow remains separate).
+    Concrete table today: person work details table (not onboarding-specific; workflow remains separate).
     Requires an active DRIVER role on the person.
     """
     _require_admin(current_user)

@@ -3631,7 +3631,7 @@ export async function patchDocRequestLinkExpiryDays(days: number): Promise<{ doc
   return handle<{ doc_request_link_expiry_days: number }>(res);
 }
 
-/** Phase 3A driver extension (tenant admin + admin_sensitive). */
+/** Person work details (tenant admin + admin_sensitive). */
 export type PersonWorkDetailsWrite = {
   employment_relationship_type: string;
   driver_operating_subtype: string;
@@ -3665,7 +3665,7 @@ export async function getPersonWorkDetails(personId: number): Promise<PersonWork
     if (detail === "Person not found") {
       throw new Error("Person not found for driver configuration.");
     }
-    if (detail === "Driver extension not found") return null;
+    if (detail === "Work details not found") return null;
     throw new Error(text || "Not found");
   }
   return handle<PersonWorkDetailsOut>(res);

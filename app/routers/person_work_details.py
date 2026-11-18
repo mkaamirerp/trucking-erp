@@ -45,7 +45,7 @@ async def get_person_work_details(
         )
     )
     if not row:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver extension not found")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Work details not found")
     return row
 
 
