@@ -52,7 +52,7 @@ export default function DispatchUnassignedLoadAssignRow({
   inUnassignedQueue = true,
 }: Props) {
   const navigate = useNavigate();
-  const [driverId, setDriverId] = useState<number | "">("");
+  const [personId, setPersonId] = useState<number | "">("");
   const [truckId, setTruckId] = useState<number | "">("");
   const [trailerId, setTrailerId] = useState<number | "">("");
   const [warnings, setWarnings] = useState<string[]>([]);
@@ -85,7 +85,7 @@ export default function DispatchUnassignedLoadAssignRow({
 
   const onDriverChange = useCallback(async (value: number | "") => {
     const req = ++hintSeq.current;
-    setDriverId(value);
+    setPersonId(value);
     setError(null);
     if (value === "") {
       setTruckId("");
@@ -118,7 +118,7 @@ export default function DispatchUnassignedLoadAssignRow({
       const hints = await getTruckAssignmentHints(value);
       if (!isLatestAssignmentHintRequest(req, hintSeq.current)) return;
       setWarnings(hints.warnings ?? []);
-      if (hints.driver_id != null) setDriverId(hints.driver_id);
+      if (hints.person_id != null) setPersonId(hints.person_id);
       setTrailerId(hints.trailer_id ?? "");
     } catch {
       if (!isLatestAssignmentHintRequest(req, hintSeq.current)) return;
@@ -127,7 +127,7 @@ export default function DispatchUnassignedLoadAssignRow({
   }, []);
 
   const assignmentPayload = () => ({
-    driver_id: driverId === "" ? null : driverId,
+    person_id: personId === "" ? null : personId,
     truck_id: truckId === "" ? null : truckId,
     trailer_id: trailerId === "" ? null : trailerId,
   });
@@ -135,7 +135,7 @@ export default function DispatchUnassignedLoadAssignRow({
   const assignAndCreateTrip = async (override?: { reason: string; conflict_keys: string[] }) => {
     if (submitLock.current || busy) return;
     const selection = {
-      driverId: driverId === "" ? null : driverId,
+      personId: personId === "" ? null : personId,
       truckId: truckId === "" ? null : truckId,
       trailerId: trailerId === "" ? null : trailerId,
     };
@@ -247,7 +247,7 @@ export default function DispatchUnassignedLoadAssignRow({
               Driver
               <select
                 className="mt-0.5 w-full rounded border border-slate-200 bg-white px-1.5 py-1 text-[12px] text-slate-900"
-                value={driverId}
+                value={personId}
                 disabled={busy}
                 data-testid="dispatch-home-driver-select"
                 onChange={(e) => {
@@ -257,7 +257,7 @@ export default function DispatchUnassignedLoadAssignRow({
               >
                 <option value="">— Select —</option>
                 {drivers.map((d) => (
-                  <option key={d.id} value={d.id}>
+                  <option key={d.id} value={d.person_id ?? ''}>
                     {d.first_name} {d.last_name}
                   </option>
                 ))}

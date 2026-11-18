@@ -187,6 +187,7 @@ async def get_driver_assignment_hints(
 
     suggestion = await suggest_assignment_for_driver(db, tenant_id, driver_id)
     payload = assignment_suggestion_to_hints(suggestion, anchor_driver_id=driver_id)
+    payload["person_id"] = driver.person_id
     return DriverAssignmentHintsOut(**payload)
 
 

@@ -31,8 +31,8 @@ function source(path: string): string {
   return text;
 }
 
-const OPERATIONAL_KEYS = ["status", "driver_id", "truck_id", "trailer_id"] as const;
-const ASSIGNMENT_KEYS = ["driver_id", "truck_id", "trailer_id"] as const;
+const OPERATIONAL_KEYS = ["status", "person_id", "truck_id", "trailer_id"] as const;
+const ASSIGNMENT_KEYS = ["person_id", "truck_id", "trailer_id"] as const;
 
 function params(over: Partial<LoadPersistParams> = {}): LoadPersistParams {
   return {
@@ -72,7 +72,7 @@ function legacyDispatchedLoad(): Load {
     load_number: "HIST-77",
     status: "dispatched",
     concurrency_version: 4,
-    driver_id: 11,
+    person_id: 11,
     truck_id: 12,
     trailer_id: 13,
     trip_number: "IKL10042",
@@ -91,7 +91,7 @@ describe("Issue 0A — Save payload", () => {
     expect(body).not.toHaveProperty("status");
   });
 
-  it("20. normal Save omits driver_id / truck_id / trailer_id", () => {
+  it("20. normal Save omits person_id / truck_id / trailer_id", () => {
     const body = buildLoadPersistPayload(params()) as Record<string, unknown>;
     for (const k of ASSIGNMENT_KEYS) expect(body).not.toHaveProperty(k);
   });
@@ -99,7 +99,7 @@ describe("Issue 0A — Save payload", () => {
   it("22. historical legacy Load: commercial edit payload carries the edit and no operational fields", () => {
     const fields = workspaceFieldsFromLoad(legacyDispatchedLoad());
     expect(fields.status).toBe("dispatched");
-    expect(fields.driverId).toBe(11);
+    expect(fields.personId).toBe(11);
     const body = buildLoadPersistPayloadFromWorkspaceFields({
       ...fields,
       internalNotes: "new commercial note",
@@ -114,7 +114,7 @@ describe("Issue 0A — Save payload", () => {
     const base = legacyDispatchedLoad();
     const sig = baselineSignatureFromLoad(base);
     for (const k of OPERATIONAL_KEYS) expect(sig).not.toContain(`"${k}"`);
-    expect(baselineSignatureFromLoad({ ...base, status: "ready", driver_id: null } as Load)).toBe(sig);
+    expect(baselineSignatureFromLoad({ ...base, status: "ready", person_id: null } as Load)).toBe(sig);
   });
 });
 
@@ -136,8 +136,8 @@ describe("Issue 0A — legacy assignment UI unreachable", () => {
     expect(page).not.toMatch(/status:\s*"assigned"/);
     expect(page).toContain("promoteLoadWorkspaceDraft");
     expect(page).not.toContain("createTripForLoadAssignment");
-    expect(page).not.toMatch(/buildLoadPersistPayload[\s\S]{0,800}driver_id/);
-    expect(page).not.toMatch(/updateLoad\([\s\S]{0,500}driver_id/);
+    expect(page).not.toMatch(/buildLoadPersistPayload[\s\S]{0,800}person_id/);
+    expect(page).not.toMatch(/updateLoad\([\s\S]{0,500}person_id/);
 
     const board = source("../pages/DeprecatedDispatchPage.tsx");
     expect(board).not.toMatch(/dispatchAssign|LOAD_DISPATCH_ASSIGN_QUERY/);
@@ -147,7 +147,7 @@ describe("Issue 0A — legacy assignment UI unreachable", () => {
     const form = source("./LoadWorkspaceForm.tsx");
     expect(form).not.toMatch(/setStatus|LOAD_STATUSES/);
     expect(form).toContain('data-testid="load-status-readonly"');
-    expect(form).toContain("setDriverId?:");
+    expect(form).toContain("setPersonId?:");
     expect(form).toContain('data-testid="load-driver-select"');
     expect(form).toContain('data-testid="load-driver-readonly"');
   });

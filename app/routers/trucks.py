@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.admin import has_full_access
+from app.models.driver import Driver
 from app.models.equipment_attachment import EquipmentCurrentAttachment
 from app.models.truck import Truck
 from app.services.equipment_state import (
@@ -371,6 +372,10 @@ async def get_truck_assignment_hints(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Truck not found")
     suggestion = await suggest_assignment_for_truck(db, tenant_id, truck_id)
     payload = assignment_suggestion_to_hints(suggestion, anchor_truck_id=truck_id)
+    if payload.get("driver_id") is not None:
+        payload["person_id"] = await db.scalar(
+            select(Driver.person_id).where(Driver.tenant_id == tenant_id, Driver.id == int(payload["driver_id"]))
+        )
     return TruckAssignmentHintsOut(**payload)
 
 

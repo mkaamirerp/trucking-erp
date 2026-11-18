@@ -387,15 +387,15 @@ export type LoadWorkspaceFormProps = {
   miles: string;
   setMiles: (v: string) => void;
   /** Trip movement assignment (UI state before Create load creates the Trip). */
-  driverId: number | null;
+  personId: number | null;
   truckId: number | null;
   trailerAssetId: number | null;
-  setDriverId?: (v: number | null) => void;
+  setPersonId?: (v: number | null) => void;
   setTruckId?: (v: number | null) => void;
   setTrailerAssetId?: (v: number | null) => void;
   /** Policy warnings from equipment assignment suggestions (shown before confirm). */
   assignmentWarnings?: string[];
-  onAssignmentDriverChange?: (driverId: number | null) => void;
+  onAssignmentDriverChange?: (personId: number | null) => void;
   onAssignmentTruckChange?: (truckId: number | null) => void;
   onAssignmentTrailerChange?: (trailerId: number | null) => void;
   /** When set, operational movement assignment is owned on the trip workspace (Slice 15A). */
@@ -474,9 +474,9 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
       ? null
       : confidenceTierForFieldKey("stops", fieldConfidence);
 
-  const driver = p.driverId != null ? p.drivers.find((d) => d.id === p.driverId) : undefined;
+  const driver = p.personId != null ? p.drivers.find((d) => d.person_id === p.personId) : undefined;
   const driverLabel =
-    p.driverId == null ? "— Unassigned —" : driver ? `${driver.first_name} ${driver.last_name}` : `Driver #${p.driverId}`;
+    p.personId == null ? "— Unassigned —" : driver ? `${driver.first_name} ${driver.last_name}` : `Driver #${p.personId}`;
   const truck = p.truckId != null ? p.trucks.find((t) => t.id === p.truckId) : undefined;
   const truckLabel = p.truckId == null ? "— None —" : truck ? truck.unit_number : `Truck #${p.truckId}`;
   const trailer = p.trailerAssetId != null ? p.trailers.find((t) => t.id === p.trailerAssetId) : undefined;
@@ -731,7 +731,7 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
         <div className={wsSectionHeader}>
           <span className={wsSectionTitle}>Status &amp; assignment</span>
           <span className={wsSectionMeta}>
-            {editable("Assignment") && !p.readOnly && !p.activeTripId && p.setDriverId ? "Optional" : "Read-only"}
+            {editable("Assignment") && !p.readOnly && !p.activeTripId && p.setPersonId ? "Optional" : "Read-only"}
           </span>
         </div>
         <div className={wsSectionBody}>
@@ -740,23 +740,23 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
             <label className={L}>Status</label>
             <input className={I} value={p.status || "draft"} readOnly disabled data-testid="load-status-readonly" />
           </div>
-          {editable("Assignment") && !p.readOnly && !p.activeTripId && p.setDriverId ? (
+          {editable("Assignment") && !p.readOnly && !p.activeTripId && p.setPersonId ? (
             <>
               <div>
                 <label className={L}>Driver</label>
                 <select
                   className={I}
-                  value={p.driverId ?? ""}
+                  value={p.personId ?? ""}
                   data-testid="load-driver-select"
                   onChange={(e) => {
                     const v = e.target.value === "" ? null : Number(e.target.value);
-                    p.setDriverId?.(v);
+                    p.setPersonId?.(v);
                     p.onAssignmentDriverChange?.(v);
                   }}
                 >
                   <option value="">— Unassigned —</option>
                   {p.drivers.map((d) => (
-                    <option key={d.id} value={d.id}>
+                    <option key={d.id} value={d.person_id ?? ''}>
                       {d.first_name} {d.last_name}
                     </option>
                   ))}
@@ -829,7 +829,7 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
           </ul>
         ) : null}
         <p className="mt-2 text-[11px] leading-snug text-[var(--trk-text-muted)]">
-          {editable("Assignment") && !p.readOnly && !p.activeTripId && p.setDriverId
+          {editable("Assignment") && !p.readOnly && !p.activeTripId && p.setPersonId
             ? "Optional before Create load — choosing a driver creates a trip automatically. Equipment is stored on the Trip, not the Load."
             : "Driver, truck, and trailer are set on the Trip, not on the Load."}
         </p>

@@ -1,7 +1,7 @@
 /** Dispatch home: assign ready load → planned trip (uses createTripForLoadAssignment). */
 
 export type DispatchHomeAssignmentSelection = {
-  driverId: number | null;
+  personId: number | null;
   truckId: number | null;
   trailerId: number | null;
 };
@@ -37,7 +37,7 @@ export function isLatestAssignmentHintRequest(requestId: number, latestRequestId
 export function validateDispatchHomeAssignment(
   selection: DispatchHomeAssignmentSelection,
 ): string | null {
-  if (selection.driverId == null || selection.driverId <= 0) {
+  if (selection.personId == null || selection.personId <= 0) {
     return "Select a driver before assigning.";
   }
   if (selection.truckId == null || selection.truckId <= 0) {

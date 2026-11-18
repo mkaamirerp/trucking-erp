@@ -11,6 +11,7 @@ class DriverAssignmentHintsOut(BaseModel):
     truck_id: int | None = None
     trailer_id: int | None = None
     driver_id: int | None = None
+    person_id: int | None = None
     truck_source: str | None = None
     trailer_source: str | None = None
     driver_source: str | None = None
@@ -21,6 +22,7 @@ class TruckAssignmentHintsOut(BaseModel):
     """Suggested driver/trailer for a truck via universal equipment policy."""
 
     driver_id: int | None = None
+    person_id: int | None = None
     truck_id: int | None = None
     trailer_id: int | None = None
     truck_source: str | None = None

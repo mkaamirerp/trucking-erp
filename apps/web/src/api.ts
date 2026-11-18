@@ -1009,7 +1009,7 @@ export async function getDashboardSummary() {
 
 export async function listLoads(params: {
   status?: string[];
-  driver_id?: number;
+  person_id?: number;
   broker_id?: number;
   truck_id?: number;
   trailer_id?: number;
@@ -1023,7 +1023,7 @@ export async function listLoads(params: {
   const url = new URL(`${API_BASE}/loads`, window.location.origin);
   if (params.dispatch_unassigned) url.searchParams.set("dispatch_unassigned", "true");
   if (params.status) params.status.forEach((s) => url.searchParams.append("status", s));
-  if (params.driver_id) url.searchParams.set("driver_id", String(params.driver_id));
+  if (params.person_id) url.searchParams.set("person_id", String(params.person_id));
   if (params.broker_id) url.searchParams.set("broker_id", String(params.broker_id));
   if (params.truck_id) url.searchParams.set("truck_id", String(params.truck_id));
   if (params.trailer_id) url.searchParams.set("trailer_id", String(params.trailer_id));
@@ -1074,12 +1074,14 @@ export function isOpenTripMembership(m: {
 }
 
 export type TripDetail = {
+  /** Equipment seam (until row 5 module 2): the legacy operational drivers.id of the assigned person. */
+  operational_driver_id?: number | null;
   id: number;
   tenant_id: number;
   trip_number: string;
   status: string;
   job_type: string;
-  driver_id?: number | null;
+  person_id?: number | null;
   driver?: {
     id: number;
     first_name: string;
@@ -1114,7 +1116,7 @@ export type TripListItem = {
   trip_number: string;
   status: string;
   job_type: string;
-  driver_id?: number | null;
+  person_id?: number | null;
   driver?: TripDetail["driver"];
   truck_id?: number | null;
   truck?: { id: number; unit_number: string } | null;
@@ -1152,7 +1154,7 @@ export async function listTrips(params: { search?: string; status?: string; page
 export type CreatePlannedTripBody = {
   status?: string | null;
   job_type?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   load_ids?: number[];
@@ -1187,7 +1189,7 @@ export type FutureMovementPlan = {
   pickup_terminal_id?: number | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   converted_trip_id?: number | null;
@@ -1204,7 +1206,7 @@ export type FutureMovementPlanCreateBody = {
   pickup_terminal_id?: number | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   notes?: string | null;
@@ -1215,7 +1217,7 @@ export type FutureMovementPlanUpdateBody = {
   pickup_terminal_id?: number | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   notes?: string | null;
@@ -1224,7 +1226,7 @@ export type FutureMovementPlanUpdateBody = {
 };
 
 export type FutureMovementConvertBody = {
-  driver_id: number;
+  person_id: number;
   truck_id?: number | null;
   trailer_id?: number | null;
   conversion_idempotency_key?: string | null;
@@ -1575,7 +1577,7 @@ export const finalDeliveryTripLoadCustody = finalDeliveryLoad;
 
 /** PUT /api/v1/trips/{id}/assignment — Decision 14A: driver/truck/trailer only (all keys required; null clears). */
 export type TripAssignmentPayload = {
-  driver_id: number | null;
+  person_id: number | null;
   truck_id: number | null;
   trailer_id: number | null;
   dispatcher_operational_override?: {
@@ -1726,7 +1728,7 @@ export type DuplicateLoadCandidate = {
   delivery: string | null;
   trip_id: number | null;
   trip_status: string | null;
-  driver_id: number | null;
+  person_id: number | null;
   truck_id: number | null;
   trailer_id: number | null;
 };
@@ -2649,6 +2651,7 @@ export async function listDrivers(
 
 export type EquipmentAssignmentHints = {
   driver_id?: number | null;
+  person_id?: number | null;
   truck_id: number | null;
   trailer_id: number | null;
   truck_source?: string | null;
@@ -2701,8 +2704,8 @@ export async function changeCurrentEquipment(
 
 export type DriverAssignmentHints = EquipmentAssignmentHints;
 
-export async function getDriverAssignmentHints(driverId: number) {
-  const res = await fetchWithTenant(`${API_BASE}/drivers/${driverId}/assignment-hints`);
+export async function getDriverAssignmentHints(personId: number) {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/assignment-hints`);
   return handle<DriverAssignmentHints>(res);
 }
 
@@ -2718,7 +2721,7 @@ export async function createTripForLoadAssignment(
 ): Promise<TripDetail> {
   const trip = await createPlannedTrip({
     load_ids: [loadId],
-    driver_id: assignment.driver_id,
+    person_id: assignment.person_id,
     truck_id: assignment.truck_id,
     trailer_id: assignment.trailer_id,
   });
@@ -5014,7 +5017,7 @@ export type Load = {
   broker_contact_email_snapshot?: string | null;
   broker_id?: number | null;
   broker_contact_id?: number | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   pickup_date?: string | null;
@@ -5260,6 +5263,8 @@ export async function syncFuelProviderConnection(id: number): Promise<FuelAdapte
 
 export type Driver = {
   id: number;
+  /** The Person this roster row belongs to; assignment uses this id. */
+  person_id?: number | null;
   first_name: string;
   last_name: string;
   phone?: string | null;

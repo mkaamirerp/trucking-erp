@@ -17,7 +17,7 @@ import {
 } from "@/api";
 import { OPS } from "@/routes";
 
-type FleetDriver = { id: number; first_name: string; last_name: string };
+type FleetDriver = { id: number; person_id?: number | null; first_name: string; last_name: string };
 type FleetUnit = { id: number; unit_number?: string | null };
 
 function toLocalInput(iso: string | null | undefined): string {
@@ -51,7 +51,7 @@ export default function FutureMovementPlansPage() {
 
   const [pickupTerminalId, setPickupTerminalId] = useState<number | "">("");
   const [plannedStart, setPlannedStart] = useState("");
-  const [driverId, setDriverId] = useState<number | "">("");
+  const [personId, setPersonId] = useState<number | "">("");
   const [truckId, setTruckId] = useState<number | "">("");
   const [trailerId, setTrailerId] = useState<number | "">("");
   const [notes, setNotes] = useState("");
@@ -75,7 +75,7 @@ export default function FutureMovementPlansPage() {
         setDetail(p);
         setPickupTerminalId(p.pickup_terminal_id ?? "");
         setPlannedStart(toLocalInput(p.planned_start_at));
-        setDriverId(p.driver_id ?? "");
+        setPersonId(p.person_id ?? "");
         setTruckId(p.truck_id ?? "");
         setTrailerId(p.trailer_id ?? "");
         setNotes(p.notes ?? "");
@@ -150,7 +150,7 @@ export default function FutureMovementPlansPage() {
       const updated = await updateFutureMovementPlan(detail.id, {
         pickup_terminal_id: poolTerminalId,
         planned_start_at: fromLocalInput(plannedStart),
-        driver_id: driverId === "" ? null : driverId,
+        person_id: personId === "" ? null : personId,
         truck_id: truckId === "" ? null : truckId,
         trailer_id: trailerId === "" ? null : trailerId,
         notes: notes || null,
@@ -173,7 +173,7 @@ export default function FutureMovementPlansPage() {
 
   const convertPlan = async () => {
     if (!detail || !editable) return;
-    if (driverId === "") {
+    if (personId === "") {
       setError("Assign a driver before converting to a numbered trip.");
       return;
     }
@@ -183,7 +183,7 @@ export default function FutureMovementPlansPage() {
       const updated = await updateFutureMovementPlan(detail.id, {
         pickup_terminal_id: poolTerminalId,
         planned_start_at: fromLocalInput(plannedStart),
-        driver_id: driverId as number,
+        person_id: personId as number,
         truck_id: truckId === "" ? null : truckId,
         trailer_id: trailerId === "" ? null : trailerId,
         notes: notes || null,
@@ -196,7 +196,7 @@ export default function FutureMovementPlansPage() {
       });
       setDetail(updated);
       const trip = await convertFutureMovementPlan(updated.id, {
-        driver_id: driverId as number,
+        person_id: personId as number,
         truck_id: truckId === "" ? null : truckId,
         trailer_id: trailerId === "" ? null : trailerId,
         concurrency_version: updated.concurrency_version,
@@ -277,12 +277,12 @@ export default function FutureMovementPlansPage() {
                 Driver
                 <select
                   className="mt-1 w-full rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] px-2 py-1"
-                  value={driverId}
-                  onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : "")}
+                  value={personId}
+                  onChange={(e) => setPersonId(e.target.value ? Number(e.target.value) : "")}
                 >
                   <option value="">—</option>
                   {drivers.map((d) => (
-                    <option key={d.id} value={d.id}>{d.first_name} {d.last_name}</option>
+                    <option key={d.id} value={d.person_id ?? ''}>{d.first_name} {d.last_name}</option>
                   ))}
                 </select>
               </label>

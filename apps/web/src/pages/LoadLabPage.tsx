@@ -202,7 +202,7 @@ function resetWorkspaceFormState(args: {
   setRate: (v: string) => void;
   setCustomerRate: (v: string) => void;
   setMiles: (v: string) => void;
-  setDriverId: (v: number | null) => void;
+  setPersonId: (v: number | null) => void;
   setTruckId: (v: number | null) => void;
   setTrailerAssetId: (v: number | null) => void;
   setCustomsBrokerId: (v: number | null) => void;
@@ -233,7 +233,7 @@ function resetWorkspaceFormState(args: {
   args.setRate("");
   args.setCustomerRate("");
   args.setMiles("");
-  args.setDriverId(null);
+  args.setPersonId(null);
   args.setTruckId(null);
   args.setTrailerAssetId(null);
   args.setCustomsBrokerId(null);
@@ -294,7 +294,7 @@ export default function LoadLabPage() {
   const [rate, setRate] = useState("");
   const [customerRate, setCustomerRate] = useState("");
   const [miles, setMiles] = useState("");
-  const [driverId, setDriverId] = useState<number | null>(null);
+  const [personId, setPersonId] = useState<number | null>(null);
   const [truckId, setTruckId] = useState<number | null>(null);
   const [trailerAssetId, setTrailerAssetId] = useState<number | null>(null);
   const [customsBrokerId, setCustomsBrokerId] = useState<number | null>(null);
@@ -382,7 +382,7 @@ export default function LoadLabPage() {
       setRate,
       setCustomerRate,
       setMiles,
-      setDriverId,
+      setPersonId,
       setTruckId,
       setTrailerAssetId,
       setCustomsBrokerId,
@@ -790,7 +790,7 @@ export default function LoadLabPage() {
                       setCustomerRate={setCustomerRate}
                       miles={miles}
                       setMiles={setMiles}
-                      driverId={driverId}
+                      personId={personId}
                       truckId={truckId}
                       trailerAssetId={trailerAssetId}
                       customsBrokerId={customsBrokerId}

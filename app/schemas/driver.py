@@ -85,6 +85,7 @@ def _driver_attrs_to_dict(obj: object) -> dict:
     today = date.today()
     keys = (
         "id",
+        "person_id",
         "first_name",
         "last_name",
         "email",
@@ -150,6 +151,8 @@ class DriverOut(DriverBase):
 class DriverListOut(BaseModel):
     """Permissive list/summary output: no EmailStr/phone/date validators so list never skips rows."""
     id: int
+    #: The Person this roster row belongs to; trip/load/plan assignment uses this id.
+    person_id: Optional[int] = None
     first_name: str = ""
     last_name: str = ""
     email: Optional[str] = None

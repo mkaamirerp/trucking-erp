@@ -8,14 +8,14 @@ import {
 
 describe("validateDispatchHomeAssignment", () => {
   it("requires driver, truck, and trailer", () => {
-    expect(validateDispatchHomeAssignment({ driverId: 1, truckId: 2, trailerId: 3 })).toBeNull();
-    expect(validateDispatchHomeAssignment({ driverId: null, truckId: 2, trailerId: 3 })).toMatch(
+    expect(validateDispatchHomeAssignment({ personId: 1, truckId: 2, trailerId: 3 })).toBeNull();
+    expect(validateDispatchHomeAssignment({ personId: null, truckId: 2, trailerId: 3 })).toMatch(
       /driver/i,
     );
-    expect(validateDispatchHomeAssignment({ driverId: 1, truckId: null, trailerId: 3 })).toMatch(
+    expect(validateDispatchHomeAssignment({ personId: 1, truckId: null, trailerId: 3 })).toMatch(
       /truck/i,
     );
-    expect(validateDispatchHomeAssignment({ driverId: 1, truckId: 2, trailerId: null })).toMatch(
+    expect(validateDispatchHomeAssignment({ personId: 1, truckId: 2, trailerId: null })).toMatch(
       /trailer/i,
     );
   });

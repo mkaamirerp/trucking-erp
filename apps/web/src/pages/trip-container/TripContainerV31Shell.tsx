@@ -90,7 +90,7 @@ function tripListItemFromDetail(d: TripDetail): TripListItem {
     driver: d.driver ?? null,
     truck: d.truck ?? null,
     trailer: d.trailer ?? null,
-    driver_id: d.driver_id ?? d.driver?.id ?? null,
+    person_id: d.person_id ?? d.driver?.id ?? null,
     truck_id: d.truck_id ?? d.truck?.id ?? null,
     trailer_id: d.trailer_id ?? d.trailer?.id ?? null,
     cancelled_at: d.cancelled_at ?? null,

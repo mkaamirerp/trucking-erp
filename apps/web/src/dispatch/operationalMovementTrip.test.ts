@@ -47,7 +47,7 @@ describe("operationalMovementTrip", () => {
         movement_origin: "A",
         movement_destination: "B",
         planned_start_at: "2026-11-03T14:00:00.000Z",
-        driver_id: 1,
+        person_id: 1,
         truck_id: 2,
         trailer_id: 3,
       }),
@@ -61,9 +61,9 @@ describe("operationalMovementTrip", () => {
     vi.mocked(updateTripAssignment).mockResolvedValue({ id: 701 } as Awaited<
       ReturnType<typeof updateTripAssignment>
     >);
-    await retryOperationalTripAssignment(701, { driver_id: 1, truck_id: 2, trailer_id: 3 });
+    await retryOperationalTripAssignment(701, { person_id: 1, truck_id: 2, trailer_id: 3 });
     expect(updateTripAssignment).toHaveBeenCalledWith(701, {
-      driver_id: 1,
+      person_id: 1,
       truck_id: 2,
       trailer_id: 3,
     });

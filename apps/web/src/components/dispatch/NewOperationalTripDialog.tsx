@@ -42,7 +42,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
   const [movementOrigin, setMovementOrigin] = useState("");
   const [movementDestination, setMovementDestination] = useState("");
   const [plannedStartLocal, setPlannedStartLocal] = useState("");
-  const [driverId, setDriverId] = useState<number | "">("");
+  const [personId, setPersonId] = useState<number | "">("");
   const [truckId, setTruckId] = useState<number | "">("");
   const [trailerId, setTrailerId] = useState<number | "">("");
   const [drivers, setDrivers] = useState<Driver[]>([]);
@@ -70,11 +70,11 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
   const trailerRequiredHint = jobType === JOB_TYPE_EMPTY_TRAILER || jobType === JOB_TYPE_YARD_MOVE;
 
   const assignmentPayload = useCallback(() => {
-    const dId = driverId === "" ? null : driverId;
+    const dId = personId === "" ? null : personId;
     const tId = truckId === "" ? null : truckId;
     const rId = trailerId === "" ? null : trailerId;
     return { dId, tId, rId };
-  }, [driverId, trailerId, truckId]);
+  }, [personId, trailerId, truckId]);
 
   const onSubmit = useCallback(async () => {
     if (recoveryTrip) {
@@ -91,7 +91,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
       setError(null);
       try {
         const trip = await retryOperationalTripAssignment(recoveryTrip.id, {
-          driver_id: dId,
+          person_id: dId,
           truck_id: tId,
           trailer_id: rId,
         });
@@ -135,7 +135,7 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
         movement_origin: origin,
         movement_destination: dest,
         planned_start_at: plannedIso,
-        driver_id: dId,
+        person_id: dId,
         truck_id: tId,
         trailer_id: rId,
       });
@@ -267,13 +267,13 @@ export function NewOperationalTripDialog({ open, onClose, onCreated, onCreateEmp
             </label>
             <select
               className="mt-1 w-full rounded border border-[var(--trk-border)] bg-[var(--trk-surface-2)] px-2 py-1 text-xs"
-              value={driverId}
-              onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : "")}
+              value={personId}
+              onChange={(e) => setPersonId(e.target.value ? Number(e.target.value) : "")}
               data-testid="new-trip-driver"
             >
               <option value="">—</option>
               {drivers.map((d) => (
-                <option key={d.id} value={d.id}>
+                <option key={d.id} value={d.person_id ?? ''}>
                   {driverLabel(d)}
                 </option>
               ))}
