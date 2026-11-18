@@ -1,5 +1,7 @@
 # Messaging (driver WhatsApp / SMS) — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status:** Design — **not built** (no WhatsApp, SMS or Twilio code exists; checked 2026-11-16). Agreed 2026-09-25; moved here from `docs/integrations/vendors/` as the messaging module MASTER (2026-11-16). Verify Meta pricing / policy again right before building.
 
 ## Where messaging touches the app today

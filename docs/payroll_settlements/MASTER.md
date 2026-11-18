@@ -1,5 +1,7 @@
 # Payroll / Settlements — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status (2026-11-16):** The Payroll **product** is **not built yet**; the money design is being worked out with the owner one question at a time. Early payroll code exists (§4) but is **not** the target design — do not extend it without owner approval. This file replaces every other doc in `docs/payroll_settlements/` (git history only).
 
 Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5; who gets paid / pay setup mode — [`../people/MASTER.md`](../people/MASTER.md) §3; fuel — [`../fuel/MASTER.md`](../fuel/MASTER.md); company contact on pay stubs — [`../finance_accounting/MASTER.md`](../finance_accounting/MASTER.md) §1.

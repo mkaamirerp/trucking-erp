@@ -1,5 +1,7 @@
 # Tolls — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Authority:** Single active Tolls architecture and work-status reference. **Reconciled with repository code:** 2026-11-15, `people-slice-1`. Built means implemented in source, **not necessarily deployed or production-tested**. This is a documentation-only reconciliation; nothing here authorizes code, migrations, or deployments.
 
 ## Purpose and boundaries

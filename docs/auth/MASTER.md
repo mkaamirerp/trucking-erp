@@ -1,5 +1,7 @@
 # TruckERP — Login / Authentication MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status:** Current code-aligned tenant Login reference and approved identity rules. **Reviewed:** 2026-11-15 on `people-slice-1`. This document is not a deployment certificate or a claim that all security remediation is complete.
 
 **Scope:** Existing company workspace login, identity-to-login linking, password reset, session/cookie lifecycle, abuse controls, and outstanding tenant sign-in logging decisions. **Outside this module:** company Signup/workspace intake (`docs/signup/MASTER.md`), People lifecycle and hiring, Casbin/RBAC policy, and the independent **platform admin** login control plane. Do not mix their credentials, tables, or sessions.

@@ -1,5 +1,7 @@
 # Email Intake — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status:** Built module. Checked against code on `people-slice-1` (2026-11-16). Replaces every other doc in `docs/email_intake/` and the Cursor rule `gmail-delta-ingestion-architecture.mdc` (git history only). Parser behaviour: [`../load_parser/MASTER.md`](../load_parser/MASTER.md). Load rules: [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.
 
 ---

@@ -1,5 +1,7 @@
 # TruckERP — documentation master index
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Purpose:** Single navigation map for current design/operator truth. Always open the linked document for full detail.
 
 ## Trust / precedence rule

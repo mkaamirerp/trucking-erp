@@ -1,5 +1,7 @@
 # TruckERP Load / Trip Master Architecture
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status:** CANONICAL ARCHITECTURE LOCK — **SOLE** Load / Trip / TripLoad / Dispatch / Custody authority
 
 ## Authority rule

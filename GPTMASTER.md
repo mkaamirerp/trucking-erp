@@ -1,4 +1,6 @@
 # TruckERP — GPTMASTER
+
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 ## PLATFORM / TENANT ISOLATION — OWNER RULE (2026-11-15)
 
 Platform, Platform Admin and platform users are isolated in the **platform database**. Each tenant has its **own database, users, passwords and authentication**. **No tenant operational or user data is copied or synchronized to Platform.** The **only exception** is the tenant administrator's designated **billing and membership profile** held on Platform. Platform identities do not grant tenant access; tenant identities do not grant platform access.

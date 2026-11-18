@@ -1,5 +1,7 @@
 # Finance / Accounting — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status (2026-11-16):** AR, AP, invoicing, factoring, broker deposits and reconciliation are **not designed yet**. This file starts with the one rule that already applies. Open work: root `TODO.md` only.
 
 Related: pay stubs and settlements — [`../payroll_settlements/MASTER.md`](../payroll_settlements/MASTER.md); load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5.

@@ -1,5 +1,7 @@
 # RBAC / Access — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Status:** Foundation rules (owner decision 2026-11-16). Detailed policies are added as modules are built; this file is the only RBAC authority. Merged from the Casbin decisions (2026-10-15) and the owner's RBAC design discussions (2026-11-02 … 11-09). Older RBAC docs are deleted (git history only).
 
 ---

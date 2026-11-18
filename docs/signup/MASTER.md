@@ -1,5 +1,7 @@
 # Signup — Master Product Rules and Future Work
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Module:** Signup / Workspace Intake  
 **Status:** Product decisions recorded; **owner-status UI and Platform Admin dependencies are future work**, not a shipped feature.  
 **Scope:** TruckERP control plane (`trucking_erp`) and public workspace intake. This document does not authorize code, database, or deployment changes.

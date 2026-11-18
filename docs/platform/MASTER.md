@@ -1,5 +1,7 @@
 # Platform — MASTER
 
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
 **Authority:** Sole current Platform documentation under `docs/platform/`. Reconciled against repository code, 2026-11-15. "Implemented" means code exists, **not** proof of deployment, applied migrations or live acceptance. Keep completed work brief; explain unfinished requirements. This file does not authorize code or data changes.
 
 ## 1. Owner's governing isolation rule

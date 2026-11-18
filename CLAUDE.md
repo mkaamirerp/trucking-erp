@@ -2,6 +2,8 @@
 
 Read `AGENTS.md` first; it still applies.
 
+**DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver is a role (`person_roles`). Never write "driver application", "driver approval" or "driver compensation" for something every Person has; say person, and mention the role only as an attribute.
+
 ## Final report (every task)
 
 The owner watches the terminal while you work. He does not want the work history copied around — he wants one short report at the end.
