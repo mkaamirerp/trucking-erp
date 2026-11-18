@@ -68,7 +68,7 @@ SOURCE_HYDRATION_FORBIDDEN_FIELDS: Final[frozenset[str]] = frozenset(
         "oo_pricing_reason",
         "oo_pricing_inputs_json",
         "truck_id",
-        "driver_id",
+        "person_id",
         "owner_operator_payee_id",
         "classification",
         "financial_responsibility",

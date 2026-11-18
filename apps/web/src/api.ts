@@ -6050,7 +6050,7 @@ export type FuelProcessedOperationalTransaction = {
   unit_number_snapshot: string | null;
   card_or_account_id: string | null;
   driver_name_snapshot: string | null;
-  driver_id: number | null;
+  person_id: number | null;
   truck_id: number | null;
   owner_operator_payee_id: number | null;
   city: string | null;

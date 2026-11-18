@@ -22,7 +22,7 @@ def script() -> ScriptDirectory:
 
 
 def test_ln01_is_parent_of_eq01_on_the_single_line(script: ScriptDirectory) -> None:
-    assert script.get_heads() == ["pp05b_equipment_person_id"]
+    assert script.get_heads() == ["pp05c_fuel_person_id"]
     assert script.get_revision(EQ01_X5).down_revision == LN01_X5
 
 

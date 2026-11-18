@@ -132,7 +132,7 @@ def financial_state_snapshot(txn: FuelTransaction) -> dict[str, Any]:
         "settlement_deduction_candidate": txn.settlement_deduction_candidate,
         "settlement_deduction_basis_amount": _money_key(txn.settlement_deduction_basis_amount),
         "owner_operator_payee_id": txn.owner_operator_payee_id,
-        "driver_id": txn.driver_id,
+        "person_id": txn.person_id,
         "owner_operator_charge_amount": _money_key(txn.owner_operator_charge_amount),
         "oo_pricing_mode": txn.oo_pricing_mode,
         "oo_pricing_status": txn.oo_pricing_status,
@@ -193,8 +193,8 @@ async def append_financial_event_if_changed(
             new_settlement_deduction_candidate=new.get("settlement_deduction_candidate"),
             previous_owner_operator_payee_id=previous.get("owner_operator_payee_id"),
             new_owner_operator_payee_id=new.get("owner_operator_payee_id"),
-            previous_driver_id=previous.get("driver_id"),
-            new_driver_id=new.get("driver_id"),
+            previous_person_id=previous.get("person_id"),
+            new_person_id=new.get("person_id"),
             previous_owner_operator_charge_amount=(
                 Decimal(previous["owner_operator_charge_amount"])
                 if previous.get("owner_operator_charge_amount") is not None
@@ -323,7 +323,7 @@ def compute_financial_responsibility_for_transaction(
         truck_id=txn.truck_id,
         at=at,
         ownership_history_rows=ownership_history_rows,
-        driver_id_snapshot=txn.driver_id,
+        person_id_snapshot=txn.person_id,
         is_company_driver=None,
         pump_unit_price=txn.unit_price,
         quantity=txn.quantity,
@@ -334,7 +334,7 @@ def compute_financial_responsibility_for_transaction(
     )
 
     if result.financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION:
-        if txn.driver_id is None:
+        if txn.person_id is None:
             return replace(
                 result,
                 financial_responsibility=RESPONSIBILITY_REVIEW_REQUIRED,
@@ -344,7 +344,7 @@ def compute_financial_responsibility_for_transaction(
             )
         return replace(
             result,
-            responsible_payee_id=int(txn.driver_id),
+            responsible_payee_id=int(txn.person_id),
             settlement_deduction_candidate=True,
             reason=result.reason or "COMPANY_DRIVER_CASH_ADVANCE",
         )

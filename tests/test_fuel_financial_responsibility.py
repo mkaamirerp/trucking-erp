@@ -72,7 +72,7 @@ def test_oo_cash_advance_owner_deduction() -> None:
     r = resolve_owner_operator_responsibility(
         category=CATEGORY_CASH_ADVANCE,
         owner_operator_payee_id=900,
-        driver_id_snapshot=42,
+        person_id_snapshot=42,
     )
     assert r.financial_responsibility == RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION
     assert r.responsible_payee_id == 900
@@ -126,17 +126,17 @@ def test_another_driver_on_oo_truck_keeps_owner_payee() -> None:
         truck_id=1104,
         at=_dt(),
         ownership_history_rows=history,
-        driver_id_snapshot=999,
+        person_id_snapshot=999,
     )
     assert r.responsible_payee_id == 900
-    assert r.driver_id_snapshot == 999
+    assert r.person_id_snapshot == 999
 
 
 def test_missing_oo_agreement_review_required() -> None:
     r = resolve_owner_operator_responsibility(
         category=CATEGORY_FUEL,
         owner_operator_payee_id=900,
-        driver_id_snapshot=None,
+        person_id_snapshot=None,
         pump_unit_price=Decimal("3.00"),
         quantity=Decimal("1"),
         provider_discount_per_unit=Decimal("0.25"),

@@ -38,7 +38,7 @@ def test_contract_loads_with_required_envelope() -> None:
     forbidden = set(doc["ai_forbidden_authority_fields"])
     for key in (
         "truck_id",
-        "driver_id",
+        "person_id",
         "owner_operator_payee_id",
         "owner_operator_charge_amount",
         "financial_responsibility",

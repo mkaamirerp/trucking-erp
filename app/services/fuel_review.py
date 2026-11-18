@@ -123,7 +123,7 @@ CONTROL_EDITABLE_FIELDS: frozenset[str] = frozenset(
 FORBIDDEN_AUTHORITY_FIELDS: frozenset[str] = frozenset(
     {
         "truck_id",
-        "driver_id",
+        "person_id",
         "owner_operator_payee_id",
         "classification",
         "financial_responsibility",

@@ -159,7 +159,7 @@ def test_card_assignment_later_move_does_not_rewrite_history() -> None:
             "account_reference": "20250522B",
             "card_or_account_id": "XXXXX07588",
             "truck_id": 794,
-            "driver_id": 10,
+            "person_id": 10,
             "owner_operator_payee_id": 50,
             "effective_from": _dt(2026, 1, 1),
             "effective_to": _dt(2026, 6, 10),
@@ -170,7 +170,7 @@ def test_card_assignment_later_move_does_not_rewrite_history() -> None:
             "account_reference": "20250522B",
             "card_or_account_id": "XXXXX07588",
             "truck_id": 900,
-            "driver_id": 11,
+            "person_id": 11,
             "owner_operator_payee_id": 51,
             "effective_from": _dt(2026, 6, 10),
             "effective_to": None,
@@ -182,11 +182,11 @@ def test_card_assignment_later_move_does_not_rewrite_history() -> None:
         account_reference="20250522B",
         at=_dt(2026, 6, 8),
         assignment_rows=rows,
-        current_assignment={"truck_id": 900, "driver_id": 11},
+        current_assignment={"truck_id": 900, "person_id": 11},
     )
     assert historical.status == STATUS_RESOLVED
     assert historical.value["truck_id"] == 794
-    assert historical.value["driver_id"] == 10
+    assert historical.value["person_id"] == 10
     assert historical.value["owner_operator_payee_id"] == 50
     current_day = resolve_card_account_assignment(
         provider_code="NATIONWIDE",

@@ -211,6 +211,12 @@ class FuelTransaction(Base):
             name="fk_fuel_transactions_batch_tenant",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_fuel_transactions_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "jsonb_typeof(provider_raw) = 'object'",
             name="ck_fuel_transactions_provider_raw_object",
@@ -306,7 +312,7 @@ class FuelTransaction(Base):
     # Parser/source hydration must not populate these. owner_operator_charge_amount is
     # owned by later O/O pricing/settlement logic only.
     truck_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     classification: Mapped[str | None] = mapped_column(String(64), nullable=True)
     classification_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -443,8 +449,8 @@ class FuelTransactionFinancialEvent(Base):
     new_settlement_deduction_candidate: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     previous_owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     new_owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    previous_driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    new_driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    previous_person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    new_person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     previous_owner_operator_charge_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     new_owner_operator_charge_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     previous_oo_charge_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
@@ -720,6 +726,12 @@ class FuelCardAccountAssignment(Base):
         UniqueConstraint(
             "tenant_id", "id", name="uq_fuel_card_account_assignments_tenant_id_id"
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_fuel_card_assignments_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
         Index("ix_fuel_card_account_assignments_tenant_id", "tenant_id"),
         Index(
             "ix_fuel_card_account_assignments_tenant_card",
@@ -744,7 +756,7 @@ class FuelCardAccountAssignment(Base):
     card_or_account_id: Mapped[str] = mapped_column(String(64), nullable=False)
 
     truck_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

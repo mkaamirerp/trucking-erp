@@ -16,7 +16,7 @@ const lovesOperational: FuelProcessedOperationalTransaction = {
   unit_number_snapshot: "1100",
   card_or_account_id: "ending 7145",
   driver_name_snapshot: null,
-  driver_id: null,
+  person_id: null,
   truck_id: null,
   owner_operator_payee_id: null,
   city: null,

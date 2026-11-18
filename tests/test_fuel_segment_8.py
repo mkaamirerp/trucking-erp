@@ -98,7 +98,7 @@ def test_unauthorized_review_mutation_blocked(api_client) -> None:
 def test_forbidden_authority_fields_cannot_be_changed() -> None:
     for field in (
         "truck_id",
-        "driver_id",
+        "person_id",
         "owner_operator_payee_id",
         "owner_operator_charge_amount",
         "financial_responsibility",
@@ -153,7 +153,7 @@ def _txn(**kwargs):
         currency_raw="CN",
         unit_number_snapshot="788",
         truck_id=None,
-        driver_id=None,
+        person_id=None,
         source_vendor="BVD",
         provider_event_type="PURCHASE",
     )

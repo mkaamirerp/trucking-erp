@@ -127,7 +127,7 @@ def test_source_truth_columns_separate_from_resolution_columns() -> None:
         assert source in cols
     for resolution in (
         "truck_id",
-        "driver_id",
+        "person_id",
         "owner_operator_payee_id",
         "classification",
         "financial_responsibility",
@@ -305,7 +305,7 @@ def test_resolution_fields_are_not_required_to_construct_source_row() -> None:
         merchant_network="TA-Petro",
         provider_raw={"Volume": "154.27", "Total": "722.75"},
         truck_id=None,
-        driver_id=None,
+        person_id=None,
         owner_operator_payee_id=None,
         classification=None,
         financial_responsibility=None,
@@ -322,7 +322,7 @@ def test_resolution_fields_are_not_required_to_construct_source_row() -> None:
     dumped = out.model_dump(mode="json")
     assert dumped["driver_name_snapshot"] is None
     assert dumped["truck_id"] is None
-    assert dumped["driver_id"] is None
+    assert dumped["person_id"] is None
     assert dumped["total_amount"] == "722.7500"
     assert dumped["provider_raw"]["Volume"] == "154.27"
     assert dumped["provider_transaction_identity"] is None
