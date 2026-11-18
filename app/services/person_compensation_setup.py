@@ -1,4 +1,4 @@
-"""Operational driver payee + compensation_profiles for combined-mode onboarding (no driver_person_extensions writes)."""
+"""Person payee (payees.person_id) + compensation_profiles for combined-mode onboarding (no driver_person_extensions writes)."""
 
 from __future__ import annotations
 
@@ -59,6 +59,73 @@ async def _get_operational_driver_for_person(
         stmt = stmt.where(Driver.is_active.is_(True)).order_by(Driver.id.asc())
     res = await db.scalars(stmt)
     return res.first()
+
+
+def _person_display_name(person: Person) -> str:
+    return f"{person.first_name} {person.last_name}".strip()
+
+
+def _norm_name(value: str | None) -> str:
+    return " ".join((value or "").split()).casefold()
+
+
+async def _get_payee_for_person(
+    db: AsyncSession, *, tenant_id: int, person_id: int, op_driver: Driver | None = None
+) -> Payee | None:
+    """Role-neutral payee lookup: payees.person_id first; legacy drivers.payee_id only as a read fallback."""
+    payee = await db.scalar(
+        select(Payee).where(Payee.tenant_id == tenant_id, Payee.person_id == person_id)
+    )
+    if payee is not None:
+        return payee
+    if op_driver is not None and op_driver.payee_id:
+        legacy = await db.get(Payee, op_driver.payee_id)
+        if legacy is not None and legacy.tenant_id == tenant_id and legacy.person_id in (None, person_id):
+            return legacy
+    return None
+
+
+async def _find_or_create_payee_for_person(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+    op_driver: Driver,
+    worker_type: WorkerType | None,
+) -> Payee:
+    """Find the person's payee (or create it), keep payees.person_id / drivers.payee_id linked and the label current."""
+    person = await db.get(Person, person_id)
+    if person is None or int(person.tenant_id) != tenant_id:
+        person = None
+    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)
+    if payee is None:
+        if op_driver.payee_id:
+            raise ValueError("payee_not_found")
+        if worker_type is None:
+            raise ValueError("driver_classification_required_for_payee")
+        payee = Payee(
+            tenant_id=tenant_id,
+            payee_type=PayeeType.DRIVER,
+            worker_type=worker_type,
+            display_name=operational_driver_payee_display_name(op_driver, person),
+            person_id=person_id,
+            is_active=True,
+        )
+        db.add(payee)
+        await db.flush()
+    else:
+        if worker_type is not None:
+            payee.worker_type = worker_type
+        if payee.person_id is None:
+            payee.person_id = person_id
+        if person is not None:
+            label = _person_display_name(person)
+            if label and payee.display_name != label:
+                payee.display_name = label
+    if op_driver.payee_id != payee.id:
+        op_driver.payee_id = payee.id
+    await db.flush()
+    return payee
 
 
 async def _get_driver_extension(
@@ -206,11 +273,8 @@ async def get_person_compensation_setup(
     op_driver = await _get_operational_driver_for_person(
         db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
     )
-    if not op_driver or not op_driver.payee_id:
-        return PersonCompensationSetupOut(employment_relationship_type=employment)
-
-    payee = await db.get(Payee, op_driver.payee_id)
-    if not payee or payee.tenant_id != tenant_id:
+    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)
+    if payee is None:
         return PersonCompensationSetupOut(employment_relationship_type=employment)
 
     prof = await _select_current_profile_for_payee(db, tenant_id=tenant_id, payee_id=payee.id)
@@ -265,26 +329,9 @@ async def upsert_person_compensation_setup(
     if not op_driver:
         raise ValueError("operational_driver_missing")
 
-    if not op_driver.payee_id:
-        person = await db.get(Person, person_id)
-        if person is None or int(person.tenant_id) != tenant_id:
-            person = None
-        display_name = operational_driver_payee_display_name(op_driver, person)
-        payee = Payee(
-            tenant_id=tenant_id,
-            payee_type=PayeeType.DRIVER,
-            worker_type=worker_type,
-            display_name=display_name,
-            is_active=True,
-        )
-        db.add(payee)
-        await db.flush()
-        op_driver.payee_id = payee.id
-    else:
-        payee = await db.get(Payee, op_driver.payee_id)
-        if not payee or payee.tenant_id != tenant_id:
-            raise ValueError("payee_not_found")
-        payee.worker_type = worker_type
+    payee = await _find_or_create_payee_for_person(
+        db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver, worker_type=worker_type
+    )
 
     await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
     return await get_person_compensation_setup(
@@ -313,31 +360,10 @@ async def apply_people_workspace_compensation_correction(
 
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
 
-    if not op_driver.payee_id:
-        if ext is None:
-            raise ValueError("driver_classification_required_for_payee")
-        worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type)
-        person = await db.get(Person, person_id)
-        if person is None or int(person.tenant_id) != tenant_id:
-            person = None
-        display_name = operational_driver_payee_display_name(op_driver, person)
-        payee = Payee(
-            tenant_id=tenant_id,
-            payee_type=PayeeType.DRIVER,
-            worker_type=worker_type,
-            display_name=display_name,
-            is_active=True,
-        )
-        db.add(payee)
-        await db.flush()
-        op_driver.payee_id = payee.id
-        await db.flush()
-    else:
-        payee = await db.get(Payee, op_driver.payee_id)
-        if not payee or payee.tenant_id != tenant_id:
-            raise ValueError("payee_not_found")
-        if ext is not None:
-            payee.worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type)
+    worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type) if ext is not None else None
+    payee = await _find_or_create_payee_for_person(
+        db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver, worker_type=worker_type
+    )
 
     await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
 
@@ -410,9 +436,25 @@ async def assert_combined_application_onboarding_ready(
     if not op_driver:
         raise ValueError("onboarding_operational_driver_missing")
 
-    if not op_driver.payee_id:
+    person_id = int(app.person_id)
+    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)
+    if payee is None:
         raise ValueError("onboarding_compensation_incomplete")
 
-    prof = await _select_current_profile_for_payee(db, tenant_id=tenant_id, payee_id=int(op_driver.payee_id))
+    # Identity check: the payee must belong to this application's person (UUID = people.user_id) and carry that
+    # person's name. Employee number is not checked: it is only assigned at approval, after this guard.
+    person = await db.get(Person, person_id)
+    payee_person = await db.get(Person, payee.person_id) if payee.person_id is not None else None
+    if (
+        person is None
+        or int(person.tenant_id) != tenant_id
+        or payee_person is None
+        or not person.user_id
+        or payee_person.user_id != person.user_id
+        or _norm_name(payee.display_name) != _norm_name(_person_display_name(person))
+    ):
+        raise ValueError("onboarding_payee_identity_mismatch")
+
+    prof = await _select_current_profile_for_payee(db, tenant_id=tenant_id, payee_id=int(payee.id))
     if prof is None or not compensation_profile_meets_onboarding_minimum(prof):
         raise ValueError("onboarding_compensation_incomplete")

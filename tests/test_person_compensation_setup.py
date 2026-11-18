@@ -134,3 +134,64 @@ def test_worker_type_mapping_requires_known_classification() -> None:
     for unknown in (None, "", "contractor", "lease_purchase"):
         with pytest.raises(ValueError, match="driver_classification_unknown"):
             worker_type_for_employment_relationship(unknown)
+
+
+# ---- sheet #12 Part B: identity check (UUID = people.user_id + name; employee number is not used) ----
+
+import asyncio  # noqa: E402
+
+
+class _FakeDb:
+    def __init__(self, people):
+        self.people = people
+
+    async def get(self, model, pk):
+        return self.people.get(pk)
+
+
+def _person(pid, user_id, first="Ana", last="Lopez", tenant_id=1):
+    return SimpleNamespace(id=pid, tenant_id=tenant_id, user_id=user_id, first_name=first, last_name=last)
+
+
+def _run_readiness(monkeypatch, *, payee, people):
+    from app.services import person_compensation_setup as svc
+
+    async def ext(*a, **k):
+        return object()
+
+    async def drv(*a, **k):
+        return SimpleNamespace(payee_id=payee.id)
+
+    async def pay(*a, **k):
+        return payee
+
+    async def prof(*a, **k):
+        return _prof(cpm_loaded=Decimal("0.5"))
+
+    monkeypatch.setattr(svc, "_get_driver_extension", ext)
+    monkeypatch.setattr(svc, "_get_operational_driver_for_person", drv)
+    monkeypatch.setattr(svc, "_get_payee_for_person", pay)
+    monkeypatch.setattr(svc, "_select_current_profile_for_payee", prof)
+    app = SimpleNamespace(person_id=10)
+    return asyncio.run(svc.assert_combined_application_onboarding_ready(_FakeDb(people), tenant_id=1, app=app))
+
+
+def test_identity_check_passes_on_matching_uuid_and_name(monkeypatch) -> None:
+    people = {10: _person(10, "a" * 24)}
+    payee = SimpleNamespace(id=5, person_id=10, display_name="  ana   LOPEZ ")
+    _run_readiness(monkeypatch, payee=payee, people=people)
+
+
+def test_identity_check_rejects_other_person_uuid(monkeypatch) -> None:
+    people = {10: _person(10, "a" * 24), 11: _person(11, "b" * 24)}
+    payee = SimpleNamespace(id=5, person_id=11, display_name="Ana Lopez")
+    with pytest.raises(ValueError, match="onboarding_payee_identity_mismatch"):
+        _run_readiness(monkeypatch, payee=payee, people=people)
+
+
+def test_identity_check_rejects_name_mismatch_and_unlinked_payee(monkeypatch) -> None:
+    people = {10: _person(10, "a" * 24)}
+    with pytest.raises(ValueError, match="onboarding_payee_identity_mismatch"):
+        _run_readiness(monkeypatch, payee=SimpleNamespace(id=5, person_id=10, display_name="Ana Perez"), people=people)
+    with pytest.raises(ValueError, match="onboarding_payee_identity_mismatch"):
+        _run_readiness(monkeypatch, payee=SimpleNamespace(id=5, person_id=None, display_name="Ana Lopez"), people=people)

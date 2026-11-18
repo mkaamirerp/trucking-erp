@@ -4,15 +4,19 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CHAR,
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
+    text,
     UniqueConstraint,
     Enum as SAEnum,
 )
@@ -43,12 +47,29 @@ from app.models.enums import (
 
 class Payee(Base):
     __tablename__ = "payees"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_payees_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "uq_payees_tenant_person_id",
+            "tenant_id",
+            "person_id",
+            unique=True,
+            postgresql_where=text("person_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     payee_type: Mapped[PayeeType] = mapped_column(SAEnum(PayeeType, name="payee_type", native_enum=True), nullable=False)
     worker_type: Mapped[WorkerType] = mapped_column(SAEnum(WorkerType, name="worker_type", native_enum=True), nullable=False)
     display_name: Mapped[str] = mapped_column(Text, nullable=False)
+    #: People link (role-neutral payee lookup); drivers.payee_id remains for legacy readers.
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
 
     carrier_mc_number: Mapped[str | None] = mapped_column(Text, nullable=True)

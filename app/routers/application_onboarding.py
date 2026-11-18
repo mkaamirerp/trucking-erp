@@ -125,6 +125,7 @@ def _combined_approve_guard_http_detail(code: str) -> str:
         "onboarding_driver_configuration_incomplete": "Driver configuration is incomplete. Save the Driver setup card before approving.",
         "onboarding_operational_driver_missing": "Operational driver record is missing. Reload the page or contact support.",
         "onboarding_compensation_incomplete": "Compensation setup is incomplete. Save the Compensation card before approving.",
+        "onboarding_payee_identity_mismatch": "The payee does not match this person's ID and name. Save the Compensation card again, then approve.",
     }.get(code, code)
 
 
