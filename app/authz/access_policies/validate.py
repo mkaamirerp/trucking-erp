@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import HTTPException, status
 
-from app.authz.matrix_items import LOCKED_ITEM_IDS, MATRIX_ITEMS, CellValue
+from app.authz.access_policies.matrix_items import LOCKED_ITEM_IDS, MATRIX_ITEMS, CellValue
 
 
 def validate_cell_value(item_id: str, value: str) -> CellValue:

@@ -82,6 +82,7 @@ _DEMO_UNSAFE_FILE_PATTERNS = (
     (r"reset_signup|dev_purge_loads_and_trips|\bTRUNCATE\b|DROP TABLE|DROP SCHEMA", "resets a company or drops tables"),
     (r"signup_flow|provision_integration_tenant|disposable_(?:tenant|platform|verification)|rbac_disposable", "creates throwaway companies"),
     (r"DISPATCH_S0_AUTHZ_PYTEST|platform_phase4c|integration_isolation_gate", "tests the throwaway-only isolation guard"),
+    (r"custody_http|_first_driver_truck_trailer|_clear_open_memberships", "rewrites existing demo loads/trips and leaves terminals"),
 )
 _demo_skip_reasons: dict[str, str] = {}
 

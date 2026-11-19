@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
-from app.authz.matrix_items import MATRIX_ITEMS, CellValue, default_cell_value
+from app.authz.access_policies.matrix_items import MATRIX_ITEMS, CellValue, default_cell_value
 
 PolicyKind = Literal["system", "custom"]
 

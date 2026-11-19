@@ -10,7 +10,7 @@
 
 **Casbin is the only authorization engine.** Every permission check goes through Casbin (`app/authz/`). No second permission system, no hand-written role checks for new work.
 
-The stored-policy RBAC built without Casbin (`app/authz/rbac_*`, `rbac_policy_enforcement`) is **legacy** — see `TODO.md` (RBAC). Its ideas are kept below; its code is not the foundation.
+The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the old `rbac_policy_enforcement` switch (merged into `casbin_enforcement`)) is **legacy** — see `TODO.md` (RBAC). Its ideas are kept below; its code is not the foundation.
 
 ### Owner decision — separate HTTP security from user authorization (2026-11-17, clarified)
 

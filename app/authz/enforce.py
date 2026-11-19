@@ -94,7 +94,7 @@ def require_pilot_capability(resource: str, action: str):
         user: CurrentUser = Depends(get_current_user),
         tenant_id: int = Depends(require_tenant),
     ) -> CurrentUser:
-        from app.authz.rbac_enforce import stored_policy_decision
+        from app.authz.access_policies.enforcement import stored_policy_decision
 
         if not pilot_enforcement_enabled():
             return user
@@ -141,7 +141,7 @@ def require_dispatch_pilot_capability(resource: str, action: str):
         user: CurrentUser = Depends(get_current_user),
         tenant_id: int = Depends(require_tenant),
     ) -> CurrentUser:
-        from app.authz.rbac_enforce import stored_policy_decision
+        from app.authz.access_policies.enforcement import stored_policy_decision
 
         if not dispatch_pilot_enforcement_enabled():
             return user

@@ -5,14 +5,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.authz.catalog import CAPABILITIES
-from app.authz.matrix_items import (
+from app.authz.access_policies.matrix_items import (
     ADMIN_ONLY_CAPABILITY_PAIRS,
     MATRIX_ITEMS,
     CellValue,
     MatrixItem,
     default_cell_value,
 )
-from app.authz.policy_resolver import (
+from app.authz.access_policies.resolver import (
     MemberPolicySnapshot,
     PolicyCells,
     apply_limits,
@@ -22,7 +22,7 @@ from app.authz.policy_resolver import (
     rank_item_value,
     resolve_access,
 )
-from app.authz.rbac_starter_specs import SYSTEM_ADMIN_POLICY_NAME
+from app.authz.access_policies.starter_specs import SYSTEM_ADMIN_POLICY_NAME
 
 
 @dataclass(frozen=True)

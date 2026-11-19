@@ -34,7 +34,7 @@ def _role_defaults_only(monkeypatch: pytest.MonkeyPatch):
     async def _no_stored_policy(*_a, **_k):
         return None
 
-    monkeypatch.setattr("app.authz.rbac_enforce.stored_policy_decision", _no_stored_policy)
+    monkeypatch.setattr("app.authz.access_policies.enforcement.stored_policy_decision", _no_stored_policy)
 
 
 class _Calls:

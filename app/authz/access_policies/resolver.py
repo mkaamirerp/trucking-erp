@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from app.authz.catalog import CAPABILITIES
-from app.authz.matrix_items import (
+from app.authz.access_policies.matrix_items import (
     ADMIN_ONLY_CAPABILITY_PAIRS,
     LOCKED_ITEM_IDS,
     MATRIX_ITEMS,
@@ -181,10 +181,3 @@ def resolve_access(snapshot: MemberPolicySnapshot) -> ResolvedAccess:
         raise ValueError(f"resolved unknown capabilities: {sorted(unknown)}")
 
     return ResolvedAccess(items=items, capability_pairs=frozenset(pairs))
-
-
-def capability_allowed(snapshot: MemberPolicySnapshot, resource: str, action: str) -> bool:
-    pair = (resource, action)
-    if pair not in CAPABILITIES:
-        return False
-    return pair in resolve_access(snapshot).capability_pairs

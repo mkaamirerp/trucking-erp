@@ -7,7 +7,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.authz.rbac_schema import tenant_has_rbac_schema
+from app.authz.access_policies.schema import tenant_has_rbac_schema
 from app.core.database import get_db
 from app.dependencies.authz import require_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user

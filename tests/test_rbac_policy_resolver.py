@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.authz.matrix_items import MATRIX_ITEMS
-from app.authz.policy_resolver import (
+from app.authz.access_policies.matrix_items import MATRIX_ITEMS
+from app.authz.access_policies.resolver import (
     MemberPolicySnapshot,
     PolicyCells,
     apply_limits,

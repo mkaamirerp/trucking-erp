@@ -10,11 +10,11 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.authz.matrix_items import CATALOG, LOCKED_ITEM_IDS, MATRIX_ITEMS
-from app.authz.policy_resolver import PolicyCells
-from app.authz.rbac_effective import resolve_effective_access
-from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME
-from app.authz.rbac_validate import validate_cell_value, validate_limit_cap
+from app.authz.access_policies.matrix_items import CATALOG, LOCKED_ITEM_IDS, MATRIX_ITEMS
+from app.authz.access_policies.resolver import PolicyCells
+from app.authz.access_policies.effective import resolve_effective_access
+from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME
+from app.authz.access_policies.validate import validate_cell_value, validate_limit_cap
 from app.deps.admin import TENANT_ADMIN_ROLES, is_tenant_admin
 from app.models.person import Person, PersonRole
 from app.models.person_application import PersonApplication

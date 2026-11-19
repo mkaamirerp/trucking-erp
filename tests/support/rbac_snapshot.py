@@ -5,8 +5,8 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.authz.policy_resolver import MemberPolicySnapshot, PolicyCells
-from app.authz.rbac_seed import SYSTEM_ADMIN_POLICY_NAME
+from app.authz.access_policies.resolver import MemberPolicySnapshot, PolicyCells
+from app.authz.access_policies.seed import SYSTEM_ADMIN_POLICY_NAME
 from app.models.rbac_policy import RbacPolicy, RbacPolicyCell
 
 

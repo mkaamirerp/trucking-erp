@@ -261,7 +261,7 @@ async def _make_active_membership(
     )
     assert r.status_code == 201, r.text
     trip_id = int(r.json()["id"])
-    assign = {"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id}
+    assign = {"person_id": d_id, "truck_id": t_id, "trailer_id": r_id}
     assert (
         await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
@@ -793,7 +793,7 @@ class TestCustodyFoundationSlice1:
             await client.put(
                 f"/api/v1/trips/{trip_id}/assignment",
                 headers=AUTH_HEADERS,
-                json={"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id},
+                json={"person_id": d_id, "truck_id": t_id, "trailer_id": r_id},
             )
         ).status_code == 200
         act = await client.post(

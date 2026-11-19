@@ -5,7 +5,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME, starter_policy_names
+from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME, starter_policy_names
 from app.models.rbac_policy import RbacPolicy, RbacPolicyCell
 
 __all__ = [

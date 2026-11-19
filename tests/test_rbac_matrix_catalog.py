@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.authz.catalog import CAPABILITIES
-from app.authz.matrix_items import (
+from app.authz.access_policies.matrix_items import (
     ADMIN_ONLY_CAPABILITY_PAIRS,
     CATALOG,
     LOCKED_ITEM_IDS,

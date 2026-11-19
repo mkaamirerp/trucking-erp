@@ -13,24 +13,36 @@ from pathlib import Path
 
 from app.authz.catalog import CAPABILITY_PAIRS
 from app.authz.loader import MODEL_PATH, PolicyLoadError
-from app.authz.policy_resolver import MemberPolicySnapshot, resolve_access
+from dataclasses import replace
+
+from app.authz.access_policies.resolver import MemberPolicySnapshot, resolve_access
 
 
 def member_subject(source: str, member_id: int) -> str:
     return f"member:{source}:{int(member_id)}"
 
 
+def member_policy_rows(snapshot: MemberPolicySnapshot, *, tenant_id: int, subject: str) -> list[str]:
+    """Casbin rows for one member: ``allow`` for what the member's policies grant, ``deny`` for what the member's
+    limits take away (Casbin: deny wins). A pair that another policy item still grants is not taken away, so the
+    result equals the resolver's (the coarse capability catalog has no field-level pairs)."""
+    domain = str(int(tenant_id))
+    granted = resolve_access(replace(snapshot, limits={})).capability_pairs
+    effective = resolve_access(snapshot).capability_pairs
+    rows = [f"p, {subject}, {domain}, {res}, {act}, allow" for res, act in sorted(granted)]
+    rows += [f"p, {subject}, {domain}, {res}, {act}, deny" for res, act in sorted(granted - effective)]
+    return rows
+
+
 def build_member_enforcer(
     snapshot: MemberPolicySnapshot, *, tenant_id: int, subject: str
 ) -> object:
-    """Fresh in-memory enforcer holding only this member's allow rows for this tenant."""
+    """Fresh in-memory enforcer holding only this member's allow/deny rows for this tenant."""
     try:
         import casbin
     except ImportError as exc:  # pragma: no cover
         raise PolicyLoadError("casbin package is not installed") from exc
-    pairs = sorted(resolve_access(snapshot).capability_pairs)
-    domain = str(int(tenant_id))
-    lines = [f"p, {subject}, {domain}, {res}, {act}, allow" for res, act in pairs]
+    lines = member_policy_rows(snapshot, tenant_id=tenant_id, subject=subject)
     with tempfile.TemporaryDirectory() as tmp:
         policy_file = Path(tmp) / "policy.csv"
         policy_file.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")

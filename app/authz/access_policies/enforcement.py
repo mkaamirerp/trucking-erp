@@ -7,16 +7,16 @@ from typing import NoReturn
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from app.authz.casbin_stored import casbin_allowed, member_subject
+from app.authz.access_policies.casbin_rows import casbin_allowed, member_subject
 from app.authz.loader import PolicyLoadError
-from app.authz.policy_resolver import (
+from app.authz.access_policies.resolver import (
     MemberPolicySnapshot,
     PolicyCells,
     member_ref_from_current_user,
     membership_has_full_matrix_access,
 )
-from app.authz.rbac_schema import tenant_has_rbac_schema
-from app.authz.rbac_seed import SYSTEM_ADMIN_POLICY_NAME
+from app.authz.access_policies.schema import tenant_has_rbac_schema
+from app.authz.access_policies.seed import SYSTEM_ADMIN_POLICY_NAME
 from app.core.config import settings
 from app.deps.auth import CurrentUser
 from app.deps.tenant_db import open_tenant_session_by_id
