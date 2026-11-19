@@ -137,6 +137,21 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
+### Owner decision — Demo-defined starter roles seeded at tenant provisioning (2026-11-19)
+
+**Approved target:** TruckERP is shipped with a **predefined library of business access-role templates and their permissions**. During **demo configuration**, the Owner and development team will use the existing Roles & Policies page and the complete business-function catalog to agree the initial standard role names and permission sets. **Do not hard-code guessed permissions for these roles now**: demo choices will define the approved baseline.
+
+- **At new-tenant provisioning:** Automatically provision the approved baseline access-role templates **and their selected permission cells** into **that new tenant's own RBAC policy storage**, so every company starts ready to assign them during Onboarding without manually recreating roles. Provisioning is tenant-isolated and idempotent; it must not overwrite a tenant's later customizations on retry.
+- **Editable per tenant:** The company Owner can customize any supplied role's permissions, rename/configure it as allowed by the policy design, create more roles, or copy an existing role. Those changes are **local to that company**, never reflected in other tenants or the central starter definitions. Changes to a shared role within one tenant update its effective permissions for all people assigned that tenant role, except individual restrictions.
+- **Preserve a controlled product baseline:** The product's approved default templates should be versioned separately from tenant-customized policies, so future deployments or product upgrades cannot silently reset a company's edits. Distinguish **global provisioned baseline**, **tenant-editable working role**, and **Owner's protected access/recovery authority**. Exactly how the current `kind=system` locked template behavior transitions to editable tenant copies is an implementation-design task, not permission to unlock or rewrite existing system rows.
+- **Across all modules:** The starter roles are built from the same three-layer catalog **module → function → scope/protected fields** used for custom roles. This includes cross-module grants where appropriate; the Owner can change a default Dispatcher role's Fuel rights or add newly classified actions later.
+- **Assignment:** Existing Combined/Segmented Onboarding final approval selects and assigns those tenant-local predefined/custom roles to the Person; People → selected Person → Roles & access can add other roles and apply individual denies. No extra login or RBAC approval is required.
+- **Implementation gap:** Existing `seed_system_policies` / `seed_system_policies_async` create starter `kind=system` policies; `rbac_admin_service._policy_locked` treats `kind=system` as locked. A custom policy can presently be created by copying a source policy. These are useful building blocks but **do not yet establish automatic, editable demo-approved policy provisioning**. Verify the actual tenant provisioner and migration/backfill path before changes.
+
+**Owner's rule:** Define the defaults once in the demo, provision them to every new tenant, and let each tenant adjust its own roles and permissions without affecting anyone else. Retain Owner Admin's complete company authority; do not treat editable GM/Company Admin role templates as the protected Owner account.
+
+---
+
 ## 4. Casbin shape
 
 Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = data area / field), **action** (`act`) → allow / deny.
