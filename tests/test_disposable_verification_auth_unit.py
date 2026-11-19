@@ -10,6 +10,7 @@ from tests.support.disposable_verification_auth import (
     build_certification_bearer_headers,
     require_certification_auth_mode,
 )
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def test_require_certification_auth_mode_rejects_bypass(monkeypatch):
@@ -34,4 +35,4 @@ def test_build_certification_bearer_headers(monkeypatch):
         email="verification-admin@example.test",
     )
     assert headers["Authorization"].startswith("Bearer ")
-    assert headers["host"] == "pytest.truckerp.me"
+    assert headers["host"] == INTEGRATION_AUTH_HOST

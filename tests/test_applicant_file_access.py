@@ -83,14 +83,14 @@ def test_storage_key_must_match_tenant_and_application() -> None:
     bound = onboarding._storage_key_bound_to_application
     ok = bound(
         "pytest/applicant_dl/application/4/abc.jpg",
-        tenant_slug="pytest",
+        tenant_slug=integration_tenant_slug(),
         application_id=4,
         module="applicant_dl",
     )
     assert ok == "pytest/applicant_dl/application/4/abc.jpg"
     flat_uuid = "a" * 32 + ".jpg"
-    assert bound(flat_uuid, tenant_slug="pytest", application_id=4, module="applicant_dl") is None
-    assert bound("old-license.jpg", tenant_slug="pytest", application_id=4, module="applicant_dl") is None
+    assert bound(flat_uuid, tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
+    assert bound("old-license.jpg", tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
     refused = [
         "pytest/applicant_dl/application/5/abc.jpg",
         "acme/applicant_dl/application/4/abc.jpg",
@@ -103,7 +103,7 @@ def test_storage_key_must_match_tenant_and_application() -> None:
     ]
     for key in refused:
         assert (
-            bound(key, tenant_slug="pytest", application_id=4, module="applicant_dl") is None
+            bound(key, tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
         ), key
 
 
@@ -963,7 +963,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
             file_id,
             db=shared,
             tenant_id=1,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             application_id=application_id,
             include_documents=True,
         )
@@ -978,7 +978,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
         legacy,
         db=sole,
         tenant_id=1,
-        tenant_slug="pytest",
+        tenant_slug=integration_tenant_slug(),
         application_id=application_id,
         include_documents=True,
     )
@@ -998,7 +998,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
         document_legacy,
         db=_FakeTenantDb([application_id]),
         tenant_id=1,
-        tenant_slug="pytest",
+        tenant_slug=integration_tenant_slug(),
         application_id=application_id,
         include_documents=True,
     )

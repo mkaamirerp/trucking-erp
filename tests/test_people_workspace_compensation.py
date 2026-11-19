@@ -25,6 +25,7 @@ from tests.support.integration_auth import (
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def _tenant_async_url() -> str | None:
@@ -36,7 +37,7 @@ def _tenant_async_url() -> str | None:
 
 REQUIRES_TENANT_DB = _tenant_async_url() is None
 REQUIRES_INTEGRATION_DB = REQUIRES_TENANT_DB or not (os.environ.get("DATABASE_URL") or "").strip()
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 _COMP_PAYLOAD = {
     "gross_calc_type": "HOURLY",

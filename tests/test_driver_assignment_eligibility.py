@@ -25,8 +25,9 @@ from tests.support.integration_auth import (
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 def _tenant_async_url() -> str | None:

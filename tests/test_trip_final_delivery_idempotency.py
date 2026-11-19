@@ -32,10 +32,11 @@ from tests.support.integration_auth import (
 )
 from tests.support.integration_test_resources import integration_scope_context
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 REQUIRES_TENANT_DB = not (os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL"))
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 
 
@@ -285,7 +286,7 @@ class TestFinalDeliveryIdempotencyRegression:
         real_tid = (
             demo_clone_tenant_id()
             if demo_clone_active()
-            else await platform_tenant_id_for_slug("pytest")
+            else await platform_tenant_id_for_slug()
         )
         holder = {"tenant_id": real_tid}
         install_mutable_tenant_current_user_and_tenant(app, holder)

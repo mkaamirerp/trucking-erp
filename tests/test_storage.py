@@ -25,6 +25,7 @@ from app.core.storage import (
     reset_storage_backends_for_tests,
     serve_file,
 )
+from tests.support.integration_isolation import integration_tenant_slug
 
 
 class TestBuildStorageKey:
@@ -315,26 +316,26 @@ class TestLocalPathTraversal:
         (external / "legacy-w9.pdf").write_bytes(b"w9-bytes")
         backend = _local_backend(tmp_path, company_docs_dir=str(external))
         try:
-            assert backend.read_bytes("legacy-w9.pdf", module="company_docs", tenant_slug="pytest") == b"w9-bytes"
+            assert backend.read_bytes("legacy-w9.pdf", module="company_docs", tenant_slug=integration_tenant_slug()) == b"w9-bytes"
             legacy_dl = storage / "driver_docs" / "applicant_dl" / "old-license.jpg"
             legacy_dl.parent.mkdir(parents=True)
             legacy_dl.write_bytes(b"legacy-dl")
-            assert backend.read_bytes("old-license.jpg", module="applicant_dl", tenant_slug="pytest") == b"legacy-dl"
+            assert backend.read_bytes("old-license.jpg", module="applicant_dl", tenant_slug=integration_tenant_slug()) == b"legacy-dl"
             full = storage / "pytest" / "company_docs" / "company" / "3" / "uuid.pdf"
             full.parent.mkdir(parents=True)
             full.write_bytes(b"full-company")
             assert (
                 backend.read_bytes(
-                    "pytest/company_docs/company/3/uuid.pdf", module="company_docs", tenant_slug="pytest"
+                    "pytest/company_docs/company/3/uuid.pdf", module="company_docs", tenant_slug=integration_tenant_slug()
                 )
                 == b"full-company"
             )
             secret = tmp_path / "secret.txt"
             secret.write_bytes(b"NO")
             with pytest.raises(StorageKeyError):
-                backend.read_bytes("../secret.txt", module="company_docs", tenant_slug="pytest")
+                backend.read_bytes("../secret.txt", module="company_docs", tenant_slug=integration_tenant_slug())
             with pytest.raises(StorageKeyError):
-                backend.read_bytes(str(secret), module="company_docs", tenant_slug="pytest")
+                backend.read_bytes(str(secret), module="company_docs", tenant_slug=integration_tenant_slug())
         finally:
             _stop_backend(backend)
 

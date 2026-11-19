@@ -26,6 +26,7 @@ from tests.support.integration_auth import (
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
@@ -71,7 +72,7 @@ def _tenant_async_url() -> str | None:
 
 
 REQUIRES_TENANT_DB = _tenant_async_url() is None
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 @pytest.fixture(autouse=True)
@@ -115,6 +116,26 @@ async def tenant_session():
             yield session
     finally:
         await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+async def _cleanup_phase1_applications(tenant_session: AsyncSession, demo_tenant_id: int):
+    """These tests run on the demo company: every application they tag source='phase1_test' (and its tokens) is
+    removed afterwards, even when a test fails before its own cleanup."""
+    yield
+    await tenant_session.rollback()
+    ids = select(PersonApplication.id).where(
+        PersonApplication.tenant_id == demo_tenant_id, PersonApplication.source == "phase1_test"
+    )
+    await tenant_session.execute(delete(ApplicationAccessToken).where(ApplicationAccessToken.application_id.in_(ids)))
+    await tenant_session.execute(
+        delete(PersonApplication).where(
+            PersonApplication.tenant_id == demo_tenant_id,
+            PersonApplication.source == "phase1_test",
+            PersonApplication.person_id.is_(None),
+        )
+    )
+    await tenant_session.commit()
 
 
 async def _make_tokenized_application(

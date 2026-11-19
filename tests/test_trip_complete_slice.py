@@ -23,11 +23,12 @@ from tests.support.integration_auth import (
 )
 from tests.support.custody_http import activate_via_custody, complete_via_custody, ensure_active_terminal
 from tests.support.integration_test_resources import IntegrationTestScope, integration_scope_context
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 REQUIRES_TENANT_DB = not (os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL"))
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _SLICE2_TERMINAL: int | None = None
 
 async def _terminal(client):

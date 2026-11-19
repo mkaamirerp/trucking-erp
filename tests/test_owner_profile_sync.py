@@ -20,6 +20,7 @@ from app.models.platform import PlatformOwnerProfile, PlatformTenant
 from app.routers.people_directory import patch_person_core
 from app.schemas.people_directory import PeopleCorePatch
 from app.services.owner_profile_sync import normalize_postal_for_country, sync_owner_profile_from_person
+from tests.support.integration_isolation import integration_tenant_slug
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TRUCKERP_TEST_ISOLATED"), reason="needs the isolated test database (tools/run_tests.sh)"
@@ -68,7 +69,7 @@ async def world():
     engine = create_async_engine(os.environ["TENANT_DATABASE_URL"])
     tenant_session = async_sessionmaker(engine, expire_on_commit=False)
     async with AsyncSessionLocal() as pdb:
-        tenant = await pdb.scalar(select(PlatformTenant).where(PlatformTenant.slug == "pytest"))
+        tenant = await pdb.scalar(select(PlatformTenant).where(PlatformTenant.slug == integration_tenant_slug()))
         tenant_id = int(tenant.id)
         old_owner_profile_id, old_owner_person = tenant.owner_profile_id, tenant.owner_person_user_id
         owner_profile = PlatformOwnerProfile(

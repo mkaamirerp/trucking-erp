@@ -18,9 +18,10 @@ from tests.support.integration_auth import (
     install_mutable_tenant_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 @pytest.fixture(autouse=True)

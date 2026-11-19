@@ -11,7 +11,8 @@ from __future__ import annotations
 import os
 from urllib.parse import parse_qs, urlparse
 
-# Live shared demo workspace — never a mutation target for integration tests (in any mode).
+# Live shared demo workspace: refused in throwaway mode. In demo mode (TRUCKERP_TEST_TARGET=demo, the default of
+# tools/run_tests.sh) demo is the ONLY allowed tenant, with the destructive-SQL guard in tests/conftest.py.
 FORBIDDEN_INTEGRATION_TENANT_SLUGS = frozenset({"demo"})
 FORBIDDEN_INTEGRATION_TENANT_DB_NAMES = frozenset({"tenant_demo"})
 
@@ -46,6 +47,14 @@ ENV_INTEGRATION_SLUG = "TRUCKERP_INTEGRATION_TENANT_SLUG"
 ENV_INTEGRATION_DB = "TRUCKERP_INTEGRATION_TENANT_DB"
 ENV_ALLOWED_DB_NAMES = "TRUCKERP_INTEGRATION_ALLOWED_DB_NAMES"
 ENV_TEST_ISOLATED = "TRUCKERP_TEST_ISOLATED"
+# Owner rule (2026-11-19): tests run on the demo company with the dev admin account. tools/run_tests.sh sets this to
+# "demo" (default mode). The throwaway database is kept only for the schema tests that step migrations back and forth.
+ENV_TEST_TARGET = "TRUCKERP_TEST_TARGET"
+DEMO_TARGET = "demo"
+DEMO_TENANT_SLUG = "demo"
+DEMO_TENANT_DB = "tenant_demo"
+DEMO_PLATFORM_DB = "trucking_erp"
+DEMO_DB_HOST = "truckerp-postgres"
 # Legacy name kept for the many tests that read it; it no longer means "use the live demo".
 ENV_DEV_PLAYGROUND = ENV_TEST_ISOLATED
 
@@ -66,8 +75,16 @@ DB_ENV_VARS = (
 )
 
 
+def demo_target_enabled() -> bool:
+    """True when pytest runs against the live demo company (tools/run_tests.sh default mode)."""
+    return (os.environ.get(ENV_TEST_TARGET) or "").strip().lower() == DEMO_TARGET
+
+
 def dev_playground_enabled() -> bool:
-    """True only inside the isolated test environment (tools/run_tests.sh sets TRUCKERP_TEST_ISOLATED=1)."""
+    """True inside a test environment started by tools/run_tests.sh: the throwaway database
+    (TRUCKERP_TEST_ISOLATED=1) or demo mode (TRUCKERP_TEST_TARGET=demo)."""
+    if demo_target_enabled():
+        return True
     return (os.environ.get(ENV_TEST_ISOLATED) or "").strip().lower() in {"1", "true", "yes"}
 
 
@@ -85,6 +102,8 @@ def is_tmp_check_database_name(db_name: str | None) -> bool:
 
 
 def integration_tenant_slug() -> str:
+    if demo_target_enabled():
+        return DEMO_TENANT_SLUG
     if dev_playground_enabled():
         return PLAYGROUND_DEFAULT_SLUG
     if os.environ.get(ENV_INTEGRATION_SLUG):
@@ -93,6 +112,8 @@ def integration_tenant_slug() -> str:
 
 
 def integration_tenant_db_name() -> str:
+    if demo_target_enabled():
+        return DEMO_TENANT_DB
     if dev_playground_enabled():
         return PLAYGROUND_DEFAULT_DB
     if os.environ.get(ENV_INTEGRATION_DB):
@@ -101,6 +122,8 @@ def integration_tenant_db_name() -> str:
 
 
 def allowed_integration_db_names() -> frozenset[str]:
+    if demo_target_enabled():
+        return frozenset({DEMO_TENANT_DB})
     if dev_playground_enabled():
         return frozenset({PLAYGROUND_DEFAULT_DB})
     name = integration_tenant_db_name()
@@ -181,6 +204,13 @@ def assert_test_platform_database_url_allowed(url: str | None, *, context: str) 
         )
     raw = str(url).strip()
     hosts, names = _test_platform_connection_identity(raw)
+    if demo_target_enabled():
+        # Demo mode: the one real platform catalog on the real Postgres host, nothing else.
+        if not hosts or not names or any(h != DEMO_DB_HOST for h in hosts) or any(n != DEMO_PLATFORM_DB for n in names):
+            raise IntegrationIsolationError(
+                f"Integration isolation: demo mode allows only {DEMO_DB_HOST}/{DEMO_PLATFORM_DB} ({context})."
+            )
+        return
     if not hosts or not names:
         raise IntegrationIsolationError(
             f"Integration isolation: refusing production platform connection "
@@ -220,7 +250,7 @@ def assert_integration_db_name_allowed(db_name: str | None, *, context: str) -> 
             f"Run tests through tools/run_tests.sh (TENANT_DATABASE_URL must be "
             f"{PLAYGROUND_DEFAULT_DB!r} on the isolated test database)."
         )
-    if name in FORBIDDEN_INTEGRATION_TENANT_DB_NAMES:
+    if name in FORBIDDEN_INTEGRATION_TENANT_DB_NAMES and not demo_target_enabled():
         raise IntegrationIsolationError(
             f"Integration isolation: refusing tenant DB {name!r} ({context}). "
             f"Mutating {sorted(FORBIDDEN_INTEGRATION_TENANT_DB_NAMES)} is forbidden. "
@@ -243,7 +273,7 @@ def assert_integration_tenant_slug_allowed(slug: str | None, *, context: str) ->
             f"Integration isolation: empty tenant slug ({context}). "
             f"Use Host {integration_tenant_slug()}.truckerp.me."
         )
-    if s in FORBIDDEN_INTEGRATION_TENANT_SLUGS:
+    if s in FORBIDDEN_INTEGRATION_TENANT_SLUGS and not demo_target_enabled():
         raise IntegrationIsolationError(
             f"Integration isolation: refusing tenant slug {s!r} ({context}). "
             f"Host must not resolve to the live demo tenant. "
@@ -262,7 +292,7 @@ def assert_integration_host_allowed(host: str | None, *, context: str) -> None:
         raise IntegrationIsolationError(f"Integration isolation: empty Host ({context}).")
     # Strip port if present
     h = h.split(":", 1)[0]
-    if h == "demo.truckerp.me" or h.startswith("demo."):
+    if (h == "demo.truckerp.me" or h.startswith("demo.")) and not demo_target_enabled():
         raise IntegrationIsolationError(
             f"Integration isolation: refusing Host {h!r} ({context}). "
             f"demo.truckerp.me maps to the live demo tenant. "
@@ -296,6 +326,25 @@ def assert_environment_allows_integration_mutation(*, context: str) -> None:
         )
 
 
+def _assert_demo_test_environment(e) -> None:
+    """Demo mode: the platform catalog and tenant_demo only. No admin URL (no CREATE/DROP DATABASE), no other DB."""
+    if (e.get("POSTGRES_ADMIN_URL") or "").strip():
+        raise IntegrationIsolationError(
+            "Integration isolation: demo mode must not have POSTGRES_ADMIN_URL (no CREATE/DROP DATABASE)."
+        )
+    for key in DB_ENV_VARS:
+        raw = (e.get(key) or "").strip()
+        if not raw:
+            continue
+        hosts, names = _test_platform_connection_identity(raw)
+        allowed = {DEMO_PLATFORM_DB, DEMO_TENANT_DB}
+        if any(h != DEMO_DB_HOST for h in hosts) or any(n not in allowed for n in names):
+            raise IntegrationIsolationError(
+                f"Integration isolation: {key} must point at {DEMO_DB_HOST} database "
+                f"{DEMO_PLATFORM_DB!r} or {DEMO_TENANT_DB!r} in demo mode."
+            )
+
+
 def assert_isolated_test_environment(env: dict[str, str] | None = None) -> None:
     """Refuse to run tests that could reach a real database.
 
@@ -304,6 +353,9 @@ def assert_isolated_test_environment(env: dict[str, str] | None = None) -> None:
     in every mode. Called from the pytest session gate.
     """
     e = os.environ if env is None else env
+    if (e.get(ENV_TEST_TARGET) or "").strip().lower() == DEMO_TARGET:
+        _assert_demo_test_environment(e)
+        return
     isolated = (e.get(ENV_TEST_ISOLATED) or "").strip().lower() in {"1", "true", "yes"}
     for key in DB_ENV_VARS:
         raw = (e.get(key) or "").strip()

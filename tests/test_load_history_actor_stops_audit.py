@@ -82,7 +82,7 @@ async def test_patch_writes_actor_label_on_load_updated() -> None:
 
     engine = create_async_engine(_tenant_async_url(), pool_pre_ping=True)
     Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    tenant_id = await platform_tenant_id_for_slug("pytest")
+    tenant_id = await platform_tenant_id_for_slug()
     suffix = uuid.uuid4().hex[:8]
     load_id: int | None = None
     label = "History Actor Tester"
@@ -137,7 +137,7 @@ async def test_patch_unchanged_stops_writes_no_load_stops_changed() -> None:
 
     engine = create_async_engine(_tenant_async_url(), pool_pre_ping=True)
     Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    tenant_id = await platform_tenant_id_for_slug("pytest")
+    tenant_id = await platform_tenant_id_for_slug()
     suffix = uuid.uuid4().hex[:8]
     load_id: int | None = None
     try:
@@ -207,7 +207,7 @@ async def test_real_stop_change_writes_one_load_stops_changed() -> None:
 
     engine = create_async_engine(_tenant_async_url(), pool_pre_ping=True)
     Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    tenant_id = await platform_tenant_id_for_slug("pytest")
+    tenant_id = await platform_tenant_id_for_slug()
     suffix = uuid.uuid4().hex[:8]
     load_id: int | None = None
     try:

@@ -29,6 +29,7 @@ from app.services.fuel_canonical import (
     ROW_REVIEW_PENDING,
 )
 from app.services import fuel_review as review
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def _fuel_app() -> FastAPI:
@@ -82,7 +83,7 @@ def test_review_rbac_requires_admin() -> None:
 def test_unauthorized_review_mutation_blocked(api_client) -> None:
     _install_auth(api_client, role="TENANT_MEMBER")
     client = TestClient(api_client)
-    headers = {"host": "pytest.truckerp.me"}
+    headers = {"host": INTEGRATION_AUTH_HOST}
     assert client.get("/api/v1/fuel/review/queue", headers=headers).status_code == 403
     assert client.get("/api/v1/fuel/review/batches/1", headers=headers).status_code == 403
     assert (
@@ -498,7 +499,7 @@ def test_queue_api_tenant_admin_ok(api_client, monkeypatch: pytest.MonkeyPatch) 
         ),
     )
     client = TestClient(api_client)
-    resp = client.get("/api/v1/fuel/review/queue", headers={"host": "pytest.truckerp.me"})
+    resp = client.get("/api/v1/fuel/review/queue", headers={"host": INTEGRATION_AUTH_HOST})
     assert resp.status_code == 200
     assert resp.json()[0]["provider_code"] == "BVD"
     assert resp.json()[0]["tenant_id"] == 53
@@ -511,5 +512,5 @@ def test_workspace_404_other_tenant(api_client, monkeypatch: pytest.MonkeyPatch)
         AsyncMock(side_effect=review.FuelReviewError("BATCH_NOT_FOUND", "missing", http_status=404)),
     )
     client = TestClient(api_client)
-    resp = client.get("/api/v1/fuel/review/batches/99", headers={"host": "pytest.truckerp.me"})
+    resp = client.get("/api/v1/fuel/review/batches/99", headers={"host": INTEGRATION_AUTH_HOST})
     assert resp.status_code == 404

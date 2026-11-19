@@ -23,6 +23,7 @@ from app.services.load_workspace_draft_storage import (
     attempt_safe_delete_pdf_object,
     sha256_hex,
 )
+from tests.support.integration_isolation import integration_tenant_slug
 
 
 @pytest.fixture
@@ -146,9 +147,9 @@ def test_cleanup_candidate_rules() -> None:
 @pytest.mark.asyncio
 async def test_put_bytes_at_key_rejects_overwrite_by_default(local_storage) -> None:
     key = "pytest/load_workspace_drafts/tenant_1/draft_x/u.pdf"
-    await put_bytes_at_storage_key(key, b"a", module="load_workspace_drafts", tenant_slug="pytest")
+    await put_bytes_at_storage_key(key, b"a", module="load_workspace_drafts", tenant_slug=integration_tenant_slug())
     with pytest.raises(FileExistsError):
-        await put_bytes_at_storage_key(key, b"b", module="load_workspace_drafts", tenant_slug="pytest")
+        await put_bytes_at_storage_key(key, b"b", module="load_workspace_drafts", tenant_slug=integration_tenant_slug())
 
 
 @pytest.mark.asyncio

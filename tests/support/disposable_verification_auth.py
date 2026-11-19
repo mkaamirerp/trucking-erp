@@ -9,9 +9,10 @@ from app.core.verification_host_guard import (
     assert_verification_auth_not_bypassed,
     assert_verification_database_url,
 )
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 CERTIFICATION_AUTH_MODE = "certification"
-DEFAULT_CERT_HOST = "pytest.truckerp.me"
+DEFAULT_CERT_HOST = INTEGRATION_AUTH_HOST
 
 
 def require_certification_auth_mode() -> None:

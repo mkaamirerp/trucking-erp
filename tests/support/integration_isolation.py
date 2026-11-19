@@ -28,6 +28,7 @@ from app.core.integration_db_guard import (
     IntegrationIsolationError,
     allowed_integration_db_names,
     allowed_integration_slugs,
+    demo_target_enabled,
     assert_environment_allows_integration_mutation,
     assert_integration_db_name_allowed,
     assert_integration_host_allowed,
@@ -82,8 +83,8 @@ def integration_auth_headers() -> dict[str, str]:
 
 # Eager headers for modules that assign AUTH_HEADERS = ... at import time.
 # Pytest session gate requires TRUCKERP_TEST_ISOLATED=1 (tools/run_tests.sh) → throwaway tenant host.
-AUTH_HEADERS = {"host": f"{PLAYGROUND_DEFAULT_SLUG}.truckerp.me"}
-INTEGRATION_AUTH_HOST = f"{PLAYGROUND_DEFAULT_SLUG}.truckerp.me"
+AUTH_HEADERS = {"host": f"{integration_tenant_slug() or PLAYGROUND_DEFAULT_SLUG}.truckerp.me"}
+INTEGRATION_AUTH_HOST = f"{integration_tenant_slug() or PLAYGROUND_DEFAULT_SLUG}.truckerp.me"
 
 def require_integration_tenant_database_url(*, context: str = "tenant_database_url") -> str:
     """Return TENANT_DATABASE_URL / ALEMBIC_TENANT_DATABASE_URL after hard isolation checks."""
@@ -162,9 +163,10 @@ def temporary_check_database(
     admin_url: str | None = None,
 ) -> Iterator[str]:
     """Create tmp_check_<random>, yield a tenant URL, DROP even on failure."""
-    if not dev_playground_enabled():
+    if demo_target_enabled() or not dev_playground_enabled():
         raise IntegrationIsolationError(
-            "temporary_check_database requires the isolated test environment (tools/run_tests.sh)."
+            "temporary_check_database needs the throwaway database: run tools/run_tests.sh --throwaway "
+            "(never on demo)."
         )
     db_name = f"{TMP_CHECK_DB_PREFIX}{secrets.token_hex(8)}"
     if not is_tmp_check_database_name(db_name):
@@ -216,6 +218,8 @@ def pytest_enforce_dev_playground_and_tenant_demo() -> None:
     from app.core.integration_db_guard import assert_isolated_test_environment
 
     assert_isolated_test_environment()
+    if demo_target_enabled():
+        return  # demo mode: assert_isolated_test_environment already pinned the databases to demo
     if not dev_playground_enabled():
         # Offline run (no database): only the placeholder URL is acceptable, which the call above enforces.
         return

@@ -27,6 +27,7 @@ from tests.support.integration_auth import (
     install_mutable_tenant_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def _tenant_async_url() -> str | None:
@@ -39,7 +40,7 @@ def _tenant_async_url() -> str | None:
 REQUIRES_TENANT_DB = _tenant_async_url() is None
 # Integration tests also resolve demo tenant via platform DB (DATABASE_URL).
 REQUIRES_INTEGRATION_DB = REQUIRES_TENANT_DB or not (os.environ.get("DATABASE_URL") or "").strip()
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 def _valid_body(**overrides):

@@ -1,16 +1,57 @@
 #!/usr/bin/env bash
-# Run pytest in an ISOLATED environment. Tests never touch trucking_erp, tenant_demo or any real company.
+# Run pytest. Owner rule (2026-11-19): ALL tests run on the DEMO company, signed in as the dev admin account.
 #
+#   tools/run_tests.sh [pytest args]              DEFAULT: demo mode (tenant_demo, dev admin, no fake company/db)
+#   tools/run_tests.sh --throwaway [pytest args]  only for tests that cannot run on demo (migration up/down, create/drop
+#                                                 databases, fake companies); disposable Postgres in RAM, removed on exit.
+#
+# Demo mode: a one-off truckerp-api container with the current tree mounted, on the real compose network, connected
+# to the platform catalog and tenant_demo ONLY. Only the database secrets are passed in (no SMTP, no OpenAI/Anthropic,
+# no Google, no DNS, no admin DB URL, no cloud storage). Guards (tests/conftest.py, app/core/integration_db_guard.py):
+#   - tests that step migrations, create/drop databases, reset a company or make fake companies are SKIPPED and listed
+#     at the end of the run (run those with --throwaway);
+#   - a SQL guard refuses DROP/TRUNCATE/ALTER/CREATE TABLE, DELETE without WHERE and any write to platform_* tables;
+#   - tests that create data must clean up or use TEST- names so demo data stays readable.
+#
+# Throwaway mode details:
 #   1. a private docker network that contains only the test containers (no real database is reachable);
 #   2. a throwaway Postgres (same image as production, data in RAM) on that network, host "truckerp-test-db";
 #   3. platform schema + one throwaway tenant (slug pytest, database tenant_pytest) seeded in it;
 #   4. pytest in a one-off truckerp-api container with the current tree mounted. No SSM secrets, no SMTP, no real DB URLs.
-# Everything is removed on exit. The pytest session gate (tests/conftest.py) also refuses any other database.
-#
-#   tools/run_tests.sh                        # full suite
-#   tools/run_tests.sh tests/test_foo.py -q   # any pytest args
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+MODE=demo
+if [ "${1:-}" = "--throwaway" ]; then MODE=throwaway; shift; fi
+
+if [ "$MODE" = "demo" ]; then
+  API_IMAGE="$(docker inspect truckerp-api --format '{{.Config.Image}}')"
+  NETWORK="$(docker inspect truckerp-api --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}')"
+  ACTOR_EMAIL="${TRUCKERP_TEST_ACTOR_EMAIL:-claude.dev.admin@example.com}"
+  ACTOR_ID="$(docker exec truckerp-postgres psql -U postgres -d tenant_demo -t -A -c \
+    "select id from tenant_users where email_norm = '${ACTOR_EMAIL}' and status = 'ACTIVE'" | head -1 | tr -d '[:space:]')"
+  if [ -z "$ACTOR_ID" ]; then echo "STOP: dev admin ${ACTOR_EMAIL} not found in tenant_demo." >&2; exit 2; fi
+  SECRETS_DIR="$(mktemp -d)"; chmod 700 "$SECRETS_DIR"
+  trap 'rm -rf "$SECRETS_DIR"' EXIT
+  docker exec truckerp-api cat /run/secrets/truckerp.env > "$SECRETS_DIR/truckerp.env"; chmod 600 "$SECRETS_DIR/truckerp.env"
+  docker run --rm --network "$NETWORK" -v "$PWD":/app -v "$SECRETS_DIR/truckerp.env":/run/secrets/truckerp.env:ro \
+    -w /app --entrypoint bash -e PYTHONDONTWRITEBYTECODE=1 -e ACTOR_ID="$ACTOR_ID" -e ACTOR_EMAIL="$ACTOR_EMAIL" \
+    "$API_IMAGE" -c '
+set -euo pipefail
+set -a; . /run/secrets/truckerp.env; set +a
+BASE="${DATABASE_URL%/*}"
+# Allowlist: nothing else from the production env file reaches the tests (no mail, AI, Google, DNS, admin DB URL).
+exec env -i PATH="$PATH" HOME=/tmp PYTHONDONTWRITEBYTECODE=1 \
+  ENVIRONMENT=test TRUCKERP_TEST_TARGET=demo \
+  DATABASE_URL="$DATABASE_URL" TENANT_DATABASE_URL="$BASE/tenant_demo" ALEMBIC_TENANT_DATABASE_URL="$BASE/tenant_demo" \
+  POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}" JWT_SECRET="$JWT_SECRET" LOGIN_TRUST_COOKIE_SECRET="${LOGIN_TRUST_COOKIE_SECRET:-}" \
+  INTEGRATION_SECRET_ENCRYPTION_KEY="${INTEGRATION_SECRET_ENCRYPTION_KEY:-}" PII_ENCRYPTION_KEY="${PII_ENCRYPTION_KEY:-}" \
+  STORAGE_PROVIDER=local LOCAL_STORAGE_DIR=/tmp/pytest_storage \
+  TRUCKERP_TEST_ACTOR_MEMBER_ID="$ACTOR_ID" TRUCKERP_TEST_ACTOR_EMAIL="$ACTOR_EMAIL" \
+  python -m pytest -p no:cacheprovider "$@"
+' _ "$@"
+  exit $?
+fi
 
 avail_kb=$(df --output=avail / | tail -1 | tr -d ' ')
 if [ "$avail_kb" -lt 3145728 ]; then

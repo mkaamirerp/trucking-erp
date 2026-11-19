@@ -5,6 +5,7 @@ import os
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
@@ -87,7 +88,7 @@ class TestPayDocumentTenantIsolation:
             pytest.xfail("STOP-GATE: pay_documents is not installed in this tenant schema (ORM/DB drift)")
         resp = await client.get(
             "/api/v1/payroll/documents/999999991/download",
-            headers={"host": "pytest.truckerp.me"},
+            headers={"host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code == 404, resp.text
 
@@ -98,7 +99,7 @@ class TestPayDocumentTenantIsolation:
         assert not app.dependency_overrides
         resp = await client.get(
             "/api/v1/payroll/documents/999999991/download",
-            headers={"host": "pytest.truckerp.me"},
+            headers={"host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code == 401, resp.text
 
@@ -112,6 +113,6 @@ class TestApplicantFileTenantIsolation:
         resp = await client.get(
             "/api/v1/application-onboarding/applicant/application/file",
             params={"token": "invalid-token-xyz", "file_id": "any"},
-            headers={"host": "pytest.truckerp.me"},
+            headers={"host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code == 404

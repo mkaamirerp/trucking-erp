@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from app.schemas.truck import TruckCreate
 from app.schemas.trailer import TrailerCreate
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
@@ -152,12 +153,12 @@ class TestTrucksAPIAuth:
         resp = client.post(
             "/api/v1/trucks",
             json={"unit_number": "101", "vin": "1HGBH41JXMN109186"},
-            headers={"Host": "pytest.truckerp.me"},
+            headers={"Host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code in (401, 400, 403)
 
     def test_list_trucks_401_without_auth(self, client) -> None:
-        resp = client.get("/api/v1/trucks", headers={"Host": "pytest.truckerp.me"})
+        resp = client.get("/api/v1/trucks", headers={"Host": INTEGRATION_AUTH_HOST})
         assert resp.status_code in (401, 400, 403)
 
 
@@ -166,7 +167,7 @@ class TestTrailersAPIAuth:
         resp = client.post(
             "/api/v1/trailers",
             json={"unit_number": "T01", "trailer_type": "dry_van"},
-            headers={"Host": "pytest.truckerp.me"},
+            headers={"Host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code in (401, 400, 403)
 
@@ -179,7 +180,7 @@ def test_truck_tenant_isolation_list(client) -> None:
     """List trucks must only return trucks for the resolved tenant (via middleware)."""
     resp = client.get(
         "/api/v1/trucks",
-        headers={"host": "pytest.truckerp.me"},
+        headers={"host": INTEGRATION_AUTH_HOST},
     )
     if resp.status_code == 401:
         pytest.skip("Auth required - run with valid session")

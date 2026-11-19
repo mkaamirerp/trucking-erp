@@ -29,7 +29,7 @@ from app.models.fuel import (
 from app.services.fuel_source_duplicate_gate import sha256_hex
 from app.services.fuel_bvd_import import BVD_SOURCE_FIELD_NAMES, import_bvd_digital_pdf
 from app.services.fuel_bvd_review import list_bvd_import_rows_for_review, process_bvd_import_review
-from tests.support.integration_isolation import require_integration_tenant_database_url
+from tests.support.integration_isolation import require_integration_tenant_database_url, integration_tenant_slug
 
 REPO = Path(__file__).resolve().parents[1]
 BVD_PDF = REPO / "docs" / "fixtures" / "fuel" / "BVD_invoice_972201.pdf"
@@ -172,7 +172,7 @@ async def test_bvd_import_postgres_roundtrip_matches_golden(monkeypatch: pytest.
         import_id, count, status = await import_bvd_digital_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf_bytes,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="pytest",
@@ -196,7 +196,7 @@ async def test_bvd_import_postgres_roundtrip_matches_golden(monkeypatch: pytest.
             tenant_id=INTEGRATION_TENANT_ID,
             import_id=import_id,
             reviewed_by="pytest",
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
         )
 
     async with session_factory() as session:

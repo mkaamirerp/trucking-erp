@@ -55,9 +55,10 @@ from tests.support.integration_auth import (
 )
 from tests.support.legacy_dispatch_test_seed import seed_load_dispatched_legacy_state
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 REQUIRES_INTEGRATION = _PLACEHOLDER_PLATFORM_DB or not (
     os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
