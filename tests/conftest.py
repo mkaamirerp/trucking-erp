@@ -70,6 +70,9 @@ _DEMO_SQL_PLATFORM_WRITE = _re.compile(
     r"^\s*(?:INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+\"?(?:public\.)?\"?platform_", _re.IGNORECASE
 )
 _DEMO_SQL_MASS_DELETE = _re.compile(r"^\s*DELETE\s+FROM\s+\S+\s*;?\s*$", _re.IGNORECASE)
+_DEMO_SQL_MASS_UPDATE = _re.compile(
+    r"^\s*UPDATE\s+\S+\s+SET\b(?:(?!\bWHERE\b).)*$", _re.IGNORECASE | _re.DOTALL
+)
 
 # (regex over the test file source, why it cannot run on demo)
 _DEMO_UNSAFE_FILE_PATTERNS = (
@@ -101,6 +104,8 @@ def _install_demo_sql_guard() -> None:
             raise IntegrationIsolationError(f"demo mode refuses writes to platform tables: {statement[:80]!r}")
         if _DEMO_SQL_MASS_DELETE.match(statement):
             raise IntegrationIsolationError(f"demo mode refuses DELETE without WHERE: {statement[:80]!r}")
+        if _DEMO_SQL_MASS_UPDATE.match(statement):
+            raise IntegrationIsolationError(f"demo mode refuses UPDATE without WHERE: {statement[:80]!r}")
 
 
 def pytest_configure(config):  # noqa: ARG001
