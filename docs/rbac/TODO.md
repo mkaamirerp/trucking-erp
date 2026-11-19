@@ -46,6 +46,13 @@
 - [ ] **RBAC-NEW-27 | GM/OWNER CONFLICT:** Preserve Owner Admin complete company-operational authority. **GM / Company Admin is owner-configurable and individually restrictable**. Investigate and design removal of the current broad legacy `is_tenant_admin` / stored-policy admin short-circuit **without accidentally changing Owner recovery, tenant isolation or business rules**. Do not assign technical superuser status merely because an access policy is named Company Admin.
 - [ ] **RBAC-NEW-28 | TESTS:** Plan negative tests for shared template edits, person-level override precedence across several assigned roles, restricted GM, account/person mapping, sensitive field-group access and each route's enforced permission; keep gate disabled until safe rollout approved.
 
+## P1B — Demo-defined starter roles and tenant provisioning (2026-11-19)
+
+- [ ] **RBAC-NEW-29 | OWNER/DEMO CONFIG:** Build and approve the **initial standard role-template library and exact permission sets** using the demo's existing Roles & Policies editor and the verified business-function catalog; do not invent fixed Dispatcher/Payroll/Fuel/GM permissions ahead of demo review. Record a versioned reference snapshot.
+- [ ] **RBAC-NEW-30 | PROVISIONING/CODE:** Audit tenant creation/provisioning and existing `seed_system_policies` / `seed_system_policies_async` behavior; ensure every new tenant receives the approved standard role templates **with their permission cells**, tenant-local IDs and safe idempotent provisioning. Investigate existing-tenant backfill separately; do not overwrite existing policies.
+- [ ] **RBAC-NEW-31 | LOCKED-SEED CONFLICT:** Current `RbacPolicy.kind=system` templates are **locked** in `rbac_admin_service._policy_locked`, while the Owner requires **tenant-editable provisioned starter roles**. Design and owner-review a safe baseline/template-copy or equivalent tenant-editable approach that retains protected Owner authority and prevents edits leaking across tenants.
+- [ ] **RBAC-NEW-32 | UPGRADES/TESTS:** Define versioning, provenance and upgrade behavior for approved starter templates; product release/update must never silently reset tenant customizations. Test per-tenant isolation, repeated provisioning, shared role updates reaching assigned people, preserved personal denies, Onboarding selection and owner recovery.
+
 ## Evidence and closure criteria
 
 For each task: identify exact file/function and branch commit; distinguish **CODE**, **REPORT**, **UNKNOWN**; note the owner decision, proposed change, negative tests, sensitive-data handling and deployment verification. Never mark a defect fixed merely because a route is inventoried or a UI option exists. Do not silently migrate older conflicting observations into confirmed bugs.
