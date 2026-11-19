@@ -152,6 +152,18 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
+## Owner decision — tenant-editable provisioned roles (2026-11-19; supersedes locked tenant starter roles)
+
+**Approved target architecture:** The demo defines and approves the product's standard access roles and business-function permissions. Tenant provisioning installs independent, editable tenant-owned copies of those defaults. Each company Owner may edit, rename, add, remove, or replace its own role definitions and permissions, and create new roles, using the existing Roles & Policies page. Changes to a company's shared role affect its assigned people subject to their individual restrictions, and never change any other tenant or the product's source templates.
+
+**Superseded behavior:** Provisioned tenant role definitions must **not remain immutable merely because they came from a system starter template**. Retire/replace the old tenant-side `kind=system` editing lock and legacy seeding behavior as part of the new authorization architecture, rather than preserving it as the final tenant permission rule. Do not delete the central versioned product template library: it is a source for provisioning, not an authority to overwrite tenant-owned edits.
+
+**Authority separation:** Owner Admin retains complete company-operational authority and protected recovery controls. The Owner can define a GM / Company Admin role with any chosen grants or restrictions; its title does not create Owner privileges. Tenant isolation, authenticated identity, delegated grant authority, backend deny enforcement and business-state controls still apply.
+
+**Implementation guardrails:** This is an approved **design decision**, not a claim that current code has been migrated. Inventory existing `kind=system` references and seeding/upsert paths; design safe migration for existing tenants; ensure provisioning retries and upgrades do not overwrite customizations; test editing, individual overrides, isolation, and Owner recovery. No runtime code or schema changes are approved by this documentation update.
+
+---
+
 ## 4. Casbin shape
 
 Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = data area / field), **action** (`act`) → allow / deny.
