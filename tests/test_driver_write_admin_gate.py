@@ -20,10 +20,6 @@ REQUIRES_DB = not os.environ.get("DATABASE_URL")
 MISSING = 987654321
 
 WRITES = [
-    ("POST", "/api/v1/drivers", {"first_name": "X"}),
-    ("PATCH", f"/api/v1/drivers/{MISSING}", {"is_active": False}),
-    ("PATCH", f"/api/v1/drivers/{MISSING}", {"termination_date": "2026-01-01"}),
-    ("PATCH", f"/api/v1/drivers/{MISSING}", {"hire_date": "2020-01-01"}),
     ("POST", "/api/v1/person-phones", {"person_id": MISSING}),
     ("DELETE", f"/api/v1/person-phones/{MISSING}", None),
     ("POST", f"/api/v1/person-phones/{MISSING}/reactivate", None),
@@ -73,7 +69,7 @@ async def test_non_admin_driver_writes_are_forbidden(client: AsyncClient, role: 
             resp = await _send(client, method, path, body)
             assert resp.status_code == 403, (role, method, path, resp.text)
             assert resp.json()["detail"]["code"] == "RBAC_FORBIDDEN"
-        roster = await client.get("/api/v1/drivers", headers=_headers())
+        roster = await client.get("/api/v1/people-roster", headers=_headers())
         assert roster.status_code == 200, roster.text
         phones = await client.get("/api/v1/person-phones", headers=_headers())
         assert phones.status_code == 200, phones.text

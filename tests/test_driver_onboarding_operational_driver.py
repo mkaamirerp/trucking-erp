@@ -176,7 +176,7 @@ class TestOperationalDriverOnApproval:
         assert provisional is not None
         assert provisional.is_active is False, "pre-approval driver must not be dispatchable"
         listed_pre = await client.get(
-            "/api/v1/drivers", params={"q": email, "limit": 20}, headers=AUTH_HEADERS
+            "/api/v1/people-roster", params={"q": email, "limit": 20}, headers=AUTH_HEADERS
         )
         assert listed_pre.status_code == 200
         assert provisional.id not in {int(x["id"]) for x in listed_pre.json()}
@@ -239,7 +239,7 @@ class TestOperationalDriverOnApproval:
         assert drv.person_id == person.id
 
         listed = await client.get(
-            "/api/v1/drivers",
+            "/api/v1/people-roster",
             params={"q": email, "limit": 20},
             headers=AUTH_HEADERS,
         )
@@ -407,7 +407,7 @@ class TestOperationalDriverOnApproval:
         await tenant_session.refresh(app_row)
         app_id = int(app_row.id)
 
-        listed = await client.get("/api/v1/drivers", params={"q": email, "limit": 20}, headers=AUTH_HEADERS)
+        listed = await client.get("/api/v1/people-roster", params={"q": email, "limit": 20}, headers=AUTH_HEADERS)
         assert listed.status_code == 200
         assert listed.json() == []
 
@@ -566,7 +566,7 @@ class TestOperationalDriverOnApproval:
         assert survivor.is_active is True
         assert duplicate.is_active is False
 
-        listed = await client.get("/api/v1/drivers", params={"q": email, "limit": 20}, headers=AUTH_HEADERS)
+        listed = await client.get("/api/v1/people-roster", params={"q": email, "limit": 20}, headers=AUTH_HEADERS)
         assert listed.status_code == 200
         body = listed.json()
         assert len(body) == 1

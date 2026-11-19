@@ -122,7 +122,7 @@ async def _pick_load_ids(scope, n: int = 1) -> list[int]:
 
 
 async def _first_driver_truck_trailer(client: AsyncClient) -> tuple[int, int, int] | None:
-    dr = await client.get("/api/v1/drivers?limit=5", headers=AUTH_HEADERS)
+    dr = await client.get("/api/v1/people-roster?limit=5", headers=AUTH_HEADERS)
     tr = await client.get("/api/v1/trucks?page=1&size=5", headers=AUTH_HEADERS)
     rr = await client.get("/api/v1/trailers?page=1&size=5", headers=AUTH_HEADERS)
     if dr.status_code != 200 or tr.status_code != 200 or rr.status_code != 200:

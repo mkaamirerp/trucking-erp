@@ -2628,11 +2628,6 @@ export async function updateTrailer(id: number, payload: TrailerUpdatePayload) {
   return handle<Trailer>(res);
 }
 
-export async function getDriverSummary(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/drivers/${id}/summary`);
-  return handle<DriverSummary>(res);
-}
-
 export async function listDrivers(
   params: { limit?: number; offset?: number; include_inactive?: boolean; q?: string } = {},
 ) {
@@ -2642,7 +2637,7 @@ export async function listDrivers(
   if (params.include_inactive != null) sp.set("include_inactive", String(params.include_inactive));
   if (params.q != null && params.q.trim() !== "") sp.set("q", params.q.trim());
   const qs = sp.toString();
-  const url = `${API_BASE}/drivers${qs ? `?${qs}` : ""}`;
+  const url = `${API_BASE}/people-roster${qs ? `?${qs}` : ""}`;
   const res = await fetchWithTenant(url);
   return handle<Driver[]>(res);
 }

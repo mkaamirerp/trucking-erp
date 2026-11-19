@@ -267,7 +267,6 @@ def test_route_classes_follow_the_handler_not_the_verb() -> None:
     assert deleted.pair is None
     assert "unresolved" in deleted.note
     assert "I5" in deleted.note
-    assert binding_for("DELETE", "/api/v1/drivers/{driver_id}").kind == "not_a_grant"
     assert binding_for("POST", "/api/v1/tolls/manual-entry/stages/{stage_id}/validate").kind == "write"
     assert binding_for("GET", "/api/v1/people/{person_id}/account").pair == ("people.account", "list")
     assert binding_for("POST", "/api/v1/payroll/pay-runs").kind == "admin"

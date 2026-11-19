@@ -3,14 +3,14 @@
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`).
 
 **Rule:** one row at a time; rename the file and rewire what calls it; no other code change; a basic module-scoped test, not the whole suite; one report per row in `docs/reports/ec2/`. **Update the Status and Evidence columns in this file in the same commit as each row.**
-**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 14 DONE, 3 PARTIAL (8, 12, 17), 9 OPEN (1, 16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
+**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 14 DONE, 4 PARTIAL (1, 8, 12, 17), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
 
 Status: DONE = finished as the sheet describes; PARTIAL = the rename or first part is done, the rest is open; OPEN = not started; KEEP = owner said keep as is.
 Not in the table (owner has not picked them): `people.phone` / `zip_code` / `platform_user_id`, and the people_workspace onboarding approval code. Reports are named `docs/reports/ec2/<date>-rename-N-*` or `-rowN-*`.
 
 | # | Decision | Area | Current name | What happens | Status | Evidence |
 |---|---|---|---|---|---|---|
-| 1 | Change | People | drivers (model, router /api/v1/drivers, schema, table) | Retire after all operational foreign keys, reads, writes and history are migrated to People + person_roles.DRIVER | **OPEN** | STOP report `2026-11-18-0506-rows-1-5-STOP.md` (Decision D); awaiting approval. |
+| 1 | Change | People | drivers (model, router /api/v1/drivers, schema, table) | Retire after all operational foreign keys, reads, writes and history are migrated to People + person_roles.DRIVER | **PARTIAL** | Decision D done (not deployed): router `/api/v1/drivers` removed (create, get, patch, delete, summary); list moved to `GET /api/v1/people-roster` (`people_roster.py`, Casbin people.driver_roster); web `listDrivers` repointed, `getDriverSummary` removed. Open: `drivers` model/table stay because Payroll FKs `drivers.id`, onboarding approval still writes the row for payroll, reads in people_workspace/fleet_rules/dashboard/pay_runs. Report row1. |
 | 2 | Change | People | driver_phones (model, router, schema, table) | Retire after phones are copied and validated on people | **DONE** | `driver_phones` -> `person_phones` (person_id, composite FK to people), router `/api/v1/person-phones`, migration pp02 copies rows via drivers.person_id; see `2026-11-18-row2` report. |
 | 3 | Change | People | driver_person_extension (model, router, schema, table); DriverPersonExtensionAdminPanel.tsx | Retire legacy record after moving fields to people; rename panel PersonWorkDetailsPanel | **DONE** | Panel `698dc6c`; table/model/schema/router renamed to person_work_details (decision A), migration pp03, route `/api/v1/person-work-details`, tenant pin moved to pp03: see `2026-11-18-row3` report. |
 | 4 | Change | People | DriverProfile / driver_profiles; Casbin people.driver_profile | Retire legacy profiles after credentials migrate; Casbin people.credentials | **DONE** | `17fe1d1` (Casbin people.credentials), `e8d83d3` (driver_profiles table, model, route, mirror, UI card retired; migration pp04). Licence is on person_credentials. |
