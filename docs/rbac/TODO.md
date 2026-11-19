@@ -53,6 +53,16 @@
 - [ ] **RBAC-NEW-31 | LOCKED-SEED CONFLICT:** Current `RbacPolicy.kind=system` templates are **locked** in `rbac_admin_service._policy_locked`, while the Owner requires **tenant-editable provisioned starter roles**. Design and owner-review a safe baseline/template-copy or equivalent tenant-editable approach that retains protected Owner authority and prevents edits leaking across tenants.
 - [ ] **RBAC-NEW-32 | UPGRADES/TESTS:** Define versioning, provenance and upgrade behavior for approved starter templates; product release/update must never silently reset tenant customizations. Test per-tenant isolation, repeated provisioning, shared role updates reaching assigned people, preserved personal denies, Onboarding selection and owner recovery.
 
+## Approved migration direction — replace locked tenant starter roles (2026-11-19)
+
+- [ ] **RBAC-NEW-33 | DECISION IMPLEMENTATION:** Replace tenant-side immutable `kind=system` starter-role behavior with editable tenant-owned provisioned roles. Preserve a separate versioned product/demo template source. Audit `rbac_admin_service._policy_locked`, model `kind`, cloning, role update/delete, policy assignment references and seeding paths before altering behavior.
+- [ ] **RBAC-NEW-34 | MIGRATION / TENANT SAFETY:** Define and test migration/backfill for existing tenant policies, including preserving assignments, individual limits, names, custom edits, IDs/references and audit; avoid duplicate roles and avoid overriding customizations on provision retries or upgrades.
+- [ ] **RBAC-NEW-35 | END-TO-END:** Verify Owner can freely configure tenant roles across catalog modules, newly provisioned roles are editable, changes propagate only to people assigned within that tenant (subject to personal restrictions), and GM/Company Admin never inherits protected Owner authority by name. Include negative cross-tenant and escalation tests.
+
+**Decision status:** Owner approved replacing the old locked tenant starter-role rule with the new editable-per-tenant architecture. This resolves the design choice noted in RBAC-NEW-31; implementation and migration remain open. No code change is implied.
+
+---
+
 ## Evidence and closure criteria
 
 For each task: identify exact file/function and branch commit; distinguish **CODE**, **REPORT**, **UNKNOWN**; note the owner decision, proposed change, negative tests, sensitive-data handling and deployment verification. Never mark a defect fixed merely because a route is inventoried or a UI option exists. Do not silently migrate older conflicting observations into confirmed bugs.
