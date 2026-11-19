@@ -65,17 +65,18 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
-### Owner decision — pre-login policy assignment (2026-11-19, Decision 1: A)
+### Owner clarification — Onboarding is the access-assignment entry point (2026-11-19)
 
-**Approved target behavior:** An authorized administrator may assign a Person's base and add-on access policies in **People → selected person → Roles & access** **before the Person has a TruckERP login account**. This is a preparation of future access; it does **not** create an account, allow a login, or activate any permission without authentication and tenant membership.
+**This clarification supersedes the standalone "pre-login policy assignment" question previously inserted here. Do not introduce a second post-login permission approval or an independent hire-versus-access activation choice.**
 
-- The **Person is the administration target**. A login/membership is the **technical authenticated principal** when access is actually exercised. Do not conflate `people.id`, `member_id`, platform-member IDs and tenant-local-member IDs.
-- **Tenant-bound, unambiguous mapping is mandatory:** when an account is later linked to that Person, only that verified Person's approved assignments may be resolved for that account and tenant. Never bind or transfer access using email/name alone. No valid mapping or conflicting mappings must fail closed.
-- **No-login assignments remain inactive for enforcement.** When the Person receives an account, effective access must be resolved through the approved account–Person linkage and applicable security checks. Any activation/expiry/lifecycle edge cases require separate owner-approved design.
-- Preserve the **existing single People Directory** and separate **job roles** from software access policies. Do not add a duplicate Users page or infer grants from the Person's job title.
-- **Implementation gap, not a current feature:** `rbac_member_policies` and `rbac_member_limits` currently target `member_source + member_id` (`platform` or `tenant`), and the resolver maps from `CurrentUser`; there is no current pre-login Person assignment path in the inspected RBAC storage. The eventual representation, account-linking procedure, migration, conflict handling, inactive-state semantics and tests must be designed before implementation.
+- **One ordinary company-entry workflow:** A person joins through **Onboarding**. The company selects the job role/application type and determines that person's intended software access policies during onboarding review, **before final approval**. Job roles (`person_roles`) and software access policies remain distinct: the job role does not itself silently authorize the application.
+- **Combined mode:** The hiring manager's single Onboarding approval is final. **Segmented mode:** manager screening is not final; HR/authorized approver makes final approval in **People**. These rules are owned by [Onboarding MASTER](../application_onboarding/MASTER.md); no extra Hire or permission-approval button is introduced.
+- **At final approval:** complete the person/hiring transition and commit the already-approved job-role and access-policy assignments through the agreed onboarding workflow. Where the account is provisioned/activated according to the approved authentication flow, those permissions are available **at first permitted login**, with **no second RBAC approval or activation step**. Authentication, account-active state, tenant isolation and business eligibility checks still apply.
+- **WHO remains person-first in administration:** People is the single directory and **People → selected person → Roles & access** displays and later manages those approved policies. The technical authorization subject is the verified company login/membership. Resolve the correct Person-to-login relationship without matching by display name or email alone, and fail closed on missing/ambiguous linkage. Do not create a duplicate Users directory.
+- **Temporary-access exception:** The separately approved **People "+ Add person" temporary-access invite** in [People MASTER §3A](../people/MASTER.md) is a distinct, currently frozen path for non-hired people. This clarification does not eliminate or unfreeze it.
+- **Implementation status is not approval to alter code:** The current RBAC storage links assignments to `member_source + member_id`, not a pre-login Person record, and the Onboarding MASTER lists additional final-approval/login/role implementation gaps. Reconcile those gaps against these approved business rules before proposing migrations or code changes. Do not treat current code behavior as a reason to require the owner to reapprove permissions after login.
 
-**Scope of approval:** This approves **the business behavior only**, not a database schema, login flow, migration, immediate activation rule, Casbin change or deployment. Do not change code or data without separate authorization.
+**Decision:** Onboarding review defines access; final approval establishes the person's approved job role and software-access policies; first authorized login uses those policies. No separate A/B activation decision.
 
 ---
 
