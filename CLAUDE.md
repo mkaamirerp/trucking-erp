@@ -6,6 +6,10 @@ Read `AGENTS.md` first; it still applies.
 
 **Rename sheet:** the owner's 42-row rename list and its status are in `docs/reports/ec2/RENAME_SHEET.md`. Read it before any rename work and update the row's Status/Evidence in the same commit.
 
+## Owner instructions survive chat disconnects
+
+Chat history is lost between sessions; the repo is the only memory. **Before any work, read `docs/owner_instructions/INDEX.md`** and every OPEN instruction file it lists. When the owner gives a new instruction (or re-sends one), first save it verbatim as `docs/owner_instructions/<YYYY-MM-DD>-<name>.md` and add an INDEX row, then work. Update the INDEX status in the same commit as the work. The final report must list every numbered item of the instruction with DONE / PARTIAL / NOT DONE. If you find the owner referring to an instruction you cannot find there, say so and ask for it; never reconstruct it.
+
 ## Final report (every task)
 
 The owner watches the terminal while you work. He does not want the work history copied around — he wants one short report at the end.
