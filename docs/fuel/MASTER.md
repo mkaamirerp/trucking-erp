@@ -61,15 +61,32 @@
 
 ### C. Historical identity, classification and financial responsibility
 
-**Locked business rule:** **Truck ownership, driver assignment and fuel responsibility are separate.** An owner-operator can own a truck while another driver operates it, and the carrier may pay the fuel under their agreement. Do not infer the responsible payee from the driver snapshot, owner label, or `is_company_driver` shortcut.
+**Locked owner rules (2026-11-18). These replace every earlier ownership/agreement rule.**
 
-**Required decision order:** transaction's source timestamp/timezone → effective historical vehicle/unit → effective ownership and O/O payee → effective **carrier/O/O fuel-responsibility agreement** → classification-specific responsibility → if `OWNER_OPERATOR` pays, effective O/O price rule → separately derived recoverable/settlement-candidate fields. Missing time, multiple matching agreements, ambiguous ownership, overlapping pricing rules or incompatible terms produce **REVIEW**, not a guess. Date-only local-time ambiguity must not select the wrong historical agreement.
+- **Who a charge belongs to:** the Person who used the card (the Person holding the DRIVER role). Never a truck owner or a fuel agreement. An owner-operator owns and drives his own truck; there is no separate truck-owner case.
+- **How a charge is matched:** fuel card number → the Person the card was assigned to on the transaction date → the truck (unit) from the dated card setup. The card number is the key; the unit number confirms the truck; the provider-typed driver name is never used to decide.
+- **Fuel card setup mirrors the provider portal:** provider, card number, unit (truck), Person, active/inactive, start date, end date. The provider-portal admin sets unit and name per card, and the pump requires card + unit + PIN; wrong portal setup is the admin's to fix. An unknown card, or a unit that is not a known truck, is flagged for the admin and never guessed.
+- **Company driver vs owner-operator is decided at hire** and governs how every charge is treated, everywhere in the app.
+- **Charge treatment:**
+
+| Charge type | Company driver | Owner-operator |
+|---|---|---|
+| Fuel (tractor and trailer) | Company cost | Deducted |
+| DEF | Company cost | Deducted |
+| Supplies (oil, additive, lubricant, washer fluid, etc.) | Company cost | Deducted |
+| Scale | Company cost | Deducted |
+| Cash advance | Deducted, principal + provider fee | Deducted, principal + provider fee |
+| Lumper | Not deducted; company bills the broker (lumper + fee) and keeps it | Same |
+
+- **Cash advances without a card** (BVD "Express Codes"): every one is a cash advance. The note is free text typed by the cashier and is not reliable. The system may suggest the Person from the typed name and tractor, but a user confirms the Person before any deduction.
+- **Lumper:** a lumper-like note only flags a cash advance. It becomes a lumper only when a user links it to the load, which identifies the broker to bill. Unlinked, it stays a cash advance.
+- **Provider-neutral terms:** fuel card, cash advance, charge type. BVD is the reference provider; each provider only adds its document reading and its code mapping. BVD mapping: TA, TF → Fuel; DF → DEF; S → Scale; O, AD, L → Supplies; C and Express Codes → Cash advance.
+
+**Code gaps against these rules (work to complete, owner approval needed before coding):** Scale and Lumper currently resolve to REVIEW; BVD codes C, AD, O, L currently resolve to UNMAPPED; there is no lumper-to-load link; there is no API or screen to manage fuel card assignments; `responsible_payee_id` is still filled from the Person id.
 
 **Four approved O/O discount modes:** charge pump/retail price with no passed-through company discount; pass the full provider discount; fixed discount per litre/gallon; or a percentage of provider discount. Use Decimal, correct UOM/currency and point-in-time agreement. The provider's retail price, company discount, billed price, tax and total remain **unchanged** by deriving an O/O charge. No negative quantity/charge, excessive discount, or financially impossible rule may be treated as calculated success.
 
-**Reconciliation still needed:** the implementation contains ownership-based responsibility and separate pricing services, but the code's `resolve_fuel_financial_responsibility` still has an `is_company_driver=True` early return. That is potentially incompatible with the **agreement-before-responsibility** business lock for an O/O-owned truck driven by a company employee. **Do not silently change the code**: trace all callers, the available agreement data, history and tests; present a bounded implementation proposal for owner approval. Confirm persisted refresh/financial events never let a later review-category correction leave an old financial result authoritative.
-
-**Other correctness cases requiring targeted regression evidence:** exact transaction timestamp versus DATE_ONLY; multi-currency reconciliation; invalid/unresolved controls; row-role reclassification changing the effective transaction/control set; cash-advance versus provider fee attribution; credit/refund/reversal sign through final derived amounts; no O/O deductions where the carrier agreement pays; one driver operating multiple owners' units. Prior checkpoint lists these as reported blockers, not independently rerun/fixed in this document pass.
+**Other correctness cases requiring targeted regression evidence:** exact transaction timestamp versus DATE_ONLY; multi-currency reconciliation; invalid/unresolved controls; row-role reclassification changing the effective transaction/control set; cash-advance versus provider fee attribution; credit/refund/reversal sign through final derived amounts. Prior checkpoint lists these as reported blockers, not independently rerun/fixed in this document pass.
 
 ### D. Settlement/payroll boundary and handoff
 
