@@ -10,3 +10,4 @@
   2. Keep the current page layout (Off/View/Edit matrix) and map each cell to Casbin resource/action pairs from `catalog.py`?
   3. Is deleting the legacy stored-RBAC code (TODO list) part of row 17 or separate?
   4. Until decided, should row 17 stay PARTIAL, or become DONE as a rename-only row?
+- Owner answer 2026-11-19: Q1 = policies live in a DB table (per company). Q2-Q4 still open.
