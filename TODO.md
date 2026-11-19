@@ -244,6 +244,12 @@ Covers correction revert chains, malformed payloads, storage orphans, session-sa
 
 ---
 
+## Owner-operator truck expense and driver-pay settlement (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] Design and verify effective-dated O/O truck operating cost allocation (Fuel/Tolls) **independent of operating driver's identity**, driver-pay cost deducted from owner-operator's settlement, itemized gross/deductions/net, audit-safe historical attribution and the future owner-operator portal from which the owner pays their driver. Source rules: Payroll MASTER §1–2; Fuel §3.C; Tolls §2; People §3; Onboarding §1. No code, schema or portal work authorized yet.
+
+---
+
 ## Owner-operator fuel discount selection — Onboarding / People (owner-locked 2026-11-18; NOT BUILT)
 
 - [ ] Add all four O/O fuel discount options to Onboarding hiring and HR/People review/edit, with authorized effective-dated changes and immutable approved application history. One definition: `docs/fuel/MASTER.md` §3.C; cross-references: `docs/application_onboarding/MASTER.md` §1 and `docs/people/MASTER.md` §3. No code/migration authorized yet.

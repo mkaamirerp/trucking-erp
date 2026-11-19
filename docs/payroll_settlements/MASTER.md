@@ -17,7 +17,7 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
   - The hiring approver selects the applicable compensation method and rate; a DRIVER role or owner-operator relationship never automatically selects a method (§3A).
 - **Worker kinds at JAYSM:** employee driver, contractor company driver, owner-operator leased on, third-party carrier, and drivers supplied by a staffing company (the fifth kind is **not** in code yet). **Anyone who gets paid is a payee.**
 - **Split loads** (yard handoff, two drivers on one load) must pay each driver correctly: city driver, company driver, O/O on miles, O/O on commission. A per-mile O/O who picks up at a yard is paid **his** miles, not the whole load's.
-- A truck has nothing to do with payroll except a payment on it.
+- **Truck and driver-pay settlement (owner decision 2026-11-18):** when a hired driver operates an **owner-operator-owned truck**, the driver is a separate Person paid their approved driver rate; **the driver's pay cost and the truck's operating expenses (including fuel and tolls) are deductions from that truck owner's owner-operator settlement**. A company-owned truck's operating costs are company expenses. Driver pay is not determined by the truck owner; it follows the HR-approved compensation record. Historical truck/driver relationships and charge dates govern cost allocation, not today's assignment. Do not double-count the driver's pay or treat the operating driver's card identity as ownership of the truck's expenses.
 - **Finalized means closed:** a finalized pay run / settlement is never silently changed; corrections are new, traceable entries. Finalizing and paying are separate steps.
 - Who may edit pay-related values comes later via RBAC ([`../rbac/MASTER.md`](../rbac/MASTER.md)).
 
@@ -41,6 +41,8 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 9. Owners/admins can navigate both directions during a dispute (statement ↔ fuel transaction), and search by statement number or by fuel week vs settlement period. Weekly "month" labels are not payroll truth.
 
 **Before building:** audit `PayPeriod`, `PayEntry`, `PayRun` / `PayRunItem`, settlement / liability / allocation models, existing source-reference fields and `FuelTransaction` downstream fields; then choose between a `fuel_transaction_id` on a pay line, an existing generic source reference, or a dedicated link table. No duplicate link table before that audit.
+
+**Owner-operator settlement and future portal (owner decision 2026-11-18; not built):** The owner's settlement must show the full amount due, itemized truck expenses, **the cost of any hired driver operating that owner-operator truck**, other approved deductions, and the resulting net. The planned **owner-operator portal** will let the owner see the complete accounting and **pay their driver from that portal**. This is a future workflow; do not claim a payroll run, driver disbursement or portal is operational. The driver remains their own Person with HR-approved pay; the owner-operator is the settlement cost bearer. Fuel/Tolls provide source evidence, and Payroll/Settlement owns the deduction and statement records.
 
 ---
 

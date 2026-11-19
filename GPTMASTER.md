@@ -63,6 +63,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 6. **Data and money safety:** preserve tenant isolation, historical financial records, audit attribution, and snapshots; no silent financial edits or destructive cleanup.
 7. **Investigation discipline:** establish actual code and DB state first; distinguish decisions from implemented behavior; use read-only audit before any approved change.
 8. **Compensation: ONE model (owner decision 2026-11-18).** The rule lives only in `docs/payroll_settlements/MASTER.md` §3A; do not restate it here.
+9. **Owner-operator truck costs versus operating driver (owner decision 2026-11-18):** The driver operating a truck and the owner-operator whose settlement bears the truck's expenses are separate Persons when applicable. Truck operating expenses **and hired-driver pay cost** are charged to the owner-operator truck owner's settlement; the driver retains HR-approved compensation. A future owner-operator portal will show net after deductions and support paying the driver. Canonical rules: `docs/payroll_settlements/MASTER.md` §1–2; domain boundaries: `docs/fuel/MASTER.md` §3.C, `docs/tolls/MASTER.md` §2, `docs/people/MASTER.md` §3, `docs/application_onboarding/MASTER.md` §1. **Not an implementation authorization.**
 
 ## REPOSITORY POINTERS / KNOWN CONFLICTS
 
