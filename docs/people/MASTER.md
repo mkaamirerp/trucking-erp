@@ -76,6 +76,8 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 
 **Compensation after hiring:** People provides the authorized HR/Payroll surface for reviewing or changing a person's **current approved compensation**, including after a role change. Changes are effective-dated and audited; the original Onboarding application and its approved compensation snapshot are never reopened or overwritten. Payroll is not operational yet; when it is, it consumes the applicable approved compensation rather than choosing a different method or rate. The **single compensation model and available methods** are defined in [Payroll MASTER §3A](../payroll_settlements/MASTER.md), not duplicated here.
 
+**Owner-operator fuel discount selection (owner decision 2026-11-18):** Authorized HR in People can view and edit the Person's approved O/O fuel discount option, including later in service. This is a **fuel-charge pricing policy**, not the person's compensation method/rate; the four available modes are defined only in [Fuel MASTER §3.C](../fuel/MASTER.md). Changes preserve effective-dated history and never change the locked Onboarding application. **Code gap:** no O/O discount selector in the People UI today; no implementation is authorized by this note.
+
 ---
 
 ## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built — **FROZEN**)

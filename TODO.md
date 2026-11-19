@@ -244,6 +244,12 @@ Covers correction revert chains, malformed payloads, storage orphans, session-sa
 
 ---
 
+## Owner-operator fuel discount selection — Onboarding / People (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] Add all four O/O fuel discount options to Onboarding hiring and HR/People review/edit, with authorized effective-dated changes and immutable approved application history. One definition: `docs/fuel/MASTER.md` §3.C; cross-references: `docs/application_onboarding/MASTER.md` §1 and `docs/people/MASTER.md` §3. No code/migration authorized yet.
+
+---
+
 ## Fuel Card Adjustments — provider-authorized corrections
 
 **Status:** TODO — future Fuel operationalization; do not pull into the current BVD source-review milestone.
