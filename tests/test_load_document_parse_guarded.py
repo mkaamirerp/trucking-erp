@@ -9,7 +9,7 @@ from __future__ import annotations
 import inspect
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pypdf import PdfWriter
@@ -66,13 +66,22 @@ def _lab_golden_to_semantic_openai(golden_payload: dict) -> dict:
     }
     return payload
 
+def _empty_db() -> AsyncMock:
+    """Async session double whose duplicate pre-check query finds no prior load."""
+    db = AsyncMock()
+    result = MagicMock()
+    result.scalars.return_value.all.return_value = []
+    db.execute.return_value = result
+    return db
+
 
 @pytest.mark.asyncio
 async def test_returns_sparse_shape_when_no_openai_client_or_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "load_parser_llm_provider", "openai", raising=False)
     monkeypatch.setattr(settings, "openai_api_key", "", raising=False)
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="fixture.pdf",
@@ -81,7 +90,7 @@ async def test_returns_sparse_shape_when_no_openai_client_or_key(monkeypatch: py
     assert isinstance(out, LoadDocumentParseResponse)
     assert out.document.filename == "fixture.pdf"
     assert out.context["parse_path"] == "load_rate_con_v2"
-    assert "[rate_con_v2] OpenAI client not supplied; extraction skipped." in out.warnings
+    assert "[rate_con_v2] Semantic LLM not configured; extraction skipped." in out.warnings
     assert out.raw_text
 
 
@@ -89,7 +98,7 @@ async def test_returns_sparse_shape_when_no_openai_client_or_key(monkeypatch: py
 async def test_no_injected_client_uses_default_product_openai_when_key_exists(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from app.services import load_document_parse_rate_con
+    from app.services import load_document_parse_semantic_llm
 
     calls: list[dict] = []
 
@@ -108,15 +117,16 @@ async def test_no_injected_client_uses_default_product_openai_when_key_exists(
             "context": {},
         }
 
+    monkeypatch.setattr(settings, "load_parser_llm_provider", "openai", raising=False)
     monkeypatch.setattr(settings, "openai_api_key", "sk-test-key", raising=False)
     monkeypatch.setattr(
-        load_document_parse_rate_con,
-        "parse_document_openai_chat_json_schema",
+        load_document_parse_semantic_llm,
+        "openai_chat_json_schema_content",
         fake_default_openai,
     )
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="default.pdf",
@@ -154,7 +164,7 @@ async def test_uses_injected_openai_callable_and_returns_mapped_fields() -> None
         }
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=42,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="input.pdf",
@@ -202,7 +212,7 @@ async def test_digital_pdf_does_not_invoke_ocr(monkeypatch: pytest.MonkeyPatch) 
         }
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="digital.pdf",
@@ -252,7 +262,7 @@ async def test_scanned_image_sends_ocr_text_not_pdf(monkeypatch: pytest.MonkeyPa
         }
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=scanned,
         filename="scanned.pdf",
@@ -306,7 +316,7 @@ async def test_mixed_pdf_still_blocks_without_ocr_or_openai(monkeypatch: pytest.
     )
     openai = AsyncMock()
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="mixed.pdf",
@@ -353,7 +363,7 @@ async def test_agriculture_pdf_ocr_path_uses_text_not_file(monkeypatch: pytest.M
         }
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=agriculture.read_bytes(),
         filename="Agriculture.pdf",
@@ -377,7 +387,7 @@ async def test_unsafe_pdf_is_rejected_before_openai(tmp_path: Path) -> None:
 
     with pytest.raises(UnsafeLoadPdfError, match="active content"):
         await parse_pdf_bytes_to_load_document_response(
-            AsyncMock(),
+            _empty_db(),
             tenant_id=1,
             pdf_bytes=unsafe_path.read_bytes(),
             filename="javascript.pdf",
@@ -402,7 +412,7 @@ async def test_strips_parse_diagnostics_from_injected_payload() -> None:
         }
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="diag.pdf",
@@ -490,7 +500,7 @@ async def test_maps_document_type_and_reasoning_into_context() -> None:
         }
 
     out = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=_FIXTURE_PDF.read_bytes(),
         filename="c.pdf",
@@ -513,7 +523,7 @@ async def test_product_parser_maps_saved_lab_golden_without_exposing_diagnostics
         return _lab_golden_to_semantic_openai(golden_payload)
 
     product = await parse_pdf_bytes_to_load_document_response(
-        AsyncMock(),
+        _empty_db(),
         tenant_id=1,
         pdf_bytes=(_FIXTURE_DIR / pdf_name).read_bytes(),
         filename=pdf_name,
