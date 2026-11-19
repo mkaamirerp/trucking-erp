@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 
 import pytest
 from sqlalchemy import text
@@ -36,6 +37,17 @@ def _release_pools():
 
     dispose_tenant_engine_cache()
 
+@contextlib.contextmanager
+def _admin_api_setup():
+    """The /admin/rbac/* routes have no capability binding yet, so the fail-closed gate denies them while the switch is
+    on (row 19/20). Test SETUP goes through them with the switch off; the behaviour under test runs with it on."""
+    prev = settings.casbin_enforcement
+    settings.casbin_enforcement = False
+    try:
+        yield
+    finally:
+        settings.casbin_enforcement = prev
+
 
 async def _seed_dispatch_numbering(db_url: str, tenant_id: int) -> None:
     engine = create_async_engine(to_async_pg_url(db_url))
@@ -60,7 +72,8 @@ def rbac_enforcement_on(rbac_api_world, monkeypatch: pytest.MonkeyPatch):
     reset_pilot_policy_cache()
     client = rbac_api_world["client"]
     h = admin_headers(rbac_api_world)
-    seed = client.post(f"{BASE}/seed", headers=h)
+    with _admin_api_setup():
+        seed = client.post(f"{BASE}/seed", headers=h)
     assert seed.status_code == 200, seed.text
     yield rbac_api_world
     settings.casbin_enforcement = prev
@@ -68,7 +81,8 @@ def rbac_enforcement_on(rbac_api_world, monkeypatch: pytest.MonkeyPatch):
 
 
 def _policy_id(client, headers, name: str) -> int:
-    matrix = client.get(f"{BASE}/matrix", headers=headers).json()
+    with _admin_api_setup():
+        matrix = client.get(f"{BASE}/matrix", headers=headers).json()
     for p in matrix["policies"]:
         if p["name"] == name:
             return int(p["id"])
@@ -76,11 +90,12 @@ def _policy_id(client, headers, name: str) -> int:
 
 
 def _attach_policy(client, headers, member_source: str, member_id: int, policy_id: int) -> None:
-    r = client.put(
-        f"{BASE}/members/{member_source}/{member_id}/policies",
-        headers=headers,
-        json={"policy_ids": [policy_id]},
-    )
+    with _admin_api_setup():
+        r = client.put(
+            f"{BASE}/members/{member_source}/{member_id}/policies",
+            headers=headers,
+            json={"policy_ids": [policy_id]},
+        )
     assert r.status_code == 200, r.text
 
 
@@ -154,15 +169,17 @@ def test_flag_on_limit_caps_assignment(rbac_enforcement_on):
     client = world["client"]
     h = admin_headers(world)
     disp_id = _policy_id(client, h, "Dispatcher")
-    members = client.get(f"{BASE}/members", headers=h).json()
+    with _admin_api_setup():
+        members = client.get(f"{BASE}/members", headers=h).json()
     disp_ptm = next(m for m in members if m["email"] == "rbac-api-dispatcher@example.test")
     mid = disp_ptm["member_id"]
     _attach_policy(client, h, "tenant", mid, disp_id)
-    lim = client.put(
-        f"{BASE}/members/tenant/{mid}/limits",
-        headers=h,
-        json={"limits": {"t_assign": "Off"}},
-    )
+    with _admin_api_setup():
+        lim = client.put(
+            f"{BASE}/members/tenant/{mid}/limits",
+            headers=h,
+            json={"limits": {"t_assign": "Off"}},
+        )
     assert lim.status_code == 200, lim.text
     trip_id = _create_trip(client, h)
     r = client.put(

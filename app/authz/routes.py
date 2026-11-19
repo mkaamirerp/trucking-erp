@@ -390,3 +390,76 @@ ROUTE_BINDINGS = _index(_rows())
 
 def binding_for(method: str, path: str) -> RouteBinding:
     return ROUTE_BINDINGS[(method.upper(), path)]
+
+
+# --- Fail-closed route classification (rows 19/20) --------------------------------------------------------------
+# With ``casbin_enforcement`` on, the route gate lets a request through only if its exact (METHOD, path) is
+#   1. in PUBLIC_ROUTES (needs no sign-in, no tenant; each route keeps whatever checks it does itself),
+#   2. in SELF_SERVICE_ROUTES (signed in with a resolved tenant, no capability: acts only on the caller's own data), or
+#   3. bound to a capability in ROUTE_BINDINGS (``binding.pair`` set).
+# Everything else is denied (403 AUTHZ_FORBIDDEN, reason ``route_not_bound``), including a method that has no binding on a
+# path whose other methods are bound, and ``binding.pair is None`` rows that are not listed above (e.g. DELETE
+# /loads/{load_id}, kind ``domain_policy_unresolved``). A new route is therefore denied until someone classifies it.
+_P = f"{_API}/public"
+_A = f"{_API}/auth"
+
+PUBLIC_ROUTES: dict[tuple[str, str], str] = {
+    # Infrastructure: probes and the landing page, nothing tenant-specific.
+    ("GET", "/healthz"): "liveness probe",
+    ("GET", f"{_API}/healthz"): "liveness probe",
+    ("GET", f"{_API}/health"): "liveness probe",
+    ("GET", "/"): "landing redirect, no data",
+    # Sign-in flow: cannot require a session because it creates, refreshes or ends one.
+    ("POST", f"{_A}/login"): "sign-in; verifies credentials itself",
+    ("POST", f"{_A}/login-step-up/issue"): "sign-in step-up code; verifies the login challenge itself",
+    ("POST", f"{_A}/login-step-up/verify"): "sign-in step-up code; verifies the login challenge itself",
+    ("POST", f"{_A}/refresh"): "session refresh; verifies the refresh token itself",
+    ("POST", f"{_A}/logout"): "clears the caller's own cookies, reads no data",
+    ("POST", f"{_A}/forgot-password"): "password reset request, caller has no session",
+    ("POST", f"{_A}/reset-password"): "password reset, authorised by the emailed token",
+    ("POST", f"{_A}/accept-invite"): "invite acceptance, authorised by the invite token",
+    # Platform operator sign-in (the platform console itself is NOT public).
+    ("POST", f"{_API}/platform/auth/login"): "platform operator sign-in",
+    ("POST", f"{_API}/platform/auth/resend-code"): "platform operator sign-in code",
+    ("POST", f"{_API}/platform/auth/verify-code"): "platform operator sign-in code",
+    # Public workspace sign-up and intake: visitors have no account yet; each route validates its own signup/intake token.
+    ("GET", f"{_P}/tenant/{{slug}}"): "public company lookup for the sign-in page",
+    ("GET", f"{_P}/check-slug-availability"): "sign-up form check",
+    ("GET", f"{_P}/check-signup-email"): "sign-up form check",
+    ("GET", f"{_P}/check-signup-phone"): "sign-up form check",
+    ("GET", f"{_P}/signup/draft"): "sign-up draft, signup token",
+    ("POST", f"{_P}/signup"): "sign-up",
+    ("POST", f"{_P}/verify-otp"): "sign-up code",
+    ("POST", f"{_P}/resend-otp"): "sign-up code",
+    ("POST", f"{_P}/cancel-signup"): "sign-up draft, signup token",
+    ("POST", f"{_P}/company-setup/w9-upload"): "company setup, signup token",
+    ("GET", f"{_P}/company-setup/document"): "company setup, signup token",
+    ("GET", f"{_P}/company-setup/prefill"): "company setup, signup token",
+    ("POST", f"{_P}/company-setup"): "company setup, signup token",
+    ("GET", f"{_P}/workspace-intake/check-email"): "workspace intake, intake token",
+    ("POST", f"{_P}/workspace-intake"): "workspace intake, intake token",
+    ("POST", f"{_P}/workspace-intake/consume"): "workspace intake, intake token",
+    ("GET", f"{_P}/workspace-intake/session"): "workspace intake, intake token",
+    # Provider webhooks: the caller is Google/Microsoft; each handler verifies the provider signature or client state.
+    ("POST", f"{_API}/webhooks/gmail/pubsub"): "Google Pub/Sub push, verified by the handler",
+    ("GET", f"{_API}/webhooks/microsoft-graph"): "Microsoft Graph validation handshake",
+    ("POST", f"{_API}/webhooks/microsoft-graph"): "Microsoft Graph notification, verified by client state",
+}
+
+# Signed-in, tenant resolved, no capability: the route only reads or changes the caller's own record.
+SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GET", f"{_API}/me"),
+        ("PATCH", f"{_API}/me/preferences"),
+        ("POST", f"{_API}/auth/workspaces"),
+    }
+)
+
+# Starlette routes that are not APIRoute and cannot carry a dependency (the gate does not see them).
+NON_API_ROUTES: dict[str, str] = {
+    "/openapi.json": "FastAPI schema route",
+    "/docs": "FastAPI Swagger UI",
+    "/docs/oauth2-redirect": "FastAPI Swagger UI redirect",
+    "/redoc": "FastAPI ReDoc",
+    "/static": "static files mount",
+}
