@@ -32,7 +32,7 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 20 | Change | Auth & Access | app/deps/fuel_rbac.py | Fold legacy role checks into Casbin; keep Fuel business rules | **OPEN** |  |
 | 21 | Change | Auth & Access | workspace_role, CurrentUser.role, TENANT_* | Use access_level vocabulary; migrate claim, schema and readers together | **OPEN** |  |
 | 22 | Keep | Auth & Access | meta.py (/meta/roles) | Keep as is | **KEEP** |  |
-| 23 | Change | Loads | load_lab (router, model, schemas, 9 services, LoadLabPage.tsx) | Remove old experimental pipeline after full dependency and data review | **PARTIAL** | Code removed (owner approved 2026-11-19), not deployed; 2 Lab tables kept, drop migration awaits owner approval. See row23-load-lab-removed report. |
+| 23 | Change | Loads | load_lab (router, model, schemas, 9 services, LoadLabPage.tsx) | Remove old experimental pipeline after full dependency and data review | **PARTIAL** | Code removed (owner approved 2026-11-19), not deployed; drop migration pp23a written (see row23-drop-lab-tables report), not applied to any live DB. |
 | 24 | Change | Loads | load_workspace_drafts* | load_drafts* (optional; only if meaning and API migrations justify it) | **OPEN** |  |
 | 25 | Keep | Loads | Casbin loads.custody and trips.custody | Keep as is | **KEEP** |  |
 | 26 | Change | Trips & Dispatch | dispatch.py (/dispatch/board), DeprecatedDispatchPage.tsx | Retire old board when new Dispatch journey is proven equivalent | **OPEN** |  |
