@@ -499,7 +499,7 @@ async def test_assignment_rejects_suspended_and_disabled_person(
     tenant_session: AsyncSession,
     demo_tenant_id: int,
 ):
-    from app.models.driver import Driver
+    from app.models.person import PersonRole
     from app.services.trips import person_assignment_block_reason
 
     suffix = uuid.uuid4().hex[:8]
@@ -514,20 +514,16 @@ async def test_assignment_rejects_suspended_and_disabled_person(
             )
             tenant_session.add(person)
             await tenant_session.flush()
-            drv = Driver(
-                tenant_id=demo_tenant_id,
-                person_id=person.id,
-                is_active=True,
+            tenant_session.add(
+                PersonRole(tenant_id=demo_tenant_id, person_id=person.id, role_code="DRIVER", is_active=True)
             )
-            tenant_session.add(drv)
             await tenant_session.commit()
-            await tenant_session.refresh(drv)
-            created.append((int(person.id), int(drv.id)))
+            created.append((int(person.id), int(person.id)))
             reason = await person_assignment_block_reason(tenant_session, demo_tenant_id, int(person.id))
             assert reason is not None
             assert "not ACTIVE" in reason
     finally:
         for pid, did in created:
-            await tenant_session.execute(delete(Driver).where(Driver.id == did))
+            await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == pid))
             await tenant_session.execute(delete(Person).where(Person.id == pid))
         await tenant_session.commit()

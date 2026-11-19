@@ -24,7 +24,7 @@ from app.core.integration_db_guard import (
     assert_tenant_database_url_allowed,
     database_name_from_url,
 )
-from app.models.driver import Driver
+from app.models.person import PEOPLE_STATUS_ACTIVE, Person, PersonRole
 from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.schemas.load import LoadCreate, LoadResponse, LoadStopCreate
@@ -122,9 +122,11 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
                 )
             tenant_id = int(tenant_id)
             suffix = uuid.uuid4().hex[:8]
-            driver = Driver(
+            driver = Person(
                 tenant_id=tenant_id,
-                is_active=True,
+                first_name="Vis",
+                last_name=f"Driver{suffix[:4]}",
+                status=PEOPLE_STATUS_ACTIVE,
             )
             truck = Truck(
                 tenant_id=tenant_id,
@@ -138,6 +140,8 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
                 status="active",
             )
             db.add_all([driver, truck, trailer])
+            await db.flush()
+            db.add(PersonRole(tenant_id=tenant_id, person_id=driver.id, role_code="DRIVER", is_active=True))
             await db.flush()
             driver_id, truck_id, trailer_id = int(driver.id), int(truck.id), int(trailer.id)
 
@@ -156,7 +160,7 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
             planned = await create_planned_trip(
                 db,
                 tenant_id,
-                driver_id=driver_id,
+                person_id=driver_id,
                 load_ids=[int(planned_load.id)],
             )
             trip_ids.append(int(planned.id))
@@ -172,7 +176,7 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
                 tenant_id,
                 int(active_trip.id),
                 TripAssignmentBody(
-                    driver_id=driver_id,
+                    person_id=driver_id,
                     truck_id=truck_id,
                     trailer_id=trailer_id,
                 ),
@@ -190,7 +194,7 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
             for load_id in load_ids:
                 load = await get_load(db, tenant_id, load_id)
                 assert load is not None
-                assert load.driver_id is None
+                assert load.person_id is None
                 assert load.truck_id is None
                 assert load.trailer_id is None
                 rows.append(LoadResponse.model_validate(load))
@@ -230,6 +234,7 @@ async def test_load_get_trip_read_model_planned_assigned_and_none() -> None:
             if truck_id is not None:
                 await db.execute(text("DELETE FROM trucks WHERE id = :id"), {"id": truck_id})
             if driver_id is not None:
-                await db.execute(text("DELETE FROM drivers WHERE id = :id"), {"id": driver_id})
+                await db.execute(text("DELETE FROM person_roles WHERE person_id = :id"), {"id": driver_id})
+                await db.execute(text("DELETE FROM people WHERE id = :id"), {"id": driver_id})
             await db.commit()
         await engine.dispose()

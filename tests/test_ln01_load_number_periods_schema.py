@@ -22,7 +22,7 @@ def script() -> ScriptDirectory:
 
 
 def test_ln01_is_parent_of_eq01_on_the_single_line(script: ScriptDirectory) -> None:
-    assert script.get_heads() == ["pp23a_drop_load_lab_tables"]
+    assert script.get_heads() == ["pp01a_retire_drivers_table"]
     assert script.get_revision(EQ01_X5).down_revision == LN01_X5
 
 

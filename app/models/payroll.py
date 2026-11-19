@@ -4,11 +4,13 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CHAR,
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     Numeric,
     String,
@@ -114,12 +116,18 @@ class PayRunItem(Base):
 
 class PayProfile(Base):
     __tablename__ = "pay_profiles"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_pay_profiles_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    driver_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("drivers.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
 
     pay_type: Mapped[str] = mapped_column(String(20), nullable=False)  # per_mile, hourly, percentage, salary
     rate_amount: Mapped[Decimal | None] = mapped_column(Numeric(12, 4), nullable=True)
@@ -142,15 +150,21 @@ class PayProfile(Base):
 
 class PayEntry(Base):
     __tablename__ = "pay_entries"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_pay_entries_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     pay_period_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("pay_periods.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    driver_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("drivers.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     pay_profile_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("pay_profiles.id", ondelete="SET NULL"), nullable=True, index=True
     )

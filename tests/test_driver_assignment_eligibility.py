@@ -16,8 +16,7 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver import Driver
-from app.models.person import Person
+from app.models.person import Person, PersonRole
 from app.models.person_application import PersonApplication
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.services.trips import DRIVER_NOT_ASSIGNABLE
@@ -139,16 +138,14 @@ class _Fixtures:
                     intake_payload={"first_name": "Elig", "last_name": f"T{sfx}"},
                 )
             )
-        drv = Driver(
-            tenant_id=self.tenant_id,
-            person_id=person.id,
-            is_active=is_active,
-            termination_date=termination_date,
+        # The drivers table is retired: a driver is a Person holding the DRIVER role; the id is the person id.
+        person.termination_date = termination_date
+        self.s.add(
+            PersonRole(tenant_id=self.tenant_id, person_id=person.id, role_code="DRIVER", is_active=is_active)
         )
-        self.s.add(drv)
         await self.s.commit()
-        self.driver_ids.append(int(drv.id))
-        return int(drv.id)
+        self.driver_ids.append(int(person.id))
+        return int(person.id)
 
     async def cleanup(self) -> None:
         await self.s.rollback()
@@ -157,9 +154,8 @@ class _Fixtures:
                 text("UPDATE trips SET driver_id = NULL WHERE tenant_id = :t AND id = ANY(:ids)"),
                 {"t": self.tenant_id, "ids": self.trip_ids},
             )
-        if self.driver_ids:
-            await self.s.execute(delete(Driver).where(Driver.id.in_(self.driver_ids)))
         if self.person_ids:
+            await self.s.execute(delete(PersonRole).where(PersonRole.person_id.in_(self.person_ids)))
             await self.s.execute(delete(PersonApplication).where(PersonApplication.person_id.in_(self.person_ids)))
             await self.s.execute(delete(Person).where(Person.id.in_(self.person_ids)))
         await self.s.commit()
@@ -248,7 +244,7 @@ class TestDriverAssignmentEligibility:
             trip_id = await _new_no_load_trip(client, fx)
             assert (await _assign(client, trip_id, d_id)).status_code == 200
             await tenant_session.execute(
-                text("UPDATE drivers SET is_active = false, termination_date = CURRENT_DATE WHERE id = :id"),
+                text("UPDATE people SET termination_date = CURRENT_DATE WHERE id = :id"),
                 {"id": d_id},
             )
             await tenant_session.commit()

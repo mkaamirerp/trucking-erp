@@ -1,14 +1,11 @@
-"""Operational driver labels for payee minting — avoids circular imports with people_workspace."""
+"""Payee display label for a person who is a driver (the ``drivers`` table is retired)."""
 
 from __future__ import annotations
 
-from app.models.driver import Driver
 from app.models.person import Person
 
 
-def operational_driver_payee_display_name(driver: Driver, person: Person | None) -> str:
-    """Payee display label when minting from an operational driver row (People canonical when linked)."""
-    from app.schemas.driver import driver_row_to_list_out
-
-    row = driver_row_to_list_out(driver, person=person)
-    return f"{row.first_name} {row.last_name}".strip() or f"Driver {driver.id}"
+def operational_driver_payee_display_name(person: Person | None, person_id: int) -> str:
+    """Payee display label when minting a payee for a driver-role person."""
+    name = f"{(person.first_name or '').strip()} {(person.last_name or '').strip()}".strip() if person else ""
+    return name or f"Person {person_id}"

@@ -16,7 +16,6 @@ from app.authz.rbac_effective import resolve_effective_access
 from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME
 from app.authz.rbac_validate import validate_cell_value, validate_limit_cap
 from app.deps.admin import TENANT_ADMIN_ROLES, is_tenant_admin
-from app.models.driver import Driver
 from app.models.person import Person, PersonRole
 from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant
@@ -859,11 +858,7 @@ async def get_member_person_link(
             )
         )
     )
-    driver_id = await tenant_db.scalar(
-        select(Driver.id)
-        .where(Driver.tenant_id == tenant_id, Driver.person_id == person.id)
-        .limit(1)
-    )
+    driver_id = int(person.id) if any(str(r).upper() == "DRIVER" for r in role_codes) else None
     application_id = await tenant_db.scalar(
         select(PersonApplication.id)
         .where(

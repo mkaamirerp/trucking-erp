@@ -16,7 +16,7 @@ from app.dependencies.authz import require_tenant_admin
 from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
-from app.models.driver import Driver
+from app.models.person import Person
 from app.models.person_work_details import PersonWorkDetails
 from app.models.load import Load
 from app.models.payee import (
@@ -245,44 +245,36 @@ async def generate_pay_run(
             loads_res = await db.execute(select(Load).where(Load.tenant_id == tenant_id, Load.id.in_(load_ids)))
             loads_by_id = {row.id: row for row in loads_res.scalars().all()}
 
-        driver_ids = {e.driver_id for e in entries_list}
-        driver_map = {}
-        if driver_ids:
-            drivers_res = await db.execute(
-                select(Driver).where(Driver.id.in_(driver_ids), Driver.tenant_id == tenant_id)
-            )
-            driver_objs = list(drivers_res.scalars().all())
-            driver_map = {d.id: d for d in driver_objs}
-
+        person_ids = {e.person_id for e in entries_list}
         people_by_id: dict = {}
-        if driver_map:
-            from app.services.operational_driver_display import operational_driver_payee_display_name
-            from app.services.people_workspace import batch_people_for_operational_drivers
-
-            people_by_id = await batch_people_for_operational_drivers(
-                db, tenant_id, list(driver_map.values())
+        payee_by_person: dict = {}
+        if person_ids:
+            people_res = await db.execute(
+                select(Person).where(Person.id.in_(person_ids), Person.tenant_id == tenant_id)
             )
+            people_by_id = {p.id: p for p in people_res.scalars().all()}
+            payees_res = await db.execute(
+                select(Payee).where(Payee.person_id.in_(person_ids), Payee.tenant_id == tenant_id)
+            )
+            payee_by_person = {py.person_id: py for py in payees_res.scalars().all()}
+        from app.services.operational_driver_display import operational_driver_payee_display_name
 
         items = []
         for e in entries_list:
-            driver = driver_map.get(e.driver_id)
-            payee_id = driver.payee_id if driver else None
-            if not payee_id:
-                if not driver:
-                    raise run_error(
-                        f"Driver {e.driver_id} missing payee",
-                        "PAYRUN_DRIVER_NOT_FOUND",
-                        status.HTTP_404_NOT_FOUND,
+            person = people_by_id.get(e.person_id)
+            if person is None:
+                raise run_error(
+                    f"Person {e.person_id} not found",
+                    "PAYRUN_DRIVER_NOT_FOUND",
+                    status.HTTP_404_NOT_FOUND,
+                )
+            payee = payee_by_person.get(e.person_id)
+            if payee is None:
+                ext = await db.scalar(
+                    select(PersonWorkDetails).where(
+                        PersonWorkDetails.tenant_id == tenant_id,
+                        PersonWorkDetails.person_id == person.id,
                     )
-                ext = (
-                    await db.scalar(
-                        select(PersonWorkDetails).where(
-                            PersonWorkDetails.tenant_id == tenant_id,
-                            PersonWorkDetails.person_id == driver.person_id,
-                        )
-                    )
-                    if driver.person_id is not None
-                    else None
                 )
                 try:
                     worker_type = worker_type_for_employment_relationship(
@@ -290,25 +282,22 @@ async def generate_pay_run(
                     )
                 except ValueError:
                     raise run_error(
-                        f"Driver {driver.id} has no payee and no company-driver/owner-operator classification",
+                        f"Person {person.id} has no payee and no company-driver/owner-operator classification",
                         "PAYRUN_PAYEE_CLASSIFICATION_REQUIRED",
                         status.HTTP_409_CONFLICT,
                     )
-                person = (
-                    people_by_id.get(int(driver.person_id)) if driver.person_id is not None else None
-                )
-                display_name = operational_driver_payee_display_name(driver, person)
                 payee = Payee(
                     tenant_id=tenant_id,
                     payee_type=PayeeType.DRIVER,
                     worker_type=worker_type,
-                    display_name=display_name,
+                    display_name=operational_driver_payee_display_name(person, int(person.id)),
+                    person_id=person.id,
                     is_active=True,
                 )
                 db.add(payee)
                 await db.flush()
-                driver.payee_id = payee.id
-                payee_id = payee.id
+                payee_by_person[e.person_id] = payee
+            payee_id = payee.id
             amt = e.amount
             if amt is None:
                 amt = (e.quantity or Decimal("0")) * (e.rate_amount or Decimal("0"))

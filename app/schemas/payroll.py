@@ -50,7 +50,7 @@ class PayPeriodOut(PayPeriodBase):
 
 
 class PayProfileBase(BaseModel):
-    driver_id: int
+    person_id: int
     pay_type: str
     rate_amount: Optional[Decimal] = Field(default=None, gt=Decimal("0"))
     rate_unit: Optional[str] = Field(default=None, max_length=30)
@@ -115,7 +115,7 @@ class PayProfileOut(PayProfileBase):
 
 class PayEntryBase(BaseModel):
     pay_period_id: int
-    driver_id: int
+    person_id: int
     work_date: date
     pay_profile_id: Optional[int] = None
     entry_type: str
@@ -172,7 +172,7 @@ class PayEntryOut(PayEntryBase):
 
 
 class PayDriverSummary(BaseModel):
-    driver_id: int
+    person_id: int
     miles: Decimal = Decimal("0")
     hours: Decimal = Decimal("0")
     earnings: Decimal = Decimal("0")

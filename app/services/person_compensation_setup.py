@@ -8,11 +8,10 @@ from typing import Any
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.driver import Driver
 from app.models.person_work_details import PersonWorkDetails
 from app.models.enums import GrossCalcType, PayeeType, WorkerType
 from app.models.payee import CompensationProfile, Payee
-from app.models.person import Person
+from app.models.person import PEOPLE_STATUS_ACTIVE, Person, PersonRole
 from app.models.person_application import PersonApplication
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.services.operational_driver_display import operational_driver_payee_display_name
@@ -61,18 +60,23 @@ def _profile_covers(p: CompensationProfile, work_date: date) -> bool:
 
 async def _get_operational_driver_for_person(
     db: AsyncSession, *, tenant_id: int, person_id: int, include_provisional: bool = False
-) -> Driver | None:
-    """Active operational driver; ``include_provisional`` also accepts the inactive, non-terminated
-    row created for combined-mode setup before approval (application-scoped callers only)."""
-    stmt = select(Driver).where(Driver.tenant_id == tenant_id, Driver.person_id == person_id)
+) -> Person | None:
+    """The person when they are a working driver (the ``drivers`` table is retired): ACTIVE, not terminated,
+    with an active DRIVER role. ``include_provisional`` (application-scoped callers, combined-mode setup before
+    approval) only requires a non-terminated person who holds the DRIVER role, active or not."""
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    if person is None or person.termination_date is not None:
+        return None
+    role_stmt = select(PersonRole.id).where(
+        PersonRole.tenant_id == tenant_id,
+        PersonRole.person_id == person_id,
+        func.upper(PersonRole.role_code) == "DRIVER",
+    )
     if include_provisional:
-        stmt = stmt.where(Driver.termination_date.is_(None)).order_by(
-            Driver.is_active.desc(), Driver.id.asc()
-        )
-    else:
-        stmt = stmt.where(Driver.is_active.is_(True)).order_by(Driver.id.asc())
-    res = await db.scalars(stmt)
-    return res.first()
+        return person if await db.scalar(role_stmt.limit(1)) is not None else None
+    if person.status != PEOPLE_STATUS_ACTIVE:
+        return None
+    return person if await db.scalar(role_stmt.where(PersonRole.is_active.is_(True)).limit(1)) is not None else None
 
 
 def _person_display_name(person: Person) -> str:
@@ -84,19 +88,10 @@ def _norm_name(value: str | None) -> str:
 
 
 async def _get_payee_for_person(
-    db: AsyncSession, *, tenant_id: int, person_id: int, op_driver: Driver | None = None
+    db: AsyncSession, *, tenant_id: int, person_id: int, op_driver: Person | None = None
 ) -> Payee | None:
-    """Role-neutral payee lookup: payees.person_id first; legacy drivers.payee_id only as a read fallback."""
-    payee = await db.scalar(
-        select(Payee).where(Payee.tenant_id == tenant_id, Payee.person_id == person_id)
-    )
-    if payee is not None:
-        return payee
-    if op_driver is not None and op_driver.payee_id:
-        legacy = await db.get(Payee, op_driver.payee_id)
-        if legacy is not None and legacy.tenant_id == tenant_id and legacy.person_id in (None, person_id):
-            return legacy
-    return None
+    """Role-neutral payee lookup by payees.person_id."""
+    return await db.scalar(select(Payee).where(Payee.tenant_id == tenant_id, Payee.person_id == person_id))
 
 
 async def _find_or_create_payee_for_person(
@@ -104,24 +99,20 @@ async def _find_or_create_payee_for_person(
     *,
     tenant_id: int,
     person_id: int,
-    op_driver: Driver,
+    op_driver: Person,
     worker_type: WorkerType | None,
 ) -> Payee:
-    """Find the person's payee (or create it), keep payees.person_id / drivers.payee_id linked and the label current."""
-    person = await db.get(Person, person_id)
-    if person is None or int(person.tenant_id) != tenant_id:
-        person = None
-    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)
+    """Find the person's payee (or create it) and keep payees.person_id and the label current."""
+    person = op_driver if int(op_driver.tenant_id) == tenant_id and int(op_driver.id) == person_id else None
+    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id)
     if payee is None:
-        if op_driver.payee_id:
-            raise ValueError("payee_not_found")
         if worker_type is None:
             raise ValueError("driver_classification_required_for_payee")
         payee = Payee(
             tenant_id=tenant_id,
             payee_type=PayeeType.DRIVER,
             worker_type=worker_type,
-            display_name=operational_driver_payee_display_name(op_driver, person),
+            display_name=operational_driver_payee_display_name(person, person_id),
             person_id=person_id,
             is_active=True,
         )
@@ -136,8 +127,6 @@ async def _find_or_create_payee_for_person(
             label = _person_display_name(person)
             if label and payee.display_name != label:
                 payee.display_name = label
-    if op_driver.payee_id != payee.id:
-        op_driver.payee_id = payee.id
     await db.flush()
     return payee
 
@@ -368,8 +357,8 @@ async def apply_people_workspace_compensation_correction(
     """
     People workspace: correct payee + open compensation profile for the person's active operational driver.
 
-    * Requires an active operational `drivers` row for the person.
-    * If `drivers.payee_id` is null, creates a payee only when `person_work_details` exists (worker type).
+    * Requires the person to be an active driver (ACTIVE, active DRIVER role).
+    * If the person has no payee, creates one only when `person_work_details` exists (worker type).
     * If payee exists and extension exists, refreshes `payees.worker_type` from extension; if extension is missing,
       leaves `payees.worker_type` unchanged (correction-only path).
     """

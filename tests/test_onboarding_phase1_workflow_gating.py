@@ -19,7 +19,6 @@ from app.core.db_url import to_async_pg_url
 from app.main import app
 from app.routers.application_onboarding import _is_driver_workflow_application, _sanitize_intake_for_workflow
 from app.models.application_access_token import ApplicationAccessToken
-from app.models.driver import Driver
 from app.models.person_application import PersonApplication
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from tests.support.integration_auth import (
@@ -305,10 +304,14 @@ class TestOnboardingPhase1ApprovalDriverEntities:
             (await tenant_session.scalar(select(PersonApplication.person_id).where(PersonApplication.id == app_id))) or 0
         )
         assert person_id > 0
-        n_drivers = await tenant_session.scalar(
-            select(func.count()).select_from(Driver).where(Driver.tenant_id == demo_tenant_id, Driver.person_id == person_id)
+        from app.models.person import PersonRole as _PR
+
+        n_driver_roles = await tenant_session.scalar(
+            select(func.count()).select_from(_PR).where(
+                _PR.tenant_id == demo_tenant_id, _PR.person_id == person_id, func.upper(_PR.role_code) == "DRIVER"
+            )
         )
-        assert int(n_drivers or 0) == 0
+        assert int(n_driver_roles or 0) == 0
 
         from app.models.person import Person, PersonRole
 

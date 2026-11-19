@@ -17,10 +17,9 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver import Driver
 from app.models.enums import GrossCalcType, PayeeType, SettlementFrequency, WorkerType
 from app.models.payee import CompensationProfile, Payee
-from app.models.person import Person
+from app.models.person import Person, PersonRole
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -147,16 +146,11 @@ class TestPeopleWorkspaceCompensation:
         )
         tenant_session.add(p)
         await tenant_session.flush()
-        drv = Driver(
-            tenant_id=demo_tenant_id,
-            person_id=p.id,
-            is_active=True,
-        )
-        tenant_session.add(drv)
+        tenant_session.add(PersonRole(tenant_id=demo_tenant_id, person_id=p.id, role_code="DRIVER", is_active=True))
         await tenant_session.commit()
         await tenant_session.refresh(p)
         pid = int(p.id)
-        drv_id = int(drv.id)
+        drv_id = pid
         try:
             r = await client.patch(
                 f"/api/v1/people/{pid}/compensation-setup",
@@ -166,7 +160,7 @@ class TestPeopleWorkspaceCompensation:
             assert r.status_code == 409, r.text
             assert "payee" in r.text.lower() or "classification" in r.text.lower()
         finally:
-            await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
+            await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == drv_id))
             await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
             await tenant_session.commit()
 
@@ -192,17 +186,12 @@ class TestPeopleWorkspaceCompensation:
             payee_type=PayeeType.DRIVER,
             worker_type=WorkerType.EMPLOYEE_DRIVER,
             display_name=f"C M{suffix}",
+            person_id=p.id,
             is_active=True,
         )
         tenant_session.add(payee)
         await tenant_session.flush()
-        drv = Driver(
-            tenant_id=demo_tenant_id,
-            person_id=p.id,
-            payee_id=payee.id,
-            is_active=True,
-        )
-        tenant_session.add(drv)
+        tenant_session.add(PersonRole(tenant_id=demo_tenant_id, person_id=p.id, role_code="DRIVER", is_active=True))
         await tenant_session.flush()
         prof = CompensationProfile(
             tenant_id=demo_tenant_id,
@@ -222,7 +211,7 @@ class TestPeopleWorkspaceCompensation:
         await tenant_session.commit()
         await tenant_session.refresh(p)
         pid = int(p.id)
-        drv_id = int(drv.id)
+        drv_id = pid
         payee_id = int(payee.id)
         prof_id = int(prof.id)
         try:
@@ -257,7 +246,7 @@ class TestPeopleWorkspaceCompensation:
             assert data["person"]["compensation"]["effective_from"] == today.isoformat()
         finally:
             await tenant_session.execute(delete(CompensationProfile).where(CompensationProfile.payee_id == payee_id))
-            await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
+            await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == drv_id))
             await tenant_session.execute(delete(Payee).where(Payee.id == payee_id))
             await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
             await tenant_session.commit()
@@ -289,17 +278,16 @@ class TestCompensationEffectiveDating:
                 insurance_commercial_approved=False,
             )
         )
-        drv = Driver(tenant_id=tenant_id, person_id=p.id, is_active=True)
-        session.add(drv)
+        session.add(PersonRole(tenant_id=tenant_id, person_id=p.id, role_code="DRIVER", is_active=True))
         await session.commit()
-        return int(p.id), int(drv.id)
+        return int(p.id), int(p.id)
 
     async def _cleanup(self, session: AsyncSession, tenant_id: int, person_id: int, driver_id: int) -> None:
         from app.models.person_work_details import PersonWorkDetails
 
         await session.rollback()
-        payee_id = await session.scalar(select(Driver.payee_id).where(Driver.id == driver_id))
-        await session.execute(delete(Driver).where(Driver.id == driver_id))
+        payee_id = await session.scalar(select(Payee.id).where(Payee.person_id == person_id))
+        await session.execute(delete(PersonRole).where(PersonRole.person_id == person_id))
         if payee_id:
             await session.execute(delete(CompensationProfile).where(CompensationProfile.payee_id == payee_id))
             await session.execute(delete(Payee).where(Payee.id == payee_id))

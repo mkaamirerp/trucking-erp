@@ -13,7 +13,7 @@ from app.dependencies.authz import require_tenant_admin
 from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
-from app.models.driver import Driver
+from app.models.person import Person
 from app.models.payroll import PayEntry, PayPeriod, PayProfile
 from app.deps.auth import get_current_user
 from app.schemas.payroll import (
@@ -208,8 +208,8 @@ async def close_pay_period(
 
 
 # ---- Pay Profiles ----
-async def _get_driver_or_404(db: AsyncSession, tenant_id: int, driver_id: int) -> Driver:
-    driver = await db.scalar(select(Driver).where(Driver.id == driver_id, Driver.tenant_id == tenant_id))
+async def _get_driver_or_404(db: AsyncSession, tenant_id: int, person_id: int) -> Person:
+    driver = await db.scalar(select(Person).where(Person.id == person_id, Person.tenant_id == tenant_id))
     if not driver:
         raise payroll_error("Driver not found", "PAYROLL_DRIVER_NOT_FOUND", status.HTTP_404_NOT_FOUND)
     return driver
@@ -218,7 +218,7 @@ async def _get_driver_or_404(db: AsyncSession, tenant_id: int, driver_id: int) -
 async def _profile_overlap_exists(
     db: AsyncSession,
     tenant_id: int,
-    driver_id: int,
+    person_id: int,
     effective_start: date,
     effective_end: date | None,
     exclude_id: int | None = None,
@@ -226,7 +226,7 @@ async def _profile_overlap_exists(
     new_end = effective_end or effective_start
     stmt = select(PayProfile).where(
         PayProfile.tenant_id == tenant_id,
-        PayProfile.driver_id == driver_id,
+        PayProfile.person_id == person_id,
         PayProfile.is_active.is_(True),
         PayProfile.effective_start <= new_end,
         or_(PayProfile.effective_end.is_(None), PayProfile.effective_end >= effective_start),
@@ -248,10 +248,10 @@ async def create_pay_profile(
     tenant_id: int = Depends(require_tenant),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    await _get_driver_or_404(db, tenant_id, payload.driver_id)
+    await _get_driver_or_404(db, tenant_id, payload.person_id)
 
     if await _profile_overlap_exists(
-        db, tenant_id, payload.driver_id, payload.effective_start, payload.effective_end
+        db, tenant_id, payload.person_id, payload.effective_start, payload.effective_end
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -260,7 +260,7 @@ async def create_pay_profile(
 
     profile = PayProfile(
         tenant_id=tenant_id,
-        driver_id=payload.driver_id,
+        person_id=payload.person_id,
         pay_type=payload.pay_type,
         rate_amount=payload.rate_amount,
         rate_unit=payload.rate_unit,
@@ -281,12 +281,12 @@ async def create_pay_profile(
 async def list_pay_profiles(
     tenant_id: int = Depends(require_tenant),
     db: AsyncSession = Depends(get_tenant_db),
-    driver_id: int | None = None,
+    person_id: int | None = None,
     include_inactive: bool = False,
 ):
     stmt = select(PayProfile).where(PayProfile.tenant_id == tenant_id)
-    if driver_id is not None:
-        stmt = stmt.where(PayProfile.driver_id == driver_id)
+    if person_id is not None:
+        stmt = stmt.where(PayProfile.person_id == person_id)
     if not include_inactive:
         stmt = stmt.where(PayProfile.is_active.is_(True))
     stmt = stmt.order_by(PayProfile.id.desc())
@@ -330,7 +330,7 @@ async def update_pay_profile(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="effective_end cannot be before start")
 
     if new_active and await _profile_overlap_exists(
-        db, tenant_id, profile.driver_id, new_start, new_end, exclude_id=profile.id
+        db, tenant_id, profile.person_id, new_start, new_end, exclude_id=profile.id
     ):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -423,12 +423,12 @@ async def create_pay_entry(
             "work_date falls inside a closed pay period", "PAYROLL_PERIOD_CLOSED", status.HTTP_409_CONFLICT
         )
 
-    await _get_driver_or_404(db, tenant_id, payload.driver_id)
+    await _get_driver_or_404(db, tenant_id, payload.person_id)
 
     profile = None
     if payload.pay_profile_id is not None:
         profile = await _get_pay_profile_or_404(db, tenant_id, payload.pay_profile_id)
-        if profile.driver_id != payload.driver_id:
+        if profile.person_id != payload.person_id:
             raise payroll_error("Pay profile does not match driver", "PAYROLL_PROFILE_MISMATCH", status.HTTP_400_BAD_REQUEST)
         if not profile.is_active:
             raise payroll_error("Pay profile is inactive", "PAYROLL_PROFILE_INACTIVE", status.HTTP_400_BAD_REQUEST)
@@ -441,7 +441,7 @@ async def create_pay_entry(
     entry = PayEntry(
         tenant_id=tenant_id,
         pay_period_id=payload.pay_period_id,
-        driver_id=payload.driver_id,
+        person_id=payload.person_id,
         pay_profile_id=payload.pay_profile_id,
         work_date=payload.work_date,
         entry_type=payload.entry_type,
@@ -471,14 +471,14 @@ async def list_pay_entries(
     tenant_id: int = Depends(require_tenant),
     db: AsyncSession = Depends(get_tenant_db),
     pay_period_id: int | None = Query(default=None),
-    driver_id: int | None = None,
+    person_id: int | None = None,
     include_inactive: bool = False,
 ):
     if pay_period_id is None:
         raise payroll_error("pay_period_id is required", "PAYROLL_BAD_REQUEST", status.HTTP_400_BAD_REQUEST)
     stmt = select(PayEntry).where(PayEntry.tenant_id == tenant_id, PayEntry.pay_period_id == pay_period_id)
-    if driver_id is not None:
-        stmt = stmt.where(PayEntry.driver_id == driver_id)
+    if person_id is not None:
+        stmt = stmt.where(PayEntry.person_id == person_id)
     if not include_inactive:
         stmt = stmt.where(PayEntry.is_active.is_(True))
     stmt = stmt.order_by(PayEntry.id.desc())
@@ -551,7 +551,7 @@ async def summarize_pay_period(
 
     stmt = (
         select(
-            PayEntry.driver_id,
+            PayEntry.person_id,
             func.coalesce(
                 func.sum(case((PayEntry.entry_type == "MILES", PayEntry.quantity), else_=Decimal("0"))), Decimal("0")
             ).label("miles"),
@@ -589,17 +589,17 @@ async def summarize_pay_period(
             PayEntry.is_active.is_(True),
             PayEntry.status != "VOID",
         )
-        .group_by(PayEntry.driver_id)
+        .group_by(PayEntry.person_id)
     )
 
     res = await db.execute(stmt)
     totals: list[PayDriverSummary] = []
     for row in res.all():
-        driver_id, miles, hours, earnings, deductions = row
+        person_id, miles, hours, earnings, deductions = row
         net = (earnings or Decimal("0")) - (deductions or Decimal("0"))
         totals.append(
             PayDriverSummary(
-                driver_id=driver_id,
+                person_id=person_id,
                 miles=miles or Decimal("0"),
                 hours=hours or Decimal("0"),
                 earnings=earnings or Decimal("0"),

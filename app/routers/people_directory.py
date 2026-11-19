@@ -71,10 +71,9 @@ from app.services.people_workspace import (
     people_active_only_filter,
     resolve_hire_packet_file,
     people_search_filter,
-    person_has_active_driver_role,
     set_person_status,
     validate_people_core_patch_field_value,
-    sync_operational_drivers_core_from_person,
+    person_has_active_driver_role,
     write_people_patch_audit,
 )
 
@@ -803,7 +802,11 @@ async def patch_person_core(
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
-    synced = await sync_operational_drivers_core_from_person(db, tenant_id=tenant_id, person=person)
+    synced = (
+        [int(person.id)]
+        if await person_has_active_driver_role(db, tenant_id=tenant_id, person_id=int(person.id))
+        else []
+    )
 
     try:
         await db.flush()

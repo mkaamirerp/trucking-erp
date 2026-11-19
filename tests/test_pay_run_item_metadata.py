@@ -79,9 +79,9 @@ class _FakeSession:
         self.committed = True
 
 
-def _entry(entry_type, amount, driver_id=7):
+def _entry(entry_type, amount, person_id=7):
     return SimpleNamespace(
-        driver_id=driver_id, entry_type=entry_type, amount=Decimal(amount), quantity=None,
+        person_id=person_id, entry_type=entry_type, amount=Decimal(amount), quantity=None,
         rate_amount=None, reference_code="",
     )
 
@@ -92,10 +92,16 @@ def _run(status=PayRunStatus.GENERATED):
 
 @pytest.mark.asyncio
 async def test_generate_maps_deduction_negative_and_net_matches_period_summary():
-    driver = SimpleNamespace(id=7, payee_id=55, person_id=None, first_name="A", last_name="B")
+    person = SimpleNamespace(id=7, first_name="A", last_name="B")
+    payee = SimpleNamespace(id=55, person_id=7)
     db = _FakeSession(
         scalars=[_run(), SimpleNamespace(status="CLOSED")],
-        executes=[[], [_entry("GROSS", "1000.00"), _entry("DEDUCTION", "150.00"), _entry("ADJUSTMENT", "-20.00")], [driver]],
+        executes=[
+            [],
+            [_entry("GROSS", "1000.00"), _entry("DEDUCTION", "150.00"), _entry("ADJUSTMENT", "-20.00")],
+            [person],
+            [payee],
+        ],
     )
     out = await generate_pay_run(run_id=3, tenant_id=1, db=db)
     assert out.item_count == 3 and db.committed
@@ -121,10 +127,10 @@ async def test_generate_refuses_finalized_run():
 
 @pytest.mark.asyncio
 async def test_generate_no_payee_unknown_classification_fails_without_employee_default():
-    driver = SimpleNamespace(id=7, payee_id=None, person_id=None, first_name="A", last_name="B")
+    person = SimpleNamespace(id=7, first_name="A", last_name="B")
     db = _FakeSession(
-        scalars=[_run(), SimpleNamespace(status="CLOSED")],
-        executes=[[], [_entry("GROSS", "10.00")], [driver]],
+        scalars=[_run(), SimpleNamespace(status="CLOSED"), None],
+        executes=[[], [_entry("GROSS", "10.00")], [person], []],
     )
     with pytest.raises(HTTPException) as exc:
         await generate_pay_run(run_id=3, tenant_id=1, db=db)
@@ -135,13 +141,13 @@ async def test_generate_no_payee_unknown_classification_fails_without_employee_d
 
 @pytest.mark.asyncio
 async def test_generate_no_payee_owner_operator_gets_owner_operator_payee():
-    driver = SimpleNamespace(id=7, payee_id=None, person_id=12, first_name="A", last_name="B")
+    person = SimpleNamespace(id=12, first_name="A", last_name="B")
     ext = SimpleNamespace(employment_relationship_type="owner_operator")
     db = _FakeSession(
         scalars=[_run(), SimpleNamespace(status="CLOSED"), ext],
-        executes=[[], [_entry("GROSS", "10.00")], [driver]],
+        executes=[[], [_entry("GROSS", "10.00", person_id=12)], [person], []],
     )
     await generate_pay_run(run_id=3, tenant_id=1, db=db)
     payees = [o for o in db.added if type(o).__name__ == "Payee"]
     assert len(payees) == 1 and payees[0].worker_type == WorkerType.OWNER_OPERATOR_LEASED_ON
-    assert driver.payee_id == 501
+    assert payees[0].person_id == 12

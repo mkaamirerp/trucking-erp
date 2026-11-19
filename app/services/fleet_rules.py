@@ -8,7 +8,6 @@ from fastapi import HTTPException, status
 from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.driver import Driver
 from app.models.person import PEOPLE_STATUS_ACTIVE, Person, PersonRole
 
 # A driver is a person with an active DRIVER role (person_roles) and an active drivers row linked by person_id.
@@ -91,11 +90,9 @@ def owner_candidate_stmt(tenant_id: int):
     """Active drivers (as people): the only people who can be the owner of an owner-operator unit."""
     return (
         select(Person)
-        .join(Driver, (Driver.tenant_id == Person.tenant_id) & (Driver.person_id == Person.id))
         .where(
             Person.tenant_id == tenant_id,
             Person.status == PEOPLE_STATUS_ACTIVE,
-            Driver.is_active.is_(True),
             exists(
                 select(1).where(
                     PersonRole.tenant_id == Person.tenant_id,

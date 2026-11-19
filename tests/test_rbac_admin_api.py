@@ -450,16 +450,7 @@ def test_member_person_linked_through_tenant_user(rbac_api_world):
             ),
             {"tid": tid, "pid": person_id},
         )
-        driver_id = conn.execute(
-            text(
-                """
-                INSERT INTO drivers (tenant_id, is_active, person_id, created_at, updated_at)
-                VALUES (:tid, true, :pid, now(), now())
-                RETURNING id
-                """
-            ),
-            {"tid": tid, "pid": person_id},
-        ).scalar_one()
+        driver_id = person_id  # the drivers table is retired: a driver is a person with the DRIVER role
         app_id = conn.execute(
             text(
                 """

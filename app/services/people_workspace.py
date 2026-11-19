@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.utils.auth_identity import normalize_auth_email
 
-from app.models.driver import Driver
 from app.models.person_work_details import PersonWorkDetails
 from app.models.person import (
     PEOPLE_STATUS_ACTIVE,
@@ -186,38 +185,41 @@ def person_primary_phone_for_display(person: Person) -> str | None:
 OPERATIONAL_DRIVER_ROLE_CODE = "DRIVER"
 
 
-def apply_people_first_dispatch_roster_filters(stmt, *, tenant_id: int, include_inactive: bool):
-    """Restrict dispatch driver reads: legacy unlinked ``drivers`` or People ACTIVE + DRIVER role.
+def dispatch_roster_stmt(*, tenant_id: int, include_inactive: bool):
+    """Dispatch roster: people holding the DRIVER role. Default: ACTIVE people with an active DRIVER role.
 
-    ``driver_id`` remains the persistence key; roster eligibility follows ``people.status`` when linked.
+    The roster id is the Person id (``drivers`` table retired); assignment uses it directly.
     """
-    if include_inactive:
-        return stmt
-    active_driver_role = (
+    has_driver_role = exists(
         select(1)
         .select_from(PersonRole)
         .where(
-            PersonRole.tenant_id == tenant_id,
-            PersonRole.person_id == Driver.person_id,
-            PersonRole.is_active.is_(True),
+            PersonRole.tenant_id == Person.tenant_id,
+            PersonRole.person_id == Person.id,
             func.upper(PersonRole.role_code) == OPERATIONAL_DRIVER_ROLE_CODE,
-        )
-        .correlate(Driver)
-    )
-    return stmt.outerjoin(
-        Person,
-        and_(Person.tenant_id == Driver.tenant_id, Person.id == Driver.person_id),
-    ).where(
-        or_(
-            and_(Driver.person_id.is_(None), Driver.is_active.is_(True)),
-            and_(
-                Driver.person_id.isnot(None),
-                Driver.is_active.is_(True),
-                Person.status == PEOPLE_STATUS_ACTIVE,
-                exists(active_driver_role),
-            ),
+            *([] if include_inactive else [PersonRole.is_active.is_(True)]),
         )
     )
+    stmt = select(Person).where(Person.tenant_id == tenant_id, has_driver_role)
+    if not include_inactive:
+        stmt = stmt.where(Person.status == PEOPLE_STATUS_ACTIVE, Person.termination_date.is_(None))
+    return stmt.order_by(Person.id.desc())
+
+
+def person_to_roster_row(person: Person, cdl: object | None = None):
+    """Roster list row for a Person (``DriverListOut`` shape; id == person_id)."""
+    from types import SimpleNamespace
+
+    from app.schemas.driver import driver_row_to_list_out
+
+    stub = SimpleNamespace(
+        id=int(person.id),
+        person_id=int(person.id),
+        hire_date=person.hire_date,
+        termination_date=person.termination_date,
+        is_active=person.status == PEOPLE_STATUS_ACTIVE,
+    )
+    return driver_row_to_list_out(stub, person=person, cdl=cdl)
 
 
 def trip_driver_display_name(first_name: str | None, last_name: str | None) -> str | None:
@@ -238,45 +240,6 @@ def trip_driver_display_name_from_join(
     if driver_person_id is not None and person_first is not None:
         return trip_driver_display_name(person_first, person_last)
     return trip_driver_display_name(driver_first, driver_last)
-
-
-async def batch_people_for_operational_drivers(
-    db: AsyncSession,
-    tenant_id: int,
-    drivers: list[Driver],
-) -> dict[int, Person]:
-    """Batch-load ``people`` rows for operational drivers that have ``person_id`` set."""
-    person_ids = {int(d.person_id) for d in drivers if d.person_id is not None}
-    if not person_ids:
-        return {}
-    rows = list(
-        (
-            await db.scalars(
-                select(Person).where(
-                    Person.tenant_id == tenant_id,
-                    Person.id.in_(person_ids),
-                )
-            )
-        ).all()
-    )
-    return {int(p.id): p for p in rows}
-
-
-def operational_driver_contact_for_read_model(
-    driver: Driver,
-    person: Person | None,
-) -> dict[str, str | int | None]:
-    """Nested driver / dispatch label contact fields; People canonical when linked."""
-    from app.schemas.driver import driver_row_to_list_out
-
-    row = driver_row_to_list_out(driver, person=person)
-    return {
-        "id": int(driver.id),
-        "first_name": row.first_name,
-        "last_name": row.last_name,
-        "phone": row.phone,
-        "email": row.email,
-    }
 
 
 def workflow_intake_dict(app: PersonApplication) -> dict:
@@ -661,21 +624,18 @@ def validate_people_core_patch_field_value(key: str, new_val: object) -> None:
             raise ValueError("tax_id_type_invalid")
 
 
-async def sync_operational_drivers_core_from_person(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    person: Person,
-) -> list[int]:
-    """Return active linked ``drivers.id`` values; **does not** copy People contact onto ``drivers`` (D1 stop-write)."""
-    result = await db.scalars(
-        select(Driver.id).where(
-            Driver.tenant_id == tenant_id,
-            Driver.person_id == person.id,
-            Driver.is_active.is_(True),
+async def person_has_driver_role(db: AsyncSession, *, tenant_id: int, person_id: int) -> bool:
+    """True when the person holds (or held) the DRIVER role, active or not."""
+    row = await db.scalar(
+        select(PersonRole.id)
+        .where(
+            PersonRole.tenant_id == tenant_id,
+            PersonRole.person_id == person_id,
+            func.upper(PersonRole.role_code) == "DRIVER",
         )
+        .limit(1)
     )
-    return [int(x) for x in result.all()]
+    return row is not None
 
 
 async def person_has_active_driver_role(
@@ -857,21 +817,25 @@ async def build_people_detail_out(
             insurance_commercial_approved=bool(ext.insurance_commercial_approved),
         )
 
-    drv_result = await db.scalars(
-        select(Driver).where(
-            Driver.tenant_id == tenant_id,
-            Driver.person_id == person.id,
-        ).order_by(Driver.id.asc())
-    )
     operational: list[OperationalDriverSummary] = []
-    for d in drv_result.all():
+    if await person_has_driver_role(db, tenant_id=tenant_id, person_id=int(person.id)):
+        from app.models.payee import Payee
+        from app.services.person_compensation_setup import compensation_storage_available
+
+        payee_id = (
+            await db.scalar(
+                select(Payee.id).where(Payee.tenant_id == tenant_id, Payee.person_id == person.id).limit(1)
+            )
+            if await compensation_storage_available(db)
+            else None
+        )
         operational.append(
             OperationalDriverSummary(
-                driver_id=int(d.id),
-                is_active=bool(d.is_active),
+                driver_id=int(person.id),
+                is_active=person.status == PEOPLE_STATUS_ACTIVE and person.termination_date is None,
                 first_name=person.first_name,
                 last_name=person.last_name,
-                payee_id=int(d.payee_id) if d.payee_id is not None else None,
+                payee_id=int(payee_id) if payee_id is not None else None,
             )
         )
 

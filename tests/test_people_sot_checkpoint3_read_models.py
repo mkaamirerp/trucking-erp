@@ -2,10 +2,7 @@
 
 from types import SimpleNamespace
 
-from app.services.people_workspace import (
-    operational_driver_contact_for_read_model,
-    trip_driver_display_name_from_join,
-)
+from app.services.people_workspace import trip_driver_display_name_from_join
 
 
 def test_trip_driver_display_name_prefers_people_when_linked() -> None:
@@ -77,74 +74,6 @@ def test_operational_driver_payee_display_name_uses_people() -> None:
 
     from app.services.operational_driver_display import operational_driver_payee_display_name
 
-    driver = SimpleNamespace(
-        id=9,
-        person_id=1,
-        first_name="Stale",
-        last_name="Copy",
-        email=None,
-        phone=None,
-        hire_date=None,
-        is_active=True,
-        termination_date=None,
-        issuing_country=None,
-        issuing_region=None,
-        license_number=None,
-        license_class=None,
-        license_issue_date=None,
-        license_expiry_date=None,
-    )
-    person = SimpleNamespace(
-        first_name="Canonical",
-        last_name="Person",
-        email=None,
-        phone=None,
-    )
-    assert operational_driver_payee_display_name(driver, person) == "Canonical Person"
-
-
-def test_operational_driver_contact_uses_mobile_when_primary_phone_blank() -> None:
-    from types import SimpleNamespace
-
-    from app.services.people_workspace import operational_driver_contact_for_read_model
-
-    driver = SimpleNamespace(
-        id=7,
-        person_id=99,
-    )
-    person = SimpleNamespace(
-        first_name="Canonical",
-        last_name="Person",
-        email="canonical@example.test",
-        phone=None,
-        mobile_phone="5555550199",
-        home_phone=None,
-        work_phone=None,
-    )
-    out = operational_driver_contact_for_read_model(driver, person)
-    assert out["phone"] == "5555550199"
-
-
-def test_operational_driver_contact_for_read_model_matches_driver_api() -> None:
-    from types import SimpleNamespace
-
-    driver = SimpleNamespace(
-        id=7,
-        person_id=99,
-        first_name="Stale",
-        last_name="Copy",
-        email="stale@example.test",
-        phone="111",
-    )
-    person = SimpleNamespace(
-        first_name="Canonical",
-        last_name="Person",
-        email="canonical@example.test",
-        phone="222",
-    )
-    out = operational_driver_contact_for_read_model(driver, person)
-    assert out["first_name"] == "Canonical"
-    assert out["last_name"] == "Person"
-    assert out["email"] == "canonical@example.test"
-    assert out["phone"] == "222"
-    assert out["id"] == 7
+    person = SimpleNamespace(first_name="Canonical", last_name="Person")
+    assert operational_driver_payee_display_name(person, 1) == "Canonical Person"
+    assert operational_driver_payee_display_name(None, 5) == "Person 5"

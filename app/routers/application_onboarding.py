@@ -37,7 +37,6 @@ from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.models.application_access_token import ApplicationAccessToken
-from app.models.driver import Driver
 from app.models.platform import PlatformTenant
 from app.models.person import Person, PersonRole
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
@@ -497,54 +496,14 @@ async def _upsert_operational_driver_for_person(
     person: Person,
     *,
     activate: bool,
-) -> Driver:
-    """Create or refresh the tenant `drivers` row for dispatch (approved operational roster).
-
-    PersonApplication and intake payloads are not the operational roster; this row is the
-    dispatch-facing roster entry materialized when a DRIVER application is approved.
-    Match key: (tenant_id, person_id). If multiple rows exist (legacy duplicates), the lowest ``id``
-    is the canonical survivor and is updated in place; all other matching rows are soft-retired
-    (``is_active=False``) so only one active operational driver remains per person per tenant.
-
-    ``activate=False`` (combined-mode setup before approval) creates a provisional *inactive* row
-    and never changes ``is_active`` on an existing row. A terminated survivor is refused: rehire is
-    a separate workflow.
-    """
-    result = await db.scalars(
-        select(Driver)
-        .where(
-            Driver.tenant_id == tenant_id,
-            Driver.person_id == person.id,
-        )
-        .order_by(Driver.id.asc())
-    )
-    rows = list(result.all())
-    op_driver = rows[0] if rows else None
-    if op_driver is not None and op_driver.termination_date is not None:
+) -> None:
+    """Guard only: the ``drivers`` roster table is retired (row 1); the dispatch roster is people with the
+    DRIVER role, so approval writes no roster row. A terminated person is refused: rehire is a separate workflow."""
+    if person.termination_date is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This person's driver record is terminated. Rehire is a separate workflow; approval will not reactivate it.",
+            detail="This person is terminated. Rehire is a separate workflow; approval will not reactivate them.",
         )
-
-    if op_driver is None:
-        op_driver = Driver(
-            tenant_id=tenant_id,
-            person_id=person.id,
-            is_active=activate,
-        )
-        db.add(op_driver)
-    else:
-        # Legacy duplicate `drivers` rows: keep lowest-id survivor active; soft-retire the rest (no hard delete).
-        for dup in rows[1:]:
-            dup.is_active = False
-
-        op_driver.tenant_id = tenant_id
-        op_driver.person_id = person.id
-        if activate:
-            op_driver.is_active = True
-
-    await db.flush()
-    return op_driver
 
 
 async def _ensure_person_entities_for_application(
@@ -706,7 +665,7 @@ async def _ensure_person_entities_for_application(
                 )
             )
 
-    # Operational Driver row: DRIVER workflow + DRIVER approval role only
+    # DRIVER workflow + DRIVER approval role only (no roster row any more; guard only)
     if materialize_driver_extension:
         await db.flush()
         # PersonApplication is intake/review state only; `drivers` is the dispatch roster.
