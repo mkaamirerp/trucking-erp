@@ -80,6 +80,23 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
+### Owner decision — module administrator access policies and individual tailoring (2026-11-19)
+
+**Approved business design:** “Admin” is not automatically a universal company-wide business-access level. Company access policies may be defined for a specific business area and responsibility, e.g. **Payroll Admin**, **Payroll Clerk**, **Fuel Admin**, **Toll Admin**, **Dispatcher**, and separately **Company Admin**. These examples are **named software access policies**, **not new occupational `person_roles` codes** and not automatic grants from an employment title.
+
+- **Onboarding:** Choose the Person's occupational role(s) as already defined in People/Onboarding, and explicitly assign the appropriate software access policies and permissions **during review, before final approval**. At final approval, the chosen assignments are established as part of the existing Combined/Segmented hiring workflow. First permitted login uses those approved permissions; **no separate RBAC approval**.
+- **Policies are reusable starting points:** Payroll Admin may have broad permissions **within Payroll**, while Payroll Clerk may have only permitted tasks, for example View and selected entry functions. Neither title automatically grants access to unrelated Fuel, Dispatch or company settings.
+- **Multiple access policies per person:** an authorized administrator may add policies, e.g. **Payroll Admin + Fuel Viewer** or **Payroll Admin + Fuel Admin**, with their normal included permissions. The existing **one primary policy plus additional policies** design remains.
+- **Tailoring stays on the selected Person:** under **People → selected person → Roles & access**, the administrator may remove specific inherited permissions for that Person (e.g. Dispatcher cannot view customer Rate Confirmation; Payroll Admin can view Fuel but cannot edit/process Fuel). **This must not modify the shared policy template or other People who hold it.**
+- **Personal restrictions override all policy grants** to that Person, including when a second policy would otherwise grant the same function. Backend authorization must enforce the same denial; hiding the button alone is insufficient.
+- **Administrative labels are scoped:** **Payroll Admin** means administrator of Payroll functions granted by that specific access policy; **Fuel Admin** means administrator of assigned Fuel functions. Neither means `TENANT_ADMIN`, platform/system authority or permission to grant other people access. **Company Admin** and access-delegation privileges require their own separately reviewed authority and safety rules.
+- **Business actions remain explicit**: “Full access” to a module is a reviewed set of its allowed functions, not permission to circumvent payroll finalization, tenant isolation, custody, audit or other business invariants.
+- **Current implementation differs:** `stored_policy_decision()` currently gives qualifying tenant admin roles immediate full matrix access and `resolver.py` ignores limits for those roles. This is a **code/design mismatch requiring separate approved migration**; do not treat this documented business rule as an implemented restriction.
+
+**Decision scope:** This confirms department-scoped administrator access policies, explicit multi-policy assignment and per-person restriction of inherited permissions. It does **not** create occupational role codes, prescribe the exact Payroll/Fuel capability catalog, resolve Company Admin privilege delegation or authorize code, schema, policy, deployment or enforcement-flag changes.
+
+---
+
 ## 4. Casbin shape
 
 Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = data area / field), **action** (`act`) → allow / deny.
