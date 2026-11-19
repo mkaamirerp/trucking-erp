@@ -263,6 +263,12 @@ Covers correction revert chains, malformed payloads, storage orphans, session-sa
 
 ---
 
+## Fuel processed-row verified links and inline correction (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] In processed Fuel list, show card's **last four digits** beside Unit (verified card identity, not account-number guess); verify **each row** against its card/person/date, Fleet truck, owner/payee, charge treatment and any actual required Payroll/Settlement line. **Green** = automatic full pass; **orange** = audited administrator inline mapping repair followed by full pass; **no check** = unresolved/mismatch. Admin can correct effective operational mapping on the row after Process; preserve original provider evidence and prior financial events, correct dated master assignments when applicable, and revalidate downstream without rewriting closed settlements or source-money values. Keep candidate, verified link, settled and paid separate. Code/API/UI/RBAC/integration and audit tests require separately approved design and implementation. See Fuel MASTER §3.G, Payroll MASTER §2, GPTMASTER decision 11.
+
+---
+
 ## Fuel Card Adjustments — provider-authorized corrections
 
 **Status:** TODO — future Fuel operationalization; do not pull into the current BVD source-review milestone.
