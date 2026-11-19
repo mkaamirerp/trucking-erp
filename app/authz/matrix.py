@@ -39,7 +39,6 @@ UNMAPPED_MODULES: tuple[tuple[str, str], ...] = (
     ("brokers", "/api/v1/brokers"),
     ("customs_brokers", "/api/v1/customs-brokers"),
     ("terminals", "/api/v1/terminals"),
-    ("load_lab", "/api/v1/load-lab"),
     ("email_intake", "/api/v1/email-threads"),
 )
 

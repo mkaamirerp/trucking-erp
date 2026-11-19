@@ -10,61 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.extraction_field_learning import (
-    ORIGIN_LOAD_LAB_RUN,
     ExtractionFieldLearningEvent,
 )
-from app.models.load_lab import LoadLabExtractionRun
 
 log = logging.getLogger(__name__)
-
-
-def _ctx_contract(pr: dict[str, Any] | None) -> str | None:
-    c = (pr or {}).get("context")
-    if not isinstance(c, dict):
-        return None
-    v = c.get("load_lab_response_contract")
-    return v if isinstance(v, str) else None
-
-
-def parser_version_for_load_lab_run(run: LoadLabExtractionRun) -> str:
-    parts = [
-        run.parser_version or "",
-        run.semantic_schema_version or "",
-        run.schema_version or "",
-    ]
-    return "|".join(p for p in parts if p)[:120] or "unknown"
-
-
-def _extract_paths(extracted: dict[str, Any]) -> list[tuple[str, Any]]:
-    out: list[tuple[str, Any]] = [
-        ("extracted.broker_name_snapshot", extracted.get("broker_name_snapshot")),
-        ("extracted.broker_load_reference", extracted.get("broker_load_reference")),
-        ("extracted.broker_contact_email_snapshot", extracted.get("broker_contact_email_snapshot")),
-        ("extracted.rate", extracted.get("rate")),
-        ("extracted.miles", extracted.get("miles")),
-        ("extracted.estimated_weight", extracted.get("estimated_weight")),
-        ("extracted.commodity", extracted.get("commodity")),
-        ("extracted.temperature_requirement", extracted.get("temperature_requirement")),
-        ("extracted.equipment_type", extracted.get("equipment_type")),
-        ("extracted.trailer_type", extracted.get("trailer_type")),
-    ]
-    stops = extracted.get("stops")
-    if isinstance(stops, list):
-        for i, s in enumerate(stops[:4]):
-            if not isinstance(s, dict):
-                continue
-            for k in (
-                "city",
-                "state_or_province",
-                "postal_code",
-                "facility_name",
-                "stop_type",
-                "street",
-                "appointment_date",
-                "appointment_time_text",
-            ):
-                out.append((f"extracted.stops.{i}.{k}", s.get(k)))
-    return out
 
 
 def _to_jsonable(v: Any) -> Any:
@@ -75,59 +24,6 @@ def _to_jsonable(v: Any) -> Any:
     if isinstance(v, (list, tuple)):
         return [_to_jsonable(x) for x in v[:50]]
     return str(v)[:2000]
-
-
-async def record_extraction_field_learning_load_lab_ai_snapshot(
-    db: AsyncSession,
-    *,
-    tenant_id: int,
-    run: LoadLabExtractionRun,
-    parse_response: dict[str, Any] | None,
-) -> None:
-    """
-    `ai_proposed` rows: proposed_value_json set, final_value_json null (until operator confirms elsewhere).
-    """
-    if not parse_response or not isinstance(parse_response, dict):
-        return
-    ex = parse_response.get("extracted")
-    if not isinstance(ex, dict):
-        return
-    contract = _ctx_contract(parse_response) or "truckerjson"
-    meta: dict[str, Any] = {
-        "semantic_schema_version": run.semantic_schema_version,
-        "semantic_prompt_version": run.semantic_prompt_version,
-    }
-    pd = parse_response.get("parse_diagnostics")
-    if isinstance(pd, dict) and "critical_extraction_v1_1_guardrails" in pd:
-        meta["guardrail_count"] = len(pd.get("critical_extraction_v1_1_guardrails") or [])
-
-    pv = parser_version_for_load_lab_run(run)
-    for field_path, raw in _extract_paths(ex):
-        db.add(
-            ExtractionFieldLearningEvent(
-                tenant_id=tenant_id,
-                origin_type=ORIGIN_LOAD_LAB_RUN,
-                origin_id=run.id,
-                field_path=field_path,
-                event_kind="ai_proposed",
-                proposed_value_json=_to_jsonable(raw),
-                final_value_json=None,
-                previous_value_json=None,
-                source_label=None,
-                source_section=None,
-                source_text=None,
-                source_page=None,
-                response_contract=contract,
-                parser_version=pv,
-                correction_type=None,
-                event_meta=meta,
-                actor_user_id=run.created_by_platform_user_id,
-            )
-        )
-    try:
-        await db.flush()
-    except Exception:  # noqa: BLE001
-        log.exception("extraction field learning (load lab AI snapshot) flush failed (non-fatal)")
 
 
 async def record_extraction_field_learning_operator_event(

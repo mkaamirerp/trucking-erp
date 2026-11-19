@@ -1331,7 +1331,7 @@ function LoadWorkspacePage() {
       if (workspaceMode !== "manual" && isDraftWorkspace && (!draftIdFromRoute || !workspaceDraft)) return;
       // Local PDF duplicate review must complete BEFORE semantic AI and form hydration.
       if (!continueAnyway) setDuplicateReview(null);
-      // Load Lab / parser: hydrate commercial fields only — no trip creation, assignment, dispatch_trips, or dispatched status.
+      // Parser: hydrate commercial fields only — no trip creation, assignment, dispatch_trips, or dispatched status.
       setParseBusy(true);
       if (!continueAnyway) setToolbarMessage(null);
       const workspaceAtParseStart = currentWorkspaceFieldsRef.current();

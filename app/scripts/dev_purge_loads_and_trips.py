@@ -1,7 +1,7 @@
 """
 Dev playground only: remove all loads, trips, and load/trip operational rows for one tenant.
 
-Does NOT delete drivers, brokers, fuel, tolls, fleet assets, people, or load_lab tables.
+Does NOT delete drivers, brokers, fuel, tolls, fleet assets or people.
 
 Guards:
   - Database name must be tenant_demo (override with ALLOWED_TENANT_DB=tenant_demo).

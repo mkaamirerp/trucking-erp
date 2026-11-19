@@ -26,7 +26,6 @@ import TripWorkspacePage from "./pages/TripWorkspacePage";
 import TripContainerPage from "./pages/trip-container/TripContainerPage";
 import TripsListPage from "./pages/TripsListPage";
 import FutureMovementPlansPage from "./pages/FutureMovementPlansPage";
-import LoadLabPage from "./pages/LoadLabPage";
 import ApplicationOnboardingAdminListPage from "./pages/ApplicationOnboardingAdminListPage";
 import ApplicationOnboardingAdminDetailPage from "./pages/ApplicationOnboardingAdminDetailPage";
 import PeopleWorkspacePage from "./pages/PeopleWorkspacePage";
@@ -235,14 +234,6 @@ function App() {
         element={
           <Layout>
             <LoadsListPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/loads/lab"
-        element={
-          <Layout>
-            <LoadLabPage />
           </Layout>
         }
       />
