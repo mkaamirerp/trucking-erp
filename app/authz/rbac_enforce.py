@@ -7,10 +7,11 @@ from typing import NoReturn
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.authz.casbin_stored import casbin_allowed, member_subject
+from app.authz.loader import PolicyLoadError
 from app.authz.policy_resolver import (
     MemberPolicySnapshot,
     PolicyCells,
-    capability_allowed,
     member_ref_from_current_user,
     membership_has_full_matrix_access,
 )
@@ -121,7 +122,17 @@ async def enforce_stored_rbac(
         )
         if snapshot is None:
             _closed("AUTHZ_UNAVAILABLE", "member_has_no_policy")
-        if not capability_allowed(snapshot, resource, action):
+        try:
+            allowed = casbin_allowed(
+                snapshot,
+                tenant_id=int(tenant_id),
+                subject=member_subject(member_ref.source, member_ref.member_id),
+                resource=resource,
+                action=action,
+            )
+        except PolicyLoadError:
+            _closed("AUTHZ_UNAVAILABLE", "policy_load_failed")
+        if not allowed:
             _closed("AUTHZ_FORBIDDEN", "capability_denied")
         return
     _closed("AUTHZ_UNAVAILABLE", "tenant_db_unavailable")

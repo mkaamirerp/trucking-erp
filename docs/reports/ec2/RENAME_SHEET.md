@@ -3,7 +3,7 @@
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`).
 
 **Rule:** one row at a time; rename the file and rewire what calls it; no other code change; a basic module-scoped test, not the whole suite; one report per row in `docs/reports/ec2/`. **Update the Status and Evidence columns in this file in the same commit as each row.**
-**Branch:** `people-slice-1`. **Last updated:** 2026-11-18. **Count:** 14 DONE, 4 PARTIAL (1, 8, 12, 17), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
+**Branch:** `people-slice-1`. **Last updated:** 2026-11-19. **Count:** 15 DONE, 3 PARTIAL (1, 8, 12), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
 
 Status: DONE = finished as the sheet describes; PARTIAL = the rename or first part is done, the rest is open; OPEN = not started; KEEP = owner said keep as is.
 Not in the table (owner has not picked them): `people.phone` / `zip_code` / `platform_user_id`, and the people_workspace onboarding approval code. Reports are named `docs/reports/ec2/<date>-rename-N-*` or `-rowN-*`.
@@ -26,7 +26,7 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 14 | Change | Onboarding | onboarding.py (/driver-license/*) | Retire legacy endpoints after confirming no consumers and replacing remaining driver writers | **DONE** | `3e792f8`; row14 report. |
 | 15 | Change | Onboarding | admin_onboarding.py | Use application_onboarding_admin.py if separating routers proves helpful | **DONE** | `c77cb9f`; row15 report. |
 | 16 | Change | Auth & Access | rbac_*.py, policy_resolver.py, matrix_items.py, rbac_policy.py, rbac_admin, rbacAdmin.ts, UserHubAccessTab.tsx, rbac tables, rbac_policy_enforcement flag, 33 matrix items | Retire second RBAC engine after Casbin parity; KEEP Access UI layout and rebuild backend on Casbin | **OPEN** |  |
-| 17 | Change | Auth & Access | AdminRolesPage.tsx (/admin/roles) | Rename to Access Policies, keep approved layout, connect to Casbin | **PARTIAL** | Renamed to AccessPoliciesPage: `44a04a4`, rename-3 report. Connect to Casbin still open: STOPPED for owner decision (design not approved), see row17 report. Owner decided: policies stored in a DB table. |
+| 17 | Change | Auth & Access | AdminRolesPage.tsx (/admin/roles) | Rename to Access Policies, keep approved layout, connect to Casbin | **DONE** | Renamed to AccessPoliciesPage: `44a04a4`, rename-3 report. Connected to Casbin: decisions via `casbin_stored.py`, policies in DB tables (owner decision 2026-11-19); switch `rbac_policy_enforcement` still off, not deployed. See row17-casbin-db-policies report. |
 | 18 | Change | Auth & Access | AdminUsersLegacyRedirect.tsx, ADMIN.USERS | Remove old redirect after checking links/bookmarks | **DONE** | `577dcdc`; row18 report. |
 | 19 | Change | Auth & Access | app/deps/admin.py and app/dependencies/authz.py | Consolidate authorization through Casbin after parity tests | **OPEN** |  |
 | 20 | Change | Auth & Access | app/deps/fuel_rbac.py | Fold legacy role checks into Casbin; keep Fuel business rules | **OPEN** |  |
