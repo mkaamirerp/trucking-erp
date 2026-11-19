@@ -6,6 +6,8 @@
 
 Related: pay stubs and settlements — [`../payroll_settlements/MASTER.md`](../payroll_settlements/MASTER.md); load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5.
 
+**Lease/rental company payments (owner decision 2026-11-18; future, not built):** Fleet classifications `company`, `leased`, `rental` incur **company-paid operating expenses** regardless of legal title; `owner_operator` operating expenses belong to the O/O settlement. In addition, leased/rented units require the company to pay the provider on the actual contract's schedule. Payroll/payment management tracks provider/payee, amount, due date, paid date and reference; Finance/AP payment execution and reconciliation remain undesigned. These are separate company obligations, not wages or O/O settlement deductions. Preserve provider/contract and payment audit history; no automatic payment capability is claimed. See [Fleet documentation](../assets_fleet/README.md) and [Payroll MASTER](../payroll_settlements/MASTER.md).
+
 ---
 
 ## 1. Company contact on business documents
