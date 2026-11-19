@@ -97,6 +97,29 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
+### Owner clarification — Owner, General Manager and shared access-role templates (2026-11-19)
+
+**Business hierarchy and naming**
+
+- **Company Owner / Owner Admin:** The authenticated company owner has **complete company-operational access** across all business areas and company administration. This is the highest **tenant/company** authority, not the separate platform-system administrator. Authentication, tenant isolation, legal/business validation and audit obligations still apply; “full access” is not permission to violate finalized-record or other domain rules.
+- **General Manager (GM) / Company Admin:** A distinct, assignable company-wide **software access policy** for a general manager, giving broad access to company modules and their authorized functions. Its boundaries, ability to change access policies, and whether person-specific restrictions can narrow it **remain to be decided**. Do not silently equate GM with the Owner or technical `TENANT_ADMIN` shortcut.
+- **Module managers/admins:** Reusable access-role/policy templates such as **Fuel Admin, Toll Admin, Dispatch Manager, Payroll Admin**, alongside narrower **Dispatcher, Payroll Clerk, Fuel Viewer** etc. An “Admin” suffix means broad permissions **for that module**, not all-company access.
+
+**Two distinct existing UI surfaces — retain and reuse both**
+
+1. **Company-wide Roles & Policies page (existing):** This is where the company **creates, copies, names and edits reusable software access-role templates** and their included business-function permissions. **Reuse and refine the current page rather than build a replacement.** Editing a shared custom template is intended to affect **everyone assigned to that same template**, subject to their own personal limits. This is not the selected-person override editor. Built-in/system-locked templates retain their protection; editing one may require making a company copy.
+2. **People → selected Person → Roles & access (existing profile location):** This is where the company **attaches multiple reusable access-role templates to one Person** and makes **person-specific exceptions** by unchecking/removing rights. Those exceptions affect **only that Person** and do not change the shared policy or everyone else assigned to it. Individual explicit restrictions override grants coming from any of that Person's attached policies.
+
+**Illustrative example:** A new dispatcher receives the reusable **Dispatcher** access policy during Onboarding. The company later discovers that dispatchers need an additional driver-related operation; an authorized policy manager updates the **shared Dispatcher template** on the existing Roles & Policies page, and that new permission is inherited by current/future assignees unless personally restricted. One particular dispatcher also receives **Fuel Admin** or another Fuel access policy; the person's Roles & access tab removes Edit/Delete/Process and leaves View, without altering the original Fuel template for other users. A narrower **Fuel Viewer** template can also be assigned when available; the person-level restriction is not a reason to create Dispatcher-1, Dispatcher-2, etc.
+
+**Onboarding integration:** Keep the approved **eight occupational application types/job roles** in [Onboarding MASTER](../application_onboarding/MASTER.md) and [People MASTER](../people/MASTER.md); do **not** silently add Fuel Admin, GM, Payroll Clerk or access-policy names as new `person_roles` codes or separate application types. Instead, the Onboarding review/approval workflow must provide a distinct **access-policy selector** where one or more already-defined company access templates and any specific personal restrictions are chosen. In Combined mode final approval is in Onboarding; in Segmented mode HR's approval is final in People. At that final approval the approved assignments become effective for first permitted login, with no secondary RBAC approval.
+
+**Implementation/verification boundary:** The existing policy API and custom policy-cell update code (`app/routers/rbac_admin.py`, `app/services/rbac_admin_service.py`) support shared template editing, and member assignments reference `policy_id`. **Do not claim the entire target end-to-end flow is already wired**: the People profile, Onboarding access selector, person/account mapping, real route enforcement, catalogue expansion, and policy edit propagation tests need investigation and separate authorization. Source `stored_policy_decision` currently grants legacy tenant admins full access regardless of member limits; this must be reconciled with the agreed distinction between Owner, GM and module managers.
+
+**Still open:** Whether a GM/Company Admin is personally restrictable in the same way as other non-owner policy holders; and the exact delegation and recovery controls for who may edit shared templates or another person's access. Do not assume a decision from job titles.
+
+---
+
 ## 4. Casbin shape
 
 Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = data area / field), **action** (`act`) → allow / deny.
