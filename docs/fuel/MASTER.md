@@ -61,6 +61,8 @@
 
 ### C. Historical identity, classification and financial responsibility
 
+**Locked owner decision (2026-11-18) — card assignment mismatch:** If evidence shows that a fuel card assigned to Person A was actually used by Person B, flag the transaction for administrator review. The dated card assignment is the normal identification starting point, but it must not silently override evidence of a different actual user. The administrator must confirm the actual Person before any deduction. Do not guess, automatically reassign responsibility or deduct from either Person while the mismatch remains unresolved. **Code gap:** this review-and-confirm flow requires verification and implementation approval; no code change is authorized here.
+
 **Locked business rule:** **Truck ownership, driver assignment and fuel responsibility are separate.** An owner-operator can own a truck while another driver operates it, and the carrier may pay the fuel under their agreement. Do not infer the responsible payee from the driver snapshot, owner label, or `is_company_driver` shortcut.
 
 **Required decision order:** transaction's source timestamp/timezone → effective historical vehicle/unit → effective ownership and O/O payee → effective **carrier/O/O fuel-responsibility agreement** → classification-specific responsibility → if `OWNER_OPERATOR` pays, effective O/O price rule → separately derived recoverable/settlement-candidate fields. Missing time, multiple matching agreements, ambiguous ownership, overlapping pricing rules or incompatible terms produce **REVIEW**, not a guess. Date-only local-time ambiguity must not select the wrong historical agreement.
