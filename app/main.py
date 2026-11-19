@@ -246,3 +246,9 @@ async def healthz():
 @app.get("/api/v1/healthz", include_in_schema=False)
 async def healthz_v1():
     return {"status": "ok", "service": "trucking-erp-api"}
+
+
+# One Casbin gate on every route that has a capability binding (rows 19/20). No-op while casbin_enforcement is off.
+from app.authz.route_gate import attach_route_gate  # noqa: E402
+
+attach_route_gate(app)

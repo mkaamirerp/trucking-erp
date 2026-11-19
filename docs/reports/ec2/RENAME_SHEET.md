@@ -3,7 +3,7 @@
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`).
 
 **Rule:** one row at a time; rename the file and rewire what calls it; no other code change; a basic module-scoped test, not the whole suite; one report per row in `docs/reports/ec2/`. **Update the Status and Evidence columns in this file in the same commit as each row.**
-**Branch:** `people-slice-1`. **Last updated:** 2026-11-19. **Count:** 19 DONE, 1 PARTIAL (12), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
+**Branch:** `people-slice-1`. **Last updated:** 2026-11-19. **Count:** 19 DONE, 3 PARTIAL (12, 19, 20), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
 
 Status: DONE = finished as the sheet describes; PARTIAL = the rename or first part is done, the rest is open; OPEN = not started; KEEP = owner said keep as is.
 Not in the table (owner has not picked them): `people.phone` / `zip_code` / `platform_user_id`, and the people_workspace onboarding approval code. Reports are named `docs/reports/ec2/<date>-rename-N-*` or `-rowN-*`.
@@ -28,8 +28,8 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 16 | Change | Auth & Access | rbac_*.py, policy_resolver.py, matrix_items.py, rbac_policy.py, rbac_admin, rbacAdmin.ts, UserHubAccessTab.tsx, rbac tables, rbac_policy_enforcement flag, 33 matrix items | Retire second RBAC engine after Casbin parity; KEEP Access UI layout and rebuild backend on Casbin | **DONE** | One `casbin_enforcement` switch, limits as Casbin deny rows, resolver allow/deny removed, files moved to `app/authz/access_policies/`; deployed to demo, switch still off. Report row16-done. |
 | 17 | Change | Auth & Access | AdminRolesPage.tsx (/admin/roles) | Rename to Access Policies, keep approved layout, connect to Casbin | **DONE** | Renamed to AccessPoliciesPage: `44a04a4`, rename-3 report. Connected to Casbin: decisions via `casbin_stored.py`, policies in DB tables (owner decision 2026-11-19); switch `rbac_policy_enforcement` still off, not deployed. See row17-casbin-db-policies report. |
 | 18 | Change | Auth & Access | AdminUsersLegacyRedirect.tsx, ADMIN.USERS | Remove old redirect after checking links/bookmarks | **DONE** | `577dcdc`; row18 report. |
-| 19 | Change | Auth & Access | app/deps/admin.py and app/dependencies/authz.py | Consolidate authorization through Casbin after parity tests | **OPEN** |  |
-| 20 | Change | Auth & Access | app/deps/fuel_rbac.py | Fold legacy role checks into Casbin; keep Fuel business rules | **OPEN** |  |
+| 19 | Change | Auth & Access | app/deps/admin.py and app/dependencies/authz.py | Consolidate authorization through Casbin after parity tests | **PARTIAL** | Phase A done (not switched on): one Casbin gate on every bound route (`route_gate.py`), enforced defaults parity-tested, `authorize_capability` shared by the pilots. Open: switch on, then remove `is_tenant_admin` checks (~100 sites in 17 files). Report rows19-20-casbin-gate. |
+| 20 | Change | Auth & Access | app/deps/fuel_rbac.py | Fold legacy role checks into Casbin; keep Fuel business rules | **PARTIAL** | Fuel routes are covered by the same gate (`fuel.*` bindings, admin contract kept). Open: switch on, then delete `fuel_rbac.py` (56 route uses, keep Fuel business rules). Report rows19-20-casbin-gate. |
 | 21 | Change | Auth & Access | workspace_role, CurrentUser.role, TENANT_* | Use access_level vocabulary; migrate claim, schema and readers together | **OPEN** |  |
 | 22 | Keep | Auth & Access | meta.py (/meta/roles) | Keep as is | **KEEP** |  |
 | 23 | Change | Loads | load_lab (router, model, schemas, 9 services, LoadLabPage.tsx) | Remove old experimental pipeline after full dependency and data review | **DONE** | Code removed `6be072fd`; tables dropped by `pp23a`, applied on demo only (0 rows in both tables before the drop); other companies not migrated yet. See row23 reports. |

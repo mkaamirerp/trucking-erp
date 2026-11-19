@@ -83,6 +83,7 @@ _DEMO_UNSAFE_FILE_PATTERNS = (
     (r"signup_flow|provision_integration_tenant|disposable_(?:tenant|platform|verification)|rbac_disposable", "creates throwaway companies"),
     (r"DISPATCH_S0_AUTHZ_PYTEST|platform_phase4c|integration_isolation_gate", "tests the throwaway-only isolation guard"),
     (r"custody_http|_first_driver_truck_trailer|_clear_open_memberships", "rewrites existing demo loads/trips and leaves terminals"),
+    (r"PO-12345|PO-DLV-1", "creates loads and uses load numbers without cleaning up (test_loads_v1)"),
 )
 _demo_skip_reasons: dict[str, str] = {}
 
@@ -109,9 +110,60 @@ def _install_demo_sql_guard() -> None:
             raise IntegrationIsolationError(f"demo mode refuses UPDATE without WHERE: {statement[:80]!r}")
 
 
+_DEMO_APPEND_ONLY_TABLES = frozenset({"audit_events", "tenant_audit_logs"})
+_demo_counts_before: dict[str, int] | None = None
+_demo_leaks: dict[str, tuple[int, int]] = {}
+
+
+def _demo_row_counts() -> dict[str, int] | None:
+    """Row count of every tenant_demo table (sync connection, read-only)."""
+    from sqlalchemy import create_engine, text
+
+    from app.core.db_url import to_sync_pg_url
+
+    raw = os.environ.get("TENANT_DATABASE_URL") or ""
+    if not raw:
+        return None
+    engine = create_engine(to_sync_pg_url(raw))
+    try:
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text(
+                    "select table_name, (xpath('/row/c/text()', query_to_xml(format("
+                    "'select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text::int "
+                    "from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'"
+                )
+            ).all()
+        return {name: int(n) for name, n in rows}
+    finally:
+        engine.dispose()
+
+
 def pytest_configure(config):  # noqa: ARG001
+    global _demo_counts_before
     if _demo_mode():
         _install_demo_sql_guard()
+        try:
+            _demo_counts_before = _demo_row_counts()
+        except Exception:  # noqa: BLE001  (no database reachable: unit-only run)
+            _demo_counts_before = None
+
+
+def pytest_sessionfinish(session, exitstatus):  # noqa: ARG001
+    """Demo mode: the run must leave demo's data as it found it (append-only audit tables excepted)."""
+    if not _demo_mode() or _demo_counts_before is None:
+        return
+    try:
+        after = _demo_row_counts() or {}
+    except Exception:  # noqa: BLE001
+        return
+    for table, before in _demo_counts_before.items():
+        if table in _DEMO_APPEND_ONLY_TABLES:
+            continue
+        if after.get(table, before) != before:
+            _demo_leaks[table] = (before, after.get(table, before))
+    if _demo_leaks and session.exitstatus == 0:
+        session.exitstatus = 3
 
 
 def pytest_collection_modifyitems(config, items):  # noqa: ARG001
@@ -133,6 +185,10 @@ def pytest_collection_modifyitems(config, items):  # noqa: ARG001
 
 
 def pytest_terminal_summary(terminalreporter):
+    if _demo_mode() and _demo_leaks:
+        terminalreporter.section("DEMO DATA CHANGED BY THIS RUN (tests must clean up; run failed)", red=True)
+        for table, (before, after) in sorted(_demo_leaks.items()):
+            terminalreporter.write_line(f"{table}: {before} -> {after}")
     if _demo_mode() and _demo_skip_reasons:
         terminalreporter.section("tests skipped on demo (run with --throwaway)")
         for path, why in sorted(_demo_skip_reasons.items()):

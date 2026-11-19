@@ -87,6 +87,7 @@ Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = dat
 - Admin roles keep the access they have today.
 - **One switch: `CASBIN_ENFORCEMENT`** (default **off**; row 16, replaces `CASBIN_LOAD_PILOT_ENFORCEMENT`, `CASBIN_DISPATCH_PILOT_ENFORCEMENT` and `RBAC_POLICY_ENFORCEMENT`). Gated routes: Loads view (`GET /api/v1/loads`, `GET /api/v1/loads/{id}`), create, update; trip create, trip assignment, trip schedule / movement plan, future movement plans.
 - When on, Casbin decides every gated request: the member's stored Access Policies first (company DB tables, `casbin_stored.py`); if none apply (not installed in the company, nothing attached) the shipped role defaults in `policy_prospective.csv` decide. Admin roles keep full access. A missing or invalid policy returns 403 `AUTHZ_UNAVAILABLE` (fail closed).
+- **Route gate (rows 19/20):** `app/authz/route_gate.py` attaches one Casbin gate to every route that has a binding in `app/authz/routes.py` (`attach_route_gate(app)` at the end of `main.py`). Switch off: no-op. Switch on: stored Access Policies, then the *enforced* role defaults (`load_enforced_policy`, generated from the catalog: today's admin-only contracts stay admin-only; everything else follows the prospective grants). The old per-route checks (`is_tenant_admin`, `require_fuel_capability`) still run after the gate and are removed only after the switch is on and proven.
 - **Rollback:** set the switch to false and restart the API. Nothing in the database to roll back.
 
 ---

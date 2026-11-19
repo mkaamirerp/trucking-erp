@@ -159,13 +159,13 @@ def _exercise(client: TestClient) -> dict[str, object]:
 
 def test_validated_enforcer_is_reused_until_the_cache_resets(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = {"n": 0}
-    real = __import__("app.authz.prospective", fromlist=["load_prospective_policy"]).load_prospective_policy
+    real = __import__("app.authz.prospective", fromlist=["load_enforced_policy"]).load_enforced_policy
 
     def _count():
         calls["n"] += 1
         return real()
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _count)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _count)
     reset_pilot_policy_cache()
     first = get_pilot_enforcer()
     second = get_pilot_enforcer()
@@ -180,7 +180,7 @@ def test_invalid_policy_is_not_cached_and_stays_closed(monkeypatch: pytest.Monke
     def _bad():
         raise PolicyLoadError("policy file missing")
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _bad)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _bad)
     reset_pilot_policy_cache()
     with pytest.raises(PolicyLoadError):
         get_pilot_enforcer()
@@ -284,7 +284,7 @@ def test_http_missing_policy_and_enforcer_exception_fail_closed(monkeypatch: pyt
     def _missing():
         raise PolicyLoadError("policy file missing")
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _missing)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _missing)
     reset_pilot_policy_cache()
     client = _client(HOST_TENANT_ID, _member("TENANT_ADMIN"))
     first = client.get("/api/v1/loads")
@@ -305,7 +305,7 @@ def test_http_missing_policy_and_enforcer_exception_fail_closed(monkeypatch: pyt
             rows=(),
         )
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _broken)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _broken)
     reset_pilot_policy_cache()
     loaded = client.get("/api/v1/loads")
     reused = client.post("/api/v1/loads", json={"status": "draft"})
