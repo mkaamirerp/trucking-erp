@@ -22,7 +22,10 @@ from app.services.people_directory.approval import derive_license_issuing_countr
 def _pii_key(monkeypatch: pytest.MonkeyPatch) -> None:
     key = Fernet.generate_key().decode()
     monkeypatch.setenv("PII_ENCRYPTION_KEY", key)
+    from app.core.config import settings
     from app.utils import pii_encryption
+
+    monkeypatch.setattr(settings, "pii_encryption_key", key, raising=False)
 
     pii_encryption._fernet = Fernet(key.encode("utf-8"))
 
@@ -98,7 +101,7 @@ def test_canonical_data_address_region_not_from_license() -> None:
         application_type="DRIVER",
         requested_role_code="DRIVER",
         status="SUBMITTED",
-        intake_payload={"license_region": "ON", "license_state": "ON", "address_region": None},
+        intake_payload={"first_name": "Alex", "last_name": "River", "license_region": "ON", "license_state": "ON", "address_region": None},
     )
     data = _person_application_canonical_data(app)
     assert data.get("address_region") in (None, "")

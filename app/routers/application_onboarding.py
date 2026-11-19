@@ -621,34 +621,40 @@ async def _ensure_person_entities_for_application(
                 action="people_onboarding_person_created",
                 required=True,
             )
-    # PersonRole: use requested_role_code (role assigned on approval)
-    active_role = await db.scalar(
-        select(PersonRole).where(
-            PersonRole.tenant_id == app.tenant_id,
-            PersonRole.person_id == person.id,
-            PersonRole.role_code == role_code,
-            PersonRole.is_active.is_(True),
-        )
-    )
-    if active_role is None:
-        any_role = await db.scalar(
+    # PersonRole: use requested_role_code (role assigned on approval). The DRIVER role is the dispatch roster
+    # (drivers table retired, row 1), so it is granted only when the workflow is also DRIVER (MVP mismatch rule).
+    if role_code != "DRIVER" or materialize_driver_extension:
+        active_role = await db.scalar(
             select(PersonRole).where(
                 PersonRole.tenant_id == app.tenant_id,
                 PersonRole.person_id == person.id,
                 PersonRole.role_code == role_code,
+                PersonRole.is_active.is_(True),
             )
         )
-        if any_role is not None:
-            any_role.is_active = True
-        else:
-            db.add(
-                PersonRole(
-                    tenant_id=app.tenant_id,
-                    person_id=person.id,
-                    role_code=role_code,
-                    is_active=True,
+        if active_role is None:
+            any_role = await db.scalar(
+                select(PersonRole).where(
+                    PersonRole.tenant_id == app.tenant_id,
+                    PersonRole.person_id == person.id,
+                    PersonRole.role_code == role_code,
                 )
             )
+            # The DRIVER role is the dispatch roster: it turns on only at approval (activate=True), like the
+            # provisional inactive drivers row it replaces. Other roles keep the old behaviour.
+            role_on = bool(activate) or role_code != "DRIVER"
+            if any_role is not None:
+                if role_on:
+                    any_role.is_active = True
+            else:
+                db.add(
+                    PersonRole(
+                        tenant_id=app.tenant_id,
+                        person_id=person.id,
+                        role_code=role_code,
+                        is_active=role_on,
+                    )
+                )
 
     # DRIVER workflow + DRIVER approval role only (no roster row any more; guard only)
     if materialize_driver_extension:

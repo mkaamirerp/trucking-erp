@@ -139,7 +139,7 @@ async def test_resolve_person_never_merges_by_email(
     await tenant_session.execute(
         delete(Person).where(
             Person.tenant_id == tenant_id,
-            Person.id.in_([person_a.id, person_b.id]),
+            Person.id == person_a.id,
         )
     )
     await tenant_session.commit()

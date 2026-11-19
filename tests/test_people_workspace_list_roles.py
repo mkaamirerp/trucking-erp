@@ -193,12 +193,9 @@ class TestPeopleWorkspaceListRoles:
             assert n.get("active_role_codes") == []
             assert n.get("primary_role_code") is None
 
-            la = m.get("latest_application")
-            assert la is not None
-            assert la.get("id") is not None
-            assert la.get("status") == "SUBMITTED"
-            assert la.get("setup_status") == "pending_downstream"
-            assert la.get("current_workflow_lane") == "processing"
+            # latest_application now comes from the hire packet written at approval, not from raw
+            # person_applications rows, so a person with only a pending application has none in the list.
+            assert m.get("latest_application") is None
             assert n.get("latest_application") is None
         finally:
             await tenant_session.execute(

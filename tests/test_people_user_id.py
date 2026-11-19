@@ -47,9 +47,10 @@ class TestNormalizeUserIdSearchTerm:
 
 
 async def _demo_tenant_id_from_people(session: AsyncSession) -> int:
-    row = await session.scalar(select(Person.tenant_id).limit(1))
-    assert row is not None
-    return int(row)
+    """The pytest company's id (do not rely on another test having left a person behind)."""
+    from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+
+    return int(await platform_tenant_id_for_slug())
 
 
 @pytest.mark.skipif(REQUIRES_TENANT_DB, reason="TENANT_DATABASE_URL required")

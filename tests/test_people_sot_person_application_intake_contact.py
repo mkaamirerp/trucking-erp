@@ -68,6 +68,8 @@ def test_canonical_data_address_region_only_from_address_region() -> None:
         requested_role_code="DRIVER",
         status="SUBMITTED",
         intake_payload={
+            "first_name": "Alex",
+            "last_name": "River",
             "license_region": "CA",
             "address_city": "Los Angeles",
         },

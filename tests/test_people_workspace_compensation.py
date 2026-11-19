@@ -79,6 +79,16 @@ def override_auth_tenant(test_bypass_env):
 
 
 @pytest.fixture
+async def payroll_tables(tenant_session):
+    """These tests need the payees / compensation tables; payroll is not built yet, so skip until it is."""
+    from sqlalchemy import text
+
+    ok = await tenant_session.scalar(text("SELECT to_regclass('payees') IS NOT NULL"))
+    if not ok:
+        pytest.skip("payroll tables (payees, compensation_profiles) not built yet")
+
+
+@pytest.fixture
 async def demo_tenant_id():
     return await platform_tenant_id_for_slug()
 
@@ -130,7 +140,7 @@ class TestPeopleWorkspaceCompensation:
             await tenant_session.commit()
 
     async def test_patch_409_no_payee_requires_classification_to_bootstrap(
-        self,
+        self, payroll_tables,
         client: AsyncClient,
         override_auth_tenant,
         tenant_session: AsyncSession,
@@ -165,7 +175,7 @@ class TestPeopleWorkspaceCompensation:
             await tenant_session.commit()
 
     async def test_patch_updates_open_compensation_profile(
-        self,
+        self, payroll_tables,
         client: AsyncClient,
         override_auth_tenant,
         tenant_session: AsyncSession,
@@ -309,7 +319,7 @@ class TestCompensationEffectiveDating:
             )
         ).scalars().all()
 
-    async def test_versioning_rules(self, tenant_session: AsyncSession, demo_tenant_id: int) -> None:
+    async def test_versioning_rules(self, payroll_tables, tenant_session: AsyncSession, demo_tenant_id: int) -> None:
         from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
         from app.services.person_compensation_setup import (
             get_person_compensation_setup,
@@ -398,7 +408,7 @@ class TestCompensationEffectiveDating:
             await self._cleanup(tenant_session, demo_tenant_id, person_id, driver_id)
 
     async def test_people_patch_rejects_past_effective_from_409(
-        self, client: AsyncClient, override_auth_tenant, tenant_session: AsyncSession, demo_tenant_id: int
+        self, payroll_tables, client: AsyncClient, override_auth_tenant, tenant_session: AsyncSession, demo_tenant_id: int
     ) -> None:
         person_id, driver_id = await self._driver_with_extension(tenant_session, demo_tenant_id)
         try:

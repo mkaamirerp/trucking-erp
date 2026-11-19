@@ -320,6 +320,9 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         await tenant_session.execute(
             delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id)
         )
-        await tenant_session.execute(delete(Person).where(Person.id == person.id))
+        from app.models.people_hire_packet import PeopleHirePacket
+
+        await tenant_session.execute(delete(PeopleHirePacket).where(PeopleHirePacket.person_id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
+        await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.commit()

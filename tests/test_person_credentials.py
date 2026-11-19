@@ -1,11 +1,15 @@
 """person_credentials read/write helpers."""
 
+import os
 from datetime import date
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import delete, select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from app.core.db_url import to_async_pg_url
+from tests.support.tenant_test_ids import platform_tenant_id_for_slug
 
 from app.models.person import PEOPLE_STATUS_ACTIVE, Person
 from app.models.person_credential import CREDENTIAL_TYPE_CDL, PersonCredential
@@ -16,6 +20,30 @@ from app.services.person_credentials import (
     current_credential,
     upsert_credentials_from_people_patch,
 )
+
+
+def _tenant_async_url() -> str | None:
+    raw = os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
+    return to_async_pg_url(raw) if raw else None
+
+
+@pytest.fixture
+async def demo_tenant_id():
+    return await platform_tenant_id_for_slug()
+
+
+@pytest.fixture
+async def tenant_session():
+    url = _tenant_async_url()
+    if not url:
+        pytest.skip("TENANT_DATABASE_URL or ALEMBIC_TENANT_DATABASE_URL required")
+    engine = create_async_engine(url, pool_pre_ping=True)
+    Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    try:
+        async with Session() as session:
+            yield session
+    finally:
+        await engine.dispose()
 
 
 def test_cdl_state_from_current_credential() -> None:
@@ -47,8 +75,7 @@ def test_driver_overlay_prefers_cdl_credential() -> None:
         issue_date=None,
         expiry_date=date(2032, 5, 5),
     )
-    profile = SimpleNamespace(license_number="OLD", license_region="TX", license_expiry=date(2020, 1, 1))
-    out = _apply_person_canonical_license_to_driver_dict({}, None, profile, cdl=cdl)
+    out = _apply_person_canonical_license_to_driver_dict({}, None, cdl=cdl)
     assert out["license_number"] == "CRED-9"
     assert out["issuing_region"] == "QC"
     assert out["license_expiry_date"] == date(2032, 5, 5)

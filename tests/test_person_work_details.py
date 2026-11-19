@@ -359,7 +359,9 @@ class TestPersonWorkDetailsAPI:
         try:
             holder["tenant_id"] = demo_tenant_id + 999_999
             r = await client.get(f"/api/v1/person-work-details/{pid}", headers=AUTH_HEADERS)
-            assert r.status_code == 404
+            # The made-up tenant has no subscription, so the entitlement gate answers 403 before the 404 lookup.
+            # Either way the person under the other tenant is not readable.
+            assert r.status_code in (403, 404)
         finally:
             clear_current_user_and_tenant_overrides(app)
             install_host_aligned_current_user_and_tenant(app)

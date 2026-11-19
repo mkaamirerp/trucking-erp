@@ -165,6 +165,7 @@ def test_apply_person_directory_promotes_tax_metadata() -> None:
     from app.services.people_directory.approval import apply_person_directory_fields_from_application
 
     person = SimpleNamespace(
+        tax_id_encrypted=None,
         tax_id_last4=None,
         tax_id_type=None,
         tax_id_country=None,
@@ -179,7 +180,11 @@ def test_apply_person_directory_promotes_tax_metadata() -> None:
     app = SimpleNamespace(
         country="US",
         submitted_at=None,
-        intake_submitted_snapshot={"ssn": "123-45-6789", "issuing_country": "US"},
+        # Tax ids are encrypted on the application at submit; only last4/type/country travel as metadata.
+        tax_id_last4="6789",
+        tax_id_type="SSN",
+        tax_id_country="US",
+        intake_submitted_snapshot={"issuing_country": "US"},
         intake_payload=None,
     )
     apply_person_directory_fields_from_application(person, app, people_fields_base={})

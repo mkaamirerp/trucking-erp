@@ -10,4 +10,4 @@ async def test_list_roles_excludes_workspace_authority_codes() -> None:
     assert "OWNER" not in roles
     for forbidden in FORBIDDEN_OCCUPATIONAL_ROLE_CODES:
         assert forbidden not in roles
-    assert set(roles) == sorted(APPLICATION_TYPES - FORBIDDEN_OCCUPATIONAL_ROLE_CODES)
+    assert roles == sorted(APPLICATION_TYPES - FORBIDDEN_OCCUPATIONAL_ROLE_CODES)

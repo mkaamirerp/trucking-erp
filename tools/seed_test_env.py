@@ -25,7 +25,7 @@ async def main() -> int:
 
     from app.core.config import settings
     from app.core.database import AsyncSessionLocal
-    from app.models.platform import PlatformTenant
+    from app.models.platform import PlatformSubscription, PlatformTenant, SubscriptionPlan, SubscriptionStatus
     from app.services.tenant_provisioning import _create_database_if_not_exists, _run_tenant_migrations
 
     admin_url = os.environ["POSTGRES_ADMIN_URL"]
@@ -44,6 +44,17 @@ async def main() -> int:
                     db_status="READY",
                     tenant_auth_mode="tenant",
                     country_code="US",
+                )
+            )
+            await db.commit()
+        # Feature gates (admin tools, people documents, onboarding) need an active subscription on the tenant.
+        tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == "pytest"))
+        if await db.scalar(select(PlatformSubscription).where(PlatformSubscription.tenant_id == tenant.id)) is None:
+            db.add(
+                PlatformSubscription(
+                    tenant_id=tenant.id,
+                    plan=SubscriptionPlan.TRIAL.value,
+                    status=SubscriptionStatus.TRIAL_ACTIVE.value,
                 )
             )
             await db.commit()
