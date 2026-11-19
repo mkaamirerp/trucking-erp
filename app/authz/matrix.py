@@ -42,8 +42,6 @@ UNMAPPED_MODULES: tuple[tuple[str, str], ...] = (
     ("email_intake", "/api/v1/email-threads"),
 )
 
-_REPORT_PATH = Path(__file__).resolve().parent / "DECISION_REPORT.md"
-
 
 @dataclass(frozen=True)
 class MatrixCell:
@@ -160,10 +158,10 @@ def render_decision_report(matrix: DecisionMatrix | None = None) -> str:
     return "\n".join(lines)
 
 
-def write_decision_report(path: Path | None = None) -> Path:
-    target = path or _REPORT_PATH
-    target.write_text(render_decision_report(), encoding="utf-8")
-    return target
+def write_decision_report(path: Path) -> Path:
+    """Write the simulation report to an explicit path. It is test output, not a repo file."""
+    path.write_text(render_decision_report(), encoding="utf-8")
+    return path
 
 
 def _cell(

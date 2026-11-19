@@ -15,13 +15,13 @@ from app.authz.matrix import (
     NO_EXPLICIT_ROLE_GATE,
     REPRESENTATIVE_ADMIN_ROLE,
     UNMAPPED_MODULES,
-    _REPORT_PATH,
     _pair_outcome,
     _route_outcome_lines,
     build_matrix,
     entitlement_display,
     entitlement_names,
     render_decision_report,
+    write_decision_report,
     ungated_write_lines,
 )
 from app.authz.registry import ADMIN_ROLES, KNOWN_ROLES, OPERATIONAL_FULL_ACCESS_ROLE, TENANT_MEMBER_ROLE
@@ -29,7 +29,6 @@ from app.authz.routes import RouteBinding, binding_for
 from app.authz.shadow import ExistingCode, ShadowCasbin, ShadowOutcome, ShadowPrincipal, evaluate_shadow
 from app.deps.admin import is_tenant_admin
 
-_REPORT = Path(__file__).resolve().parents[1] / "app" / "authz" / "DECISION_REPORT.md"
 
 
 def test_matrix_covers_catalog_and_agrees_with_shadow() -> None:
@@ -119,7 +118,7 @@ def test_operational_role_disagrees_with_live_admin_gate() -> None:
     assert coarse.status == ShadowOutcome.MATCH.value
 
 
-def test_unresolved_list_and_report_are_owner_review_not_live_tests() -> None:
+def test_unresolved_list_and_report_are_owner_review_not_live_tests(tmp_path: Path) -> None:
     matrix = build_matrix()
     topics = [item.topic for item in matrix.unresolved]
     assert topics == [
@@ -138,8 +137,8 @@ def test_unresolved_list_and_report_are_owner_review_not_live_tests() -> None:
     assert NO_EXPLICIT_ROLE_GATE in text
     assert "not a stored invite role" in matrix.unresolved[0].detail or "TENANT_ADMIN" in matrix.unresolved[0].detail
     report = render_decision_report(matrix)
-    assert report == _REPORT.read_text(encoding="utf-8")
-    assert _REPORT == _REPORT_PATH
+    written = write_decision_report(tmp_path / "decision_report.md")
+    assert written.read_text(encoding="utf-8") == report
     assert "not a live HTTP test" in report
     assert "not a denial of current admin access" in report
     assert "TENANT_MEMBER (READ_ONLY)" in report

@@ -3,7 +3,7 @@
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`).
 
 **Rule:** one row at a time; rename the file and rewire what calls it; no other code change; a basic module-scoped test, not the whole suite; one report per row in `docs/reports/ec2/`. **Update the Status and Evidence columns in this file in the same commit as each row.**
-**Branch:** `people-slice-1`. **Last updated:** 2026-11-19. **Count:** 15 DONE, 4 PARTIAL (1, 8, 12, 23), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
+**Branch:** `people-slice-1`. **Last updated:** 2026-11-19. **Count:** 16 DONE, 3 PARTIAL (1, 8, 12), 8 OPEN (16, 19, 20, 21, 23, 24, 26, 28), 16 KEEP.
 
 Status: DONE = finished as the sheet describes; PARTIAL = the rename or first part is done, the rest is open; OPEN = not started; KEEP = owner said keep as is.
 Not in the table (owner has not picked them): `people.phone` / `zip_code` / `platform_user_id`, and the people_workspace onboarding approval code. Reports are named `docs/reports/ec2/<date>-rename-N-*` or `-rowN-*`.
@@ -32,7 +32,7 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 20 | Change | Auth & Access | app/deps/fuel_rbac.py | Fold legacy role checks into Casbin; keep Fuel business rules | **OPEN** |  |
 | 21 | Change | Auth & Access | workspace_role, CurrentUser.role, TENANT_* | Use access_level vocabulary; migrate claim, schema and readers together | **OPEN** |  |
 | 22 | Keep | Auth & Access | meta.py (/meta/roles) | Keep as is | **KEEP** |  |
-| 23 | Change | Loads | load_lab (router, model, schemas, 9 services, LoadLabPage.tsx) | Remove old experimental pipeline after full dependency and data review | **PARTIAL** | Code removed (owner approved 2026-11-19), not deployed; drop migration pp23a written (see row23-drop-lab-tables report), not applied to any live DB. |
+| 23 | Change | Loads | load_lab (router, model, schemas, 9 services, LoadLabPage.tsx) | Remove old experimental pipeline after full dependency and data review | **DONE** | Code removed `6be072fd`; tables dropped by `pp23a`, applied on demo only (0 rows in both tables before the drop); other companies not migrated yet. See row23 reports. |
 | 24 | Change | Loads | load_workspace_drafts* | load_drafts* (optional; only if meaning and API migrations justify it) | **OPEN** |  |
 | 25 | Keep | Loads | Casbin loads.custody and trips.custody | Keep as is | **KEEP** |  |
 | 26 | Change | Trips & Dispatch | dispatch.py (/dispatch/board), DeprecatedDispatchPage.tsx | Retire old board when new Dispatch journey is proven equivalent | **OPEN** |  |
