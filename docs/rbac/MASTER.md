@@ -65,6 +65,20 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
+### Owner decision — pre-login policy assignment (2026-11-19, Decision 1: A)
+
+**Approved target behavior:** An authorized administrator may assign a Person's base and add-on access policies in **People → selected person → Roles & access** **before the Person has a TruckERP login account**. This is a preparation of future access; it does **not** create an account, allow a login, or activate any permission without authentication and tenant membership.
+
+- The **Person is the administration target**. A login/membership is the **technical authenticated principal** when access is actually exercised. Do not conflate `people.id`, `member_id`, platform-member IDs and tenant-local-member IDs.
+- **Tenant-bound, unambiguous mapping is mandatory:** when an account is later linked to that Person, only that verified Person's approved assignments may be resolved for that account and tenant. Never bind or transfer access using email/name alone. No valid mapping or conflicting mappings must fail closed.
+- **No-login assignments remain inactive for enforcement.** When the Person receives an account, effective access must be resolved through the approved account–Person linkage and applicable security checks. Any activation/expiry/lifecycle edge cases require separate owner-approved design.
+- Preserve the **existing single People Directory** and separate **job roles** from software access policies. Do not add a duplicate Users page or infer grants from the Person's job title.
+- **Implementation gap, not a current feature:** `rbac_member_policies` and `rbac_member_limits` currently target `member_source + member_id` (`platform` or `tenant`), and the resolver maps from `CurrentUser`; there is no current pre-login Person assignment path in the inspected RBAC storage. The eventual representation, account-linking procedure, migration, conflict handling, inactive-state semantics and tests must be designed before implementation.
+
+**Scope of approval:** This approves **the business behavior only**, not a database schema, login flow, migration, immediate activation rule, Casbin change or deployment. Do not change code or data without separate authorization.
+
+---
+
 ## 4. Casbin shape
 
 Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = data area / field), **action** (`act`) → allow / deny.
