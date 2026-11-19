@@ -8,7 +8,7 @@ import unittest
 import app.models.application_access_token  # noqa: F401
 import app.models.person_application  # noqa: F401
 
-from app.services.people_workspace import write_people_patch_audit
+from app.services.people_directory.audit import write_people_patch_audit
 from app.models.tenant_audit import TenantAuditLog
 from app.models.tenant_audit_event import AuditEvent
 

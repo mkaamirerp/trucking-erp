@@ -7,7 +7,7 @@ from pathlib import Path
 
 
 def _applicant_intake_email_in_use_message() -> str:
-    tree = ast.parse(Path("app/services/people_workspace.py").read_text(encoding="utf-8"))
+    tree = ast.parse(Path("app/services/people_directory/approval.py").read_text(encoding="utf-8"))
     for node in tree.body:
         if isinstance(node, ast.Assign):
             for target in node.targets:

@@ -2,7 +2,7 @@
 
 from app.models.person_application import APPLICATION_TYPES
 from app.routers.meta import list_roles
-from app.services.people_workspace import FORBIDDEN_OCCUPATIONAL_ROLE_CODES
+from app.services.people_directory.approval import FORBIDDEN_OCCUPATIONAL_ROLE_CODES
 
 
 async def test_list_roles_excludes_workspace_authority_codes() -> None:

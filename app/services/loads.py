@@ -61,11 +61,7 @@ from app.services.trips import (
     _trip_load_is_open_planned_clause,
     close_open_trip_load_memberships_for_commercial_cancel,
 )
-from app.services.people_workspace import (
-    overlay_nested_drivers_on_load_responses,
-    trip_driver_display_name,
-    trip_driver_display_name_from_join,
-)
+from app.services.people_directory.read_models import overlay_nested_drivers_on_load_responses, trip_driver_display_name, trip_driver_display_name_from_join
 from app.utils.pagination import paginate
 
 # Commercial money fields audited on PATCH (Issue 26).

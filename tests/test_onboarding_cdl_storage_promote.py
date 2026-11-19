@@ -11,12 +11,8 @@ from app.core.storage import (
 )
 from app.models.people_document_file import PeopleDocumentFile
 from app.routers import application_onboarding as ro
-from app.services.people_workspace import (
-    OnboardingDocumentPromotionError,
-    _license_people_copy_source,
-    build_people_hire_packet_json,
-    promote_people_documents_from_application,
-)
+from app.services.people_directory.approval import OnboardingDocumentPromotionError
+from app.services.people_directory.documents import _license_people_copy_source, build_people_hire_packet_json, promote_people_documents_from_application
 
 
 @pytest.fixture(autouse=True)
@@ -115,7 +111,7 @@ async def test_upload_rotate_confirm_promotes_only_confirmed_images(tmp_path: Pa
             id=99, tax_id_last4=None, tax_id_type=None, tax_id_country=None,
             employment_history=[], personal_references=[],
         )
-        with patch("app.services.people_workspace.write_people_patch_audit", new_callable=AsyncMock):
+        with patch("app.services.people_directory.documents.write_people_patch_audit", new_callable=AsyncMock):
             promotion = await promote_people_documents_from_application(
                 db, tenant_id=1, tenant_slug=slug, person=person, app=app, actor_user_id=1,
             )

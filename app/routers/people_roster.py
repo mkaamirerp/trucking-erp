@@ -16,7 +16,7 @@ from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 from app.models.person import Person
 from app.schemas.driver import DriverListOut
-from app.services.people_workspace import dispatch_roster_stmt, person_to_roster_row
+from app.services.people_directory.read_models import dispatch_roster_stmt, person_to_roster_row
 
 logger = logging.getLogger(__name__)
 

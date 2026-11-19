@@ -31,7 +31,7 @@ from app.models.person import (
     PEOPLE_STATUS_DISABLED,
     PEOPLE_STATUS_SUSPENDED,
 )
-from app.schemas.people_workspace import (
+from app.schemas.people_directory import (
     PeopleAuditLogEntryOut,
     PeopleCorePatch,
     PeopleDetailOut,
@@ -59,23 +59,10 @@ from app.services.owner_profile_sync import (
     sync_owner_profile_from_person,
     to_e164,
 )
-from app.services.people_workspace import (
-    assert_people_email_unique_within_tenant,
-    build_people_detail_out,
-    build_people_list_items_out,
-    driver_role_attached_config_audit_snapshot,
-    driver_role_attached_configuration_audit_diff,
-    list_people_maintenance_audit_entries,
-    create_people_document_request_batch,
-    load_people_hire_packet_for_person,
-    people_active_only_filter,
-    resolve_hire_packet_file,
-    people_search_filter,
-    set_person_status,
-    validate_people_core_patch_field_value,
-    person_has_active_driver_role,
-    write_people_patch_audit,
-)
+from app.services.people_directory.approval import assert_people_email_unique_within_tenant
+from app.services.people_directory.audit import driver_role_attached_config_audit_snapshot, driver_role_attached_configuration_audit_diff, list_people_maintenance_audit_entries, write_people_patch_audit
+from app.services.people_directory.documents import create_people_document_request_batch, load_people_hire_packet_for_person, resolve_hire_packet_file
+from app.services.people_directory.read_models import build_people_detail_out, build_people_list_items_out, people_active_only_filter, people_search_filter, set_person_status, validate_people_core_patch_field_value, person_has_active_driver_role
 
 router = APIRouter(
     prefix="/api/v1/people",
@@ -500,7 +487,7 @@ async def request_person_documents_from_people(
     platform_db: AsyncSession = Depends(get_db),
 ):
     """HR requests documents for an approved person — ``people_documents`` + People upload link only."""
-    from app.services.people_workspace import ONBOARDING_INTAKE_DOCUMENT_TYPES
+    from app.services.people_directory.documents import ONBOARDING_INTAKE_DOCUMENT_TYPES
     from app.utils.email import send_onboarding_document_request_email
 
     _require_admin(current_user)

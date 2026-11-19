@@ -7,10 +7,7 @@ import uuid
 
 import pytest
 
-from app.services.people_workspace import (
-    FORBIDDEN_OCCUPATIONAL_ROLE_CODES,
-    normalize_occupational_role_code,
-)
+from app.services.people_directory.approval import FORBIDDEN_OCCUPATIONAL_ROLE_CODES, normalize_occupational_role_code
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
@@ -78,7 +75,7 @@ async def test_resolve_person_never_merges_by_email(
 
     from app.models.person import Person
     from app.models.person_application import PersonApplication
-    from app.services.people_workspace import resolve_person_for_application_materialization
+    from app.services.people_directory.approval import resolve_person_for_application_materialization
 
     tenant_id = demo_tenant_id
     suffix = uuid.uuid4().hex[:8]

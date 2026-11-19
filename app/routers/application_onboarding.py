@@ -83,25 +83,10 @@ from app.services.person_application_onboarding import (
     setup_status_after_approval,
 )
 from app.services.person_credentials import apply_credentials_from_intake
-from app.services.people_workspace import (
-    OnboardingDocumentPromotionError,
-    build_people_hire_packet_json,
-    insert_people_hire_packet_on_approve,
-    assign_employee_number_on_first_approve,
-    intake_for_directory_promotion,
-    intake_payload_scalar,
-    normalize_occupational_role_code,
-    APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE,
-    assert_applicant_intake_email_available_for_application,
-    promote_person_directory_from_application,
-    promote_people_documents_from_application,
-    person_already_linked_before_materialization,
-    resolve_person_for_application_materialization,
-    should_promote_intake_from_application_on_approve,
-    set_person_status,
-    workflow_intake_dict,
-    write_people_patch_audit,
-)
+from app.services.people_directory.approval import OnboardingDocumentPromotionError, assign_employee_number_on_first_approve, intake_for_directory_promotion, intake_payload_scalar, normalize_occupational_role_code, APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE, assert_applicant_intake_email_available_for_application, promote_person_directory_from_application, person_already_linked_before_materialization, resolve_person_for_application_materialization, should_promote_intake_from_application_on_approve, workflow_intake_dict
+from app.services.people_directory.audit import write_people_patch_audit
+from app.services.people_directory.documents import build_people_hire_packet_json, insert_people_hire_packet_on_approve, promote_people_documents_from_application
+from app.services.people_directory.read_models import set_person_status
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
 
 logger = logging.getLogger(__name__)
@@ -2324,7 +2309,7 @@ async def list_person_applications(
         )
         people_by_id = {int(p.id): p for p in rows}
 
-    from app.services.people_workspace import person_application_admin_list_contact
+    from app.services.people_directory.approval import person_application_admin_list_contact
 
     items: list[PersonApplicationListItem] = []
     for app in apps:

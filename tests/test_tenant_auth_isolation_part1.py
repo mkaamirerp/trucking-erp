@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from app.deps.auth import CurrentUser
 from app.models.platform import TenantStatus
-from app.services.people_workspace import build_people_list_items_out
+from app.services.people_directory.read_models import build_people_list_items_out
 from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
 
@@ -160,7 +160,7 @@ async def test_build_people_list_items_owner_flag_without_owner_in_role_codes():
     db = MagicMock()
     db.scalars = AsyncMock(return_value=MagicMock(all=MagicMock(return_value=[])))
     with patch(
-        "app.services.people_workspace.batch_latest_hire_packets_for_people",
+        "app.services.people_directory.read_models.batch_latest_hire_packets_for_people",
         AsyncMock(return_value={}),
     ):
         items = await build_people_list_items_out(

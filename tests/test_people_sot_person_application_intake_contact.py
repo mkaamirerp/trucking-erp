@@ -11,7 +11,7 @@ from app.routers.application_onboarding import (
     _person_application_canonical_data,
 )
 from app.schemas.application_onboarding import PersonApplicationReviewPatch
-from app.services.people_workspace import person_application_admin_list_contact
+from app.services.people_directory.approval import person_application_admin_list_contact
 
 
 def test_canonical_data_reads_intake_only() -> None:

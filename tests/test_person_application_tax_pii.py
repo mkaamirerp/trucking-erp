@@ -15,7 +15,7 @@ from app.services.person_application_tax_pii import (
     sanitize_intake_tax_for_api,
     transfer_application_tax_to_person_on_approve,
 )
-from app.services.people_workspace import derive_license_issuing_country_from_intake
+from app.services.people_directory.approval import derive_license_issuing_country_from_intake
 
 
 @pytest.fixture(autouse=True)

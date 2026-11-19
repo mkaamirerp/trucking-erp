@@ -2,7 +2,7 @@
 
 from types import SimpleNamespace
 
-from app.services.people_workspace import trip_driver_display_name_from_join
+from app.services.people_directory.read_models import trip_driver_display_name_from_join
 
 
 def test_trip_driver_display_name_prefers_people_when_linked() -> None:
@@ -30,7 +30,7 @@ def test_trip_driver_display_name_falls_back_to_driver_when_unlinked() -> None:
 def test_person_application_admin_list_contact_uses_people_when_linked() -> None:
     from types import SimpleNamespace
 
-    from app.services.people_workspace import person_application_admin_list_contact
+    from app.services.people_directory.approval import person_application_admin_list_contact
 
     app = SimpleNamespace(
         person_id=42,
@@ -54,7 +54,7 @@ def test_person_application_admin_list_contact_uses_people_when_linked() -> None
 def test_person_application_admin_list_contact_keeps_intake_when_unlinked() -> None:
     from types import SimpleNamespace
 
-    from app.services.people_workspace import person_application_admin_list_contact
+    from app.services.people_directory.approval import person_application_admin_list_contact
 
     app = SimpleNamespace(
         person_id=None,

@@ -1,9 +1,6 @@
 """Onboarding → People write policy (People SoT)."""
 
-from app.services.people_workspace import (
-    person_already_linked_before_materialization,
-    should_promote_intake_from_application_on_approve,
-)
+from app.services.people_directory.approval import person_already_linked_before_materialization, should_promote_intake_from_application_on_approve
 
 
 def test_person_already_linked_before_materialization_uses_app_person_id() -> None:

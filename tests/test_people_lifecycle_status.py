@@ -467,7 +467,7 @@ class TestPeopleLifecycleThreeState:
         pid = int(p.id)
         try:
             with patch(
-                "app.services.people_workspace.write_people_patch_audit",
+                "app.services.people_directory.audit.write_people_patch_audit",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("forced audit failure"),
             ):

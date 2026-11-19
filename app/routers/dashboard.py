@@ -14,7 +14,7 @@ from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 from app.models.load import Load, LoadStop
 from app.schemas.driver import DriverListOut
-from app.services.people_workspace import dispatch_roster_stmt, person_to_roster_row
+from app.services.people_directory.read_models import dispatch_roster_stmt, person_to_roster_row
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 logger = logging.getLogger(__name__)

@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends
 from app.deps.auth import get_current_user
 from app.deps.tenant import require_tenant
 from app.models.person_application import APPLICATION_TYPES
-from app.services.people_workspace import FORBIDDEN_OCCUPATIONAL_ROLE_CODES
+from app.services.people_directory.approval import FORBIDDEN_OCCUPATIONAL_ROLE_CODES
 
 router = APIRouter(
     prefix="/api/v1/meta",

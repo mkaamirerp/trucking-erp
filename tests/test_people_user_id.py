@@ -16,8 +16,8 @@ import app.main  # noqa: F401 — configure ORM mappers before Person queries
 
 from app.core.db_url import to_async_pg_url
 from app.models.person import PEOPLE_STATUS_ACTIVE, Person
-from app.schemas.people_workspace import PeopleCorePatch
-from app.services.people_workspace import normalize_user_id_search_term, people_search_filter
+from app.schemas.people_directory import PeopleCorePatch
+from app.services.people_directory.read_models import normalize_user_id_search_term, people_search_filter
 
 
 def _tenant_async_url() -> str | None:

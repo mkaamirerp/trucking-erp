@@ -20,7 +20,7 @@ from app.models.people_document import (
     REVIEW_STATUS_REQUESTED,
     REVIEW_STATUS_UPLOADED,
 )
-from app.services.people_workspace import write_people_patch_audit
+from app.services.people_directory.audit import write_people_patch_audit
 from app.models.people_document_file import PeopleDocumentFile
 from app.models.person import Person
 from app.schemas.people_documents import (
@@ -33,14 +33,7 @@ from app.schemas.people_documents import (
     PeopleDocumentUploadSessionOut,
 )
 from app.deps.entitlements import require_tenant_subscription_active
-from app.services.people_workspace import (
-    deactivate_replaced_people_document_files,
-    mark_employee_driver_license_on_file_after_upload,
-    mark_people_document_uploaded_pending_review,
-    promote_people_document_to_current_on_accept,
-    resolve_people_document_upload_token,
-    retire_superseded_people_dl_documents,
-)
+from app.services.people_directory.documents import deactivate_replaced_people_document_files, mark_employee_driver_license_on_file_after_upload, mark_people_document_uploaded_pending_review, promote_people_document_to_current_on_accept, resolve_people_document_upload_token, retire_superseded_people_dl_documents
 
 router = APIRouter(tags=["People Documents"], dependencies=[Depends(require_entitlement("people_documents"))])
 
@@ -183,7 +176,7 @@ async def list_people_documents(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     await _assert_person_in_tenant(db, tenant_id, person_id)
-    from app.services.people_workspace import reconcile_people_documents_accepted_from_approved_applications
+    from app.services.people_directory.documents import reconcile_people_documents_accepted_from_approved_applications
 
     updated = await reconcile_people_documents_accepted_from_approved_applications(
         db, tenant_id=tenant_id, person_id=person_id

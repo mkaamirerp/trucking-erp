@@ -416,7 +416,7 @@ async def apply_credentials_from_intake(
         return
     has_cdl = any(k in patch for k in CDL_API_FIELDS)
     if has_cdl and not _clean_text(patch.get("license_issuing_country")):
-        from app.services.people_workspace import derive_license_issuing_country_from_intake
+        from app.services.people_directory.approval import derive_license_issuing_country_from_intake
 
         derived = derive_license_issuing_country_from_intake(intake)
         if derived:

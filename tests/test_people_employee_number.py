@@ -17,11 +17,8 @@ from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.routers import application_onboarding as application_onboarding_router
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
-from app.schemas.people_workspace import PeopleCorePatch
-from app.services.people_workspace import (
-    application_qualifies_for_employee_number,
-    assign_employee_number_on_first_approve,
-)
+from app.schemas.people_directory import PeopleCorePatch
+from app.services.people_directory.approval import application_qualifies_for_employee_number, assign_employee_number_on_first_approve
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
 from tests.support.integration_isolation import temporary_check_database
 
@@ -211,7 +208,7 @@ async def test_search_filter_includes_employee_number(
     disposable_session: AsyncSession,
     demo_tenant_id: int,
 ) -> None:
-    from app.services.people_workspace import people_search_filter
+    from app.services.people_directory.read_models import people_search_filter
 
     tenant_id = demo_tenant_id
     person = Person(

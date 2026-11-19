@@ -557,7 +557,7 @@ async def person_assignment_block_reason(db: AsyncSession, tenant_id: int, perso
     terminated on or before today. Pay readiness is not checked here.
     """
     from app.models.person import PEOPLE_STATUS_ACTIVE
-    from app.services.people_workspace import person_has_active_driver_role
+    from app.services.people_directory.read_models import person_has_active_driver_role
 
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if person is None or str(person.status or "") != PEOPLE_STATUS_ACTIVE:

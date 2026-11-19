@@ -9,8 +9,8 @@ from app.schemas.driver import (
     _apply_person_canonical_license_to_driver_dict,
     _person_primary_phone_for_overlay,
 )
-from app.schemas.people_workspace import PeopleCorePatch
-from app.services.people_workspace import validate_people_core_patch_field_value
+from app.schemas.people_directory import PeopleCorePatch
+from app.services.people_directory.read_models import validate_people_core_patch_field_value
 
 
 def test_people_core_patch_accepts_null_optional_phones() -> None:
@@ -57,7 +57,7 @@ def test_people_core_patch_strips_blank_optional_text() -> None:
 def test_person_primary_phone_for_display_matches_overlay_policy() -> None:
     from types import SimpleNamespace
 
-    from app.services.people_workspace import person_primary_phone_for_display
+    from app.services.people_directory.read_models import person_primary_phone_for_display
 
     assert person_primary_phone_for_display(
         SimpleNamespace(phone="111", mobile_phone="222", home_phone=None, work_phone=None)
@@ -121,7 +121,7 @@ def test_people_core_patch_rejects_invalid_tax_last4() -> None:
 
 
 def test_people_core_patch_accepts_employment_and_reference_json() -> None:
-    from app.schemas.people_workspace import (
+    from app.schemas.people_directory import (
         PeopleEmploymentHistoryEntry,
         PeoplePersonalReferenceEntry,
         normalize_employment_history_for_storage,
@@ -142,7 +142,7 @@ def test_people_core_patch_accepts_employment_and_reference_json() -> None:
 
 
 def test_people_core_patch_rejects_too_many_jobs() -> None:
-    from app.schemas.people_workspace import PeopleEmploymentHistoryEntry
+    from app.schemas.people_directory import PeopleEmploymentHistoryEntry
 
     with pytest.raises(ValueError, match="at most 5"):
         PeopleCorePatch(
@@ -151,7 +151,7 @@ def test_people_core_patch_rejects_too_many_jobs() -> None:
 
 
 def test_normalize_employment_drops_blank_rows() -> None:
-    from app.schemas.people_workspace import (
+    from app.schemas.people_directory import (
         PeopleEmploymentHistoryEntry,
         normalize_employment_history_for_storage,
     )
@@ -162,7 +162,7 @@ def test_normalize_employment_drops_blank_rows() -> None:
 def test_apply_person_directory_promotes_tax_metadata() -> None:
     from types import SimpleNamespace
 
-    from app.services.people_workspace import apply_person_directory_fields_from_application
+    from app.services.people_directory.approval import apply_person_directory_fields_from_application
 
     person = SimpleNamespace(
         tax_id_last4=None,

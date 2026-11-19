@@ -8,12 +8,7 @@ from typing import Any
 
 from app.models.person import Person
 from app.models.person_application import PersonApplication
-from app.services.people_workspace import (
-    _INTAKE_TAX_SECRET_KEYS,
-    _clean_person_text,
-    _digits_only,
-    _infer_tax_id_type,
-)
+from app.services.people_directory.approval import _INTAKE_TAX_SECRET_KEYS, _clean_person_text, _digits_only, _infer_tax_id_type
 from app.utils.pii_encryption import PiiEncryptionKeyMissingError, encrypt_tax_identifier, pii_encryption_configured
 
 logger = logging.getLogger(__name__)
