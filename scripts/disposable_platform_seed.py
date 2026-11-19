@@ -107,7 +107,7 @@ async def seed_disposable_platform() -> dict[str, str | int]:
     finally:
         await engine.dispose()
 
-    os.environ["CASBIN_LOAD_PILOT_ENFORCEMENT"] = "true"
+    os.environ["CASBIN_ENFORCEMENT"] = "true"
     load_prospective_policy()
     return {
         "platform_tenant_slug": slug,
@@ -139,7 +139,7 @@ def main() -> int:
             {
                 "DATABASE_URL": platform_url,
                 "TENANT_DATABASE_URL": os.environ.get("TENANT_DATABASE_URL", ""),
-                "CASBIN_LOAD_PILOT_ENFORCEMENT": "true",
+                "CASBIN_ENFORCEMENT": "true",
             }
         )
     )

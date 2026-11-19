@@ -85,9 +85,8 @@ Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = dat
 - `casbin==1.41.0`; model + policy files; capability catalog; shadow comparison; simulated decision matrix.
 - **The V1 decision report is test output, not rules.** `app/authz/matrix.py` renders it and `tests/test_authz_matrix.py` writes it to a temp file; it is no longer stored in the repo (`DECISION_REPORT.md` removed 2026-11-19). It is a role-only simulation: do not read it as policy. **This MASTER wins.**
 - Admin roles keep the access they have today.
-- **Loads pilot** — `CASBIN_LOAD_PILOT_ENFORCEMENT` (default **off**): `GET /api/v1/loads`, `GET /api/v1/loads/{id}` (view), `POST /api/v1/loads` (create), `PATCH /api/v1/loads/{id}` (update).
-- **Dispatch pilot** — `CASBIN_DISPATCH_PILOT_ENFORCEMENT` (default **off**): create trip, convert movement plan, trip assignment, trip schedule / movement plan.
-- When a pilot is on it uses `policy_prospective.csv`; a missing or invalid policy returns 403 `AUTHZ_UNAVAILABLE` (fail closed).
+- **One switch: `CASBIN_ENFORCEMENT`** (default **off**; row 16, replaces `CASBIN_LOAD_PILOT_ENFORCEMENT`, `CASBIN_DISPATCH_PILOT_ENFORCEMENT` and `RBAC_POLICY_ENFORCEMENT`). Gated routes: Loads view (`GET /api/v1/loads`, `GET /api/v1/loads/{id}`), create, update; trip create, trip assignment, trip schedule / movement plan, future movement plans.
+- When on, Casbin decides every gated request: the member's stored Access Policies first (company DB tables, `casbin_stored.py`); if none apply (not installed in the company, nothing attached) the shipped role defaults in `policy_prospective.csv` decide. Admin roles keep full access. A missing or invalid policy returns 403 `AUTHZ_UNAVAILABLE` (fail closed).
 - **Rollback:** set the switch to false and restart the API. Nothing in the database to roll back.
 
 ---

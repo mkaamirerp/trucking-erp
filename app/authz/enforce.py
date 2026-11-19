@@ -1,6 +1,6 @@
 """Disabled-by-default Loads pilot enforcement.
 
-The dependency is a no-op unless ``casbin_load_pilot_enforcement`` is true.
+The dependency is a no-op unless ``casbin_enforcement`` is true (one switch, row 16).
 It does not replace authentication, entitlements, or Load service rules.
 """
 
@@ -37,11 +37,11 @@ DISPATCH_PILOT_CAPABILITIES = frozenset(
 
 
 def pilot_enforcement_enabled() -> bool:
-    return bool(settings.casbin_load_pilot_enforcement)
+    return bool(settings.casbin_enforcement)
 
 
 def dispatch_pilot_enforcement_enabled() -> bool:
-    return bool(settings.casbin_dispatch_pilot_enforcement)
+    return bool(settings.casbin_enforcement)
 
 
 _pilot_enforcer: object | None = None
@@ -94,17 +94,19 @@ def require_pilot_capability(resource: str, action: str):
         user: CurrentUser = Depends(get_current_user),
         tenant_id: int = Depends(require_tenant),
     ) -> CurrentUser:
-        from app.authz.rbac_enforce import enforce_stored_rbac, rbac_policy_enforcement_enabled
+        from app.authz.rbac_enforce import stored_policy_decision
 
-        if rbac_policy_enforcement_enabled():
-            await enforce_stored_rbac(user, tenant_id, resource, action, PILOT_CAPABILITIES)
-            return user
         if not pilot_enforcement_enabled():
             return user
         if (resource, action) not in PILOT_CAPABILITIES:
             _closed("AUTHZ_UNAVAILABLE", "capability_not_in_pilot")
         if int(tenant_id) != int(user.tenant_id):
             _closed("AUTHZ_FORBIDDEN", "cross_tenant")
+        stored = await stored_policy_decision(user, tenant_id, resource, action)
+        if stored is True:
+            return user
+        if stored is False:
+            _closed("AUTHZ_FORBIDDEN", "capability_denied")
         try:
             principal = principal_from_member(user)
         except ShadowContextError:
@@ -139,19 +141,19 @@ def require_dispatch_pilot_capability(resource: str, action: str):
         user: CurrentUser = Depends(get_current_user),
         tenant_id: int = Depends(require_tenant),
     ) -> CurrentUser:
-        from app.authz.rbac_enforce import enforce_stored_rbac, rbac_policy_enforcement_enabled
+        from app.authz.rbac_enforce import stored_policy_decision
 
-        if rbac_policy_enforcement_enabled():
-            await enforce_stored_rbac(
-                user, tenant_id, resource, action, DISPATCH_PILOT_CAPABILITIES
-            )
-            return user
         if not dispatch_pilot_enforcement_enabled():
             return user
         if (resource, action) not in DISPATCH_PILOT_CAPABILITIES:
             _closed("AUTHZ_UNAVAILABLE", "capability_not_in_dispatch_pilot")
         if int(tenant_id) != int(user.tenant_id):
             _closed("AUTHZ_FORBIDDEN", "cross_tenant")
+        stored = await stored_policy_decision(user, tenant_id, resource, action)
+        if stored is True:
+            return user
+        if stored is False:
+            _closed("AUTHZ_FORBIDDEN", "capability_denied")
         try:
             principal = principal_from_member(user)
         except ShadowContextError:

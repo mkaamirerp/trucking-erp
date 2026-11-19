@@ -62,10 +62,8 @@ def test_rbac_step4_real_flow_proof(rbac_api_world):
     run = client.post("/api/v1/admin/rbac/backfill?dry_run=false", headers=ah)
     log.append(_log_entry("POST", "/api/v1/admin/rbac/backfill?dry_run=false", run.status_code, run.json()))
 
-    prev_rbac = settings.rbac_policy_enforcement
-    prev_dispatch = settings.casbin_dispatch_pilot_enforcement
-    settings.rbac_policy_enforcement = True
-    settings.casbin_dispatch_pilot_enforcement = False
+    prev = settings.casbin_enforcement
+    settings.casbin_enforcement = True
     reset_pilot_policy_cache()
 
     admin_trip = client.post("/api/v1/trips", headers=ah, json={"load_ids": []})
@@ -98,8 +96,7 @@ def test_rbac_step4_real_flow_proof(rbac_api_world):
         )
     )
 
-    settings.rbac_policy_enforcement = False
-    settings.casbin_dispatch_pilot_enforcement = False
+    settings.casbin_enforcement = False
     reset_pilot_policy_cache()
     trip2 = client.post("/api/v1/trips", headers=member_headers(rbac_api_world), json={"load_ids": []})
     log.append(_log_entry("POST", "/api/v1/trips (rbac off, member)", trip2.status_code, trip2.json()))
@@ -120,8 +117,7 @@ def test_rbac_step4_real_flow_proof(rbac_api_world):
             )
         )
 
-    settings.rbac_policy_enforcement = prev_rbac
-    settings.casbin_dispatch_pilot_enforcement = prev_dispatch
+    settings.casbin_enforcement = prev
     reset_pilot_policy_cache()
 
     assert disp.status_code == 200

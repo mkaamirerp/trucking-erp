@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine, text
 
 from app.authz.policy_resolver import MemberPolicySnapshot, PolicyCells, resolve_access
-from app.authz.rbac_load import snapshot_from_policy_names
+from tests.support.rbac_snapshot import snapshot_from_policy_names
 from tests.support.rbac_admin_api_world import (
     admin_headers,
     driver_headers,

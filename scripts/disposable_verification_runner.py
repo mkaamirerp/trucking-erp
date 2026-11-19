@@ -170,7 +170,7 @@ def _run_pytest_wave(
         assert_verification_auth_not_bypassed()
         updates["TRUCKERP_VERIFICATION_AUTH_MODE"] = "certification"
         updates.update(platform_env)
-        updates["CASBIN_LOAD_PILOT_ENFORCEMENT"] = "true"
+        updates["CASBIN_ENFORCEMENT"] = "true"
         env = build_verification_subprocess_env(updates, allow_test_bypass_auth=False)
     else:
         updates["TRUCKERP_VERIFICATION_AUTH_MODE"] = "service"

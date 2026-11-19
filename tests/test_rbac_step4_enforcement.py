@@ -55,21 +55,15 @@ async def _seed_dispatch_numbering(db_url: str, tenant_id: int) -> None:
 @pytest.fixture
 def rbac_enforcement_on(rbac_api_world, monkeypatch: pytest.MonkeyPatch):
     asyncio.run(_seed_dispatch_numbering(rbac_api_world["ids"]["home_async"], rbac_api_world["ids"]["home_id"]))
-    prev_rbac = settings.rbac_policy_enforcement
-    prev_dispatch = settings.casbin_dispatch_pilot_enforcement
-    prev_load = settings.casbin_load_pilot_enforcement
-    monkeypatch.setattr(settings, "rbac_policy_enforcement", True)
-    monkeypatch.setattr(settings, "casbin_dispatch_pilot_enforcement", False)
-    monkeypatch.setattr(settings, "casbin_load_pilot_enforcement", False)
+    prev = settings.casbin_enforcement
+    monkeypatch.setattr(settings, "casbin_enforcement", True)
     reset_pilot_policy_cache()
     client = rbac_api_world["client"]
     h = admin_headers(rbac_api_world)
     seed = client.post(f"{BASE}/seed", headers=h)
     assert seed.status_code == 200, seed.text
     yield rbac_api_world
-    settings.rbac_policy_enforcement = prev_rbac
-    settings.casbin_dispatch_pilot_enforcement = prev_dispatch
-    settings.casbin_load_pilot_enforcement = prev_load
+    settings.casbin_enforcement = prev
     reset_pilot_policy_cache()
 
 
@@ -98,8 +92,7 @@ def _create_trip(client, headers) -> int:
 
 def test_flag_off_leaves_casbin_pilot_behavior(rbac_api_world, monkeypatch: pytest.MonkeyPatch):
     asyncio.run(_seed_dispatch_numbering(rbac_api_world["ids"]["home_async"], rbac_api_world["ids"]["home_id"]))
-    monkeypatch.setattr(settings, "rbac_policy_enforcement", False)
-    monkeypatch.setattr(settings, "casbin_dispatch_pilot_enforcement", True)
+    monkeypatch.setattr(settings, "casbin_enforcement", True)
     reset_pilot_policy_cache()
     client = rbac_api_world["client"]
     ids = rbac_api_world["ids"]
@@ -109,7 +102,7 @@ def test_flag_off_leaves_casbin_pilot_behavior(rbac_api_world, monkeypatch: pyte
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
         headers=member_h,
-        json={"driver_id": None, "truck_id": None, "trailer_id": None},
+        json={"person_id": None, "truck_id": None, "trailer_id": None},
     )
     assert r.status_code == 403
     assert r.json()["detail"]["reason"] == "policy_deny"
@@ -126,7 +119,7 @@ def test_flag_on_dispatcher_assignment_allowed(rbac_enforcement_on):
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
         headers=dispatcher_headers(world),
-        json={"driver_id": None, "truck_id": None, "trailer_id": None},
+        json={"person_id": None, "truck_id": None, "trailer_id": None},
     )
     assert r.status_code == 200, r.text
 
@@ -142,7 +135,7 @@ def test_flag_on_read_only_forbidden(rbac_enforcement_on):
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
         headers=member_headers(world),
-        json={"driver_id": None, "truck_id": None, "trailer_id": None},
+        json={"person_id": None, "truck_id": None, "trailer_id": None},
     )
     assert r.status_code == 403
     assert r.json()["detail"]["code"] == "AUTHZ_FORBIDDEN"
@@ -175,13 +168,13 @@ def test_flag_on_limit_caps_assignment(rbac_enforcement_on):
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
         headers=dispatcher_headers(world),
-        json={"driver_id": None, "truck_id": None, "trailer_id": None},
+        json={"person_id": None, "truck_id": None, "trailer_id": None},
     )
     assert r.status_code == 403
     assert r.json()["detail"]["code"] == "AUTHZ_FORBIDDEN"
 
 
-def test_flag_on_no_policy_unavailable(rbac_enforcement_on):
+def test_flag_on_no_policy_falls_back_to_role_defaults(rbac_enforcement_on):
     world = rbac_enforcement_on
     client = world["client"]
     h = admin_headers(world)
@@ -200,17 +193,17 @@ def test_flag_on_no_policy_unavailable(rbac_enforcement_on):
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
         headers=member_headers(world),
-        json={"driver_id": None, "truck_id": None, "trailer_id": None},
+        json={"person_id": None, "truck_id": None, "trailer_id": None},
     )
     assert r.status_code == 403
     detail = r.json()["detail"]
-    assert detail["code"] == "AUTHZ_UNAVAILABLE"
-    assert detail["reason"] == "member_has_no_policy"
+    # One switch (row 16): no stored policy attached -> the shipped role defaults decide; a read-only member is denied.
+    assert detail["code"] == "AUTHZ_FORBIDDEN"
+    assert detail["reason"] == "policy_deny"
 
 
-def test_flag_on_rbac_not_installed(rbac_api_world, monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(settings, "rbac_policy_enforcement", True)
-    monkeypatch.setattr(settings, "casbin_dispatch_pilot_enforcement", False)
+def test_flag_on_rbac_not_installed_falls_back_to_role_defaults(rbac_api_world, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(settings, "casbin_enforcement", True)
     reset_pilot_policy_cache()
     ids = rbac_api_world["ids"]
     asyncio.run(_seed_dispatch_numbering(ids["norbac_async"], ids["norbac_id"]))
@@ -223,7 +216,8 @@ def test_flag_on_rbac_not_installed(rbac_api_world, monkeypatch: pytest.MonkeyPa
     assert r.status_code == 403
     detail = r.json()["detail"]
     assert isinstance(detail, dict)
-    assert detail["code"] == "AUTHZ_UNAVAILABLE"
+    # Access Policies not installed in this company -> role defaults decide (read-only member denied), no 503.
+    assert detail["code"] == "AUTHZ_FORBIDDEN"
 
 
 def test_flag_on_cross_tenant_forbidden(rbac_enforcement_on):
@@ -239,7 +233,7 @@ def test_flag_on_cross_tenant_forbidden(rbac_enforcement_on):
     r = client.put(
         f"/api/v1/trips/{trip_id}/assignment",
         headers=wrong,
-        json={"driver_id": None, "truck_id": None, "trailer_id": None},
+        json={"person_id": None, "truck_id": None, "trailer_id": None},
     )
     assert r.status_code in (403, 404)
     if r.status_code == 403:

@@ -1,4 +1,4 @@
-"""Load RBAC policy rows into resolver snapshots (Step 1b, no enforcement)."""
+"""Test helper: load stored RBAC policy rows into resolver snapshots (moved from app/authz/rbac_load.py, row 16)."""
 
 from __future__ import annotations
 

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.authz.policy_resolver import resolve_access
-from app.authz.rbac_load import snapshot_from_policy_names
+from tests.support.rbac_snapshot import snapshot_from_policy_names
 from app.authz.rbac_seed import policy_cells_for_name, seed_system_policies
 from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, starter_policy_names
 from app.models.rbac_policy import RbacPolicy, RbacPolicyCell

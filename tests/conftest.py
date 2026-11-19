@@ -145,11 +145,11 @@ def _reset_casbin_load_pilot_between_tests():
     from app.core.config import settings
 
     reset_pilot_policy_cache()
-    previous = settings.casbin_load_pilot_enforcement
-    settings.casbin_load_pilot_enforcement = False
+    previous = settings.casbin_enforcement
+    settings.casbin_enforcement = False
     yield
     reset_pilot_policy_cache()
-    settings.casbin_load_pilot_enforcement = previous
+    settings.casbin_enforcement = previous
 
 
 @pytest.fixture(scope="module")

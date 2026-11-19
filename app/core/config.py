@@ -155,16 +155,12 @@ class Settings(BaseSettings):
     # When True, semantic stateless path only — no silent regex fallback (Track B1).
     load_parse_document_semantic_adapter_enabled: bool = False
 
-    # Phase 4A Loads pilot. Default off. Do not enable in production.
-    # When false, the four pilot routes keep today's authorization.
-    casbin_load_pilot_enforcement: bool = False
-
-    # Dispatch S0 Casbin pilot (assignment, schedule, movement-plan, trip create). Default off:
-    # S0 security enforcement is inactive until CASBIN_DISPATCH_PILOT_ENFORCEMENT=1.
-    casbin_dispatch_pilot_enforcement: bool = False
-
-    # Step 4: stored RBAC matrix enforcement on pilot-gated routes. Default off.
-    rbac_policy_enforcement: bool = False
+    # ONE Casbin enforcement switch (row 16). Default off. When false the nine pilot-gated routes (Loads create/update/view,
+    # Trips create/assign/schedule, future movement plans) keep today's authorization. When true, each request is decided
+    # by Casbin: the member's stored Access Policies first (company-editable, DB tables), the shipped role defaults when
+    # no stored policy applies. Replaces casbin_load_pilot_enforcement, casbin_dispatch_pilot_enforcement and
+    # rbac_policy_enforcement.
+    casbin_enforcement: bool = False
 
     # Durable committed tenant documents: local by default; S3 when explicitly configured.
     storage_provider: str = "local"
