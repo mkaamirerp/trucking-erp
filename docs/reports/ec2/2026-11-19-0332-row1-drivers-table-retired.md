@@ -6,4 +6,4 @@
 - Rows before drop on demo: drivers 2, pay_profiles 0, pay_entries 0, pay_run_items 0. Demo effect: person 5 (dev admin, ACTIVE + DRIVER role) had a drivers row with is_active=false and now appears on the roster.
 - Verified: new/changed tests pass; failure set in the 16 touched files is identical to the baseline (nothing new; 3 deleted test files covered removed behavior); dw1/equipment/ln01 migration tests pass incl. downgrade; demo signed-in check 200 on roster, people, person 3 detail, dashboard, loads, trips, fuel, RBAC; `/drivers` 404.
 - Left: other company DBs still have `drivers` until migrated; `schemas/driver.py` keeps list/out shapes (a test uses them); `tests/support/integration_fleet_fixtures.py` and `scripts/legacy_operational/erp_audit.sh` still name `/drivers`; payroll web pages untouched and may break.
-- Decisions: 1. Migrate the other company DBs to pp01a (with pp23a)? 2. OK that inactive-flag drivers with an active DRIVER role show on the roster?
+- Decisions: 1. Migrate the other company DBs to pp01a (with pp23a)? (open)  2. Inactive-flag drivers with an active DRIVER role show on the roster: ANSWERED, owner OK 2026-11-19.
