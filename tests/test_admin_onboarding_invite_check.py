@@ -47,12 +47,13 @@ async def test_invite_lookup_active_person_blocks_apps() -> None:
         termination_date=None,
     )
     db = AsyncMock()
-    db.scalar = AsyncMock(return_value=person)
+    db.scalar = AsyncMock(side_effect=[person, None])  # person, then the person's open application (none)
     r = await _invite_lookup(db, 1, "ada@example.com", None)
     assert r.result == "active_person"
     assert r.person is not None
     assert r.person.id == 7
-    assert db.scalar.await_count == 1
+    assert r.application is None
+    assert db.scalar.await_count == 2
 
 
 @pytest.mark.asyncio
@@ -176,10 +177,10 @@ async def test_invite_lookup_person_precedence_over_application() -> None:
         termination_date=None,
     )
     db = AsyncMock()
-    db.scalar = AsyncMock(return_value=person)
+    db.scalar = AsyncMock(side_effect=[person, None])
     r = await _invite_lookup(db, 1, "pat@example.com", "5195550142")
     assert r.result == "active_person"
-    assert db.scalar.await_count == 1
+    assert db.scalar.await_count == 2
 
 
 def test_reject_again_reason_required() -> None:
@@ -190,3 +191,87 @@ def test_reject_again_reason_required() -> None:
 def test_reject_again_reason_trimmed() -> None:
     m = RejectAgainRequest(rejection_reason="  bad fit  ")
     assert m.rejection_reason == "bad fit"
+
+
+def _person(**kw):
+    base = dict(
+        id=5, first_name="Attia", last_name="Amir", employee_number=None,
+        status=PEOPLE_STATUS_ACTIVE, termination_date=None,
+    )
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+@pytest.mark.asyncio
+async def test_active_person_also_reports_their_open_application() -> None:
+    open_app = SimpleNamespace(id=3, status="SUBMITTED", rejection_reason=None, reviewed_at=None, submitted_at=None)
+    db = AsyncMock()
+    db.scalar = AsyncMock(side_effect=[_person(), open_app])
+    r = await _invite_lookup(db, 1, "attiaaamir@gmail.com", None)
+    assert r.result == "active_person"
+    assert r.person is not None and r.person.employee_number is None
+    assert r.application is not None and r.application.id == 3 and r.application.status == "SUBMITTED"
+
+
+@pytest.mark.asyncio
+async def test_login_email_different_from_person_email_is_caught() -> None:
+    db = AsyncMock()
+    # no person by email/phone, then the login join finds the person
+    db.scalar = AsyncMock(side_effect=[None, _person(id=9, employee_number=12)])
+    r = await _invite_lookup(db, 1, "login.only@example.com", None)
+    assert r.result == "login_exists"
+    assert r.person is not None and r.person.id == 9 and r.person.employee_number == 12
+
+
+@pytest.mark.asyncio
+async def test_create_invite_link_409_when_only_a_login_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.routers import application_onboarding_admin as mod
+
+    async def _found(*_a, **_k):
+        return mod.InviteCheckResponse(result="login_exists", person=mod._person_brief(_person()))
+
+    monkeypatch.setattr(mod, "_invite_lookup", _found)
+    admin = SimpleNamespace(role="TENANT_ADMIN")
+    with pytest.raises(HTTPException) as exc:
+        await mod.create_invite_link(
+            MagicMock(), mod.InviteLinkRequest(email="x@example.com"), 1, admin, AsyncMock(), AsyncMock()
+        )
+    assert exc.value.status_code == 409 and exc.value.detail["result"] == "login_exists"
+
+
+def test_within_one_edit() -> None:
+    from app.routers.application_onboarding_admin import _within_one_edit as w
+
+    assert w("attiaamir@gmail.com", "attiaaamir@gmail.com")  # one inserted letter
+    assert w("abc@x.com", "abd@x.com")  # one substituted
+    assert w("abcd@x.com", "abc@x.com")  # one deleted
+    assert not w("abc@x.com", "abc@x.com")  # identical is not a near miss
+    assert not w("abc@x.com", "xyz@x.com")
+    assert not w("abc@x.com", "abcde@x.com")
+
+
+@pytest.mark.asyncio
+async def test_clear_result_suggests_a_one_typo_neighbour() -> None:
+    def _rows(*emails):
+        res = MagicMock()
+        res.all.return_value = [(e,) for e in emails]
+        return res
+
+    db = AsyncMock()
+    db.scalar = AsyncMock(return_value=None)  # no person, no login, no application
+    db.execute = AsyncMock(side_effect=[_rows("elena@example.com"), _rows(), _rows("attiaaamir@gmail.com")])
+    r = await _invite_lookup(db, 1, "attiaamir@gmail.com", None)
+    assert r.result == "clear"
+    assert r.suggestion is not None
+    assert r.suggestion.email == "attiaaamir@gmail.com" and r.suggestion.source == "application"
+
+
+@pytest.mark.asyncio
+async def test_clear_result_without_neighbour_has_no_suggestion() -> None:
+    res = MagicMock()
+    res.all.return_value = [("someone.else@example.com",)]
+    db = AsyncMock()
+    db.scalar = AsyncMock(return_value=None)
+    db.execute = AsyncMock(return_value=res)
+    r = await _invite_lookup(db, 1, "brand.new@example.com", None)
+    assert r.result == "clear" and r.suggestion is None

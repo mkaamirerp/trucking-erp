@@ -27,6 +27,7 @@ from app.models.person import (
     Person,
 )
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
+from app.models.tenant_auth import TenantUser
 from app.services.company_profile import get_company_profile_row
 from app.models.platform import OnboardingTokenLookup, PlatformTenant
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
@@ -72,10 +73,20 @@ class InviteCheckApplication(BaseModel):
     submitted_at: str | None = None
 
 
+class InviteCheckSuggestion(BaseModel):
+    """Near-miss hint on a clear result: an existing address one typo away from the one typed."""
+
+    email: str
+    source: str  # "person" | "login" | "application"
+
+
 class InviteCheckResponse(BaseModel):
+    # clear | active_person | login_exists | former_person | open_application | rejected_application
     result: str
     person: InviteCheckPerson | None = None
+    # With active_person this is the person's OPEN application (DRAFT/SUBMITTED), if there is one.
     application: InviteCheckApplication | None = None
+    suggestion: InviteCheckSuggestion | None = None
 
 
 def _app_brief(a: PersonApplication) -> InviteCheckApplication:
@@ -86,6 +97,51 @@ def _app_brief(a: PersonApplication) -> InviteCheckApplication:
         reviewed_at=a.reviewed_at.isoformat() if a.reviewed_at else None,
         submitted_at=a.submitted_at.isoformat() if a.submitted_at else None,
     )
+
+
+def _within_one_edit(a: str, b: str) -> bool:
+    """True when a and b differ by exactly one inserted, deleted or substituted character."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        a, b = b, a
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i += 1
+    if len(a) == len(b):
+        return a[i + 1 :] == b[i + 1 :]
+    return a[i:] == b[i + 1 :]
+
+
+def _person_brief(person: Person) -> InviteCheckPerson:
+    return InviteCheckPerson(
+        id=int(person.id),
+        name=f"{person.first_name or ''} {person.last_name or ''}".strip(),
+        employee_number=person.employee_number,
+        status=str(person.status),
+        termination_date=person.termination_date.isoformat() if person.termination_date else None,
+    )
+
+
+async def _similar_email(db: AsyncSession, tenant_id: int, em: str) -> InviteCheckSuggestion | None:
+    """An existing person, login or application email exactly one typo away from ``em`` (None when there is none)."""
+    if len(em) < 6:
+        return None
+    sources = (
+        ("person", select(func.lower(func.trim(Person.email))).where(Person.tenant_id == tenant_id)),
+        ("login", select(TenantUser.email_norm).where(TenantUser.tenant_id == tenant_id)),
+        (
+            "application",
+            select(func.lower(func.trim(PersonApplication.intake_payload["email"].astext))).where(
+                PersonApplication.tenant_id == tenant_id
+            ),
+        ),
+    )
+    for source, stmt in sources:
+        for (cand,) in (await db.execute(stmt.limit(5000))).all():
+            if cand and _within_one_edit(em, str(cand)):
+                return InviteCheckSuggestion(email=str(cand), source=source)
+    return None
 
 
 async def _invite_lookup(
@@ -119,7 +175,29 @@ async def _invite_lookup(
                 termination_date=person.termination_date.isoformat() if person.termination_date else None,
             )
             if st in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED):
-                return InviteCheckResponse(result="active_person", person=p)
+                # Also report the person's own open application, so the warning is not hiding it.
+                own_app_match = [PersonApplication.person_id == int(person.id)]
+                if em:
+                    own_app_match.append(
+                        func.lower(func.trim(PersonApplication.intake_payload["email"].astext)) == em
+                    )
+                if ph:
+                    own_app_match.append(_sql_phone_last10(PersonApplication.intake_payload["phone"].astext) == ph)
+                person_open_app = await db.scalar(
+                    select(PersonApplication)
+                    .where(
+                        PersonApplication.tenant_id == tenant_id,
+                        PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
+                        or_(*own_app_match),
+                    )
+                    .order_by(PersonApplication.id.desc())
+                    .limit(1)
+                )
+                return InviteCheckResponse(
+                    result="active_person",
+                    person=p,
+                    application=_app_brief(person_open_app) if person_open_app is not None else None,
+                )
             if st == PEOPLE_STATUS_DISABLED:
                 open_rehire = await db.scalar(
                     select(PersonApplication)
@@ -136,6 +214,17 @@ async def _invite_lookup(
                         result="open_application", person=p, application=_app_brief(open_rehire)
                     )
                 return InviteCheckResponse(result="former_person", person=p)
+
+    if em:
+        # A login account whose email differs from the person's own email (every login belongs to a person).
+        login_person = await db.scalar(
+            select(Person)
+            .join(TenantUser, TenantUser.person_id == Person.id)
+            .where(TenantUser.tenant_id == tenant_id, TenantUser.email_norm == em)
+            .limit(1)
+        )
+        if login_person is not None:
+            return InviteCheckResponse(result="login_exists", person=_person_brief(login_person))
 
     app_match: list = []
     if em:
@@ -163,7 +252,7 @@ async def _invite_lookup(
     if rejected is not None:
         return InviteCheckResponse(result="rejected_application", application=_app_brief(rejected))
 
-    return InviteCheckResponse(result="clear")
+    return InviteCheckResponse(result="clear", suggestion=await _similar_email(db, tenant_id, em) if em else None)
 
 
 @router.post("/invite-check", response_model=InviteCheckResponse)
@@ -291,7 +380,7 @@ async def create_invite_link(
         raise HTTPException(status_code=403, detail="Admin role required")
 
     found = await _invite_lookup(db, tenant_id, body.email, body.phone)
-    if found.result in ("active_person", "open_application", "rejected_application"):
+    if found.result in ("active_person", "login_exists", "open_application", "rejected_application"):
         raise HTTPException(status_code=409, detail=found.model_dump())
     rehire_person_id = found.person.id if found.result == "former_person" and found.person else None
 

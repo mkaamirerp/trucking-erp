@@ -99,6 +99,10 @@ function formatInviteDay(iso?: string | null) {
   return iso.slice(0, 10);
 }
 
+function employeeIdLabel(n: number | null | undefined) {
+  return n != null ? `Employee ID ${n}` : "No Employee ID yet";
+}
+
 function InviteLookupBox({
   check,
   rejectAgainOpen,
@@ -108,6 +112,7 @@ function InviteLookupBox({
   onRejectAgainCancel,
   onResend,
   onRejectAgainConfirm,
+  onUseSuggestion,
   inviteLoading,
 }: {
   check: InviteCheckResponse;
@@ -118,9 +123,10 @@ function InviteLookupBox({
   onRejectAgainCancel: () => void;
   onResend: (applicationId: number, fromRejected: boolean) => void;
   onRejectAgainConfirm: (applicationId: number) => void;
+  onUseSuggestion: (email: string) => void;
   inviteLoading: boolean;
 }) {
-  const isRed = check.result === "active_person";
+  const isRed = check.result === "active_person" || check.result === "login_exists";
   const boxClass = isRed
     ? "rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-3 text-sm text-rose-200"
     : "rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-3 text-sm text-amber-100";
@@ -130,7 +136,35 @@ function InviteLookupBox({
     return (
       <div className={boxClass}>
         <p>
-          Already in People: {p.name} · Employee ID {p.employee_number ?? "—"} · {p.status}
+          Already in People: {p.name} · {employeeIdLabel(p.employee_number)} · {p.status}
+        </p>
+        {check.application && (
+          <p className="mt-1">
+            Application #{check.application.id} is also open ({formatInviteAppStatus(check.application.status)}).{" "}
+            <Link
+              to={`/operations/application-onboarding-review/${check.application.id}`}
+              className="underline hover:text-rose-50"
+            >
+              Open application
+            </Link>
+          </p>
+        )}
+        <Link
+          to={OPS.PEOPLE_DETAIL(p.id)}
+          className="mt-2 inline-block rounded border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-medium text-rose-100 hover:bg-rose-500/20"
+        >
+          Open person
+        </Link>
+      </div>
+    );
+  }
+
+  if (check.result === "login_exists" && check.person) {
+    const p = check.person;
+    return (
+      <div className={boxClass}>
+        <p>
+          A login already exists for this email: {p.name} · {employeeIdLabel(p.employee_number)} · {p.status}
         </p>
         <Link
           to={OPS.PEOPLE_DETAIL(p.id)}
@@ -142,12 +176,31 @@ function InviteLookupBox({
     );
   }
 
+  if (check.result === "clear" && check.suggestion) {
+    const sg = check.suggestion;
+    const where = sg.source === "person" ? "People" : sg.source === "login" ? "a login" : "an application";
+    return (
+      <div className={boxClass}>
+        <p>
+          Did you mean {sg.email}? It is already in {where}.
+        </p>
+        <button
+          type="button"
+          onClick={() => onUseSuggestion(sg.email)}
+          className="mt-2 rounded border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-50 hover:bg-amber-500/20"
+        >
+          Use this email
+        </button>
+      </div>
+    );
+  }
+
   if (check.result === "former_person" && check.person) {
     const p = check.person;
     return (
       <div className={boxClass}>
         <p>
-          Former employee: {p.name} · Employee ID {p.employee_number ?? "—"} · left{" "}
+          Former employee: {p.name} · {employeeIdLabel(p.employee_number)} · left{" "}
           {formatInviteDay(p.termination_date)}. This goes to HR as a rehire.
         </p>
       </div>
@@ -161,7 +214,7 @@ function InviteLookupBox({
       <div className={boxClass}>
         {check.person && (
           <p className="mb-2">
-            Former employee: {check.person.name} · Employee ID {check.person.employee_number ?? "—"} — a rehire
+            Former employee: {check.person.name} · {employeeIdLabel(check.person.employee_number)} — a rehire
             application is already open.
           </p>
         )}
@@ -684,7 +737,7 @@ export default function ApplicationOnboardingAdminListPage() {
               {!inviteLink && inviteCheckLoading && (
                 <p className="text-xs text-[var(--trk-text-muted)]">Checking…</p>
               )}
-              {!inviteLink && inviteCheckResult && inviteCheckResult.result !== "clear" && (
+              {!inviteLink && inviteCheckResult && (inviteCheckResult.result !== "clear" || inviteCheckResult.suggestion) && (
                 <InviteLookupBox
                   check={inviteCheckResult}
                   rejectAgainOpen={rejectAgainOpen}
@@ -697,6 +750,7 @@ export default function ApplicationOnboardingAdminListPage() {
                   }}
                   onResend={(appId, fromRejected) => void handleResendInvite(appId, fromRejected)}
                   onRejectAgainConfirm={(appId) => void handleRejectAgainConfirm(appId)}
+                  onUseSuggestion={(email) => setInviteEmail(email)}
                   inviteLoading={inviteLoading}
                 />
               )}

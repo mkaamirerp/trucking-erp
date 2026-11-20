@@ -3805,10 +3805,15 @@ export type InviteCheckApplication = {
   submitted_at?: string | null;
 };
 
+export type InviteCheckSuggestion = { email: string; source: "person" | "login" | "application" };
+
 export type InviteCheckResponse = {
-  result: "clear" | "active_person" | "former_person" | "open_application" | "rejected_application";
+  result: "clear" | "active_person" | "login_exists" | "former_person" | "open_application" | "rejected_application";
   person?: InviteCheckPerson | null;
+  /** With active_person: that person's own open application, if any. */
   application?: InviteCheckApplication | null;
+  /** With clear: an existing address one typo away from the one typed. */
+  suggestion?: InviteCheckSuggestion | null;
 };
 
 /** Parse 409 detail from create-invite when lookup blocks after a race. */
