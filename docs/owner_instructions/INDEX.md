@@ -7,3 +7,4 @@ A new session reads this index first. The final report must account for every nu
 | Instruction file | Rows | Status |
 |---|---|---|
 | 2026-11-18-rows19-20-fail-closed-gate.md | 19, 20 | PARTIAL 2026-11-19 (e51365f6). Items 1-6 DONE (gate fail-closed, PUBLIC_ROUTES, unbound method, unresolved tenant, coverage guard, owner_required report, demo checks 22/22). Item 7 NOT DONE: stopped, see report 2026-11-19-1740. Switch is OFF again. Open owner decisions are in that report. |
+| 2026-11-20-company-setup-public.md | - | DONE in code 2026-11-20 (not deployed to demo; live check pending a rebuild you approve). |

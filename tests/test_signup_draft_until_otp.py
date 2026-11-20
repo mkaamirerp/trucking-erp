@@ -691,7 +691,19 @@ async def test_commit_creates_company_with_chosen_password_and_prefill_reads_com
     assert await _count(PlatformTenant, PlatformTenant.slug == slug) == 1
     assert await _count(PlatformTenant, PlatformTenant.slug == slug, PlatformTenant.name == "Flow Test Inc") == 1
 
+    async with _client() as anon:  # the host alone must never open the company profile
+        hh = {"host": f"{slug}.truckerp.me"}
+        base = "/api/v1/public/company-setup"
+        denied_all = [
+            await anon.get(f"{base}/prefill", headers=hh),
+            await anon.get(f"{base}/document?storage_key=x", headers=hh),
+            await anon.post(base, json={"save_for_later": True}, headers=hh),
+            await anon.post(f"{base}/w9-upload", files={"file": ("w9.pdf", b"%PDF-1.4", "application/pdf")}, headers=hh),
+        ]
+        assert [d.status_code for d in denied_all] == [401, 401, 401, 401]
+        assert "owner_email" not in (await anon.get("/api/v1/public/company-setup/prefill", headers={"host": f"{slug}.truckerp.me"})).text
     async with _client() as ac:
+        ac.cookies.update(vr.cookies)  # signed in as the owner by the OTP step
         pf = await ac.get(
             "/api/v1/public/company-setup/prefill", headers={"host": f"{slug}.truckerp.me"}
         )

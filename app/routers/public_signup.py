@@ -13,6 +13,7 @@ from app.core.config import settings
 from app.utils.cookie_domain import effective_cookie_domain
 from app.utils.workspace_urls import build_workspace_url
 from app.core.database import get_db
+from app.deps.auth import get_current_workspace_owner
 from app.deps.tenant import tenant_slug_from_request
 from app.core.storage import save_company_doc_upload, serve_file
 from app.services.load_parser_tenant_identity_exclusion import (
@@ -80,16 +81,20 @@ logger = logging.getLogger(__name__)
 
 
 async def _tenant_from_host_for_company_setup(request: Request, db: AsyncSession) -> PlatformTenant:
+    """Company-setup routes hold the company profile, so they need the signed-in OWNER of the workspace named by the Host.
+
+    The host alone is not proof of anything: anyone on the internet can type a workspace subdomain.
+    """
     slug = tenant_slug_from_request(request)
     if not slug:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tenant required: open company setup from your workspace URL (tenant subdomain).",
         )
-    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug.lower()))
-    if not tenant:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    return tenant
+    owner = await get_current_workspace_owner(request, db)  # 401 without a session, 403 unless owner
+    if (owner.tenant.slug or "").lower() != slug.lower():
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session workspace does not match this host")
+    return owner.tenant
 
 
 def _request_host(request: Request) -> str | None:
@@ -765,12 +770,7 @@ async def download_company_setup_document(
     db: AsyncSession = Depends(get_db),
 ):
     """Download a company doc (e.g. W9) by storage_key. Tenant from Host subdomain only; validates ownership."""
-    tenant_slug = tenant_slug_from_request(request)
-    if not tenant_slug:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tenant required: use your workspace subdomain in the URL.",
-        )
+    tenant_slug = (await _tenant_from_host_for_company_setup(request, db)).slug
     if not storage_key.startswith(f"{tenant_slug}/"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Storage key not valid for tenant")
     tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == tenant_slug))
