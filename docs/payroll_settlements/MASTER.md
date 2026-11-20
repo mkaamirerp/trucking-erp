@@ -77,14 +77,14 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 1 | Dispatch / company commission | Keep the agreed commission/fee in compensation setup. If the entered % is the **company deduction**, show the remainder payable; current `percent_rate` instead stores the **percentage paid** (e.g. 0.75 = 75% paid). | Do **not** also deduct `dispatch_fee_rate` for the same commission. Per-load vs other method agreement still matters. |
 | 2 | Fuel and DEF | Keep transaction-based eligible charges. Fuel pricing must follow the previously approved four owner-operator fuel options in Fuel MASTER §3.C, Fleet responsibility, and source evidence. | Do not automatically apply a fuel discount to DEF without an explicit validated rule. Fuel/DEF transaction period is not necessarily the settlement period. |
 | 3 | Tolls | Ask **who pays: Company or Owner**. For owner-paid tolls, deduct approved toll transactions **weekly**. | This requested payer choice can conflict with the existing Fleet rule that an owner-operator truck's tolls are the named owner's expense (§1; Fuel MASTER §3.C); reconcile precedence before implementing, do not silently override either rule. |
-| 4 | Insurance | Enter the agreed **amount and what period it covers** (e.g. $1,500 per month) and choose the **deduction frequency**. How the amount is split into deductions is defined only in **§3C**. | No preselected frequency or amount. |
+| 4 | Insurance | Enter the agreed **amount and what period it covers** (e.g. $1,500 per month) . It is taken on the person's pay frequency; how the amount is split into deductions is defined only in **§3C**. | No preselected frequency or amount. |
 | 5 | ELD | Enter **how much** the recurring ELD service fee is; deduction **Monthly**. | No default amount or duplicate device fee. |
 | 6 | Trailer rent | Include a trailer-rent agreement line. | Who pays, dollar amount, deduction frequency and lease/source linkage **not decided**. Leave blank until agreed. |
 | 7 | Plates and permits | Ask **Company or Owner**. If Owner, charge on a **Yearly** schedule. | Amount, due date and allocation evidence still needed; company-paid is not an owner deduction. |
 | 8 | IFTA | Ask **Company or Owner**; if Owner, handle deduction **Quarterly**. | Calculation/source and final liability treatment not yet approved. |
 | 9 | Parking | Ask **Company or Owner**; if Owner, charge **Monthly**. | Agreed amount/evidence required; company-paid is not an owner deduction. |
 | 10 | Cash advance | **Do not include** cash advances in this owner-operator hiring deduction form. | This does **not** delete or change existing Fuel cash-advance evidence and separate settlement processing. |
-| 11 | Escrow / reserve | Admin sets the **total amount to hold**, the **amount and the period it covers** (e.g. $400 per month) and the **deduction frequency**. Deductions follow **§3C** exactly like insurance, and stop when the total is reached. | Release/refund conditions, disputes and recovery mechanics need separate approval. Do not infer them. |
+| 11 | Escrow / reserve | Admin sets the **total amount to hold**, the **amount and the period it covers** (e.g. $400 per month). Deductions are taken on the person's pay frequency and follow **§3C** exactly like insurance, and stop when the total is reached. | Release/refund conditions, disputes and recovery mechanics need separate approval. Do not infer them. |
 | 12 | Hired-driver pay cost on an owner-operated truck | **Defer UI and calculation design** for this deduction. | Existing owner-approved financial-responsibility target in §1 and §2 remains; its implementation and billing flow come later. |
 | 13 | Other expenses | **Deferred**: owner is still designing individual categories. | No catch-all auto-charge or unapproved default deduction. |
 
@@ -100,13 +100,13 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 **What each recurring deduction stores**
 - **Amount** and the **period it covers**: per week, per 2 weeks, twice a month, per month (quarter/year: see Open).
-- **Deduction frequency** (how often it is taken): **any of** weekly, biweekly (every 2 weeks), semi-monthly (twice a month), monthly — chosen **per deduction line** by the admin (owner 2026-11-20); the same four values as pay frequency (`SettlementFrequency`). No default.
+- **No frequency per line (owner 2026-11-20, supersedes "chosen per deduction line"):** every deduction is taken on the **person's pay frequency**, chosen once in compensation setup (weekly, biweekly, semi-monthly, monthly — `SettlementFrequency`, no default). A deduction can never be taken more often than the person is paid.
 
 **Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
-1. If the deduction frequency **equals** the amount's period (e.g. $200 per week, taken weekly), take the amount as entered on every pay. No split, no skip.
-2. If the amount covers a **month** and is taken more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
+1. If the person's pay frequency **equals** the amount's period (e.g. $200 per week, taken weekly), take the amount as entered on every pay. No split, no skip.
+2. If the amount covers a **month** and the person is paid more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
 
-| Deduction frequency | Parts per month | Example: $1,500 per month | Extra pay |
+| Person's pay frequency | Parts per month | Example: $1,500 per month | Extra pay |
 |---|---|---|---|
 | Every 2 weeks (26 pays/yr) | 2 | $750 on the 1st and 2nd pay dated in the month | 3rd pay in the month: $0 (twice a year) → 24 × $750 = $18,000 |
 | Weekly (52 pays/yr) | 4 | $375 on the first four pays dated in the month | 5th pay in the month: $0 |
@@ -121,7 +121,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 **Open before implementation**
 - Weekly confirmed only as "simple"; the 4-parts-skip-5th row above follows the same rule and needs owner confirmation.
-- A deduction frequency **more frequent than the person's pay frequency** (e.g. weekly deduction on biweekly pay) — refuse or combine.
+- Amount per week or per 2 weeks on a different pay frequency (e.g. $200 per week, person paid biweekly).
 - First and last month (start or end mid-month): full month, or only the parts whose pay dates fall inside the agreement.
 - Net pay smaller than the deductions: what is taken, what carries forward.
 - Quarterly and yearly amounts (IFTA, plates in §3B): one charge on the first pay of the period, or split into instalments.
