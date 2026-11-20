@@ -73,3 +73,31 @@ Legend: ✅ allowed · ❌ not allowed · 🔒 locked for everyone · ⚠️ kno
 3. **Admin power by name:** the code treats any policy named "Admin" as full access instead of checking the locked system flag.
 4. **Company profile edit** is now Owner-only: the four `/api/v1/public/company-setup*` routes require the signed-in Owner of that company (fixed 2026-11-20, commits cc02c5b9, 4e7eaac9). They are still listed under PUBLIC_ROUTES with an owner-check label; the protection lives in the handler.
 5. `tenant.company/manage` only covers two settings (doc-request link expiry, hiring mode), not the profile; rename to `tenant.settings/manage`.
+
+---
+
+## Payroll Admin (approved 2026-11-20)
+
+Starter role; customize later on the Roles & Policies page.
+
+| Group | Capability | Access |
+|---|---|---|
+| **Payroll** | Pay entries (`payroll.entries`: view, manage) | ✅ |
+| | Pay periods (`payroll.periods`: view, update, open_close) | ✅ |
+| | Pay profiles (`payroll.profiles`: view, manage) | ✅ |
+| | Pay runs (`payroll.runs`: view, manage — includes generate, finalize) | ✅ |
+| | Pay documents, load settlement (`payroll.documents/view`, `payroll.settlement/view`) | ✅ |
+| **People** | Directory (`people.directory/view`) | View only — "who is paid" |
+| | Compensation (`people.compensation`: view, manage) | ✅ |
+| **Fuel** | `fuel.review/view` (25 GET routes) | View only — verify fuel numbers |
+| **Tolls** | `tolls.records/view` (7 GET routes) | View only — verify toll numbers |
+| **Loads** | `loads.records/view`, POD view (`loads.pod/view`) | View only — verify load revenue |
+| **Dispatch & Trips** | `trips.records/view` (5 GET routes) | View only — trace trip → load → settlement |
+| **Assets** | `assets.trucks/view`, `assets.trailers/view` | View only — truck/trailer owner decides who bears costs (fuel rule) and trailer rental shows in Payroll |
+| Fuel/tolls imports, review, process; load edits; People lifecycle; brokers; onboarding; settings; Roles & access | — | ❌ |
+
+### Holes to fix when wiring this role
+1. **POD view** (`GET /loads/{id}/pod`, `GET /loads/{id}/pod/{pod_id}/file`) is unbound; bind to `loads.pod/view`.
+2. **Hire packets** (`GET /people/{id}/hire-packets`, `…/hire-packets/file`) are bound to `people.directory/view` (`app/authz/routes.py:306-307`), so anyone who can see the directory sees licence, drug-test and other hire files. Needs its own capability so a role can have the directory without hire files.
+3. **Audit events** (`GET /audit-events/by-entity`) is bound to `loads.records/view`; the handler only adds a check when `entity_type=load`, so other entity types pass on load-view alone. Needs its own binding/scope.
+4. **Pay entries and pay-period update** are sign-in only today: any member can create, edit or void pay entries until enforcement is on.
