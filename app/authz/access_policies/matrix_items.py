@@ -55,11 +55,13 @@ def _load_commercial_view() -> tuple[tuple[str, str], ...]:
     return (
         _pair("loads.records", "view"),
         _pair("loads.custody", "view"),
+        _pair("loads.pod", "view"),
+        _pair("loads.documents", "view"),
     )
 
 
 def _load_commercial_edit_extra() -> tuple[tuple[str, str], ...]:
-    return (_pair("loads.records", "update"),)
+    return (_pair("loads.records", "update"), _pair("loads.pod", "add"))
 
 
 CATALOG = (
@@ -343,7 +345,7 @@ CATALOG = (
         "Driver documents",
         "Licences, medicals and uploads",
         "L",
-        view_pairs=(_pair("people.documents", "view"),),
+        view_pairs=(_pair("people.documents", "view"), _pair("people.hire_packets", "view")),
         edit_extra_pairs=(_pair("people.documents", "manage"),),
     ),
     MatrixItem(

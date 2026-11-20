@@ -96,6 +96,14 @@ CATALOG = ModuleCatalog(
         _spec("people.role_configuration", "manage", "admin", "admin"),
         _spec("people.audit", "view", "admin", "admin", enforcement_approval="owner_required"),
         _spec(
+            "people.hire_packets",
+            "view",
+            "admin",
+            "admin",
+            "Frozen hire packet and its files (licence, drug test, other hire documents).",
+            enforcement_approval="owner_required",
+        ),
+        _spec(
             "people.account",
             "list",
             "read",

@@ -11,3 +11,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-11-20-company-setup-finish-and-public-followups.md | - | PARTIAL 2026-11-20: A, B, C1-C2 and 2 of 3 live checks DONE; live check "Owner opens /company-setup and Saves" NOT DONE (needs the owner's browser). |
 | 2026-11-20-company-setup-page-opens-incognito.md | - | DONE in code and deployed 2026-11-20 (follow-up: "Loading session" stuck fixed in useMe.tsx); browser check by owner pending |
 | 2026-11-20-company-setup-loading-session.md | - | DONE in code and deployed 2026-11-20; owner to confirm in browser |
+| 2026-11-20-rbac-wiring-pod-hire-audit.md | RBAC | DONE 2026-11-20 except: hire_packets prospective rows (none exist, see commit message); route kind for hire packets is admin, not read. UI checks not done (no browser). |
