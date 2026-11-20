@@ -130,26 +130,32 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 ## 3D. Pay schedule, payday and hold (owner decision 2026-11-20; **NOT BUILT**)
 
-Set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
+Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
 
-**Pay frequency and payday**
-
-| Pay frequency | What the admin sets | Example |
-|---|---|---|
-| Weekly | Payday: day of the week | Every Friday |
-| Biweekly | Payday: day of the week **and the first payday** (which week) | Every 2nd Friday, starting Jan 9 |
-| Semi-monthly | **Two dates** in the month | 1st and 16th |
-| Monthly | **One date** in the month | Last day of the month |
+**Payday**
+- **Weekly and biweekly: payday is always Friday.** It is **not** picked per person; the first payday is **calculated** (owner 2026-11-20, supersedes "admin picks the weekday and first payday").
+- **Semi-monthly:** the admin sets **two dates** in the month (e.g. 1st and 16th). **Monthly:** **one date** (e.g. last day).
 
 **Hold (pay in arrears)**
-- The admin picks how long work is held before it is paid: **No hold, 1 week or 2 weeks**. **Default: 1 week** (owner decision; the only default in compensation setup). Weekly staff (dispatchers, office) usually 1 week; drivers on biweekly 1 or 2 weeks, admin decides.
-- A pay period is paid on the **first payday after the period ends plus the hold**. Example: biweekly, 1-week hold — two weeks of work are paid one week after the period ends. Hold gives time for PODs, fuel statements and tolls to arrive.
+- The admin picks **No hold, 1 week or 2 weeks**. **Default: 1 week** (owner decision; the only default in compensation setup). Weekly staff (dispatchers, office) usually 1 week; drivers on biweekly 1 or 2 weeks, admin decides.
 - **Leaving:** held pay is always paid on the **final settlement**, never lost. Hold is not escrow (§3B row 11 has its own release rules).
 
+**Formula — weekly and biweekly**
+1. Work weeks run **Monday to Sunday**. The first pay period starts on the person's **start date** (normally a Monday).
+2. Period length: weekly = 1 week, biweekly = 2 weeks; each period starts the day after the previous one ends.
+3. **Payday of a period = the Friday of the period's last week + the hold** (1 week hold = the Friday of the week after the period ends).
+
+| Start Mon Nov 23, 2026 | Period | No hold | 1 week hold | 2 weeks hold |
+|---|---|---|---|---|
+| Weekly | Nov 23 – Nov 29 | Fri Nov 27 | **Fri Dec 4** | Fri Dec 11 |
+| Biweekly | Nov 23 – Dec 6 | Fri Dec 4 | **Fri Dec 11** | Fri Dec 18 |
+
 **Open before implementation**
-- Payday on a weekend or holiday: pay the business day before, or after.
+- Payday on a holiday (e.g. biweekly 1-week hold from Dec 7 → Fri Dec 25): pay the business day before, or after.
+- Start date not on a Monday: does the first period start that day or on that week's Monday.
+- Biweekly cycles follow each person's start date, so two people can be paid on alternate Fridays; or one company-wide cycle.
+- Friday as a fixed rule, or a company setting.
 - Hold for semi-monthly and monthly (in weeks, or in pay periods).
-- Whether pay schedules become shared company templates (e.g. "Weekly – Friday, 1-week hold") picked at hire, instead of set per person.
 
 ---
 
