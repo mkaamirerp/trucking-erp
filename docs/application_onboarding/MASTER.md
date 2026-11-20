@@ -2,7 +2,7 @@
 
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
-**Status:** owner rules locked 2026-11-16. Merged from `Onboarding_Rules.md` and `people_driver/UNIVERSAL_PEOPLE_HIRING_ARCHITECTURE_2026-11-09.md` (both deleted; in git history) and People MASTER §3 (moved here). "Code today" lines checked against `people-slice-1`.
+**Status:** owner rules locked 2026-11-16; **hard rule §1.0 added 2026-11-20 (overrides every other line in this file and in other docs)**. Merged from `Onboarding_Rules.md` and `people_driver/UNIVERSAL_PEOPLE_HIRING_ARCHITECTURE_2026-11-09.md` (both deleted; in git history) and People MASTER §3 (moved here). "Code today" lines checked against `people-slice-1`.
 
 **Scope:** the application workflow, hiring approvals, applicant documents, the application lifecycle and the hand-off into People.
 **Not here:** licence capture and decoding → [`../dl_parser/MASTER.md`](../dl_parser/MASTER.md) (a component of Onboarding). Person, roles, credentials, documents after hand-off → [`../people/MASTER.md`](../people/MASTER.md). Permissions → [`../rbac/MASTER.md`](../rbac/MASTER.md). Open work → root `TODO.md` only.
@@ -11,12 +11,18 @@
 
 ## 1. Owner rules (2026-11-16)
 
+0. **HARD AND FAST RULE (owner 2026-11-20; same in Combined and Segmented mode).** **No one reaches People until the application is finished.** A Person row is created only by the **final approval**, never earlier (no early "setup" Person, not when an admin opens or reviews the application).
+   - **A role must be assigned.** Without an assigned role the application cannot be approved or move to the next step.
+   - **Combined mode:** the hiring admin does everything in Onboarding and clicks **Approve**. That one click is final: the person moves to People as **ACTIVE** with the assigned role. No second button.
+   - **Segmented mode:** the hiring admin only checks the application and clicks **Approve**. **Nothing goes to People on that click** and no Person exists. The application moves to HR. On the People page (which is the HR page for now) it is **not** listed under All users: it appears under a **New hire** menu with a card "waiting for HR". A different HR admin finishes the work there: compensation method and rate, **deductions**, and what is **assigned** (ELD, truck, trailer, computer, or any other device; assets and compensation are still being worked on). When the HR admin clicks **Approve**, the person becomes part of People as **ACTIVE** with the assigned role and disappears from New hire. The application stays in Onboarding as **history** (locked).
+   - **Known bug (owner 2026-11-20):** the small compensation that exists is not shown anywhere, neither in Onboarding nor in People.
+
 1. **One onboarding for all 8 roles** (`DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`). Every rule in this file applies to every role; no role shapes the workflow. Owner-operator is **not** a role (it is `employment_relationship_type` on `people`).
-2. **Combined mode (small company):** everything is done in Onboarding. The one approval there is **final**: the applicant is hired and moves to People. No second button.
-3. **Segmented mode:** the hiring manager **screens** the application in Onboarding (first approval = screening only). The person then appears in People waiting for HR. **Payroll/HR gives the final approval from the People page.**
-4. **People is a directory** (like Azure AD). There is **no separate HR page**. The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
+2. **Combined mode (small company):** everything is done in Onboarding. The one approval there is **final**: the applicant is hired and moves to People as ACTIVE (see §1.0). No second button.
+3. **Segmented mode:** the hiring manager **screens** the application in Onboarding (first approval = screening only; nothing goes to People). The application then waits for HR under **New hire** on the People page (it is an application there, not a Person, and not in All users). **HR gives the final approval from the People page**; only then does a Person exist (see §1.0).
+4. **People is a directory** (like Azure AD). There is **no separate HR page**: for now the People page **is** the HR page (the New hire menu lives there). The People page is dynamic: each section (compensation, payroll, documents, …) shows only if the user's RBAC permission allows it.
 5. **Employee ID** is given **once, at the final approval, for every role** (Combined: Onboarding approval; Segmented: HR approval on People). Never reused or changed on rehire. Temporary-access people (People MASTER §3A) never get one.
-6. Final approval is required to be hired, but it does not by itself make a person dispatchable, paid or logged in; each module keeps its own checks. A Segmented person who is only screened is **not** hired.
+6. Final approval is required to be hired, but it does not by itself make a person dispatchable, paid or logged in; each module keeps its own checks. A Segmented applicant who is only screened is **not** hired and is **not** in People.
 7. **Application type = role form.** When generating the invite link, the admin picks the application type (role). The applicant fills only what that role needs (a dispatcher is not asked for CVOR, abstract and other driver documents), and the review page shows only what the applicant was asked to fill. Today only `DRIVER` is built; the other role forms come later.
 8. **Temporary compensation-storage exception (owner 2026-11-18):** until the compensation storage described in [Payroll MASTER §3A](../payroll_settlements/MASTER.md) is available, an absent saved compensation record must not block final hiring approval. This does not change who determines compensation or authorize Payroll to choose different terms. Current code still blocks approval; see §4.
 9. **Hiring compensation and immutable history:** The final approver determines the compensation method and rate using the available compensation fields, without role-based defaults (Combined: hiring admin in Onboarding; Segmented: HR in People). At **final** approval, the application and its approved compensation snapshot become locked historical evidence. Later authorized HR/Payroll compensation changes use effective-dated People-linked records and never alter the original application. Payroll, when operational, consumes the approved terms to calculate payment; it does not choose the terms independently. The single compensation model is defined only in [Payroll MASTER §3A](../payroll_settlements/MASTER.md).
@@ -33,9 +39,9 @@ Routes: `app/routers/application_onboarding.py` (`/api/v1/application-onboarding
 2. **Applicant:** fills the form (`applicant/application`, `intake`, `reset`) and uploads documents (`document-upload`); a licence goes through the DL Parser. Status `DRAFT`.
 3. **Submit** → `SUBMITTED`.
 4. **Review:** admin opens the application (`mark-admin-review-engaged`), corrects fields (`review-fields`, every change audited in `intake_review_audit`), accepts documents (`documents/accept`), uploads on the applicant's behalf, requests missing documents (`request-documents`).
-5. **Combined only:** admin creates the person early (`materialize-person-for-combined-setup`) and saves classification and compensation before approval; code today blocks approval until both are saved (`compensation-setup`, `combined-approve-readiness`) — conflicts with owner rule §1.8, see §4.
+5. **Combined only:** classification and compensation are saved **on the application** before approval (`compensation-setup`, `combined-approve-readiness`); no Person exists until Approve (§1.0). **Code conflict:** today `materialize-person-for-combined-setup` creates the Person early, and the review page calls it automatically; code today also blocks approval until both are saved, which conflicts with §1.8. See §4.
 6. **Approve** (§3) or **reject** (`reject`, `reject-again`).
-7. **complete-onboarding:** a separate admin click sets `setup_status = complete`.
+7. **complete-onboarding:** a separate admin click sets `setup_status = complete`. **Conflicts with §1.0** (Combined Approve is final, no second click); see §4.
 
 - `status`: `DRAFT → SUBMITTED → APPROVED | REJECTED`.
 - `setup_status`: `pending → pending_downstream` at approval (both modes) → `complete` at `complete-onboarding`. `current_workflow_lane` is a queue hint only.
@@ -47,8 +53,9 @@ Routes: `app/routers/application_onboarding.py` (`/api/v1/application-onboarding
 
 One transaction, all or nothing:
 
-1. Find or create the Person (identity links or admin action — **not** by email alone).
-2. Add / reactivate the `person_roles` row for `requested_role_code`.
+0. **Refuse unless a role is assigned** (§1.0).
+1. Create the Person as **ACTIVE** (or, for a rehire, reactivate the same row), at **final** approval only (§1.0). Never match by email alone.
+2. Add / reactivate the `person_roles` row for the assigned role (`requested_role_code`), active from this moment.
 3. Copy every uploaded file to People storage (`people_documents`); any failure aborts (`409 approval_document_copy_failed`).
 4. Write the `people` fields (field map below).
 5. Insert `people_hire_packets` (full intake + docs; tax ID last4/type/country only).
@@ -68,9 +75,11 @@ After approval:
 
 ## 4. Code vs owner rules (gaps, tracked in `TODO.md`)
 
+0. **Person created before final approval (violates §1.0):** `materialize-person-for-combined-setup` and the review page create an ACTIVE Person while the application is still `SUBMITTED`. Seen on demo: application #3 (SUBMITTED, never approved) became Person 5, ACTIVE, no Employee ID, and was dispatchable. Fix per §1.0: create the Person only at final approval.
+0a. **Role not enforced as a blocker** at approval; **Segmented New hire** (menu and card on People, HR approve) is not built; compensation saved today is not displayed (owner 2026-11-20); asset assignment (ELD, truck, trailer, devices) at the HR step is still being designed.
 1. **Combined is not final at approval:** `setup_status_after_approval` sets `pending_downstream` in both modes, and an extra `complete-onboarding` click is needed.
 2. **Segmented has no HR final approval on People.** Today the first approval does everything. When built, it saves the logged-in user and the time, like the Onboarding approval (`approved_by_user_id`, `approved_at`).
-3. **Employee ID:** `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes, and only for one role type (`DRIVER` with `company_driver` / `owner_operator`).
+3. **Employee ID** (minted once, at the **final** approval only; in Segmented mode that is HR's approve, not the screening click): `assign_employee_number_on_first_approve` (`app/services/people_workspace.py`) mints at the **first** approval in both modes, and only for one role type (`DRIVER` with `company_driver` / `owner_operator`).
 4. **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application (People MASTER §4).
 5. **Only one role works end to end:** the 7 other application types are shown disabled and refused by the backend; compensation can be saved only for a person classified as company driver or owner-operator.
 6. **People page is not permission-driven:** it shows every section, compensation included, to anyone who can open it.

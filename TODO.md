@@ -453,8 +453,10 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 ## Onboarding — code vs owner rules (2026-11-16; see `docs/application_onboarding/MASTER.md` §1, §4)
 
-- [ ] **Combined final approval:** approval must complete onboarding; today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
-- [ ] **Segmented HR final approval on People:** first approval = screening only; HR final approval from the People page does not exist yet. It saves the logged-in user and the time, like the Onboarding approval does.
+- [ ] **HARD RULE (owner 2026-11-20, `docs/owner_instructions/2026-11-20-onboarding-people-hard-rule.md`):** no Person before the final approval, both modes; a role must be assigned to approve; Combined = one Approve → People ACTIVE; Segmented = hiring admin Approve → application to HR (People → New hire, not All users) → HR decides compensation, deductions, assignments (ELD/truck/trailer/computer/devices) → HR Approve → Person ACTIVE; application stays in Onboarding as history. **Code conflicts:** early `materialize-person-for-combined-setup` (auto-called by the review page); no role-required guard; no New hire menu/card; compensation saved today shows nowhere (bug); asset assignment at HR step not built. Report-first; no code until approved.
+
+- [ ] **Combined final approval:** approval must complete onboarding (one click, Person ACTIVE; the extra `complete-onboarding` click goes away); today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
+- [ ] **Segmented HR final approval on People:** first approval = screening only (nothing goes to People; the application waits under People → New hire); HR final approval from the People page does not exist yet. It saves the logged-in user and the time, like the Onboarding approval does.
 - [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, all 8 roles.
 - [ ] **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application; must require the final approval.
 - [ ] **All 8 roles:** only one application type works; the other 7 are refused (role-specific forms come later, Onboarding MASTER §1.7).

@@ -65,14 +65,14 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 ### `person_applications`
 
 - Workflow only. Form data lives in `intake_payload` / `intake_submitted_snapshot` (JSON); admin corrections in `intake_review_audit`. Tax ID only in the encrypted columns, never JSON.
-- Keeps `application_type` (which form) and `requested_role_code` (role granted on approve).
+- Keeps `application_type` (which form) and `requested_role_code` (role granted at the final approval; it must be assigned or the application cannot be approved).
 - Statuses and lifecycle: Onboarding MASTER.
 
 ---
 
 ## 3. Approval (onboarding → People)
 
-Approval rules, the approval transaction, the field map, Combined/Segmented modes and Employee ID: [`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md). In Segmented mode, HR's final approval is done from the People page; People sections are shown by RBAC permission.
+Approval rules, the approval transaction, the field map, Combined/Segmented modes and Employee ID: [`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md). **Hard rule (owner 2026-11-20):** no one is in People until the application is finished; the final approval creates the Person as ACTIVE with an assigned role (Onboarding MASTER §1.0). In Segmented mode the screened application waits on the People page under a **New hire** menu (not in All users) and HR's final approval there creates the Person; People sections are shown by RBAC permission.
 
 **Compensation after hiring:** People provides the authorized HR/Payroll surface for reviewing or changing a person's **current approved compensation**, including after a role change. Changes are effective-dated and audited; the original Onboarding application and its approved compensation snapshot are never reopened or overwritten. Payroll is not operational yet; when it is, it consumes the applicable approved compensation rather than choosing a different method or rate. The **single compensation model and available methods** are defined in [Payroll MASTER §3A](../payroll_settlements/MASTER.md), not duplicated here.
 
@@ -106,7 +106,7 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 
 New trip / plan assignment needs: `drivers.is_active`, no `termination_date` on or before today, linked Person active, and an `APPROVED` driver application **or no driver application at all** (grandfathered). Pay readiness is **not** part of eligibility. Existing assignments are kept.
 
-> This reads the legacy `drivers` row. Target: eligibility from `people` + `person_roles` (DRIVER) + `people.status`, and only after the **final** approval (Onboarding MASTER §1).
+> This reads the legacy `drivers` row. Target: eligibility from `people` + `person_roles` (DRIVER) + `people.status`, and only after the **final** approval (Onboarding MASTER §1.0). Because a Person exists only after final approval, a Person with no final approval must never exist; existing rows that do (e.g. demo Person 5) are data to correct.
 
 ---
 
