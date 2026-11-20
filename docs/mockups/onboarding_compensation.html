@@ -92,6 +92,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .save{margin-top:14px;display:flex;justify-content:flex-end}
 .save b{background:var(--heading);color:#111;padding:9px 18px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;font-size:16px}
 .paybox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.days{display:flex;gap:4px}.days b{width:30px;height:36px;display:grid;place-items:center;border:1px solid var(--strong);border-radius:7px;cursor:pointer;color:var(--muted);background:var(--surface)}.days b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
 .calc{font-size:12px;color:var(--green);margin-top:6px}.calc.open{color:var(--heading)}
 .rule{margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:12px;color:var(--muted);background:var(--surface)}.rule h5{margin:0 0 8px;font-family:'Bebas Neue',sans-serif;letter-spacing:.1em;font-size:14px;color:var(--text);font-weight:400}.rule table td,.rule table th{padding:4px 8px;font-size:12px}.rule b{color:var(--text)}
 .rules-all{max-width:1270px;margin:0 auto 80px;padding:22px 26px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.55}
@@ -289,16 +290,16 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>2 · Pay frequency, payday and hold (§3D)</h4>
   <ul>
     <li>Pay frequency: Weekly, Biweekly, Semi-monthly or Monthly — chosen once, next to the pay method. Every pay and every deduction follows it.</li>
-    <li><b>Weekly and biweekly: payday is always Friday.</b> Not picked; the first payday is calculated from the start date.</li>
+    <li><b>Weekly and biweekly: admin picks the payday — one of M T W T F S S.</b> No default. The first payday is calculated from the start date.</li>
     <li>Semi-monthly: admin sets two dates (e.g. 1st and 16th). Monthly: one date.</li>
     <li><b>Hold (pay in arrears):</b> No hold, 1 week or 2 weeks. <b>Default 1 week</b> (the only default on this screen).</li>
     <li>Leaving: held pay is always paid on the final settlement. Hold is not escrow.</li>
   </ul>
   <div class="formula">Work weeks run Monday → Sunday. First period starts on the start date.<br>
   Period = 1 week (weekly) or 2 weeks (biweekly).<br>
-  <b>Payday = Friday of the period's last week + hold weeks</b></div>
+  <b>Payday = the chosen weekday in the period's last week (Mon–Sun) + hold weeks</b></div>
   <table>
-    <tr><th>Start Mon Nov 23, 2026</th><th>Period</th><th>No hold</th><th>1 week hold</th><th>2 weeks hold</th></tr>
+    <tr><th>Start Mon Nov 23, 2026 · payday Friday</th><th>Period</th><th>No hold</th><th>1 week hold</th><th>2 weeks hold</th></tr>
     <tr><td>Weekly</td><td>Nov 23 – Nov 29</td><td>Fri Nov 27</td><td><b>Fri Dec 4</b></td><td>Fri Dec 11</td></tr>
     <tr><td>Biweekly</td><td>Nov 23 – Dec 6</td><td>Fri Dec 4</td><td><b>Fri Dec 11</b></td><td>Fri Dec 18</td></tr>
   </table>
@@ -352,7 +353,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Escrow kept simple for now; balance returned on the final settlement</td><td>Payroll MASTER §3B row 11</td></tr>
     <tr><td>Owner-operator per mile has the same deductions as commission</td><td>Payroll MASTER §3B</td></tr>
     <tr><td>Pay too small: owner-operator carries forward; employee never beyond written authorization</td><td>Payroll MASTER §3C</td></tr>
-    <tr><td>Weekly/biweekly payday is Friday; first payday calculated; hold none/1/2 weeks, default 1 week</td><td>Payroll MASTER §3D</td></tr>
+    <tr><td>Weekly/biweekly payday picked from M–S (supersedes "always Friday"); first payday calculated; hold none/1/2 weeks, default 1 week</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Held pay always paid on the final settlement</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Overtime thresholds 40/44/50/60 h at 1.5×; vacation pay %; source deductions for employees</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>All distances in miles</td><td>Payroll MASTER §3E</td></tr>
@@ -368,7 +369,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li>Payday on a holiday (e.g. Fri Dec 25).</li>
     <li>Start date not on a Monday.</li>
     <li>Biweekly cycle per person (alternate Fridays) or one company cycle.</li>
-    <li>Friday as a fixed rule or a company setting.</li>
+    <li>Payday weekday per person (this screen) or one company setting.</li>
     <li>Hold for semi-monthly and monthly.</li>
     <li>Bill per week / per 2 weeks when he is paid on a different frequency.</li>
     <li>First/last month of an agreement; quarterly/yearly bills (IFTA, plates); trailer rent terms.</li>
@@ -518,7 +519,7 @@ function payboxHTML(freq){
   const hold = f("Hold (pay in arrears)", '<select class="js-hold"><option value="0">No hold</option><option value="1" selected>1 week</option><option value="2">2 weeks</option></select>');
   let html = "";
   if (freq==="Weekly" || freq==="Biweekly")
-    html += hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
+    html += f("Payday", '<div class="days js-days">' + ["M","T","W","T","F","S","S"].map((d,i)=>`<b data-d="${i+1}">${d}</b>`).join("") + '</div>') + hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
   if (freq==="Semi-monthly") html += f("First payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + f("Second payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
   if (freq==="Monthly") html += f("Payday", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
   return `<div class="paybox">${html}</div>`;
@@ -527,15 +528,19 @@ function payboxHTML(freq){
 function firstPayday(box){
   const out = box.querySelector(".js-first"); if (!out) return;
   const v = document.querySelector(".js-start").value; if (!v){ out.textContent = "Enter the start date above"; return; }
+  const on = box.querySelector(".js-days b.on"); if (!on){ out.textContent = "Pick the payday"; out.classList.add("open"); return; } out.classList.remove("open");
+  const wd = +on.dataset.d;  // 1 = Monday … 7 = Sunday
   const weeks = state.freq==="Biweekly" ? 2 : 1, hold = +box.querySelector(".js-hold").value;
   const start = new Date(v+"T12:00:00");
   const end = new Date(start); end.setDate(end.getDate() + weeks*7 - 1);
-  const pay = new Date(end); pay.setDate(pay.getDate() - 2 + hold*7);
+  const pay = new Date(end); pay.setDate(pay.getDate() - 7 + wd + hold*7);  // payday in the period's last week (Mon–Sun) + hold
   const fmt = d => d.toLocaleDateString("en-CA",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
-  const warn = pay.getDay()!==5 ? " (start is not a Monday — open)" : "";
+  const warn = start.getDay()!==1 ? " (start is not a Monday — open)" : "";
   out.textContent = `${fmt(pay)}${warn} · pays ${fmt(start)} – ${fmt(end)}`;
 }
 document.addEventListener("input", e=>{ const box=e.target.closest(".paybox"); if (box) firstPayday(box); });
+document.addEventListener("click", e=>{ const b=e.target.closest(".js-days b"); if(!b) return;
+  b.parentElement.querySelectorAll("b").forEach(x=>x.classList.toggle("on", x===b)); firstPayday(b.closest(".paybox")); });
 document.addEventListener("change", e=>{ if (e.target.classList.contains("js-start")) document.querySelectorAll(".paybox").forEach(firstPayday); });
 document.addEventListener("change", e=>{ const box=e.target.closest(".paybox"); if (box) firstPayday(box); });
 document.addEventListener("change", e=>{

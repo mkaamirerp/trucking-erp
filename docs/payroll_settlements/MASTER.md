@@ -136,7 +136,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 **Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date. Both are **mandatory at Approve, not at Save**: the admin can save partial setup and come back; Approve checks everything and refuses with the missing fields listed ([Onboarding MASTER](../application_onboarding/MASTER.md)).
 
 **Payday**
-- **Weekly and biweekly: payday is always Friday.** It is **not** picked per person; the first payday is **calculated** (owner 2026-11-20, supersedes "admin picks the weekday and first payday").
+- **Weekly and biweekly: the admin picks the payday weekday — one of M T W T F S S** (owner 2026-11-20, supersedes "payday is always Friday"). No default. The first payday is **calculated**, never typed.
 - **Semi-monthly:** the admin sets **two dates** in the month (e.g. 1st and 16th). **Monthly:** **one date** (e.g. last day).
 
 **Hold (pay in arrears)**
@@ -146,9 +146,9 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 **Formula — weekly and biweekly**
 1. Work weeks run **Monday to Sunday**. The first pay period starts on the person's **start date** (normally a Monday; not the hire date).
 2. Period length: weekly = 1 week, biweekly = 2 weeks; each period starts the day after the previous one ends.
-3. **Payday of a period = the Friday of the period's last week + the hold** (1 week hold = the Friday of the week after the period ends).
+3. **Payday of a period = the chosen weekday in the period's last week (Mon–Sun) + the hold** (Friday payday, 1-week hold = the Friday of the week after the period ends; Monday payday, 1-week hold = the Monday right after the period ends).
 
-| Start Mon Nov 23, 2026 | Period | No hold | 1 week hold | 2 weeks hold |
+| Start Mon Nov 23, 2026 · Friday payday | Period | No hold | 1 week hold | 2 weeks hold |
 |---|---|---|---|---|
 | Weekly | Nov 23 – Nov 29 | Fri Nov 27 | **Fri Dec 4** | Fri Dec 11 |
 | Biweekly | Nov 23 – Dec 6 | Fri Dec 4 | **Fri Dec 11** | Fri Dec 18 |
@@ -157,7 +157,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - Payday on a holiday (e.g. biweekly 1-week hold from Dec 7 → Fri Dec 25): pay the business day before, or after.
 - Start date not on a Monday: does the first period start that day or on that week's Monday.
 - Biweekly cycles follow each person's start date, so two people can be paid on alternate Fridays; or one company-wide cycle.
-- Friday as a fixed rule, or a company setting.
+- Payday weekday set per person (as now) or once as a company setting.
 - Hold for semi-monthly and monthly (in weeks, or in pay periods).
 
 ---
