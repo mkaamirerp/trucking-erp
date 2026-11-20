@@ -78,6 +78,8 @@ function App() {
   const location = useLocation();
 
   const isAppRoute =
+    /^\/company-setup/.test(location.pathname) ||
+    /^\/account-setup/.test(location.pathname) ||
     /^\/payroll\//.test(location.pathname) ||
     /^\/dashboard/.test(location.pathname) ||
     /^\/dispatch/.test(location.pathname) ||
