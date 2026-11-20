@@ -84,7 +84,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 8 | IFTA | Ask **Company or Owner**; if Owner, handle deduction **Quarterly**. | Calculation/source and final liability treatment not yet approved. |
 | 9 | Parking | Ask **Company or Owner**; if Owner, charge **Monthly**. | Agreed amount/evidence required; company-paid is not an owner deduction. |
 | 10 | Cash advance | **Do not include** cash advances in this owner-operator hiring deduction form. | This does **not** delete or change existing Fuel cash-advance evidence and separate settlement processing. |
-| 11 | Escrow / reserve | Capture **total amount to hold** and **amount to deduct each pay period**, with the pay-period frequency inherited from the separately chosen compensation/settlement schedule. | Holding ceiling, stop/release/refund conditions, disputes and recovery mechanics need separate approval. Do not infer them. |
+| 11 | Escrow / reserve | Admin sets the **total amount to hold**, the **amount and the period it covers** (e.g. $400 per month) and the **deduction frequency**. Deductions follow **§3C** exactly like insurance, and stop when the total is reached. | Release/refund conditions, disputes and recovery mechanics need separate approval. Do not infer them. |
 | 12 | Hired-driver pay cost on an owner-operated truck | **Defer UI and calculation design** for this deduction. | Existing owner-approved financial-responsibility target in §1 and §2 remains; its implementation and billing flow come later. |
 | 13 | Other expenses | **Deferred**: owner is still designing individual categories. | No catch-all auto-charge or unapproved default deduction. |
 
