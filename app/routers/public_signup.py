@@ -57,6 +57,7 @@ from app.utils.rate_limit import (
     check_resend_otp_identity_limit,
     check_verify_otp_identity_limit,
     rate_limit_resend_otp,
+    rate_limit_workspace_intake_check_email,
     rate_limit_verify_otp,
 )
 from app.utils.slug import SLUG_REGEX, generate_slug_suggestions, is_slug_available, normalize_slug
@@ -161,7 +162,6 @@ async def get_tenant_status(slug: str, db: AsyncSession = Depends(get_db)):
             "exists": True,
             "slug": tenant.slug,
             "status": tenant.status,
-            "db_status": tenant.db_status,
             "ready": False,
             "reason": "Tenant account is suspended",
             **_public_sign_in_client_config(),
@@ -172,7 +172,6 @@ async def get_tenant_status(slug: str, db: AsyncSession = Depends(get_db)):
             "exists": True,
             "slug": tenant.slug,
             "status": tenant.status,
-            "db_status": tenant.db_status,
             "ready": False,
             "reason": "Tenant database is not ready",
             **_public_sign_in_client_config(),
@@ -183,14 +182,14 @@ async def get_tenant_status(slug: str, db: AsyncSession = Depends(get_db)):
         "exists": True,
         "slug": tenant.slug,
         "status": tenant.status,
-        "db_status": tenant.db_status,
         "ready": tenant.status == TenantStatus.ACTIVE.value,
         **_public_sign_in_client_config(),
     }
 
 
 @router.get("/check-slug-availability", response_model=SlugAvailabilityResponse)
-async def check_slug_availability(slug: str, db: AsyncSession = Depends(get_db)):
+async def check_slug_availability(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    await rate_limit_workspace_intake_check_email(request, f"slug:{(slug or '').strip().lower()}")
     try:
         normalized = normalize_slug(slug)
         # Reject if normalization altered invalid characters or pattern does not match
@@ -223,7 +222,7 @@ async def check_slug_availability(slug: str, db: AsyncSession = Depends(get_db))
 
 
 @router.get("/check-signup-email", response_model=SignupFieldAvailabilityResponse)
-async def check_signup_email_availability(email: str, db: AsyncSession = Depends(get_db)):
+async def check_signup_email_availability(email: str, request: Request, db: AsyncSession = Depends(get_db)):
     """
     Pre-submit UX: reports whether the email is already registered.
     Does not change POST /signup anti-enumeration behavior.
@@ -231,6 +230,7 @@ async def check_signup_email_availability(email: str, db: AsyncSession = Depends
     email_lower = (email or "").strip().lower()
     if not email_lower or "@" not in email_lower or len(email_lower) > 255:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
+    await rate_limit_workspace_intake_check_email(request, email_lower)
     owner_outcome = await workspace_intake_email_check(db, email_lower)
     return SignupFieldAvailabilityResponse(
         available=owner_outcome == "none",
@@ -239,13 +239,14 @@ async def check_signup_email_availability(email: str, db: AsyncSession = Depends
 
 
 @router.get("/check-signup-phone", response_model=SignupFieldAvailabilityResponse)
-async def check_signup_phone_availability(phone: str, db: AsyncSession = Depends(get_db)):
+async def check_signup_phone_availability(phone: str, request: Request, db: AsyncSession = Depends(get_db)):
     """
     Pre-submit UX: phone uniqueness for new workspace owners only (platform_owner_profiles).
     """
     digits = _normalize_phone_digits(phone or "")
     if len(digits) < 7 or len(digits) > 15:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid phone")
+    await rate_limit_workspace_intake_check_email(request, f"phone:{digits}")
     owner_phone_digits = func.nullif(
         func.regexp_replace(func.coalesce(PlatformOwnerProfile.phone, ""), "[^0-9]", "", "g"),
         "",

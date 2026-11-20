@@ -45,14 +45,26 @@ class TestCompanySetupDocumentTenantIsolation:
     """GET /api/v1/public/company-setup/document must enforce tenant isolation."""
 
     async def test_forbidden_when_key_prefix_mismatch(self, client) -> None:
-        """Requesting demo's key while Host is another workspace must return 403."""
+        """Owner of demo asks for a demo/ key while Host is another workspace: 403, session workspace mismatch."""
+        from tests.support.company_setup_sessions import OTHER_HOST, demo_sessions
+
+        storage_key = "demo/company_docs/company/53/abc123.pdf"
+        owner = (await demo_sessions())["owner"]
+        resp = await client.get(
+            f"/api/v1/public/company-setup/document?storage_key={storage_key}",
+            headers={"host": OTHER_HOST, **owner},
+        )
+        assert resp.status_code == 403
+        assert "does not match this host" in resp.json().get("detail", "").lower()
+
+    async def test_401_without_session(self, client) -> None:
+        """Same request with NO session: 401, the Host alone proves nothing."""
         storage_key = "demo/company_docs/company/53/abc123.pdf"
         resp = await client.get(
             f"/api/v1/public/company-setup/document?storage_key={storage_key}",
             headers={"host": "acme.truckerp.me"},
         )
-        assert resp.status_code == 403
-        assert "not valid for tenant" in resp.json().get("detail", "").lower()
+        assert resp.status_code == 401
 
     async def test_400_when_no_tenant(self, client) -> None:
         """Request without tenant (no subdomain, no header) must return 400."""
