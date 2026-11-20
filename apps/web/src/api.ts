@@ -3386,15 +3386,6 @@ export type CombinedDriverApproveReadiness = {
   detail?: string | null;
 };
 
-/** Combined tenant: create Person (+ driver entities) while SUBMITTED so admin setup cards can be used before approve. */
-export async function materializePersonForCombinedSetup(applicationId: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(
-    `${API_BASE}/application-onboarding/applications/${applicationId}/materialize-person-for-combined-setup`,
-    { method: "POST" },
-  );
-  return handle<ApplicantApplication>(res);
-}
-
 /** Combined + DRIVER+DRIVER + SUBMITTED: whether required in-page setup is complete (Approve allowed). */
 export async function getCombinedDriverApproveReadiness(
   applicationId: number,
@@ -3546,6 +3537,32 @@ export type PersonWorkDetailsOut = PersonWorkDetailsWrite & {
   created_at: string;
   updated_at: string;
 };
+
+/**
+ * Combined-mode Driver Setup kept on the application (JSON) until Approve: no Person exists before the final
+ * approval (Onboarding MASTER §1.0). Returns null when nothing is saved yet.
+ */
+export async function getApplicationSetupWorkDetails(applicationId: number): Promise<PersonWorkDetailsWrite | null> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-work-details`);
+  if (res.status === 404) {
+    const text = await res.text();
+    if (text.includes("Work details not found")) return null;
+    throw new Error(text || "Not found");
+  }
+  return handle<PersonWorkDetailsWrite>(res);
+}
+
+export async function putApplicationSetupWorkDetails(
+  applicationId: number,
+  payload: PersonWorkDetailsWrite,
+): Promise<PersonWorkDetailsWrite> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-work-details`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PersonWorkDetailsWrite>(res);
+}
 
 /** Returns null when no extension row exists (person must exist). */
 export async function getPersonWorkDetails(personId: number): Promise<PersonWorkDetailsOut | null> {

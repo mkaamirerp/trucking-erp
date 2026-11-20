@@ -62,8 +62,17 @@ from app.services.applicant_dl_pdf417 import (
     pdf417_enabled_for_doc_type,
 )
 from app.constants.person_application_workflow import WORKFLOW_LANE_COMPLETE, normalize_workflow_lane
-from app.constants.person_onboarding import PERSON_SETUP_UI_COMBINED, normalize_person_setup_ui_mode
+from app.constants.person_onboarding import PERSON_SETUP_UI_COMBINED, SETUP_STATUS_COMPLETE, normalize_person_setup_ui_mode
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
+from app.schemas.person_work_details import PersonWorkDetailsWrite
+from app.services.person_application_setup import (
+    SETUP_COMPENSATION_KEY,
+    SETUP_WORK_DETAILS_KEY,
+    apply_setup_to_person,
+    copy_work_details_into_intake,
+    read_setup_json,
+    write_setup_json,
+)
 from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
     assert_combined_application_onboarding_ready,
@@ -105,36 +114,13 @@ class CombinedDriverApproveReadinessOut(BaseModel):
 
 def _combined_approve_guard_http_detail(code: str) -> str:
     return {
-        "onboarding_person_missing": "Person record is not linked yet. Save review corrections once (or use Prepare person) so Driver setup can be saved, then finish Driver and Compensation setup before approving.",
+        "onboarding_person_missing": "Driver Setup is not saved yet. Fill and save the Driver Setup card (kept on the application until you approve), then approve.",
         "onboarding_driver_configuration_incomplete": "Driver configuration is incomplete. Save the Driver setup card before approving.",
         "onboarding_operational_driver_missing": "Operational driver record is missing. Reload the page or contact support.",
         "onboarding_compensation_incomplete": "Compensation setup is incomplete. Save the Compensation card before approving.",
         "onboarding_payee_identity_mismatch": "The payee does not match this person's ID and name. Save the Compensation card again, then approve.",
     }.get(code, code)
 
-
-async def _maybe_ensure_person_for_combined_admin_setup(
-    db: AsyncSession,
-    platform_db: AsyncSession,
-    tenant_id: int,
-    app: PersonApplication,
-    *,
-    actor_user_id: int | None = None,
-) -> None:
-    """Create tenant Person (+ driver entities) early so combined-mode admin can save setup before approve."""
-    ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
-    if ui_mode != PERSON_SETUP_UI_COMBINED:
-        return
-    if not is_driver_driver_person_application(app):
-        return
-    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
-        return
-    if app.person_id is not None:
-        return
-    await _ensure_person_entities_for_application(
-        db, app, activate=False, actor_user_id=actor_user_id
-    )
-    await db.flush()
 
 TOKEN_PURPOSE_INVITE = "invite"
 TOKEN_PURPOSE_DOCUMENT_RESUME = "document_resume"
@@ -2525,12 +2511,8 @@ async def patch_person_application_review_fields(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     _require_submitted_for_intake_mutation(app)
-    # Apply intake corrections before combined-mode early materialization (uses canonical email).
     _apply_person_application_review_patch(app, payload, actor_member_id=current_user.member_id)
     await _guard_applicant_intake_email(db, app, workflow_intake_dict(app))
-    await _maybe_ensure_person_for_combined_admin_setup(
-        db, platform_db, tenant_id, app, actor_user_id=current_user.member_id
-    )
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await db.commit()
     await db.refresh(app)
@@ -2749,57 +2731,6 @@ async def get_admin_application_file(
     return response
 
 
-@router.post(
-    "/applications/{application_id}/materialize-person-for-combined-setup",
-    response_model=ApplicantApplicationOut,
-)
-async def materialize_person_for_combined_setup(
-    application_id: int,
-    tenant_id: int = Depends(require_tenant),
-    current_user: CurrentUser = Depends(get_current_user),
-    db: AsyncSession = Depends(get_tenant_db),
-    platform_db: AsyncSession = Depends(get_db),
-):
-    """Create tenant Person (+ driver path entities) while SUBMITTED so combined-mode admin can use setup cards before approve."""
-    if not is_tenant_admin(current_user.role):
-        raise HTTPException(status_code=403, detail="Admin role required")
-    ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
-    if ui_mode != PERSON_SETUP_UI_COMBINED:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Person materialization for setup is only used when tenant person setup mode is combined.",
-        )
-    app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    if _rehire_person_id(app) is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="This is a rehire of a former employee. Rehire approval is handled by HR and is not built yet.",
-        )
-    _require_driver_workflow(app)
-    if not is_driver_driver_person_application(app):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Person materialization for setup applies only to DRIVER workflow with DRIVER requested role.",
-        )
-    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Person can only be materialized for setup while the application is SUBMITTED.",
-        )
-    if app.person_id is not None:
-        ensure_processing_lane_if_submitted_admin_engaged(app)
-        await db.commit()
-        await db.refresh(app)
-        return _person_application_to_out(app, include_review_meta=True)
-    await _ensure_person_entities_for_application(
-        db, app, activate=False, actor_user_id=current_user.member_id
-    )
-    ensure_processing_lane_if_submitted_admin_engaged(app)
-    await db.commit()
-    await db.refresh(app)
-    return _person_application_to_out(app, include_review_meta=True)
-
-
 @router.get(
     "/applications/{application_id}/combined-approve-readiness",
     response_model=CombinedDriverApproveReadinessOut,
@@ -2821,13 +2752,6 @@ async def get_combined_approve_readiness(
     _require_driver_workflow(app)
     if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         return CombinedDriverApproveReadinessOut(applies=False, ready=True)
-    if not app.person_id:
-        return CombinedDriverApproveReadinessOut(
-            applies=True,
-            ready=False,
-            blocking_code="onboarding_person_missing",
-            detail=_combined_approve_guard_http_detail("onboarding_person_missing"),
-        )
     try:
         await assert_combined_application_onboarding_ready(db, tenant_id=tenant_id, app=app)
     except ValueError as exc:
@@ -2875,6 +2799,15 @@ async def approve_person_application(
         await db.refresh(app)
         return _person_application_to_out(app, include_review_meta=True)
 
+    if not (app.requested_role_code or "").strip():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "role_required",
+                "message": "Assign a role before approving. The role can be changed in review until you approve.",
+            },
+        )
+
     now = _utcnow()
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
     if ui_mode == PERSON_SETUP_UI_COMBINED and is_driver_driver_person_application(app):
@@ -2903,6 +2836,7 @@ async def approve_person_application(
                 },
             )
 
+    copy_work_details_into_intake(app)  # saved Driver Setup feeds the people fields and the Employee ID rule
     person = await _ensure_person_entities_for_application(
         db,
         app,
@@ -2912,6 +2846,15 @@ async def approve_person_application(
         promote_intake_on_approve=False,
     )
     app.person_id = person.id
+    try:
+        await apply_setup_to_person(db, app, person)
+    except ValueError as exc:
+        await db.rollback()
+        code = str(exc)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=COMPENSATION_CONFLICT_DETAILS.get(code, code),
+        ) from exc
 
     people_fields = _payload_to_people_fields(_person_application_canonical_data(app))
     if should_promote_intake_from_application_on_approve(app, activate=True):
@@ -2963,6 +2906,12 @@ async def approve_person_application(
     app.approved_by_user_id = current_user.member_id
     app.setup_status = setup_status_after_approval(ui_mode)
     set_lane_after_manager_approve(app, person_setup_ui_mode=ui_mode)
+    if ui_mode == PERSON_SETUP_UI_COMBINED:
+        # Owner rule 2026-11-20 (Onboarding MASTER §1.0): in Combined mode this Approve is final. No second click.
+        app.onboarded_at = now
+        app.onboarded_by_user_id = current_user.member_id
+        app.setup_status = SETUP_STATUS_COMPLETE
+        app.current_workflow_lane = WORKFLOW_LANE_COMPLETE
 
     app.status = ApplicationOnboardingStatus.APPROVED.value
     app.rejection_reason = None
@@ -3024,6 +2973,76 @@ async def reject_person_application(
     return _person_application_to_out(app, include_review_meta=True)
 
 
+def _require_combined_setup_open(app: PersonApplication) -> None:
+    _require_driver_workflow(app)
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Driver setup can be edited only while the application is SUBMITTED; after approval use People.",
+        )
+    if app.person_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This application already has a person record; edit Driver setup in People.",
+        )
+
+
+async def _require_combined_mode(platform_db: AsyncSession, tenant_id: int, what: str) -> None:
+    ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
+    if ui_mode != PERSON_SETUP_UI_COMBINED:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"{what} is only available when tenant person setup mode is combined.",
+        )
+
+
+@router.get(
+    "/applications/{application_id}/setup-work-details",
+    response_model=PersonWorkDetailsWrite,
+)
+async def get_application_setup_work_details(
+    application_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    """Combined mode: the Driver Setup answers saved on the application (JSON). No Person exists before approval."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    await _require_combined_mode(platform_db, tenant_id, "Driver setup")
+    app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    _require_driver_workflow(app)
+    raw = read_setup_json(app, SETUP_WORK_DETAILS_KEY)
+    if raw is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Work details not found")
+    return PersonWorkDetailsWrite(**raw)
+
+
+@router.put(
+    "/applications/{application_id}/setup-work-details",
+    response_model=PersonWorkDetailsWrite,
+)
+async def put_application_setup_work_details(
+    application_id: int,
+    body: PersonWorkDetailsWrite,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    """Combined mode: save Driver Setup on the application (JSON); applied to the Person only at Approve."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    await _require_combined_mode(platform_db, tenant_id, "Driver setup")
+    app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
+    _require_combined_setup_open(app)
+    write_setup_json(app, SETUP_WORK_DETAILS_KEY, body.model_dump(mode="json"))
+    ensure_processing_lane_if_submitted_admin_engaged(app)
+    await db.commit()
+    return body
+
+
 @router.get(
     "/applications/{application_id}/compensation-setup",
     response_model=PersonCompensationSetupOut,
@@ -3055,7 +3074,12 @@ async def get_application_compensation_setup(
             detail="Application must be submitted or approved to view compensation setup",
         )
     if not app.person_id:
-        raise HTTPException(status_code=409, detail="Application has no linked person")
+        # No Person before approval: the saved terms live in the application JSON.
+        raw = read_setup_json(app, SETUP_COMPENSATION_KEY) or {}
+        wd = read_setup_json(app, SETUP_WORK_DETAILS_KEY) or {}
+        return PersonCompensationSetupOut(
+            **{**raw, "employment_relationship_type": wd.get("employment_relationship_type")}
+        )
     return await get_person_compensation_setup(
         db, tenant_id=tenant_id, person_id=int(app.person_id), include_provisional=True
     )
@@ -3093,7 +3117,16 @@ async def put_application_compensation_setup(
             detail="Application must be submitted or approved to edit compensation setup",
         )
     if not app.person_id:
-        raise HTTPException(status_code=409, detail="Application has no linked person")
+        if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
+            raise HTTPException(status_code=409, detail="Application must be submitted to edit compensation setup")
+        if read_setup_json(app, SETUP_WORK_DETAILS_KEY) is None:
+            raise HTTPException(status_code=400, detail="Save Driver Configuration before compensation setup.")
+        data = body.model_dump(mode="json")
+        write_setup_json(app, SETUP_COMPENSATION_KEY, data)
+        ensure_processing_lane_if_submitted_admin_engaged(app)
+        await db.commit()
+        wd = read_setup_json(app, SETUP_WORK_DETAILS_KEY) or {}
+        return PersonCompensationSetupOut(**{**data, "employment_relationship_type": wd.get("employment_relationship_type")})
     try:
         out = await upsert_person_compensation_setup(
             db,

@@ -10,7 +10,6 @@ import {
   getCompanyProfile,
   getPersonApplicationForAdmin,
   markAdminReviewEngaged,
-  materializePersonForCombinedSetup,
   patchPersonApplicationReviewFields,
   rejectPersonApplicationForAdmin,
   requestPersonApplicationDocuments,
@@ -894,34 +893,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
   }, [application?.id]);
 
   useEffect(() => {
-    if (!application?.id || personSetupUiMode !== "combined") return;
-    if (application.status !== "SUBMITTED") return;
-    const isDd =
-      (application.application_type || "DRIVER") === "DRIVER" &&
-      (application.requested_role_code || "DRIVER").trim().toUpperCase() === "DRIVER";
-    if (!isDd || application.person_id != null) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const next = await materializePersonForCombinedSetup(application.id);
-        if (!cancelled) setApplication(next);
-      } catch {
-        /* Saving review corrections can also materialize the person. */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    application?.id,
-    application?.status,
-    application?.person_id,
-    application?.application_type,
-    application?.requested_role_code,
-    personSetupUiMode,
-  ]);
-
-  useEffect(() => {
     if (!application || personSetupUiMode !== "combined") {
       setApproveReadiness(null);
       return;
@@ -997,8 +968,9 @@ export default function ApplicationOnboardingAdminDetailPage() {
     isDriverDriverSetup &&
     application.status !== "REJECTED" &&
     (application.status === "SUBMITTED" || application.status === "APPROVED");
-  const showDriverSetupTabs = showCombinedSetupChrome && application.person_id != null;
-  const driverConfigurationEditable = showCombinedSetupChrome && application.person_id != null;
+  const showDriverSetupTabs = showCombinedSetupChrome;
+  // Before approval the setup is saved on the application (JSON); after approval it is edited in People.
+  const driverConfigurationEditable = showCombinedSetupChrome && application.status === "SUBMITTED" && application.person_id == null;
   const reviewWorkspaceOpen =
     !!reviewDraft && (application.status === "SUBMITTED" || application.status === "APPROVED");
   const approveCombinedBlocked =
@@ -1535,32 +1507,35 @@ export default function ApplicationOnboardingAdminDetailPage() {
 
         {pageTab === "configure" && showCombinedSetupChrome && (
           <>
-            {!application.person_id ? (
-              <div style={{ fontSize: 13, color: C.muted, textAlign: "center", padding: "40px 0" }}>
-                Linking application to person record… Driver setup will appear here shortly.
-              </div>
-            ) : (
-              <>
-                <Panel title="Driver Setup" icon="🚛" defaultOpen>
+            <>
+              <Panel title="Driver Setup" icon="🚛" defaultOpen>
+                {application.person_id != null ? (
                   <PersonWorkDetailsPanel
                     key={`dpe-${application.person_id}-${application.status}`}
                     mode="onboarding"
                     personId={application.person_id}
-                    editable={driverConfigurationEditable}
-                    onAfterPersist={bumpApproveReadiness}
+                    editable={false}
                   />
-                </Panel>
-                <Panel title="Compensation Setup" icon="💰" defaultOpen>
-                  <PersonCompensationSetupAdminPanel
-                    key={`dcs-${application.id}-${application.person_id}`}
+                ) : (
+                  <PersonWorkDetailsPanel
+                    key={`dpa-${application.id}-${application.status}`}
                     mode="application"
                     applicationId={application.id}
                     editable={driverConfigurationEditable}
                     onAfterPersist={bumpApproveReadiness}
                   />
-                </Panel>
-              </>
-            )}
+                )}
+              </Panel>
+              <Panel title="Compensation Setup" icon="💰" defaultOpen>
+                <PersonCompensationSetupAdminPanel
+                  key={`dcs-${application.id}-${application.person_id ?? "none"}`}
+                  mode="application"
+                  applicationId={application.id}
+                  editable={driverConfigurationEditable}
+                  onAfterPersist={bumpApproveReadiness}
+                />
+              </Panel>
+            </>
           </>
         )}
 

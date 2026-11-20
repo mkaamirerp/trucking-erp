@@ -432,9 +432,30 @@ async def assert_combined_application_onboarding_ready(
     tenant_id: int,
     app: PersonApplication,
 ) -> None:
-    """Raise ValueError with stable code if DRIVER+combined mandatory blocks are incomplete."""
+    """Raise ValueError with stable code if DRIVER+combined mandatory blocks are incomplete.
+
+    Before approval there is no Person (Onboarding MASTER §1.0): the setup cards are read from the application JSON.
+    """
     if not app.person_id:
-        raise ValueError("onboarding_person_missing")
+        from pydantic import ValidationError
+
+        from app.services.person_application_setup import parse_compensation, parse_work_details
+
+        try:
+            wd = parse_work_details(app)
+        except ValidationError:
+            wd = None
+        if wd is None:
+            raise ValueError("onboarding_driver_configuration_incomplete")
+        if not await compensation_storage_available(db):
+            return  # no compensation tables yet: nothing to require (Onboarding MASTER §1.8)
+        try:
+            comp = parse_compensation(app)
+        except ValidationError:
+            comp = None
+        if comp is None:
+            raise ValueError("onboarding_compensation_incomplete")
+        return
 
     ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=int(app.person_id))
     if ext is None:

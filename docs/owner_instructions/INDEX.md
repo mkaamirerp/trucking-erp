@@ -12,4 +12,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-11-20-company-setup-page-opens-incognito.md | - | DONE in code and deployed 2026-11-20 (follow-up: "Loading session" stuck fixed in useMe.tsx); browser check by owner pending |
 | 2026-11-20-company-setup-loading-session.md | - | DONE in code and deployed 2026-11-20; owner to confirm in browser |
 | 2026-11-20-rbac-wiring-pod-hire-audit.md | RBAC | DONE 2026-11-20 except: hire_packets prospective rows (none exist, see commit message); route kind for hire packets is admin, not read. UI checks not done (no browser). |
-| 2026-11-20-onboarding-people-hard-rule.md | people, onboarding | PARTIAL 2026-11-20: docs DONE (Onboarding MASTER §1.0/§2/§3/§4, People MASTER §2/§3/§4, TODO). Code NOT DONE: awaiting owner answers (see chat). |
+| 2026-11-20-onboarding-people-hard-rule.md | people, onboarding | PARTIAL 2026-11-20: docs DONE; code (a) no early Person + role_required and (b) Combined one-click DONE and deployed (commit in git log); (c) Segmented New hire + HR approve NOT DONE; compensation display + assets NOT DONE; Attia not deleted (owner: not yet). |

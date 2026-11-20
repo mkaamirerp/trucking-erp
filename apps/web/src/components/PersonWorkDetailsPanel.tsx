@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import {
+  getApplicationSetupWorkDetails,
+  putApplicationSetupWorkDetails,
   getPersonWorkDetails,
   getPersonWorkspaceDriverRoleConfiguration,
   patchPersonWorkspaceDriverRoleConfiguration,
@@ -206,10 +208,13 @@ function CheckboxRow({
 
 export type PersonWorkDetailsPanelProps =
   | { mode: "onboarding"; personId: number; editable: boolean; onAfterPersist?: () => void }
+  | { mode: "application"; applicationId: number; editable: boolean; onAfterPersist?: () => void }
   | { mode: "people"; personId: number; editable: boolean; onAfterPersist?: () => void };
 
 export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProps) {
-  const { personId, editable, onAfterPersist } = props;
+  const { editable, onAfterPersist } = props;
+  const personId = props.mode === "application" ? 0 : props.personId;
+  const applicationId = props.mode === "application" ? props.applicationId : 0;
   const [loading, setLoading] = useState(editable);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<PersonWorkDetailsWrite>(DEFAULT_FORM);
@@ -223,11 +228,13 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     setClientError(null);
     try {
       const row =
-        props.mode === "onboarding"
-          ? await getPersonWorkDetails(personId)
-          : await getPersonWorkspaceDriverRoleConfiguration(personId);
+        props.mode === "application"
+          ? await getApplicationSetupWorkDetails(applicationId)
+          : props.mode === "onboarding"
+            ? await getPersonWorkDetails(personId)
+            : await getPersonWorkspaceDriverRoleConfiguration(personId);
       if (row) {
-        const mapped = outToForm(row);
+        const mapped = outToForm(row as PersonWorkDetailsOut);
         setForm(
           mapped.employment_relationship_type.trim() === "company_driver"
             ? applyCompanyDriverHiddenDefaults(mapped)
@@ -242,7 +249,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     } finally {
       setLoading(false);
     }
-  }, [personId, editable, props.mode]);
+  }, [personId, applicationId, editable, props.mode]);
 
   useEffect(() => {
     if (!editable) {
@@ -309,7 +316,10 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     setClientError(null);
     setServerError(null);
     try {
-      if (props.mode === "onboarding") {
+      if (props.mode === "application") {
+        const row = await putApplicationSetupWorkDetails(applicationId, payload);
+        setForm(outToForm(row as PersonWorkDetailsOut));
+      } else if (props.mode === "onboarding") {
         const row = await putPersonWorkDetails(personId, payload);
         setForm(outToForm(row));
       } else {
