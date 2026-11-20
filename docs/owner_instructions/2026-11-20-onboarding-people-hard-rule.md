@@ -21,3 +21,5 @@ HARD AND FAST RULE CHECK ALL DOCS IF ANY CONFLICT REPLCE IT REAGRDLESS OF COMBIN
 > when application arrive admin can pick it is a company driver or owner opertor so as HR in segmented mode
 
 (Four separate concepts: application type = which form; job role = `person_roles`; RBAC role = software access; employment type = how the person works for us, e.g. company driver or owner-operator, which decides compensation/deduction/settlement rules. The employment type is picked by the hiring admin when the application arrives (Combined) or by HR (Segmented). The compensation plan of 2026-11-20 is superseded and is to be redone.)
+
+> compensation will have all the field admin will select which one for this hire
