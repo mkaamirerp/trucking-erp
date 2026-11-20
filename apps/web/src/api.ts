@@ -2763,11 +2763,17 @@ export async function getApplicantApplication(token: string): Promise<ApplicantA
 
 export async function listPersonApplicationsForAdmin(params: {
   status?: string;
+  /** hr_payroll + SUBMITTED = People -> New hire (screened, waiting for HR). */
+  lane?: string;
+  /** Include finished applications (Onboarding history). */
+  include_complete?: boolean;
   limit?: number;
   offset?: number;
 } = {}): Promise<PersonApplicationListItem[]> {
   const url = new URL(`${API_BASE}/application-onboarding/applications`, window.location.origin);
   if (params.status) url.searchParams.set("status", params.status);
+  if (params.lane) url.searchParams.set("lane", params.lane);
+  if (params.include_complete) url.searchParams.set("include_complete", "true");
   if (params.limit) url.searchParams.set("limit", String(params.limit));
   if (params.offset) url.searchParams.set("offset", String(params.offset));
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
@@ -3398,6 +3404,14 @@ export async function getCombinedDriverApproveReadiness(
 
 export async function approvePersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/approve`, {
+    method: "POST",
+  });
+  return handle<ApplicantApplication>(res);
+}
+
+/** Segmented mode: HR's final Approve (People -> New hire). Creates the Person ACTIVE with the assigned role. */
+export async function hrApprovePersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/hr-approve`, {
     method: "POST",
   });
   return handle<ApplicantApplication>(res);

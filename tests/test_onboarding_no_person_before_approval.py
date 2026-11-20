@@ -84,7 +84,7 @@ async def test_approve_is_refused_without_a_role(monkeypatch: pytest.MonkeyPatch
 @pytest.mark.asyncio
 async def test_setup_cards_are_saved_in_the_application_json(monkeypatch: pytest.MonkeyPatch) -> None:
     app = _app()
-    monkeypatch.setattr(mod, "_require_combined_mode", AsyncMock())
+    monkeypatch.setattr(mod, "_require_setup_cards_mode", AsyncMock())
     monkeypatch.setattr(mod, "_get_person_application_admin_for_update_or_404", AsyncMock(return_value=app))
     db = AsyncMock()
     body = PersonWorkDetailsWrite(**WORK_DETAILS)
@@ -99,7 +99,7 @@ async def test_setup_cards_are_saved_in_the_application_json(monkeypatch: pytest
 @pytest.mark.asyncio
 async def test_setup_cards_cannot_be_edited_once_a_person_exists(monkeypatch: pytest.MonkeyPatch) -> None:
     app = _app(person_id=5)
-    monkeypatch.setattr(mod, "_require_combined_mode", AsyncMock())
+    monkeypatch.setattr(mod, "_require_setup_cards_mode", AsyncMock())
     monkeypatch.setattr(mod, "_get_person_application_admin_for_update_or_404", AsyncMock(return_value=app))
     with pytest.raises(HTTPException) as exc:
         await mod.put_application_setup_work_details(
@@ -158,3 +158,99 @@ async def test_apply_setup_writes_work_details_and_skips_compensation_without_st
     db.add.assert_called_once()
     assert db.add.call_args.args[0].person_id == 9
     upsert.assert_not_awaited()
+
+
+# ---- Segmented mode: hiring admin screens, HR gives the final approval (owner hard rule 2026-11-20) ----
+
+
+def _segmented(monkeypatch: pytest.MonkeyPatch, app, *, mode: str = "segmented"):
+    monkeypatch.setattr(mod, "get_person_setup_ui_mode", AsyncMock(return_value=mode))
+    monkeypatch.setattr(mod, "_get_person_application_admin_for_update_or_404", AsyncMock(return_value=app))
+    monkeypatch.setattr(mod, "_rehire_person_id", lambda a: None)
+    monkeypatch.setattr(mod, "_confirmed_dl_key", lambda intake, side: "k")
+    monkeypatch.setattr(mod, "_revoke_active_access_tokens_for_application", AsyncMock())
+    monkeypatch.setattr(mod, "_person_application_to_out", lambda a, include_review_meta=False: a)
+    ensure = AsyncMock(side_effect=RuntimeError("person would be created here"))
+    monkeypatch.setattr(mod, "_ensure_person_entities_for_application", ensure)
+    return ensure
+
+
+@pytest.mark.asyncio
+async def test_segmented_hiring_approve_only_screens_nothing_goes_to_people(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _app(intake_payload={"step": "dl_upload"}, intake_review_audit=[])
+    ensure = _segmented(monkeypatch, app)
+    db = AsyncMock()
+    out = await mod.approve_person_application(
+        3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=db, platform_db=AsyncMock()
+    )
+    ensure.assert_not_awaited()  # no Person
+    assert out.status == "SUBMITTED" and out.person_id is None
+    assert out.current_workflow_lane == "hr_payroll"  # waiting for HR
+    assert out.intake_review_audit[-1]["event"] == "screening_approved"
+    db.commit.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_segmented_hiring_admin_cannot_give_the_final_approval(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _app(current_workflow_lane="hr_payroll")
+    ensure = _segmented(monkeypatch, app)
+    with pytest.raises(HTTPException) as exc:
+        await mod.approve_person_application(
+            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
+        )
+    assert exc.value.status_code == 409 and exc.value.detail["code"] == "waiting_for_hr"
+    ensure.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hr_approve_needs_the_hiring_admins_approval_first(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _app(current_workflow_lane="submitted")
+    ensure = _segmented(monkeypatch, app)
+    with pytest.raises(HTTPException) as exc:
+        await mod.hr_approve_person_application(
+            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
+        )
+    assert exc.value.status_code == 409 and exc.value.detail["code"] == "not_screened"
+    ensure.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_hr_approve_is_not_used_in_combined_mode(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _app(current_workflow_lane="hr_payroll")
+    _segmented(monkeypatch, app, mode="combined")
+    with pytest.raises(HTTPException) as exc:
+        await mod.hr_approve_person_application(
+            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
+        )
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_hr_approve_requires_driver_setup_then_creates_the_person(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = _app(current_workflow_lane="hr_payroll")
+    ensure = _segmented(monkeypatch, app)
+    monkeypatch.setattr(
+        "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=False)
+    )
+    with pytest.raises(HTTPException) as exc:  # HR has not saved Driver Setup yet
+        await mod.hr_approve_person_application(
+            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
+        )
+    assert exc.value.status_code == 409
+    ensure.assert_not_awaited()
+
+    app.intake_payload = {setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS}
+    with pytest.raises(RuntimeError, match="person would be created here"):  # the final step reached the Person
+        await mod.hr_approve_person_application(
+            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
+        )
+    ensure.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_setup_cards_open_for_hr_only_after_screening(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(mod, "get_person_setup_ui_mode", AsyncMock(return_value="segmented"))
+    await mod._require_setup_cards_mode(AsyncMock(), 1, _app(current_workflow_lane="hr_payroll"), "x")
+    with pytest.raises(HTTPException) as exc:
+        await mod._require_setup_cards_mode(AsyncMock(), 1, _app(current_workflow_lane="processing"), "x")
+    assert exc.value.status_code == 404

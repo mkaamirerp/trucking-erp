@@ -961,10 +961,12 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const isDriver = (application.application_type || "DRIVER") === "DRIVER";
   const requestedRole = (application.requested_role_code || "DRIVER").trim().toUpperCase();
   const tenantCombined = personSetupUiMode === "combined";
+  // Segmented: the hiring admin already approved (screened); the application waits for HR in People -> New hire.
+  const waitingForHr = personSetupUiMode === "segmented" && isSubmitted && application.current_workflow_lane === "hr_payroll";
   const isDriverDriverSetup = isDriver && requestedRole === "DRIVER";
   /** Combined tenant: setup tabs/cards on this page (not gated on SUBMITTED vs APPROVED). Segmented: hidden entirely. */
   const showCombinedSetupChrome =
-    tenantCombined &&
+    (tenantCombined || waitingForHr) &&
     isDriverDriverSetup &&
     application.status !== "REJECTED" &&
     (application.status === "SUBMITTED" || application.status === "APPROVED");
@@ -1483,8 +1485,14 @@ export default function ApplicationOnboardingAdminDetailPage() {
             <span style={{ fontSize: 11, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
             <span style={{ fontSize: 11, color: C.muted2 }}>#{application.id}</span>
           </div>
+          {waitingForHr && (
+            <div style={{ fontSize: 12, color: C.muted, maxWidth: 260 }}>
+              Approved by the hiring admin. Waiting for HR: People, New hire.
+            </div>
+          )}
           {isSubmitted && (
             <div style={{ display: "flex", gap: 8, width: 260, flexShrink: 0 }}>
+              {!waitingForHr && (
               <Btn
                 label="APPROVE"
                 variant="approve"
@@ -1497,6 +1505,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     : undefined
                 }
               />
+              )}
               <Btn label="REJECT" variant="reject" onClick={() => setShowReject((current) => !current)} disabled={actionLoading} />
             </div>
           )}

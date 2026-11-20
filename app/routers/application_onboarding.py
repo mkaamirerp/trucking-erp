@@ -61,8 +61,17 @@ from app.services.applicant_dl_pdf417 import (
     clear_pdf417_extract_from_intake,
     pdf417_enabled_for_doc_type,
 )
-from app.constants.person_application_workflow import WORKFLOW_LANE_COMPLETE, normalize_workflow_lane
-from app.constants.person_onboarding import PERSON_SETUP_UI_COMBINED, SETUP_STATUS_COMPLETE, normalize_person_setup_ui_mode
+from app.constants.person_application_workflow import (
+    WORKFLOW_LANE_COMPLETE,
+    WORKFLOW_LANE_HR_PAYROLL,
+    normalize_workflow_lane,
+)
+from app.constants.person_onboarding import (
+    PERSON_SETUP_UI_COMBINED,
+    PERSON_SETUP_UI_SEGMENTED,
+    SETUP_STATUS_COMPLETE,
+    normalize_person_setup_ui_mode,
+)
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.schemas.person_work_details import PersonWorkDetailsWrite
 from app.services.person_application_setup import (
@@ -2269,10 +2278,15 @@ async def list_person_applications(
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
     status: str | None = None,
+    lane: str | None = None,
+    include_complete: bool = False,
     limit: int = 50,
     offset: int = 0,
 ):
-    """List person applications (invite-link submissions) for admin review."""
+    """List person applications (invite-link submissions) for admin review.
+
+    ``lane=hr_payroll&status=SUBMITTED`` is People -> New hire (screened, waiting for HR). ``include_complete`` adds
+    finished applications, the Onboarding history."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     await reconcile_person_application_lanes_for_tenant_ui_mode(db, platform_db, tenant_id)
@@ -2280,7 +2294,10 @@ async def list_person_applications(
     stmt = select(PersonApplication).where(PersonApplication.tenant_id == tenant_id)
     # Post-submit queue only; unsubmitted invites stay in tenant DB but off this list.
     stmt = stmt.where(PersonApplication.status != ApplicationOnboardingStatus.DRAFT.value)
-    stmt = stmt.where(PersonApplication.current_workflow_lane != WORKFLOW_LANE_COMPLETE)
+    if not include_complete:
+        stmt = stmt.where(PersonApplication.current_workflow_lane != WORKFLOW_LANE_COMPLETE)
+    if lane:
+        stmt = stmt.where(PersonApplication.current_workflow_lane == normalize_workflow_lane(lane))
     if status:
         stmt = stmt.where(PersonApplication.status == status)
     stmt = stmt.order_by(PersonApplication.created_at.desc()).offset(offset).limit(limit)
@@ -2765,6 +2782,18 @@ async def get_combined_approve_readiness(
     return CombinedDriverApproveReadinessOut(applies=True, ready=True)
 
 
+APPROVAL_STAGE_HIRING = "hiring"  # the hiring admin's Approve (Onboarding page)
+APPROVAL_STAGE_HR = "hr"  # HR's final Approve (People -> New hire), Segmented mode only
+
+
+def _screened_for_hr(app: PersonApplication) -> bool:
+    """Segmented: the hiring admin approved (screened) and the application now waits for HR. No Person exists yet."""
+    return (
+        app.status == ApplicationOnboardingStatus.SUBMITTED.value
+        and normalize_workflow_lane(getattr(app, "current_workflow_lane", None)) == WORKFLOW_LANE_HR_PAYROLL
+    )
+
+
 @router.post("/applications/{application_id}/approve", response_model=ApplicantApplicationOut)
 async def approve_person_application(
     application_id: int,
@@ -2774,11 +2803,43 @@ async def approve_person_application(
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
 ):
-    """Canonical admin approval path for PersonApplication invite-link onboarding.
+    """Hiring admin's Approve (Onboarding page).
 
-    Approving DRIVER materializes the operational `Driver` row used by dispatch (`GET /drivers`);
-    PersonApplication itself is never the dispatch roster.
+    Combined mode: final. The Person is created ACTIVE with the assigned role and onboarding completes.
+    Segmented mode: screening only. Nothing goes to People; the application moves to HR (People -> New hire).
+    Owner hard rule 2026-11-20 (Onboarding MASTER section 1.0).
     """
+    return await _approve_person_application_impl(
+        application_id, tenant_id, tenant_slug, current_user, db, platform_db, APPROVAL_STAGE_HIRING
+    )
+
+
+@router.post("/applications/{application_id}/hr-approve", response_model=ApplicantApplicationOut)
+async def hr_approve_person_application(
+    application_id: int,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    """HR's final Approve from People -> New hire (Segmented mode). Creates the Person ACTIVE with the assigned role."""
+    return await _approve_person_application_impl(
+        application_id, tenant_id, tenant_slug, current_user, db, platform_db, APPROVAL_STAGE_HR
+    )
+
+
+async def _approve_person_application_impl(
+    application_id: int,
+    tenant_id: int,
+    tenant_slug: str,
+    current_user: CurrentUser,
+    db: AsyncSession,
+    platform_db: AsyncSession,
+    stage: str,
+):
+    """Shared approval body. Approving DRIVER materializes the operational driver role; the application itself is
+    never the dispatch roster."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
@@ -2810,7 +2871,21 @@ async def approve_person_application(
 
     now = _utcnow()
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
-    if ui_mode == PERSON_SETUP_UI_COMBINED and is_driver_driver_person_application(app):
+    if stage == APPROVAL_STAGE_HR:
+        if ui_mode != PERSON_SETUP_UI_SEGMENTED:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="HR approval is only used in Segmented mode.")
+        if not _screened_for_hr(app):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "not_screened", "message": "The hiring admin has not approved this application yet."},
+            )
+    elif ui_mode == PERSON_SETUP_UI_SEGMENTED and _screened_for_hr(app):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "waiting_for_hr", "message": "Already approved by the hiring admin. HR gives the final approval in People."},
+        )
+    final_stage = ui_mode == PERSON_SETUP_UI_COMBINED or stage == APPROVAL_STAGE_HR
+    if final_stage and is_driver_driver_person_application(app):
         try:
             await assert_combined_application_onboarding_ready(db, tenant_id=tenant_id, app=app)
         except ValueError as exc:
@@ -2835,6 +2910,20 @@ async def approve_person_application(
                     ],
                 },
             )
+
+    if not final_stage:
+        # Segmented, hiring admin: screening only. NO Person, nothing in People. The application moves to HR.
+        app.intake_review_audit = [
+            *list(app.intake_review_audit or []),
+            {"at": now.isoformat(), "by_user_id": current_user.member_id, "event": "screening_approved"},
+        ]
+        app.reviewed_at = now
+        app.reviewed_by_user_id = current_user.member_id
+        app.current_workflow_lane = WORKFLOW_LANE_HR_PAYROLL
+        await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
+        await db.commit()
+        await db.refresh(app)
+        return _person_application_to_out(app, include_review_meta=True)
 
     copy_work_details_into_intake(app)  # saved Driver Setup feeds the people fields and the Employee ID rule
     person = await _ensure_person_entities_for_application(
@@ -2906,8 +2995,8 @@ async def approve_person_application(
     app.approved_by_user_id = current_user.member_id
     app.setup_status = setup_status_after_approval(ui_mode)
     set_lane_after_manager_approve(app, person_setup_ui_mode=ui_mode)
-    if ui_mode == PERSON_SETUP_UI_COMBINED:
-        # Owner rule 2026-11-20 (Onboarding MASTER §1.0): in Combined mode this Approve is final. No second click.
+    if final_stage:
+        # Owner rule 2026-11-20 (Onboarding MASTER §1.0): Combined Approve and HR's Approve are final. No second click.
         app.onboarded_at = now
         app.onboarded_by_user_id = current_user.member_id
         app.setup_status = SETUP_STATUS_COMPLETE
@@ -2987,13 +3076,18 @@ def _require_combined_setup_open(app: PersonApplication) -> None:
         )
 
 
-async def _require_combined_mode(platform_db: AsyncSession, tenant_id: int, what: str) -> None:
+async def _require_setup_cards_mode(
+    platform_db: AsyncSession, tenant_id: int, app: PersonApplication, what: str
+) -> None:
+    """Setup cards (Driver Setup, Compensation) are open in Combined mode, and in Segmented mode for HR once the
+    hiring admin has screened the application (People -> New hire)."""
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
-    if ui_mode != PERSON_SETUP_UI_COMBINED:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"{what} is only available when tenant person setup mode is combined.",
-        )
+    if ui_mode == PERSON_SETUP_UI_COMBINED or (ui_mode == PERSON_SETUP_UI_SEGMENTED and _screened_for_hr(app)):
+        return
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=f"{what} is only available in combined mode, or for HR after the hiring admin approved (segmented mode).",
+    )
 
 
 @router.get(
@@ -3010,8 +3104,8 @@ async def get_application_setup_work_details(
     """Combined mode: the Driver Setup answers saved on the application (JSON). No Person exists before approval."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
-    await _require_combined_mode(platform_db, tenant_id, "Driver setup")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver setup")
     _require_driver_workflow(app)
     raw = read_setup_json(app, SETUP_WORK_DETAILS_KEY)
     if raw is None:
@@ -3034,8 +3128,8 @@ async def put_application_setup_work_details(
     """Combined mode: save Driver Setup on the application (JSON); applied to the Person only at Approve."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
-    await _require_combined_mode(platform_db, tenant_id, "Driver setup")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
+    await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver setup")
     _require_combined_setup_open(app)
     write_setup_json(app, SETUP_WORK_DETAILS_KEY, body.model_dump(mode="json"))
     ensure_processing_lane_if_submitted_admin_engaged(app)
@@ -3057,13 +3151,8 @@ async def get_application_compensation_setup(
     """Combined mode only: read payee + current compensation profile for the person's operational driver (SUBMITTED or APPROVED)."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
-    ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
-    if ui_mode != PERSON_SETUP_UI_COMBINED:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Driver compensation setup is only available when tenant person setup mode is combined.",
-        )
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver compensation setup")
     _require_driver_workflow(app)
     if app.status not in (
         ApplicationOnboardingStatus.SUBMITTED.value,
@@ -3100,13 +3189,8 @@ async def put_application_compensation_setup(
     """Combined mode only: upsert payee + open compensation profile (tenant truth; not person_work_details)."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
-    ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
-    if ui_mode != PERSON_SETUP_UI_COMBINED:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Driver compensation setup is only available when tenant person setup mode is combined.",
-        )
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver compensation setup")
     _require_driver_workflow(app)
     if app.status not in (
         ApplicationOnboardingStatus.SUBMITTED.value,

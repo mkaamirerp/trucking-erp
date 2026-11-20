@@ -13,12 +13,12 @@ import {
 } from "../api";
 import { OPS } from "../routes";
 
-/** Matches API person_applications.current_workflow_lane (complete rows omitted from list). */
-type QueueTab = "ALL" | "SUBMITTED" | "PROCESSING" | "HR_PAYROLL" | "REJECTED";
+/** Matches API person_applications.current_workflow_lane. COMPLETE rows are the history (finished, hired). */
+type QueueTab = "ALL" | "SUBMITTED" | "PROCESSING" | "HR_PAYROLL" | "REJECTED" | "HISTORY";
 type QueueBucket = Exclude<QueueTab, "ALL">;
 type SortMode = "created_desc" | "submitted_desc" | "name_asc";
 
-const QUEUE_TAB_ORDER: QueueTab[] = ["ALL", "SUBMITTED", "PROCESSING", "HR_PAYROLL", "REJECTED"];
+const QUEUE_TAB_ORDER: QueueTab[] = ["ALL", "SUBMITTED", "PROCESSING", "HR_PAYROLL", "REJECTED", "HISTORY"];
 
 const QUEUE_TAB_LABEL: Record<QueueTab, string> = {
   ALL: "All",
@@ -26,6 +26,7 @@ const QUEUE_TAB_LABEL: Record<QueueTab, string> = {
   PROCESSING: "Processing",
   HR_PAYROLL: "HR / Payroll",
   REJECTED: "Rejected",
+  HISTORY: "History",
 };
 
 function queueBucketFromLane(item: PersonApplicationListItem): QueueBucket {
@@ -37,6 +38,8 @@ function queueBucketFromLane(item: PersonApplicationListItem): QueueBucket {
       return "HR_PAYROLL";
     case "rejected":
       return "REJECTED";
+    case "complete":
+      return "HISTORY";
     case "processing":
     default:
       return "PROCESSING";
@@ -314,6 +317,8 @@ function queueBadgeClass(bucket: QueueBucket) {
       return "bg-violet-500/10 text-violet-200 border border-violet-400/25";
     case "REJECTED":
       return "bg-rose-500/10 text-rose-300 border border-rose-400/20";
+    case "HISTORY":
+      return "bg-emerald-500/10 text-emerald-300 border border-emerald-400/20";
     default:
       return "bg-slate-500/10 text-slate-400 border border-slate-400/15";
   }
@@ -503,6 +508,7 @@ export default function ApplicationOnboardingAdminListPage() {
       setError(null);
       try {
         const data = await listPersonApplicationsForAdmin({
+          include_complete: true,
           limit: 200,
           offset: 0,
         });
@@ -518,11 +524,12 @@ export default function ApplicationOnboardingAdminListPage() {
 
   const counts = useMemo(() => {
     const base: Record<QueueTab, number> = {
-      ALL: items.length,
+      ALL: items.filter((item) => queueBucketFromLane(item) !== "HISTORY").length,
       SUBMITTED: 0,
       PROCESSING: 0,
       HR_PAYROLL: 0,
       REJECTED: 0,
+      HISTORY: 0,
     };
     for (const item of items) {
       base[queueBucketFromLane(item)] += 1;
@@ -536,6 +543,8 @@ export default function ApplicationOnboardingAdminListPage() {
 
     if (queueTab !== "ALL") {
       next = next.filter((item) => queueBucketFromLane(item) === queueTab);
+    } else {
+      next = next.filter((item) => queueBucketFromLane(item) !== "HISTORY");
     }
 
     if (normalizedQuery) {
@@ -637,6 +646,7 @@ export default function ApplicationOnboardingAdminListPage() {
               key === "SUBMITTED" ? "#3b82f6" :
               key === "PROCESSING" ? "var(--trk-text-muted)" :
               key === "HR_PAYROLL" ? "#a78bfa" :
+              key === "HISTORY" ? "#34d399" :
               "var(--trk-danger)";
             const active = queueTab === key;
             return (

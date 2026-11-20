@@ -1,91 +1,85 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { listPeopleForWorkspace, type PeopleListItem } from "../../api";
+import {
+  hrApprovePersonApplicationForAdmin,
+  listPersonApplicationsForAdmin,
+  type PersonApplicationListItem,
+} from "../../api";
 import { OPS } from "../../routes";
 import { PEOPLE_DIR } from "./constants";
-import { personDisplayName } from "./peopleDirectoryUtils";
 
+/**
+ * New hire (Segmented mode): applications the hiring admin approved, waiting for HR.
+ * These are applications, not people: nobody is in People (or in All users) until HR approves here.
+ * Owner hard rule 2026-11-20, Onboarding MASTER section 1.0.
+ */
 export default function PeopleDirectoryNewHires() {
   const navigate = useNavigate();
-  const [items, setItems] = useState<PeopleListItem[]>([]);
+  const [items, setItems] = useState<PersonApplicationListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState<"waiting" | "recent" | "all">("waiting");
+  const [busyId, setBusyId] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      setLoading(true);
-      try {
-        const data = await listPeopleForWorkspace({ limit: 200, offset: 0, include_disabled: false });
-        if (!cancelled) setItems(data.filter((p) => p.latest_application));
-      } catch {
-        if (!cancelled) setItems([]);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      setItems(await listPersonApplicationsForAdmin({ status: "SUBMITTED", lane: "hr_payroll", limit: 200 }));
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const rows = useMemo(() => {
-    let r = items;
-    if (filter === "waiting") {
-      r = r.filter((p) => {
-        const st = String(p.latest_application?.status || "").toUpperCase();
-        return st === "SUBMITTED" || st === "DRAFT";
-      });
-    } else if (filter === "recent") {
-      r = r.filter((p) => String(p.latest_application?.status || "").toUpperCase() === "APPROVED");
-    }
-    return r.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
-  }, [items, filter]);
+  useEffect(() => {
+    void load();
+  }, [load]);
 
-  const waitingCount = items.filter((p) => {
-    const st = String(p.latest_application?.status || "").toUpperCase();
-    return st === "SUBMITTED" || st === "DRAFT";
-  }).length;
-  const recentCount = items.filter((p) => String(p.latest_application?.status || "").toUpperCase() === "APPROVED").length;
+  const approve = async (a: PersonApplicationListItem) => {
+    const name = [a.first_name, a.last_name].filter(Boolean).join(" ") || `application #${a.id}`;
+    if (!window.confirm(`Approve ${name}? They become part of People as ACTIVE with the role ${a.requested_role_code ?? ""}.`)) return;
+    setBusyId(a.id);
+    setError(null);
+    try {
+      const done = await hrApprovePersonApplicationForAdmin(a.id);
+      await load();
+      if (done.person_id) navigate(PEOPLE_DIR.person(done.person_id, "application"));
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "Approval failed.";
+      setError(msg.replace(/^\{.*"message":"([^"]+)".*\}$/, "$1"));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12, alignItems: "flex-end" }}>
         <div>
-          <div className="pd-eyebrow">Manage / New hires</div>
-          <h1 className="pd-title">New hires</h1>
-          <p className="pd-sub">People linked to an onboarding application. Open a name for the hire record.</p>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button
-            type="button"
-            className={`pd-btn${filter === "waiting" ? " pd-btn-primary" : ""}`}
-            onClick={() => setFilter("waiting")}
-          >
-            Waiting for HR ({waitingCount})
-          </button>
-          <button
-            type="button"
-            className={`pd-btn${filter === "recent" ? " pd-btn-primary" : ""}`}
-            onClick={() => setFilter("recent")}
-          >
-            Hired, approved ({recentCount})
-          </button>
-          <button type="button" className={`pd-btn${filter === "all" ? " pd-btn-primary" : ""}`} onClick={() => setFilter("all")}>
-            All ({items.length})
-          </button>
+          <div className="pd-eyebrow">Manage / New hire</div>
+          <h1 className="pd-title">New hire</h1>
+          <p className="pd-sub">
+            Approved by the hiring admin, waiting for HR. They are not in People until you approve here. Open the
+            application to set Driver Setup and Compensation first.
+          </p>
         </div>
       </div>
+
+      {error && (
+        <div className="pd-sub" style={{ color: "#fca5a5", margin: "8px 0" }}>
+          {error}
+        </div>
+      )}
 
       <div className="pd-tablewrap">
         <table className="pd-table" style={{ minWidth: 720 }}>
           <thead>
             <tr>
               <th>Name</th>
-              <th>Employee ID</th>
-              <th>Job roles</th>
+              <th>Role</th>
+              <th>Email</th>
               <th>Application</th>
-              <th>Stage</th>
+              <th style={{ width: 240 }} />
             </tr>
           </thead>
           <tbody>
@@ -95,28 +89,43 @@ export default function PeopleDirectoryNewHires() {
                   Loading…
                 </td>
               </tr>
-            ) : rows.length === 0 ? (
+            ) : items.length === 0 ? (
               <tr>
                 <td colSpan={5} className="pd-sub">
-                  Nobody in this slice.
+                  Nobody is waiting for HR.
                 </td>
               </tr>
             ) : (
-              rows.map((p) => (
-                <tr key={p.id} tabIndex={0} onClick={() => navigate(PEOPLE_DIR.person(p.id, "application"))}>
+              items.map((a) => (
+                <tr key={a.id}>
                   <td>
-                    <b style={{ fontWeight: 600 }}>{personDisplayName(p)}</b>
+                    <b style={{ fontWeight: 600 }}>{[a.first_name, a.last_name].filter(Boolean).join(" ") || "—"}</b>
+                    <div className="pd-sub">Waiting for HR</div>
                   </td>
-                  <td style={{ fontFamily: "var(--pd-mono)" }}>{p.employee_number ?? "—"}</td>
                   <td>
-                    {(p.active_role_codes ?? []).map((c) => (
-                      <span key={c} className="pd-chip" style={{ marginRight: 4 }}>
-                        {c}
-                      </span>
-                    ))}
+                    <span className="pd-chip">{a.requested_role_code ?? "—"}</span>
                   </td>
-                  <td className="pd-sub">#{p.latest_application?.id ?? "—"}</td>
-                  <td className="pd-sub">{p.latest_application?.status ?? "—"}</td>
+                  <td className="pd-sub">{a.email ?? "—"}</td>
+                  <td className="pd-sub">#{a.id}</td>
+                  <td>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <Link
+                        to={`/operations/application-onboarding-review/${a.id}`}
+                        className="pd-btn"
+                        style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+                      >
+                        Open
+                      </Link>
+                      <button
+                        type="button"
+                        className="pd-btn pd-btn-primary"
+                        disabled={busyId === a.id}
+                        onClick={() => void approve(a)}
+                      >
+                        {busyId === a.id ? "Approving…" : "Approve"}
+                      </button>
+                    </div>
+                  </td>
                 </tr>
               ))
             )}
@@ -126,10 +135,10 @@ export default function PeopleDirectoryNewHires() {
 
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
         <Link to={OPS.APPLICATION_ONBOARDING_REVIEW} className="pd-btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
-          Application review queue
+          Onboarding (history)
         </Link>
         <Link to={PEOPLE_DIR.directory} className="pd-btn" style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}>
-          All people
+          All users
         </Link>
       </div>
     </>
