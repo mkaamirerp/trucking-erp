@@ -50,3 +50,26 @@ Legend: ✅ allowed · ❌ not allowed · 🔒 locked for everyone · ⚠️ kno
 
 ### Open
 - Fuel card: may dispatch also **remove or move** a card between trucks, or only attach?
+
+---
+
+## Company Admin (GM) (approved 2026-11-19)
+
+**Rule:** wide open — everything in the company **except editing the company profile**.
+
+| Group | Access |
+|---|---|
+| Fuel, Tolls, Loads, Dispatch & Trips, Assets, Payroll, People, Onboarding, Brokers, Email intake | ✅ All |
+| Delete load | 🔒 locked for everyone |
+| Roles & access | ✅ manage roles and assign them — **cannot change the Owner's access or give anyone Owner power** |
+| Company settings (mailbox, broker intake, dispatch numbering, doc-request link expiry, hiring mode combined/segmented) | ✅ All |
+| Company profile (name, address, IDs, W9) | View ✅ · Edit ❌ — Owner only |
+| Platform console | ❌ not a company capability (own platform login) |
+| Add another company (`POST /auth/workspaces`) | ❌ Owner only |
+
+### Holes to fix when wiring this role
+1. **Admin bypass:** today the code gives every admin-role account automatic full access and ignores personal limits (`enforcement.py`, `resolver.py`). Company Admin must be a **normal role** that can be trimmed per person; only the Owner is unrestricted.
+2. **Owner protection:** nothing stops a Company Admin from editing the Owner's access or granting Owner-level power. Guard must be built on the Roles & access routes.
+3. **Admin power by name:** the code treats any policy named "Admin" as full access instead of checking the locked system flag.
+4. **Company profile edit** is now Owner-only: the four `/api/v1/public/company-setup*` routes require the signed-in Owner of that company (fixed 2026-11-20, commits cc02c5b9, 4e7eaac9). They are still listed under PUBLIC_ROUTES with an owner-check label; the protection lives in the handler.
+5. `tenant.company/manage` only covers two settings (doc-request link expiry, hiring mode), not the profile; rename to `tenant.settings/manage`.
