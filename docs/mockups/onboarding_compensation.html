@@ -143,8 +143,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <span class="chip" data-v="contractor">Contractor</span>
         </div>
         <div class="grid">
-          <div class="f"><label>Hire date</label><input type="date" class="js-hire"></div>
-          <div class="f"><label>Start date (first day of work)</label><input type="date" class="js-start" value="2026-11-23"></div>
+          <div class="f"><label>Hire date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-hire"></div>
+          <div class="f"><label>Start date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-start" value="2026-11-23"></div>
         </div>
       </div>
 
@@ -282,6 +282,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b></li>
     <li><b>Staffing / Contractor:</b> not defined yet.</li>
     <li>No method, rate or option is preselected by role.</li>
+    <li><b>Save vs Approve:</b> Save never blocks — save partial setup and come back to the application later. Only the green <b>Approve</b> checks that everything required is filled (hire date and start date included) and refuses with a list of what is missing.</li>
     <li><b>Hire date</b> = the day the hire is agreed. <b>Start date</b> = his first day of work; pay periods, the first payday and vacation-pay anniversaries count from the start date.</li>
   </ul>
 
@@ -356,6 +357,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Overtime thresholds 40/44/50/60 h at 1.5×; vacation pay %; source deductions for employees</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>All distances in miles</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>Hire date and start date captured at hire; pay periods count from the start date</td><td>Payroll MASTER §3D</td></tr>
+    <tr><td>Save never blocks; Approve checks everything required (hire and start date mandatory) and lists what is missing</td><td>Onboarding MASTER · Payroll MASTER §3D</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>

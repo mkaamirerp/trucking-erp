@@ -133,7 +133,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
 
-**Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date.
+**Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date. Both are **mandatory at Approve, not at Save**: the admin can save partial setup and come back; Approve checks everything and refuses with the missing fields listed ([Onboarding MASTER](../application_onboarding/MASTER.md)).
 
 **Payday**
 - **Weekly and biweekly: payday is always Friday.** It is **not** picked per person; the first payday is **calculated** (owner 2026-11-20, supersedes "admin picks the weekday and first payday").
