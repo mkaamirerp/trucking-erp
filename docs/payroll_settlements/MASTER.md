@@ -68,6 +68,32 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 ---
 
+## 3B. Owner-operator deduction agreement at hiring (owner design, 2026-11-20; **NOT BUILT**)
+
+**Purpose:** In the final-approval setup (Combined: Onboarding Configure; Segmented: People → New hire), show a compact owner-operator deduction agreement beneath employment and compensation. Keep independent concepts separate: application type, occupational role, employment relationship, compensation method/rate, fee responsibility, charge schedule, and actual Payroll/Settlement deduction. This section records owner-requested UI/rules; it does **not** authorize implementation, create deductions, or claim a calculator exists. No automatic rates, payer defaults, or charges.
+
+| # | Charge / setup | Owner-requested terms | Open boundary |
+|---|---|---|---|
+| 1 | Dispatch / company commission | Keep the agreed commission/fee in compensation setup. If the entered % is the **company deduction**, show the remainder payable; current `percent_rate` instead stores the **percentage paid** (e.g. 0.75 = 75% paid). | Do **not** also deduct `dispatch_fee_rate` for the same commission. Per-load vs other method agreement still matters. |
+| 2 | Fuel and DEF | Keep transaction-based eligible charges. Fuel pricing must follow the previously approved four owner-operator fuel options in Fuel MASTER §3.C, Fleet responsibility, and source evidence. | Do not automatically apply a fuel discount to DEF without an explicit validated rule. Fuel/DEF transaction period is not necessarily the settlement period. |
+| 3 | Tolls | Ask **who pays: Company or Owner**. For owner-paid tolls, deduct approved toll transactions **weekly**. | This requested payer choice can conflict with the existing Fleet rule that an owner-operator truck's tolls are the named owner's expense (§1; Fuel MASTER §3.C); reconcile precedence before implementing, do not silently override either rule. |
+| 4 | Insurance | Enter the agreed **deduction amount** and choose **Monthly or Biweekly**. | No preselected frequency or amount. The entered amount belongs to the selected schedule, not an assumed proration. |
+| 5 | ELD | Enter **how much** the recurring ELD service fee is; deduction **Monthly**. | No default amount or duplicate device fee. |
+| 6 | Trailer rent | Include a trailer-rent agreement line. | Who pays, dollar amount, deduction frequency and lease/source linkage **not decided**. Leave blank until agreed. |
+| 7 | Plates and permits | Ask **Company or Owner**. If Owner, charge on a **Yearly** schedule. | Amount, due date and allocation evidence still needed; company-paid is not an owner deduction. |
+| 8 | IFTA | Ask **Company or Owner**; if Owner, handle deduction **Quarterly**. | Calculation/source and final liability treatment not yet approved. |
+| 9 | Parking | Ask **Company or Owner**; if Owner, charge **Monthly**. | Agreed amount/evidence required; company-paid is not an owner deduction. |
+| 10 | Cash advance | **Do not include** cash advances in this owner-operator hiring deduction form. | This does **not** delete or change existing Fuel cash-advance evidence and separate settlement processing. |
+| 11 | Escrow / reserve | Capture **total amount to hold** and **amount to deduct each pay period**, with the pay-period frequency inherited from the separately chosen compensation/settlement schedule. | Holding ceiling, stop/release/refund conditions, disputes and recovery mechanics need separate approval. Do not infer them. |
+| 12 | Hired-driver pay cost on an owner-operated truck | **Defer UI and calculation design** for this deduction. | Existing owner-approved financial-responsibility target in §1 and §2 remains; its implementation and billing flow come later. |
+| 13 | Other expenses | **Deferred**: owner is still designing individual categories. | No catch-all auto-charge or unapproved default deduction. |
+
+**UI shape:** Small dropdowns for payer and permitted cadence, and only the amount/rate inputs needed by that line; no large setup cards. Show the deduction table only for the relevant owner-operator agreement. "Company" means no owner-operator deduction for that item. Show effective dates/audit and a locked approved application snapshot; subsequent authorized changes belong to the Person's effective-dated setup in People, not edits to Onboarding history. **These are target design requirements, not existing endpoints/tables.** Billing frequency is not permission to deduct without an eligible amount and supporting source.
+
+**Open before implementation:** Tolls payer override versus Fleet truck responsibility; trailer rent terms; IFTA source/basis; escrow release rules; integration of scheduling with settlement cutoffs and finalized periods. Preserve the settlement and fuel immutability rules in §2 and Fuel MASTER.
+
+---
+
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 
 - **Entry-driven:** `pay_periods`, `pay_entries` (types `MILES`, `HOURS`, `GROSS`, `ADJUSTMENT`, `DEDUCTION`; amount or quantity × rate), `pay_runs` / `pay_run_items` (`app/routers/payroll.py`, `app/routers/pay_runs.py`).
