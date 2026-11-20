@@ -8,6 +8,16 @@ Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` �
 
 ---
 
+## Compensation agreement PDF + digital signature (owner 2026-11-20; NOT BUILT)
+
+Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/mockups/onboarding_compensation.html`.
+
+- [ ] At final approval, generate a PDF of the approved compensation for that application/job (pay method and rates, pay frequency/payday/hold, deductions, fuel option, escrow; for employees vacation pay, overtime, TD1/source-deduction claims).
+- [ ] Send the hired person a link to sign it digitally; store the signed PDF on the Person (People documents) and with the locked application snapshot.
+- [ ] Decide: may deductions start before signature; re-sign flow when terms change.
+
+---
+
 ## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, BUILT on `people-slice-1`; items 1–4, 6 done, 5 open)
 
 **SIGNUP SCOPE CLOSED by owner, 2026-11-12.** Final shape: intake (name, email, phone, company name) → emailed link → signup page (slug, owner address required, terms) → OTP + password = commit → company setup (optional, prefilled from owner address, Skip allowed). No more signup changes unless the owner reopens it. Still open and tracked elsewhere: Turnstile (item 5 below), owner phone E.164 check in People (Phone section), drop old signup tables (item 6 follow-up), company profile move (identity step 7). On-screen check list: `docs/reports/ec2/2026-11-13-signup-screen-checklist.md`.

@@ -84,7 +84,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 8 | IFTA | Ask **Company or Owner**; if Owner, handle deduction **Quarterly**. | Calculation/source and final liability treatment not yet approved. |
 | 9 | Parking | Ask **Company or Owner**; if Owner, charge **Monthly**. | Agreed amount/evidence required; company-paid is not an owner deduction. |
 | 10 | Cash advance | **Do not include** cash advances in this owner-operator hiring deduction form. | This does **not** delete or change existing Fuel cash-advance evidence and separate settlement processing. |
-| 11 | Escrow / reserve | Admin sets the **total amount to hold**, the **amount and the period it covers** (e.g. $400 per month). Deductions are taken on the person's pay frequency and follow **§3C** exactly like insurance, and stop when the total is reached. | Release/refund conditions, disputes and recovery mechanics need separate approval. Do not infer them. |
+| 11 | Escrow / reserve | Admin sets the **total amount to hold**, the **amount and the period it covers** (e.g. $400 per month). Deductions are taken on the person's pay frequency and follow **§3C** exactly like insurance, and stop when the total is reached. | **Kept simple for now (owner 2026-11-20):** no interest or release rules yet; held balance is returned on the final settlement. |
 | 12 | Hired-driver pay cost on an owner-operated truck | **Defer UI and calculation design** for this deduction. | Existing owner-approved financial-responsibility target in §1 and §2 remains; its implementation and billing flow come later. |
 | 13 | Other expenses | **Deferred**: owner is still designing individual categories. | No catch-all auto-charge or unapproved default deduction. |
 
@@ -117,13 +117,14 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 4. **Cents:** money is Decimal. Each part is rounded to the cent; any remainder goes on the **last part of that month**, so each month totals exactly the agreed amount (e.g. $1,234.57 weekly → $308.64, $308.64, $308.64, $308.65).
 5. The deduction line shows the **same amount every pay** (except the last-part cent adjustment). The settlement shows the skipped pay as no charge for that line, never as a negative or catch-up.
 
+**Pay too small for the deductions (owner 2026-11-20):** for an owner-operator the shortfall **carries forward** to the next settlement as a negative balance; for an employee, never deduct more than the employee authorized in writing (§3F).
+
 **Rejected (owner 2026-11-20):** (A) spreading the yearly total over every pay ($18,000 ÷ 26 = $692.31) — does not match the monthly bill; (B) changing the per-pay amount by how many pays fall in the month ($750 or $500) — a moving number looks like an error to the owner-operator (industry practice: recurring deductions are the same number every time).
 
 **Open before implementation**
 - Weekly confirmed only as "simple"; the 4-parts-skip-5th row above follows the same rule and needs owner confirmation.
 - Amount per week or per 2 weeks on a different pay frequency (e.g. $200 per week, person paid biweekly).
 - First and last month (start or end mid-month): full month, or only the parts whose pay dates fall inside the agreement.
-- Net pay smaller than the deductions: what is taken, what carries forward.
 - Quarterly and yearly amounts (IFTA, plates in §3B): one charge on the first pay of the period, or split into instalments.
 
 ---
@@ -156,6 +157,43 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - Biweekly cycles follow each person's start date, so two people can be paid on alternate Fridays; or one company-wide cycle.
 - Friday as a fixed rule, or a company setting.
 - Hold for semi-monthly and monthly (in weeks, or in pay periods).
+
+---
+
+## 3E. Company employees: source deductions, vacation pay, overtime (owner 2026-11-20; design, **NOT BUILT**)
+
+**Applies to company hires (employees) only.** An employee is an employee regardless of industry. Owner-operators and contractors are businesses: no source deductions, no vacation pay, no overtime. Staffing-agency workers are paid by the agency. **Distances are always miles** (owner 2026-11-20).
+
+### Source deductions (Canada, CRA)
+- **Employee deductions every pay:** CPP (+ CPP2 above the first earnings ceiling), EI premium, federal income tax, provincial income tax (province of employment).
+- **Employer cost every pay:** CPP employer contribution (equal to the employee's) and EI employer premium (1.4 × the employee's).
+- **Formula source:** CRA *Payroll Deductions Formulas* (T4127) for the **year of the pay date** and the **pay frequency** (weekly 52, biweekly 26, semi-monthly 24, monthly 12 periods).
+- **Rates are data, never code:** yearly table per year (and province) holding CPP/CPP2/EI rates and maximums, tax brackets and basic personal amounts; updated when CRA publishes (January, and mid-year if CRA reissues).
+- **Collected at hire (compensation step, employees only):** province of employment; TD1 federal and provincial claim amounts (or "basic personal amount"); CPP-exempt and EI-exempt flags (with reason); optional extra tax per pay the employee requests. SIN comes from the application.
+- **Taxable pay** = gross pay including overtime and any vacation pay paid out in that pay.
+- Every amount is a separate line on the pay statement. CRA remittance (PD7A), T4 slips and year-end are **Payroll module** work.
+
+### Vacation pay
+- **How others do it:** Canadian payroll pays vacation as a **% of gross wages**; Frappe tracks vacation time as Leave (leave type, allocation, earned leave, encashment). TruckERP: % of wages now; vacation **time** off is a later Time-off module.
+- **Admin sets the % at hire.** The screen shows the **legal minimum** and refuses less: Ontario 4% (under 5 years), 6% (5 years+); federally regulated (Canada Labour Code): 4%, 6% after 5 years, 8% after 10 years. The % rises automatically on the anniversary when the law requires it.
+- **Method (admin picks, no default):** **Accrue** — vacation pay is banked each pay and paid when vacation is taken or on request; the balance shows on the pay statement; or **Pay every pay** — added as its own line on each pay (needs the employee's written agreement, see §3F).
+- **Leaving:** any unpaid vacation pay is paid on the final pay.
+
+### Overtime
+- **Admin picks at hire:** No overtime / after **40**, **44**, **50** or **60** hours per week. **Rate: 1.5×** the regular rate.
+- **Legal reminders shown next to the choice:** Ontario general 44 h; local cartage drivers 50 h; highway transport drivers 60 h, counting only hours directly responsible for the truck; federally regulated highway drivers 60 h. The admin may pick a **lower** threshold (more generous); a higher one than the law allows is refused.
+- **Week:** Monday–Sunday (same as §3D). **Hours source:** drivers from the ELD (on-duty and driving); other staff from timesheets (later).
+- **Formula (hourly):** overtime pay = (hours − threshold) × hourly rate × 1.5.
+- **Per-mile and salary employees:** overtime is still owed; how the regular rate is worked out is decided in the **Payroll module**.
+
+---
+
+## 3F. Signed compensation agreement (owner 2026-11-20; **NOT BUILT** — see TODO.md)
+
+- At final approval TruckERP generates a **PDF of the approved compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
+- A **link is sent to the hired person to sign digitally**. The signed PDF is stored on the Person (People documents) and with the locked application snapshot.
+- This signed PDF is the **written authorization** the law requires before deductions from an employee's wages, and the written lease/agreement for an owner-operator.
+- **Open:** may deductions start before the person signs; what happens when terms change later (new PDF to sign).
 
 ---
 
