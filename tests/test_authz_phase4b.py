@@ -46,7 +46,7 @@ def _member(role: str, *, mode: str = "platform", tenant_id: int = HOST_TENANT_I
     tenant = SimpleNamespace(id=tenant_id, tenant_auth_mode=mode, slug="pytest")
     local_user = SimpleNamespace(id=9) if mode == "tenant" else None
     return CurrentUser(
-        user=SimpleNamespace(id="platform-user-1"),
+        user=SimpleNamespace(id="platform-user-1", first_name="Test", last_name="Member"),
         tenant=tenant,
         role=role,
         member_id=1,
@@ -104,7 +104,7 @@ def _client(tenant_id: int | None, user: CurrentUser | None) -> TestClient:
 def _stub_success(monkeypatch: pytest.MonkeyPatch, calls: _Calls) -> None:
     row = _row()
 
-    async def _create(db, tenant_id, payload):
+    async def _create(db, tenant_id, payload, **kwargs):
         calls.items.append(("create", int(tenant_id)))
         assert getattr(db, "pilot_test_session", False) is True
         return row
@@ -127,6 +127,28 @@ def _stub_success(monkeypatch: pytest.MonkeyPatch, calls: _Calls) -> None:
         assert getattr(db, "pilot_test_session", False) is True
         return None
 
+    # The list/detail routes also attach trip numbers and cancel audit (extra DB reads: trip numbers, rate-confirmation text, parse overrides, cancel audit, added after this test
+    # was written). Stub them like the rest: this test is about the authorization gate, not those lookups.
+    async def _enrich(db, tenant_id, items):
+        assert getattr(db, "pilot_test_session", False) is True
+        return items
+
+    async def _cancel_audit(db, tenant_id, items):
+        assert getattr(db, "pilot_test_session", False) is True
+        return items
+
+    async def _verification_text(db, tenant_id, load_id):
+        assert getattr(db, "pilot_test_session", False) is True
+        return None
+
+    async def _override_keys(db, tenant_id, load):
+        assert getattr(db, "pilot_test_session", False) is True
+        return []
+
+    monkeypatch.setattr("app.routers.loads.loads_service.get_load_parse_manual_override_keys", _override_keys)
+    monkeypatch.setattr("app.routers.loads.loads_service.get_load_verification_extracted_text", _verification_text)
+    monkeypatch.setattr("app.routers.loads.loads_service.enrich_load_responses", _enrich)
+    monkeypatch.setattr("app.routers.loads.loads_service.attach_cancel_audit", _cancel_audit)
     monkeypatch.setattr("app.routers.loads.loads_service.create_load", _create)
     monkeypatch.setattr("app.routers.loads.loads_service.list_loads", _list)
     monkeypatch.setattr("app.routers.loads.loads_service.get_load", _get)
@@ -361,7 +383,7 @@ def test_http_load_integrity_guards_still_apply(
         "/api/v1/loads/7",
         json={"expected_concurrency_version": 1, "status": "ready"},
     )
-    assigned = client.post("/api/v1/loads", json={"status": "draft", "driver_id": 4})
+    assigned = client.post("/api/v1/loads", json={"status": "draft", "person_id": 4})
     assert created.status_code == 409
     assert created.json()["detail"]["code"] == "LOAD_CREATE_STATUS_MUST_BE_DRAFT"
     assert updated.status_code == 409

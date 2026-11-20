@@ -82,6 +82,7 @@ _DEMO_UNSAFE_FILE_PATTERNS = (
     (r"reset_signup|dev_purge_loads_and_trips|\bTRUNCATE\b|DROP TABLE|DROP SCHEMA", "resets a company or drops tables"),
     (r"signup_flow|provision_integration_tenant|disposable_(?:tenant|platform|verification)|rbac_disposable", "creates throwaway companies"),
     (r"DISPATCH_S0_AUTHZ_PYTEST|platform_phase4c|integration_isolation_gate", "tests the throwaway-only isolation guard"),
+    (r"platform_admin_helpers|app\.models\.platform_admin import", "writes platform admin rows (platform_* tables are never written on demo)"),
     (r"custody_http|_first_driver_truck_trailer|_clear_open_memberships", "rewrites existing demo loads/trips and leaves terminals"),
     (r"PO-12345|PO-DLV-1", "creates loads and uses load numbers without cleaning up (test_loads_v1)"),
 )

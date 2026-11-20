@@ -26,29 +26,30 @@ def _tenant():
     return t
 
 
-def _platform_user():
-    u = SimpleNamespace(
-        id="user-uuid-1",
-        email="owner@example.com",
+def _tenant_user():
+    """The company-database login row (sign-in reads tenant_users in the company DB, not a platform user)."""
+    return SimpleNamespace(
+        id=11,
         status="ACTIVE",
+        workspace_status="active",
+        workspace_role="TENANT_OWNER",
         password_hash="hashed",
         session_version=3,
-        first_name="A",
-        last_name="B",
-        is_email_verified=True,
     )
-    return u
 
 
 @pytest.mark.asyncio
 async def test_login_success_sets_cookies_and_omits_tokens_from_json():
     tenant = _tenant()
-    user = _platform_user()
-    membership = SimpleNamespace(role="TENANT_OWNER")
-    tm = SimpleNamespace(status="active")
+    tu = _tenant_user()
 
-    db = MagicMock()
-    db.scalar = AsyncMock(side_effect=[tenant, user, membership, tm])
+    db = MagicMock()  # platform session: only the tenant lookup
+    db.scalar = AsyncMock(side_effect=[tenant])
+    tdb = MagicMock()  # company session: the tenant_users row
+    tdb.scalar = AsyncMock(return_value=tu)
+
+    async def _open_tenant_session(_tenant_id):
+        yield tdb
 
     request = MagicMock()
     request.state = SimpleNamespace(tenant_id=1, tenant_slug="demo")
@@ -62,9 +63,9 @@ async def test_login_success_sets_cookies_and_omits_tokens_from_json():
         patch("app.routers.auth.verify_login_trust_cookie", return_value=False),
         patch("app.routers.auth.assert_login_human_verification_if_armed", AsyncMock()),
         patch("app.routers.auth.login_step_up_challenge_gate_after_password", AsyncMock(return_value=None)),
+        patch("app.routers.auth.open_tenant_session_by_id", _open_tenant_session),
         patch("app.routers.auth.verify_password", return_value=True),
         patch("app.routers.auth.clear_login_password_fail_streak", AsyncMock(return_value=0)),
-        patch("app.routers.auth.tenant_uses_tenant_db_auth", return_value=False),
     ):
         body = await login(payload, request, response, db)
 
