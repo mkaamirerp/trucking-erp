@@ -77,7 +77,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 1 | Dispatch / company commission | Keep the agreed commission/fee in compensation setup. If the entered % is the **company deduction**, show the remainder payable; current `percent_rate` instead stores the **percentage paid** (e.g. 0.75 = 75% paid). | Do **not** also deduct `dispatch_fee_rate` for the same commission. Per-load vs other method agreement still matters. |
 | 2 | Fuel and DEF | Keep transaction-based eligible charges. Fuel pricing must follow the previously approved four owner-operator fuel options in Fuel MASTER §3.C, Fleet responsibility, and source evidence. | Do not automatically apply a fuel discount to DEF without an explicit validated rule. Fuel/DEF transaction period is not necessarily the settlement period. |
 | 3 | Tolls | Ask **who pays: Company or Owner**. For owner-paid tolls, deduct approved toll transactions **weekly**. | This requested payer choice can conflict with the existing Fleet rule that an owner-operator truck's tolls are the named owner's expense (§1; Fuel MASTER §3.C); reconcile precedence before implementing, do not silently override either rule. |
-| 4 | Insurance | Enter the agreed **deduction amount** and choose **Monthly or Biweekly**. | No preselected frequency or amount. The entered amount belongs to the selected schedule, not an assumed proration. |
+| 4 | Insurance | Enter the agreed **amount and what period it covers** (e.g. $1,500 per month) and choose the **deduction frequency**. How the amount is split into deductions is defined only in **§3C**. | No preselected frequency or amount. |
 | 5 | ELD | Enter **how much** the recurring ELD service fee is; deduction **Monthly**. | No default amount or duplicate device fee. |
 | 6 | Trailer rent | Include a trailer-rent agreement line. | Who pays, dollar amount, deduction frequency and lease/source linkage **not decided**. Leave blank until agreed. |
 | 7 | Plates and permits | Ask **Company or Owner**. If Owner, charge on a **Yearly** schedule. | Amount, due date and allocation evidence still needed; company-paid is not an owner deduction. |
@@ -91,6 +91,40 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 **UI shape:** Small dropdowns for payer and permitted cadence, and only the amount/rate inputs needed by that line; no large setup cards. Show the deduction table only for the relevant owner-operator agreement. "Company" means no owner-operator deduction for that item. Show effective dates/audit and a locked approved application snapshot; subsequent authorized changes belong to the Person's effective-dated setup in People, not edits to Onboarding history. **These are target design requirements, not existing endpoints/tables.** Billing frequency is not permission to deduct without an eligible amount and supporting source.
 
 **Open before implementation:** Tolls payer override versus Fleet truck responsibility; trailer rent terms; IFTA source/basis; escrow release rules; integration of scheduling with settlement cutoffs and finalized periods. Preserve the settlement and fuel immutability rules in §2 and Fuel MASTER.
+
+---
+
+## 3C. Recurring deduction schedule (owner decision 2026-11-20; **NOT BUILT**)
+
+**Purpose:** one rule for turning a recurring charge (insurance, ELD, parking, trailer rent, escrow, …) into the deductions taken from each pay. Applies to every recurring line in §3B. Transaction-based charges (fuel, DEF, tolls) are not recurring and follow §2 / Fuel MASTER.
+
+**What each recurring deduction stores**
+- **Amount** and the **period it covers**: per week, per 2 weeks, twice a month, per month (quarter/year: see Open).
+- **Deduction frequency** (how often it is taken): weekly, every 2 weeks, twice a month, monthly — the same four values as pay frequency (`SettlementFrequency`). No default.
+
+**Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
+1. If the deduction frequency **equals** the amount's period (e.g. $200 per week, taken weekly), take the amount as entered on every pay. No split, no skip.
+2. If the amount covers a **month** and is taken more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
+
+| Deduction frequency | Parts per month | Example: $1,500 per month | Extra pay |
+|---|---|---|---|
+| Every 2 weeks (26 pays/yr) | 2 | $750 on the 1st and 2nd pay dated in the month | 3rd pay in the month: $0 (twice a year) → 24 × $750 = $18,000 |
+| Weekly (52 pays/yr) | 4 | $375 on the first four pays dated in the month | 5th pay in the month: $0 |
+| Twice a month (1st and 15th, 24 pays/yr) | 2 | $750 every pay | none |
+| Monthly | 1 | $1,500 on the first pay dated in the month | none |
+
+3. **Which month a pay belongs to** is decided by its **pay date** (settlement date), not by the work period it covers.
+4. **Cents:** money is Decimal. Each part is rounded to the cent; any remainder goes on the **last part of that month**, so each month totals exactly the agreed amount (e.g. $1,234.57 weekly → $308.64, $308.64, $308.64, $308.65).
+5. The deduction line shows the **same amount every pay** (except the last-part cent adjustment). The settlement shows the skipped pay as no charge for that line, never as a negative or catch-up.
+
+**Rejected (owner 2026-11-20):** (A) spreading the yearly total over every pay ($18,000 ÷ 26 = $692.31) — does not match the monthly bill; (B) changing the per-pay amount by how many pays fall in the month ($750 or $500) — a moving number looks like an error to the owner-operator (industry practice: recurring deductions are the same number every time).
+
+**Open before implementation**
+- Weekly confirmed only as "simple"; the 4-parts-skip-5th row above follows the same rule and needs owner confirmation.
+- A deduction frequency **more frequent than the person's pay frequency** (e.g. weekly deduction on biweekly pay) — refuse or combine.
+- First and last month (start or end mid-month): full month, or only the parts whose pay dates fall inside the agreement.
+- Net pay smaller than the deductions: what is taken, what carries forward.
+- Quarterly and yearly amounts (IFTA, plates in §3B): one charge on the first pay of the period, or split into instalments.
 
 ---
 
