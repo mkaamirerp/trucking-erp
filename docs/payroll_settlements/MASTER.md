@@ -100,7 +100,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 **What each recurring deduction stores**
 - **Amount** and the **period it covers**: per week, per 2 weeks, twice a month, per month (quarter/year: see Open).
-- **Deduction frequency** (how often it is taken): weekly, every 2 weeks, twice a month, monthly — the same four values as pay frequency (`SettlementFrequency`). No default.
+- **Deduction frequency** (how often it is taken): **any of** weekly, biweekly (every 2 weeks), semi-monthly (twice a month), monthly — chosen **per deduction line** by the admin (owner 2026-11-20); the same four values as pay frequency (`SettlementFrequency`). No default.
 
 **Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
 1. If the deduction frequency **equals** the amount's period (e.g. $200 per week, taken weekly), take the amount as entered on every pay. No split, no skip.
