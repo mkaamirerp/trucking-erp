@@ -142,6 +142,10 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <span class="chip" data-v="staffing">Staffing</span>
           <span class="chip" data-v="contractor">Contractor</span>
         </div>
+        <div class="grid">
+          <div class="f"><label>Hire date</label><input type="date" class="js-hire"></div>
+          <div class="f"><label>Start date (first day of work)</label><input type="date" class="js-start" value="2026-11-23"></div>
+        </div>
       </div>
 
       <!-- STEP 2: COMPANY -->
@@ -278,6 +282,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b></li>
     <li><b>Staffing / Contractor:</b> not defined yet.</li>
     <li>No method, rate or option is preselected by role.</li>
+    <li><b>Hire date</b> = the day the hire is agreed. <b>Start date</b> = his first day of work; pay periods, the first payday and vacation-pay anniversaries count from the start date.</li>
   </ul>
 
   <h4>2 · Pay frequency, payday and hold (§3D)</h4>
@@ -350,6 +355,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Held pay always paid on the final settlement</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Overtime thresholds 40/44/50/60 h at 1.5×; vacation pay %; source deductions for employees</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>All distances in miles</td><td>Payroll MASTER §3E</td></tr>
+    <tr><td>Hire date and start date captured at hire; pay periods count from the start date</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
@@ -510,7 +516,7 @@ function payboxHTML(freq){
   const hold = f("Hold (pay in arrears)", '<select class="js-hold"><option value="0">No hold</option><option value="1" selected>1 week</option><option value="2">2 weeks</option></select>');
   let html = "";
   if (freq==="Weekly" || freq==="Biweekly")
-    html += f("Start date", '<input type="date" class="js-start" value="2026-11-23">') + hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
+    html += hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
   if (freq==="Semi-monthly") html += f("First payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + f("Second payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
   if (freq==="Monthly") html += f("Payday", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
   return `<div class="paybox">${html}</div>`;
@@ -518,7 +524,7 @@ function payboxHTML(freq){
 /* Payday of a period = Friday of the period's last week + hold weeks. Weeks run Monday–Sunday. */
 function firstPayday(box){
   const out = box.querySelector(".js-first"); if (!out) return;
-  const v = box.querySelector(".js-start").value; if (!v){ out.textContent = "Enter the start date"; return; }
+  const v = document.querySelector(".js-start").value; if (!v){ out.textContent = "Enter the start date above"; return; }
   const weeks = state.freq==="Biweekly" ? 2 : 1, hold = +box.querySelector(".js-hold").value;
   const start = new Date(v+"T12:00:00");
   const end = new Date(start); end.setDate(end.getDate() + weeks*7 - 1);
@@ -528,6 +534,7 @@ function firstPayday(box){
   out.textContent = `${fmt(pay)}${warn} · pays ${fmt(start)} – ${fmt(end)}`;
 }
 document.addEventListener("input", e=>{ const box=e.target.closest(".paybox"); if (box) firstPayday(box); });
+document.addEventListener("change", e=>{ if (e.target.classList.contains("js-start")) document.querySelectorAll(".paybox").forEach(firstPayday); });
 document.addEventListener("change", e=>{ const box=e.target.closest(".paybox"); if (box) firstPayday(box); });
 document.addEventListener("change", e=>{
   if (!e.target.classList.contains("js-payfreq")) return;

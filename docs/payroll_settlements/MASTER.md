@@ -133,6 +133,8 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
 
+**Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date.
+
 **Payday**
 - **Weekly and biweekly: payday is always Friday.** It is **not** picked per person; the first payday is **calculated** (owner 2026-11-20, supersedes "admin picks the weekday and first payday").
 - **Semi-monthly:** the admin sets **two dates** in the month (e.g. 1st and 16th). **Monthly:** **one date** (e.g. last day).
@@ -142,7 +144,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - **Leaving:** held pay is always paid on the **final settlement**, never lost. Hold is not escrow (§3B row 11 has its own release rules).
 
 **Formula — weekly and biweekly**
-1. Work weeks run **Monday to Sunday**. The first pay period starts on the person's **start date** (normally a Monday).
+1. Work weeks run **Monday to Sunday**. The first pay period starts on the person's **start date** (normally a Monday; not the hire date).
 2. Period length: weekly = 1 week, biweekly = 2 weeks; each period starts the day after the previous one ends.
 3. **Payday of a period = the Friday of the period's last week + the hold** (1 week hold = the Friday of the week after the period ends).
 
