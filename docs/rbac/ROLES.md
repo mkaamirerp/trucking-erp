@@ -1,0 +1,52 @@
+# RBAC — Roles
+
+> **Status:** owner-approved role definitions (design). Nothing here is wired or enforced yet.
+> **Authority:** [MASTER.md](MASTER.md) stays the RBAC rule book; this file lists the roles built on it.
+> Roles are created and edited on the existing Roles & Policies page. A change to a role applies to everyone who holds it.
+> A person can hold several roles; per person, a role can be trimmed (never widened).
+
+Legend: ✅ allowed · ❌ not allowed · 🔒 locked for everyone · ⚠️ known limitation
+
+---
+
+## Dispatch Ops (approved 2026-11-19)
+
+| Group | Capability | Access |
+|---|---|---|
+| **Dispatch & Trips** | Trips: view, create, cancel, complete (`trips.records`) | ✅ |
+| | Trip loads, assignment, execution, custody (`trips.membership`, `trips.assignment`, `trips.execution`, `trips.custody`) | ✅ |
+| | Schedule + movement plan (`trips.schedule/manage`) | ✅ |
+| | Field actions: stop arrival, departure, unloading started, unloading completed, final delivery (`trips.field_actions`, 5 routes) | ✅ |
+| | Dispatch board (`dispatch.board/view`) | ✅ |
+| **Loads** | View, create, update, mark ready, cancel (`loads.records`) | ✅ ⚠️ update includes rate until a rate permission exists |
+| | Rate con: parse, confirm, open PDF (`loads.documents`) | ✅ |
+| | Notes, custody view, POD view/add, drafts | ✅ |
+| | Delete load | 🔒 |
+| **Brokers** | Brokers, customs brokers, terminals | View only — no add, edit, archive or delete |
+| **People** | Driver roster + truck/trailer hints (`people.driver_roster/view`) | ✅ |
+| | Driver compensation (`people.compensation/view`) | View, one driver at a time, DRIVER-role people only |
+| | Directory browsing (`people.directory/view`), any People edit | ❌ |
+| **Assets** | Trucks, trailers: view, add, edit — includes status out of service / in shop | ✅ |
+| | Equipment state view (bind to `assets.trucks/view`) | ✅ |
+| **Email intake** | View, review, claim, resolve, create/link load, sync | ✅ no delete |
+| **Fuel** | Assign fuel card to truck (new switch) | ✅ |
+| | Imports, review, process, providers, reports | ❌ |
+| **Tolls, Payroll, Onboarding, Settings, Roles & access** | — | ❌ |
+
+### Owner decisions behind this role
+- Dispatch may **not** add brokers. A rate con from a new broker still creates the load (parsed loads never block); someone with broker rights links the broker later.
+- Compensation: view one driver at a time, no browsing the People directory.
+- Email intake: full control, no delete.
+- Fuel: dispatch attaches a fuel card to a truck when a driver arrives without one (the truck belongs to the driver).
+
+### Holes to fix when wiring this role
+1. **Movement plan** (`PUT /trips/{id}/movement-plan`) is unbound; bind to `trips.schedule/manage` (not a field action).
+2. **Field actions** (5 routes) are unbound; need the new `trips.field_actions` binding.
+3. **Compensation scope:** nothing today limits *which* person's pay can be read by id. Needs the rule "compensation view only for people with the DRIVER role" — the first record-scope rule.
+4. **Rate:** no field-level rate permission yet, so `loads.records/update` can change the broker rate.
+5. **Fuel card assignment:** table `fuel_card_account_assignments` exists, but no route or screen uses it yet; the permission is new.
+6. **Equipment state view** (`GET /trucks/{id}/equipment-state`) is unbound.
+7. Load drafts, POD and RC PDF routes are unbound; bind under Loads (drafts fold into loads create/update).
+
+### Open
+- Fuel card: may dispatch also **remove or move** a card between trucks, or only attach?
