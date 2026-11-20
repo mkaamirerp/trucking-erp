@@ -208,13 +208,21 @@ function CheckboxRow({
 
 export type PersonWorkDetailsPanelProps =
   | { mode: "onboarding"; personId: number; editable: boolean; onAfterPersist?: () => void }
-  | { mode: "application"; applicationId: number; editable: boolean; onAfterPersist?: () => void }
+  | {
+      mode: "application";
+      applicationId: number;
+      editable: boolean;
+      onAfterPersist?: () => void;
+      /** The employment type picked in the Employment card; it replaces the select below. */
+      lockedEmploymentType?: string | null;
+    }
   | { mode: "people"; personId: number; editable: boolean; onAfterPersist?: () => void };
 
 export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProps) {
   const { editable, onAfterPersist } = props;
   const personId = props.mode === "application" ? 0 : props.personId;
   const applicationId = props.mode === "application" ? props.applicationId : 0;
+  const lockedEmployment = props.mode === "application" ? (props.lockedEmploymentType ?? null) : null;
   const [loading, setLoading] = useState(editable);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<PersonWorkDetailsWrite>(DEFAULT_FORM);
@@ -261,6 +269,15 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     }
     void load();
   }, [editable, load]);
+
+  useEffect(() => {
+    if (!lockedEmployment) return;
+    setForm((prev) => {
+      if (prev.employment_relationship_type === lockedEmployment) return prev;
+      const next = { ...prev, employment_relationship_type: lockedEmployment };
+      return lockedEmployment === "company_driver" ? applyCompanyDriverHiddenDefaults(next) : next;
+    });
+  }, [lockedEmployment, loading]);
 
   const disabled = !editable || saving;
   const showForm = !loading || !editable;
@@ -461,18 +478,24 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
 
           <div>
             <div style={fieldLabel}>Employment relationship</div>
-            <select
-              value={form.employment_relationship_type}
-              onChange={(e) => setField("employment_relationship_type", e.target.value)}
-              disabled={disabled}
-              style={selectStyle(disabled)}
-            >
-              {EMPLOYMENT.map((v) => (
-                <option key={v} value={v}>
-                  {labelEmployment(v)}
-                </option>
-              ))}
-            </select>
+            {lockedEmployment ? (
+              <div style={{ fontSize: 13, color: C.text, padding: "8px 0" }}>
+                {labelEmployment(lockedEmployment)} <span style={{ color: C.muted, fontSize: 11 }}>(set in Employment above)</span>
+              </div>
+            ) : (
+              <select
+                value={form.employment_relationship_type}
+                onChange={(e) => setField("employment_relationship_type", e.target.value)}
+                disabled={disabled}
+                style={selectStyle(disabled)}
+              >
+                {EMPLOYMENT.map((v) => (
+                  <option key={v} value={v}>
+                    {labelEmployment(v)}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>

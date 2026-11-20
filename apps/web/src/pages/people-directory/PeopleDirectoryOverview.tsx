@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { listPeopleForWorkspace, type PeopleListItem } from "../../api";
+import { listPeopleForWorkspace, listPersonApplicationsForAdmin, type PeopleListItem } from "../../api";
 import { PEOPLE_DIR } from "./constants";
 import { lifecycleLabel, personDisplayName } from "./peopleDirectoryUtils";
 
@@ -8,6 +8,21 @@ export default function PeopleDirectoryOverview() {
   const navigate = useNavigate();
   const [items, setItems] = useState<PeopleListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [waitingApplications, setWaitingApplications] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listPersonApplicationsForAdmin({ status: "SUBMITTED", lane: "hr_payroll", limit: 200 })
+      .then((rows) => {
+        if (!cancelled) setWaitingApplications(rows.length);
+      })
+      .catch(() => {
+        if (!cancelled) setWaitingApplications(0);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,12 +46,11 @@ export default function PeopleDirectoryOverview() {
     const active = items.filter((p) => (p.status || "ACTIVE") === "ACTIVE").length;
     const suspended = items.filter((p) => p.status === "SUSPENDED").length;
     const disabled = items.filter((p) => p.status === "DISABLED").length;
-    const waitingHr = items.filter(
-      (p) => p.latest_application && ["SUBMITTED", "DRAFT"].includes(String(p.latest_application.status || "").toUpperCase()),
-    ).length;
+    // Waiting for HR are applications, not people (Onboarding MASTER section 1.0): counted from the New hire list.
+    const waitingHr = waitingApplications;
     const withApplication = items.filter((p) => p.latest_application).length;
     return { active, suspended, disabled, waitingHr, withApplication };
-  }, [items]);
+  }, [items, waitingApplications]);
 
   const attention = useMemo(() => {
     const out: { id: number; name: string; label: string }[] = [];

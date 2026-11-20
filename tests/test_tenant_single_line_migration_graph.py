@@ -19,7 +19,8 @@ from scripts.tenant_revision_plan import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "f03_custody_event_corrections_x5"
+PIN = "pc01_payee_compensation"  # the live head (pin) since 2026-11-20
+F03 = "f03_custody_event_corrections_x5"  # the head when the catch-up plan below was written
 PREVIOUS_PIN = "tenant_users_person_link_x5"
 
 
@@ -45,8 +46,8 @@ def test_no_fmp_line_revisions_remain(script: ScriptDirectory) -> None:
 
 
 def test_previous_pin_is_an_ancestor_and_catch_up_plan_is_the_eight_siblings(script: ScriptDirectory) -> None:
-    assert PREVIOUS_PIN in ancestor_revisions(script, PIN)
-    assert assert_target_matches_history(script, PREVIOUS_PIN, PIN) == [
+    assert PREVIOUS_PIN in ancestor_revisions(script, F03)
+    assert assert_target_matches_history(script, PREVIOUS_PIN, F03) == [
         "dw0_merge_tenant_heads_noop_x5",
         "dw1_load_workspace_draft_foundation_x5",
         "dw1b_tenant_scope_dw1_foreign_keys_x5",
@@ -54,7 +55,7 @@ def test_previous_pin_is_an_ancestor_and_catch_up_plan_is_the_eight_siblings(scr
         "dw1d_load_commercial_evidence_retention_varchar32_x5",
         "fmp01_future_movement_plan_x5",
         "fmp02_fmp_tenant_scope_x5",
-        PIN,
+        F03,
     ]
 
 
@@ -98,7 +99,10 @@ def test_demo_clone_default_revision_is_the_pin(script: ScriptDirectory) -> None
     assert DEFAULT_DEMO_CLONE_TENANT_REVISION in {rev.revision for rev in script.walk_revisions()}
 
 
-def test_pending_pc01_is_rebased_on_the_pin_and_not_in_the_live_graph(script: ScriptDirectory) -> None:
-    text = (ROOT / "alembic_tenant" / "pending" / "pc01" / "pc01_payee_compensation.py").read_text()
-    assert re.search(r'^down_revision = "%s"$' % PIN, text, re.M)
-    assert "pc01_payee_compensation" not in {rev.revision for rev in script.walk_revisions()}
+def test_pc01_is_the_head_and_is_rebased_on_the_previous_head(script: ScriptDirectory) -> None:
+    """pc01 (payees, compensation_profiles) was re-parented on pp01a when activated; moving it unchanged would fork."""
+    text = (ROOT / "alembic_tenant" / "versions" / "pc01_payee_compensation.py").read_text()
+    assert re.search(r'^down_revision = "pp01a_retire_drivers_table"$', text, re.M)
+    assert script.get_revision(PIN).down_revision == "pp01a_retire_drivers_table"
+    assert "pc01_payee_compensation" in {rev.revision for rev in script.walk_revisions()}
+    assert not (ROOT / "alembic_tenant" / "pending").exists()

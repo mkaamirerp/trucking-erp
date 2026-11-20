@@ -39,7 +39,7 @@ Platform, Platform Admin and platform users are isolated in the **platform datab
 - Dual Alembic tracks: platform `alembic_platform.ini`; tenant `alembic_tenant.ini`.
 - Reported platform head: `0045_platform_identity_link_type`; tenant graph is now a single line with one head (`f03_custody_event_corrections_x5`); the former FMP sibling line, including `rbac_policy_foundation_fmp`, was retired 2026-11-13.
 - Cursor reported `tenant_demo` applied FMP RBAC head and platform DB applied 0045; verify against target environment before any operation.
-- Cursor reported RBAC sibling pair missing from preflight/CI allowlists, and payroll/payee model-to-demo-schema drift: `payees` and `compensation_profiles` absent while ORM references them; PC01 remains pending and may be superseded by the payroll database design (decision 8). These are audit findings, not authorization to migrate.
+- Cursor reported RBAC sibling pair missing from preflight/CI allowlists, and payroll/payee model-to-demo-schema drift: `payees` and `compensation_profiles` absent while ORM references them; PC01 was activated on demo on 2026-11-20 by the owner (`pc01_payee_compensation`, head). These are audit findings, not authorization to migrate.
 - Remote `Dispatch` observed at `8ab4005`, `main` at `0a05bcc`, RBAC at `250e0ab` during the 2026-11-05 audit. Local worktrees may differ; verify current SHA each time.
 
 ### Step 4 — Review and controlled remediation (NOT STARTED)

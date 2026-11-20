@@ -83,21 +83,14 @@ def should_promote_intake_from_application_on_approve(
     return str(app.status or "") != "APPROVED"
 
 
-EMPLOYEE_NUMBER_ELIGIBLE_RELATIONSHIPS = frozenset({"company_driver", "owner_operator"})
 
 
 def application_qualifies_for_employee_number(app: PersonApplication, person: Person) -> bool:
-    """Company drivers and owner-operators on DRIVER onboarding approve only."""
-    if str(app.application_type or "").strip().upper() != "DRIVER":
-        return False
-    if str(app.requested_role_code or "").strip().upper() != "DRIVER":
-        return False
-    ert = (person.employment_relationship_type or "").strip().lower()
-    if not ert:
-        intake = app.intake_payload if isinstance(app.intake_payload, dict) else {}
-        raw = intake.get("employment_relationship_type") or intake.get("employment_type")
-        ert = str(raw or "").strip().lower()
-    return ert in EMPLOYEE_NUMBER_ELIGIBLE_RELATIONSHIPS
+    """Every application type gets an Employee ID once, at the final approval (Onboarding MASTER §1.5).
+
+    Temporary-access people never come through here. The employment type does not decide eligibility.
+    """
+    return True
 
 
 async def assign_employee_number_on_first_approve(

@@ -28,7 +28,7 @@ DW1_REVISION = "dw1_load_workspace_draft_foundation_x5"
 DW1B_REVISION = "dw1b_tenant_scope_dw1_foreign_keys_x5"
 DW1C_REVISION = "dw1c_composite_fk_set_null_optional_columns_x5"
 DW1D_REVISION = "dw1d_load_commercial_evidence_retention_varchar32_x5"
-HEAD_REVISION = "pp01a_retire_drivers_table"
+HEAD_REVISION = "pc01_payee_compensation"
 
 
 def _sync_tenant_url() -> str:

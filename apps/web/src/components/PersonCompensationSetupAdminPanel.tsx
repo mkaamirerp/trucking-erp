@@ -159,12 +159,13 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
     const combinedModeOnly =
       props.mode === "application" &&
       (error.includes("404") || error.toLowerCase().includes("not available"));
+    // (404 = not open yet: combined mode, or HR after the hiring admin approved)
     return (
       <div style={cardStyle}>
         <div style={labelStyle}>Compensation setup</div>
         <div style={{ fontSize: 13, color: C.muted2, lineHeight: 1.5 }}>
           {combinedModeOnly
-            ? "Compensation setup is only available when the tenant is in combined person setup mode."
+            ? "Compensation is set here in combined mode, or by HR in People, New hire, after the hiring admin approved."
             : error}
         </div>
       </div>
@@ -179,12 +180,12 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
     <div style={{ ...cardStyle, borderColor: `${C.accent}55`, boxShadow: `0 0 20px rgba(91,159,212,0.08)` }}>
       <div style={{ ...labelStyle, color: C.accent }}>Compensation setup</div>
       <div style={{ fontSize: 12, color: C.muted2, marginBottom: 14, lineHeight: 1.5 }}>
-        Pay model and settlement defaults are stored on the tenant <strong style={{ color: C.text }}>payee</strong> and{" "}
-        <strong style={{ color: C.text }}>compensation profile</strong> for this driver — not in driver configuration.
+        Choose the pay method that applies to this hire and fill only its fields. Terms are stored on the person's{" "}
+        <strong style={{ color: C.text }}>payee</strong> and <strong style={{ color: C.text }}>compensation profile</strong>.
         {out?.employment_relationship_type ? (
           <>
             {" "}
-            Driver configuration: <span style={{ color: C.text }}>{out.employment_relationship_type}</span>.
+            Employment: <span style={{ color: C.text }}>{out.employment_relationship_type}</span>.
           </>
         ) : null}
       </div>

@@ -3552,6 +3552,62 @@ export type PersonWorkDetailsOut = PersonWorkDetailsWrite & {
   updated_at: string;
 };
 
+export type OoFuelPricingChoice = {
+  /** NO_DISCOUNT | FULL_PROVIDER_DISCOUNT | FIXED_DISCOUNT | PERCENT_OF_PROVIDER_DISCOUNT */
+  pricing_mode: string;
+  fixed_discount_per_unit?: string | number | null;
+  /** fraction 0..1 (0.20 = 20%) */
+  percent_of_provider_discount?: string | number | null;
+};
+
+export type PersonEmploymentSetup = {
+  employment_relationship_type: string;
+  oo_fuel_pricing?: OoFuelPricingChoice | null;
+};
+
+/** Employment type (+ owner-operator fuel option) picked for this hire; kept on the application until approval. */
+export async function getApplicationSetupEmployment(applicationId: number): Promise<PersonEmploymentSetup | null> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-employment`);
+  if (res.status === 404) {
+    const text = await res.text();
+    if (text.includes("Employment type not set")) return null;
+    throw new Error(text || "Not found");
+  }
+  return handle<PersonEmploymentSetup>(res);
+}
+
+export async function putApplicationSetupEmployment(
+  applicationId: number,
+  payload: PersonEmploymentSetup,
+): Promise<PersonEmploymentSetup> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-employment`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PersonEmploymentSetup>(res);
+}
+
+export type PersonOoFuelPricing = {
+  employment_relationship_type?: string | null;
+  pricing?: OoFuelPricingChoice | null;
+  effective_from?: string | null;
+};
+
+export async function getPersonOoFuelPricing(personId: number): Promise<PersonOoFuelPricing> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/oo-fuel-pricing`);
+  return handle<PersonOoFuelPricing>(res);
+}
+
+export async function putPersonOoFuelPricing(personId: number, choice: OoFuelPricingChoice): Promise<PersonOoFuelPricing> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/oo-fuel-pricing`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(choice),
+  });
+  return handle<PersonOoFuelPricing>(res);
+}
+
 /**
  * Combined-mode Driver Setup kept on the application (JSON) until Approve: no Person exists before the final
  * approval (Onboarding MASTER §1.0). Returns null when nothing is saved yet.

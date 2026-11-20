@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.person_work_details import PersonWorkDetails
 from app.models.enums import GrossCalcType, PayeeType, WorkerType
 from app.models.payee import CompensationProfile, Payee
-from app.models.person import PEOPLE_STATUS_ACTIVE, Person, PersonRole
+from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.services.operational_driver_display import operational_driver_payee_display_name
@@ -21,7 +21,9 @@ COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {
     "compensation_effective_from_in_past": "Compensation changes cannot start before today; earlier pay periods keep their rates.",
     "compensation_future_version_exists": "A later compensation change is already scheduled; edit that version's date instead.",
     "compensation_storage_unavailable": "Compensation cannot be saved yet: it needs the payroll tables, which are not built.",
-    "driver_classification_unknown": "Driver classification must be company driver or owner-operator before compensation can be saved.",
+    "driver_classification_unknown": "The employment type must be company driver or owner-operator before compensation can be saved.",
+    "employment_type_required": "Choose the employment type (company driver or owner-operator) before saving compensation.",
+    "person_not_found_for_compensation": "This person cannot receive compensation (not found or employment ended).",
 }
 
 
@@ -58,25 +60,27 @@ def _profile_covers(p: CompensationProfile, work_date: date) -> bool:
     return p.effective_to is None or p.effective_to >= work_date
 
 
-async def _get_operational_driver_for_person(
-    db: AsyncSession, *, tenant_id: int, person_id: int, include_provisional: bool = False
-) -> Person | None:
-    """The person when they are a working driver (the ``drivers`` table is retired): ACTIVE, not terminated,
-    with an active DRIVER role. ``include_provisional`` (application-scoped callers, combined-mode setup before
-    approval) only requires a non-terminated person who holds the DRIVER role, active or not."""
+async def _get_person_for_compensation(db: AsyncSession, *, tenant_id: int, person_id: int) -> Person | None:
+    """The person compensation is stored for: any job role, not terminated (Payroll MASTER §3A: one model for every
+    Person, no Driver-row prerequisite)."""
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if person is None or person.termination_date is not None:
         return None
-    role_stmt = select(PersonRole.id).where(
-        PersonRole.tenant_id == tenant_id,
-        PersonRole.person_id == person_id,
-        func.upper(PersonRole.role_code) == "DRIVER",
-    )
-    if include_provisional:
-        return person if await db.scalar(role_stmt.limit(1)) is not None else None
-    if person.status != PEOPLE_STATUS_ACTIVE:
-        return None
-    return person if await db.scalar(role_stmt.where(PersonRole.is_active.is_(True)).limit(1)) is not None else None
+    return person
+
+
+async def get_payee_id_for_person(db: AsyncSession, *, tenant_id: int, person_id: int) -> int | None:
+    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    return int(payee.id) if payee is not None else None
+
+
+async def _employment_type_for_person(db: AsyncSession, *, tenant_id: int, person: Person) -> str | None:
+    """The employment type on people; the old Driver Setup row is only a fallback for people hired before this."""
+    ert = (person.employment_relationship_type or "").strip()
+    if ert:
+        return ert
+    ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=int(person.id))
+    return ext.employment_relationship_type if ext else None
 
 
 def _person_display_name(person: Person) -> str:
@@ -87,9 +91,7 @@ def _norm_name(value: str | None) -> str:
     return " ".join((value or "").split()).casefold()
 
 
-async def _get_payee_for_person(
-    db: AsyncSession, *, tenant_id: int, person_id: int, op_driver: Person | None = None
-) -> Payee | None:
+async def _get_payee_for_person(db: AsyncSession, *, tenant_id: int, person_id: int) -> Payee | None:
     """Role-neutral payee lookup by payees.person_id."""
     return await db.scalar(select(Payee).where(Payee.tenant_id == tenant_id, Payee.person_id == person_id))
 
@@ -99,15 +101,14 @@ async def _find_or_create_payee_for_person(
     *,
     tenant_id: int,
     person_id: int,
-    op_driver: Person,
+    person: Person,
     worker_type: WorkerType | None,
 ) -> Payee:
     """Find the person's payee (or create it) and keep payees.person_id and the label current."""
-    person = op_driver if int(op_driver.tenant_id) == tenant_id and int(op_driver.id) == person_id else None
     payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id)
     if payee is None:
         if worker_type is None:
-            raise ValueError("driver_classification_required_for_payee")
+            raise ValueError("employment_type_required")
         payee = Payee(
             tenant_id=tenant_id,
             payee_type=PayeeType.DRIVER,
@@ -268,18 +269,15 @@ async def get_person_compensation_setup(
     *,
     tenant_id: int,
     person_id: int,
-    include_provisional: bool = False,
+    include_provisional: bool = False,  # kept for callers; no Person exists before approval any more
 ) -> PersonCompensationSetupOut:
-    ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
-    employment = ext.employment_relationship_type if ext else None
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    employment = await _employment_type_for_person(db, tenant_id=tenant_id, person=person) if person else None
 
     if not await compensation_storage_available(db):
         return PersonCompensationSetupOut(employment_relationship_type=employment)
 
-    op_driver = await _get_operational_driver_for_person(
-        db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
-    )
-    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)
+    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id)
     if payee is None:
         return PersonCompensationSetupOut(employment_relationship_type=employment)
 
@@ -322,29 +320,24 @@ async def upsert_person_compensation_setup(
     tenant_id: int,
     person_id: int,
     payload: PersonCompensationSetupWrite,
-    include_provisional: bool = False,
+    include_provisional: bool = False,  # kept for callers; ignored
 ) -> PersonCompensationSetupOut:
     if not await compensation_storage_available(db):
         raise ValueError("compensation_storage_unavailable")
-    ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
-    if ext is None:
-        raise ValueError("person_work_details_required")
-    worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type)
-
-    op_driver = await _get_operational_driver_for_person(
-        db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
-    )
-    if not op_driver:
-        raise ValueError("operational_driver_missing")
+    person = await _get_person_for_compensation(db, tenant_id=tenant_id, person_id=person_id)
+    if person is None:
+        raise ValueError("person_not_found_for_compensation")
+    ert = await _employment_type_for_person(db, tenant_id=tenant_id, person=person)
+    if not ert:
+        raise ValueError("employment_type_required")
+    worker_type = worker_type_for_employment_relationship(ert)
 
     payee = await _find_or_create_payee_for_person(
-        db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver, worker_type=worker_type
+        db, tenant_id=tenant_id, person_id=person_id, person=person, worker_type=worker_type
     )
 
     await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
-    return await get_person_compensation_setup(
-        db, tenant_id=tenant_id, person_id=person_id, include_provisional=include_provisional
-    )
+    return await get_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
 
 
 async def apply_people_workspace_compensation_correction(
@@ -355,24 +348,20 @@ async def apply_people_workspace_compensation_correction(
     payload: PersonCompensationSetupWrite,
 ) -> None:
     """
-    People workspace: correct payee + open compensation profile for the person's active operational driver.
+    People workspace: correct payee + open compensation profile for any person (any job role).
 
-    * Requires the person to be an active driver (ACTIVE, active DRIVER role).
-    * If the person has no payee, creates one only when `person_work_details` exists (worker type).
-    * If payee exists and extension exists, refreshes `payees.worker_type` from extension; if extension is missing,
-      leaves `payees.worker_type` unchanged (correction-only path).
+    * The person must exist and not be terminated; no DRIVER role or Driver Setup is needed.
+    * The payee's worker type follows ``people.employment_relationship_type`` (the approver's choice).
     """
     if not await compensation_storage_available(db):
         raise ValueError("compensation_storage_unavailable")
-    op_driver = await _get_operational_driver_for_person(db, tenant_id=tenant_id, person_id=person_id)
-    if not op_driver:
-        raise ValueError("operational_driver_missing")
-
-    ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=person_id)
-
-    worker_type = worker_type_for_employment_relationship(ext.employment_relationship_type) if ext is not None else None
+    person = await _get_person_for_compensation(db, tenant_id=tenant_id, person_id=person_id)
+    if person is None:
+        raise ValueError("person_not_found_for_compensation")
+    ert = await _employment_type_for_person(db, tenant_id=tenant_id, person=person)
+    worker_type = worker_type_for_employment_relationship(ert) if ert else None
     payee = await _find_or_create_payee_for_person(
-        db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver, worker_type=worker_type
+        db, tenant_id=tenant_id, person_id=person_id, person=person, worker_type=worker_type
     )
 
     await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
@@ -432,64 +421,36 @@ async def assert_combined_application_onboarding_ready(
     tenant_id: int,
     app: PersonApplication,
 ) -> None:
-    """Raise ValueError with stable code if DRIVER+combined mandatory blocks are incomplete.
+    """Raise ValueError with a stable code when what the final approver must pick is incomplete.
 
-    Before approval there is no Person (Onboarding MASTER §1.0): the setup cards are read from the application JSON.
+    Applies to every application type (Onboarding MASTER §1.9). Before approval there is no Person (§1.0), so the
+    saved answers are read from the application JSON: the employment type; Driver Setup only for the Driver form;
+    compensation once the compensation tables exist (§1.8).
     """
-    if not app.person_id:
-        from pydantic import ValidationError
+    from pydantic import ValidationError
 
-        from app.services.person_application_setup import parse_compensation, parse_work_details
+    from app.services.person_application_setup import parse_compensation, parse_employment, parse_work_details
 
+    try:
+        emp = parse_employment(app)
+    except ValidationError:
+        emp = None
+    if emp is None:
+        raise ValueError("onboarding_employment_type_missing")
+
+    if str(app.application_type or "").strip().upper() == "DRIVER":
         try:
             wd = parse_work_details(app)
         except ValidationError:
             wd = None
         if wd is None:
             raise ValueError("onboarding_driver_configuration_incomplete")
-        if not await compensation_storage_available(db):
-            return  # no compensation tables yet: nothing to require (Onboarding MASTER §1.8)
-        try:
-            comp = parse_compensation(app)
-        except ValidationError:
-            comp = None
-        if comp is None:
-            raise ValueError("onboarding_compensation_incomplete")
-        return
-
-    ext = await _get_driver_extension(db, tenant_id=tenant_id, person_id=int(app.person_id))
-    if ext is None:
-        raise ValueError("onboarding_driver_configuration_incomplete")
-
-    op_driver = await _get_operational_driver_for_person(
-        db, tenant_id=tenant_id, person_id=int(app.person_id), include_provisional=True
-    )
-    if not op_driver:
-        raise ValueError("onboarding_operational_driver_missing")
 
     if not await compensation_storage_available(db):
-        # No compensation tables yet (payroll not built): nothing to require, so approval must not be blocked.
-        return
-
-    person_id = int(app.person_id)
-    payee = await _get_payee_for_person(db, tenant_id=tenant_id, person_id=person_id, op_driver=op_driver)
-    if payee is None:
-        raise ValueError("onboarding_compensation_incomplete")
-
-    # Identity check: the payee must belong to this application's person (UUID = people.user_id) and carry that
-    # person's name. Employee number is not checked: it is only assigned at approval, after this guard.
-    person = await db.get(Person, person_id)
-    payee_person = await db.get(Person, payee.person_id) if payee.person_id is not None else None
-    if (
-        person is None
-        or int(person.tenant_id) != tenant_id
-        or payee_person is None
-        or not person.user_id
-        or payee_person.user_id != person.user_id
-        or _norm_name(payee.display_name) != _norm_name(_person_display_name(person))
-    ):
-        raise ValueError("onboarding_payee_identity_mismatch")
-
-    prof = await _select_current_profile_for_payee(db, tenant_id=tenant_id, payee_id=int(payee.id))
-    if prof is None or not compensation_profile_meets_onboarding_minimum(prof):
+        return  # no compensation tables yet: nothing to require (Onboarding MASTER §1.8)
+    try:
+        comp = parse_compensation(app)
+    except ValidationError:
+        comp = None
+    if comp is None:
         raise ValueError("onboarding_compensation_incomplete")

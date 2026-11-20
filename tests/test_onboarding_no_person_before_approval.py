@@ -109,31 +109,51 @@ async def test_setup_cards_cannot_be_edited_once_a_person_exists(monkeypatch: py
     assert exc.value.status_code == 409
 
 
+EMPLOYMENT = {"employment_relationship_type": "company_driver"}
+
+
 @pytest.mark.asyncio
 async def test_readiness_without_a_person_reads_the_json(monkeypatch: pytest.MonkeyPatch) -> None:
     db = AsyncMock()
-    with pytest.raises(ValueError, match="onboarding_driver_configuration_incomplete"):
+    with pytest.raises(ValueError, match="onboarding_employment_type_missing"):
         await assert_combined_application_onboarding_ready(db, tenant_id=1, app=_app())
+
+    only_employment = _app(intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT})
+    # the Driver form also needs Driver Setup
+    with pytest.raises(ValueError, match="onboarding_driver_configuration_incomplete"):
+        await assert_combined_application_onboarding_ready(db, tenant_id=1, app=only_employment)
 
     monkeypatch.setattr(
         "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=False)
     )
-    await assert_combined_application_onboarding_ready(
-        db, tenant_id=1, app=_app(intake_payload={setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS})
-    )  # no compensation tables: not required
+    with_wd = _app(intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS})
+    await assert_combined_application_onboarding_ready(db, tenant_id=1, app=with_wd)  # no tables: compensation not required
 
     monkeypatch.setattr(
         "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=True)
     )
     with pytest.raises(ValueError, match="onboarding_compensation_incomplete"):
-        await assert_combined_application_onboarding_ready(
-            db, tenant_id=1, app=_app(intake_payload={setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS})
-        )
-    await assert_combined_application_onboarding_ready(
-        db,
-        tenant_id=1,
-        app=_app(intake_payload={setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS, setup.SETUP_COMPENSATION_KEY: COMPENSATION}),
+        await assert_combined_application_onboarding_ready(db, tenant_id=1, app=with_wd)
+    complete = _app(
+        intake_payload={
+            setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT,
+            setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS,
+            setup.SETUP_COMPENSATION_KEY: COMPENSATION,
+        }
     )
+    await assert_combined_application_onboarding_ready(db, tenant_id=1, app=complete)
+
+
+@pytest.mark.asyncio
+async def test_readiness_for_a_non_driver_form_needs_no_driver_setup(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=True)
+    )
+    app = _app(
+        application_type="DISPATCHER",
+        intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_COMPENSATION_KEY: COMPENSATION},
+    )
+    await assert_combined_application_onboarding_ready(AsyncMock(), tenant_id=1, app=app)
 
 
 def test_saved_driver_setup_feeds_the_people_fields_before_the_person_is_built() -> None:
@@ -143,8 +163,21 @@ def test_saved_driver_setup_feeds_the_people_fields_before_the_person_is_built()
     assert app.intake_payload["driver_operating_subtype"] == "long_haul"
 
 
+def test_the_employment_type_picked_by_the_approver_wins_over_driver_setup() -> None:
+    app = _app(
+        intake_payload={
+            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+            setup.SETUP_WORK_DETAILS_KEY: {**WORK_DETAILS, "employment_relationship_type": "owner_operator"},
+        }
+    )
+    setup.copy_work_details_into_intake(app)
+    assert app.intake_payload["employment_relationship_type"] == "company_driver"
+
+
 @pytest.mark.asyncio
-async def test_apply_setup_writes_work_details_and_skips_compensation_without_storage(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_apply_setup_writes_people_columns_and_work_details_and_skips_compensation_without_storage(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(
         "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=False)
     )
@@ -153,8 +186,17 @@ async def test_apply_setup_writes_work_details_and_skips_compensation_without_st
     db = AsyncMock()
     db.scalar = AsyncMock(return_value=None)
     db.add = MagicMock()
-    app = _app(intake_payload={setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS, setup.SETUP_COMPENSATION_KEY: COMPENSATION})
-    await setup.apply_setup_to_person(db, app, SimpleNamespace(id=9))
+    app = _app(
+        intake_payload={
+            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+            setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS,
+            setup.SETUP_COMPENSATION_KEY: COMPENSATION,
+        }
+    )
+    person = SimpleNamespace(id=9, employment_relationship_type=None)
+    await setup.apply_setup_to_person(db, app, person)
+    assert person.employment_relationship_type == "company_driver"  # the empty column the owner reported
+    assert person.driver_operating_subtype == "long_haul" and person.equipment_contribution_type == "company_equipment"
     db.add.assert_called_once()
     assert db.add.call_args.args[0].person_id == 9
     upsert.assert_not_awaited()
@@ -226,24 +268,33 @@ async def test_hr_approve_is_not_used_in_combined_mode(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_hr_approve_requires_driver_setup_then_creates_the_person(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_hr_approve_requires_employment_and_driver_setup_then_creates_the_person(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     app = _app(current_workflow_lane="hr_payroll")
     ensure = _segmented(monkeypatch, app)
     monkeypatch.setattr(
         "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=False)
     )
-    with pytest.raises(HTTPException) as exc:  # HR has not saved Driver Setup yet
-        await mod.hr_approve_person_application(
+
+    async def hr():
+        return await mod.hr_approve_person_application(
             3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
         )
+
+    with pytest.raises(HTTPException) as exc:  # employment type not picked yet
+        await hr()
+    assert exc.value.status_code == 409 and "employment type" in str(exc.value.detail).lower()
+
+    app.intake_payload = {setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT}
+    with pytest.raises(HTTPException) as exc:  # the Driver form still needs Driver Setup
+        await hr()
     assert exc.value.status_code == 409
     ensure.assert_not_awaited()
 
-    app.intake_payload = {setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS}
+    app.intake_payload = {setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS}
     with pytest.raises(RuntimeError, match="person would be created here"):  # the final step reached the Person
-        await mod.hr_approve_person_application(
-            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
-        )
+        await hr()
     ensure.assert_awaited_once()
 
 

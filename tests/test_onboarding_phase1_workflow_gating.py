@@ -308,6 +308,9 @@ class TestOnboardingPhase1ApprovalDriverEntities:
                 "last_name": f"M{suffix}",
                 "email": email,
                 "phone": "+15555550111",
+                # what the approver picks before the final approval (Onboarding MASTER 1.9)
+                "setup_employment": {"employment_relationship_type": "company_driver"},
+                "setup_compensation": {"gross_calc_type": "SALARY", "salary_amount": "4000", "settlement_frequency": "BIWEEKLY"},
             },
         )
         tenant_session.add(app_row)
@@ -345,5 +348,13 @@ class TestOnboardingPhase1ApprovalDriverEntities:
 
         await tenant_session.execute(delete(PeopleHirePacket).where(PeopleHirePacket.person_id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
+        # the approval saved compensation, so the person has a payee now (RESTRICT): remove it first
+        from sqlalchemy import text as _text
+
+        await tenant_session.execute(
+            _text("DELETE FROM compensation_profiles WHERE payee_id IN (SELECT id FROM payees WHERE person_id = :p)"),
+            {"p": person.id},
+        )
+        await tenant_session.execute(_text("DELETE FROM payees WHERE person_id = :p"), {"p": person.id})
         await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.commit()

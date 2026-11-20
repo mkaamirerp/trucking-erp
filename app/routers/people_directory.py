@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,6 +54,9 @@ from app.services.person_compensation_setup import (
     compensation_setup_audit_diff,
     get_person_compensation_setup as read_person_compensation_setup,
 )
+from app.schemas.person_employment_setup import OoFuelPricingChoice
+from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing, oo_fuel_pricing_storage_available, set_oo_fuel_pricing
+from app.services.person_compensation_setup import compensation_storage_available, get_payee_id_for_person
 from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
 from app.services.owner_profile_sync import (
     is_owner_person,
@@ -170,12 +175,88 @@ async def get_person_compensation_setup(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Read payee + current open `compensation_profiles` row via active operational driver (same model as onboarding)."""
+    """Read payee + current open `compensation_profiles` row for any person (same model as onboarding)."""
     _require_admin(current_user)
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     return await read_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
+
+
+class PersonOoFuelPricingOut(BaseModel):
+    """The owner-operator fuel option in force now (Fuel MASTER section 3.C). Empty for a company driver."""
+
+    employment_relationship_type: str | None = None
+    pricing: OoFuelPricingChoice | None = None
+    effective_from: datetime | None = None
+
+
+@router.get("/{person_id}/oo-fuel-pricing", response_model=PersonOoFuelPricingOut)
+async def get_person_oo_fuel_pricing(
+    person_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    _require_admin(current_user)
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    out = PersonOoFuelPricingOut(employment_relationship_type=person.employment_relationship_type)
+    if (person.employment_relationship_type or "") != "owner_operator" or not await compensation_storage_available(db):
+        return out
+    payee_id = await get_payee_id_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    if payee_id is None:
+        return out
+    current = await get_current_oo_fuel_pricing(db, tenant_id=tenant_id, payee_id=payee_id)
+    if current is not None:
+        out.pricing, out.effective_from = current
+    return out
+
+
+@router.put("/{person_id}/oo-fuel-pricing", response_model=PersonOoFuelPricingOut)
+async def put_person_oo_fuel_pricing(
+    person_id: int,
+    body: OoFuelPricingChoice,
+    request: Request,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Change an owner-operator's fuel option from now on. Effective-dated: the old rule is closed, never rewritten."""
+    _require_admin(current_user)
+    person = await db.scalar(
+        select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
+    )
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    if (person.employment_relationship_type or "") != "owner_operator":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only an owner-operator has a fuel option.")
+    if not await compensation_storage_available(db) or not await oo_fuel_pricing_storage_available(db):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=COMPENSATION_CONFLICT_DETAILS["compensation_storage_unavailable"])
+    payee_id = await get_payee_id_for_person(db, tenant_id=tenant_id, person_id=person_id)
+    if payee_id is None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Save compensation first; the fuel option belongs to the payee.")
+    before = await get_current_oo_fuel_pricing(db, tenant_id=tenant_id, payee_id=payee_id)
+    try:
+        changed_now = await set_oo_fuel_pricing(
+            db, tenant_id=tenant_id, payee_id=payee_id, choice=body, actor=str(current_user.member_id)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    changed: dict[str, Any] = {}
+    if changed_now:
+        changed = {"oo_fuel_pricing": {"before": before[0].model_dump(mode="json") if before else None, "after": body.model_dump(mode="json")}}
+    await _commit_people_maintenance(
+        db,
+        tenant_id=tenant_id,
+        person_id=person_id,
+        actor_user_id=current_user.member_id,
+        changed=changed,
+        request=request,
+        action="people_oo_fuel_pricing_patch",
+    )
+    return await get_person_oo_fuel_pricing(person_id, tenant_id=tenant_id, current_user=current_user, db=db)
 
 
 @router.patch("/{person_id}/compensation-setup", response_model=PeoplePatchResultOut)
@@ -187,7 +268,7 @@ async def patch_person_compensation_setup(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Correct compensation on `payees` + open `compensation_profiles` for this person's active operational driver."""
+    """Correct compensation on `payees` + open `compensation_profiles` for this person (any job role)."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
@@ -202,20 +283,6 @@ async def patch_person_compensation_setup(
         )
     except ValueError as exc:
         code = str(exc)
-        if code == "operational_driver_missing":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Compensation edits require an active operational driver row for this person.",
-            ) from exc
-        if code == "driver_classification_required_for_payee":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "No payee is linked on the operational driver row. "
-                    "Save driver classification (person work details) first, then retry — "
-                    "or link an existing payee on the operational driver record."
-                ),
-            ) from exc
         if code == "payee_not_found":
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payee not found") from exc
         if code in COMPENSATION_CONFLICT_DETAILS:

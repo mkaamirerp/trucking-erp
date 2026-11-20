@@ -178,7 +178,7 @@ async def finalize_person_application_onboarding(
 
     if person_setup_ui_mode is not None:
         mode = normalize_person_setup_ui_mode(person_setup_ui_mode)
-        if mode == PERSON_SETUP_UI_COMBINED and is_driver_driver_person_application(app):
+        if mode == PERSON_SETUP_UI_COMBINED:
             await assert_combined_application_onboarding_ready(tenant_db, tenant_id=tenant_id, app=app)
 
     now = _utcnow()

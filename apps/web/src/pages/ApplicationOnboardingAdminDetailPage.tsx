@@ -19,6 +19,7 @@ import {
   type PersonApplicationReviewPatchPayload,
 } from "../api";
 import PersonCompensationSetupAdminPanel from "../components/PersonCompensationSetupAdminPanel";
+import PersonEmploymentSetupPanel from "../components/PersonEmploymentSetupPanel";
 import PersonWorkDetailsPanel from "../components/PersonWorkDetailsPanel";
 
 type WorkHistoryEntry = {
@@ -816,6 +817,8 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const [requestSending, setRequestSending] = useState(false);
   const [pageTab, setPageTab] = useState<"application" | "configure">("application");
   const [approveReadiness, setApproveReadiness] = useState<CombinedDriverApproveReadiness | null>(null);
+  /** Employment type picked in the Employment card; locks the same field in Driver Setup. */
+  const [setupEmploymentType, setSetupEmploymentType] = useState<string | null>(null);
   const [onboardingCompleteLoading, setOnboardingCompleteLoading] = useState(false);
   const [readinessNonce, setReadinessNonce] = useState(0);
   const bumpApproveReadiness = useCallback(() => setReadinessNonce((n) => n + 1), []);
@@ -901,13 +904,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
       setApproveReadiness(null);
       return;
     }
-    const isDd =
-      (application.application_type || "DRIVER") === "DRIVER" &&
-      (application.requested_role_code || "DRIVER").trim().toUpperCase() === "DRIVER";
-    if (!isDd) {
-      setApproveReadiness(null);
-      return;
-    }
     let cancelled = false;
     void getCombinedDriverApproveReadiness(application.id).then((r) => {
       if (!cancelled) setApproveReadiness(r);
@@ -967,7 +963,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
   /** Combined tenant: setup tabs/cards on this page (not gated on SUBMITTED vs APPROVED). Segmented: hidden entirely. */
   const showCombinedSetupChrome =
     (tenantCombined || waitingForHr) &&
-    isDriverDriverSetup &&
     application.status !== "REJECTED" &&
     (application.status === "SUBMITTED" || application.status === "APPROVED");
   const showDriverSetupTabs = showCombinedSetupChrome;
@@ -979,14 +974,12 @@ export default function ApplicationOnboardingAdminDetailPage() {
     Boolean(
       isSubmitted &&
         tenantCombined &&
-        isDriverDriverSetup &&
         approveReadiness?.applies &&
         !approveReadiness.ready,
     );
   const showMarkOnboardingComplete =
     application.status === "APPROVED" &&
     tenantCombined &&
-    isDriverDriverSetup &&
     (application.setup_status ?? "") !== "complete";
   const ri: CSSProperties = {
     padding: "8px 10px",
@@ -1517,27 +1510,40 @@ export default function ApplicationOnboardingAdminDetailPage() {
         {pageTab === "configure" && showCombinedSetupChrome && (
           <>
             <>
-              <Panel title="Driver Setup" icon="🚛" defaultOpen>
-                {application.person_id != null ? (
-                  <PersonWorkDetailsPanel
-                    key={`dpe-${application.person_id}-${application.status}`}
-                    mode="onboarding"
-                    personId={application.person_id}
-                    editable={false}
-                  />
-                ) : (
-                  <PersonWorkDetailsPanel
-                    key={`dpa-${application.id}-${application.status}`}
-                    mode="application"
-                    applicationId={application.id}
-                    editable={driverConfigurationEditable}
-                    onAfterPersist={bumpApproveReadiness}
-                  />
-                )}
+              <Panel title="Employment" icon="🧾" defaultOpen>
+                <PersonEmploymentSetupPanel
+                  key={`emp-${application.id}-${application.status}`}
+                  mode="application"
+                  applicationId={application.id}
+                  editable={driverConfigurationEditable}
+                  onAfterPersist={bumpApproveReadiness}
+                  onEmploymentTypeChange={setSetupEmploymentType}
+                />
               </Panel>
+              {isDriverDriverSetup && (
+                <Panel title="Driver Setup" icon="🚛" defaultOpen>
+                  {application.person_id != null ? (
+                    <PersonWorkDetailsPanel
+                      key={`dpe-${application.person_id}-${application.status}`}
+                      mode="onboarding"
+                      personId={application.person_id}
+                      editable={false}
+                    />
+                  ) : (
+                    <PersonWorkDetailsPanel
+                      key={`dpa-${application.id}-${application.status}`}
+                      mode="application"
+                      applicationId={application.id}
+                      editable={driverConfigurationEditable}
+                      lockedEmploymentType={setupEmploymentType}
+                      onAfterPersist={bumpApproveReadiness}
+                    />
+                  )}
+                </Panel>
+              )}
               <Panel title="Compensation Setup" icon="💰" defaultOpen>
                 <PersonCompensationSetupAdminPanel
-                  key={`dcs-${application.id}-${application.person_id ?? "none"}`}
+                  key={`dcs-${application.id}-${application.person_id ?? "none"}-${setupEmploymentType ?? "none"}`}
                   mode="application"
                   applicationId={application.id}
                   editable={driverConfigurationEditable}
@@ -1944,24 +1950,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="Setup status" value={fmt(application.setup_status) || "—"} mono />
               </div>
             </div>
-
-            {showCombinedSetupChrome && !application.person_id && application.status === "SUBMITTED" && (
-              <div
-                style={{
-                  background: C.surface,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 12,
-                  padding: "14px 16px",
-                  marginBottom: 10,
-                  fontSize: 12,
-                  color: C.muted2,
-                  lineHeight: 1.5,
-                }}
-              >
-                Linking this application to a tenant person record so Driver setup and Compensation can be saved
-                (combined onboarding mode).
-              </div>
-            )}
 
             {(application.reviewed_at || application.reviewed_by_user_id || application.approved_at || application.approved_by_user_id) && (
               <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "16px 18px", marginBottom: 10 }}>

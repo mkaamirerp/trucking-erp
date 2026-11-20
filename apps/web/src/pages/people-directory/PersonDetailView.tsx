@@ -7,6 +7,7 @@ import {
   type PeopleDetail,
 } from "../../api";
 import PersonCompensationSetupAdminPanel from "../../components/PersonCompensationSetupAdminPanel";
+import PersonEmploymentSetupPanel from "../../components/PersonEmploymentSetupPanel";
 import PersonWorkDetailsPanel from "../../components/PersonWorkDetailsPanel";
 import PeopleDocumentsPanel from "../../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../../components/PeopleHireApplicationPanel";
@@ -337,10 +338,6 @@ function hasActiveDriverRole(d: PeopleDetail): boolean {
   return d.roles.some((r) => r.role_code.toUpperCase() === "DRIVER" && r.is_active);
 }
 
-function hasActiveOperationalDriver(d: PeopleDetail): boolean {
-  return d.operational_drivers.some((od) => od.is_active);
-}
-
 function formatRoleAttachedAt(iso: string | null | undefined): string {
   if (iso == null || iso === "") return "—";
   const d = new Date(iso);
@@ -470,6 +467,8 @@ function peopleMaintenanceAuditActionLabel(action: string): string {
       return "Driver profile / license";
     case "people_compensation_patch":
       return "Compensation";
+    case "people_oo_fuel_pricing_patch":
+      return "Owner-operator fuel option";
     case "people_driver_role_configuration_patch":
       return "Role-attached configuration (driver)";
     default:
@@ -1734,33 +1733,18 @@ export function PersonDetailView({
                 Compensation
               </h3>
               <p className="mb-3 text-xs leading-relaxed" style={{ color: C.muted }}>
-                Pay model and rates are stored on the tenant <span className="font-mono">payees</span> and{" "}
-                <span className="font-mono">compensation_profiles</span> linked from the active operational driver row — not on{" "}
-                <span className="font-mono">people</span>.
+                Pay terms for any job role. They are stored on the person's payee and compensation profile, not on{" "}
+                <span className="font-mono">people</span>. A change starts on the date you choose; earlier pay periods keep their
+                rates.
               </p>
-              {!hasActiveOperationalDriver(detail) ? (
-                <div className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100/90">
-                  <strong className="font-semibold">Editing blocked:</strong> this person has no <strong>active</strong> operational{" "}
-                  <span className="font-mono">drivers</span> row. Create or activate a roster driver linked to this person (and ensure{" "}
-                  <span className="font-mono">drivers.payee_id</span> is set, or save driver classification first so a payee can be
-                  bootstrapped) before correcting compensation here.
-                </div>
-              ) : (
-                <>
-                  <div className="mb-3 text-[11px] leading-relaxed" style={{ color: "var(--trk-text-muted)" }}>
-                    If <span className="font-mono">payee_id</span> is empty on the roster row, saving below requires a{" "}
-                    <span className="font-mono">person_work_details</span> row (driver classification) so worker type is known when
-                    creating the payee.
-                  </div>
-                  <PersonCompensationSetupAdminPanel
-                    key={`people-comp-${id}`}
-                    mode="person"
-                    personId={id}
-                    editable
-                    onAfterPersist={() => void load()}
-                  />
-                </>
-              )}
+              <PersonEmploymentSetupPanel key={`people-emp-${id}`} mode="person" personId={id} editable />
+              <PersonCompensationSetupAdminPanel
+                key={`people-comp-${id}`}
+                mode="person"
+                personId={id}
+                editable
+                onAfterPersist={() => void load()}
+              />
               {detail.latest_application && (
                 <Link
                   className="mt-4 inline-block text-xs font-medium hover:underline"

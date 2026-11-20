@@ -52,6 +52,7 @@ PEOPLE_MAINTENANCE_AUDIT_ACTIONS: frozenset[str] = frozenset(
         "people_core_patch",
         "people_driver_profile_patch",  # retired route (row 4); keep so past audit rows stay visible
         "people_compensation_patch",
+        "people_oo_fuel_pricing_patch",
         "people_driver_role_configuration_patch",
         "people_disable",
         "people_reactivate",

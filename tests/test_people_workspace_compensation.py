@@ -169,7 +169,9 @@ class TestPeopleWorkspaceCompensation:
                 headers=AUTH_HEADERS,
             )
             assert r.status_code == 409, r.text
-            assert "payee" in r.text.lower() or "classification" in r.text.lower()
+            # no employment type on the person yet: the payee cannot be created (owner 2026-11-20: employment type
+            # decides the worker type, not Driver Setup)
+            assert "employment type" in r.text.lower()
         finally:
             await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == drv_id))
             await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
