@@ -8,6 +8,15 @@ Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` �
 
 ---
 
+## Company pay settings page + employment kinds (owner 2026-11-20; NOT BUILT)
+
+Rules: `docs/payroll_settlements/MASTER.md` §3D, `docs/application_onboarding/MASTER.md` §1.9. Mockup: `docs/mockups/onboarding_compensation.html`.
+
+- [ ] Company admin/configuration page: **payday weekday for all company employees** (M–S) and the **company biweekly cycle**. Until it exists, the biweekly cycle starts from each person's start date.
+- [ ] Employment kinds: extend `EMPLOYMENT_RELATIONSHIP_TYPES` (today `company_driver`, `owner_operator`) to **Company, Owner-operator, Staffing, Contractor**; payee worker-type mapping for Staffing/Contractor to be defined with Payroll.
+
+---
+
 ## Compensation agreement PDF + digital signature (owner 2026-11-20; NOT BUILT)
 
 Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/mockups/onboarding_compensation.html`.

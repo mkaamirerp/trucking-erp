@@ -79,7 +79,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 3 | Tolls | Ask **who pays: Company or Owner**. For owner-paid tolls, deduct approved toll transactions **weekly**. | This requested payer choice can conflict with the existing Fleet rule that an owner-operator truck's tolls are the named owner's expense (§1; Fuel MASTER §3.C); reconcile precedence before implementing, do not silently override either rule. |
 | 4 | Insurance | Enter the agreed **amount and what period it covers** (e.g. $1,500 per month). It is taken on the person's pay frequency; how the amount is split into deductions is defined only in **§3C**. | No preselected frequency or amount. |
 | 5 | ELD | Enter **how much** the recurring ELD service fee is; deduction **Monthly**. | No default amount or duplicate device fee. |
-| 6 | Trailer rent | Include a trailer-rent agreement line. | Who pays, dollar amount, deduction frequency and lease/source linkage **not decided**. Leave blank until agreed. |
+| 6 | Trailer rent | Include a trailer-rent agreement line. | Rent terms are set in the **Fleet** page when Fleet is designed (not this build). Leave out of this screen until then. |
 | 7 | Plates and permits | Ask **Company or Owner**. If Owner, charge on a **Yearly** schedule. | Amount, due date and allocation evidence still needed; company-paid is not an owner deduction. |
 | 8 | IFTA | Ask **Company or Owner**; if Owner, handle deduction **Quarterly**. | Calculation/source and final liability treatment not yet approved. |
 | 9 | Parking | Ask **Company or Owner**; if Owner, charge **Monthly**. | Agreed amount/evidence required; company-paid is not an owner deduction. |
@@ -99,12 +99,12 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 **Purpose:** one rule for turning a recurring charge (insurance, ELD, parking, trailer rent, escrow, …) into the deductions taken from each pay. Applies to every recurring line in §3B. Transaction-based charges (fuel, DEF, tolls) are not recurring and follow §2 / Fuel MASTER.
 
 **What each recurring deduction stores**
-- **Amount** and the **period it covers**: per week, per 2 weeks, twice a month, per month (quarter/year: see Open).
+- **Amount** and the **period it covers**: **per month, per quarter or per year only** (owner 2026-11-20: no "per week" / "per 2 weeks" bills). Quarterly and yearly bills also store their **due date**.
 - **No frequency per line (owner 2026-11-20, supersedes "chosen per deduction line"):** every deduction is taken on the **person's pay frequency**, chosen once in compensation setup (weekly, biweekly, semi-monthly, monthly — `SettlementFrequency`, no default). A deduction can never be taken more often than the person is paid.
 
 **Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
-1. If the person's pay frequency **equals** the amount's period (e.g. $200 per week, taken weekly), take the amount as entered on every pay. No split, no skip.
-2. If the amount covers a **month** and the person is paid more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
+1. **Quarterly and yearly bills** (e.g. IFTA, plates): the **whole amount is charged once**, on the **first pay dated on or after the due date** (owner 2026-11-20). No split.
+2. **Monthly bills:** if the person is paid monthly, take the amount on the first pay of the month. If paid more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
 
 | Person's pay frequency | Parts per month | Example: $1,500 per month | Extra pay |
 |---|---|---|---|
@@ -117,15 +117,14 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 4. **Cents:** money is Decimal. Each part is rounded to the cent; any remainder goes on the **last part of that month**, so each month totals exactly the agreed amount (e.g. $1,234.57 weekly → $308.64, $308.64, $308.64, $308.65).
 5. The deduction line shows the **same amount every pay** (except the last-part cent adjustment). The settlement shows the skipped pay as no charge for that line, never as a negative or catch-up.
 
+6. **First and last month of an agreement (owner 2026-11-20):** take **only the parts whose pay dates fall inside the agreement**. Example: starts mid-month with one biweekly pay left that month → $750 that month, not $1,500.
+
 **Pay too small for the deductions (owner 2026-11-20):** for an owner-operator the shortfall **carries forward** to the next settlement as a negative balance; for an employee, never deduct more than the employee authorized in writing (§3F).
 
 **Rejected (owner 2026-11-20):** (A) spreading the yearly total over every pay ($18,000 ÷ 26 = $692.31) — does not match the monthly bill; (B) changing the per-pay amount by how many pays fall in the month ($750 or $500) — a moving number looks like an error to the owner-operator (industry practice: recurring deductions are the same number every time).
 
 **Open before implementation**
-- Weekly confirmed only as "simple"; the 4-parts-skip-5th row above follows the same rule and needs owner confirmation.
-- Amount per week or per 2 weeks on a different pay frequency (e.g. $200 per week, person paid biweekly).
-- First and last month (start or end mid-month): full month, or only the parts whose pay dates fall inside the agreement.
-- Quarterly and yearly amounts (IFTA, plates in §3B): one charge on the first pay of the period, or split into instalments.
+- Weekly row (4 parts, 5th pay skipped) follows the same rule; confirm with the owner before building.
 
 ---
 
@@ -136,15 +135,19 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 **Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date. Both are **mandatory at Approve, not at Save**: the admin can save partial setup and come back; Approve checks everything and refuses with the missing fields listed ([Onboarding MASTER](../application_onboarding/MASTER.md)).
 
 **Payday**
-- **Weekly and biweekly: the admin picks the payday weekday — one of M T W T F S S** (owner 2026-11-20, supersedes "payday is always Friday"). No default. The first payday is **calculated**, never typed.
+- **Weekly and biweekly — payday weekday (one of M T W T F S S; owner 2026-11-20):**
+  - **Company employees:** one **company setting** in the admin/configuration page, the same for every employee; shown read-only on the hiring screen. (Settings page not built — TODO.md.)
+  - **Owner-operators:** the admin picks the weekday per person at hiring (Onboarding) or in People/HR. No default.
+  - The first payday is **calculated**, never typed.
+- **Biweekly cycle (which weeks):** target is one company default set in the admin/configuration page (TODO.md). **Until that page exists:** the cycle starts from each person's start date, as designed.
 - **Semi-monthly:** the admin sets **two dates** in the month (e.g. 1st and 16th). **Monthly:** **one date** (e.g. last day).
 
 **Hold (pay in arrears)**
-- The admin picks **No hold, 1 week or 2 weeks**. **Default: 1 week** (owner decision; the only default in compensation setup). Weekly staff (dispatchers, office) usually 1 week; drivers on biweekly 1 or 2 weeks, admin decides.
+- The admin picks **No hold, 1 week or 2 weeks** — the **same list for every pay frequency**, semi-monthly and monthly included (owner 2026-11-20). **Default: 1 week** (owner decision; the only default in compensation setup). Weekly staff (dispatchers, office) usually 1 week; drivers on biweekly 1 or 2 weeks, admin decides.
 - **Leaving:** held pay is always paid on the **final settlement**, never lost. Hold is not escrow (§3B row 11 has its own release rules).
 
 **Formula — weekly and biweekly**
-1. Work weeks run **Monday to Sunday**. The first pay period starts on the person's **start date** (normally a Monday; not the hire date).
+1. Work weeks run **Monday to Sunday**. The first pay period starts on the **Monday of the start date's week** (owner 2026-11-20); he is paid only for the days he worked. The hire date is not used.
 2. Period length: weekly = 1 week, biweekly = 2 weeks; each period starts the day after the previous one ends.
 3. **Payday of a period = the chosen weekday in the period's last week (Mon–Sun) + the hold** (Friday payday, 1-week hold = the Friday of the week after the period ends; Monday payday, 1-week hold = the Monday right after the period ends).
 
@@ -153,12 +156,9 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 | Weekly | Nov 23 – Nov 29 | Fri Nov 27 | **Fri Dec 4** | Fri Dec 11 |
 | Biweekly | Nov 23 – Dec 6 | Fri Dec 4 | **Fri Dec 11** | Fri Dec 18 |
 
-**Open before implementation**
-- Payday on a holiday (e.g. biweekly 1-week hold from Dec 7 → Fri Dec 25): pay the business day before, or after.
-- Start date not on a Monday: does the first period start that day or on that week's Monday.
-- Biweekly cycles follow each person's start date, so two people can be paid on alternate Fridays; or one company-wide cycle.
-- Payday weekday set per person (as now) or once as a company setting.
-- Hold for semi-monthly and monthly (in weeks, or in pay periods).
+4. **Holiday or weekend payday → the business day before** (owner 2026-11-20; e.g. Fri Dec 25 → Thu Dec 24). Semi-monthly and monthly dates follow the same rule.
+
+**Later (not this build):** company pay settings page — payday weekday for employees and the biweekly company cycle (TODO.md).
 
 ---
 
@@ -186,7 +186,8 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - **Legal reminders shown next to the choice:** Ontario general 44 h; local cartage drivers 50 h; highway transport drivers 60 h, counting only hours directly responsible for the truck; federally regulated highway drivers 60 h. The admin may pick a **lower** threshold (more generous); a higher one than the law allows is refused.
 - **Week:** Monday–Sunday (same as §3D). **Hours source:** drivers from the ELD (on-duty and driving); other staff from timesheets (later).
 - **Formula (hourly):** overtime pay = (hours − threshold) × hourly rate × 1.5.
-- **Per-mile and salary employees:** overtime is still owed; how the regular rate is worked out is decided in the **Payroll module**.
+- **Per-mile and salary employees:** overtime is still owed; how the regular rate is worked out is decided in the **Payroll module** (not this build).
+- **Accessorials** (detention, layover, stop pay — who gets them) are designed in the **Payroll module** (not this build).
 
 ---
 
@@ -195,7 +196,8 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - At final approval TruckERP generates a **PDF of the approved compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
 - A **link is sent to the hired person to sign digitally**. The signed PDF is stored on the Person (People documents) and with the locked application snapshot.
 - This signed PDF is the **written authorization** the law requires before deductions from an employee's wages, and the written lease/agreement for an owner-operator.
-- **Open:** may deductions start before the person signs; what happens when terms change later (new PDF to sign).
+- **Deductions start right away** from the first pay, even before the person signs (owner 2026-11-20).
+- **Terms change later** (in People): a **new PDF** is generated and sent to sign; earlier signed versions stay in history.
 
 ---
 

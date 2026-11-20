@@ -92,7 +92,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .save{margin-top:14px;display:flex;justify-content:flex-end}
 .save b{background:var(--heading);color:#111;padding:9px 18px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;font-size:16px}
 .paybox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
-.days{display:flex;gap:4px}.days b{width:30px;height:36px;display:grid;place-items:center;border:1px solid var(--strong);border-radius:7px;cursor:pointer;color:var(--muted);background:var(--surface)}.days b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
+.days{display:flex;gap:4px}.days b{width:30px;height:36px;display:grid;place-items:center;border:1px solid var(--strong);border-radius:7px;cursor:pointer;color:var(--muted);background:var(--surface)}.days.ro b{cursor:default;opacity:.8}.days b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
 .calc{font-size:12px;color:var(--green);margin-top:6px}.calc.open{color:var(--heading)}
 .rule{margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:12px;color:var(--muted);background:var(--surface)}.rule h5{margin:0 0 8px;font-family:'Bebas Neue',sans-serif;letter-spacing:.1em;font-size:14px;color:var(--text);font-weight:400}.rule table td,.rule table th{padding:4px 8px;font-size:12px}.rule b{color:var(--text)}
 .rules-all{max-width:1270px;margin:0 auto 80px;padding:22px 26px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.55}
@@ -281,7 +281,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <ul>
     <li><b>Company:</b> per mile (rate, empty miles paid or not + empty rate, miles counted by Google or hub miles), hourly (rate per hour) or salary (yearly amount).</li>
     <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b></li>
-    <li><b>Staffing / Contractor:</b> not defined yet.</li>
+    <li><b>Four kinds:</b> Company, Owner-operator, Staffing, Contractor. Staffing and Contractor details come later.</li>
     <li>No method, rate or option is preselected by role.</li>
     <li><b>Save vs Approve:</b> Save never blocks — save partial setup and come back to the application later. Only the green <b>Approve</b> checks that everything required is filled (hire date and start date included) and refuses with a list of what is missing.</li>
     <li><b>Hire date</b> = the day the hire is agreed. <b>Start date</b> = his first day of work; pay periods, the first payday and vacation-pay anniversaries count from the start date.</li>
@@ -290,9 +290,12 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>2 · Pay frequency, payday and hold (§3D)</h4>
   <ul>
     <li>Pay frequency: Weekly, Biweekly, Semi-monthly or Monthly — chosen once, next to the pay method. Every pay and every deduction follows it.</li>
-    <li><b>Weekly and biweekly: admin picks the payday — one of M T W T F S S.</b> No default. The first payday is calculated from the start date.</li>
+    <li><b>Payday weekday (M T W T F S S):</b> company employees — one company setting for everyone (admin page, TODO), shown read-only here; owner-operators — admin picks per person at hiring or in People. The first payday is calculated.</li>
+    <li><b>Biweekly cycle:</b> target is one company cycle in the admin page (TODO); until then it starts from each person's start date.</li>
+    <li><b>Start mid-week:</b> the first period starts on the Monday of that week; paid only for days worked.</li>
+    <li><b>Holiday or weekend payday → the business day before</b> (Fri Dec 25 → Thu Dec 24).</li>
     <li>Semi-monthly: admin sets two dates (e.g. 1st and 16th). Monthly: one date.</li>
-    <li><b>Hold (pay in arrears):</b> No hold, 1 week or 2 weeks. <b>Default 1 week</b> (the only default on this screen).</li>
+    <li><b>Hold (pay in arrears):</b> No hold, 1 week or 2 weeks — same list for every frequency, semi-monthly and monthly too. <b>Default 1 week</b> (the only default on this screen).</li>
     <li>Leaving: held pay is always paid on the final settlement. Hold is not escrow.</li>
   </ul>
   <div class="formula">Work weeks run Monday → Sunday. First period starts on the start date.<br>
@@ -307,13 +310,15 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>3 · Deductions (owner-operator, per mile or commission) (§3B, §3C)</h4>
   <ul>
     <li>Each item: <b>who pays</b> (Company / Owner-operator). Company = company cost, no deduction.</li>
-    <li>Recurring bills (parking, insurance, plates, ELD): <b>bill amount + the period it covers</b> (e.g. $1,500 per month). No frequency per line — taken on his pay frequency.</li>
+    <li>Recurring bills (parking, insurance, plates, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
+    <li><b>Quarterly / yearly bills:</b> whole amount once, on the first pay on or after the due date.</li>
+    <li><b>First / last month:</b> only the parts whose pay dates fall inside the agreement (starts with one biweekly pay left → $750).</li>
     <li>Escrow: total to hold + amount per period; same rule; stops when the total is reached.</li>
     <li>IFTA, tolls: actual charges, deducted as they come in.</li>
     <li>Fuel: one of four discount options — pump/retail (no discount passed), full provider discount, fixed $ per litre/gallon, or % of the provider discount.</li>
   </ul>
-  <div class="formula">If his pay frequency = the bill's period → take the amount as entered, every pay.<br>
-  If the bill is per month → <b>part = monthly amount ÷ parts</b>, one part per pay in pay-date order; extra pays in that month take $0.<br>
+  <div class="formula">Quarterly / yearly bill → whole amount once, first pay on or after the due date.<br>
+  Monthly bill → <b>part = monthly amount ÷ parts</b>, one part per pay in pay-date order; extra pays in that month take $0.<br>
   Parts: Weekly 4 · Biweekly 2 · Semi-monthly 2 · Monthly 1.<br>
   A pay belongs to the month of its pay date. Cents: parts rounded down, remainder on the last part.</div>
   <table>
@@ -340,6 +345,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>5 · Signed compensation agreement (§3F, TODO.md)</h4>
   <ul>
     <li>On final approval: a PDF of everything on this screen for that job is generated.</li>
+    <li>Deductions start right away, even before he signs. Terms changed later → new PDF to sign; old ones kept.</li>
     <li>A link is sent to the hired person to <b>sign digitally</b>; the signed PDF is kept on the Person and with the locked application.</li>
     <li>It is the written authorization for deductions (employees) and the written agreement (owner-operators).</li>
   </ul>
@@ -359,24 +365,22 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>All distances in miles</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>Hire date and start date captured at hire; pay periods count from the start date</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Save never blocks; Approve checks everything required (hire and start date mandatory) and lists what is missing</td><td>Onboarding MASTER · Payroll MASTER §3D</td></tr>
+    <tr><td>Holiday/weekend payday → business day before; mid-week start → that week's Monday</td><td>Payroll MASTER §3D</td></tr>
+    <tr><td>Payday weekday: company setting for employees, per person for owner-operators; biweekly company cycle later</td><td>Payroll MASTER §3D · TODO.md</td></tr>
+    <tr><td>Hold list (none/1/2 weeks) for every frequency</td><td>Payroll MASTER §3D</td></tr>
+    <tr><td>Bills per month/quarter/year only; quarterly/yearly once on due date; part months only parts inside</td><td>Payroll MASTER §3C</td></tr>
+    <tr><td>Deductions start before signature; changed terms → new PDF to sign</td><td>Payroll MASTER §3F</td></tr>
+    <tr><td>Four employment kinds: Company, Owner-operator, Staffing, Contractor</td><td>Onboarding MASTER §1.9 · TODO.md</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
   </table>
 
-  <h4>7 · Not decided yet</h4>
+  <h4>7 · Later — not in this build</h4>
   <ul class="open">
-    <li>Payday on a holiday (e.g. Fri Dec 25).</li>
-    <li>Start date not on a Monday.</li>
-    <li>Biweekly cycle per person (alternate Fridays) or one company cycle.</li>
-    <li>Payday weekday per person (this screen) or one company setting.</li>
-    <li>Hold for semi-monthly and monthly.</li>
-    <li>Bill per week / per 2 weeks when he is paid on a different frequency.</li>
-    <li>First/last month of an agreement; quarterly/yearly bills (IFTA, plates); trailer rent terms.</li>
-    <li>Overtime for per-mile and salary employees (Payroll module).</li>
-    <li>Deductions before the agreement is signed; re-signing when terms change.</li>
-    <li>Accessorials (detention, layover, stop pay) — Payroll module.</li>
-    <li>Employment kinds: docs say company driver / owner-operator; this screen shows four.</li>
+    <li>Overtime for per-mile and salary employees; accessorials (detention, layover, stop pay) — Payroll module.</li>
+    <li>Trailer rent terms — Fleet module.</li>
+    <li>Company pay settings page (employee payday weekday, biweekly company cycle); employment kinds in code — TODO.md.</li>
   </ul>
 </div>
 <div class="mock">Mockup · only Step 5 works</div>
@@ -393,7 +397,7 @@ const DED = [
   {k:"fuel",  n:"Fuel",         kind:"fuel"},
 ];
 const FREQS = ["Weekly","Biweekly","Semi-monthly","Monthly"];
-const PERS  = ["per week","per 2 weeks","per half month","per month"];
+const PERS  = ["per month","per quarter","per year"];
 function sel(f, opts, ph, d, w){ return `<select data-f="${f}" style="${w||''}"><option value="">${ph}</option>` + opts.map(o=>`<option ${d[f]===o?'selected':''}>${o}</option>`).join("") + '</select>'; }
 function inp(f, ph, d, w){ return `<div class="pre" style="${w||'flex:1'}"><span>$</span><input data-f="${f}" placeholder="${ph}" value="${d[f]||''}"></div>`; }
 
@@ -410,15 +414,14 @@ const EXTRA = {"Weekly":"5th weekly pay in a month: $0","Biweekly":"3rd biweekly
 const money = c => "$" + (c/100).toLocaleString("en-CA",{minimumFractionDigits:2,maximumFractionDigits:2});
 function schedule(d){
   const cents = Math.round(parseFloat(String(d.amt||"").replace(/,/g,""))*100);
-  const freq = state.freq; if (!cents || !d.per) return "";
+  if (!cents || !d.per) return "";
+  if (d.per==="per quarter" || d.per==="per year")
+    return `<div class="calc">= ${money(cents)} once, on the first pay on or after the due date${d.due?" ("+d.due+")":" — enter the due date"}</div>`;
+  const freq = state.freq;
   if (!freq) return '<div class="calc open">Pick the pay frequency above</div>';
-  let line;
-  if (SAME[freq] === d.per) line = `= ${money(cents)} every pay`;
-  else if (d.per === "per month") {
-    const n = PARTS[freq], part = Math.floor(cents/n), last = cents - part*(n-1);
-    line = (part===last ? `= ${money(part)} on ${n===1?"the first pay":"the first "+n+" pays"} of the month`
-                        : `= ${money(part)} × ${n-1} + ${money(last)} on the last part`) + ` · ${EXTRA[freq]}`;
-  } else return '<div class="calc open">Not decided yet — open in Payroll MASTER §3C</div>';
+  const n = PARTS[freq], part = Math.floor(cents/n), last = cents - part*(n-1);
+  let line = (part===last ? `= ${money(part)} on ${n===1?"the first pay":"the first "+n+" pays"} of the month`
+                          : `= ${money(part)} × ${n-1} + ${money(last)} on the last part`) + ` · ${EXTRA[freq]}`;
   if (d.k==="escrow" && d.total){
     const t = Math.round(parseFloat(String(d.total).replace(/,/g,""))*100);
     if (t) line += ` · stops at ${money(t)}`;
@@ -435,7 +438,7 @@ const FUEL_OPTS = [
 
 function amountCell(d, who){
   if (who !== "oo") return '<span class="dim">Company cost</span>';
-  if (d.kind === "month") return `<div style="display:flex;gap:8px;max-width:340px">${inp("amt","1,500",d)}${sel("per",PERS,"per…",d,"width:140px")}</div>${schedule(d)}`;
+  if (d.kind === "month") return `<div style="display:flex;gap:8px;max-width:480px">${inp("amt","1,500",d)}${sel("per",PERS,"per…",d,"width:130px")}${(d.per==="per quarter"||d.per==="per year")?`<input type="date" data-f="due" value="${d.due||""}" title="Due date" style="width:150px">`:""}</div>${schedule(d)}`;
   if (d.kind === "escrow") return `<div style="display:flex;gap:8px;max-width:440px">${inp("total","total to hold",d,"width:140px")}${inp("amt","400",d)}${sel("per",PERS,"per…",d,"width:140px")}</div>${schedule(d)}`;
   if (d.kind === "actual") return '<span class="dim">Actual charges, deducted as they come in</span>';
   return '<select class="js-fuel" style="max-width:320px">' + FUEL_OPTS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("") + '</select>';
@@ -473,6 +476,7 @@ document.getElementById("dedrows").addEventListener("input", saveField);
 function saveField(e){
   const f = e.target.dataset.f, tr = e.target.closest("tr"); if(!f||!tr||!tr.dataset.k) return;
   const d = DED.find(x=>x.k===tr.dataset.k); d[f] = e.target.value;
+  if (f==="per") { renderDed(); return; }
   const old = tr.querySelector(".calc"); const html = schedule(d);
   const cell = e.target.closest("td").parentElement.children[2];
   if (old) old.remove(); if (html) cell.insertAdjacentHTML("beforeend", html);
@@ -519,7 +523,9 @@ function payboxHTML(freq){
   const hold = f("Hold (pay in arrears)", '<select class="js-hold"><option value="0">No hold</option><option value="1" selected>1 week</option><option value="2">2 weeks</option></select>');
   let html = "";
   if (freq==="Weekly" || freq==="Biweekly")
-    html += f("Payday", '<div class="days js-days">' + ["M","T","W","T","F","S","S"].map((d,i)=>`<b data-d="${i+1}">${d}</b>`).join("") + '</div>') + hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
+    html += (state.hire==="company"
+       ? f("Payday (company setting)", '<div class="days js-days ro">' + ["M","T","W","T","F","S","S"].map((d,i)=>`<b data-d="${i+1}" class="${i===4?"on":""}">${d}</b>`).join("") + '</div>')
+       : f("Payday", '<div class="days js-days">' + ["M","T","W","T","F","S","S"].map((d,i)=>`<b data-d="${i+1}">${d}</b>`).join("") + '</div>')) + hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
   if (freq==="Semi-monthly") html += f("First payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + f("Second payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
   if (freq==="Monthly") html += f("Payday", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
   return `<div class="paybox">${html}</div>`;
@@ -531,15 +537,16 @@ function firstPayday(box){
   const on = box.querySelector(".js-days b.on"); if (!on){ out.textContent = "Pick the payday"; out.classList.add("open"); return; } out.classList.remove("open");
   const wd = +on.dataset.d;  // 1 = Monday … 7 = Sunday
   const weeks = state.freq==="Biweekly" ? 2 : 1, hold = +box.querySelector(".js-hold").value;
-  const start = new Date(v+"T12:00:00");
+  const start = new Date(v+"T12:00:00"); start.setDate(start.getDate() - ((start.getDay()+6)%7));  // Monday of the start week
   const end = new Date(start); end.setDate(end.getDate() + weeks*7 - 1);
   const pay = new Date(end); pay.setDate(pay.getDate() - 7 + wd + hold*7);  // payday in the period's last week (Mon–Sun) + hold
   const fmt = d => d.toLocaleDateString("en-CA",{weekday:"short",month:"short",day:"numeric",year:"numeric"});
-  const warn = start.getDay()!==1 ? " (start is not a Monday — open)" : "";
+  const warn = "";
+  if (pay.getDay()===0) pay.setDate(pay.getDate()-2); else if (pay.getDay()===6) pay.setDate(pay.getDate()-1);  // weekend → business day before (holidays: same rule, from a holiday list)
   out.textContent = `${fmt(pay)}${warn} · pays ${fmt(start)} – ${fmt(end)}`;
 }
 document.addEventListener("input", e=>{ const box=e.target.closest(".paybox"); if (box) firstPayday(box); });
-document.addEventListener("click", e=>{ const b=e.target.closest(".js-days b"); if(!b) return;
+document.addEventListener("click", e=>{ const b=e.target.closest(".js-days b"); if(!b || b.parentElement.classList.contains("ro")) return;
   b.parentElement.querySelectorAll("b").forEach(x=>x.classList.toggle("on", x===b)); firstPayday(b.closest(".paybox")); });
 document.addEventListener("change", e=>{ if (e.target.classList.contains("js-start")) document.querySelectorAll(".paybox").forEach(firstPayday); });
 document.addEventListener("change", e=>{ const box=e.target.closest(".paybox"); if (box) firstPayday(box); });
