@@ -197,7 +197,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 - At final approval TruckERP generates a **PDF of the approved compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
 - A **link is sent to the hired person to sign digitally**. The signed PDF is stored on the Person (People documents) and with the locked application snapshot.
-- For a **company driver**, the agreement also authorizes **cash advances** (fuel-card express codes, Fuel MASTER) to be deducted from his next pay (assumption 2026-11-20, owner to confirm).
+- **Cash advances are not part of this agreement** (owner 2026-11-20): the driver takes them on the fuel card (e.g. at the Love's pump), they arrive as fuel-card transactions, and Payroll deducts them — handled by **Fuel and Payroll** (Fuel MASTER; §2).
 - This signed PDF is the **written authorization** the law requires before deductions from an employee's wages, and the written lease/agreement for an owner-operator.
 - **Deductions start right away** from the first pay, even before the person signs (owner 2026-11-20).
 - **Terms change later** (in People): a **new PDF** is generated and sent to sign; earlier signed versions stay in history.
