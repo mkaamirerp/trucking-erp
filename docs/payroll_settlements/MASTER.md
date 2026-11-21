@@ -49,6 +49,21 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 
 ---
 
+## 2A. Universal deduction dispute and correction workflow (owner decision 2026-11-21; **NOT BUILT**)
+
+This is a **general Payroll mechanism for every deduction/charge**, not a Fuel-specific feature. It covers Fuel, Tolls, HR-managed agreements and deductions (including insurance, ELD, parking and other applicable charges), and future expense types/source modules. The Fuel-specific settlement-source rules in §2 continue to apply to Fuel, but must **not** be hardcoded as the only dispute/correction path.
+
+**Ownership and flow:**
+1. The **source module owns the underlying source transaction, charge or agreement** and its valid corrections: e.g. Fuel owns fuel data, Tolls owns toll data, HR owns HR-managed deduction terms. **Payroll owns** reviewing deductions, opening disputes and consuming corrected source information for Payroll processing.
+2. An authorized Payroll user can **open a dispute** against a questionable deduction. Payroll routes the dispute to the responsible source department/admin (Fuel, Tolls, HR or another applicable owner).
+3. That authorized source admin **corrects the source** under the source module's rules. The corrected information and its reference/audit trail **come back to Payroll** for the affected deduction.
+4. Alternatively, the company may give an individual Payroll user **explicit permission to edit the source directly**. Such editing still occurs through the source module's controlled validation and audit path, not by silently replacing the deduction's amount in Payroll. These permissions belong to the RBAC MASTER.
+5. Each deduction must remain **traceable to its source and correction history**. A finalized/paid Payroll record remains historically frozen; later source corrections do not silently rewrite it. Any financial effect after finalization is handled by a separately traceable subsequent adjustment, subject to the eventual Payroll design.
+
+**Implementation boundary:** This section records the approved cross-module responsibility and dispute/correction loop **only**. It does not decide dispute hold scope, notifications, approvals, adjustment scheduling, UI, or detailed permission identifiers; those are deferred until Payroll is built. There is no existing universal dispute engine claimed here. **No Fuel-only dispute logic.**
+
+---
+
 ## 3. Pay setup during hiring
 
 The **final hiring approver** determines compensation terms: in Onboarding for `combined` mode or from People for the HR-final step in `segmented` mode ([Onboarding MASTER §1](../application_onboarding/MASTER.md)). The approved terms and application snapshot are historical after final approval; later changes occur only in People. The current temporary exception for **missing compensation storage** is recorded in Onboarding MASTER §1.8; it does not change who owns approval. When compensation is recorded, validate the fields required by the admin-selected method, not by the person's role, and do not block an intermediate step because a field is only available to its later approver. The one compensation model is defined in §3A.
