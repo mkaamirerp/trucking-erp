@@ -194,6 +194,11 @@ TENANT_AWAITING_APPROVAL = frozenset({
 
 TENANT_TABLES = TENANT_CREATED | TENANT_AWAITING_APPROVAL
 
+# ---- Tenant DB: tables that EXIST (created by migrations) whose model has been changed ahead of the database for the
+# ---- Compensation/Payroll redesign. Autogenerate does not compare them until the design is approved and its migration
+# ---- written (then remove the table from this set in the same commit).
+TENANT_MODEL_AHEAD_PENDING_DESIGN = frozenset({"pay_runs", "pay_run_items"})
+
 # ---- Tenant DB: tables historical tenant migrations created and later dropped (People / Driver-is-a-role cleanup,
 # ---- legacy lanes, Load Lab). Not in a freshly built or live tenant database. A NEW migration must never touch them.
 TENANT_RETIRED = frozenset({

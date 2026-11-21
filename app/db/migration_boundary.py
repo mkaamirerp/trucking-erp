@@ -24,6 +24,7 @@ from app.db.table_ownership import (
     PLATFORM_HISTORY,
     TENANT_AWAITING_APPROVAL,
     TENANT_HISTORY,
+    TENANT_MODEL_AHEAD_PENDING_DESIGN,
     owner_of,
 )
 
@@ -32,6 +33,12 @@ SIDES = ("platform", "tenant")
 
 class MigrationBoundaryError(RuntimeError):
     pass
+
+
+def _model_tables() -> set[str]:
+    from app.models.base import Base
+
+    return set(Base.metadata.tables)
 
 
 # ----------------------------------------------------------------------------------------------------------------------
@@ -60,9 +67,23 @@ def make_include_object(side: str):
             return False
         if side == "platform":
             # Protected orphans (no model) are never auto-altered/dropped; only model-backed Platform tables.
-            return table in PLATFORM_ACTIVE
-        # Models awaiting design approval are never proposed for creation (a model is not a migration approval).
-        return owner == "tenant" and table not in TENANT_AWAITING_APPROVAL
+            if table not in PLATFORM_ACTIVE:
+                return False
+        else:
+            # Models awaiting design approval are never proposed for creation (a model is not a migration approval);
+            # tables whose model is ahead of the database because the design is still moving are not compared.
+            if owner != "tenant" or table in TENANT_AWAITING_APPROVAL or table in TENANT_MODEL_AHEAD_PENDING_DESIGN:
+                return False
+            # A reflected table with no model (managed by hand-written SQL migrations) is never proposed for dropping.
+            if reflected and type_ == "table" and compare_to is None:
+                return False
+        # Documented limit: autogenerate compares tables, columns, nullability and types. Indexes, unique/check
+        # constraints and foreign keys are authored in migrations and are NOT compared with the models.
+        if type_ in ("index", "unique_constraint", "foreign_key_constraint"):
+            return False
+        if reflected and type_ == "column" and compare_to is None and table not in _model_tables():
+            return False
+        return True
 
     return include_object
 

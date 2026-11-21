@@ -170,7 +170,7 @@ class PersonRole(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     person_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
-    role_code: Mapped[str] = mapped_column(String(50), nullable=False)
+    role_code: Mapped[str] = mapped_column(Text, nullable=False)
     is_primary: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
 

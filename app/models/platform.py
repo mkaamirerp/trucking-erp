@@ -80,9 +80,9 @@ class PlatformTenant(Base):
     __tablename__ = "platform_tenants"
     __table_args__ = (UniqueConstraint("slug", name="uq_platform_tenants_slug"),)
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    slug: Mapped[str] = mapped_column(String(63), nullable=False, index=True)
+    slug: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default=TenantStatus.PROVISIONING.value)
     plan: Mapped[str | None] = mapped_column(String(50), nullable=True)
     modules_json: Mapped[dict | None] = mapped_column("modules_enabled", JSONB, nullable=True)
@@ -103,9 +103,9 @@ class PlatformTenant(Base):
     db_last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     provisioned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    base_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    base_currency: Mapped[str] = mapped_column(CHAR(3), nullable=False, default="USD")
     timezone: Mapped[str] = mapped_column(Text, nullable=False, default="America/Toronto")
-    country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    country_code: Mapped[str | None] = mapped_column(CHAR(2), nullable=True)
     billing_status: Mapped[str | None] = mapped_column(Text, nullable=True)
     billing_provider: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -193,7 +193,7 @@ class PlatformSubscription(Base):
     __tablename__ = "platform_subscriptions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
     plan: Mapped[str] = mapped_column(String(50), nullable=False, default=SubscriptionPlan.TRIAL.value)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default=SubscriptionStatus.TRIAL_ACTIVE.value)
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -70,7 +70,9 @@ def test_include_object_platform_side():
     assert f(None, "plans", "table", True, None) is False  # protected orphan never auto-altered/dropped
     assert f(None, "alembic_version", "table", True, None) is False
     assert f(_Idx("loads"), "ix_loads_x", "index", False, None) is False
-    assert f(_Idx("platform_users"), "ix_pu", "index", False, None) is True
+    assert f(_Idx("platform_users"), "ix_pu", "index", False, None) is False  # indexes are authored in migrations, not compared
+    assert f(_Idx("platform_users"), "email", "column", False, None) is True  # columns are compared
+    assert f(_Idx("loads"), "x", "column", False, None) is False
 
 
 def test_include_object_tenant_side():
@@ -79,7 +81,11 @@ def test_include_object_tenant_side():
     assert f(None, "platform_tenants", "table", False, None) is False
     assert f(None, "tenant_integration_secrets", "table", False, None) is False
     assert f(_Idx("platform_gmail_mailbox_index"), "ix", "index", False, None) is False
-    assert f(_Idx("people"), "ix", "index", False, None) is True
+    assert f(_Idx("people"), "ix", "index", False, None) is False
+    assert f(_Idx("people"), "first_name", "column", False, None) is True
+    assert f(None, "charge_categories", "table", False, None) is False  # model awaiting design approval: never created
+    assert f(None, "pay_runs", "table", False, None) is False  # model ahead of the DB for the payroll redesign: not compared
+    assert f(None, "rbac_policies", "table", True, None) is False  # reflected, no model (hand-written SQL): never dropped
 
 
 @pytest.mark.parametrize("side", ["platform", "tenant"])

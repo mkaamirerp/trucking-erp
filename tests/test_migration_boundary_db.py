@@ -148,18 +148,21 @@ def test_tenant_autogenerate_never_proposes_platform_tables(scratch_db):
     assert _alembic("alembic_tenant.ini", "ALEMBIC_TENANT_DATABASE_URL", url, "upgrade", "head").returncode == 0
     unfiltered = _diff_tables(_compare(url, None))
     assert unfiltered & reg.PLATFORM_ACTIVE, "control: without the filter the Platform tables WOULD be proposed"
-    filtered = _diff_tables(_compare(url, "tenant"))
-    assert not (filtered & reg.PLATFORM_HISTORY), sorted(filtered & reg.PLATFORM_HISTORY)
+    diffs = _compare(url, "tenant")
+    assert not (_diff_tables(diffs) & reg.PLATFORM_HISTORY)
+    # 7: and the Tenant models agree with the Tenant migrations: autogenerate has nothing to propose
+    assert diffs == [], diffs
 
 
-def test_platform_autogenerate_never_proposes_tenant_tables():
-    """Uses the Platform database this harness built from empty (DATABASE_URL)."""
-    url = os.environ["DATABASE_URL"]
+def test_platform_autogenerate_never_proposes_tenant_tables(scratch_db):
+    """Fresh Platform database built by plain `alembic upgrade head`."""
+    url = _db_url(scratch_db())
+    assert _alembic("alembic_platform.ini", "DATABASE_URL", url, "upgrade", "head").returncode == 0
     unfiltered = _diff_tables(_compare(url, None))
     assert unfiltered & reg.TENANT_CREATED, "control: without the filter the Tenant tables WOULD be proposed"
-    filtered = _diff_tables(_compare(url, "platform"))
-    assert not (filtered & reg.TENANT_HISTORY), sorted(filtered & reg.TENANT_HISTORY)
-    assert not (filtered & set(reg.PLATFORM_PROTECTED))  # protected orphans are never auto-dropped
+    diffs = _compare(url, "platform")
+    assert not (_diff_tables(diffs) & reg.TENANT_HISTORY)
+    assert diffs == [], diffs  # Platform models agree with the baseline: autogenerate has nothing to propose
     live = _tables(url)
     assert (live - reg.INFRASTRUCTURE_TABLES) <= reg.PLATFORM_TABLES, "5: Platform DB holds only registered Platform tables"
 

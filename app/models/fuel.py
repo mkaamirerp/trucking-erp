@@ -19,6 +19,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Identity,
     Date,
     DateTime,
     ForeignKeyConstraint,
@@ -315,8 +316,8 @@ class FuelTransaction(Base):
     person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     classification: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    classification_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    classification_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    classification_status: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    classification_source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     classification_mapping_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     financial_responsibility: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: Evaluated Fuel flag: eligible for future Payroll/O-O Settlement consumption (not settled/paid).
@@ -783,7 +784,7 @@ class FuelBvd(Base):
         Index("ix_fuel_bvd_tenant_import_row", "tenant_id", "import_id", "source_row_number"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     import_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     row_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -888,7 +889,7 @@ class FuelBvdFieldCorrection(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     import_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     fuel_bvd_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -950,7 +951,7 @@ class FuelBvdStageRow(Base):
         Index("ix_fuel_bvd_stage_row_tenant_stage", "tenant_id", "stage_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     row_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -1013,7 +1014,7 @@ class FuelBvdStageFieldCorrection(Base):
         Index("ix_fuel_bvd_stage_field_correction_tenant_stage", "tenant_id", "stage_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     stage_row_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
