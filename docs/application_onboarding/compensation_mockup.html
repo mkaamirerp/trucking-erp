@@ -142,8 +142,6 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
         <div class="chips" data-group="hire">
           <span class="chip" data-v="company">Company</span>
           <span class="chip" data-v="oo">Owner-operator</span>
-          <span class="chip" data-v="staffing">Staffing</span>
-          <span class="chip" data-v="contractor">Contractor</span>
         </div>
         <div class="grid">
           <div class="f"><label>Hire date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-hire"></div>
@@ -220,7 +218,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
         <div class="sh"><span class="num">2</span><span class="st">How is he paid</span></div>
         <div class="chips" data-group="opay">
           <span class="chip" data-v="mile">Per mile</span>
-          <span class="chip" data-v="comm">Commission</span>
+          <span class="chip" data-v="comm">Company Commission (%)</span>
         </div>
 
         <div id="o-mile" hidden>
@@ -238,7 +236,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
         <div id="o-comm" hidden>
           <div class="grid">
-            <div class="f"><label>Company keeps</label><div class="suf"><input placeholder="10"><span>% of gross</span></div></div>
+            <div class="f"><label>Company Commission (%)</label><div class="suf"><input placeholder="10"><span>% of customer rate</span></div></div>
             <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
           </div>
           <div class="js-paybox"></div>
@@ -246,7 +244,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
         </div>
       </div>
 
-      <!-- STEP 3: O/O DEDUCTIONS (after Commission) -->
+      <!-- STEP 3: O/O AGREED DEDUCTION TERMS (per-mile or Company Commission) -->
       <div class="step" id="s-ded" hidden>
         <div class="sh"><span class="num">3</span><span class="st">Deductions</span><span class="hint">Who pays each one</span></div>
         <table>
@@ -261,12 +259,6 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <div class="f" style="align-self:end"><span class="addbtn" id="addGo">ADD</span></div>
         </div>
               </div>
-
-      <!-- STAFFING / CONTRACTOR -->
-      <div class="step" id="s-other" hidden>
-        <div class="sh"><span class="num">2</span><span class="st" id="otherTitle"></span></div>
-        <div class="todo">Not defined yet. We'll decide this one together.</div>
-      </div>
 
       <div class="save" id="saveRow" hidden><span class="dim" style="margin-right:14px;align-self:center">On Approve: agreement PDF is generated and a signing link is sent to the hired person (§3F)</span><b>SAVE COMPENSATION</b></div>
     
@@ -288,14 +280,14 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 </div>
 
 <div class="rules-all">
-  <h3>Rules &amp; formulas — read this before building (details: Payroll MASTER §3B–§3F, Fuel MASTER §3.C)</h3>
+  <h3>Onboarding agreement rules — no actual Payroll/settlement calculations here (details: Payroll MASTER §3A–§3G, Fuel MASTER §3.C)</h3>
 
   <h4>1 · Kind of hire and pay method</h4>
   <ul>
     <li><b>Company:</b> per mile (rate, empty miles paid or not + empty rate, miles counted by Google or hub miles), hourly (rate per hour) or salary (yearly amount).</li>
     <li><b>Miles: always Google miles.</b> How they are calculated is a backend setting, not on this screen: city to city (rate con), ZIP/postal to ZIP/postal (rate con pickup and drop), or full address to address.</li>
-    <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b> The code stores the % <i>paid</i>: keeps 25% → stored 0.75.</li>
-    <li><b>Four kinds:</b> Company, Owner-operator, Staffing, Contractor. Staffing and Contractor details come later.</li>
+    <li><b>Owner-operator:</b> per mile or <b>Company Commission (%)</b>. The company keeps X% of the load's <b>customer rate</b>, not its RC/broker rate. This is the only commission/dispatch/company-fee term. The current code stores the % <i>paid</i>: company keeps 25% → stored 0.75. No separate fee.</li>
+    <li><b>Two hiring choices in this compensation package:</b> Company or Owner-operator. Flat per load and Hybrid are not available; the old code values do not add options to this screen.</li>
     <li>No method, rate or option is preselected by role.</li>
     <li><b>Save vs Approve:</b> Save never blocks — save partial setup and come back to the application later. Only the green <b>Approve</b> checks that everything required is filled (hire date and start date included) and refuses with a list of what is missing.</li>
     <li><b>Hire date</b> = the day the hire is agreed. <b>Start date</b> = his first day of work; pay periods, the first payday and vacation-pay anniversaries count from the start date.</li>
@@ -321,7 +313,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Biweekly</td><td>Nov 23 – Dec 6</td><td>Fri Dec 4</td><td><b>Fri Dec 11</b></td><td>Fri Dec 18</td></tr>
   </table>
 
-  <h4>3 · Deductions (owner-operator, per mile or commission) (§3B, §3C)</h4>
+  <h4>3 · Agreed deductions (owner-operator, per mile or Company Commission) (§3B, §3C)</h4>
   <ul>
     <li>Each item: <b>who pays</b> (Company / Owner-operator). Company = company cost, no deduction.</li>
     <li><b>Every line must have one choice</b> (Company or Owner-operator; No escrow or Escrow). <b>Nothing is selected by default.</b> Save allows blanks; <b>Approve refuses</b> and lists every line with no choice — otherwise that expense would land nowhere. Approve check only (Onboarding MASTER).</li>
@@ -331,7 +323,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li><b>Quarterly / yearly bills:</b> whole amount once, on the first pay on or after the due date.</li>
     <li><b>First / last month:</b> only the parts whose pay dates fall inside the agreement (starts with one biweekly pay left → $750).</li>
     <li><b>Escrow — any kind of driver</b> (owner-operators and company drivers; for company drivers it works like an insurance-deductible reserve): switch <b>No escrow / Escrow</b>, company decides. If Escrow: total to hold + amount per period; same split rule; stops when the total is reached; balance returned on the final settlement.</li>
-    <li><b>Tolls, plates, IFTA: only who pays — no amount at hiring.</b> If owner-operator: tolls deducted on his pay cycle; plates (yearly) and IFTA (each quarter) deducted once, on the first pay after the actual charge is known.</li>
+    <li><b>Tolls, plates, IFTA: only choose who pays — no amount at hiring.</b> Owner-Operator tolls: verified Toll-module charges flow to Payroll on his agreed pay cycle; Company tolls: no owner deduction or action here. Owner-paid plates and quarterly IFTA: Payroll handles actual charges when known; if Company pays, the company handles them, not the owner-operator.</li>
     <li>Fuel: one of four discount options — pump/retail (no discount passed), full provider discount, fixed $ per litre/gallon, or % of the provider discount.</li>
   </ul>
   <div class="formula">Insurance monthly → whole amount on the last pay on or before the due day; other pays $0.<br>
@@ -351,7 +343,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
   <h4>4 · Company employees — overtime, vacation pay, source deductions (§3E)</h4>
   <ul>
-    <li>Only for company hires. Owner-operators and contractors: none of this. Staffing: paid by the agency.</li>
+    <li>Only for Company hires. Owner-Operators do not use employee overtime, vacation or tax-claim fields. This screen offers no other hiring categories.</li>
     <li><b>Overtime:</b> No overtime / after 40, 44, 50 or 60 h per week; <b>1.5×</b>. Week Mon–Sun. Drivers' hours from the ELD. Admin may pick lower than the law, never higher.</li>
     <li><b>Vacation pay:</b> % of wages, never below the legal minimum (Ontario 4%, 6% from 5 yrs · federal 4/6/8%). Method: Accrue (pay when taken) or Pay every pay (needs written agreement). Unpaid vacation pay goes on the final pay.</li>
     <li><b>Source deductions:</b> CPP (+CPP2), EI, federal and provincial income tax; employer adds CPP match and EI × 1.4. Collected at hire: province, TD1 federal + provincial claims, CPP/EI exempt, extra tax.</li>
@@ -380,7 +372,6 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Escrow for any kind of driver (company drivers too); switch No escrow / Escrow</td><td>Payroll MASTER §3B row 11 · §3E</td></tr>
     <tr><td>Escrow kept simple for now; balance returned on the final settlement</td><td>Payroll MASTER §3B row 11</td></tr>
     <tr><td>Owner-operator per mile has the same deductions as commission</td><td>Payroll MASTER §3B</td></tr>
-    <tr><td>Pay too small: owner-operator carries forward; employee never beyond written authorization</td><td>Payroll MASTER §3C</td></tr>
     <tr><td>Weekly/biweekly payday picked from M–S (supersedes "always Friday"); first payday calculated; hold none/1/2 weeks, default 1 week</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Held pay always paid on the final settlement</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Overtime thresholds 40/44/50/60 h at 1.5×; vacation pay %; source deductions for employees</td><td>Payroll MASTER §3E</td></tr>
@@ -392,7 +383,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Hold list (none/1/2 weeks) for every frequency</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Bills per month/quarter/year only; quarterly/yearly once on due date; part months only parts inside</td><td>Payroll MASTER §3C</td></tr>
     <tr><td>Deductions start before signature; changed terms → new PDF to sign</td><td>Payroll MASTER §3F</td></tr>
-    <tr><td>Four employment kinds: Company, Owner-operator, Staffing, Contractor</td><td>Onboarding MASTER §1.9 · TODO.md</td></tr>
+    <tr><td>Only two compensation hiring choices: Company / Owner-Operator; no Flat per Load or Hybrid</td><td>Onboarding MASTER §1.9 · Payroll MASTER §3A</td></tr>
     <tr><td>Tolls, plates, IFTA: payer only at hiring; actual charges (tolls each pay, plates yearly, IFTA quarterly)</td><td>Payroll MASTER §3B rows 3, 7, 8</td></tr>
     <tr><td>IFTA: actual amount each quarter, deducted once after filing (confirmed)</td><td>Payroll MASTER §3B row 8</td></tr>
     <tr><td>Cash advances come through fuel-card transactions to Payroll — not in the hiring agreement</td><td>Payroll MASTER §3F · Fuel MASTER</td></tr>
@@ -401,7 +392,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>New expense = new row in the expense-type list (name + how charged), created in company settings or right on this screen; no migration</td><td>Payroll MASTER §3G · TODO.md</td></tr>
     <tr><td>Every expense line needs a choice (Company / Owner-operator, No escrow / Escrow); nothing preselected; Approve refuses blanks (Approve check only)</td><td>Onboarding MASTER</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
-    <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
+    <tr><td>Company Commission (%) = only commission/dispatch/company fee, the percentage the company keeps of the customer rate (not RC rate)</td><td>Payroll MASTER §3A–§3B</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
   </table>
 
@@ -421,8 +412,8 @@ const DED = [
   {k:"plates",n:"Plates",       kind:"actual", txt:"Actual yearly plate charge — deducted once, first pay after it is billed"},
   {k:"eld",   n:"ELD",          kind:"month"},
   {k:"escrow",n:"Escrow",       kind:"escrow"},
-  {k:"ifta",  n:"IFTA",         kind:"actual", txt:"Actual IFTA each quarter — deducted once, first pay after it is known"},
-  {k:"tolls", n:"Tolls",        kind:"actual", txt:"Actual tolls — deducted on his pay cycle"},
+  {k:"ifta",  n:"IFTA",         kind:"actual", txt:"Payer choice only at hire; Owner-Operator: Payroll handles actual filed quarterly IFTA; Company: no O/O deduction"},
+  {k:"tolls", n:"Tolls",        kind:"actual", txt:"Payer choice only at hire; Owner-Operator: verified Tolls → Payroll on pay cycle; Company: no O/O deduction"},
   {k:"fuel",  n:"Fuel",         kind:"fuel"},
 ];
 const FREQS = ["Weekly","Biweekly","Semi-monthly","Monthly"];
@@ -539,7 +530,7 @@ document.addEventListener("click", e=>{
     if (v==="new"){ const n=document.getElementById("newName").value.trim(), k=document.getElementById("newKind").value;
       if (!n||!k) return; t={n, kind:k}; TYPES.push(t); }
     else if (v!=="") t = TYPES[+v]; else return;
-    DED.splice(DED.findIndex(x=>x.k==="ifta"), 0, {k:"x"+(addSeq++), n:t.n, kind:t.kind, txt:"Actual charge — deducted when it comes in", per: t.kind==="ins"?"per month":"", mode:"once", who:"oo"});
+    DED.splice(DED.findIndex(x=>x.k==="ifta"), 0, {k:"x"+(addSeq++), n:t.n, kind:t.kind, txt:"Actual source charge — Payroll decides deduction", per: t.kind==="ins"?"per month":"", mode:"once", who:""});
     document.getElementById("addbox").hidden = true; document.getElementById("newName").value=""; renderDed();
   }
 });
@@ -547,7 +538,7 @@ document.addEventListener("change", e=>{ if (e.target.classList.contains("js-emp
 document.addEventListener("change", e=>{ if (e.target.id==="addType") document.querySelectorAll(".js-newtype").forEach(x=>x.hidden = e.target.value!=="new"); });
 document.getElementById("dedrows").addEventListener("click", e=>{
   if (e.target.classList.contains("js-addins")){ const i = DED.findIndex(x=>x.k==="ins1"); const n = DED.filter(x=>x.kind==="ins").length+1;
-    DED.splice(i+n-1, 0, {k:"ins"+n, n:"Insurance", kind:"ins", per:"per month", mode:"once", who:"oo"}); renderDed(); return; }
+    DED.splice(i+n-1, 0, {k:"ins"+n, n:"Insurance", kind:"ins", per:"per month", mode:"once", who:""}); renderDed(); return; }
   const b = e.target.closest(".who b"); if(!b) return;
   const d = DED.find(x=>x.k===b.parentElement.dataset.k); d.who = b.dataset.w; renderDed();
 });
@@ -577,9 +568,6 @@ function refresh(){
   show("o-mile", state.hire==="oo" && state.opay==="mile");
   show("o-comm", state.hire==="oo" && state.opay==="comm");
   show("s-ded", state.hire==="oo" && !!state.opay);  // per mile and commission: same deductions
-  const other = state.hire==="staffing" || state.hire==="contractor";
-  show("s-other", other);
-  if (other) document.getElementById("otherTitle").textContent = state.hire==="staffing" ? "Staffing" : "Contractor";
   const paid = (state.hire==="company" && state.cpay) || (state.hire==="oo" && state.opay);
   show("saveRow", paid);
 }
