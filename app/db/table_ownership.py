@@ -143,7 +143,6 @@ TENANT_CREATED = frozenset({
     "people_document_upload_tokens",
     "people_documents",
     "people_hire_packets",
-    "permissions",
     "person_applications",
     "person_credentials",
     "person_phones",
@@ -153,8 +152,6 @@ TENANT_CREATED = frozenset({
     "rbac_member_policies",
     "rbac_policies",
     "rbac_policy_cells",
-    "role_permissions",
-    "roles",
     "tenant_audit_logs",
     "tenant_dispatch_numbering",
     "tenant_email_accounts",
@@ -204,6 +201,7 @@ TENANT_RETIRED = frozenset({
     "driver_phones", "driver_phones_old", "driver_profiles", "drivers", "employee_roles", "employees",
     "load_lab_extraction_runs", "load_lab_field_learning_events", "load_lab_promote_audits",
     "tenant_workspace_members", "tenants", "user_roles", "users",
+    "permissions", "role_permissions", "roles",  # dropped by td01_drop_unused_role_tables
 })
 
 # Runtime-named history tables: migration b8f9cfe34f1b renames `employees` to employees_legacy_<UTC date> at run time and

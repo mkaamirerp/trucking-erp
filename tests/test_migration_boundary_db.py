@@ -278,6 +278,10 @@ async def test_company_provisioning_retry_recovery_and_isolation(monkeypatch):
     sfx = uuid.uuid4().hex[:6]
     slug_a, slug_b = f"archa{sfx}", f"archb{sfx}"
     admin = create_engine(_admin_url(), isolation_level="AUTOCOMMIT")
+    plat = create_engine(to_sync_pg_url(os.environ["DATABASE_URL"]), isolation_level="AUTOCOMMIT")
+    with plat.connect() as c:  # company ids must not be 1, so a hard-coded tenant_id=1 cannot hide
+        c.execute(text("select setval('platform_tenants_id_seq', greatest((select coalesce(max(id),0) from platform_tenants), 4999))"))
+    plat.dispose()
     try:
         # A: full provisioning
         async with AsyncSessionLocal() as db:
@@ -292,6 +296,18 @@ async def test_company_provisioning_retry_recovery_and_isolation(monkeypatch):
             assert c.execute(text("select count(*) from tenant_users")).scalar_one() == 1
             assert c.execute(text("select count(*) from people")).scalar_one() == 1
             assert c.execute(text("select count(*) from company_profile")).scalar_one() == 1
+        eng.dispose()
+        # roles/permissions for the new company: starter policies under ITS id, none under tenant_id=1 (no hard-coding)
+        from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS
+
+        eng = create_engine(to_sync_pg_url(url_a))
+        with eng.connect() as c:
+            ids = {r[0] for r in c.execute(text("select distinct tenant_id from rbac_policies"))}
+            n = c.execute(text("select count(*) from rbac_policies")).scalar_one()
+            cells = c.execute(text("select count(*) from rbac_policy_cells")).scalar_one()
+            assert ids == {ta.id} and ta.id != 1, (ids, ta.id)
+            assert n == len(STARTER_POLICY_SPECS) and cells > 0
+            assert {"roles", "permissions", "role_permissions"}.isdisjoint(inspect(c).get_table_names())
         eng.dispose()
 
         # repeat/retry on a READY company changes nothing and creates no duplicate rows
@@ -328,6 +344,11 @@ async def test_company_provisioning_retry_recovery_and_isolation(monkeypatch):
             assert tb.db_status == "READY"
             assert (await db.execute(select(PlatformTenant).where(PlatformTenant.slug == slug_b))).scalars().all().__len__() == 1
         url_b = _db_url(f"tenant_{slug_b}")
+        eng = create_engine(to_sync_pg_url(url_b))
+        with eng.connect() as c:
+            ids_b = {r[0] for r in c.execute(text("select distinct tenant_id from rbac_policies"))}
+            assert ids_b == {tb.id} and tb.id != ta.id, (ids_b, tb.id)
+        eng.dispose()
 
         # same schema for every provisioned company, and the two databases are isolated
         def dump(u):

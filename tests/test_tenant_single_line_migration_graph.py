@@ -19,7 +19,7 @@ from scripts.tenant_revision_plan import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "pc01_payee_compensation"  # the live head (pin) since 2026-11-20
+PIN = "td01_drop_unused_role_tables"  # the head (pin) since 2026-11-21
 F03 = "f03_custody_event_corrections_x5"  # the head when the catch-up plan below was written
 PREVIOUS_PIN = "tenant_users_person_link_x5"
 
@@ -103,6 +103,7 @@ def test_pc01_is_the_head_and_is_rebased_on_the_previous_head(script: ScriptDire
     """pc01 (payees, compensation_profiles) was re-parented on pp01a when activated; moving it unchanged would fork."""
     text = (ROOT / "alembic_tenant" / "versions" / "pc01_payee_compensation.py").read_text()
     assert re.search(r'^down_revision = "pp01a_retire_drivers_table"$', text, re.M)
-    assert script.get_revision(PIN).down_revision == "pp01a_retire_drivers_table"
+    assert script.get_revision("pc01_payee_compensation").down_revision == "pp01a_retire_drivers_table"
+    assert script.get_revision(PIN).down_revision == "pc01_payee_compensation"
     assert "pc01_payee_compensation" in {rev.revision for rev in script.walk_revisions()}
     assert not (ROOT / "alembic_tenant" / "pending").exists()

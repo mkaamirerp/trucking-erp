@@ -104,6 +104,7 @@ async def provision_tenant_db(
         validate_tenant_schema_strict(tenant_db_url)
 
         await _seed_company_profile(tenant_db_url, int(tenant_id), tenant.name)
+        await _seed_rbac_starter_policies(tenant_db_url, int(tenant_id))
 
         tenant_user_id: int | None = None
         if creator_email and creator_first_name is not None and creator_last_name is not None:
@@ -288,6 +289,29 @@ async def _seed_company_profile(tenant_db_url: str, tenant_id: int, legal_name: 
             )
     finally:
         await engine.dispose()
+
+
+async def _seed_rbac_starter_policies(tenant_db_url: str, tenant_id: int) -> int:
+    """Every new company gets the starter access policies (Admin, Dispatcher, ...) under ITS OWN tenant_id.
+    Idempotent (retry-safe): existing policies are never changed. Returns the number of starter policies present."""
+
+    def _run() -> int:
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import Session
+
+        from app.authz.access_policies.seed import seed_system_policies
+        from app.core.db_url import to_sync_pg_url
+
+        engine = create_engine(to_sync_pg_url(tenant_db_url))
+        try:
+            with Session(engine) as session:
+                ids = seed_system_policies(session, int(tenant_id))
+                session.commit()
+                return len(ids)
+        finally:
+            engine.dispose()
+
+    return await asyncio.to_thread(_run)
 
 
 async def _owner_person_user_id(tenant_db_url: str, tenant_id: int, email: str) -> str | None:
