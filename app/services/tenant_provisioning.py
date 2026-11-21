@@ -103,6 +103,8 @@ async def provision_tenant_db(
         # Validate schema after migrations (fail-closed: catch migration conflicts/drift early)
         validate_tenant_schema_strict(tenant_db_url)
 
+        await _reclaim_interrupted_setup_rows(tenant_db_url, int(tenant_id), db)
+
         await _seed_company_profile(tenant_db_url, int(tenant_id), tenant.name)
         await _seed_rbac_starter_policies(tenant_db_url, int(tenant_id))
 
@@ -136,6 +138,17 @@ async def provision_tenant_db(
         tenant.db_last_error = None
         tenant.db_last_error_at = None
         tenant.provisioned_at = datetime.now(timezone.utc)
+    except InterruptedSetupConflict as exc:
+        tenant = (
+            await db.execute(select(PlatformTenant).where(PlatformTenant.id == tenant_id).with_for_update())
+        ).scalar_one()
+        tenant.db_status = "ERROR"
+        tenant.db_last_error = str(exc)
+        tenant.db_last_error_at = datetime.now(timezone.utc)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Workspace setup cannot reuse the existing company database: {exc}",
+        ) from exc
     except ValueError as exc:
         if str(exc) == "people_email_taken":
             tenant = (
@@ -287,6 +300,77 @@ async def _seed_company_profile(tenant_db_url: str, tenant_id: int, legal_name: 
                 ),
                 {"tid": tenant_id, "name": legal_name},
             )
+    finally:
+        await engine.dispose()
+
+
+# Tables that provisioning itself fills for a new company (everything else belongs to the company's real work).
+_PROVISIONING_SEED_TABLES = ("tenant_users", "people", "company_profile", "rbac_policy_cells", "rbac_policies")
+
+
+class InterruptedSetupConflict(Exception):
+    pass
+
+
+async def _reclaim_interrupted_setup_rows(tenant_db_url: str, tenant_id: int, db: AsyncSession) -> int:
+    """Make a retry after an interrupted setup safe.
+
+    A company id comes from a sequence, so a setup that died after the company database was seeded but before the
+    platform rows were committed leaves rows for an id that no registered company owns. On the retry the company has a
+    NEW id and finds those rows in the (already existing) database. Rows of ids that are not registered companies and
+    consist ONLY of what provisioning itself seeds (owner login, owner person, company profile, starter policies) are
+    removed. Anything else is refused with a clear error: the data of a registered company, or real business data,
+    is never touched. Returns the number of stale company ids cleaned."""
+    engine = create_async_engine(to_async_pg_url(tenant_db_url))
+    try:
+        async with engine.begin() as conn:
+            stale: set[int] = set()
+            for table in ("company_profile", "people", "tenant_users"):
+                rows = await conn.execute(
+                    text(f"SELECT DISTINCT tenant_id FROM {table} WHERE tenant_id <> :tid"), {"tid": tenant_id}
+                )
+                stale |= {int(r[0]) for r in rows}
+            if not stale:
+                return 0
+            registered = (
+                await db.execute(select(PlatformTenant.id).where(PlatformTenant.id.in_(stale)))
+            ).scalars().all()
+            if registered:
+                raise InterruptedSetupConflict(
+                    f"this database already holds data of registered company id(s) {sorted(registered)}; refusing to reuse it"
+                )
+            tenant_tables = [
+                r[0]
+                for r in await conn.execute(
+                    text(
+                        "SELECT table_name FROM information_schema.columns "
+                        "WHERE table_schema = 'public' AND column_name = 'tenant_id' ORDER BY table_name"
+                    )
+                )
+            ]
+            for table in tenant_tables:
+                if table in _PROVISIONING_SEED_TABLES:
+                    continue
+                n = (
+                    await conn.execute(
+                        text(f"SELECT count(*) FROM {table} WHERE tenant_id = ANY(:ids)"), {"ids": sorted(stale)}
+                    )
+                ).scalar_one()
+                if n:
+                    raise InterruptedSetupConflict(
+                        f"leftover company id(s) {sorted(stale)} own {n} row(s) in {table}: real data, not provisioning residue"
+                    )
+            ids = sorted(stale)
+            await conn.execute(
+                text(
+                    "DELETE FROM rbac_policy_cells WHERE policy_id IN (SELECT id FROM rbac_policies WHERE tenant_id = ANY(:ids))"
+                ),
+                {"ids": ids},
+            )
+            for table in ("rbac_policies", "tenant_users", "people", "company_profile"):
+                await conn.execute(text(f"DELETE FROM {table} WHERE tenant_id = ANY(:ids)"), {"ids": ids})
+            logger.warning("provisioning: removed residue of interrupted setup for company id(s) %s", ids)
+            return len(ids)
     finally:
         await engine.dispose()
 

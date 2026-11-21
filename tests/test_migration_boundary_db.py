@@ -447,3 +447,76 @@ async def test_operator_provision_endpoint_uses_the_canonical_path_and_recovers(
         with admin.connect() as c:
             c.execute(text(f'DROP DATABASE IF EXISTS "tenant_{slug}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.mark.asyncio
+async def test_signup_retry_after_a_crash_between_database_seed_and_platform_commit(monkeypatch):
+    """The company id comes from a sequence, so a setup killed after the company database was seeded (platform rows never
+    committed) gets a NEW id on retry and meets the old rows in the existing database. The retry must succeed, clean the
+    residue, and never touch a registered company's data or real business data (10: recovery from interruption)."""
+    from app.core.database import AsyncSessionLocal
+    from app.models.platform import PlatformTenant
+    from app.services import tenant_provisioning as tp
+    from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS
+
+    sfx = uuid.uuid4().hex[:6]
+    slug = f"archr{sfx}"
+    email = f"owner-r-{sfx}@example.test"
+    admin = create_engine(_admin_url(), isolation_level="AUTOCOMMIT")
+    try:
+        # attempt 1: provisioning completes in the company database, then the process dies before the platform commit
+        async with AsyncSessionLocal() as db:
+            first = await _provision(db, slug, email)
+            first_id = first.id
+            await db.rollback()  # <- the crash: nothing of the platform side is committed
+        async with AsyncSessionLocal() as db:
+            assert (await db.execute(select(PlatformTenant).where(PlatformTenant.slug == slug))).scalar_one_or_none() is None
+        url = _db_url(f"tenant_{slug}")
+        eng = create_engine(to_sync_pg_url(url))
+        with eng.connect() as c:
+            assert {r[0] for r in c.execute(text("select distinct tenant_id from people"))} == {first_id}  # residue exists
+
+        # attempt 2: the user retries the same signup
+        async with AsyncSessionLocal() as db:
+            second = await _provision(db, slug, email)
+            await db.commit()
+            assert second.id != first_id and second.db_status == "READY"
+        with eng.connect() as c:
+            for table in ("people", "tenant_users", "company_profile", "rbac_policies"):
+                assert {r[0] for r in c.execute(text(f"select distinct tenant_id from {table}"))} == {second.id}, table
+            assert c.execute(text("select count(*) from people")).scalar_one() == 1
+            assert c.execute(text("select count(*) from tenant_users")).scalar_one() == 1
+            assert c.execute(text("select count(*) from rbac_policies")).scalar_one() == len(STARTER_POLICY_SPECS)
+            assert c.execute(text("select count(*) from rbac_policy_cells")).scalar_one() > 0
+
+        # a leftover id that owns REAL business data is refused, not deleted
+        with eng.begin() as c:
+            c.execute(text("insert into tenant_dispatch_numbering (tenant_id, trip_number_prefix, prefix_locked_at, next_numeric) values (987654, 'PYT', now(), 10001)"))
+            c.execute(text("insert into company_profile (tenant_id, legal_name) values (987654, 'ghost')"))
+        async with AsyncSessionLocal() as db:
+            with pytest.raises(tp.InterruptedSetupConflict):
+                await tp._reclaim_interrupted_setup_rows(url, second.id, db)
+        with eng.connect() as c:
+            assert c.execute(text("select count(*) from company_profile where tenant_id = 987654")).scalar_one() == 1
+        with eng.begin() as c:
+            c.execute(text("delete from tenant_dispatch_numbering where tenant_id = 987654"))
+            c.execute(text("delete from company_profile where tenant_id = 987654"))
+
+        # a leftover id that belongs to a REGISTERED company is refused
+        async with AsyncSessionLocal() as db:
+            other = PlatformTenant(name=f"TEST-{slug}-other", slug=f"{slug}x", status="ACTIVE", db_status="READY", country_code="US", tenant_auth_mode="tenant")
+            db.add(other)
+            await db.commit()
+            other_id = other.id
+        with eng.begin() as c:
+            c.execute(text("insert into company_profile (tenant_id, legal_name) values (:t, 'registered')"), {"t": other_id})
+        async with AsyncSessionLocal() as db:
+            with pytest.raises(tp.InterruptedSetupConflict):
+                await tp._reclaim_interrupted_setup_rows(url, second.id, db)
+        with eng.connect() as c:
+            assert c.execute(text("select count(*) from company_profile where tenant_id = :t"), {"t": other_id}).scalar_one() == 1
+        eng.dispose()
+    finally:
+        with admin.connect() as c:
+            c.execute(text(f'DROP DATABASE IF EXISTS "tenant_{slug}" WITH (FORCE)'))
+        admin.dispose()
