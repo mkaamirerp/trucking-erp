@@ -26,10 +26,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 from app.models.enums import (
     GrossCalcType,
-    OverrideType,
-    PayDocumentType,
     PayeeType,
-    Responsibility,
     SettlementFrequency,
     WorkerType,
 )
@@ -116,97 +113,6 @@ class CompensationProfile(Base):
         Boolean, nullable=False, default=False, server_default="false"
     )
 
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
-    )
-
-
-class ChargeCategory(Base):
-    __tablename__ = "charge_categories"
-    __table_args__ = (UniqueConstraint("tenant_id", "code", name="uq_charge_code"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    code: Mapped[str] = mapped_column(Text, nullable=False)
-    name: Mapped[str] = mapped_column(Text, nullable=False)
-    default_responsibility: Mapped[Responsibility] = mapped_column(
-        SAEnum(Responsibility, name="responsibility", native_enum=True),
-        nullable=False,
-        default=Responsibility.WORKER,
-        server_default=Responsibility.WORKER.value,
-    )
-    requires_document: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
-    )
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
-    )
-
-
-class PayRunOverride(Base):
-    __tablename__ = "pay_run_overrides"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    pay_run_id: Mapped[int] = mapped_column(Integer, ForeignKey("pay_runs.id", ondelete="CASCADE"), nullable=False)
-    override_type: Mapped[OverrideType] = mapped_column(
-        SAEnum(OverrideType, name="override_type", native_enum=True), nullable=False
-    )
-    before_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    after_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    reason: Mapped[str] = mapped_column(Text, nullable=False)
-    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
-    )
-
-
-class PayDocument(Base):
-    __tablename__ = "pay_documents"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    pay_run_id: Mapped[int] = mapped_column(Integer, ForeignKey("pay_runs.id", ondelete="CASCADE"), nullable=False)
-    payee_id: Mapped[int] = mapped_column(Integer, ForeignKey("payees.id", ondelete="RESTRICT"), nullable=False)
-    document_type: Mapped[PayDocumentType] = mapped_column(
-        SAEnum(PayDocumentType, name="pay_document_type", native_enum=True), nullable=False
-    )
-    file_storage_key: Mapped[str] = mapped_column(Text, nullable=False)
-    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
-    sha256: Mapped[str | None] = mapped_column(Text, nullable=True)
-    generated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
-    )
-    generated_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
-
-
-class PayoutRail(Base):
-    __tablename__ = "payout_rails"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    code: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
-    name: Mapped[str] = mapped_column(Text, nullable=False)
-    supports_connector: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
-
-
-class PayeePayoutPreference(Base):
-    __tablename__ = "payee_payout_preferences"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    payee_id: Mapped[int] = mapped_column(Integer, ForeignKey("payees.id", ondelete="CASCADE"), nullable=False, index=True)
-    payout_rail_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("payout_rails.id", ondelete="RESTRICT"), nullable=False, index=True
-    )
-    label: Mapped[str] = mapped_column(Text, nullable=False)
-    details_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=datetime.utcnow, server_default="now()"
     )

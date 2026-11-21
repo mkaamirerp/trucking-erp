@@ -135,8 +135,6 @@ TENANT_CREATED = frozenset({
     "pay_entries",
     "pay_periods",
     "pay_profiles",
-    "pay_run_items",
-    "pay_runs",
     "payees",
     "people",
     "people_document_files",
@@ -182,22 +180,14 @@ TENANT_CREATED = frozenset({
 # ---- make a schema comparison pass. (2026-11-21: nine unreferenced models of this group were deleted from code.) When the design is approved the table moves to TENANT_CREATED in the same commit
 # ---- as its Tenant migration; if the design drops it, it moves to TENANT_RETIRED (or is deleted from here with its
 # ---- model). Nothing else in the migration architecture changes.
-TENANT_AWAITING_APPROVAL = frozenset({
-    # Still referenced by app/routers/pay_runs.py (queries these tables, which do not exist yet), so the models stay
-    # until the Compensation/Payroll design decides the endpoints. Never created by autogenerate.
-    "charge_categories",
-    "pay_documents",
-    "pay_run_overrides",
-    "payee_payout_preferences",
-    "payout_rails",
-})
+TENANT_AWAITING_APPROVAL: frozenset[str] = frozenset()  # empty on 2026-11-21: the 5 payroll models were removed with pay_runs.py
 
 TENANT_TABLES = TENANT_CREATED | TENANT_AWAITING_APPROVAL
 
 # ---- Tenant DB: tables that EXIST (created by migrations) whose model has been changed ahead of the database for the
 # ---- Compensation/Payroll redesign. Autogenerate does not compare them until the design is approved and its migration
 # ---- written (then remove the table from this set in the same commit).
-TENANT_MODEL_AHEAD_PENDING_DESIGN = frozenset({"pay_runs", "pay_run_items"})
+TENANT_MODEL_AHEAD_PENDING_DESIGN: frozenset[str] = frozenset()  # empty on 2026-11-21
 
 # ---- Tenant DB: tables historical tenant migrations created and later dropped (People / Driver-is-a-role cleanup,
 # ---- legacy lanes, Load Lab). Not in a freshly built or live tenant database. A NEW migration must never touch them.
@@ -206,7 +196,8 @@ TENANT_RETIRED = frozenset({
     "driver_phones", "driver_phones_old", "driver_profiles", "drivers", "employee_roles", "employees",
     "load_lab_extraction_runs", "load_lab_field_learning_events", "load_lab_promote_audits",
     "tenant_workspace_members", "tenants", "user_roles", "users",
-    "permissions", "role_permissions", "roles",  # dropped by td01_drop_unused_role_tables
+    "permissions", "role_permissions", "roles",  # old seed tables (tenant_id=1), not in tenant_baseline
+    "pay_runs", "pay_run_items",  # removed 2026-11-21 with the pay-runs router; payroll is being redesigned
 })
 
 # Runtime-named history tables: migration b8f9cfe34f1b renames `employees` to employees_legacy_<UTC date> at run time and

@@ -76,46 +76,6 @@ class TestCompanySetupDocumentTenantIsolation:
         assert "tenant" in resp.json().get("detail", "").lower()
 
 
-class TestPayDocumentTenantIsolation:
-    """GET /api/v1/payroll/documents/{id}/download must return doc only for owning tenant."""
-
-    @pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
-    async def test_404_when_doc_not_owned_by_tenant(self, client, authed_tenant_admin) -> None:
-        """Authenticated tenant admin: a document id outside this tenant is not found (no existence leak)."""
-        from sqlalchemy import text
-        from sqlalchemy.ext.asyncio import create_async_engine
-
-        from app.core.db_url import to_async_pg_url
-
-        raw = os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
-        if not raw:
-            pytest.skip("tenant DB URL required")
-        engine = create_async_engine(to_async_pg_url(raw))
-        try:
-            async with engine.connect() as conn:
-                installed = await conn.scalar(text("SELECT to_regclass('public.pay_documents') IS NOT NULL"))
-        finally:
-            await engine.dispose()
-        if not installed:
-            pytest.xfail("STOP-GATE: pay_documents is not installed in this tenant schema (ORM/DB drift)")
-        resp = await client.get(
-            "/api/v1/payroll/documents/999999991/download",
-            headers={"host": INTEGRATION_AUTH_HOST},
-        )
-        assert resp.status_code == 404, resp.text
-
-    @pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
-    async def test_401_without_authentication(self, client) -> None:
-        from app.main import app
-
-        assert not app.dependency_overrides
-        resp = await client.get(
-            "/api/v1/payroll/documents/999999991/download",
-            headers={"host": INTEGRATION_AUTH_HOST},
-        )
-        assert resp.status_code == 401, resp.text
-
-
 class TestApplicantFileTenantIsolation:
     """Applicant file endpoints must resolve tenant from token and reject cross-tenant access."""
 

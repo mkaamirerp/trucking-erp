@@ -47,7 +47,7 @@ fi
 echo ""
 echo "Step 3: Checking People lifecycle migration (read-only; no independent DDL)..."
 # Slice 1: people.status ACTIVE|SUSPENDED|DISABLED is owned exclusively by the
-# pinned Alembic revision people_lifecycle_status_x5.
+# the Tenant head.
 # This script must NOT create, backfill, or partially repair that schema.
 
 HAS_PEOPLE_STATUS=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM information_schema.columns WHERE table_name='people' AND column_name='status';\"" 2>/dev/null || echo "0")
@@ -73,7 +73,7 @@ if [[ "$LIFECYCLE_OK" == "0" ]]; then
   echo "STOP: People lifecycle schema is incomplete on $TENANT_DB."
   echo "Do not use this script to invent lifecycle DDL."
   echo "Apply the approved pinned tenant revision via the container wrapper, e.g.:"
-  echo "  docker exec truckerp-api bash -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && bash scripts/tenant_upgrade_revision.sh people_lifecycle_status_x5'"
+  echo "  docker exec truckerp-api bash -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && bash scripts/tenant_upgrade_head.sh'"
   exit 1
 fi
 

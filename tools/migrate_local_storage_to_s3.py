@@ -112,7 +112,6 @@ async def _collect_tenant_records(
     """Collect storage_key records from a tenant DB."""
     from sqlalchemy import select, text
     from app.models.driver_document_file import DriverDocumentFile
-    from app.models.payee import PayDocument
     from app.models.person_application import PersonApplication
 
     records: list[FileRecord] = []
@@ -128,17 +127,6 @@ async def _collect_tenant_records(
                 module="driver_docs",
                 tenant_slug=tenant_slug,
                 source="driver_document_files.storage_key",
-            ))
-
-    # pay_documents.file_storage_key
-    result = await session.execute(select(PayDocument.file_storage_key))
-    for (key,) in result:
-        if key and key.strip():
-            records.append(FileRecord(
-                storage_key=key.strip(),
-                module="pay_documents",
-                tenant_slug=tenant_slug,
-                source="pay_documents.file_storage_key",
             ))
 
     # person_applications.intake_payload: files (CDL) and documents

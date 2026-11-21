@@ -41,11 +41,7 @@ export const OPS = {
   /** Load workspace with intake context (same page as LOAD_DETAIL, plus query). */
   LOAD_WORKSPACE_INTAKE: (loadId: number | string, emailThreadId: number | string) =>
     `/loads/${loadId}?intakeThread=${encodeURIComponent(String(emailThreadId))}`,
-  PAY_RUNS: "/payroll/pay-runs",
-  PAY_RUN_NEW: "/payroll/pay-runs/new",
-  PAY_RUN_DETAIL: (id: number | string) => `/payroll/pay-runs/${id}`,
   PAY_PERIODS: "/payroll/pay-periods",
-  DOCUMENTS: "/payroll/documents",
   FUEL: "/fuel",
   FUEL_PROVIDERS: "/fuel/providers",
   FUEL_REVIEW: "/fuel/review",

@@ -16,11 +16,6 @@ from app.models.tenant_auth import TenantUser, TenantUserInvite
 from app.models.payee import (
     Payee,
     CompensationProfile,
-    ChargeCategory,
-    PayRunOverride,
-    PayDocument,
-    PayoutRail,
-    PayeePayoutPreference,
 )
 from app.models.broker import Broker, BrokerAlias, BrokerContact, BrokerDomain, BrokerKnownSender
 from app.models.customs_broker import CustomsBroker, CustomsBrokerContact, LoadCustomsSnapshot
@@ -88,4 +83,4 @@ from app.models.toll import (
 )
 
 # Payroll foundations (B6)
-from app.models.payroll import PayPeriod, PayProfile, PayEntry, PayRun, PayRunItem
+from app.models.payroll import PayPeriod, PayProfile, PayEntry

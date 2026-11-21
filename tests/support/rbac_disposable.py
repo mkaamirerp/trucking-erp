@@ -252,51 +252,6 @@ def assert_rbac_schema_absent(engine: Engine) -> None:
     assert RBAC_TABLES.isdisjoint(names)
 
 
-def prove_rbac_migration_lineage(
-    admin_url: str,
-    revision: str,
-    down_revision: str,
-) -> None:
-    with temporary_check_database(admin_url=admin_url) as tenant_sync_url:
-        async_url = _async_tenant_url(tenant_sync_url)
-        env = {
-            "ALEMBIC_TENANT_DATABASE_URL": async_url,
-            "TENANT_DATABASE_URL": async_url,
-        }
-        up1 = alembic_tenant(env, "upgrade", revision)
-        assert up1.returncode == 0, up1.stderr or up1.stdout
-
-        engine = create_engine(tenant_sync_url)
-        try:
-            assert_rbac_schema_present(engine)
-            with engine.connect() as conn:
-                current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                assert current == revision
-        finally:
-            engine.dispose()
-
-        down = alembic_tenant(env, "downgrade", down_revision)
-        assert down.returncode == 0, down.stderr or down.stdout
-
-        engine = create_engine(tenant_sync_url)
-        try:
-            assert_rbac_schema_absent(engine)
-        finally:
-            engine.dispose()
-
-        up2 = alembic_tenant(env, "upgrade", revision)
-        assert up2.returncode == 0, up2.stderr or up2.stdout
-
-        engine = create_engine(tenant_sync_url)
-        try:
-            assert_rbac_schema_present(engine)
-            with engine.connect() as conn:
-                current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                assert current == revision
-        finally:
-            engine.dispose()
-
-
 @pytest.fixture(scope="module")
 def postgres_admin_url() -> str:
     os.environ.setdefault("TRUCKERP_DEV_PLAYGROUND", "1")
@@ -336,7 +291,7 @@ def disposable_tenant_db(postgres_admin_url: str) -> Iterator[tuple[str, session
             "ALEMBIC_TENANT_DATABASE_URL": async_url,
             "TENANT_DATABASE_URL": async_url,
         }
-        result = alembic_tenant(env, "upgrade", "rbac_policy_foundation_x5")
+        result = alembic_tenant(env, "upgrade", "head")
         assert result.returncode == 0, result.stderr or result.stdout
         engine = create_engine(tenant_sync_url)
         factory = sessionmaker(bind=engine)

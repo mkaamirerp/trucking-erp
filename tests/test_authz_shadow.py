@@ -155,7 +155,7 @@ def test_people_and_payroll_reads_stay_pending() -> None:
         "/api/v1/people",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
-    payroll = _eval("TENANT_ADMIN", "GET", "/api/v1/payroll/pay-runs")
+    payroll = _eval("TENANT_ADMIN", "GET", "/api/v1/payroll/pay-periods")
     assert people.outcome is ShadowOutcome.PENDING_OWNER_APPROVAL
     assert people.existing is ExistingCode.ALLOW
     assert people.casbin is ShadowCasbin.PENDING

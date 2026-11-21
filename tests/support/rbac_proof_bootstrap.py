@@ -27,8 +27,10 @@ from tests.support.rbac_disposable import (
 
 _SLUG = "rbacapi"
 _NO_RBAC_SLUG = "rbacapinorbac"
-_MIGRATION_RBAC = "rbac_policy_foundation_x5"
-_MIGRATION_PRE_RBAC = "dispatch_cp3_trip_movement_route_x5"
+from app.core.config import settings as _settings
+
+_MIGRATION_RBAC = _settings.tenant_alembic_target_rev  # the single Tenant head
+_MIGRATION_PRE_RBAC = _settings.tenant_alembic_target_rev
 ADMIN_EMAIL = "rbac-proof-admin@truckerp.me"
 PROOF_PASSWORD = os.environ.get("RBAC_PROOF_PASSWORD", "RbacProof2026!")
 
@@ -63,6 +65,10 @@ def bootstrap_proof_world(stack: ExitStack) -> dict:
     up_nr = alembic_tenant(env_nr, "upgrade", _MIGRATION_PRE_RBAC)
     if up_nr.returncode != 0:
         raise RuntimeError(up_nr.stderr or up_nr.stdout)
+    # the "company without RBAC" is a fully migrated database whose rbac_* tables are dropped
+    from tests.support.rbac_admin_api_world import _drop_rbac_tables
+
+    _drop_rbac_tables(norbac_sync)
 
     pw_hash = hash_password(PROOF_PASSWORD)
     engine = create_engine(to_sync_pg_url(platform_url), pool_pre_ping=True)

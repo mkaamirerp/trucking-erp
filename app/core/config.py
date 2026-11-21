@@ -64,9 +64,9 @@ class Settings(BaseSettings):
     # Tenant DB app user credentials (shared, no per-tenant secrets stored in DB)
     tenant_db_app_user: str | None = None
     tenant_db_app_password: str | None = None
-    # New tenant DBs stop at people_user_id_x5 (x5 People schema: user_id, credentials, documents, tenant_users.person_id).
-    # Do not use "head" while FMP and x5 sibling heads both exist; provisioning must not apply both lineages.
-    tenant_alembic_target_rev: str = "td01_drop_unused_role_tables"
+    # New company databases are created at the single Tenant head (alembic_tenant/, root tenant_baseline).
+    # Move this pin together with every new Tenant migration (tests/test_tenant_single_line_migration_graph.py enforces it).
+    tenant_alembic_target_rev: str = "tenant_baseline"
     # Auth. No hardcoded JWT default — production/staging fail closed in enforce_jwt_secret_policy().
     jwt_secret: str | None = None
     jwt_algorithm: str = "HS256"

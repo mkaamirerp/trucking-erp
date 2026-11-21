@@ -18,7 +18,6 @@ from app.db.migration_boundary import (
     analyze_revision_file,
     check_analysis,
     make_include_object,
-    scan_repo,
     unanalyzable_findings,
 )
 from tools.check_migration_boundary import problems
@@ -83,9 +82,19 @@ def test_include_object_tenant_side():
     assert f(_Idx("platform_gmail_mailbox_index"), "ix", "index", False, None) is False
     assert f(_Idx("people"), "ix", "index", False, None) is False
     assert f(_Idx("people"), "first_name", "column", False, None) is True
-    assert f(None, "charge_categories", "table", False, None) is False  # model awaiting design approval: never created
-    assert f(None, "pay_runs", "table", False, None) is False  # model ahead of the DB for the payroll redesign: not compared
     assert f(None, "rbac_policies", "table", True, None) is False  # reflected, no model (hand-written SQL): never dropped
+
+
+def test_include_object_never_creates_models_awaiting_approval_or_compares_models_ahead_of_the_db(monkeypatch):
+    import app.db.migration_boundary as mb
+
+    monkeypatch.setattr(mb, "TENANT_AWAITING_APPROVAL", frozenset({"loads"}))
+    monkeypatch.setattr(mb, "TENANT_MODEL_AHEAD_PENDING_DESIGN", frozenset({"trips"}))
+    f = make_include_object("tenant")
+    assert f(None, "loads", "table", False, None) is False  # a model in code is not an approved table
+    assert f(_Idx("loads"), "x", "column", False, None) is False
+    assert f(None, "trips", "table", False, None) is False  # model ahead of the DB for a redesign: not compared
+    assert f(None, "people", "table", False, None) is True
 
 
 @pytest.mark.parametrize("side", ["platform", "tenant"])
@@ -106,26 +115,10 @@ def test_all_existing_migrations_respect_the_boundary_and_baseline():
     assert problems(ROOT) == []
 
 
-def test_platform_track_is_fully_analyzable_no_exemptions():
-    _, unanalyzed = scan_repo(ROOT)
-    assert [k for k, v in unanalyzed.items() if v["side"] == "platform"] == []
+def test_both_tracks_are_fully_analyzable_no_exemptions():
+    from app.db.migration_boundary import scan_repo
 
-
-@pytest.mark.parametrize(
-    "rev,table",
-    [
-        ("b9a8c7d6e5f4_broker_platform_global_link", "brokers"),
-        ("a5b6c7d8e9f0_add_people_platform_user_id", "people"),
-    ],
-)
-def test_named_tenant_migrations_touch_only_their_own_tenant_table(rev, table):
-    """These two names contain 'platform' but only add a logical-id column to a tenant table (no FK, no platform table)."""
-    a = analyze_revision_file(ROOT / "alembic_tenant" / "versions" / f"{rev}.py")
-    assert set(a.tables) == {table}
-    assert a.fk_targets == {}
-    assert check_analysis(a, "tenant") == []
-    assert unanalyzable_findings(a) == []
-    print(f"BOUNDARY {rev}: tables={sorted(a.tables)} fk={sorted(a.fk_targets)} -> PASS")
+    assert scan_repo(ROOT) == []  # boundary, analyzability and no application-code imports, for both tracks
 
 
 # ---- deliberately wrong migrations are rejected ---------------------------------------------------------------------
@@ -200,70 +193,60 @@ def test_unanalyzable_operations_are_reported_not_passed(tmp_path):
             for name in ("a", "b"):
                 op.drop_table(name)
             op.execute(f"ALTER TABLE {t} ADD COLUMN z int")
-            op.execute("CREATE FUNCTION f() RETURNS int AS $$ select 1 $$ LANGUAGE sql")
+            op.execute("DO $$ BEGIN PERFORM 1; END $$")
             op.some_new_operation("loads")
     """)
     found = unanalyzable_findings(a)
-    assert len(found) == 4, found
+    assert len(found) == 4, found  # dynamic drop_table, f-string SQL, DO block, unknown operation
 
 
 def _copy_tree(tmp_path):
     import shutil
 
-    for d in ("alembic_platform/versions", "alembic_tenant/versions", "tests/data"):
+    for d in ("alembic_platform/versions", "alembic_tenant/versions"):
         shutil.copytree(ROOT / d, tmp_path / d)
-    for p in (ROOT / "alembic_tenant").glob("*.py"):
-        shutil.copy(p, tmp_path / "alembic_tenant" / p.name)
-    (tmp_path / "app/services").mkdir(parents=True)
-    shutil.copy(ROOT / "app/services/trip_mirror_catchup.py", tmp_path / "app/services/trip_mirror_catchup.py")
 
 
-def test_new_unreviewed_file_and_a_returning_legacy_tree_fail_the_check(tmp_path):
+def test_unanalyzable_new_file_import_of_app_code_and_a_returning_legacy_tree_fail_the_check(tmp_path):
     _copy_tree(tmp_path)
     assert problems(tmp_path) == []
-    new = tmp_path / "alembic_tenant" / "versions" / "zz_new.py"
-    new.write_text('from alembic import op\n\ndef upgrade():\n    op.execute(f"ALTER TABLE {name} ADD COLUMN a int")\n')
-    assert any("zz_new.py" in m and "not in the reviewed baseline" in m for m in problems(tmp_path))
-    new.unlink()
+    bad = tmp_path / "alembic_tenant" / "versions" / "zz_new.py"
+    bad.write_text('from alembic import op\n\ndef upgrade():\n    op.execute(f"ALTER TABLE {name} ADD COLUMN a int")\n')
+    assert any("zz_new.py" in m and "cannot be analyzed" not in m and "f-string" in m for m in problems(tmp_path))
+    bad.write_text("from app.services.trip_mirror_catchup import SQL_X\n\ndef upgrade():\n    pass\n")
+    assert any("imports application code" in m for m in problems(tmp_path))
+    bad.unlink()
     (tmp_path / "alembic.ini").write_text("[alembic]\n")
     assert any("alembic.ini: must not exist" in m for m in problems(tmp_path))
 
 
-def test_unaudited_or_edited_exception_is_caught(tmp_path):
-    import json
-
-    _copy_tree(tmp_path)
-    audit_path = tmp_path / "tests/data/migration_boundary_audit.json"
-    data = json.loads(audit_path.read_text())
-    victim = next(iter(data["files"]))
-    data["files"][victim]["status"] = "UNAUDITED"
-    audit_path.write_text(json.dumps(data))
-    assert any(victim in m and "NOT AUDITED" in m for m in problems(tmp_path))
-    audit_path.write_text(json.dumps({"files": {k: v for k, v in data["files"].items() if k != victim}}))
-    assert any(victim in m and "NOT AUDITED" in m for m in problems(tmp_path))
-
-
-def test_migration_importing_application_code_is_pinned_to_that_code():
-    import json
-
-    audit = json.loads((ROOT / "tests/data/migration_boundary_audit.json").read_text())["files"]
-    deps = [dep for a in audit.values() for dep in a.get("external_dependency", {})]
-    assert deps == ["app/services/trip_mirror_catchup.py"]
-    # no OTHER migration may import application code (it would make history depend on live code)
-    import re
-
-    offenders = []
-    for d in ("alembic_tenant", "alembic_platform/versions"):
-        for p in (ROOT / d).rglob("*.py"):
-            if p.name == "env.py":
-                continue
-            if re.search(r"^\s*(?:from|import)\s+app\b", p.read_text(), re.M) and p.name != "y1a2b3c4d5e4_trip_mirror_catchup_missing_dispatch.py":
-                offenders.append(str(p.relative_to(ROOT)))
-    assert offenders == []
+def test_function_and_trigger_sql_is_analyzed_but_do_blocks_are_rejected(tmp_path):
+    ok = _analyze(tmp_path, """
+        from alembic import op
+        def upgrade():
+            op.execute(\"\"\"
+            CREATE FUNCTION f() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;
+            \"\"\")
+            op.execute("CREATE TRIGGER t BEFORE UPDATE ON people FOR EACH ROW EXECUTE PROCEDURE f()")
+    """)
+    assert unanalyzable_findings(ok) == [] and set(ok.tables) == {"people"}
+    bad = _analyze(tmp_path, """
+        from alembic import op
+        def upgrade():
+            op.execute("DO $$ BEGIN PERFORM 1; END $$")
+    """)
+    assert len(unanalyzable_findings(bad)) == 1
+    cross = _analyze(tmp_path, """
+        from alembic import op
+        def upgrade():
+            op.execute("CREATE TRIGGER t BEFORE UPDATE ON platform_tenants FOR EACH ROW EXECUTE PROCEDURE f()")
+    """)
+    assert "Platform table 'platform_tenants'" in check_analysis(cross, "tenant")[0]
 
 
 def test_platform_line_is_one_baseline_root_and_no_legacy_tree_exists():
     assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["platform_baseline_0050.py"]
+    assert sorted(p.name for p in (ROOT / "alembic_tenant/versions").glob("*.py")) == ["tenant_baseline.py"]
     for stray in ("alembic.ini", "alembic/versions", "alembic_platform/history"):
         assert not (ROOT / stray).exists(), stray
 

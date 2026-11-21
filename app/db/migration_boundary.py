@@ -155,9 +155,11 @@ _SQL_TABLE_PATTERNS = [
         re.I,
     ),
     re.compile(r"^\s*COMMENT\s+ON\s+(?:TABLE|COLUMN)\s+(" + _ID + ")", re.I),
+    # CREATE TRIGGER name BEFORE|AFTER|INSTEAD OF <events> ON <table> ...
+    re.compile(r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+\S+\s+(?:BEFORE|AFTER|INSTEAD\s+OF)\s+.*?\sON\s+(" + _ID + ")", re.I | re.S),
 ]
 _SQL_NO_TABLE = re.compile(
-    r"^\s*(?:DROP\s+(?:INDEX|SEQUENCE|TYPE|CONSTRAINT)|CREATE\s+(?:SEQUENCE|TYPE|EXTENSION)|ALTER\s+(?:SEQUENCE|TYPE)|"
+    r"^\s*(?:DROP\s+(?:INDEX|SEQUENCE|TYPE|CONSTRAINT|FUNCTION|TRIGGER)|CREATE\s+(?:OR\s+REPLACE\s+)?(?:SEQUENCE|TYPE|EXTENSION|FUNCTION)|ALTER\s+(?:SEQUENCE|TYPE)|"
     r"SELECT|SET\s|SHOW\s|LOCK\s+TABLE|RESET\s)",
     re.I,
 )
@@ -326,9 +328,11 @@ class _Visitor(ast.NodeVisitor):
         if sql is None:
             self._bad(node.lineno, "execute(): SQL is not a literal string (f-string, variable or expression)")
             return
-        if re.search(r"\$\$|\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:FUNCTION|TRIGGER|PROCEDURE|VIEW)\b|\bDO\s+\$", sql, re.I):
-            self._bad(node.lineno, "execute(): procedural SQL (DO/FUNCTION/TRIGGER/VIEW) cannot be analyzed")
+        if re.search(r"\bDO\s+(?:\$|LANGUAGE)|\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:PROCEDURE|VIEW|MATERIALIZED)\b", sql, re.I):
+            self._bad(node.lineno, "execute(): DO block / procedure / view cannot be analyzed")
             return
+        # dollar-quoted function bodies cannot reach another database; only the statement shape is checked
+        sql = re.sub(r"\$\$.*?\$\$", "$$BODY$$", sql, flags=re.S)
         for stmt in _split_sql(sql):
             matched = False
             for pat in _SQL_TABLE_PATTERNS:
@@ -398,7 +402,6 @@ TRACKS: dict[str, tuple[str, ...]] = {
     # the tenant line keeps shared DDL helpers next to env.py (alembic_tenant/*_ddl.py); they are part of the line.
     "tenant": ("alembic_tenant/versions", "alembic_tenant"),
 }
-BASELINE_PATH = "tests/data/migration_boundary_baseline.json"
 
 
 def track_files(root: Path, side: str) -> list[Path]:
@@ -412,22 +415,23 @@ def _rel(root: Path, p: Path) -> str:
     return str(p.relative_to(root))
 
 
-def scan_repo(root: str | Path) -> tuple[list[str], dict[str, dict]]:
-    """Return (boundary violations, {relative file: {sha256, side, findings}} for files with unanalyzable operations)."""
+def scan_repo(root: str | Path) -> list[str]:
+    """Every problem in the migration tracks (empty list = clean): boundary violations, operations that cannot be
+    analyzed (no exemptions), and migrations importing application code (history must not depend on live code)."""
     root = Path(root)
-    violations: list[str] = []
-    unanalyzed: dict[str, dict] = {}
+    problems: list[str] = []
     for side in SIDES:
         for p in track_files(root, side):
             a = analyze_revision_file(p)
             a.path = _rel(root, p)
-            violations += check_analysis(a, side)
-            if a.unanalyzable:
-                unanalyzed[a.path] = {"sha256": a.sha256, "side": side, "findings": len(a.unanalyzable)}
-    return violations, unanalyzed
-
-
-def frozen_hashes(root: str | Path, rel_dir: str) -> dict[str, str]:
-    root = Path(root)
-    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root / rel_dir).glob("*.py"))}
-
+            problems += check_analysis(a, side)
+            problems += unanalyzable_findings(a)
+            for node in ast.walk(ast.parse(p.read_text(encoding="utf-8"))):
+                mod = None
+                if isinstance(node, ast.ImportFrom) and node.level == 0:
+                    mod = node.module or ""
+                elif isinstance(node, ast.Import):
+                    mod = next((n.name for n in node.names if n.name.split(".")[0] == "app"), None)
+                if mod and mod.split(".")[0] == "app":
+                    problems.append(f"{a.path}:{node.lineno}: migration imports application code ({mod}); history must not depend on live code")
+    return problems

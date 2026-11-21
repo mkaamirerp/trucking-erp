@@ -34,7 +34,6 @@ from app.routers.platform_diagnostics import router as platform_diagnostics_rout
 from app.routers.platform_testing import router as platform_testing_router
 from app.routers.meta import router as meta_router
 from app.routers.payroll import router as payroll_router
-from app.routers.pay_runs import router as pay_runs_router
 from app.routers.me import router as me_router
 from app.routers.auth import router as auth_router
 from app.routers.brokers import router as brokers_router
@@ -182,7 +181,6 @@ app.include_router(application_onboarding_admin_router)
 app.include_router(application_onboarding_router)
 app.include_router(meta_router)
 app.include_router(payroll_router)
-app.include_router(pay_runs_router)
 app.include_router(me_router)
 app.include_router(auth_router)
 app.include_router(brokers_router, prefix="/api/v1")

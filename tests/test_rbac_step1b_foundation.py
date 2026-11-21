@@ -15,7 +15,7 @@ from app.models.rbac_policy import RbacPolicy, RbacPolicyCell
 from tests.support.rbac_disposable import (
     disposable_tenant_db,
     postgres_admin_url,
-    prove_rbac_migration_lineage,
+    
 )
 
 
@@ -26,14 +26,6 @@ def _require_playground():
 
     if not dev_playground_enabled():
         pytest.fail("TRUCKERP_DEV_PLAYGROUND=1 is required for RBAC disposable DB tests")
-
-
-def test_rbac_migration_x5_lineage_proves_upgrade_downgrade(_require_playground, postgres_admin_url: str) -> None:
-    prove_rbac_migration_lineage(
-        postgres_admin_url,
-        revision="rbac_policy_foundation_x5",
-        down_revision="dispatch_cp3_trip_movement_route_x5",
-    )
 
 
 def test_seed_creates_eight_policies_matching_mockup(disposable_tenant_db) -> None:

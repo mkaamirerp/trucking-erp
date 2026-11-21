@@ -1,7 +1,7 @@
 """Compensation is saved at the final approval in both hiring modes, for any application type (throwaway DB only).
 
 Owner 2026-11-20: the approver picks the employment type (company driver / owner-operator) and the pay terms that apply
-to this hire; nothing depends on the Driver job role or on Driver Setup. Uses the tables created by revision pc01.
+to this hire; nothing depends on the Driver job role or on Driver Setup. Uses the payees / compensation_profiles tables of the Tenant baseline.
 """
 
 from __future__ import annotations

@@ -2,10 +2,6 @@ import { Routes, Route, Navigate, useLocation, useParams } from "react-router-do
 import { lazy, Suspense } from "react";
 import Layout from "./components/Layout";
 import PayPeriodsPage from "./pages/PayPeriodsPage";
-import PayRunsPage from "./pages/PayRunsPage";
-import PayRunNewPage from "./pages/PayRunNewPage";
-import PayRunDetailPage from "./pages/PayRunDetailPage";
-import DocumentsPage from "./pages/DocumentsPage";
 import LandingPage from "./pages/LandingPage";
 import SignupPage from "./pages/SignupPage";
 import WorkspaceIntakePage from "./pages/WorkspaceIntakePage";
@@ -287,38 +283,6 @@ function App() {
         element={
           <Layout>
             <PayPeriodsPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/pay-runs"
-        element={
-          <Layout>
-            <PayRunsPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/pay-runs/new"
-        element={
-          <Layout>
-            <PayRunNewPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/pay-runs/:id"
-        element={
-          <Layout>
-            <PayRunDetailPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/documents"
-        element={
-          <Layout>
-            <DocumentsPage />
           </Layout>
         }
       />

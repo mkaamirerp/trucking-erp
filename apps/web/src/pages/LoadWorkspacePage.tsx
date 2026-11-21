@@ -160,7 +160,6 @@ import {
   type ParseScalarFieldKey,
 } from "@/loadWorkspace/loadParseHydrationState";
 import { validateDraftStopsClassifiedForSave } from "@/loadWorkspace/loadStopClassification";
-import { SectionSettlement } from "@/components/load/SectionSettlement";
 
 type WorkspaceToolbarTone = "success" | "warning" | "error" | "neutral";
 
@@ -3559,11 +3558,6 @@ function LoadWorkspacePage() {
             parseConfidenceManualKeys={parseConfidenceManualKeys}
             suppressStopsRouteConfidence={stopsRouteConfidenceSuppressed}
           />
-
-          {/* Settlement — visible in payroll and audit modes */}
-          {sectionConfig.visible.includes("Settlement") && load ? (
-            <SectionSettlement load={load} />
-          ) : null}
 
           {/* AuditTimeline — visible in audit mode */}
           {sectionConfig.visible.includes("AuditTimeline") ? (

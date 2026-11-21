@@ -22,13 +22,7 @@ from tests.support.integration_isolation import (
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-# Single tenant line: DW-1 revisions are x5 siblings that follow tenant_users_person_link_x5.
-PRE_DW1_REVISION = "tenant_users_person_link_x5"
-DW1_REVISION = "dw1_load_workspace_draft_foundation_x5"
-DW1B_REVISION = "dw1b_tenant_scope_dw1_foreign_keys_x5"
-DW1C_REVISION = "dw1c_composite_fk_set_null_optional_columns_x5"
-DW1D_REVISION = "dw1d_load_commercial_evidence_retention_varchar32_x5"
-HEAD_REVISION = "td01_drop_unused_role_tables"
+HEAD_REVISION = "tenant_baseline"
 
 
 def _sync_tenant_url() -> str:
@@ -111,6 +105,29 @@ def tenant_engine():
     engine.dispose()
 
 
+def _insert_minimal_load(conn: Connection, tenant_id: int, load_number: str) -> int:
+    return conn.execute(
+        text(
+            """
+            INSERT INTO loads (tenant_id, load_number, status, concurrency_version)
+            VALUES (:tenant_id, :load_number, 'draft', 1)
+            RETURNING id
+            """
+        ),
+        {"tenant_id": tenant_id, "load_number": load_number},
+    ).scalar_one()
+
+
+def _resolve_tenant_id(conn: Connection) -> int:
+    tid = conn.execute(text("SELECT MIN(tenant_id) FROM loads")).scalar()
+    if tid is not None:
+        return int(tid)
+    tid = conn.execute(text("SELECT MIN(tenant_id) FROM people")).scalar()
+    if tid is None:
+        pytest.skip("tenant_pytest has no loads/people rows to infer tenant_id")
+    return int(tid)
+
+
 def test_dw1_tables_and_load_column_present(tenant_engine) -> None:
     insp = inspect(tenant_engine)
     assert insp.has_table("load_workspace_drafts")
@@ -165,42 +182,6 @@ def test_loads_trips_and_commercial_evidence_integrity_after_dw1(tenant_engine) 
     assert orphaned_commercial == 0
     assert snap["loads"] >= 0
     assert snap["trips"] >= 0
-
-
-def test_pre_dw1_to_head_migration_preserves_entity_counts(tenant_engine) -> None:
-    try:
-        _run_alembic("downgrade", PRE_DW1_REVISION)
-        with tenant_engine.connect() as conn:
-            before = _entity_count_snapshot(conn)
-        _run_alembic("upgrade", HEAD_REVISION)
-        with tenant_engine.connect() as conn:
-            after = _entity_count_snapshot(conn)
-        assert before == after
-    finally:
-        _ensure_revision(HEAD_REVISION)
-
-
-def _resolve_tenant_id(conn: Connection) -> int:
-    tid = conn.execute(text("SELECT MIN(tenant_id) FROM loads")).scalar()
-    if tid is not None:
-        return int(tid)
-    tid = conn.execute(text("SELECT MIN(tenant_id) FROM people")).scalar()
-    if tid is None:
-        pytest.skip("tenant_pytest has no loads/people rows to infer tenant_id")
-    return int(tid)
-
-
-def _insert_minimal_load(conn: Connection, tenant_id: int, load_number: str) -> int:
-    return conn.execute(
-        text(
-            """
-            INSERT INTO loads (tenant_id, load_number, status, concurrency_version)
-            VALUES (:tenant_id, :load_number, 'draft', 1)
-            RETURNING id
-            """
-        ),
-        {"tenant_id": tenant_id, "load_number": load_number},
-    ).scalar_one()
 
 
 def test_duplicate_promotion_origin_rejected(tenant_engine) -> None:
@@ -502,24 +483,6 @@ def test_delete_workspace_draft_nulls_thread_workspace_draft_id_only(tenant_engi
         conn.execute(text("DELETE FROM email_threads WHERE id = :id"), {"id": thread_id})
 
 
-def test_dw1c_downgrade_upgrade_preserves_column_specific_set_null(tenant_engine) -> None:
-    try:
-        _run_alembic("downgrade", DW1B_REVISION)
-        _run_alembic("upgrade", HEAD_REVISION)
-    finally:
-        _ensure_revision(HEAD_REVISION)
-
-
-def test_downgrade_upgrade_dw1_on_isolated_revision(tenant_engine) -> None:
-    try:
-        _run_alembic("downgrade", PRE_DW1_REVISION)
-        insp = inspect(tenant_engine)
-        assert not insp.has_table("load_workspace_drafts")
-        _run_alembic("upgrade", HEAD_REVISION)
-    finally:
-        _ensure_revision(HEAD_REVISION)
-
-
 def test_head_has_load_pod_evidence(tenant_engine) -> None:
     assert inspect(tenant_engine).has_table("load_pod_evidence")
 
@@ -536,17 +499,6 @@ def test_load_orm_maps_existing_rows_at_dw1c(tenant_engine) -> None:
     if load is None:
         pytest.skip("no loads in integration tenant")
     assert load.load_number
-
-
-def test_dw1_revisions_chain_on_the_single_line_to_the_head() -> None:
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-
-    script = ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic_tenant.ini")))
-    assert script.get_revision(DW1D_REVISION).down_revision == DW1C_REVISION
-    assert script.get_revision(DW1C_REVISION).down_revision == DW1B_REVISION
-    assert script.get_revision(DW1B_REVISION).down_revision == DW1_REVISION
-    assert script.get_heads() == [HEAD_REVISION]
 
 
 def test_integration_db_guard_rejects_demo() -> None:

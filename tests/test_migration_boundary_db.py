@@ -520,3 +520,67 @@ async def test_signup_retry_after_a_crash_between_database_seed_and_platform_com
         with admin.connect() as c:
             c.execute(text(f'DROP DATABASE IF EXISTS "tenant_{slug}" WITH (FORCE)'))
         admin.dispose()
+
+
+@pytest.mark.asyncio
+async def test_every_new_company_gets_its_own_roles_and_permissions_and_none_under_tenant_1():
+    """Roles = the starter access policies (Admin, Full access, Dispatcher, ...); permissions = their matrix cells.
+    Provisioning seeds them for EVERY new company under that company's own id (company ids are forced away from 1)."""
+    from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS
+    from app.core.database import AsyncSessionLocal
+
+    sfx = uuid.uuid4().hex[:6]
+    cos = [(f"archp{sfx}", f"p1-{sfx}@example.test"), (f"archq{sfx}", f"p2-{sfx}@example.test")]
+    admin = create_engine(_admin_url(), isolation_level="AUTOCOMMIT")
+    plat = create_engine(to_sync_pg_url(os.environ["DATABASE_URL"]), isolation_level="AUTOCOMMIT")
+    with plat.connect() as c:
+        c.execute(text("select setval('platform_tenants_id_seq', greatest((select coalesce(max(id),0) from platform_tenants), 6999))"))
+    plat.dispose()
+    expected = {s.name: dict(s.cells) for s in STARTER_POLICY_SPECS}
+    try:
+        ids = []
+        for slug, email in cos:
+            async with AsyncSessionLocal() as db:
+                t = await _provision(db, slug, email)
+                await db.commit()
+                ids.append(t.id)
+        assert len(set(ids)) == 2 and 1 not in ids
+        for (slug, _), tid in zip(cos, ids):
+            eng = create_engine(to_sync_pg_url(_db_url(f"tenant_{slug}")))
+            with eng.connect() as c:
+                policies = {r.name: r.id for r in c.execute(text("select id, name from rbac_policies where tenant_id = :t"), {"t": tid})}
+                assert set(policies) == set(expected), (slug, sorted(set(expected) ^ set(policies)))  # every role present
+                for name, pid in policies.items():  # every permission cell present, value for value
+                    cells = {r.item_id: r.value for r in c.execute(text("select item_id, value from rbac_policy_cells where policy_id = :p"), {"p": pid})}
+                    assert cells == expected[name], (slug, name)
+                assert c.execute(text("select count(*) from rbac_policies where tenant_id <> :t"), {"t": tid}).scalar_one() == 0
+                assert c.execute(text("select count(*) from rbac_policies where tenant_id = 1")).scalar_one() == 0
+                assert c.execute(text("select workspace_role from tenant_users where tenant_id = :t"), {"t": tid}).scalar_one() == "TENANT_ADMIN"
+            eng.dispose()
+    finally:
+        with admin.connect() as c:
+            for slug, _ in cos:
+                c.execute(text(f'DROP DATABASE IF EXISTS "tenant_{slug}" WITH (FORCE)'))
+        admin.dispose()
+
+
+def test_db_integrity_check_is_clean_on_fresh_databases_and_flags_unauthorized_or_missing_tables(scratch_db):
+    from tools.db_integrity_check import check
+
+    plat_url, ten_url = _db_url(scratch_db()), _db_url(scratch_db())
+    assert _alembic("alembic_platform.ini", "DATABASE_URL", plat_url, "upgrade", "head").returncode == 0
+    assert _alembic("alembic_tenant.ini", "ALEMBIC_TENANT_DATABASE_URL", ten_url, "upgrade", "head").returncode == 0
+    assert check(plat_url, "platform") == [] and check(ten_url, "tenant") == []
+    pe, te = create_engine(to_sync_pg_url(plat_url)), create_engine(to_sync_pg_url(ten_url))
+    with pe.begin() as c:
+        c.execute(text("create table loads (id int)"))  # Tenant table in Platform
+        c.execute(text("create table brand_new (id int)"))  # unclassified
+        c.execute(text("drop table platform_gmail_mailbox_index"))  # missing
+    with te.begin() as c:
+        c.execute(text("create table platform_tenants (id int)"))  # Platform table in Tenant
+        c.execute(text("update alembic_version set version_num = 'old'"))
+    joined_p, joined_t = " | ".join(check(plat_url, "platform")), " | ".join(check(ten_url, "tenant"))
+    assert "tenant-owned table 'loads' found in a platform database" in joined_p
+    assert "unclassified table 'brand_new'" in joined_p and "missing table 'platform_gmail_mailbox_index'" in joined_p
+    assert "platform-owned table 'platform_tenants' found in a tenant database" in joined_t and "alembic revision ['old']" in joined_t
+    pe.dispose(); te.dispose()

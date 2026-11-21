@@ -26,7 +26,7 @@ if [ -n "$TENANT_REV" ]; then
   fi
 else
   echo "Skipping tenant auto-migrate (local lab; graph may have 2 heads)."
-  echo "  To upgrade on start: set LOCAL_TENANT_ALEMBIC_REVISION to an explicit FMP/x5 revision."
+  echo "  To upgrade on start: set LOCAL_TENANT_ALEMBIC_REVISION to a Tenant revision (the single head is tenant_baseline or a later one)."
   echo "  Otherwise run: docker exec truckerp-api bash -lc '... && bash scripts/tenant_upgrade_revision.sh <rev>'"
 fi
 echo "Starting API."
