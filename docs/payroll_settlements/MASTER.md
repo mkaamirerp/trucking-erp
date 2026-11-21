@@ -77,7 +77,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 1 | Dispatch / company commission | Keep the agreed commission/fee in compensation setup. If the entered % is the **company deduction**, show the remainder payable; current `percent_rate` instead stores the **percentage paid** (e.g. 0.75 = 75% paid). | Do **not** also deduct `dispatch_fee_rate` for the same commission. Per-load vs other method agreement still matters. |
 | 2 | Fuel and DEF | Keep transaction-based eligible charges. Fuel pricing must follow the previously approved four owner-operator fuel options in Fuel MASTER §3.C, Fleet responsibility, and source evidence. | Do not automatically apply a fuel discount to DEF without an explicit validated rule. Fuel/DEF transaction period is not necessarily the settlement period. |
 | 3 | Tolls | Ask **who pays: Company or Owner**. If Owner: **actual toll charges**, deducted on **his own pay cycle** (each pay), no amount at hiring (owner 2026-11-20). | This requested payer choice can conflict with the existing Fleet rule that an owner-operator truck's tolls are the named owner's expense (§1; Fuel MASTER §3.C); reconcile precedence before implementing, do not silently override either rule. |
-| 4 | Insurance | Enter the agreed **amount and what period it covers** (e.g. $1,500 per month). It is taken on the person's pay frequency; how the amount is split into deductions is defined only in **§3C**. | No preselected frequency or amount. |
+| 4 | Insurance (special case) | **One line per insurance** — type: physical damage, bobtail / non-trucking liability, occupational accident, cargo, liability, other *(assumption, owner to confirm)* — each with **amount, period and due date** picked at hiring. **Default period: per month** (owner 2026-11-20; second default in compensation setup) with the **due day of the month**. **Monthly:** insurance is paid in advance, so the **whole amount is taken once a month on the last pay on or before the due day**; the other pays take $0 for this line (biweekly: one pay $0, the other the full amount — owner: "most common practice"). Admin may instead choose **split across pays** (§3C) *(assumption, owner to confirm)*. **Yearly premium:** spread over **every pay of the year** — amount ÷ pays per year (52 / 26 / 24 / 12), cents on the last pay, the year total exact (owner: "as long as it comes to the yearly total"). **Quarterly:** whole amount once a quarter, on the last pay on or before the due date *(assumption)*. | No preselected amount. |
 | 5 | ELD | Ask Company or Owner. If Owner: enter the **amount and period** (e.g. $45 per month); deducted per **§3C**. | No default amount or duplicate device fee. |
 | 6 | Trailer rent | Include a trailer-rent agreement line. | Rent terms are set in the **Fleet** page when Fleet is designed (not this build). Leave out of this screen until then. |
 | 7 | Plates and permits | Ask **Company or Owner** only — **no amount at hiring** (owner 2026-11-20). If Owner: the **actual yearly plate charge** is deducted once, on the first pay after it is billed. | Company-paid is not an owner deduction. |
@@ -104,7 +104,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 **Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
 
-Recurring bills entered at hiring: insurance, ELD, parking, escrow (§3B). Tolls, plates and IFTA are **actual charges** with no amount at hiring (§3B rows 3, 7, 8).
+Recurring bills entered at hiring: ELD, parking, escrow (§3B). **Insurance has its own timing rules (§3B row 4)** and does not use the split rule unless the admin picks "split across pays". Tolls, plates and IFTA are **actual charges** with no amount at hiring (§3B rows 3, 7, 8).
 1. **Quarterly and yearly bills** (e.g. IFTA, plates): the **whole amount is charged once**, on the **first pay dated on or after the due date** (owner 2026-11-20). No split.
 2. **Monthly bills:** if the person is paid monthly, take the amount on the first pay of the month. If paid more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
 
@@ -126,7 +126,7 @@ Recurring bills entered at hiring: insurance, ELD, parking, escrow (§3B). Tolls
 **Rejected (owner 2026-11-20):** (A) spreading the yearly total over every pay ($18,000 ÷ 26 = $692.31) — does not match the monthly bill; (B) changing the per-pay amount by how many pays fall in the month ($750 or $500) — a moving number looks like an error to the owner-operator (industry practice: recurring deductions are the same number every time).
 
 **Open before implementation**
-- Weekly row (4 parts, 5th pay skipped) follows the same rule; confirm with the owner before building.
+- None. Weekly confirmed (owner 2026-11-20): the yearly total must always come out exact — $1,500 per month weekly = $375 × 4 per month, 5th pay $0 → 48 × $375 = $18,000.
 
 ---
 
@@ -166,7 +166,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ## 3E. Company employees: source deductions, vacation pay, overtime (owner 2026-11-20; design, **NOT BUILT**)
 
-**Applies to company hires (employees) only.** An employee is an employee regardless of industry. Owner-operators and contractors are businesses: no source deductions, no vacation pay, no overtime. Staffing-agency workers are paid by the agency. **Distances are always miles** (owner 2026-11-20). Per-mile pay counts **Google practical miles** (route between the stop addresses) **or hub miles** (truck odometer), chosen at hiring (assumption 2026-11-20, owner to confirm; maps to code `MileSource` at build).
+**Applies to company hires (employees) only.** An employee is an employee regardless of industry. Owner-operators and contractors are businesses: no source deductions, no vacation pay, no overtime. Staffing-agency workers are paid by the agency. **Distances are always miles** (owner 2026-11-20). **Per-mile pay counts Google miles** (owner 2026-11-20): the hiring screen shows "Google miles" only. **How** the miles are calculated is a **backend configuration**, not a screen choice — one of three methods (code `MileSource`): **city to city** (e.g. Toronto → Chicago, from the rate con), **ZIP/postal code to ZIP/postal code** (rate con pickup and drop), or **full address to address**.
 
 ### Source deductions (Canada, CRA)
 - **Employee deductions every pay:** CPP (+ CPP2 above the first earnings ceiling), EI premium, federal income tax, provincial income tax (province of employment).

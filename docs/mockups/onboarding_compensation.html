@@ -165,7 +165,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
               <select class="js-empty"><option value="">Choose…</option><option value="paid">Paid</option><option value="no">Not paid</option></select></div>
             <div class="f js-emptyrate" hidden><label>Empty mile rate</label><div class="pre"><span>$</span><input placeholder="same or different"></div></div>
             <div class="f"><label>Miles counted by</label>
-              <select><option value="">Choose…</option><option>Google (practical) miles</option><option>Hub miles</option></select></div>
+              <input value="Google miles" disabled></div>
             <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
           </div>
           <div class="js-paybox"></div>
@@ -223,7 +223,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
               <select class="js-empty"><option value="">Choose…</option><option value="paid">Paid</option><option value="no">Not paid</option></select></div>
             <div class="f js-emptyrate" hidden><label>Empty mile rate</label><div class="pre"><span>$</span><input placeholder="same or different"></div></div>
             <div class="f"><label>Miles counted by</label>
-              <select><option value="">Choose…</option><option>Google (practical) miles</option><option>Hub miles</option></select></div>
+              <input value="Google miles" disabled></div>
             <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
           </div>
           <div class="js-paybox"></div>
@@ -280,7 +280,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>1 · Kind of hire and pay method</h4>
   <ul>
     <li><b>Company:</b> per mile (rate, empty miles paid or not + empty rate, miles counted by Google or hub miles), hourly (rate per hour) or salary (yearly amount).</li>
-    <li><b>Miles:</b> Google practical miles (route between stop addresses) or hub miles (truck odometer) <span style="color:var(--heading)">(assumption — confirm)</span>.</li>
+    <li><b>Miles: always Google miles.</b> How they are calculated is a backend setting, not on this screen: city to city (rate con), ZIP/postal to ZIP/postal (rate con pickup and drop), or full address to address.</li>
     <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b> The code stores the % <i>paid</i>: keeps 25% → stored 0.75.</li>
     <li><b>Four kinds:</b> Company, Owner-operator, Staffing, Contractor. Staffing and Contractor details come later.</li>
     <li>No method, rate or option is preselected by role.</li>
@@ -311,14 +311,17 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>3 · Deductions (owner-operator, per mile or commission) (§3B, §3C)</h4>
   <ul>
     <li>Each item: <b>who pays</b> (Company / Owner-operator). Company = company cost, no deduction.</li>
-    <li>Recurring bills (parking, insurance, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
+    <li><b>Insurance (special case):</b> one line per insurance (physical damage, bobtail/non-trucking liability, occupational accident, cargo, liability, other), each with amount, period and due date. <b>Default: per month</b> with the due day picked at hiring. Monthly = <b>whole amount once a month, on the last pay on or before the due day</b> (paid in advance; biweekly = one pay $0, the other the full amount). Admin may choose "split across pays" instead <span style="color:var(--heading)">(assumption — confirm)</span>. Yearly premium = spread over every pay, year total exact. Quarterly = once a quarter before the due date.</li>
+    <li>Recurring bills (parking, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
     <li><b>Quarterly / yearly bills:</b> whole amount once, on the first pay on or after the due date.</li>
     <li><b>First / last month:</b> only the parts whose pay dates fall inside the agreement (starts with one biweekly pay left → $750).</li>
     <li>Escrow: total to hold + amount per period; same rule; stops when the total is reached.</li>
     <li><b>Tolls, plates, IFTA: only who pays — no amount at hiring.</b> If owner-operator: tolls deducted on his pay cycle; plates (yearly) and IFTA (each quarter) deducted once, on the first pay after the actual charge is known.</li>
     <li>Fuel: one of four discount options — pump/retail (no discount passed), full provider discount, fixed $ per litre/gallon, or % of the provider discount.</li>
   </ul>
-  <div class="formula">Quarterly / yearly bill → whole amount once, first pay on or after the due date.<br>
+  <div class="formula">Insurance monthly → whole amount on the last pay on or before the due day; other pays $0.<br>
+  Insurance yearly → part = yearly ÷ pays per year (52 / 26 / 24 / 12); cents on the last pay; year total exact.<br>
+  Other quarterly / yearly bill → whole amount once, first pay on or after the due date.<br>
   Monthly bill → <b>part = monthly amount ÷ parts</b>, one part per pay in pay-date order; extra pays in that month take $0.<br>
   Parts: Weekly 4 · Biweekly 2 · Semi-monthly 2 · Monthly 1.<br>
   A pay belongs to the month of its pay date. Cents: parts rounded down, remainder on the last part.</div>
@@ -357,6 +360,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><th>Decision (owner 2026-11-20)</th><th>Where</th></tr>
     <tr><td>Bill split into equal parts per pay, extra pay skipped (option C); A and B rejected</td><td>Payroll MASTER §3C</td></tr>
     <tr><td>No frequency per deduction line — deductions follow his pay frequency</td><td>Payroll MASTER §3C</td></tr>
+    <tr><td>Insurance: monthly default with due day; whole amount on the last pay before due; yearly spread over every pay; several insurance lines (assumptions marked)</td><td>Payroll MASTER §3B row 4</td></tr>
     <tr><td>Insurance and escrow: amount + period it covers</td><td>Payroll MASTER §3B rows 4, 11</td></tr>
     <tr><td>Escrow kept simple for now; balance returned on the final settlement</td><td>Payroll MASTER §3B row 11</td></tr>
     <tr><td>Owner-operator per mile has the same deductions as commission</td><td>Payroll MASTER §3B</td></tr>
@@ -376,7 +380,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Tolls, plates, IFTA: payer only at hiring; actual charges (tolls each pay, plates yearly, IFTA quarterly)</td><td>Payroll MASTER §3B rows 3, 7, 8</td></tr>
     <tr><td>IFTA: actual amount each quarter, deducted once after filing (confirmed)</td><td>Payroll MASTER §3B row 8</td></tr>
     <tr><td>Cash advances come through fuel-card transactions to Payroll — not in the hiring agreement</td><td>Payroll MASTER §3F · Fuel MASTER</td></tr>
-    <tr><td>Assumption: Google practical or hub miles</td><td>Payroll MASTER §3E</td></tr>
+    <tr><td>Miles are Google miles; method (city / ZIP-postal / address) is backend configuration</td><td>Payroll MASTER §3E</td></tr>
+    <tr><td>Weekly: $375 × 4 per month, 5th pay $0 — yearly total exact</td><td>Payroll MASTER §3C</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
@@ -394,7 +399,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 <script>
 const DED = [
   {k:"park",  n:"Yard parking", kind:"month"},
-  {k:"ins",   n:"Insurance",    kind:"month"},
+  {k:"ins1",  n:"Insurance",    kind:"ins", per:"per month", mode:"once"},
   {k:"plates",n:"Plates",       kind:"actual", txt:"Actual yearly plate charge — deducted once, first pay after it is billed"},
   {k:"eld",   n:"ELD",          kind:"month"},
   {k:"escrow",n:"Escrow",       kind:"escrow"},
@@ -414,6 +419,26 @@ function inp(f, ph, d, w){ return `<div class="pre" style="${w||'flex:1'}"><span
       one part per pay, in pay-date order; pays beyond that count in the month take $0.
    Month of a pay = its pay date. Cents: parts rounded down, remainder on the last part.
    Escrow: same rule, stops when the total to hold is reached.                          */
+const INS_TYPES = ["Physical damage","Bobtail / non-trucking liability","Occupational accident","Cargo","Liability","Other"];
+const PER_YEAR = {"Weekly":52,"Biweekly":26,"Semi-monthly":24,"Monthly":12};
+/* Insurance — Payroll MASTER §3B row 4 (owner 2026-11-20):
+   per month (default) + due day: whole amount ONCE a month on the last pay on or before the due day
+     (paid in advance; biweekly = one pay $0, the other pay the full amount). Option: split across pays (§3C).
+   per year: spread over every pay of the year — amount ÷ pays per year (52/26/24/12), cents on the last pay; year total exact.
+   per quarter: whole amount once a quarter on the last pay on or before the due date.                                   */
+function insSchedule(d){
+  const c = Math.round(parseFloat(String(d.amt||"").replace(/,/g,""))*100);
+  if (!c || !d.per) return "";
+  if (d.per==="per quarter") return `<div class="calc">= ${money(c)} once a quarter, on the last pay on or before the due date</div>`;
+  const freq = state.freq; if (!freq) return '<div class="calc open">Pick the pay frequency above</div>';
+  if (d.per==="per year"){
+    const n = PER_YEAR[freq], part = Math.floor(c/n), last = c - part*(n-1);
+    return `<div class="calc">= ${money(part)} every pay${last!==part?`, ${money(last)} on the last pay of the year`:""} · ${n} pays · year total ${money(c)}</div>`;
+  }
+  if (d.mode==="split") return schedule(Object.assign({}, d, {k:"x"}));
+  if (!d.dueday) return '<div class="calc open">Pick the due day</div>';
+  return `<div class="calc">= ${money(c)} once a month, on the last pay on or before day ${d.dueday} of the month · other pays $0 · year ${money(c*12)}</div>`;
+}
 const SAME = {"Weekly":"per week","Biweekly":"per 2 weeks","Semi-monthly":"per half month","Monthly":"per month"};
 const PARTS = {"Weekly":4,"Biweekly":2,"Semi-monthly":2,"Monthly":1};
 const EXTRA = {"Weekly":"5th weekly pay in a month: $0","Biweekly":"3rd biweekly pay in a month: $0 (twice a year)","Semi-monthly":"no extra pay","Monthly":"no extra pay"};
@@ -445,6 +470,13 @@ const FUEL_OPTS = [
 function amountCell(d, who){
   if (who !== "oo") return '<span class="dim">Company cost</span>';
   if (d.kind === "month") return `<div style="display:flex;gap:8px;max-width:480px">${inp("amt","1,500",d)}${sel("per",PERS,"per…",d,"width:130px")}${(d.per==="per quarter"||d.per==="per year")?`<input type="date" data-f="due" value="${d.due||""}" title="Due date" style="width:150px">`:""}</div>${schedule(d)}`;
+  if (d.kind === "ins") {
+    const due = d.per==="per month"
+      ? `<select data-f="dueday" style="width:120px"><option value="">Due day…</option>${Array.from({length:31},(_,i)=>`<option ${d.dueday==i+1?"selected":""} value="${i+1}">Day ${i+1}</option>`).join("")}</select>`
+      : `<input type="date" data-f="due" value="${d.due||""}" title="Due date" style="width:150px">`;
+    const mode = d.per==="per month" ? sel("mode",["once","split"],"",d,"width:210px").replace('<option value=""></option>','').replace('>once<','>Once a month, pay before due<').replace('>split<','>Split across pays<') : "";
+    return `<div style="display:flex;gap:8px;flex-wrap:wrap;max-width:560px">${inp("amt","1,500",d,"width:120px")}${sel("per",PERS,"per…",d,"width:130px")}${due}${mode}</div>${insSchedule(d)}`;
+  }
   if (d.kind === "escrow") return `<div style="display:flex;gap:8px;max-width:440px">${inp("total","total to hold",d,"width:140px")}${inp("amt","400",d)}${sel("per",PERS,"per…",d,"width:140px")}</div>${schedule(d)}`;
   if (d.kind === "actual") return `<span class="dim">${d.txt} · no amount at hiring</span>`;
   return '<select class="js-fuel" style="max-width:320px">' + FUEL_OPTS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("") + '</select>';
@@ -454,7 +486,7 @@ function renderDed(){
   DED.forEach(d=>{
     const who = d.who || "";
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>${d.n}</td>
+    tr.innerHTML = `<td>${d.kind==='ins' ? `Insurance<br>${sel('itype',INS_TYPES,'Type…',d,'margin-top:4px;width:100%')}${d.k==='ins1'?'<div class="add js-addins" style="margin-top:6px">+ Add insurance</div>':''}` : d.n}</td>
       <td><span class="who" data-k="${d.k}"><b data-w="co" class="${who==='co'?'on':''}">Company</b><b data-w="oo" class="${who==='oo'?'on':''}">Owner-operator</b></span></td>
       <td>${who ? amountCell(d, who) : '<span class="dim">—</span>'}</td>
 `;
@@ -471,6 +503,8 @@ function renderDed(){
   });
 }
 document.getElementById("dedrows").addEventListener("click", e=>{
+  if (e.target.classList.contains("js-addins")){ const i = DED.findIndex(x=>x.k==="ins1"); const n = DED.filter(x=>x.kind==="ins").length+1;
+    DED.splice(i+n-1, 0, {k:"ins"+n, n:"Insurance", kind:"ins", per:"per month", mode:"once", who:"oo"}); renderDed(); return; }
   const b = e.target.closest(".who b"); if(!b) return;
   const d = DED.find(x=>x.k===b.parentElement.dataset.k); d.who = b.dataset.w; renderDed();
 });
@@ -482,7 +516,7 @@ document.getElementById("dedrows").addEventListener("input", saveField);
 function saveField(e){
   const f = e.target.dataset.f, tr = e.target.closest("tr"); if(!f||!tr||!tr.dataset.k) return;
   const d = DED.find(x=>x.k===tr.dataset.k); d[f] = e.target.value;
-  if (f==="per") { renderDed(); return; }
+  if (f==="per" || f==="mode") { renderDed(); return; }
   const old = tr.querySelector(".calc"); const html = schedule(d);
   const cell = e.target.closest("td").parentElement.children[2];
   if (old) old.remove(); if (html) cell.insertAdjacentHTML("beforeend", html);
