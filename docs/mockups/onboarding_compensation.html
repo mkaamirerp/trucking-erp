@@ -82,8 +82,8 @@ table{width:100%;border-collapse:collapse;margin-top:6px}
 th{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
 td{padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
 tr:last-child td{border-bottom:0}
-.who{display:inline-flex;gap:4px}
-.who b{padding:5px 10px;font-weight:600;cursor:pointer;color:var(--muted);font-size:12px;border:1px solid var(--strong);border-radius:7px}
+.who{display:inline-flex;gap:4px;white-space:nowrap}
+.who b{padding:5px 10px;font-weight:600;cursor:pointer;color:var(--muted);font-size:12px;border:1px solid var(--strong);border-radius:7px;white-space:nowrap}
 .who b.on{background:rgba(245,158,11,.18);color:#fff}
 td input,td select{background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:6px;padding:6px 8px;font:inherit;width:100%}
 .dim{color:var(--muted);font-size:12px}
@@ -249,7 +249,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
       <div class="step" id="s-ded" hidden>
         <div class="sh"><span class="num">3</span><span class="st">Deductions</span><span class="hint">Who pays each one</span></div>
         <table>
-          <thead><tr><th style="width:18%">Item</th><th style="width:26%">Who pays</th><th>Bill amount &nbsp;·&nbsp; per</th></tr></thead>
+          <thead><tr><th style="width:18%">Item</th><th style="width:28%;white-space:nowrap">Who pays</th><th>Bill amount &nbsp;·&nbsp; per</th></tr></thead>
           <tbody id="dedrows"></tbody>
         </table>
         <span class="add js-addline">+ Add expense line</span>
