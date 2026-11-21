@@ -164,6 +164,16 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ---
 
+### Owner decision — permissions for universal Payroll deduction disputes (2026-11-21; design only)
+
+- The same authorization model applies to disputed **deductions and charges from any source**, not only Fuel: Tolls, HR-managed deductions and agreements, Fuel, and other current or future source modules/expense types.
+- Authorized Payroll users may **open a dispute** on a deduction or charge. The appropriate source-module administrator (e.g. Fuel Admin, Tolls Admin, HR Admin) has authority to **correct the underlying source record** within that module's normal rules. The corrected information returns to Payroll for processing.
+- The company owner may **explicitly grant Payroll users direct correction permission** for an individual source module. This does not grant unrestricted access to every module; source-specific editing is governed by that source's RBAC permission and audit/validation path. Such permission is optional and never implied merely by Payroll access.
+- Dispute creation and source-data correction are distinct permissions. Define the final action/resource catalog and detailed approval/hold permissions when the Payroll workflow is built; **do not hardcode Fuel-only permission logic** or pre-assign a blanket edit right to Payroll.
+- Payroll owns the dispute workflow (Payroll MASTER); each source module retains ownership of its records. **Design/documentation only**; no claim that the permissions, UI or processing is implemented.
+
+---
+
 ## 4. Casbin shape
 
 Request: **who** (`sub`), **company** (`dom` = tenant id), **what** (`obj` = data area / field), **action** (`act`) → allow / deny.
