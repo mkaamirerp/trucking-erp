@@ -82,9 +82,9 @@ table{width:100%;border-collapse:collapse;margin-top:6px}
 th{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
 td{padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
 tr:last-child td{border-bottom:0}
-.who{display:inline-flex;border:1px solid var(--strong);border-radius:7px;overflow:hidden}
-.who b{padding:5px 10px;font-weight:600;cursor:pointer;color:var(--muted);font-size:12px}
-.who b.on{background:rgba(245,158,11,.18);color:#fff}
+.who{display:inline-flex;gap:6px}
+.who b{padding:5px 12px;font-weight:600;cursor:pointer;color:var(--muted);font-size:12px;border:1px solid var(--strong);border-radius:7px;background:var(--surface)}.who b:hover{border-color:var(--accent)}
+.who b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
 td input,td select{background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:6px;padding:6px 8px;font:inherit;width:100%}
 .dim{color:var(--muted);font-size:12px}
 .sub td{background:rgba(96,165,250,.05)}
@@ -266,10 +266,6 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
       <div class="step" id="s-other" hidden>
         <div class="sh"><span class="num">2</span><span class="st" id="otherTitle"></span></div>
         <div class="todo">Not defined yet. We'll decide this one together.</div>
-        <div class="escbox">
-          <div class="sh" style="margin-bottom:6px"><span class="st">Escrow</span><span class="hint">Separate from who pays — company decides to hold or not</span></div>
-          <table><tbody id="escrowrow"></tbody></table>
-        </div>
       </div>
 
       <div class="save" id="saveRow" hidden><span class="dim" style="margin-right:14px;align-self:center">On Approve: agreement PDF is generated and a signing link is sent to the hired person (§3F)</span><b>SAVE COMPENSATION</b></div>
@@ -514,12 +510,12 @@ function amountCell(d, who){
   return '<select class="js-fuel" style="max-width:320px">' + FUEL_OPTS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("") + '</select>';
 }
 function renderDed(){
-  const tb0 = document.getElementById("dedrows"), te = document.getElementById("escrowrow"); tb0.innerHTML = ""; te.innerHTML = "";
+  const tb0 = document.getElementById("dedrows"); tb0.innerHTML = "";
   DED.forEach(d=>{
-    const tb = d.kind==="escrow" ? te : tb0;
+    const tb = tb0;
     const who = d.who || "";
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td style="width:18%">${d.kind==="escrow"?"Hold escrow?":d.n}</td>
+    tr.innerHTML = `<td style="width:18%">${d.n}</td>
       <td><span class="who" data-k="${d.k}"><b data-w="co" class="${who==='co'?'on':''}">${d.kind==='escrow'?'No escrow':'Company'}</b><b data-w="oo" class="${who==='oo'?'on':''}">${d.kind==='escrow'?'Escrow':'Owner-operator'}</b></span></td>
       <td>${who ? amountCell(d, who) : '<span class="dim">—</span>'}</td>
 `;
@@ -548,17 +544,17 @@ document.addEventListener("click", e=>{
 });
 document.addEventListener("change", e=>{ if (e.target.classList.contains("js-empesc")) document.querySelectorAll(".js-empesc-f").forEach(x=>x.hidden = e.target.value!=="yes"); });
 document.addEventListener("change", e=>{ if (e.target.id==="addType") document.querySelectorAll(".js-newtype").forEach(x=>x.hidden = e.target.value!=="new"); });
-["dedrows","escrowrow"].forEach(id=>document.getElementById(id).addEventListener("click", e=>{
+["dedrows"].forEach(id=>document.getElementById(id).addEventListener("click", e=>{
   if (e.target.classList.contains("js-addins")){ const i = DED.findIndex(x=>x.k==="ins1"); const n = DED.filter(x=>x.kind==="ins").length+1;
     DED.splice(i+n-1, 0, {k:"ins"+n, n:"Insurance", kind:"ins", per:"per month", mode:"once", who:"oo"}); renderDed(); return; }
   const b = e.target.closest(".who b"); if(!b) return;
   const d = DED.find(x=>x.k===b.parentElement.dataset.k); d.who = b.dataset.w; renderDed();
 }));
-["dedrows","escrowrow"].forEach(id=>document.getElementById(id).addEventListener("change", e=>{
+["dedrows"].forEach(id=>document.getElementById(id).addEventListener("change", e=>{
   if (e.target.classList.contains("js-fuel")){ DED.find(x=>x.k==="fuel").fopt = e.target.value; renderDed(); return; }
   saveField(e);
 }));
-["dedrows","escrowrow"].forEach(id=>document.getElementById(id).addEventListener("input", saveField));
+["dedrows"].forEach(id=>document.getElementById(id).addEventListener("input", saveField));
 function saveField(e){
   const f = e.target.dataset.f, tr = e.target.closest("tr"); if(!f||!tr||!tr.dataset.k) return;
   const d = DED.find(x=>x.k===tr.dataset.k); d[f] = e.target.value;
