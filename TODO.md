@@ -12,7 +12,7 @@ Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` �
 
 Rule: `docs/payroll_settlements/MASTER.md` §3G. Mockup: `docs/application_onboarding/compensation_mockup.html`.
 
-- [ ] One migration: `expense_types` (per company: name, charge kind = monthly bill / insurance rule / escrow / actual charge, active, locked) and per-person deduction lines (payee, expense type, payer, amount, period, due date/day, once-or-split, escrow total, effective dates).
+- [ ] **Design proposal only — not authorized to migrate yet:** `expense_types` (per company: name, charge kind = monthly bill / insurance rule / escrow / actual charge, active, locked) and per-person agreed deduction lines (payee, expense type, payer, amount, period, due date/day, once-or-split, escrow target, effective dates). Onboarding saves/approves **terms only**, not actual settlement items. **Tolls/IFTA payer-only** at hire: owner-paid actual charges go from source module to Payroll later, company-paid charges never become O/O deductions.
 - [ ] Seed locked system types: insurance, ELD, parking, escrow, tolls, plates, IFTA, fuel.
 - [ ] Create new types in company settings and inline on the compensation screen ("+ New type").
 
@@ -23,7 +23,7 @@ Rule: `docs/payroll_settlements/MASTER.md` §3G. Mockup: `docs/application_onboa
 Rules: `docs/payroll_settlements/MASTER.md` §3D, `docs/application_onboarding/MASTER.md` §1.9. Mockup: `docs/application_onboarding/compensation_mockup.html`.
 
 - [ ] Company admin/configuration page: **payday weekday for all company employees** (M–S) and the **company biweekly cycle**. Until it exists, the biweekly cycle starts from each person's start date.
-- [ ] Employment kinds: extend `EMPLOYMENT_RELATIONSHIP_TYPES` (today `company_driver`, `owner_operator`) to **Company, Owner-operator, Staffing, Contractor**; payee worker-type mapping for Staffing/Contractor to be defined with Payroll.
+- [ ] **Onboarding compensation package (owner correction 2026-11-21):** show **Company** and **Owner-Operator** only. Existing `company_driver` / `owner_operator` code mapping needs review before implementation. **Company** methods: per mile, hourly, salary; **Owner-Operator:** per mile or **Company Commission (%)** only. Remove **Flat per Load, Hybrid and separate dispatch/company-fee options** from the target design without deleting current code prematurely. The Company Commission is a single percent of the load's **customer rate** that the company keeps; do not duplicate it with `dispatch_fee_*`. Staffing and Contractor are not current compensation choices.
 
 ---
 
@@ -33,7 +33,7 @@ Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboa
 
 - [ ] At final approval, generate a PDF of the approved compensation for that application/job (pay method and rates, pay frequency/payday/hold, deductions, fuel option, escrow; for employees vacation pay, overtime, TD1/source-deduction claims).
 - [ ] Send the hired person a link to sign it digitally; store the signed PDF on the Person (People documents) and with the locked application snapshot.
-- [ ] Decide: may deductions start before signature; re-sign flow when terms change.
+- [ ] Implement the documented signature behavior in Payroll MASTER §3F when authorized; no payout, insufficient-pay, negative-balance or carry-forward calculation in Onboarding.
 
 ---
 
@@ -497,7 +497,7 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [x] **Compensation shows for one role only:** fixed 2026-11-20: any person, any job role, no active-driver gate; employment type picked at hiring (Onboarding MASTER §1.9).
 - [ ] **FROZEN (owner 2026-11-16) — "+ Add person" temporary-access invite (owner 2026-11-16; rules `docs/people/MASTER.md` §3A; approved mockup `docs/people/Add_Person_Invite_Mockup.html`):** button is disabled. Build: admin box (email, role, Read and write / Read only, Contractor, access end date, "No HR approval required"); rebuild the send side (accept side `POST /api/v1/auth/accept-invite` exists); one-time link deleted on submit; audit who sent it; approval + compensation on People when required; no Employee ID; automatic removal on the end date. Report-first. EC2 report 2026-11-16 found: no code creates an invite row (table has inviter/expiry/consumed columns); accept-invite only sets a password, keeps the used row and creates no person; "Read and write" has no safe policy (only TENANT_ADMIN), Casbin shadow-only; temp people would not show under "Waiting for HR"; nothing ends access on a date. Open owner questions when unfrozen: create the person on send or on submit; "Read and write" as a new RBAC policy; access end date on `tenant_users`.
 - [ ] **Dead company-profile fallback flags:** `company_phone_is_fallback`, `company_email_is_fallback`, `address_is_fallback` (`app/routers/tenant_admin.py` ~L78, `apps/web/src/api.ts` ~L4039, `AdminCompanyProfilePage.tsx` ~L108) are always false since the owner fallback was removed. Remove them; report-first.
-- [ ] **Employment relationship is driver-only in code:** `app/schemas/driver_person_extension.py` `EMPLOYMENT_RELATIONSHIP_TYPES = {company_driver, owner_operator}`. Owner rule: relationship applies to every role (e.g. employee, contractor, staffing/agency, owner-operator). Final value list to be agreed with the owner before code.
+- [ ] **Employment relationship code alignment:** `app/schemas/driver_person_extension.py` has `EMPLOYMENT_RELATIONSHIP_TYPES = {company_driver, owner_operator}`; the current Onboarding compensation design offers **Company / Owner-Operator only** (applies independently of occupational role). Confirm the code value/display mapping before implementation; do not add Staffing/Contractor to this compensation picker.
 
 ## RBAC — Casbin (`app/authz/`)
 
