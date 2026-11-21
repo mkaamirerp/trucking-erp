@@ -94,6 +94,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .paybox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
 .days{display:flex;gap:4px}.days b{width:30px;height:36px;display:grid;place-items:center;border:1px solid var(--strong);border-radius:7px;cursor:pointer;color:var(--muted);background:var(--surface)}.days.ro b{cursor:default;opacity:.8}.days b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
 .addbox{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding:12px;border:1px dashed var(--strong);border-radius:8px}.addbox[hidden]{display:none}.addbtn{display:inline-block;background:var(--heading);color:#111;padding:8px 16px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;cursor:pointer}
+.escbox{margin-top:14px;padding:12px 14px;border:1px solid var(--strong);border-radius:10px;background:var(--surface)}
 .calc{font-size:12px;color:var(--green);margin-top:6px}.calc.open{color:var(--heading)}
 .rule{margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:12px;color:var(--muted);background:var(--surface)}.rule h5{margin:0 0 8px;font-family:'Bebas Neue',sans-serif;letter-spacing:.1em;font-size:14px;color:var(--text);font-weight:400}.rule table td,.rule table th{padding:4px 8px;font-size:12px}.rule b{color:var(--text)}
 .rules-all{max-width:1270px;margin:0 auto 80px;padding:22px 26px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.55}
@@ -265,6 +266,10 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
       <div class="step" id="s-other" hidden>
         <div class="sh"><span class="num">2</span><span class="st" id="otherTitle"></span></div>
         <div class="todo">Not defined yet. We'll decide this one together.</div>
+        <div class="escbox">
+          <div class="sh" style="margin-bottom:6px"><span class="st">Escrow</span><span class="hint">Separate from who pays — company decides to hold or not</span></div>
+          <table><tbody id="escrowrow"></tbody></table>
+        </div>
       </div>
 
       <div class="save" id="saveRow" hidden><span class="dim" style="margin-right:14px;align-self:center">On Approve: agreement PDF is generated and a signing link is sent to the hired person (§3F)</span><b>SAVE COMPENSATION</b></div>
@@ -509,11 +514,12 @@ function amountCell(d, who){
   return '<select class="js-fuel" style="max-width:320px">' + FUEL_OPTS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("") + '</select>';
 }
 function renderDed(){
-  const tb = document.getElementById("dedrows"); tb.innerHTML = "";
+  const tb0 = document.getElementById("dedrows"), te = document.getElementById("escrowrow"); tb0.innerHTML = ""; te.innerHTML = "";
   DED.forEach(d=>{
+    const tb = d.kind==="escrow" ? te : tb0;
     const who = d.who || "";
     const tr = document.createElement("tr");
-    tr.innerHTML = `<td>${d.n}</td>
+    tr.innerHTML = `<td style="width:18%">${d.kind==="escrow"?"Hold escrow?":d.n}</td>
       <td><span class="who" data-k="${d.k}"><b data-w="co" class="${who==='co'?'on':''}">${d.kind==='escrow'?'No escrow':'Company'}</b><b data-w="oo" class="${who==='oo'?'on':''}">${d.kind==='escrow'?'Escrow':'Owner-operator'}</b></span></td>
       <td>${who ? amountCell(d, who) : '<span class="dim">—</span>'}</td>
 `;
@@ -542,17 +548,17 @@ document.addEventListener("click", e=>{
 });
 document.addEventListener("change", e=>{ if (e.target.classList.contains("js-empesc")) document.querySelectorAll(".js-empesc-f").forEach(x=>x.hidden = e.target.value!=="yes"); });
 document.addEventListener("change", e=>{ if (e.target.id==="addType") document.querySelectorAll(".js-newtype").forEach(x=>x.hidden = e.target.value!=="new"); });
-document.getElementById("dedrows").addEventListener("click", e=>{
+["dedrows","escrowrow"].forEach(id=>document.getElementById(id).addEventListener("click", e=>{
   if (e.target.classList.contains("js-addins")){ const i = DED.findIndex(x=>x.k==="ins1"); const n = DED.filter(x=>x.kind==="ins").length+1;
     DED.splice(i+n-1, 0, {k:"ins"+n, n:"Insurance", kind:"ins", per:"per month", mode:"once", who:"oo"}); renderDed(); return; }
   const b = e.target.closest(".who b"); if(!b) return;
   const d = DED.find(x=>x.k===b.parentElement.dataset.k); d.who = b.dataset.w; renderDed();
-});
-document.getElementById("dedrows").addEventListener("change", e=>{
+}));
+["dedrows","escrowrow"].forEach(id=>document.getElementById(id).addEventListener("change", e=>{
   if (e.target.classList.contains("js-fuel")){ DED.find(x=>x.k==="fuel").fopt = e.target.value; renderDed(); return; }
   saveField(e);
-});
-document.getElementById("dedrows").addEventListener("input", saveField);
+}));
+["dedrows","escrowrow"].forEach(id=>document.getElementById(id).addEventListener("input", saveField));
 function saveField(e){
   const f = e.target.dataset.f, tr = e.target.closest("tr"); if(!f||!tr||!tr.dataset.k) return;
   const d = DED.find(x=>x.k===tr.dataset.k); d[f] = e.target.value;
