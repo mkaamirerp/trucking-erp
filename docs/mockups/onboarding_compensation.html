@@ -280,7 +280,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>1 · Kind of hire and pay method</h4>
   <ul>
     <li><b>Company:</b> per mile (rate, empty miles paid or not + empty rate, miles counted by Google or hub miles), hourly (rate per hour) or salary (yearly amount).</li>
-    <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b></li>
+    <li><b>Miles:</b> Google practical miles (route between stop addresses) or hub miles (truck odometer) <span style="color:var(--heading)">(assumption — confirm)</span>.</li>
+    <li><b>Owner-operator:</b> per mile (same fields) or commission. <b>Commission = company keeps X% of gross; gross = the load's customer rate, not the RC (broker) rate.</b> The code stores the % <i>paid</i>: keeps 25% → stored 0.75.</li>
     <li><b>Four kinds:</b> Company, Owner-operator, Staffing, Contractor. Staffing and Contractor details come later.</li>
     <li>No method, rate or option is preselected by role.</li>
     <li><b>Save vs Approve:</b> Save never blocks — save partial setup and come back to the application later. Only the green <b>Approve</b> checks that everything required is filled (hire date and start date included) and refuses with a list of what is missing.</li>
@@ -310,11 +311,11 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>3 · Deductions (owner-operator, per mile or commission) (§3B, §3C)</h4>
   <ul>
     <li>Each item: <b>who pays</b> (Company / Owner-operator). Company = company cost, no deduction.</li>
-    <li>Recurring bills (parking, insurance, plates, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
+    <li>Recurring bills (parking, insurance, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
     <li><b>Quarterly / yearly bills:</b> whole amount once, on the first pay on or after the due date.</li>
     <li><b>First / last month:</b> only the parts whose pay dates fall inside the agreement (starts with one biweekly pay left → $750).</li>
     <li>Escrow: total to hold + amount per period; same rule; stops when the total is reached.</li>
-    <li>IFTA, tolls: actual charges, deducted as they come in.</li>
+    <li><b>Tolls, plates, IFTA: only who pays — no amount at hiring.</b> If owner-operator: tolls deducted on his pay cycle; plates (yearly) and IFTA (each quarter) deducted once, on the first pay after the actual charge is known.</li>
     <li>Fuel: one of four discount options — pump/retail (no discount passed), full provider discount, fixed $ per litre/gallon, or % of the provider discount.</li>
   </ul>
   <div class="formula">Quarterly / yearly bill → whole amount once, first pay on or after the due date.<br>
@@ -348,6 +349,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li>Deductions start right away, even before he signs. Terms changed later → new PDF to sign; old ones kept.</li>
     <li>A link is sent to the hired person to <b>sign digitally</b>; the signed PDF is kept on the Person and with the locked application.</li>
     <li>It is the written authorization for deductions (employees) and the written agreement (owner-operators).</li>
+    <li>For a company driver it also authorizes <b>cash advances</b> (fuel-card express codes) to come off his next pay <span style="color:var(--heading)">(assumption — confirm)</span>.</li>
   </ul>
 
   <h4>6 · Decision log — details live in the MD files</h4>
@@ -371,6 +373,9 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Bills per month/quarter/year only; quarterly/yearly once on due date; part months only parts inside</td><td>Payroll MASTER §3C</td></tr>
     <tr><td>Deductions start before signature; changed terms → new PDF to sign</td><td>Payroll MASTER §3F</td></tr>
     <tr><td>Four employment kinds: Company, Owner-operator, Staffing, Contractor</td><td>Onboarding MASTER §1.9 · TODO.md</td></tr>
+    <tr><td>Tolls, plates, IFTA: payer only at hiring; actual charges (tolls each pay, plates yearly, IFTA quarterly)</td><td>Payroll MASTER §3B rows 3, 7, 8</td></tr>
+    <tr><td>Assumption: cash advance authorized in the company driver's agreement</td><td>Payroll MASTER §3F</td></tr>
+    <tr><td>Assumption: Google practical or hub miles</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
@@ -389,11 +394,11 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 const DED = [
   {k:"park",  n:"Yard parking", kind:"month"},
   {k:"ins",   n:"Insurance",    kind:"month"},
-  {k:"plates",n:"Plates",       kind:"month"},
+  {k:"plates",n:"Plates",       kind:"actual", txt:"Actual yearly plate charge — deducted once, first pay after it is billed"},
   {k:"eld",   n:"ELD",          kind:"month"},
   {k:"escrow",n:"Escrow",       kind:"escrow"},
-  {k:"ifta",  n:"IFTA",         kind:"actual"},
-  {k:"tolls", n:"Tolls",        kind:"actual"},
+  {k:"ifta",  n:"IFTA",         kind:"actual", txt:"Actual IFTA each quarter — deducted once, first pay after it is known"},
+  {k:"tolls", n:"Tolls",        kind:"actual", txt:"Actual tolls — deducted on his pay cycle"},
   {k:"fuel",  n:"Fuel",         kind:"fuel"},
 ];
 const FREQS = ["Weekly","Biweekly","Semi-monthly","Monthly"];
@@ -440,7 +445,7 @@ function amountCell(d, who){
   if (who !== "oo") return '<span class="dim">Company cost</span>';
   if (d.kind === "month") return `<div style="display:flex;gap:8px;max-width:480px">${inp("amt","1,500",d)}${sel("per",PERS,"per…",d,"width:130px")}${(d.per==="per quarter"||d.per==="per year")?`<input type="date" data-f="due" value="${d.due||""}" title="Due date" style="width:150px">`:""}</div>${schedule(d)}`;
   if (d.kind === "escrow") return `<div style="display:flex;gap:8px;max-width:440px">${inp("total","total to hold",d,"width:140px")}${inp("amt","400",d)}${sel("per",PERS,"per…",d,"width:140px")}</div>${schedule(d)}`;
-  if (d.kind === "actual") return '<span class="dim">Actual charges, deducted as they come in</span>';
+  if (d.kind === "actual") return `<span class="dim">${d.txt} · no amount at hiring</span>`;
   return '<select class="js-fuel" style="max-width:320px">' + FUEL_OPTS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join("") + '</select>';
 }
 function renderDed(){
