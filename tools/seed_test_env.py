@@ -20,6 +20,8 @@ async def main() -> int:
 
     # Build the Platform schema from empty with the canonical command (no copied schema, no stamp).
     subprocess.run(["alembic", "-c", "alembic_platform.ini", "upgrade", "head"], check=True, stdout=subprocess.DEVNULL)
+    # ... and load the reference data exactly like a real install does (tools/platform_install.sh).
+    subprocess.run([sys.executable, "-m", "app.scripts.seed_platform_reference"], check=True, stdout=subprocess.DEVNULL)
 
     from sqlalchemy import select
 

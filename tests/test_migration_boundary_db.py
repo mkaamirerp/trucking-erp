@@ -252,6 +252,42 @@ def test_future_platform_migration_chains_on_the_baseline_and_existing_installat
     eng.dispose()
 
 
+# ---- Platform reference data: loaded by the seed script on every fresh install -------------------------------------------
+def test_platform_reference_seed_loads_global_brokers_idempotently_and_keeps_edits(scratch_db):
+    import json
+
+    from app.scripts.seed_platform_reference import SEED_FILE, seed
+
+    url = _db_url(scratch_db())
+    assert _alembic("alembic_platform.ini", "DATABASE_URL", url, "upgrade", "head").returncode == 0
+    data = json.loads(SEED_FILE.read_text())
+    expected = {k: len(v) for k, v in data.items()}
+    assert expected["global_booking_brokers"] == 38 and expected["global_booking_broker_known_senders"] == 114
+    eng = create_engine(to_sync_pg_url(url))
+    with eng.begin() as c:
+        assert seed(c) == expected
+    with eng.begin() as c:
+        c.execute(text("update global_booking_brokers set notes = 'operator edit' where id = 38"))
+        assert seed(c) == {k: 0 for k in expected}  # re-run inserts nothing and never overwrites
+    with eng.connect() as c:
+        for table, n in expected.items():
+            assert c.execute(text(f"select count(*) from {table}")).scalar_one() == n
+        assert c.execute(text("select notes from global_booking_brokers where id = 38")).scalar_one() == "operator edit"
+        # foreign keys hold, no orphan children, and the sequence continues past the loaded ids
+        assert c.execute(text("select count(*) from global_booking_broker_known_senders k left join global_booking_brokers b on b.id = k.global_broker_id where b.id is null")).scalar_one() == 0
+        nid = c.execute(text("insert into global_booking_brokers (name, canonical_status) values ('TEST new', 'pending') returning id")).scalar_one()
+        assert nid > 75
+        c.rollback()
+    eng.dispose()
+
+
+def test_the_harness_platform_database_was_seeded_like_a_real_install():
+    eng = create_engine(to_sync_pg_url(os.environ["DATABASE_URL"]))
+    with eng.connect() as c:
+        assert c.execute(text("select count(*) from global_booking_brokers where id >= 38")).scalar_one() >= 38
+    eng.dispose()
+
+
 # ---- 3/4. Full company provisioning, retry, recovery, isolation -----------------------------------------------------
 async def _provision(db, slug: str, email: str):
     from app.services.workspace_bootstrap import provision_new_company
