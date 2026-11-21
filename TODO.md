@@ -8,6 +8,16 @@ Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` �
 
 ---
 
+## Expense types + person deductions tables (owner 2026-11-20; NOT BUILT)
+
+Rule: `docs/payroll_settlements/MASTER.md` §3G. Mockup: `docs/mockups/onboarding_compensation.html`.
+
+- [ ] One migration: `expense_types` (per company: name, charge kind = monthly bill / insurance rule / escrow / actual charge, active, locked) and per-person deduction lines (payee, expense type, payer, amount, period, due date/day, once-or-split, escrow total, effective dates).
+- [ ] Seed locked system types: insurance, ELD, parking, escrow, tolls, plates, IFTA, fuel.
+- [ ] Create new types in company settings and inline on the compensation screen ("+ New type").
+
+---
+
 ## Company pay settings page + employment kinds (owner 2026-11-20; NOT BUILT)
 
 Rules: `docs/payroll_settlements/MASTER.md` §3D, `docs/application_onboarding/MASTER.md` §1.9. Mockup: `docs/mockups/onboarding_compensation.html`.

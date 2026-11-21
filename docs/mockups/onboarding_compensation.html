@@ -93,6 +93,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .save b{background:var(--heading);color:#111;padding:9px 18px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;font-size:16px}
 .paybox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
 .days{display:flex;gap:4px}.days b{width:30px;height:36px;display:grid;place-items:center;border:1px solid var(--strong);border-radius:7px;cursor:pointer;color:var(--muted);background:var(--surface)}.days.ro b{cursor:default;opacity:.8}.days b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
+.addbox{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding:12px;border:1px dashed var(--strong);border-radius:8px}.addbox[hidden]{display:none}.addbtn{display:inline-block;background:var(--heading);color:#111;padding:8px 16px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;cursor:pointer}
 .calc{font-size:12px;color:var(--green);margin-top:6px}.calc.open{color:var(--heading)}
 .rule{margin-top:14px;border:1px solid var(--border);border-radius:10px;padding:14px 16px;font-size:12px;color:var(--muted);background:var(--surface)}.rule h5{margin:0 0 8px;font-family:'Bebas Neue',sans-serif;letter-spacing:.1em;font-size:14px;color:var(--text);font-weight:400}.rule table td,.rule table th{padding:4px 8px;font-size:12px}.rule b{color:var(--text)}
 .rules-all{max-width:1270px;margin:0 auto 80px;padding:22px 26px;background:var(--surface);border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:13px;line-height:1.55}
@@ -246,7 +247,13 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <thead><tr><th style="width:18%">Item</th><th style="width:26%">Who pays</th><th>Bill amount &nbsp;·&nbsp; per</th></tr></thead>
           <tbody id="dedrows"></tbody>
         </table>
-        <span class="add">+ Add another deduction</span>
+        <span class="add js-addline">+ Add expense line</span>
+        <div class="addbox" id="addbox" hidden>
+          <div class="f"><label>Expense type</label><select id="addType"></select></div>
+          <div class="f js-newtype" hidden><label>New type name</label><input id="newName" placeholder="e.g. Phone, Insurance – Cargo"></div>
+          <div class="f js-newtype" hidden><label>How it is charged</label><select id="newKind"><option value="">Choose…</option><option value="month">Monthly bill</option><option value="ins">Insurance rule</option><option value="escrow">Escrow</option><option value="actual">Actual charge</option></select></div>
+          <div class="f" style="align-self:end"><span class="addbtn" id="addGo">ADD</span></div>
+        </div>
               </div>
 
       <!-- STAFFING / CONTRACTOR -->
@@ -312,6 +319,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <ul>
     <li>Each item: <b>who pays</b> (Company / Owner-operator). Company = company cost, no deduction.</li>
     <li><b>Insurance (special case):</b> amount, period (<b>per month — default — or per year</b>, no quarterly) and due date picked at hiring. Monthly = <b>whole amount once a month, on the last pay on or before the due day</b> (paid in advance; biweekly = one pay $0, the other the full amount). Admin may choose "split across pays" instead — any option is fine as long as the monthly / yearly total comes out exact. Yearly premium = spread over every pay, year total exact.</li>
+    <li><b>Adding an expense (no migration):</b> "+ Add expense line" → pick a type from the company list, or "+ New type" right here (name + how it is charged: monthly bill, insurance rule, escrow or actual charge). A new type is a row of data that reuses existing math. Several insurances = several lines (Insurance – Cargo, – Physical damage …), each with its own amount and due day.</li>
     <li>Recurring bills (parking, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
     <li><b>Quarterly / yearly bills:</b> whole amount once, on the first pay on or after the due date.</li>
     <li><b>First / last month:</b> only the parts whose pay dates fall inside the agreement (starts with one biweekly pay left → $750).</li>
@@ -382,6 +390,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Cash advances come through fuel-card transactions to Payroll — not in the hiring agreement</td><td>Payroll MASTER §3F · Fuel MASTER</td></tr>
     <tr><td>Miles are Google miles; method (city / ZIP-postal / address) is backend configuration</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>Weekly: $375 × 4 per month, 5th pay $0 — yearly total exact</td><td>Payroll MASTER §3C</td></tr>
+    <tr><td>New expense = new row in the expense-type list (name + how charged), created in company settings or right on this screen; no migration</td><td>Payroll MASTER §3G · TODO.md</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
@@ -391,8 +400,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <ul class="open">
     <li>Overtime for per-mile and salary employees; accessorials (detention, layover, stop pay) — Payroll module.</li>
     <li>Trailer rent terms — Fleet module.</li>
-    <li><b>To discuss:</b> several insurance lines / insurance types, and adding a new expense line from the screen without a database migration (one expense-type table).</li>
-    <li>Company pay settings page (employee payday weekday, biweekly company cycle); employment kinds in code — TODO.md.</li>
+        <li>Company pay settings page (employee payday weekday, biweekly company cycle); employment kinds in code — TODO.md.</li>
   </ul>
 </div>
 <div class="mock">Mockup · only Step 5 works</div>
@@ -439,6 +447,19 @@ function insSchedule(d){
   if (!d.dueday) return '<div class="calc open">Pick the due day</div>';
   return `<div class="calc">= ${money(c)} once a month, on the last pay on or before day ${d.dueday} of the month · other pays $0 · year ${money(c*12)}</div>`;
 }
+/* Expense types — Payroll MASTER §3G (owner 2026-11-20): a new expense is DATA (a row in the company's
+   expense-type list), never a new column. Each type = name + how it is charged, from a fixed list of
+   behaviours already in code: monthly bill · insurance rule · escrow · actual charge. No migration per new type. */
+const KIND_LABEL = {month:"Monthly bill", ins:"Insurance rule", escrow:"Escrow", actual:"Actual charge"};
+const TYPES = [
+  {n:"Insurance – Cargo", kind:"ins"}, {n:"Insurance – Physical damage", kind:"ins"},
+  {n:"Insurance – Bobtail / non-trucking liability", kind:"ins"}, {n:"Insurance – Occupational accident", kind:"ins"},
+  {n:"Phone", kind:"month"}];
+function fillTypes(){
+  document.getElementById("addType").innerHTML = '<option value="">Choose…</option>' +
+    TYPES.map((t,i)=>`<option value="${i}">${t.n} — ${KIND_LABEL[t.kind]}</option>`).join("") + '<option value="new">+ New type…</option>';
+}
+let addSeq = 100;
 const SAME = {"Weekly":"per week","Biweekly":"per 2 weeks","Semi-monthly":"per half month","Monthly":"per month"};
 const PARTS = {"Weekly":4,"Biweekly":2,"Semi-monthly":2,"Monthly":1};
 const EXTRA = {"Weekly":"5th weekly pay in a month: $0","Biweekly":"3rd biweekly pay in a month: $0 (twice a year)","Semi-monthly":"no extra pay","Monthly":"no extra pay"};
@@ -502,6 +523,18 @@ function renderDed(){
     if (d.k==="fuel" && who==="oo"){ const sel = tr.querySelector(".js-fuel"); sel.value = d.fopt||""; }
   });
 }
+document.addEventListener("click", e=>{
+  if (e.target.classList.contains("js-addline")){ const b=document.getElementById("addbox"); b.hidden=!b.hidden; fillTypes(); return; }
+  if (e.target.id==="addGo"){
+    const v = document.getElementById("addType").value; let t;
+    if (v==="new"){ const n=document.getElementById("newName").value.trim(), k=document.getElementById("newKind").value;
+      if (!n||!k) return; t={n, kind:k}; TYPES.push(t); }
+    else if (v!=="") t = TYPES[+v]; else return;
+    DED.splice(DED.findIndex(x=>x.k==="ifta"), 0, {k:"x"+(addSeq++), n:t.n, kind:t.kind, txt:"Actual charge — deducted when it comes in", per: t.kind==="ins"?"per month":"", mode:"once", who:"oo"});
+    document.getElementById("addbox").hidden = true; document.getElementById("newName").value=""; renderDed();
+  }
+});
+document.addEventListener("change", e=>{ if (e.target.id==="addType") document.querySelectorAll(".js-newtype").forEach(x=>x.hidden = e.target.value!=="new"); });
 document.getElementById("dedrows").addEventListener("click", e=>{
   if (e.target.classList.contains("js-addins")){ const i = DED.findIndex(x=>x.k==="ins1"); const n = DED.filter(x=>x.kind==="ins").length+1;
     DED.splice(i+n-1, 0, {k:"ins"+n, n:"Insurance", kind:"ins", per:"per month", mode:"once", who:"oo"}); renderDed(); return; }
