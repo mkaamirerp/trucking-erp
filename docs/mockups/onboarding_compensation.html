@@ -518,7 +518,7 @@ function renderDed(){
     const tr = document.createElement("tr");
     tr.innerHTML = `<td>${d.n}</td>
       <td><span class="who" data-k="${d.k}"><b data-w="co" class="${who==='co'?'on':''}">${d.kind==='escrow'?'No escrow':'Company'}</b><b data-w="oo" class="${who==='oo'?'on':''}">${d.kind==='escrow'?'Escrow':'Owner-operator'}</b></span></td>
-      <td>${who ? amountCell(d, who) : `<span class="pickone">Pick ${d.kind==='escrow'?'No escrow or Escrow':'Company or Owner-operator'} — required at Approve</span>`}</td>
+      <td>${who ? amountCell(d, who) : '<span class="dim">—</span>'}</td>
 `;
     tr.dataset.k = d.k;
     tb.appendChild(tr);
