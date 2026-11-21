@@ -64,6 +64,20 @@ This is a **general Payroll mechanism for every deduction/charge**, not a Fuel-s
 
 ---
 
+## 2B. Deduction source of truth, identity and settlement records (owner decision 2026-11-21; **NOT BUILT**)
+
+**One source of truth:** Fuel transactions stay in Fuel tables; Tolls transactions stay in Tolls tables; HR-managed agreements and charges stay with the responsible source records. The same applies to Insurance, ELD, Parking, IFTA and new expense types as appropriate. **Payroll must not copy entire live source transactions into a duplicate Fuel/Tolls table or hardcode a Fuel-only intake path.**
+
+**Person identity and responsibility:** Within the current company, resolve the authoritative Person by **`tenant_id` + `people.id`** (`person_id`). Display the Employee ID (`people.employee_number`; e.g. 300), name and immutable 24-character `people.user_id` to help the administrator verify the intended person; none replaces the internal tenant-scoped relationship key. Before any deduction, resolve the correct **financially responsible payee**, which may differ from the operating driver or person who purchased the item (e.g. fuel for an owner-operator's truck).
+
+**Payroll consumption:** Payroll reads or receives eligible, source-validated charges under each module's authoritative rules, including the applicable approved amount and financial responsibility. A Fuel candidate flag, review status or intermediate amount field alone is **not** an instruction to deduct or proof a charge has already been collected (see Fuel MASTER §3.G). For each actual deduction, Payroll records its **own settlement/deduction line** with the source module, exact source transaction/charge reference, financially responsible payee, applicable period, and amount **actually applied**. The line is Payroll's accounting/settlement record, **not** a second live source-transaction record. A source transaction must not be deducted twice.
+
+**Corrections:** Apply the universal dispute/return-to-Payroll workflow in §2A. Open settlements may incorporate authorized source corrections, retaining traceability. Finalized/paid settlements are immutable; a later correction uses a separate traceable adjustment, never a silent historical rewrite.
+
+**Boundary:** This is design only; the detailed ingestion mechanism, deduction records/schema, cutoff processing and Payroll execution will be decided when Payroll is built. No migrations or implementation are authorized here.
+
+---
+
 ## 3. Pay setup during hiring
 
 The **final hiring approver** determines compensation terms: in Onboarding for `combined` mode or from People for the HR-final step in `segmented` mode ([Onboarding MASTER §1](../application_onboarding/MASTER.md)). The approved terms and application snapshot are historical after final approval; later changes occur only in People. The current temporary exception for **missing compensation storage** is recorded in Onboarding MASTER §1.8; it does not change who owns approval. When compensation is recorded, validate the fields required by the admin-selected method, not by the person's role, and do not block an intermediate step because a field is only available to its later approver. The one compensation model is defined in §3A.
@@ -148,6 +162,8 @@ Recurring bills entered at hiring: ELD, parking, escrow (§3B). **Insurance has 
 ## 3D. Pay schedule, payday and hold (owner decision 2026-11-20; **NOT BUILT**)
 
 Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
+
+**Owner clarification — Payroll cutoff/schedule authority (2026-11-21):** Payroll derives its pay periods, cutoff timing, payday and hold from the person's **approved Onboarding compensation/employment settings** and the **company-wide payroll settings**, whichever applies under the rules below. After hiring, authorized People/HR or company-setting changes take effect through approved effective-dated terms; Payroll does **not** independently choose or overwrite the frequency, cutoff or hold. This applies across company employees, owner-operators and contractors. Company-wide payday and biweekly-cycle configuration is **target design, not an implemented settings page today** (see below). The exact deduction collection/cutoff execution remains deferred until Payroll is built.
 
 **Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date. Both are **mandatory at Approve, not at Save**: the admin can save partial setup and come back; Approve checks everything and refuses with the missing fields listed ([Onboarding MASTER](../application_onboarding/MASTER.md)).
 
