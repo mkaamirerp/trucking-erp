@@ -83,8 +83,9 @@ th{font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)
 td{padding:7px 8px;border-bottom:1px solid var(--border);vertical-align:middle}
 tr:last-child td{border-bottom:0}
 .who{display:inline-flex;gap:4px;white-space:nowrap}
-.who b{padding:5px 10px;font-weight:600;cursor:pointer;color:var(--muted);font-size:12px;border:1px solid var(--strong);border-radius:7px;white-space:nowrap}
-.who b.on{background:rgba(245,158,11,.18);color:#fff}
+.who b{box-sizing:border-box;min-width:116px;text-align:center;line-height:18px;padding:5px 10px;font-weight:600;cursor:pointer;color:var(--muted);font-size:12px;border:1px solid var(--strong);border-radius:7px;white-space:nowrap}
+.who b.on{background:rgba(245,158,11,.18);color:#fff;border-color:var(--heading)}
+.pickone{color:var(--red);font-size:12px}
 td input,td select{background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:6px;padding:6px 8px;font:inherit;width:100%}
 .dim{color:var(--muted);font-size:12px}
 .sub td{background:rgba(96,165,250,.05)}
@@ -323,6 +324,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>3 · Deductions (owner-operator, per mile or commission) (§3B, §3C)</h4>
   <ul>
     <li>Each item: <b>who pays</b> (Company / Owner-operator). Company = company cost, no deduction.</li>
+    <li><b>Every line must have one choice</b> (Company or Owner-operator; No escrow or Escrow). <b>Nothing is selected by default.</b> Save allows blanks; <b>Approve refuses</b> and lists every line with no choice — otherwise that expense would land nowhere.</li>
     <li><b>Insurance (special case):</b> amount, period (<b>per month — default — or per year</b>, no quarterly) and due date picked at hiring. Monthly = <b>whole amount once a month, on the last pay on or before the due day</b> (paid in advance; biweekly = one pay $0, the other the full amount). Admin may choose "split across pays" instead — any option is fine as long as the monthly / yearly total comes out exact. Yearly premium = spread over every pay, year total exact.</li>
     <li><b>Adding an expense (no migration):</b> "+ Add expense line" → pick a type from the company list, or "+ New type" right here (name + how it is charged: monthly bill, insurance rule, escrow or actual charge). A new type is a row of data that reuses existing math. Several insurances = several lines (Insurance – Cargo, – Physical damage …), each with its own amount and due day.</li>
     <li>Recurring bills (parking, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
@@ -397,6 +399,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Miles are Google miles; method (city / ZIP-postal / address) is backend configuration</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>Weekly: $375 × 4 per month, 5th pay $0 — yearly total exact</td><td>Payroll MASTER §3C</td></tr>
     <tr><td>New expense = new row in the expense-type list (name + how charged), created in company settings or right on this screen; no migration</td><td>Payroll MASTER §3G · TODO.md</td></tr>
+    <tr><td>Every expense line needs a choice (Company / Owner-operator, No escrow / Escrow); nothing preselected; Approve refuses blanks</td><td>Payroll MASTER §3B</td></tr>
     <tr><td>Agreement PDF + digital signature at hire</td><td>Payroll MASTER §3F · TODO.md</td></tr>
     <tr><td>Commission = company keeps X% of the customer rate (not the RC rate)</td><td>Payroll MASTER §3B row 1</td></tr>
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
@@ -515,7 +518,7 @@ function renderDed(){
     const tr = document.createElement("tr");
     tr.innerHTML = `<td>${d.n}</td>
       <td><span class="who" data-k="${d.k}"><b data-w="co" class="${who==='co'?'on':''}">${d.kind==='escrow'?'No escrow':'Company'}</b><b data-w="oo" class="${who==='oo'?'on':''}">${d.kind==='escrow'?'Escrow':'Owner-operator'}</b></span></td>
-      <td>${who ? amountCell(d, who) : '<span class="dim">—</span>'}</td>
+      <td>${who ? amountCell(d, who) : `<span class="pickone">Pick ${d.kind==='escrow'?'No escrow or Escrow':'Company or Owner-operator'} — required at Approve</span>`}</td>
 `;
     tr.dataset.k = d.k;
     tb.appendChild(tr);
