@@ -54,7 +54,6 @@ const APPLICATION_TYPES = [
   "PAYROLL",
   "SAFETY",
   "OFFICE_ADMIN",
-  "DIRECTOR",
   "OTHER",
 ] as const;
 

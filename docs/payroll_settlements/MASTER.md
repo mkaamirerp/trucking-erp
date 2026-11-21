@@ -68,6 +68,155 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 ---
 
+## 3B. Owner-operator deduction agreement at hiring (owner design, 2026-11-20; **NOT BUILT**)
+
+**Purpose:** In the final-approval setup (Combined: Onboarding Configure; Segmented: People → New hire), show a compact owner-operator deduction agreement beneath employment and compensation. Keep independent concepts separate: application type, occupational role, employment relationship, compensation method/rate, fee responsibility, charge schedule, and actual Payroll/Settlement deduction. This section records owner-requested UI/rules; it does **not** authorize implementation, create deductions, or claim a calculator exists. No automatic rates, payer defaults, or charges.
+
+| # | Charge / setup | Owner-requested terms | Open boundary |
+|---|---|---|---|
+| 1 | Dispatch / company commission | Keep the agreed commission/fee in compensation setup. If the entered % is the **company deduction**, show the remainder payable; current `percent_rate` instead stores the **percentage paid** (e.g. 0.75 = 75% paid). | Do **not** also deduct `dispatch_fee_rate` for the same commission. Per-load vs other method agreement still matters. |
+| 2 | Fuel and DEF | Keep transaction-based eligible charges. Fuel pricing must follow the previously approved four owner-operator fuel options in Fuel MASTER §3.C, Fleet responsibility, and source evidence. | Do not automatically apply a fuel discount to DEF without an explicit validated rule. Fuel/DEF transaction period is not necessarily the settlement period. |
+| 3 | Tolls | Ask **who pays: Company or Owner**. If Owner: **actual toll charges**, deducted on **his own pay cycle** (each pay), no amount at hiring (owner 2026-11-20). | This requested payer choice can conflict with the existing Fleet rule that an owner-operator truck's tolls are the named owner's expense (§1; Fuel MASTER §3.C); reconcile precedence before implementing, do not silently override either rule. |
+| 4 | Insurance (special case) | Amount, **period** and **due date** picked at hiring. **Period: per month (default) or per year — no quarterly insurance** (owner 2026-11-20; second default in compensation setup). **Monthly:** insurance is paid in advance, so the **whole amount is taken once a month on the last pay on or before the due day**; the other pays take $0 for this line (biweekly: one pay $0, the other the full amount — owner: "most common practice"). The admin may instead choose **split across pays** (§3C): any option is allowed **as long as the monthly / yearly total comes out exact** (owner). **Yearly premium:** spread over **every pay of the year** — amount ÷ pays per year (52 / 26 / 24 / 12), cents on the last pay; year total exact. **Several insurances** = several lines, each its own expense type (e.g. Insurance – Cargo, Insurance – Physical damage) with its own amount and due day (§3G). | No preselected amount. |
+| 5 | ELD | Ask Company or Owner. If Owner: enter the **amount and period** (e.g. $45 per month); deducted per **§3C**. | No default amount or duplicate device fee. |
+| 6 | Trailer rent | Include a trailer-rent agreement line. | Rent terms are set in the **Fleet** page when Fleet is designed (not this build). Leave out of this screen until then. |
+| 7 | Plates and permits | Ask **Company or Owner** only — **no amount at hiring** (owner 2026-11-20). If Owner: the **actual yearly plate charge** is deducted once, on the first pay after it is billed. | Company-paid is not an owner deduction. |
+| 8 | IFTA | Ask **Company or Owner** only — **no amount at hiring**. If Owner: the **actual IFTA amount each quarter** (after the quarterly filing) is deducted once, on the first pay after it is known. | Calculation/source of the IFTA amount comes with the IFTA work. |
+| 9 | Parking | Ask **Company or Owner**. If Owner: enter the **amount and period** (e.g. $250 per month); deducted per **§3C**. | Company-paid is not an owner deduction. |
+| 10 | Cash advance | **Do not include** cash advances in this owner-operator hiring deduction form. | This does **not** delete or change existing Fuel cash-advance evidence and separate settlement processing. |
+| 11 | Escrow / reserve | **Any kind of driver** — owner-operators **and company drivers** (for company drivers it works like an insurance-deductible reserve, though not called that) (owner 2026-11-20). Switch: **No escrow / Escrow** — the company decides per hire. If Escrow: **total amount to hold** and the **amount and the period it covers** (e.g. $400 per month); taken on the person's pay frequency per **§3C**; stops when the total is reached. | **Kept simple for now (owner 2026-11-20):** no interest or release rules yet; held balance is returned on the final settlement. |
+| 12 | Hired-driver pay cost on an owner-operated truck | **Defer UI and calculation design** for this deduction. | Existing owner-approved financial-responsibility target in §1 and §2 remains; its implementation and billing flow come later. |
+| 13 | Other expenses | Added as **new expense types** (§3G) — name + how it is charged — without a migration. | No catch-all auto-charge or unapproved default deduction. |
+
+**UI shape:** A Company/Owner payer switch per line; for recurring bills (insurance, ELD, parking, escrow) the amount and period (§3C); tolls, plates and IFTA take **no amount at hiring** (actual charges); no frequency per line; no large setup cards. Show the deduction table for every owner-operator: **the same deductions apply whether he is paid per mile or by commission** (owner 2026-11-20). Not shown for company hires. "Company" means no owner-operator deduction for that item. Show effective dates/audit and a locked approved application snapshot; subsequent authorized changes belong to the Person's effective-dated setup in People, not edits to Onboarding history. **These are target design requirements, not existing endpoints/tables.** Billing frequency is not permission to deduct without an eligible amount and supporting source.
+
+**Open before implementation:** Tolls payer override versus Fleet truck responsibility; trailer rent terms; IFTA source/basis; escrow release rules; integration of scheduling with settlement cutoffs and finalized periods. Preserve the settlement and fuel immutability rules in §2 and Fuel MASTER.
+
+---
+
+## 3C. Recurring deduction schedule (owner decision 2026-11-20; **NOT BUILT**)
+
+**Purpose:** one rule for turning a recurring charge (insurance, ELD, parking, trailer rent, escrow, …) into the deductions taken from each pay. Applies to every recurring line in §3B. Transaction-based charges (fuel, DEF, tolls) are not recurring and follow §2 / Fuel MASTER.
+
+**What each recurring deduction stores**
+- **Amount** and the **period it covers**: **per month, per quarter or per year only** (owner 2026-11-20: no "per week" / "per 2 weeks" bills). Quarterly and yearly bills also store their **due date**.
+- **No frequency per line (owner 2026-11-20, supersedes "chosen per deduction line"):** every deduction is taken on the **person's pay frequency**, chosen once in compensation setup (weekly, biweekly, semi-monthly, monthly — `SettlementFrequency`, no default). A deduction can never be taken more often than the person is paid.
+
+**Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
+
+Recurring bills entered at hiring: ELD, parking, escrow (§3B). **Insurance has its own timing rules (§3B row 4)** and does not use the split rule unless the admin picks "split across pays". Tolls, plates and IFTA are **actual charges** with no amount at hiring (§3B rows 3, 7, 8).
+1. **Quarterly and yearly bills** (e.g. IFTA, plates): the **whole amount is charged once**, on the **first pay dated on or after the due date** (owner 2026-11-20). No split.
+2. **Monthly bills:** if the person is paid monthly, take the amount on the first pay of the month. If paid more often, split it into equal parts by the **standard number of pays in a month** and take one part per pay, in pay-date order. Pays beyond the standard count in that month take **nothing** for this line.
+
+| Person's pay frequency | Parts per month | Example: $1,500 per month | Extra pay |
+|---|---|---|---|
+| Every 2 weeks (26 pays/yr) | 2 | $750 on the 1st and 2nd pay dated in the month | 3rd pay in the month: $0 (twice a year) → 24 × $750 = $18,000 |
+| Weekly (52 pays/yr) | 4 | $375 on the first four pays dated in the month | 5th pay in the month: $0 |
+| Twice a month (1st and 15th, 24 pays/yr) | 2 | $750 every pay | none |
+| Monthly | 1 | $1,500 on the first pay dated in the month | none |
+
+3. **Which month a pay belongs to** is decided by its **pay date** (settlement date), not by the work period it covers.
+4. **Cents:** money is Decimal. Each part is rounded to the cent; any remainder goes on the **last part of that month**, so each month totals exactly the agreed amount (e.g. $1,234.57 weekly → $308.64, $308.64, $308.64, $308.65).
+5. The deduction line shows the **same amount every pay** (except the last-part cent adjustment). The settlement shows the skipped pay as no charge for that line, never as a negative or catch-up.
+
+6. **First and last month of an agreement (owner 2026-11-20):** take **only the parts whose pay dates fall inside the agreement**. Example: starts mid-month with one biweekly pay left that month → $750 that month, not $1,500.
+
+**Pay too small for the deductions (owner 2026-11-20):** for an owner-operator the shortfall **carries forward** to the next settlement as a negative balance; for an employee, never deduct more than the employee authorized in writing (§3F).
+
+**Rejected (owner 2026-11-20):** (A) spreading the yearly total over every pay ($18,000 ÷ 26 = $692.31) — does not match the monthly bill; (B) changing the per-pay amount by how many pays fall in the month ($750 or $500) — a moving number looks like an error to the owner-operator (industry practice: recurring deductions are the same number every time).
+
+**Open before implementation**
+- None. Weekly confirmed (owner 2026-11-20): the yearly total must always come out exact — $1,500 per month weekly = $375 × 4 per month, 5th pay $0 → 48 × $375 = $18,000.
+
+---
+
+## 3D. Pay schedule, payday and hold (owner decision 2026-11-20; **NOT BUILT**)
+
+Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
+
+**Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date. Both are **mandatory at Approve, not at Save**: the admin can save partial setup and come back; Approve checks everything and refuses with the missing fields listed ([Onboarding MASTER](../application_onboarding/MASTER.md)).
+
+**Payday**
+- **Weekly and biweekly — payday weekday (one of M T W T F S S; owner 2026-11-20):**
+  - **Company employees:** one **company setting** in the admin/configuration page, the same for every employee; shown read-only on the hiring screen. (Settings page not built — TODO.md.)
+  - **Owner-operators:** the admin picks the weekday per person at hiring (Onboarding) or in People/HR. No default.
+  - The first payday is **calculated**, never typed.
+- **Biweekly cycle (which weeks):** target is one company default set in the admin/configuration page (TODO.md). **Until that page exists:** the cycle starts from each person's start date, as designed.
+- **Semi-monthly:** the admin sets **two dates** in the month (e.g. 1st and 16th). **Monthly:** **one date** (e.g. last day).
+
+**Hold (pay in arrears)**
+- The admin picks **No hold, 1 week or 2 weeks** — the **same list for every pay frequency**, semi-monthly and monthly included (owner 2026-11-20). **Default: 1 week** (owner decision; the only default in compensation setup). Weekly staff (dispatchers, office) usually 1 week; drivers on biweekly 1 or 2 weeks, admin decides.
+- **Leaving:** held pay is always paid on the **final settlement**, never lost. Hold is not escrow (§3B row 11 has its own release rules).
+
+**Formula — weekly and biweekly**
+1. Work weeks run **Monday to Sunday**. The first pay period starts on the **Monday of the start date's week** (owner 2026-11-20); he is paid only for the days he worked. The hire date is not used.
+2. Period length: weekly = 1 week, biweekly = 2 weeks; each period starts the day after the previous one ends.
+3. **Payday of a period = the chosen weekday in the period's last week (Mon–Sun) + the hold** (Friday payday, 1-week hold = the Friday of the week after the period ends; Monday payday, 1-week hold = the Monday right after the period ends).
+
+| Start Mon Nov 23, 2026 · Friday payday | Period | No hold | 1 week hold | 2 weeks hold |
+|---|---|---|---|---|
+| Weekly | Nov 23 – Nov 29 | Fri Nov 27 | **Fri Dec 4** | Fri Dec 11 |
+| Biweekly | Nov 23 – Dec 6 | Fri Dec 4 | **Fri Dec 11** | Fri Dec 18 |
+
+4. **Holiday or weekend payday → the business day before** (owner 2026-11-20; e.g. Fri Dec 25 → Thu Dec 24). Semi-monthly and monthly dates follow the same rule.
+
+**Later (not this build):** company pay settings page — payday weekday for employees and the biweekly company cycle (TODO.md).
+
+---
+
+## 3E. Company employees: source deductions, vacation pay, overtime (owner 2026-11-20; design, **NOT BUILT**)
+
+**Applies to company hires (employees) only.** An employee is an employee regardless of industry. Owner-operators and contractors are businesses: no source deductions, no vacation pay, no overtime. Staffing-agency workers are paid by the agency. **Escrow** (§3B row 11) is the one deduction that can also apply to company drivers: No escrow / Escrow, company decides. **Distances are always miles** (owner 2026-11-20). **Per-mile pay counts Google miles** (owner 2026-11-20): the hiring screen shows "Google miles" only. **How** the miles are calculated is a **backend configuration**, not a screen choice — one of three methods (code `MileSource`): **city to city** (e.g. Toronto → Chicago, from the rate con), **ZIP/postal code to ZIP/postal code** (rate con pickup and drop), or **full address to address**.
+
+### Source deductions (Canada, CRA)
+- **Employee deductions every pay:** CPP (+ CPP2 above the first earnings ceiling), EI premium, federal income tax, provincial income tax (province of employment).
+- **Employer cost every pay:** CPP employer contribution (equal to the employee's) and EI employer premium (1.4 × the employee's).
+- **Formula source:** CRA *Payroll Deductions Formulas* (T4127) for the **year of the pay date** and the **pay frequency** (weekly 52, biweekly 26, semi-monthly 24, monthly 12 periods).
+- **Rates are data, never code:** yearly table per year (and province) holding CPP/CPP2/EI rates and maximums, tax brackets and basic personal amounts; updated when CRA publishes (January, and mid-year if CRA reissues).
+- **Collected at hire (compensation step, employees only):** province of employment; TD1 federal and provincial claim amounts (or "basic personal amount"); CPP-exempt and EI-exempt flags (with reason); optional extra tax per pay the employee requests. SIN comes from the application.
+- **Taxable pay** = gross pay including overtime and any vacation pay paid out in that pay.
+- Every amount is a separate line on the pay statement. CRA remittance (PD7A), T4 slips and year-end are **Payroll module** work.
+
+### Vacation pay
+- **How others do it:** Canadian payroll pays vacation as a **% of gross wages**; Frappe tracks vacation time as Leave (leave type, allocation, earned leave, encashment). TruckERP: % of wages now; vacation **time** off is a later Time-off module.
+- **Admin sets the % at hire.** The screen shows the **legal minimum** and refuses less: Ontario 4% (under 5 years), 6% (5 years+); federally regulated (Canada Labour Code): 4%, 6% after 5 years, 8% after 10 years. The % rises automatically on the anniversary when the law requires it.
+- **Method (admin picks, no default):** **Accrue** — vacation pay is banked each pay and paid when vacation is taken or on request; the balance shows on the pay statement; or **Pay every pay** — added as its own line on each pay (needs the employee's written agreement, see §3F).
+- **Leaving:** any unpaid vacation pay is paid on the final pay.
+
+### Overtime
+- **Admin picks at hire:** No overtime / after **40**, **44**, **50** or **60** hours per week. **Rate: 1.5×** the regular rate.
+- **Legal reminders shown next to the choice:** Ontario general 44 h; local cartage drivers 50 h; highway transport drivers 60 h, counting only hours directly responsible for the truck; federally regulated highway drivers 60 h. The admin may pick a **lower** threshold (more generous); a higher one than the law allows is refused.
+- **Week:** Monday–Sunday (same as §3D). **Hours source:** drivers from the ELD (on-duty and driving); other staff from timesheets (later).
+- **Formula (hourly):** overtime pay = (hours − threshold) × hourly rate × 1.5.
+- **Per-mile and salary employees:** overtime is still owed; how the regular rate is worked out is decided in the **Payroll module** (not this build).
+- **Accessorials** (detention, layover, stop pay — who gets them) are designed in the **Payroll module** (not this build).
+
+---
+
+## 3F. Signed compensation agreement (owner 2026-11-20; **NOT BUILT** — see TODO.md)
+
+- At final approval TruckERP generates a **PDF of the approved compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
+- A **link is sent to the hired person to sign digitally**. The signed PDF is stored on the Person (People documents) and with the locked application snapshot.
+- **Cash advances are not part of this agreement** (owner 2026-11-20): the driver takes them on the fuel card (e.g. at the Love's pump), they arrive as fuel-card transactions, and Payroll deducts them — handled by **Fuel and Payroll** (Fuel MASTER; §2).
+- This signed PDF is the **written authorization** the law requires before deductions from an employee's wages, and the written lease/agreement for an owner-operator.
+- **Deductions start right away** from the first pay, even before the person signs (owner 2026-11-20).
+- **Terms change later** (in People): a **new PDF** is generated and sent to sign; earlier signed versions stay in history.
+
+---
+
+## 3G. Expense types — new expense lines without a migration (owner 2026-11-20; **NOT BUILT** — see TODO.md)
+
+- **A new expense is data, never a new column.** Two tables, created **once**:
+  1. **Expense types** (per company): name, **how it is charged**, active, locked (system types).
+  2. **Person deductions** (one row per line on a person's agreement): person/payee, expense type, who pays (Company / Owner-operator), amount, period, due date or due day, once-or-split, escrow total, effective dates.
+- **How it is charged** is a fixed short list, each with its math already in code: **monthly bill** (§3C), **insurance rule** (§3B row 4), **escrow** (§3B row 11), **actual charge** (tolls, plates, IFTA — §3B rows 3, 7, 8). A new type only **reuses** one of these → no migration, no code change. Only a brand-new way of charging needs code.
+- **System types (locked):** insurance, ELD, parking, escrow, tolls, plates, IFTA, fuel. Companies add their own (e.g. Phone, Insurance – Cargo).
+- **Where new types are created (owner 2026-11-20):** in company settings **and** right on the compensation screen ("+ Add expense line" → pick a type or "+ New type": name + how it is charged).
+- Several insurances = several lines of different insurance types.
+- The agreement PDF (§3F) and the pay statement list whatever lines the person has.
+
+---
+
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 
 - **Entry-driven:** `pay_periods`, `pay_entries` (types `MILES`, `HOURS`, `GROSS`, `ADJUSTMENT`, `DEDUCTION`; amount or quantity × rate), `pay_runs` / `pay_run_items` (`app/routers/payroll.py`, `app/routers/pay_runs.py`).

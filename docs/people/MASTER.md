@@ -44,8 +44,8 @@ Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic
 
 ### `person_roles`
 
-- Allowed codes (9, matches `APPLICATION_TYPES` in code; owner decisions 2026-11-16 and 2026-11-21): `DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `DIRECTOR`, `OTHER`. New codes need owner approval.
-- **`DIRECTOR` (owner decision 2026-11-21):** the 9th job role. At signup, provisioning gives the company owner the job role `DIRECTOR`, Owner (full) access (the login's `workspace_role` `TENANT_ADMIN`; access, not a role) and Employee ID `300`; the next person gets 301.
+- Allowed codes (9; owner decisions 2026-11-16 and 2026-11-21): `DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`, **`DIRECTOR`**. The first 8 match `APPLICATION_TYPES` (onboarding forms); `DIRECTOR` is a job role only, not an application type. New codes need owner approval.
+- **Company owner at signup (owner 2026-11-21, supersedes the 2026-11-05 "creator gets no occupational role" rule):** the owner is also an employee. Provisioning gives the owner the job role **`DIRECTOR`** by default (changeable later in People), **Owner access** (full) in RBAC, and an **Employee ID** (the company's first, 300) so the owner can be paid like any employee. Dividends are outside payroll.
 - Unique per person + role. **Rehire reactivates the same row**; never a second row.
 - `OWNER` is **not** a role. `OWNER_OPERATOR` is not a role — it is `employment_relationship_type` on `people`. Workspace admin strings (`TENANT_*`, `ADMIN`) are never roles; code rejects them (`FORBIDDEN_OCCUPATIONAL_ROLE_CODES`).
 - App permissions are RBAC, not `person_roles`.

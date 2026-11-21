@@ -28,8 +28,11 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
 
 APPLICATION_TYPES = frozenset(
-    {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "DIRECTOR", "OTHER"}
+    {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER"}
 )
+# Job roles (person_roles.role_code): the 8 application types + DIRECTOR (owner decision 2026-11-21; a job role only,
+# NOT an application type: nobody applies to be the owner).
+JOB_ROLE_CODES = APPLICATION_TYPES | frozenset({"DIRECTOR"})
 
 
 class PersonApplication(Base):
