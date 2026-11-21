@@ -140,3 +140,6 @@ alembic_tenant/versions.BAK.*/
 
 .cursor-plugin/
 artifacts/
+
+# database dumps (contain company data)
+backups/

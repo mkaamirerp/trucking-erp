@@ -21,3 +21,6 @@ vault.BAK_20260117_045113
 .cursor
 tests
 storage
+
+# database dumps never belong in an image
+backups

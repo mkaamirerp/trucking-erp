@@ -10,16 +10,19 @@ required Platform object (tables, sequences, defaults, primary/unique keys, inde
 with ordinary DDL. No stamp, no copied database, no legacy tree.
 
 WHAT IT DELIBERATELY DOES NOT CREATE (residue that exists only on installations that ran the old history; none is
-referenced by any model or code; see app/db/table_ownership.py PLATFORM_PROTECTED and docs/db/PLATFORM_BOOTSTRAP.md):
+referenced by any model or code; see app/db/table_ownership.py PLATFORM_PROTECTED and docs/db/DATABASE_ARCHITECTURE.md):
   tables  : plans, plan_features, platform_audit_log, platform_workspace_claims, signup_attempts, signup_otp_tokens,
             slug_reservations
   columns : platform_tenants.{signup_attempt_id, provision_started_at, provision_error, created_from_claim_id} (+ their
             index and the foreign key to platform_workspace_claims), platform_otp_tokens.failed_attempts
   other   : 17 tenant-domain enum types and the view platform_forbidden_tables found in the existing database.
 
-FUTURE MIGRATIONS chain normally: down_revision = "platform_baseline_0050" (then each new head).
-EXISTING INSTALLATION (database trucking_erp, at 0050_platform_admin_login_tables): one approved compatibility stamp,
-documented in docs/db/PLATFORM_BOOTSTRAP.md. Fresh installations never stamp.
+FUTURE MIGRATIONS chain normally: ``down_revision = "platform_baseline_0050"`` (then each new head).
+EXISTING DATABASES: the old chain files are not kept in the tree (git history only). A dev database at the former
+revision 0050 is rebuilt, not stamped. Only a database whose schema really is the former 0050 (e.g. a restored backup,
+see backups/*/trucking_erp.alembic_version.txt) may be moved with the one-time
+``alembic -c alembic_platform.ini stamp --purge platform_baseline_0050``. Fresh installations never stamp.
+See docs/db/DATABASE_ARCHITECTURE.md.
 """
 from __future__ import annotations
 
