@@ -246,28 +246,9 @@ export async function promoteLoadWorkspaceDraft(
   return handle<LoadWorkspaceDraftPromoteResult>(res);
 }
 
-export async function getPayPeriods() {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-periods`);
-  return handle<PayPeriod[]>(res);
-}
-
 export async function getMe() {
   const res = await fetchWithTenant(`/api/v1/me`);
   return handle<Me>(res);
-}
-
-export async function createPayPeriod(payload: PayPeriodCreate) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-periods`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handle<PayPeriod>(res);
-}
-
-export async function closePayPeriod(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-periods/${id}/close`, { method: "POST" });
-  return handle<PayPeriod>(res);
 }
 
 // ---- Public signup ----
@@ -4595,23 +4576,6 @@ export async function createOnboardingInviteLink(params: OnboardingInviteLinkReq
 }
 
 // ---- Types ----
-export type PayPeriod = {
-  id: number;
-  name: string;
-  start_date: string;
-  end_date: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  closed_at?: string | null;
-};
-
-export type PayPeriodCreate = {
-  name: string;
-  start_date: string;
-  end_date: string;
-};
-
 export type Me = {
   user_id: number | null;
   tenant_id: number;

@@ -152,14 +152,14 @@ def test_unresolved_list_and_report_are_owner_review_not_live_tests(tmp_path: Pa
 def test_mixed_entitlement_names_are_not_one_display_string() -> None:
     routes = (
         binding_for("GET", "/api/v1/people/{person_id}/account"),
-        binding_for("GET", "/api/v1/payroll/pay-periods"),
+        binding_for("GET", "/api/v1/people-documents/{person_id}"),
     )
     assert routes[0].entitlement == "admin_sensitive"
-    assert routes[1].entitlement == "payroll"
+    assert routes[1].entitlement == "people_documents"
     names = entitlement_names(routes)
     display = entitlement_display(names)
-    assert names == frozenset({"admin_sensitive", "payroll"})
-    assert display == "admin_sensitive, payroll"
+    assert names == frozenset({"admin_sensitive", "people_documents"})
+    assert display == "admin_sensitive, people_documents"
     assert display not in names
     for route in routes:
         allowed = evaluate_shadow(

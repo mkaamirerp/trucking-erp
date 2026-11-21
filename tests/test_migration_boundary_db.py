@@ -486,6 +486,10 @@ async def test_signup_retry_after_a_crash_between_database_seed_and_platform_com
                 assert {r[0] for r in c.execute(text(f"select distinct tenant_id from {table}"))} == {second.id}, table
             assert c.execute(text("select count(*) from people")).scalar_one() == 1
             assert c.execute(text("select count(*) from tenant_users")).scalar_one() == 1
+            # even after a retried setup used up sequence values the owner is DIRECTOR with Employee ID 300
+            assert c.execute(text("select employee_number from people")).scalar_one() == 300
+            assert [r[0] for r in c.execute(text("select role_code from person_roles"))] == ["DIRECTOR"]
+            assert c.execute(text("select nextval('people_employee_number_seq')")).scalar_one() == 301
             assert c.execute(text("select count(*) from rbac_policies")).scalar_one() == len(STARTER_POLICY_SPECS)
             assert c.execute(text("select count(*) from rbac_policy_cells")).scalar_one() > 0
 

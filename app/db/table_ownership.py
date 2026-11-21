@@ -132,9 +132,6 @@ TENANT_CREATED = frozenset({
     "load_stops",
     "load_workspace_drafts",
     "loads",
-    "pay_entries",
-    "pay_periods",
-    "pay_profiles",
     "payees",
     "people",
     "people_document_files",
@@ -197,7 +194,7 @@ TENANT_RETIRED = frozenset({
     "load_lab_extraction_runs", "load_lab_field_learning_events", "load_lab_promote_audits",
     "tenant_workspace_members", "tenants", "user_roles", "users",
     "permissions", "role_permissions", "roles",  # old seed tables (tenant_id=1), not in tenant_baseline
-    "pay_runs", "pay_run_items",  # removed 2026-11-21 with the pay-runs router; payroll is being redesigned
+    "pay_runs", "pay_run_items", "pay_periods", "pay_profiles", "pay_entries",  # removed 2026-11-21 with the payroll routers; payroll is being redesigned
 })
 
 # Runtime-named history tables: migration b8f9cfe34f1b renames `employees` to employees_legacy_<UTC date> at run time and

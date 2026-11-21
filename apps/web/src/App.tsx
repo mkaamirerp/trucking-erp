@@ -1,7 +1,6 @@
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import Layout from "./components/Layout";
-import PayPeriodsPage from "./pages/PayPeriodsPage";
 import LandingPage from "./pages/LandingPage";
 import SignupPage from "./pages/SignupPage";
 import WorkspaceIntakePage from "./pages/WorkspaceIntakePage";
@@ -278,14 +277,6 @@ function App() {
           </Layout>
         }
       />
-      <Route
-        path="/payroll/pay-periods"
-        element={
-          <Layout>
-            <PayPeriodsPage />
-          </Layout>
-        }
-      />
       <Route path="/operations/people/*" element={<Layout><PeopleWorkspacePage /></Layout>} />
       <Route path="/operations/application-onboarding-review" element={<Layout><ApplicationOnboardingAdminListPage /></Layout>} />
       <Route path="/operations/application-onboarding-review/:id" element={<Layout><ApplicationOnboardingAdminDetailPage /></Layout>} />
@@ -401,7 +392,6 @@ function App() {
         <Route index element={<Navigate to="/admin/company-profile" replace />} />
         <Route path="company-profile" element={<AdminCompanyProfilePage />} />
         <Route path="roles" element={<AccessPoliciesPage />} />
-        <Route path="payroll" element={<AdminPlaceholderPage title="Payroll Settings" description="Payroll configuration and defaults." />} />
         <Route path="dispatch-numbering" element={<AdminDispatchNumberingPage />} />
         <Route path="broker-intake" element={<AdminBrokerIntakePage />} />
         <Route path="settings/email" element={<AdminEmailConfigPage />} />

@@ -82,5 +82,3 @@ from app.models.toll import (
     TollTransaction,
 )
 
-# Payroll foundations (B6)
-from app.models.payroll import PayPeriod, PayProfile, PayEntry

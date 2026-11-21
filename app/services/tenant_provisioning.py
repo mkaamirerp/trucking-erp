@@ -193,9 +193,11 @@ async def _seed_tenant_creator(
     work_phone: str | None = None,
 ) -> int | None:
     """
-    Insert the company owner as a people row and a tenant_users login (active admin). No platform user exists for
-    company people: the person is found by email. Idempotent: upserts the login; creates the person only if missing.
-    Does not seed occupational ``person_roles`` — Root Admin is membership/RBAC (People SoT plan §1–§2).
+    Insert the company owner as a people row and a tenant_users login (active admin, full access). No platform user
+    exists for company people: the person is found by email. Idempotent: upserts the login; creates the person only if
+    missing. Owner decision 2026-11-21 (docs/people/MASTER.md, person_roles): the owner's job role is DIRECTOR (the 9th
+    code) and the owner's Employee ID is 300 (the first number of people_employee_number_seq; the next person gets 301).
+    The login's workspace_role (TENANT_ADMIN) is the access shortcut, not a job role (People SoT plan §1–§2).
     Returns tenant_users.id, or None if email_norm is empty.
     """
     from app.utils.auth_identity import normalize_auth_email
@@ -225,7 +227,7 @@ async def _seed_tenant_creator(
                         )
                         VALUES (
                             :tenant_id, :first_name, :last_name, :email, 'ACTIVE',
-                            now(), now(), nextval('people_employee_number_seq'),
+                            now(), now(), 300,
                             :street_address, :city, :region, :postal_code, :country,
                             :mobile_phone, :work_phone
                         )
@@ -247,10 +249,25 @@ async def _seed_tenant_creator(
                     },
                 )
                 person_id = result.scalar_one()
+                # the next person after the owner must get 301, even after a retried setup used up sequence values
+                await conn.execute(
+                    text(
+                        "SELECT setval('people_employee_number_seq', "
+                        "GREATEST((SELECT COALESCE(MAX(employee_number), 299) FROM people), 300), true)"
+                    )
+                )
             except IntegrityError as exc:
                 if "uq_people_tenant_email_norm" in str(exc.orig or exc):
                     raise ValueError("people_email_taken") from exc
                 raise
+
+        await conn.execute(
+            text(
+                "INSERT INTO person_roles (tenant_id, person_id, role_code, is_primary, is_active) "
+                "VALUES (:tenant_id, :person_id, 'DIRECTOR', true, true) ON CONFLICT DO NOTHING"
+            ),
+            {"tenant_id": tenant_id, "person_id": person_id},
+        )
 
         tu_res = await conn.execute(
             text(
@@ -305,7 +322,7 @@ async def _seed_company_profile(tenant_db_url: str, tenant_id: int, legal_name: 
 
 
 # Tables that provisioning itself fills for a new company (everything else belongs to the company's real work).
-_PROVISIONING_SEED_TABLES = ("tenant_users", "people", "company_profile", "rbac_policy_cells", "rbac_policies")
+_PROVISIONING_SEED_TABLES = ("tenant_users", "person_roles", "people", "company_profile", "rbac_policy_cells", "rbac_policies")
 
 
 class InterruptedSetupConflict(Exception):
@@ -318,7 +335,7 @@ async def _reclaim_interrupted_setup_rows(tenant_db_url: str, tenant_id: int, db
     A company id comes from a sequence, so a setup that died after the company database was seeded but before the
     platform rows were committed leaves rows for an id that no registered company owns. On the retry the company has a
     NEW id and finds those rows in the (already existing) database. Rows of ids that are not registered companies and
-    consist ONLY of what provisioning itself seeds (owner login, owner person, company profile, starter policies) are
+    consist ONLY of what provisioning itself seeds (owner login, owner person + DIRECTOR role, company profile, starter policies) are
     removed. Anything else is refused with a clear error: the data of a registered company, or real business data,
     is never touched. Returns the number of stale company ids cleaned."""
     engine = create_async_engine(to_async_pg_url(tenant_db_url))
@@ -367,7 +384,7 @@ async def _reclaim_interrupted_setup_rows(tenant_db_url: str, tenant_id: int, db
                 ),
                 {"ids": ids},
             )
-            for table in ("rbac_policies", "tenant_users", "people", "company_profile"):
+            for table in ("rbac_policies", "tenant_users", "person_roles", "people", "company_profile"):
                 await conn.execute(text(f"DELETE FROM {table} WHERE tenant_id = ANY(:ids)"), {"ids": ids})
             logger.warning("provisioning: removed residue of interrupted setup for company id(s) %s", ids)
             return len(ids)

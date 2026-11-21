@@ -11,7 +11,7 @@ fuel charge-category reference rows.
 Derived from the schema the old chain produced at its last head, MINUS the junk found in the audit: dead driver/employee
 tables, the run-date-named employees_legacy_* table, the roles/permissions/role_permissions tables with their hard-coded
 tenant_id=1 seed (access is the policy matrix, seeded per company by provisioning), the 13 payroll enum types no table uses,
-and the pay_runs / pay_run_items tables (payroll is being redesigned; new tables arrive as ordinary Tenant migrations).
+and the pay_runs / pay_run_items / pay_periods / pay_profiles / pay_entries tables (payroll is being redesigned; new tables arrive as ordinary Tenant migrations).
 Verified by tests/test_migration_boundary_db.py: autogenerate against the models is empty, tables == app/db/table_ownership.py.
 
 FUTURE MIGRATIONS chain normally: down_revision = "tenant_baseline" (then each new head).
@@ -2494,116 +2494,6 @@ ALTER SEQUENCE public.loads_id_seq OWNED BY public.loads.id;
     )
     op.execute(
         r"""
-CREATE TABLE public.pay_entries (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    pay_period_id integer NOT NULL,
-    pay_profile_id integer,
-    entry_type character varying(20) NOT NULL,
-    quantity numeric(14,2),
-    rate_amount numeric(12,4),
-    amount numeric(14,2),
-    notes text,
-    is_manual boolean DEFAULT true NOT NULL,
-    status character varying(20) DEFAULT 'ACTIVE'::character varying NOT NULL,
-    is_active boolean DEFAULT true NOT NULL,
-    deactivated_at timestamp with time zone,
-    deactivated_reason character varying(255),
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    work_date date DEFAULT CURRENT_DATE NOT NULL,
-    reference_code character varying(100) DEFAULT ''::character varying NOT NULL,
-    created_by character varying(100),
-    updated_by character varying(100),
-    person_id bigint NOT NULL
-);
-"""
-    )
-    op.execute(
-        r"""
-CREATE SEQUENCE public.pay_entries_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-"""
-    )
-    op.execute(
-        r"""
-ALTER SEQUENCE public.pay_entries_id_seq OWNED BY public.pay_entries.id;
-"""
-    )
-    op.execute(
-        r"""
-CREATE TABLE public.pay_periods (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    name character varying(100) NOT NULL,
-    start_date date NOT NULL,
-    end_date date NOT NULL,
-    status character varying(20) DEFAULT 'DRAFT'::character varying NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    closed_at timestamp with time zone
-);
-"""
-    )
-    op.execute(
-        r"""
-CREATE SEQUENCE public.pay_periods_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-"""
-    )
-    op.execute(
-        r"""
-ALTER SEQUENCE public.pay_periods_id_seq OWNED BY public.pay_periods.id;
-"""
-    )
-    op.execute(
-        r"""
-CREATE TABLE public.pay_profiles (
-    id integer NOT NULL,
-    tenant_id integer NOT NULL,
-    pay_type character varying(20) NOT NULL,
-    rate_amount numeric(12,4),
-    rate_unit character varying(30),
-    percentage_basis_points integer,
-    currency character varying(10) DEFAULT 'USD'::character varying NOT NULL,
-    notes text,
-    effective_start date DEFAULT CURRENT_DATE NOT NULL,
-    effective_end date,
-    is_active boolean DEFAULT true NOT NULL,
-    created_at timestamp with time zone DEFAULT now() NOT NULL,
-    updated_at timestamp with time zone DEFAULT now() NOT NULL,
-    person_id bigint NOT NULL
-);
-"""
-    )
-    op.execute(
-        r"""
-CREATE SEQUENCE public.pay_profiles_id_seq
-    AS integer
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-"""
-    )
-    op.execute(
-        r"""
-ALTER SEQUENCE public.pay_profiles_id_seq OWNED BY public.pay_profiles.id;
-"""
-    )
-    op.execute(
-        r"""
 CREATE TABLE public.payees (
     id integer NOT NULL,
     tenant_id integer NOT NULL,
@@ -4187,21 +4077,6 @@ ALTER TABLE ONLY public.loads ALTER COLUMN id SET DEFAULT nextval('public.loads_
     )
     op.execute(
         r"""
-ALTER TABLE ONLY public.pay_entries ALTER COLUMN id SET DEFAULT nextval('public.pay_entries_id_seq'::regclass);
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_periods ALTER COLUMN id SET DEFAULT nextval('public.pay_periods_id_seq'::regclass);
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_profiles ALTER COLUMN id SET DEFAULT nextval('public.pay_profiles_id_seq'::regclass);
-"""
-    )
-    op.execute(
-        r"""
 ALTER TABLE ONLY public.payees ALTER COLUMN id SET DEFAULT nextval('public.payees_id_seq'::regclass);
 """
     )
@@ -4710,24 +4585,6 @@ ALTER TABLE ONLY public.load_workspace_drafts
         r"""
 ALTER TABLE ONLY public.loads
     ADD CONSTRAINT loads_pkey PRIMARY KEY (id);
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_entries
-    ADD CONSTRAINT pay_entries_pkey PRIMARY KEY (id);
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_periods
-    ADD CONSTRAINT pay_periods_pkey PRIMARY KEY (id);
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_profiles
-    ADD CONSTRAINT pay_profiles_pkey PRIMARY KEY (id);
 """
     )
     op.execute(
@@ -6138,51 +5995,6 @@ CREATE INDEX ix_loads_truck_id ON public.loads USING btree (truck_id);
     )
     op.execute(
         r"""
-CREATE INDEX ix_pay_entries_active ON public.pay_entries USING btree (tenant_id, is_active);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_entries_tenant_entry_type ON public.pay_entries USING btree (tenant_id, entry_type);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_entries_tenant_period ON public.pay_entries USING btree (tenant_id, pay_period_id);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_entries_tenant_person ON public.pay_entries USING btree (tenant_id, person_id);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_periods_dates ON public.pay_periods USING btree (tenant_id, start_date, end_date);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_periods_status ON public.pay_periods USING btree (status);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_periods_tenant_id ON public.pay_periods USING btree (tenant_id);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_profiles_active ON public.pay_profiles USING btree (tenant_id, is_active);
-"""
-    )
-    op.execute(
-        r"""
-CREATE INDEX ix_pay_profiles_tenant_person ON public.pay_profiles USING btree (tenant_id, person_id);
-"""
-    )
-    op.execute(
-        r"""
 CREATE INDEX ix_payees_tenant_id ON public.payees USING btree (tenant_id);
 """
     )
@@ -6743,11 +6555,6 @@ CREATE UNIQUE INDEX uq_loads_tenant_promotion_origin_draft ON public.loads USING
     )
     op.execute(
         r"""
-CREATE UNIQUE INDEX uq_pay_entries_unique ON public.pay_entries USING btree (tenant_id, person_id, entry_type, work_date, reference_code);
-"""
-    )
-    op.execute(
-        r"""
 CREATE UNIQUE INDEX uq_payees_tenant_person_id ON public.payees USING btree (tenant_id, person_id) WHERE (person_id IS NOT NULL);
 """
     )
@@ -7214,18 +7021,6 @@ ALTER TABLE ONLY public.loads
     )
     op.execute(
         r"""
-ALTER TABLE ONLY public.pay_entries
-    ADD CONSTRAINT fk_pay_entries_tenant_person_to_people FOREIGN KEY (tenant_id, person_id) REFERENCES public.people(tenant_id, id) ON DELETE RESTRICT;
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_profiles
-    ADD CONSTRAINT fk_pay_profiles_tenant_person_to_people FOREIGN KEY (tenant_id, person_id) REFERENCES public.people(tenant_id, id) ON DELETE RESTRICT;
-"""
-    )
-    op.execute(
-        r"""
 ALTER TABLE ONLY public.payees
     ADD CONSTRAINT fk_payees_tenant_person_to_people FOREIGN KEY (tenant_id, person_id) REFERENCES public.people(tenant_id, id) ON DELETE RESTRICT;
 """
@@ -7486,18 +7281,6 @@ ALTER TABLE ONLY public.load_stops
         r"""
 ALTER TABLE ONLY public.loads
     ADD CONSTRAINT loads_broker_id_fkey FOREIGN KEY (broker_id) REFERENCES public.brokers(id) ON DELETE RESTRICT;
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_entries
-    ADD CONSTRAINT pay_entries_pay_period_id_fkey FOREIGN KEY (pay_period_id) REFERENCES public.pay_periods(id) ON DELETE CASCADE;
-"""
-    )
-    op.execute(
-        r"""
-ALTER TABLE ONLY public.pay_entries
-    ADD CONSTRAINT pay_entries_pay_profile_id_fkey FOREIGN KEY (pay_profile_id) REFERENCES public.pay_profiles(id) ON DELETE SET NULL;
 """
     )
     op.execute(

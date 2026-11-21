@@ -27,7 +27,6 @@ const fleetLinks = [
 export const financeLinks = [
   { label: "Fuel", to: OPS.FUEL },
   { label: "Tolls", to: OPS.TOLLS },
-  { label: "Payroll", to: OPS.PAY_PERIODS },
 ];
 
 export const settingsGroups = [
@@ -48,7 +47,6 @@ export const settingsGroups = [
   {
     label: "Config",
     items: [
-      { label: "Payroll Settings", to: ADMIN.PAYROLL },
       { label: "Dispatch Numbering", to: ADMIN.DISPATCH_NUMBERING },
       { label: "Broker Intake", to: ADMIN.BROKER_INTAKE },
       { label: "Onboarding Settings", to: ADMIN.ONBOARDING },
@@ -72,10 +70,8 @@ function usePageLabel(): string {
   if (pathname.startsWith("/operations/application-onboarding")) return "Onboarding Review";
   if (pathname.startsWith("/fleet")) return "Fleet";
   if (pathname.startsWith("/brokers")) return "Brokers";
-  if (pathname.startsWith("/payroll/pay-periods")) return "Pay Periods";
   if (pathname.startsWith("/admin/company-profile")) return "Company Profile";
   if (pathname.startsWith("/admin/roles")) return "Access Policies";
-  if (pathname.startsWith("/admin/payroll")) return "Payroll Settings";
   if (pathname.startsWith("/admin/dispatch-numbering")) return "Dispatch Numbering";
   if (pathname.startsWith("/admin/broker-intake")) return "Broker Intake";
   if (pathname.startsWith("/admin/settings/email")) return "Email Settings";

@@ -148,21 +148,17 @@ def test_cross_tenant_request_is_rejected() -> None:
     assert result.existing is ExistingCode.DENY
 
 
-def test_people_and_payroll_reads_stay_pending() -> None:
+def test_people_reads_stay_pending() -> None:
     people = _eval(
         "OWNER",
         "GET",
         "/api/v1/people",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
-    payroll = _eval("TENANT_ADMIN", "GET", "/api/v1/payroll/pay-periods")
     assert people.outcome is ShadowOutcome.PENDING_OWNER_APPROVAL
     assert people.existing is ExistingCode.ALLOW
     assert people.casbin is ShadowCasbin.PENDING
     assert people.casbin is not ShadowCasbin.DENY
-    assert payroll.outcome is ShadowOutcome.PENDING_OWNER_APPROVAL
-    assert payroll.existing is ExistingCode.UNKNOWN
-    assert payroll.existing_reason == "no_role_gate"
 
 
 def test_mapped_and_unmapped_routes() -> None:

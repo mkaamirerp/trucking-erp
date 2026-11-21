@@ -269,8 +269,6 @@ def test_route_classes_follow_the_handler_not_the_verb() -> None:
     assert "I5" in deleted.note
     assert binding_for("POST", "/api/v1/tolls/manual-entry/stages/{stage_id}/validate").kind == "write"
     assert binding_for("GET", "/api/v1/people/{person_id}/account").pair == ("people.account", "list")
-    assert binding_for("POST", "/api/v1/payroll/pay-periods").kind == "admin"
-    assert binding_for("POST", "/api/v1/payroll/pay-entries").kind == "write"
     custody = binding_for("POST", "/api/v1/trips/{trip_id}/loads/{load_id}/accept-custody")
     assert custody.pair == ("trips.custody", "transition")
     assert "trip service" in custody.note

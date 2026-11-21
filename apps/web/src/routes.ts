@@ -41,7 +41,6 @@ export const OPS = {
   /** Load workspace with intake context (same page as LOAD_DETAIL, plus query). */
   LOAD_WORKSPACE_INTAKE: (loadId: number | string, emailThreadId: number | string) =>
     `/loads/${loadId}?intakeThread=${encodeURIComponent(String(emailThreadId))}`,
-  PAY_PERIODS: "/payroll/pay-periods",
   FUEL: "/fuel",
   FUEL_PROVIDERS: "/fuel/providers",
   FUEL_REVIEW: "/fuel/review",
@@ -92,7 +91,6 @@ export const ADMIN = {
   ROOT: "/admin",
   COMPANY_PROFILE: "/admin/company-profile",
   ROLES: "/admin/roles",
-  PAYROLL: "/admin/payroll",
   DISPATCH_NUMBERING: "/admin/dispatch-numbering",
   BROKER_INTAKE: "/admin/broker-intake",
   SETTINGS_EMAIL: "/admin/settings/email",

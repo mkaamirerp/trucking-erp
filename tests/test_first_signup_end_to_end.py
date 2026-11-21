@@ -97,6 +97,10 @@ async def test_first_signup_creates_a_working_workspace_and_two_companies_are_is
                     assert c.execute(text("select version_num from alembic_version")).scalar_one() == settings.tenant_alembic_target_rev
                     assert set(inspect(c).get_table_names()) - reg.INFRASTRUCTURE_TABLES == set(reg.TENANT_CREATED)
                     assert c.execute(text("select count(*) from people")).scalar_one() == 1
+                    # owner decision 2026-11-21: owner = job role DIRECTOR, Employee ID 300, full (TENANT_ADMIN) access
+                    assert [r[0] for r in c.execute(text("select role_code from person_roles"))] == ["DIRECTOR"]
+                    assert c.execute(text("select employee_number from people")).scalar_one() == 300
+                    assert c.execute(text("select workspace_role from tenant_users")).scalar_one() == "TENANT_ADMIN"
                     assert c.execute(text("select count(*) from tenant_users where email_norm = :e"), {"e": email}).scalar_one() == 1
                     assert c.execute(text("select legal_name from company_profile")).scalar_one()
                     assert c.execute(text("select count(*) from rbac_policies")).scalar_one() >= 1
