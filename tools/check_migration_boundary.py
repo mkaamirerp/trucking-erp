@@ -10,10 +10,11 @@ What it enforces (app/db/table_ownership.py is the registry):
   * no foreign key crosses the Platform/Tenant boundary;
   * an operation that cannot be analyzed (dynamic table name, f-string SQL, procedural SQL) fails unless its file is
     pinned by sha256 in tests/data/migration_boundary_baseline.json (so any edit or any new file re-opens review);
-  * the legacy alembic/ tree is frozen: no new, removed or edited file.
+  * the legacy alembic/ tree, the root alembic.ini and alembic_platform/history/ must not exist (one config per database).
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -21,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.db.migration_boundary import BASELINE_PATH, legacy_hashes, scan_repo  # noqa: E402
+from app.db.migration_boundary import BASELINE_PATH, scan_repo  # noqa: E402
 
 
 def problems(root: Path = ROOT) -> list[str]:
@@ -36,11 +37,22 @@ def problems(root: Path = ROOT) -> list[str]:
             out.append(f"{rel}: changed since it was reviewed (sha256 differs); review again and re-pin")
     for rel in sorted(set(pinned) - set(unanalyzed)):
         out.append(f"{rel}: baseline entry is stale (file removed or now fully analyzable); remove it")
-    legacy = legacy_hashes(root)
-    frozen = base["legacy_alembic_frozen"]
-    for name in sorted(set(legacy) | set(frozen)):
-        if legacy.get(name) != frozen.get(name):
-            out.append(f"alembic/versions/{name}: legacy tree is frozen (added, removed or edited)")
+    audit = json.loads((root / "tests/data/migration_boundary_audit.json").read_text())["files"]
+    for rel in sorted(pinned):
+        a = audit.get(rel)
+        if a is None or a.get("status") != "AUDITED":
+            out.append(f"{rel}: pinned but NOT AUDITED (add an entry to tests/data/migration_boundary_audit.json after review)")
+        elif a["sha256"] != pinned[rel]["sha256"]:
+            out.append(f"{rel}: audit entry is for a different file version; re-audit")
+        for dep, digest in a.get("external_dependency", {}).items() if a else []:
+            if not (root / dep).exists() or hashlib.sha256((root / dep).read_bytes()).hexdigest() != digest:
+                out.append(f"{rel}: depends on {dep}, which changed since the audit; re-audit the migration")
+    for rel in sorted(set(audit) - set(pinned)):
+        out.append(f"{rel}: audit entry is stale (file no longer pinned)")
+    # One migration configuration per database: no legacy tree may come back.
+    for stray in ("alembic.ini", "alembic/versions", "alembic_platform/history"):
+        if (root / stray).exists():
+            out.append(f"{stray}: must not exist (one config per database: alembic_platform.ini / alembic_tenant.ini)")
     return out
 
 
@@ -52,13 +64,12 @@ def main() -> int:
                 "Pinned review baseline. unanalyzable_reviewed: historical (already applied) migration files whose "
                 "dynamic/raw operations the static analyzer cannot resolve; each is pinned by sha256 and was proven "
                 "by building an empty database from the line (tests/test_migration_boundary_db.py). "
-                "legacy_alembic_frozen: the retired alembic/ tree; any change fails."
+                "audited by tests/data/migration_boundary_audit.json."
             ),
             "unanalyzable_reviewed": {k: {"sha256": v["sha256"], "side": v["side"]} for k, v in sorted(unanalyzed.items())},
-            "legacy_alembic_frozen": legacy_hashes(ROOT),
         }
         (ROOT / BASELINE_PATH).write_text(json.dumps(data, indent=1, sort_keys=True) + "\n")
-        print(f"wrote {BASELINE_PATH}: {len(unanalyzed)} pinned files, {len(data['legacy_alembic_frozen'])} legacy files")
+        print(f"wrote {BASELINE_PATH}: {len(unanalyzed)} pinned files")
         return 0
     found = problems()
     for p in found:

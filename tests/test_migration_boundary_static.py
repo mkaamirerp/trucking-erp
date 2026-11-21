@@ -32,7 +32,6 @@ def test_registry_has_no_overlap_and_expected_counts():
     assert len(reg.PLATFORM_ACTIVE) == 28
     assert len(reg.PLATFORM_PROTECTED) == 7
     assert len(reg.PLATFORM_TABLES) == 35
-    assert reg.PLATFORM_CREATED_ONLY_BY_LEGACY <= reg.PLATFORM_ACTIVE
 
 
 def test_every_model_table_is_classified_and_foreign_keys_stay_inside_one_database():
@@ -202,32 +201,72 @@ def test_unanalyzable_operations_are_reported_not_passed(tmp_path):
     assert len(found) == 4, found
 
 
-def test_changed_pinned_file_or_new_unreviewed_file_fails_the_check(tmp_path):
-    import json
+def _copy_tree(tmp_path):
     import shutil
 
-    for d in ("alembic_platform/versions", "alembic_tenant/versions", "alembic/versions", "tests/data"):
+    for d in ("alembic_platform/versions", "alembic_tenant/versions", "tests/data"):
         shutil.copytree(ROOT / d, tmp_path / d)
     for p in (ROOT / "alembic_tenant").glob("*.py"):
         shutil.copy(p, tmp_path / "alembic_tenant" / p.name)
+    (tmp_path / "app/services").mkdir(parents=True)
+    shutil.copy(ROOT / "app/services/trip_mirror_catchup.py", tmp_path / "app/services/trip_mirror_catchup.py")
+
+
+def test_new_unreviewed_file_and_a_returning_legacy_tree_fail_the_check(tmp_path):
+    _copy_tree(tmp_path)
     assert problems(tmp_path) == []
     new = tmp_path / "alembic_tenant" / "versions" / "zz_new.py"
     new.write_text('from alembic import op\n\ndef upgrade():\n    op.execute(f"ALTER TABLE {name} ADD COLUMN a int")\n')
     assert any("zz_new.py" in m and "not in the reviewed baseline" in m for m in problems(tmp_path))
     new.unlink()
-    legacy = next((tmp_path / "alembic" / "versions").glob("*.py"))
-    legacy.write_text(legacy.read_text() + "\n# edited\n")
-    assert any("legacy tree is frozen" in m for m in problems(tmp_path))
-    data = json.loads((tmp_path / "tests/data/migration_boundary_baseline.json").read_text())
-    assert data["unanalyzable_reviewed"]
+    (tmp_path / "alembic.ini").write_text("[alembic]\n")
+    assert any("alembic.ini: must not exist" in m for m in problems(tmp_path))
 
 
-# ---- legacy alembic/ cannot be run by accident ----------------------------------------------------------------------
-def test_legacy_alembic_refuses_to_run_without_explicit_override():
-    for cmd in ("current", "upgrade head"):
-        proc = subprocess.run(
-            [sys.executable, "-m", "alembic", "-c", "alembic.ini", *cmd.split()],
-            cwd=ROOT, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": "/tmp", "PYTHONPATH": str(ROOT)},
-        )
-        assert proc.returncode != 0
-        assert "REFUSED: alembic/ is the legacy migration tree" in (proc.stderr + proc.stdout)
+def test_unaudited_or_edited_exception_is_caught(tmp_path):
+    import json
+
+    _copy_tree(tmp_path)
+    audit_path = tmp_path / "tests/data/migration_boundary_audit.json"
+    data = json.loads(audit_path.read_text())
+    victim = next(iter(data["files"]))
+    data["files"][victim]["status"] = "UNAUDITED"
+    audit_path.write_text(json.dumps(data))
+    assert any(victim in m and "NOT AUDITED" in m for m in problems(tmp_path))
+    audit_path.write_text(json.dumps({"files": {k: v for k, v in data["files"].items() if k != victim}}))
+    assert any(victim in m and "NOT AUDITED" in m for m in problems(tmp_path))
+
+
+def test_migration_importing_application_code_is_pinned_to_that_code():
+    import json
+
+    audit = json.loads((ROOT / "tests/data/migration_boundary_audit.json").read_text())["files"]
+    deps = [dep for a in audit.values() for dep in a.get("external_dependency", {})]
+    assert deps == ["app/services/trip_mirror_catchup.py"]
+    # no OTHER migration may import application code (it would make history depend on live code)
+    import re
+
+    offenders = []
+    for d in ("alembic_tenant", "alembic_platform/versions"):
+        for p in (ROOT / d).rglob("*.py"):
+            if p.name == "env.py":
+                continue
+            if re.search(r"^\s*(?:from|import)\s+app\b", p.read_text(), re.M) and p.name != "y1a2b3c4d5e4_trip_mirror_catchup_missing_dispatch.py":
+                offenders.append(str(p.relative_to(ROOT)))
+    assert offenders == []
+
+
+def test_platform_line_is_one_baseline_root_and_no_legacy_tree_exists():
+    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["platform_baseline_0050.py"]
+    for stray in ("alembic.ini", "alembic/versions", "alembic_platform/history"):
+        assert not (ROOT / stray).exists(), stray
+
+
+# ---- a bare `alembic` command has nothing to run -----------------------------------------------------------------------
+def test_bare_alembic_command_cannot_run_anything():
+    """No root alembic.ini: a bare `alembic upgrade head` fails instead of touching a migration tree."""
+    proc = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=ROOT, capture_output=True, text=True, env={"PATH": "/usr/bin:/bin", "HOME": "/tmp", "PYTHONPATH": str(ROOT)},
+    )
+    assert proc.returncode != 0

@@ -1,0 +1,170 @@
+{
+ "_note": "Audit of the historical Tenant migrations the static analyzer cannot fully resolve. AUDITED = dynamic/raw parts read by a human reviewer 2026-11-21 AND replayed revision-by-revision on a disposable database (tools/audit_tenant_history.py: 160 revisions, 0 fatal statements, 0 Platform tables, 0 unclassified tables, 0 statements targeting non-Tenant tables). Limit: branches that only execute on populated databases were read, not executed. An entry is bound to the file sha256: editing the file re-opens the audit.",
+ "files": {
+  "alembic_tenant/drop_driver_onboarding_submissions_ddl.py": {
+   "note": "Drops/renames only retired Tenant tables; refuses when rows would be lost or is inspector-guarded. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "57dfb4ec8153007c5a4a090058c1f1caa440fdd24a2d57ee60320592a55cd581",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/dw1c_composite_fk_set_null_optional_columns_ddl.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "3dbc57da01219c9693ef76ee883b70cb77270fd5b325e8c40340801aa9014029",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/payee_compensation_ddl.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "6f30360c8f9b5458b1f381d6ef683c5ab50056fc0bc9420345fcb96698e2d0bd",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/people_documents_person_scope_ddl.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "02bf245e18ac649728bf6027301cc5a3d4ce435c4bc1a5c1c5ff56eac7ca78c1",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/people_employee_number_ddl.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "7143e1f5c328d381b48f6df4bb4dbdeadecc0a3b2e8841a1bd2ab5da94ee8d04",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/people_user_id_ddl.py": {
+   "note": "Creates a PL/pgSQL function and trigger (people.user_id immutable) with f-string expression constant; uniqueness precheck raises on conflict. Not parseable by the analyzer by design. Replayed; trigger present in demo and fresh schema.",
+   "risk": "MEDIUM-INFO",
+   "sha256": "f77a7683b0215594faf54bdbbfd96ef8ecbff8416c85375aede994d82e039411",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/person_credentials_ddl.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "9adc903a72e0f86df1849f6e3f303d81a3247ce89684c3e8d156664d8dcccd82",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/tenant_users_person_link_ddl.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "57256712343d39038ac60a7c13ceb0e21796413b6c18474b30782cb5d7686110",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/a1b2c3d4e5f8_fuel_bvd_express_source_columns.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "fe079e1abb41d2df6105ed05700ed55f646e16d60731c0aa0dcdb2b344429745",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/b5c6d7e8f0a1_trip_loads_completed_at_open_indexes.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "bfb4a4231183ea672e55de2e6840a6ad7e0603b46ff009454b6597388a19bb14",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/b8f9cfe34f1b_b8_payroll_and_settlements.py": {
+   "note": "Renames `employees` to employees_legacy_<UTC date> at RUN TIME (non-deterministic table name; now covered by TENANT_RETIRED_PREFIXES, dropped by g2b3...). Also creates 17 payroll/payee enum types in EVERY tenant database that no approved table uses yet (see compensation disposition).",
+   "risk": "MEDIUM-FINDING",
+   "sha256": "754798423ceb3c4c00c33657bb47b97d9d4eddc6777a9db07de5d9574c5bb76c",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/c8a3d0b9c777_add_tenants_and_rbac.py": {
+   "note": "Seeds roles/permissions with a HARD-CODED tenant_id=1 (every tenant DB, including demo = platform tenant 566, gets 21 roles / 79 permissions / 350 role_permissions for tenant 1). Nothing in app code reads these tables (grep: none). Inert residue; roles/permissions/role_permissions are RETIRE CANDIDATES pending RBAC owner decision.",
+   "risk": "MEDIUM-FINDING",
+   "sha256": "732762c7289f5050c1f055ad2088119fa523d3ea4308b98e075fde290351d048",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/d1e2f3a4b5c6_fuel_segment_b_charge_classification.py": {
+   "note": "Seed or status update on fixed literal codes/tables; replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "37130da381b74ece71d2918bd502cc92818891aca72ce206946ce47f174495a1",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/e3f4a5b6c7d8_fuel_retire_load_pay_allowance_categories.py": {
+   "note": "Seed or status update on fixed literal codes/tables; replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "5869dc03b129bf3371bd978eb561eca2282a3d074ca5c3cf105bd97c68ca68dc",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/f01a9b2c3d4e_drop_tenant_id_fks_people_roles_profiles.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "18fbaae82bea25c69b480a1cae5708417fe643c5430b18119fa349d936e04175",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/fefd8f1df8d9_drop_tenant_id_fks_to_tenants_in_tenant_.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "28f2c749b3be78b4e5977a3686511057a65e3818908fb15aa7e925233aed6d7e",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/fr01_registration_owner_names.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "96ea99d6332e3825e715c4eeecb4e016022948d430cc2a76a90e18093f397605",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/fr02_fleet_lessor_asset_type.py": {
+   "note": "Loops over module-level constant table/column tuples; names are fixed in the file, no external input. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "9dc39a1983629d8cfa3646b000d9a500bb4a0581686e2ad67a250d05f5f40367",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/fr03_fleet_status_out_of_service.py": {
+   "note": "Seed or status update on fixed literal codes/tables; replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "e23e8be85017db383a7c7d0275d51c5896b384272ce80d83b7429208ba35148a",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/fr04_fleet_unit_history_normalize.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "df682e024771a936414fc30fb4d84b9d15129589b30f12ecfa733d82ab8eaefc",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/g2b3c4d5e6f7_drop_lane_b_legacy_employees.py": {
+   "note": "Drops/renames only retired Tenant tables; refuses when rows would be lost or is inspector-guarded. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "92723a57bf4a961d17398d5983b2a74f66e690c3a742c5d108a0fec2e3296cfe",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/pp01a_retire_drivers_table.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "9bb5180e2de638878aa2743bfca90f340e001c382b79fe3f1875f78d4c1f65f8",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/pp02_driver_phones_to_person_phones.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "c49cbb2e7629223ca66f1293b37b4eec0c92922d21d9be07706ee614f4523e8c",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/pp03_rename_driver_person_extensions.py": {
+   "note": "Drops/renames only retired Tenant tables; refuses when rows would be lost or is inspector-guarded. Replayed on an empty database.",
+   "risk": "LOW",
+   "sha256": "36601612729fea7f040e7f459f7b75ac05283f4d218b44fa2ff261260ed95e18",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/pp05a_trips_loads_fmp_person_id.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "b4b513b5fe7ce173a9a89574676ace2b59d59e9d923e5bd2632c3a9a1cf36add",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/pp05c_fuel_person_id.py": {
+   "note": "Data backfill / constraint change guarded by precondition queries that raise before any change (duplicates, missing person, row counts). Names come from module constants. Replayed on an empty database (data paths not executed there; read only).",
+   "risk": "LOW",
+   "sha256": "609928c0405819e7fb81f155df2b809156f0406bf2844a28d4aa053eb4a66ca6",
+   "status": "AUDITED"
+  },
+  "alembic_tenant/versions/y1a2b3c4d5e4_trip_mirror_catchup_missing_dispatch.py": {
+   "external_dependency": {
+    "app/services/trip_mirror_catchup.py": "5030f242f157e801f11ae351612b7c304b37708b925f212e39809ea0b39e597b"
+   },
+   "note": "IMPORTS SQL FROM APPLICATION CODE (app/services/trip_mirror_catchup.py). Editing that service silently changes what a fresh tenant build runs (it already carries a 'do not rename' warning for driver_id). The module is pinned by sha256 here so any edit fails the check; the durable fix (inline the SQL) would edit an applied migration and needs owner approval.",
+   "risk": "MEDIUM-FINDING",
+   "sha256": "8cdeb7ec78e730f567433db9b499af1b657153caceeb7385630d06d930873541",
+   "status": "AUDITED"
+  }
+ }
+}

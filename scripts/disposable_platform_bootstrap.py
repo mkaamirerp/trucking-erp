@@ -26,7 +26,7 @@ from app.core.verification_subprocess_env import build_verification_subprocess_e
 
 ENV_ADMIN_URL = "TRUCKERP_VERIFICATION_POSTGRES_ADMIN_URL"
 DEFAULT_PLATFORM_DB = "platform_verification"
-DEFAULT_PLATFORM_REVISION = "0045_platform_tenant_user_map_identity_link_type"
+DEFAULT_PLATFORM_REVISION = "head"  # the single Platform head (baseline + later revisions); never a pinned old id
 
 
 def _swap_db(url: str, database: str) -> str:

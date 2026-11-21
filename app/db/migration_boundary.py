@@ -22,6 +22,7 @@ from app.db.table_ownership import (
     INFRASTRUCTURE_TABLES,
     PLATFORM_ACTIVE,
     PLATFORM_HISTORY,
+    TENANT_AWAITING_APPROVAL,
     TENANT_HISTORY,
     owner_of,
 )
@@ -60,7 +61,8 @@ def make_include_object(side: str):
         if side == "platform":
             # Protected orphans (no model) are never auto-altered/dropped; only model-backed Platform tables.
             return table in PLATFORM_ACTIVE
-        return owner == "tenant"
+        # Models awaiting design approval are never proposed for creation (a model is not a migration approval).
+        return owner == "tenant" and table not in TENANT_AWAITING_APPROVAL
 
     return include_object
 
@@ -376,7 +378,6 @@ TRACKS: dict[str, tuple[str, ...]] = {
     "tenant": ("alembic_tenant/versions", "alembic_tenant"),
 }
 BASELINE_PATH = "tests/data/migration_boundary_baseline.json"
-LEGACY_DIR = "alembic/versions"
 
 
 def track_files(root: Path, side: str) -> list[Path]:
@@ -405,8 +406,7 @@ def scan_repo(root: str | Path) -> tuple[list[str], dict[str, dict]]:
     return violations, unanalyzed
 
 
-def legacy_hashes(root: str | Path) -> dict[str, str]:
+def frozen_hashes(root: str | Path, rel_dir: str) -> dict[str, str]:
     root = Path(root)
-    return {
-        p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root / LEGACY_DIR).glob("*.py"))
-    }
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((root / rel_dir).glob("*.py"))}
+

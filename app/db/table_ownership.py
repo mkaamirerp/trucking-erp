@@ -45,8 +45,10 @@ PLATFORM_ACTIVE = frozenset({
     "tenant_integration_secrets",
 })
 
-# ---- Platform DB: live tables with NO model. Protected: autogenerate never alters/drops them; only an owner-approved
-# ---- retirement task may. Value = why it is protected.
+# ---- Platform DB: PROTECTED LEGACY / ORPHAN tables. They exist only in installations that ran the old history (the
+# ---- existing database); a fresh install (alembic_platform/versions/platform_baseline_0050.py) does not create them.
+# ---- No model, no code uses them. Autogenerate never alters/drops them and data is never dropped; only an
+# ---- owner-approved retirement task may remove one. Value = why it is protected.
 PLATFORM_PROTECTED = {
     "plans": "no model; created by 0006; 0 rows; plan catalogue",
     "plan_features": "no model; created by 0006; 0 rows; FK to plans",
@@ -57,16 +59,7 @@ PLATFORM_PROTECTED = {
     "slug_reservations": "no model; NO creating migration in the repo; old signup",
 }
 
-# Platform tables whose ONLY creating migration is in the legacy alembic/ tree (alembic_platform alone does not create
-# them). Informational; see tests/test_migration_boundary.py.
-PLATFORM_CREATED_ONLY_BY_LEGACY = frozenset({
-    "platform_otp_tokens",
-    "platform_security_events",
-    "platform_subscriptions",
-    "reserved_slugs",
-})
-
-PLATFORM_TABLES = PLATFORM_ACTIVE | frozenset(PLATFORM_PROTECTED)  # live Platform tables (35)
+PLATFORM_TABLES = PLATFORM_ACTIVE | frozenset(PLATFORM_PROTECTED)  # tables that may exist in a Platform DB (35)
 
 # ---- Platform DB: tables that historical migrations created and later dropped (not in the live database).
 # ---- Listed only so applied history stays classifiable; a NEW migration must never touch them.
@@ -186,26 +179,23 @@ TENANT_CREATED = frozenset({
     "trucks",
 })
 
-# ---- Tenant DB: tables that have an ORM model but no tenant migration creates them yet (payee/escrow module work).
-# ---- They are Tenant-owned; the migration that creates them must go on the tenant line.
-TENANT_MODEL_ONLY = frozenset({
+# ---- Tenant DB: MODELS AWAITING APPROVAL. These tables have an ORM model but NO approved migration (Compensation /
+# ---- Payroll / Settlements are still being designed; owner rule 2026-11-21). A model existing in code does NOT make a
+# ---- table approved. They are Tenant-owned, are not required to exist in any database, and must not be created just to
+# ---- make a schema comparison pass. (2026-11-21: nine unreferenced models of this group were deleted from code.) When the design is approved the table moves to TENANT_CREATED in the same commit
+# ---- as its Tenant migration; if the design drops it, it moves to TENANT_RETIRED (or is deleted from here with its
+# ---- model). Nothing else in the migration architecture changes.
+TENANT_AWAITING_APPROVAL = frozenset({
+    # Still referenced by app/routers/pay_runs.py (queries these tables, which do not exist yet), so the models stay
+    # until the Compensation/Payroll design decides the endpoints. Never created by autogenerate.
     "charge_categories",
-    "comp_profile_charge_rules",
-    "escrow_accounts",
-    "escrow_ledger_entries",
-    "escrow_rules",
     "pay_documents",
     "pay_run_overrides",
-    "pay_run_payments",
-    "payee_balances",
     "payee_payout_preferences",
     "payout_rails",
-    "tenant_bank_connectors",
-    "tenant_mileage_policies",
-    "tenant_payout_rail_settings",
 })
 
-TENANT_TABLES = TENANT_CREATED | TENANT_MODEL_ONLY
+TENANT_TABLES = TENANT_CREATED | TENANT_AWAITING_APPROVAL
 
 # ---- Tenant DB: tables historical tenant migrations created and later dropped (People / Driver-is-a-role cleanup,
 # ---- legacy lanes, Load Lab). Not in a freshly built or live tenant database. A NEW migration must never touch them.
@@ -215,6 +205,10 @@ TENANT_RETIRED = frozenset({
     "load_lab_extraction_runs", "load_lab_field_learning_events", "load_lab_promote_audits",
     "tenant_workspace_members", "tenants", "user_roles", "users",
 })
+
+# Runtime-named history tables: migration b8f9cfe34f1b renames `employees` to employees_legacy_<UTC date> at run time and
+# g2b3c4d5e6f7 drops every employees_legacy_* table. They exist only between those two revisions.
+TENANT_RETIRED_PREFIXES = ("employees_legacy_",)
 
 PLATFORM_HISTORY = PLATFORM_TABLES | PLATFORM_RETIRED  # what a Platform revision may mention
 TENANT_HISTORY = TENANT_TABLES | TENANT_RETIRED  # what a Tenant revision may mention
@@ -226,6 +220,8 @@ def owner_of(table: str) -> str | None:
     """'platform', 'tenant', 'infrastructure', or None when the table is unclassified."""
     if table in INFRASTRUCTURE_TABLES:
         return "infrastructure"
+    if table.startswith(TENANT_RETIRED_PREFIXES):
+        return "tenant"
     if table in PLATFORM_HISTORY:
         return "platform"
     if table in TENANT_HISTORY:

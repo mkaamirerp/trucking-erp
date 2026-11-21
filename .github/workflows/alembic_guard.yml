@@ -33,17 +33,19 @@ jobs:
 
       - name: Check Alembic templates exist
         run: |
-          test -f alembic/script.py.mako || (echo "Missing alembic/script.py.mako" && exit 1)
           test -f alembic_tenant/script.py.mako || (echo "Missing alembic_tenant/script.py.mako" && exit 1)
           echo "Alembic templates present"
 
       - name: Validate Alembic structure
         run: |
-          test -d alembic/versions || (echo "Missing alembic/versions" && exit 1)
+          # There is exactly one migration configuration per database: alembic_platform.ini and alembic_tenant.ini.
+          test ! -e alembic.ini || (echo "alembic.ini (legacy tree) must not exist" && exit 1)
+          test ! -d alembic/versions || (echo "alembic/versions (legacy tree) must not exist" && exit 1)
+          test -d alembic_platform/versions || (echo "Missing alembic_platform/versions" && exit 1)
           test -d alembic_tenant/versions || (echo "Missing alembic_tenant/versions" && exit 1)
-          test -f alembic/env.py || (echo "Missing alembic/env.py" && exit 1)
+          test -f alembic_platform/env.py || (echo "Missing alembic_platform/env.py" && exit 1)
           test -f alembic_tenant/env.py || (echo "Missing alembic_tenant/env.py" && exit 1)
-          test -f alembic.ini || (echo "Missing alembic.ini" && exit 1)
+          test -f alembic_platform.ini || (echo "Missing alembic_platform.ini" && exit 1)
           test -f alembic_tenant.ini || (echo "Missing alembic_tenant.ini" && exit 1)
           echo "Alembic structure valid"
 
@@ -86,7 +88,7 @@ jobs:
 
       - name: Python compile check
         run: |
-          python -m compileall -q alembic/versions alembic_tenant/versions
+          python -m compileall -q alembic_platform/versions alembic_tenant/versions
           echo "Revision files compile"
 
       - name: Migration boundary (ownership registry, AST analysis, legacy freeze)

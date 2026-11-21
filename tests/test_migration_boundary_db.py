@@ -1,9 +1,8 @@
 """Database-backed proof of the Platform/Tenant boundary. Runs only under `tools/run_tests.sh --throwaway`
 (disposable Postgres in RAM): builds databases from empty, runs autogenerate, provisions companies.
 
-NOTE on the Platform database in this harness: tools/run_tests.sh seeds it by copying the real Platform SCHEMA (no rows),
-because the Platform migration chain cannot build an empty database (see test_platform_chain_builds_from_empty). Tests
-that need a Platform DB use that copy; they say so.
+The Platform database of this harness is built from EMPTY with `alembic -c alembic_platform.ini upgrade head`
+(tools/seed_test_env.py); nothing is copied from a real database.
 """
 from __future__ import annotations
 
@@ -154,7 +153,7 @@ def test_tenant_autogenerate_never_proposes_platform_tables(scratch_db):
 
 
 def test_platform_autogenerate_never_proposes_tenant_tables():
-    """Uses the Platform SCHEMA COPY this harness provides (DATABASE_URL)."""
+    """Uses the Platform database this harness built from empty (DATABASE_URL)."""
     url = os.environ["DATABASE_URL"]
     unfiltered = _diff_tables(_compare(url, None))
     assert unfiltered & reg.TENANT_CREATED, "control: without the filter the Tenant tables WOULD be proposed"
@@ -165,20 +164,92 @@ def test_platform_autogenerate_never_proposes_tenant_tables():
     assert (live - reg.INFRASTRUCTURE_TABLES) <= reg.PLATFORM_TABLES, "5: Platform DB holds only registered Platform tables"
 
 
-# ---- 1. Platform from empty: KNOWN BLOCKER (strict xfail: turns red the day it is fixed, forcing removal) -----------
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BLOCKER: alembic_platform starts at 0005 and 0011 alters platform_company_profiles, which only the legacy "
-        "alembic/ tree (c1e2c9f9cf2a) created; 8 live tables have no creating migration in alembic_platform. "
-        "Needs an owner decision (see report)."
-    ),
-)
-def test_platform_chain_builds_from_empty(scratch_db):
+# ---- 1. Platform builds from empty with a plain `upgrade head` ---------------------------------------------------------
+BASELINE = "platform_baseline_0050"
+# The ONLY differences between a fresh Platform build and the existing installation's schema at the former revision 0050.
+# They are residue of the retired signup flow: unused by any model or code (see platform_baseline_0050.py docstring).
+RESIDUE_COLUMNS = {
+    "platform_tenants.signup_attempt_id",
+    "platform_tenants.provision_started_at",
+    "platform_tenants.provision_error",
+    "platform_tenants.created_from_claim_id",
+    "platform_otp_tokens.failed_attempts",
+}
+RESIDUE_CONSTRAINTS = {"platform_tenants.fk_platform_tenants_created_from_claim"}
+RESIDUE_INDEXES = {"platform_tenants.ix_platform_tenants_signup_attempt_id"}
+
+
+def _platform_fingerprint(url: str) -> dict:
+    from app.db.schema_fingerprint import fingerprint
+
+    eng = create_engine(to_sync_pg_url(url))
+    try:
+        with eng.connect() as c:
+            return fingerprint(c, reg.PLATFORM_ACTIVE)
+    finally:
+        eng.dispose()
+
+
+def test_platform_chain_builds_from_empty_with_plain_upgrade_head(scratch_db):
     url = _db_url(scratch_db())
     proc = _alembic("alembic_platform.ini", "DATABASE_URL", url, "upgrade", "head")
-    assert proc.returncode == 0, proc.stderr[-300:]
-    assert (_tables(url) - reg.INFRASTRUCTURE_TABLES) == set(reg.PLATFORM_ACTIVE | set(reg.PLATFORM_PROTECTED))
+    assert proc.returncode == 0, proc.stderr[-2000:]
+    assert _heads("alembic_platform.ini") == [BASELINE]
+    assert _version(url) == BASELINE
+    tables = _tables(url)
+    assert tables - reg.INFRASTRUCTURE_TABLES == set(reg.PLATFORM_ACTIVE)  # 5: only authorized Platform tables
+    assert not (tables & reg.TENANT_HISTORY)
+    assert not (tables & set(reg.PLATFORM_PROTECTED)), "fresh installs must not recreate the protected legacy/orphan tables"
+
+
+def test_fresh_platform_schema_matches_the_existing_installation_except_documented_residue(scratch_db):
+    """Compares every column, constraint, index and sequence against a fingerprint captured read-only from the existing
+    Platform database at 0050 (tests/data/platform_0050_live_fingerprint.json). Nothing is copied into the fresh database."""
+    import json
+
+    url = _db_url(scratch_db())
+    assert _alembic("alembic_platform.ini", "DATABASE_URL", url, "upgrade", BASELINE).returncode == 0
+    fresh = _platform_fingerprint(url)
+    ref = json.loads((ROOT / "tests/data/platform_0050_live_fingerprint.json").read_text())
+    active = set(reg.PLATFORM_ACTIVE)
+    expected = {
+        "columns": {k: v for k, v in ref["columns"].items() if k.split(".")[0] in active and k not in RESIDUE_COLUMNS},
+        "constraints": {k: v for k, v in ref["constraints"].items() if k.split(".")[0] in active and k not in RESIDUE_CONSTRAINTS},
+        "indexes": {k: v for k, v in ref["indexes"].items() if k.split(".")[0] in active and k not in RESIDUE_INDEXES},
+        "sequences": {k: v for k, v in ref["sequences"].items() if v[-1].split(".")[0] in active},
+    }
+    # the documented residue must really exist in the reference (so this list cannot silently go stale)
+    assert RESIDUE_COLUMNS <= set(ref["columns"]) and RESIDUE_CONSTRAINTS <= set(ref["constraints"]) and RESIDUE_INDEXES <= set(ref["indexes"])
+    for section in ("columns", "constraints", "indexes", "sequences"):
+        assert set(fresh[section]) == set(expected[section]), (
+            section, sorted(set(fresh[section]) ^ set(expected[section])))
+        changed = {k for k in fresh[section] if fresh[section][k] != expected[section][k]}
+        assert not changed, (section, {k: (fresh[section][k], expected[section][k]) for k in sorted(changed)[:3]})
+    assert len(fresh["columns"]) == 264 and len(fresh["constraints"]) == 65 and len(fresh["indexes"]) == 96 and len(fresh["sequences"]) == 23
+
+
+def test_future_platform_migration_chains_on_the_baseline_and_existing_installations_upgrade_normally(scratch_db, tmp_path):
+    import shutil
+
+    work = tmp_path / "alembic_platform"
+    shutil.copytree(ROOT / "alembic_platform", work, ignore=shutil.ignore_patterns("history", "__pycache__"))
+    (work / "versions" / "platform_9001_future.py").write_text(
+        "from alembic import op\nimport sqlalchemy as sa\n"
+        "revision = 'platform_9001_future'\ndown_revision = 'platform_baseline_0050'\nbranch_labels = None\ndepends_on = None\n"
+        "def upgrade():\n    op.add_column('platform_tenants', sa.Column('future_col', sa.Integer(), nullable=True))\n"
+    )
+    ini = (ROOT / "alembic_platform.ini").read_text().replace("%(here)s/alembic_platform", str(work))
+    (tmp_path / "alembic_platform.ini").write_text(ini)
+    url = _db_url(scratch_db())
+    # an "existing installation" = a database already at the baseline revision, built by the canonical command
+    assert _alembic("alembic_platform.ini", "DATABASE_URL", url, "upgrade", BASELINE).returncode == 0
+    proc = _alembic(str(tmp_path / "alembic_platform.ini"), "DATABASE_URL", url, "upgrade", "head")
+    assert proc.returncode == 0, proc.stderr[-1500:]
+    assert _version(url) == "platform_9001_future"
+    eng = create_engine(to_sync_pg_url(url))
+    with eng.connect() as c:
+        assert c.execute(text("select count(*) from information_schema.columns where table_name='platform_tenants' and column_name='future_col'")).scalar_one() == 1
+    eng.dispose()
 
 
 # ---- 3/4. Full company provisioning, retry, recovery, isolation -----------------------------------------------------

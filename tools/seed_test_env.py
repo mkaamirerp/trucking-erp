@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seed the throwaway test Postgres (run by tools/run_tests.sh only): platform schema is loaded by run_tests.sh; this creates tenant 'pytest'/tenant_pytest."""
+"""Seed the throwaway test Postgres (run by tools/run_tests.sh only): builds it from empty (alembic upgrade head) and creates tenant 'pytest'/tenant_pytest."""
 from __future__ import annotations
 
 import asyncio
@@ -18,7 +18,7 @@ async def main() -> int:
         print("refusing: TRUCKERP_TEST_ISOLATED is not set", file=sys.stderr)
         return 2
 
-    # The copied schema carries the real alembic stamp; apply any newer platform migrations of this working tree.
+    # Build the Platform schema from empty with the canonical command (no copied schema, no stamp).
     subprocess.run(["alembic", "-c", "alembic_platform.ini", "upgrade", "head"], check=True, stdout=subprocess.DEVNULL)
 
     from sqlalchemy import select

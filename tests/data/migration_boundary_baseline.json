@@ -1,24 +1,5 @@
 {
  "_note": "Pinned review baseline. unanalyzable_reviewed: historical (already applied) migration files whose dynamic/raw operations the static analyzer cannot resolve; each is pinned by sha256 and was proven by building an empty database from the line (tests/test_migration_boundary_db.py). legacy_alembic_frozen: the retired alembic/ tree; any change fails.",
- "legacy_alembic_frozen": {
-  "0005_platform_registry.py": "877cb75fa5a71058f0e4ad1575c18506e63ad49059e3029b1b214dfcaf97a777",
-  "0006_platform_plans.py": "c02bc63c3f0bf21e9bfd5fecb55b9cb76b45b06646556cb9bd0dc314d430cf8f",
-  "0007_platform_tenant_subscriptions.py": "f82a57e9e7b48252edbb867d1f26ef025be03c217cf7cd8808677e66ac8965c2",
-  "0008_platform_users_and_members.py": "43b85f536f1618ddc390f95625938ce9dd9240f1ad441e4a34437b5a82fff6d2",
-  "0009_provision_hardening.py": "ca9ecfbaf959616faf06d51ee607183119150033c284dd835daa47bc04a4ce78",
-  "2f5725edf9c4_add_soft_deactivate_fields_to_driver_.py": "b0632318a5001f30e4927d3e03b63a8f6b6532db8c35d16c808130c6cfa62b9b",
-  "3c0f3f9c8cbe_merge_platform_and_driver_license_heads.py": "bf4e97fdea78681e929b4fc5fbc6509dab2be157980004c1a8abf8dd8cd850a5",
-  "476789399da2_driver_phones_constraints_and_indexes.py": "e982af47b7a64b1c4cad7ded1b87b6a44a23469113cda7eb0e82a5969df23c24",
-  "55da366e2878_driver_phones_constraints_and_indexes.py": "e8ccf3d9ac830cf8190373cbf37a2f7468d220820cc4b854e9a8a2ee5106433d",
-  "5b013e5ac73d_phase_9_7_driver_documents_soft_.py": "92eee269febae7ebd81fb69ddeb0de5abb0073626b7f7d9b1cf33fc64d0d3a89",
-  "7de1d90c39eb_add_driver_phones.py": "ae22c32535ce0ddc35dd2ab5db44826be519731dbea8b2bdf52ca682c13ca2fe",
-  "9d4695445bae_add_driver_documents_tables.py": "b8a694ae54bcc1cabf86b112a1908b9a3e18ed8b0768face2bf73f7e7b9d21e1",
-  "a59de96e634e_create_drivers_table.py": "f7c54b01797c1837125ec6dad4bcd59c7cc0592bdf91f4fa08c75e836776a83f",
-  "c1e2c9f9cf2a_add_platform_signup_support_tables.py": "1df267585d4fedca91fbd03c2b9eb5db6fac6872db4b7a0a4e58a7f96b04a8bb",
-  "c1e2c9f9cf2b_create_platform_subscriptions.py": "d28d83a2ee7d9af260c6880f778e6e4430d0456d660b8fa85095054914437fd5",
-  "c1e2c9f9cf2c_add_company_account_setup_fields.py": "d7af70996cead7645d1622449c90e9047739e835243bb2df62cf674ecafba8bf",
-  "c8a3d0b9c777_add_tenants_and_rbac.py": "cba1e2ac9e7dd96636bf0d42abf5e7cbd779c57c0273daa06945d9e073869910"
- },
  "unanalyzable_reviewed": {
   "alembic_tenant/drop_driver_onboarding_submissions_ddl.py": {
    "sha256": "57dfb4ec8153007c5a4a090058c1f1caa440fdd24a2d57ee60320592a55cd581",

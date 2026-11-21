@@ -16,20 +16,11 @@ from app.models.tenant_auth import TenantUser, TenantUserInvite
 from app.models.payee import (
     Payee,
     CompensationProfile,
-    TenantMileagePolicy,
     ChargeCategory,
-    CompProfileChargeRule,
-    EscrowAccount,
-    EscrowRule,
-    EscrowLedgerEntry,
-    PayeeBalance,
     PayRunOverride,
     PayDocument,
     PayoutRail,
-    TenantPayoutRailSetting,
     PayeePayoutPreference,
-    PayRunPayment,
-    TenantBankConnector,
 )
 from app.models.broker import Broker, BrokerAlias, BrokerContact, BrokerDomain, BrokerKnownSender
 from app.models.customs_broker import CustomsBroker, CustomsBrokerContact, LoadCustomsSnapshot

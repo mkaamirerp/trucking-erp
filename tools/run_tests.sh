@@ -16,7 +16,7 @@
 # Throwaway mode details:
 #   1. a private docker network that contains only the test containers (no real database is reachable);
 #   2. a throwaway Postgres (same image as production, data in RAM) on that network, host "truckerp-test-db";
-#   3. platform schema + one throwaway tenant (slug pytest, database tenant_pytest) seeded in it;
+#   3. platform schema (alembic upgrade head from empty) + one throwaway tenant (slug pytest, database tenant_pytest) seeded in it;
 #   4. pytest in a one-off truckerp-api container with the current tree mounted. No SSM secrets, no SMTP, no real DB URLs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -82,13 +82,8 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 docker exec "$DB_CT" psql -U postgres -qc "CREATE DATABASE platform_test" >/dev/null
-# Platform schema: the migration chain cannot build an empty platform DB (it starts after the legacy chain), so copy the
-# production SCHEMA (no rows) plus the alembic stamp. Read-only pg_dump run here on the host; the tests never see that server.
-docker exec truckerp-postgres pg_dump -U postgres --schema-only --no-owner --no-privileges trucking_erp \
-  | docker exec -i "$DB_CT" psql -U postgres -d platform_test -q -v ON_ERROR_STOP=1 >/dev/null
-docker exec truckerp-postgres pg_dump -U postgres --data-only --no-owner -t alembic_version trucking_erp \
-  | docker exec -i "$DB_CT" psql -U postgres -d platform_test -q -v ON_ERROR_STOP=1 >/dev/null
-
+# Platform schema: built from EMPTY by tools/seed_test_env.py with a plain `alembic -c alembic_platform.ini upgrade head`
+# (nothing is copied from a real database).
 docker run --rm --network "$NET" -v "$PWD":/app -w /app --entrypoint bash \
   -e TRUCKERP_TEST_ISOLATED=1 -e PYTHONDONTWRITEBYTECODE=1 -e ENVIRONMENT=test \
   -e PG_PASS="$PG_PASS" \
