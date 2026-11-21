@@ -560,7 +560,7 @@ function saveField(e){
   const f = e.target.dataset.f, tr = e.target.closest("tr"); if(!f||!tr||!tr.dataset.k) return;
   const d = DED.find(x=>x.k===tr.dataset.k); d[f] = e.target.value;
   if (f==="per" || f==="mode") { renderDed(); return; }
-  const old = tr.querySelector(".calc"); const html = schedule(d);
+  const old = tr.querySelector(".calc"); const html = d.kind==="ins" ? insSchedule(d) : schedule(d);  // insurance has its own rule (§3B row 4)
   const cell = e.target.closest("td").parentElement.children[2];
   if (old) old.remove(); if (html) cell.insertAdjacentHTML("beforeend", html);
 }
