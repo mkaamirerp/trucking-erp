@@ -1,26 +1,16 @@
 from __future__ import annotations
 
 import logging
-import re
-from datetime import datetime, timezone
-from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db_url import to_async_pg_url
-
-from app.core.config import settings
 from app.core.database import get_db
 from app.models.platform import PlatformOwnerProfile, PlatformTenant
 from app.services.platform_admin_session import COOKIE_NAME, admin_from_session_token
 from app.schemas.platform import PlatformTenantCreateIn, PlatformTenantOut
-from app.services.tenant_provisioning import (
-    _build_tenant_db_url,
-    _create_database_if_not_exists,
-    _run_tenant_migrations,
-)
+from app.services.tenant_provisioning import provision_tenant_db
 
 router = APIRouter(prefix="/api/v1/platform", tags=["platform-tenants"])
 logger = logging.getLogger(__name__)
@@ -76,99 +66,14 @@ async def create_tenant(body: PlatformTenantCreateIn, db: AsyncSession = Depends
 
 @router.post("/tenants/{tenant_id}/provision")
 async def provision_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
-    raw_admin_url = settings.postgres_admin_url or settings.database_url
-    logger.info(
-        "provision_tenant tenant_id=%s: postgres_admin_url_set=%s database_url_fallback=%s",
-        tenant_id,
-        bool(settings.postgres_admin_url),
-        bool(settings.database_url and not settings.postgres_admin_url),
-    )
-    admin_url = to_async_pg_url(raw_admin_url)
-    if not admin_url:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="POSTGRES_ADMIN_URL is required for provisioning.",
-        )
-    app_user = settings.tenant_db_app_user
-    app_pass = settings.tenant_db_app_password
-    if not app_user or not app_pass:
-        # Fallback: reuse admin URL credentials if dedicated tenant creds are not set
-        parsed_admin = urlparse(admin_url)
-        admin_username = parsed_admin.username
-        admin_password = parsed_admin.password
-        if admin_username and admin_password:
-            logger.warning(
-                "tenant_db_app_user_password_missing: falling back to admin credentials. "
-                "Set TENANT_DB_APP_USER and TENANT_DB_APP_PASSWORD for production."
-            )
-            app_user = app_user or admin_username
-            app_pass = app_pass or admin_password
-    if not app_user or not app_pass:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Tenant DB app user credentials are required.",
-        )
-
-    # Acquire row lock and move to PROVISIONING atomically
-    async with db.begin():
-        tenant = (
-            await db.execute(
-                select(PlatformTenant).where(PlatformTenant.id == tenant_id).with_for_update()
-            )
-        ).scalar_one_or_none()
-        if not tenant:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-        if tenant.db_status == "READY":
-            return _provision_response(tenant)
-        if tenant.db_status == "PROVISIONING":
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Provisioning already in progress")
-
-        safe_slug = _sanitize_db_name(tenant.slug)
-        if not safe_slug:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid tenant slug for DB name")
-        db_name = f"tenant_{safe_slug}"
-        parsed = urlparse(admin_url)
-
-        tenant.db_status = "PROVISIONING"
-        tenant.db_last_error = None
-        tenant.db_last_error_at = None
-        tenant.db_name = db_name
-        tenant.db_host = parsed.hostname
-        tenant.db_port = parsed.port
-        tenant.db_user = app_user
-
-    tenant_db_url = to_async_pg_url(_build_tenant_db_url(admin_url, db_name, app_user, app_pass))
-
+    """Operator-triggered provisioning. One implementation only: ``tenant_provisioning.provision_tenant_db`` (the same
+    code signup uses): create the database, run the canonical tenant migrations, validate the schema, seed the profile."""
     try:
-        await _create_database_if_not_exists(admin_url, db_name)
-        await _run_tenant_migrations(tenant_db_url, settings.tenant_alembic_target_rev)
-        async with db.begin():
-            tenant = (
-                await db.execute(
-                    select(PlatformTenant).where(PlatformTenant.id == tenant_id).with_for_update()
-                )
-            ).scalar_one()
-            tenant.db_status = "READY"
-            tenant.status = "ACTIVE"
-            tenant.db_last_error = None
-            tenant.db_last_error_at = None
-            tenant.provisioned_at = datetime.now(timezone.utc)
-    except Exception as exc:
-        logger.exception("provision_tenant failed tenant_id=%s", tenant_id)
-        async with db.begin():
-            tenant = (
-                await db.execute(
-                    select(PlatformTenant).where(PlatformTenant.id == tenant_id).with_for_update()
-                )
-            ).scalar_one()
-            tenant.db_status = "ERROR"
-            tenant.db_last_error = str(exc)
-            tenant.db_last_error_at = datetime.now(timezone.utc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Provisioning failed. Check server logs and this tenant's db_last_error in the platform registry.",
-        ) from exc
-
+        tenant = await provision_tenant_db(tenant_id, db, activate=True)
+        await db.commit()
+    except HTTPException:
+        await db.commit()  # persists the ERROR marker provision_tenant_db wrote; no-op for 404/409
+        raise
     return _provision_response(tenant)
 
 
@@ -194,26 +99,11 @@ async def get_tenant(tenant_id: int, db: AsyncSession = Depends(get_db), _: None
 
 @router.post("/tenants/{tenant_id}/retry-provision")
 async def retry_provision(tenant_id: int, db: AsyncSession = Depends(get_db), _: None = Depends(require_platform_admin_session)):
-    # Clear error and reuse provisioning flow
-    tenant = await db.get(PlatformTenant, tenant_id)
-    if not tenant:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    if tenant.db_status == "PROVISIONING":
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Provisioning already in progress")
-    async with db.begin():
-        tenant.db_status = "NOT_PROVISIONED"
-        tenant.db_last_error = None
-        tenant.db_last_error_at = None
+    # provision_tenant_db re-runs from an ERROR / NOT_PROVISIONED state (CREATE DATABASE and the migrations are idempotent).
     return await provision_tenant(tenant_id, db)
 
 
 # ---- helpers (router-local; DB URL / migrate / create DB shared with signup via tenant_provisioning) ----
-
-
-def _sanitize_db_name(slug: str) -> str:
-    name = slug.lower().replace("-", "_")
-    name = re.sub(r"[^a-z0-9_]", "", name)
-    return name[:50]
 
 
 def _provision_response(tenant: PlatformTenant) -> dict:

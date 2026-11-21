@@ -2,6 +2,18 @@
 
 from __future__ import annotations
 
+# LEGACY TREE GUARD (owner direction 2026-11-21): this is the retired pre-split migration tree. Neither the Platform DB
+# nor any Tenant DB is managed from here. Use `alembic -c alembic_platform.ini` or `alembic -c alembic_tenant.ini`.
+# A bare `alembic ...` picks up the root alembic.ini and therefore this tree; refuse unless explicitly overridden.
+import os as _os  # noqa: E402
+
+if _os.getenv("TRUCKERP_ALLOW_LEGACY_ALEMBIC") != "1":
+    raise SystemExit(
+        "REFUSED: alembic/ is the legacy migration tree and must not be run. "
+        "Use alembic_platform.ini (Platform DB) or alembic_tenant.ini (Tenant DB). "
+        "(Archaeology only: TRUCKERP_ALLOW_LEGACY_ALEMBIC=1.)"
+    )
+
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")

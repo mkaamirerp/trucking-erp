@@ -1,0 +1,132 @@
+{
+ "_note": "Pinned review baseline. unanalyzable_reviewed: historical (already applied) migration files whose dynamic/raw operations the static analyzer cannot resolve; each is pinned by sha256 and was proven by building an empty database from the line (tests/test_migration_boundary_db.py). legacy_alembic_frozen: the retired alembic/ tree; any change fails.",
+ "legacy_alembic_frozen": {
+  "0005_platform_registry.py": "877cb75fa5a71058f0e4ad1575c18506e63ad49059e3029b1b214dfcaf97a777",
+  "0006_platform_plans.py": "c02bc63c3f0bf21e9bfd5fecb55b9cb76b45b06646556cb9bd0dc314d430cf8f",
+  "0007_platform_tenant_subscriptions.py": "f82a57e9e7b48252edbb867d1f26ef025be03c217cf7cd8808677e66ac8965c2",
+  "0008_platform_users_and_members.py": "43b85f536f1618ddc390f95625938ce9dd9240f1ad441e4a34437b5a82fff6d2",
+  "0009_provision_hardening.py": "ca9ecfbaf959616faf06d51ee607183119150033c284dd835daa47bc04a4ce78",
+  "2f5725edf9c4_add_soft_deactivate_fields_to_driver_.py": "b0632318a5001f30e4927d3e03b63a8f6b6532db8c35d16c808130c6cfa62b9b",
+  "3c0f3f9c8cbe_merge_platform_and_driver_license_heads.py": "bf4e97fdea78681e929b4fc5fbc6509dab2be157980004c1a8abf8dd8cd850a5",
+  "476789399da2_driver_phones_constraints_and_indexes.py": "e982af47b7a64b1c4cad7ded1b87b6a44a23469113cda7eb0e82a5969df23c24",
+  "55da366e2878_driver_phones_constraints_and_indexes.py": "e8ccf3d9ac830cf8190373cbf37a2f7468d220820cc4b854e9a8a2ee5106433d",
+  "5b013e5ac73d_phase_9_7_driver_documents_soft_.py": "92eee269febae7ebd81fb69ddeb0de5abb0073626b7f7d9b1cf33fc64d0d3a89",
+  "7de1d90c39eb_add_driver_phones.py": "ae22c32535ce0ddc35dd2ab5db44826be519731dbea8b2bdf52ca682c13ca2fe",
+  "9d4695445bae_add_driver_documents_tables.py": "b8a694ae54bcc1cabf86b112a1908b9a3e18ed8b0768face2bf73f7e7b9d21e1",
+  "a59de96e634e_create_drivers_table.py": "f7c54b01797c1837125ec6dad4bcd59c7cc0592bdf91f4fa08c75e836776a83f",
+  "c1e2c9f9cf2a_add_platform_signup_support_tables.py": "1df267585d4fedca91fbd03c2b9eb5db6fac6872db4b7a0a4e58a7f96b04a8bb",
+  "c1e2c9f9cf2b_create_platform_subscriptions.py": "d28d83a2ee7d9af260c6880f778e6e4430d0456d660b8fa85095054914437fd5",
+  "c1e2c9f9cf2c_add_company_account_setup_fields.py": "d7af70996cead7645d1622449c90e9047739e835243bb2df62cf674ecafba8bf",
+  "c8a3d0b9c777_add_tenants_and_rbac.py": "cba1e2ac9e7dd96636bf0d42abf5e7cbd779c57c0273daa06945d9e073869910"
+ },
+ "unanalyzable_reviewed": {
+  "alembic_tenant/drop_driver_onboarding_submissions_ddl.py": {
+   "sha256": "57dfb4ec8153007c5a4a090058c1f1caa440fdd24a2d57ee60320592a55cd581",
+   "side": "tenant"
+  },
+  "alembic_tenant/dw1c_composite_fk_set_null_optional_columns_ddl.py": {
+   "sha256": "3dbc57da01219c9693ef76ee883b70cb77270fd5b325e8c40340801aa9014029",
+   "side": "tenant"
+  },
+  "alembic_tenant/payee_compensation_ddl.py": {
+   "sha256": "6f30360c8f9b5458b1f381d6ef683c5ab50056fc0bc9420345fcb96698e2d0bd",
+   "side": "tenant"
+  },
+  "alembic_tenant/people_documents_person_scope_ddl.py": {
+   "sha256": "02bf245e18ac649728bf6027301cc5a3d4ce435c4bc1a5c1c5ff56eac7ca78c1",
+   "side": "tenant"
+  },
+  "alembic_tenant/people_employee_number_ddl.py": {
+   "sha256": "7143e1f5c328d381b48f6df4bb4dbdeadecc0a3b2e8841a1bd2ab5da94ee8d04",
+   "side": "tenant"
+  },
+  "alembic_tenant/people_user_id_ddl.py": {
+   "sha256": "f77a7683b0215594faf54bdbbfd96ef8ecbff8416c85375aede994d82e039411",
+   "side": "tenant"
+  },
+  "alembic_tenant/person_credentials_ddl.py": {
+   "sha256": "9adc903a72e0f86df1849f6e3f303d81a3247ce89684c3e8d156664d8dcccd82",
+   "side": "tenant"
+  },
+  "alembic_tenant/tenant_users_person_link_ddl.py": {
+   "sha256": "57256712343d39038ac60a7c13ceb0e21796413b6c18474b30782cb5d7686110",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/a1b2c3d4e5f8_fuel_bvd_express_source_columns.py": {
+   "sha256": "fe079e1abb41d2df6105ed05700ed55f646e16d60731c0aa0dcdb2b344429745",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/b5c6d7e8f0a1_trip_loads_completed_at_open_indexes.py": {
+   "sha256": "bfb4a4231183ea672e55de2e6840a6ad7e0603b46ff009454b6597388a19bb14",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/b8f9cfe34f1b_b8_payroll_and_settlements.py": {
+   "sha256": "754798423ceb3c4c00c33657bb47b97d9d4eddc6777a9db07de5d9574c5bb76c",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/c8a3d0b9c777_add_tenants_and_rbac.py": {
+   "sha256": "732762c7289f5050c1f055ad2088119fa523d3ea4308b98e075fde290351d048",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/d1e2f3a4b5c6_fuel_segment_b_charge_classification.py": {
+   "sha256": "37130da381b74ece71d2918bd502cc92818891aca72ce206946ce47f174495a1",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/e3f4a5b6c7d8_fuel_retire_load_pay_allowance_categories.py": {
+   "sha256": "5869dc03b129bf3371bd978eb561eca2282a3d074ca5c3cf105bd97c68ca68dc",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/f01a9b2c3d4e_drop_tenant_id_fks_people_roles_profiles.py": {
+   "sha256": "18fbaae82bea25c69b480a1cae5708417fe643c5430b18119fa349d936e04175",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/fefd8f1df8d9_drop_tenant_id_fks_to_tenants_in_tenant_.py": {
+   "sha256": "28f2c749b3be78b4e5977a3686511057a65e3818908fb15aa7e925233aed6d7e",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/fr01_registration_owner_names.py": {
+   "sha256": "96ea99d6332e3825e715c4eeecb4e016022948d430cc2a76a90e18093f397605",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/fr02_fleet_lessor_asset_type.py": {
+   "sha256": "9dc39a1983629d8cfa3646b000d9a500bb4a0581686e2ad67a250d05f5f40367",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/fr03_fleet_status_out_of_service.py": {
+   "sha256": "e23e8be85017db383a7c7d0275d51c5896b384272ce80d83b7429208ba35148a",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/fr04_fleet_unit_history_normalize.py": {
+   "sha256": "df682e024771a936414fc30fb4d84b9d15129589b30f12ecfa733d82ab8eaefc",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/g2b3c4d5e6f7_drop_lane_b_legacy_employees.py": {
+   "sha256": "92723a57bf4a961d17398d5983b2a74f66e690c3a742c5d108a0fec2e3296cfe",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/pp01a_retire_drivers_table.py": {
+   "sha256": "9bb5180e2de638878aa2743bfca90f340e001c382b79fe3f1875f78d4c1f65f8",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/pp02_driver_phones_to_person_phones.py": {
+   "sha256": "c49cbb2e7629223ca66f1293b37b4eec0c92922d21d9be07706ee614f4523e8c",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/pp03_rename_driver_person_extensions.py": {
+   "sha256": "36601612729fea7f040e7f459f7b75ac05283f4d218b44fa2ff261260ed95e18",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/pp05a_trips_loads_fmp_person_id.py": {
+   "sha256": "b4b513b5fe7ce173a9a89574676ace2b59d59e9d923e5bd2632c3a9a1cf36add",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/pp05c_fuel_person_id.py": {
+   "sha256": "609928c0405819e7fb81f155df2b809156f0406bf2844a28d4aa053eb4a66ca6",
+   "side": "tenant"
+  },
+  "alembic_tenant/versions/y1a2b3c4d5e4_trip_mirror_catchup_missing_dispatch.py": {
+   "sha256": "8cdeb7ec78e730f567433db9b499af1b657153caceeb7385630d06d930873541",
+   "side": "tenant"
+  }
+ }
+}

@@ -89,28 +89,12 @@ jobs:
           python -m compileall -q alembic/versions alembic_tenant/versions
           echo "Revision files compile"
 
-      - name: Guard platform revisions
+      - name: Migration boundary (ownership registry, AST analysis, legacy freeze)
         run: |
-          # Canonical platform DDL lives under alembic_platform/versions (alembic_platform.ini).
-          # Legacy alembic/versions may retain historical tenant-shaped migrations; do not use it for this guard.
-          if rg -n --hidden --no-ignore-vcs "op\.(create_table|drop_table|add_column|drop_column|create_foreign_key|create_index|drop_index|add_constraint|drop_constraint|alter_table|batch_alter_table)\s*\(\s*[\"'](drivers|loads|dispatch|payroll|settlements|hos|eld|equipment|trailers)" alembic_platform/versions 2>/dev/null; then
-            echo "Platform migrations appear to touch tenant business tables"
-            exit 1
-          fi
-          # Check for ForeignKey references to tenant tables
-          if rg -n --hidden --no-ignore-vcs "ForeignKey\s*\([\"'](drivers|loads|dispatch|payroll|settlements|hos|eld|equipment|trailers)\." alembic_platform/versions 2>/dev/null; then
-            echo "Platform migrations appear to reference tenant business tables via ForeignKey"
-            exit 1
-          fi
-          echo "Platform revisions look platform-only"
-
-      - name: Guard tenant revisions
-        run: |
-          if rg -n --hidden --no-ignore-vcs "(platform_tenants|platform_users|platform_subscriptions|reserved_slugs|plan_features|platform_)\b" alembic_tenant/versions 2>/dev/null; then
-            echo "Tenant migrations appear to touch platform control-plane tables"
-            exit 1
-          fi
-          echo "Tenant revisions look tenant-only"
+          # app/db/table_ownership.py is the single registry. Platform revisions may touch only Platform tables, Tenant
+          # revisions only Tenant tables, no cross-database foreign keys, unanalyzable operations need a pinned review,
+          # and the legacy alembic/ tree is frozen. Replaces the old name-regex guards.
+          python tools/check_migration_boundary.py
 
       - name: Guard forbid alembic stamp
         run: |

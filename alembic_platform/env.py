@@ -49,6 +49,11 @@ import app.models  # noqa: F401
 
 target_metadata = Base.metadata
 
+# Ownership boundary (app/db/table_ownership.py): this track only sees its own database's tables in autogenerate.
+from app.db.migration_boundary import make_include_object  # noqa: E402
+
+_include_object = make_include_object("platform")
+
 
 def _fetch_ssm_param(name: str) -> str | None:
     """Fetch a single SSM parameter via AWS CLI. Returns None if missing or CLI unavailable."""
@@ -93,6 +98,7 @@ def run_migrations_offline() -> None:
         target_metadata=target_metadata,
         literal_binds=True,
         compare_type=True,
+        include_object=_include_object,
         dialect_opts={"paramstyle": "named"},
     )
 
@@ -105,6 +111,7 @@ def do_run_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        include_object=_include_object,
     )
 
     with context.begin_transaction():
