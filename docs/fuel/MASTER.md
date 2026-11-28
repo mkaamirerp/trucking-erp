@@ -1,5 +1,10 @@
 # Fuel / Fuel Card — MASTER
 
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** Fuel owns source fuel transactions, original provider evidence, review, approved charge calculations, corrections and audit. Operational person/card holder may differ from financially responsible payee. A settlement candidate flag or intermediate OO charge field is not proof of actual Payroll deduction or final eligible amount. Payroll reads approved responsible amount through controlled source contract and references the original transaction; no copied live Fuel table. Exceptions and corrections use Fuel validation/RBAC, finalized Payroll settlement remains historical.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** Code-reconciled architecture and open work. Reviewed on `people-slice-1` on 2026-11-15. **Not Gold.** "Implemented" below means present in repository code, not confirmed deployed or fully hardened. **One Fuel business module**; no provider-specific post-Process application. Code, migrations, configuration, financial records and deployment are unchanged by this documentation consolidation.
