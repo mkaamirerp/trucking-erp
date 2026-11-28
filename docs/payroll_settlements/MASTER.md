@@ -1,5 +1,10 @@
 # Payroll / Settlements — MASTER
 
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** Payroll is SEPARATE from Onboarding & HR. HR owns approved compensation/payday/hold terms and company policy supplies applicable company defaults; Payroll consumes them without independently overriding them. Fuel/Tolls/other source domains retain their live charges; Payroll holds only a traceable source-linked applied deduction/settlement line, with verified tenant/Person/payee responsibility and eligible source status. Universal Payroll disputes return correction to the source owner, or permitted Payroll staff use the source service under RBAC. Finalized settlements stay immutable; later corrections are traceable adjustments. Existing §2A/§2B/§3D decisions on this branch are binding design only; Payroll execution not built.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status (2026-11-16):** The Payroll **product** is **not built yet**; the money design is being worked out with the owner one question at a time. Early payroll code exists (§4) but is **not** the target design — do not extend it without owner approval. This file replaces every other doc in `docs/payroll_settlements/` (git history only).
