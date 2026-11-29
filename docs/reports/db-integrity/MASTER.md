@@ -1,5 +1,8 @@
 # TruckERP — Consolidated Database Integrity Register (2026-11-28)
 
+**Full historical evidence archive:** [ChatGPT/DeepSeek expanded investigation](../../bugs/CHAT_DEEPSEEK_DATABASE_AUDIT_RECOVERY_20261128.md) and [AGY's verbatim original 257-line report](../../bugs/AGY_PRIORITY_1_AUDIT_20261128.md), indexed under [docs/bugs](../../bugs/README.md). The concise entries below do not replace those source documents.
+
+
 **Status: INVESTIGATE / NO FIXES AUTHORIZED.** Source: owner-reviewed Golden Rules and read-only `tenant_baseline.py` / service review, plus **AGY limited Priority 1 report** supplied 2026-11-28. AGY findings are **reported evidence, not independently reproduced here**. The 62 DB IDs are *investigation scopes*, **not 62 proven bugs**. Preserve P1 IDs when corroborating earlier DB IDs. Fresh tenant baseline is intentional; do not prescribe old tenant backfills without new evidence. Payroll execution is not built. The report must not cause code, migration, schema, RBAC, production or demo changes without explicit owner approval.
 
 ## A. Original DB-01 to DB-22 register
