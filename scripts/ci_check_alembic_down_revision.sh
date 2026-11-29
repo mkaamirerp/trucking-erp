@@ -7,7 +7,7 @@ echo "Checking Alembic migrations for invalid down_revision=None..."
 # All other migrations must set down_revision to their parent revision.
 # Whitelist: known root migrations (one per chain). Any other file with None fails.
 ALLOWED_NONE=(
-  "alembic_tenant/versions/a59de96e634e_create_drivers_table.py"
+  "alembic_tenant/versions/tenant_baseline.py"
   "alembic_platform/versions/platform_baseline_0050.py"
 )
 
