@@ -1,5 +1,12 @@
 # TruckERP — Agent Instructions (AGENTS.md)
 
+## Mandatory TruckERP Golden Rules (owner decision)
+
+Before designing, reviewing or changing any module, read [GPTMASTER.md](GPTMASTER.md) (five short constitutional rules), the [canonical detailed standard](docs/architecture/GOLDEN_RULES.md), and the affected module MASTER. The five rules are **Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, and Immutable History**. Module instructions cannot override them. Cross-domain ownership, tenant/RBAC checks, eligibility, historical integrity and associated tests are mandatory; unknown or conflicting behavior must be reported, not assumed. The [DB integrity findings register](docs/reports/db-integrity/MASTER.md) is evidence / investigation, **not authorization to fix**.
+
+---
+
+
 ## Mission and non-negotiable rule
 TruckERP is one proprietary application with a shared core (FastAPI routers/APIs, authentication, tenant isolation, PostgreSQL, React, shared services) and multiple business modules. **A new module must not break existing modules.** Making the assigned feature work is NOT permission to change another module's behavior.
 

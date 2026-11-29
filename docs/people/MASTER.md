@@ -1,5 +1,10 @@
 # People / Directory — MASTER
 
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** People identity/directory is the canonical Person identity. Employment agreement, hire/termination periods, worker classification and compensation belong to Onboarding & HR, not a parallel People truth. Authentication credentials remain under tenant_users. Current implementation duplicates fields in people/person_work_details; see DB-01/03, AGY P1-01/02/03. Do not drop fields until all API readers/writers and hire/dispatch/Fuel consumers are mapped. Verify tenant-scoped identity, role assignments, contact data, private fields, audit, and immutable hire packet references.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** DRAFT for owner review (2026-11-16). Merged from `PEOPLE_SOT_MASTER_PLAN.md`, `DIRECTORY_TARGET_SCHEMA_2026-11-06.md`, `PHYSICAL_DEDUPE_PHASE.md`, `PEOPLE_ONBOARDING_CURRENT_BEHAVIOR.md`, `PEOPLE_SLICE_NEXT.md` (all in git history). No new rules were added in the merge; "Code today" lines were checked against `people-slice-1`.

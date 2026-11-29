@@ -1,5 +1,9 @@
 # TruckERP documentation map
 
+**TruckERP constitutional documents:** [Five Golden Rules — detailed standard](./architecture/GOLDEN_RULES.md) (short binding rules in [GPTMASTER.md](../GPTMASTER.md)); [DB Integrity investigation and AGY register](./reports/db-integrity/MASTER.md). Every module MASTER must comply. Findings do not authorize fixes.
+
+
+
 Module layout after classification move. Prefer each module folder; do not reintroduce competing Load/Trip authority files.
 
 | Module | Path | Notes |

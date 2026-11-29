@@ -1,5 +1,10 @@
 # Tolls — MASTER
 
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** Tolls owns incoming/review/validated toll data and final eligible charges, correction and audit. Determine which table is authoritative versus staging (e.g., toll_pdf_review_rows) before exposing Payroll consumption. Verify responsible payee, duplicates/imports, eligibility and permission; Payroll refers to original source transaction rather than copying all toll data. Corrections follow source validation and immutable financial history.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Authority:** Single active Tolls architecture and work-status reference. **Reconciled with repository code:** 2026-11-15, `people-slice-1`. Built means implemented in source, **not necessarily deployed or production-tested**. This is a documentation-only reconciliation; nothing here authorizes code, migrations, or deployments.

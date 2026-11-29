@@ -1,5 +1,10 @@
 # Payroll / Settlements — MASTER
 
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** Payroll is SEPARATE from Onboarding & HR. HR owns approved compensation/payday/hold terms and company policy supplies applicable company defaults; Payroll consumes them without independently overriding them. Fuel/Tolls/other source domains retain their live charges; Payroll holds only a traceable source-linked applied deduction/settlement line, with verified tenant/Person/payee responsibility and eligible source status. Universal Payroll disputes return correction to the source owner, or permitted Payroll staff use the source service under RBAC. Finalized settlements stay immutable; later corrections are traceable adjustments. Existing §2A/§2B/§3D decisions on this branch are binding design only; Payroll execution not built.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status (2026-11-16):** The Payroll **product** is **not built yet**; the money design is being worked out with the owner one question at a time. Early payroll code exists (§4) but is **not** the target design — do not extend it without owner approval. This file replaces every other doc in `docs/payroll_settlements/` (git history only).
@@ -46,6 +51,35 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 **Owner decision (2026-11-18) — processed Fuel row verification and downstream cross-reference (not built):** Fuel MASTER §3.G defines **green** (system automatically verified), **orange** (administrator corrected inline and all checks passed again) and **no check** (missing/unverified) for **each canonical fuel transaction**. The source unit (e.g. `1129`) and displayed card last four are not Payroll keys. Payroll/Settlement must resolve the correct effective-dated truck, Person, Fleet financial owner/payee and category, then reference the **specific `fuel_transactions.id`** in an actual downstream cost/deduction/settlement line when applicable, with a traceable acknowledgment visible to Fuel. **A candidate flag, matching unit text or green/orange Fuel verification alone is not proof the line was accepted into Payroll, deducted or paid.** Do not invent a Payroll attachment for company-paid fuel that correctly has no O/O settlement deduction. When an authorized admin corrects a processed Fuel mapping, downstream validations/links must be checked again; open periods may consume approved corrections, while finalized/paid periods retain history and use new compensating/carry-forward entries. Prevent double allocation. This future interface is not operational and is not authorized for implementation by this note.
 
 **Owner-operator settlement and future portal (owner decision 2026-11-18; not built):** The owner's settlement must show the full amount due, itemized truck expenses, **the cost of any hired driver operating that owner-operator truck**, other approved deductions, and the resulting net. The planned **owner-operator portal** will let the owner see the complete accounting and **pay their driver from that portal**. This is a future workflow; do not claim a payroll run, driver disbursement or portal is operational. The driver remains their own Person with HR-approved pay; the owner-operator is the settlement cost bearer. Fuel/Tolls provide source evidence, and Payroll/Settlement owns the deduction and statement records.
+
+---
+
+## 2A. Universal deduction dispute and correction workflow (owner decision 2026-11-21; **NOT BUILT**)
+
+This is a **general Payroll mechanism for every deduction/charge**, not a Fuel-specific feature. It covers Fuel, Tolls, HR-managed agreements and deductions (including insurance, ELD, parking and other applicable charges), and future expense types/source modules. The Fuel-specific settlement-source rules in §2 continue to apply to Fuel, but must **not** be hardcoded as the only dispute/correction path.
+
+**Ownership and flow:**
+1. The **source module owns the underlying source transaction, charge or agreement** and its valid corrections: e.g. Fuel owns fuel data, Tolls owns toll data, HR owns HR-managed deduction terms. **Payroll owns** reviewing deductions, opening disputes and consuming corrected source information for Payroll processing.
+2. An authorized Payroll user can **open a dispute** against a questionable deduction. Payroll routes the dispute to the responsible source department/admin (Fuel, Tolls, HR or another applicable owner).
+3. That authorized source admin **corrects the source** under the source module's rules. The corrected information and its reference/audit trail **come back to Payroll** for the affected deduction.
+4. Alternatively, the company may give an individual Payroll user **explicit permission to edit the source directly**. Such editing still occurs through the source module's controlled validation and audit path, not by silently replacing the deduction's amount in Payroll. These permissions belong to the RBAC MASTER.
+5. Each deduction must remain **traceable to its source and correction history**. A finalized/paid Payroll record remains historically frozen; later source corrections do not silently rewrite it. Any financial effect after finalization is handled by a separately traceable subsequent adjustment, subject to the eventual Payroll design.
+
+**Implementation boundary:** This section records the approved cross-module responsibility and dispute/correction loop **only**. It does not decide dispute hold scope, notifications, approvals, adjustment scheduling, UI, or detailed permission identifiers; those are deferred until Payroll is built. There is no existing universal dispute engine claimed here. **No Fuel-only dispute logic.**
+
+---
+
+## 2B. Deduction source of truth, identity and settlement records (owner decision 2026-11-21; **NOT BUILT**)
+
+**One source of truth:** Fuel transactions stay in Fuel tables; Tolls transactions stay in Tolls tables; HR-managed agreements and charges stay with the responsible source records. The same applies to Insurance, ELD, Parking, IFTA and new expense types as appropriate. **Payroll must not copy entire live source transactions into a duplicate Fuel/Tolls table or hardcode a Fuel-only intake path.**
+
+**Person identity and responsibility:** Within the current company, resolve the authoritative Person by **`tenant_id` + `people.id`** (`person_id`). Display the Employee ID (`people.employee_number`; e.g. 300), name and immutable 24-character `people.user_id` to help the administrator verify the intended person; none replaces the internal tenant-scoped relationship key. Before any deduction, resolve the correct **financially responsible payee**, which may differ from the operating driver or person who purchased the item (e.g. fuel for an owner-operator's truck).
+
+**Payroll consumption:** Payroll reads or receives eligible, source-validated charges under each module's authoritative rules, including the applicable approved amount and financial responsibility. A Fuel candidate flag, review status or intermediate amount field alone is **not** an instruction to deduct or proof a charge has already been collected (see Fuel MASTER §3.G). For each actual deduction, Payroll records its **own settlement/deduction line** with the source module, exact source transaction/charge reference, financially responsible payee, applicable period, and amount **actually applied**. The line is Payroll's accounting/settlement record, **not** a second live source-transaction record. A source transaction must not be deducted twice.
+
+**Corrections:** Apply the universal dispute/return-to-Payroll workflow in §2A. Open settlements may incorporate authorized source corrections, retaining traceability. Finalized/paid settlements are immutable; a later correction uses a separate traceable adjustment, never a silent historical rewrite.
+
+**Boundary:** This is design only; the detailed ingestion mechanism, deduction records/schema, cutoff processing and Payroll execution will be decided when Payroll is built. No migrations or implementation are authorized here.
 
 ---
 
@@ -133,6 +167,8 @@ Recurring bills entered at hiring: ELD, parking, escrow (§3B). **Insurance has 
 ## 3D. Pay schedule, payday and hold (owner decision 2026-11-20; **NOT BUILT**)
 
 Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
+
+**Owner clarification — Payroll cutoff/schedule authority (2026-11-21):** Payroll derives its pay periods, cutoff timing, payday and hold from the person's **approved Onboarding compensation/employment settings** and the **company-wide payroll settings**, whichever applies under the rules below. After hiring, authorized People/HR or company-setting changes take effect through approved effective-dated terms; Payroll does **not** independently choose or overwrite the frequency, cutoff or hold. This applies across company employees, owner-operators and contractors. Company-wide payday and biweekly-cycle configuration is **target design, not an implemented settings page today** (see below). The exact deduction collection/cutoff execution remains deferred until Payroll is built.
 
 **Hire date and start date (owner 2026-11-20):** both are captured in compensation setup. **Hire date** = the day the hire is agreed. **Start date** = the first day of work; pay periods, the first payday and vacation-pay anniversaries (§3E) count from the start date. Both are **mandatory at Approve, not at Save**: the admin can save partial setup and come back; Approve checks everything and refuses with the missing fields listed ([Onboarding MASTER](../application_onboarding/MASTER.md)).
 

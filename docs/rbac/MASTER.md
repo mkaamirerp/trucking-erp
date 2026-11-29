@@ -1,5 +1,10 @@
 # RBAC / Access — MASTER
 
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** RBAC centrally enforces tenant, effective role and per-person deny precedence, action, record/field scope at API/service/job level. A department name is not automatic authority; owner may explicitly grant Payroll user source correction capability, but corrections must invoke owning domain validation/audit. Workflow approval and authorization are separate gates. Audit route enforcement flags and bypasses against live code (do not assume catalog entries are active); see AGY P1-02 and database audit.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** Foundation rules (owner decision 2026-11-16). Detailed policies are added as modules are built; this file is the only RBAC authority. Merged from the Casbin decisions (2026-10-15) and the owner's RBAC design discussions (2026-11-02 … 11-09). Older RBAC docs are deleted (git history only).
@@ -161,6 +166,16 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 **Authority separation:** Owner Admin retains complete company-operational authority and protected recovery controls. The Owner can define a GM / Company Admin role with any chosen grants or restrictions; its title does not create Owner privileges. Tenant isolation, authenticated identity, delegated grant authority, backend deny enforcement and business-state controls still apply.
 
 **Implementation guardrails:** This is an approved **design decision**, not a claim that current code has been migrated. Inventory existing `kind=system` references and seeding/upsert paths; design safe migration for existing tenants; ensure provisioning retries and upgrades do not overwrite customizations; test editing, individual overrides, isolation, and Owner recovery. No runtime code or schema changes are approved by this documentation update.
+
+---
+
+### Owner decision — permissions for universal Payroll deduction disputes (2026-11-21; design only)
+
+- The same authorization model applies to disputed **deductions and charges from any source**, not only Fuel: Tolls, HR-managed deductions and agreements, Fuel, and other current or future source modules/expense types.
+- Authorized Payroll users may **open a dispute** on a deduction or charge. The appropriate source-module administrator (e.g. Fuel Admin, Tolls Admin, HR Admin) has authority to **correct the underlying source record** within that module's normal rules. The corrected information returns to Payroll for processing.
+- The company owner may **explicitly grant Payroll users direct correction permission** for an individual source module. This does not grant unrestricted access to every module; source-specific editing is governed by that source's RBAC permission and audit/validation path. Such permission is optional and never implied merely by Payroll access.
+- Dispute creation and source-data correction are distinct permissions. Define the final action/resource catalog and detailed approval/hold permissions when the Payroll workflow is built; **do not hardcode Fuel-only permission logic** or pre-assign a blanket edit right to Payroll.
+- Payroll owns the dispute workflow (Payroll MASTER); each source module retains ownership of its records. **Design/documentation only**; no claim that the permissions, UI or processing is implemented.
 
 ---
 
