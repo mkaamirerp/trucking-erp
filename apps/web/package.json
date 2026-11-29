@@ -34,7 +34,7 @@
     "vitest": "^3.0.5"
   },
   "overrides": {
-    "@remix-run/router": "^1.23.2",
+    "@remix-run/router": "^1.23.4",
     "esbuild": "^0.25.0"
   }
 }
