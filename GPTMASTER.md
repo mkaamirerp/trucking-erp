@@ -1,5 +1,8 @@
 # TruckERP — GPTMASTER
 
+**Full bug-evidence archive (do not discard):** [docs/bugs/README.md](docs/bugs/README.md) links AGY original report and recovered ChatGPT/DeepSeek findings; [DB integrity MASTER](docs/reports/db-integrity/MASTER.md) is the tracking index. These documents are evidence and do not authorize implementation.
+
+
 ## TRUCKERP CONSTITUTION — FIVE GOLDEN RULES (OWNER APPROVED)
 
 **These rules govern every module MASTER, API, database operation, job and integration. A module MASTER may explain its compliance but may not override them.** Read the detailed mandatory enforcement standard at [docs/architecture/GOLDEN_RULES.md](docs/architecture/GOLDEN_RULES.md). Architectural deviations require explicit owner approval; this is **design authority, not proof the current code complies**.
