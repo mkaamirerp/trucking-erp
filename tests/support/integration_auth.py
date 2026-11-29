@@ -45,13 +45,16 @@ def install_host_aligned_current_user_and_tenant(app: Any, *, role: str = "TENAN
                 "(e.g. pytest.truckerp.me)"
             )
         fake_user = MagicMock()
+        # Demo mode (tools/run_tests.sh): act as the dev admin account, so audit rows name that account.
+        actor_id = int(os.environ.get("TRUCKERP_TEST_ACTOR_MEMBER_ID") or 1)
+        actor_email = os.environ.get("TRUCKERP_TEST_ACTOR_EMAIL") or "test@example.com"
         # Integer id: loads/audit_events.actor_user_id is BIGINT.
-        fake_user.user_id = 1
-        fake_user.email = "test@example.com"
+        fake_user.user_id = actor_id
+        fake_user.email = actor_email
         fake_user.tenant_id = int(tid)
         fake_user.role = role
         # Admin onboarding routes (e.g. PersonApplication approve) persist reviewed_by / approved_by.
-        fake_user.member_id = 1
+        fake_user.member_id = actor_id
         fake_user.tenant_user = None
         platform_user = MagicMock()
         platform_user.first_name = ""
@@ -76,7 +79,7 @@ def install_mutable_tenant_current_user_and_tenant(
     holder: dict[str, int],
     *,
     role: str = "TENANT_ADMIN",
-    user_id: int | str = 1,
+    user_id: int | str | None = None,
     email: str = "test@example.com",
 ) -> None:
     """
@@ -89,11 +92,11 @@ def install_mutable_tenant_current_user_and_tenant(
     async def _fake_current_user(request: Request) -> MagicMock:
         tid = int(holder["tenant_id"])
         fake_user = MagicMock()
-        fake_user.user_id = user_id
+        fake_user.user_id = int(os.environ.get("TRUCKERP_TEST_ACTOR_MEMBER_ID") or 1) if user_id is None else user_id
         fake_user.email = email
         fake_user.tenant_id = tid
         fake_user.role = role
-        fake_user.member_id = 1
+        fake_user.member_id = int(os.environ.get("TRUCKERP_TEST_ACTOR_MEMBER_ID") or 1)
         fake_user.tenant_user = None
         platform_user = MagicMock()
         platform_user.first_name = ""

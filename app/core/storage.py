@@ -29,6 +29,16 @@ DEFAULT_PAY_DOCS_DIR = STORAGE_ROOT / "pay_documents"
 DEFAULT_COMPANY_DOCS_DIR = STORAGE_ROOT / "company_docs"
 DEFAULT_APPLICANT_DL_DIR = DEFAULT_LOCAL_DIR / "applicant_dl"
 
+APPLICANT_INTAKE_MODULES: frozenset[str] = frozenset({"applicant_dl", "applicant_docs"})
+
+
+def staging_storage_root() -> Path:
+    raw = (settings.staging_local_storage_dir or "").strip()
+    if raw:
+        return Path(raw).resolve()
+    base = Path(settings.local_storage_dir or str(STORAGE_ROOT)).resolve()
+    return base / "_staging"
+
 
 @dataclass(frozen=True)
 class StoredFile:
@@ -165,7 +175,12 @@ class StorageBackend(ABC):
 
 
 class LocalStorageBackend(StorageBackend):
+    def __init__(self, storage_root: Path | None = None) -> None:
+        self._root_override = Path(storage_root).resolve() if storage_root else None
+
     def _storage_root(self) -> Path:
+        if self._root_override is not None:
+            return self._root_override
         return Path(settings.local_storage_dir or str(STORAGE_ROOT)).resolve()
 
     def _module_dir(self, module: str) -> Path:
@@ -464,18 +479,132 @@ class S3StorageBackend(StorageBackend):
             pass
 
 
-_engine: StorageBackend | None = None
+_durable_engine: StorageBackend | None = None
+_staging_engine: LocalStorageBackend | None = None
+
+
+def reset_storage_backends_for_tests() -> None:
+    global _durable_engine, _staging_engine
+    _durable_engine = None
+    _staging_engine = None
+
+
+def get_staging_storage() -> LocalStorageBackend:
+    global _staging_engine
+    if _staging_engine is None:
+        root = staging_storage_root()
+        root.mkdir(parents=True, exist_ok=True)
+        _staging_engine = LocalStorageBackend(storage_root=root)
+    return _staging_engine
+
+
+def get_durable_storage() -> StorageBackend:
+    global _durable_engine
+    if _durable_engine is None:
+        from app.core.config import durable_storage_allows_local, enforce_storage_provider_policy
+
+        enforce_storage_provider_policy()
+        provider = (settings.storage_provider or "s3").lower()
+        if provider == "s3":
+            _durable_engine = S3StorageBackend()
+        elif provider == "local" and durable_storage_allows_local():
+            _durable_engine = LocalStorageBackend()
+        else:
+            raise RuntimeError(
+                f"Durable storage provider {provider!r} is not permitted in this environment."
+            )
+    return _durable_engine
 
 
 def get_storage() -> StorageBackend:
-    global _engine
-    if _engine is None:
-        provider = (settings.storage_provider or "local").lower()
-        if provider == "s3":
-            _engine = S3StorageBackend()
-        else:
-            _engine = LocalStorageBackend()
-    return _engine
+    """Durable tenant documents on S3 (local durable allowed in test/ci only)."""
+    return get_durable_storage()
+
+
+def applicant_blob_exists(
+    storage_key: str,
+    module: str,
+    tenant_slug: str | None,
+) -> bool:
+    """Staging first, then durable — in-progress or legacy keys keep working."""
+    staging = get_staging_storage()
+    try:
+        if staging.exists(storage_key, module, tenant_slug):
+            return True
+    except StorageKeyError:
+        pass
+    durable = get_durable_storage()
+    try:
+        return durable.exists(storage_key, module, tenant_slug)
+    except StorageKeyError:
+        return False
+
+
+def read_applicant_bytes(
+    storage_key: str,
+    module: str,
+    tenant_slug: str | None,
+) -> bytes:
+    staging = get_staging_storage()
+    try:
+        if staging.exists(storage_key, module, tenant_slug):
+            return staging.read_bytes(storage_key, module, tenant_slug)
+    except StorageKeyError:
+        pass
+    durable = get_durable_storage()
+    return durable.read_bytes(storage_key, module, tenant_slug)
+
+
+async def promote_applicant_blob_to_durable(
+    *,
+    storage_key: str,
+    module: str,
+    tenant_slug: str,
+    filename_hint: str,
+    content_type: str | None = None,
+    delete_staging_after: bool = False,
+) -> StoredFile:
+    """Move in-progress applicant bytes to durable storage (S3 when configured), keeping the same key.
+
+    Staging objects are removed only when ``delete_staging_after=True``. Callers should delete after
+    the database transaction commits (see ``delete_applicant_staging_blobs``).
+    """
+    if module not in APPLICANT_INTAKE_MODULES:
+        raise ValueError("invalid applicant module")
+    body = read_applicant_bytes(storage_key, module, tenant_slug)
+    stored = await put_bytes_at_storage_key(
+        storage_key,
+        body,
+        filename_hint=filename_hint,
+        content_type=content_type,
+        module=module,
+        tenant_slug=tenant_slug,
+        allow_overwrite=True,
+        backend=get_durable_storage(),
+    )
+    if delete_staging_after:
+        delete_applicant_staging_blob(storage_key, module, tenant_slug)
+    return stored
+
+
+def delete_applicant_staging_blob(
+    storage_key: str,
+    module: str,
+    tenant_slug: str | None,
+) -> None:
+    staging = get_staging_storage()
+    try:
+        if staging.exists(storage_key, module, tenant_slug):
+            staging.delete(storage_key, module, tenant_slug)
+    except StorageKeyError:
+        pass
+
+
+def delete_applicant_staging_blobs(
+    blobs: list[tuple[str, str, str | None]],
+) -> None:
+    for storage_key, module, tenant_slug in blobs:
+        delete_applicant_staging_blob(storage_key, module, tenant_slug)
 
 
 def resolve_storage_path(storage_key: str, default_dir: Path | None = None) -> Path:
@@ -504,11 +633,22 @@ def resolve_applicant_doc_path(storage_key: str) -> Path:
 @contextmanager
 def readable_path(storage_key: str, module: str, tenant_slug: str | None = None):
     """Yield a Path for reading. For S3, uses temp file (auto-cleaned)."""
-    backend = get_storage()
+    if module in APPLICANT_INTAKE_MODULES:
+        staging = get_staging_storage()
+        try:
+            if staging.exists(storage_key, module, tenant_slug):
+                yield staging._key_to_path(storage_key, module, tenant_slug)
+                return
+        except StorageKeyError:
+            pass
+    backend = get_durable_storage()
     if isinstance(backend, LocalStorageBackend):
         yield backend._key_to_path(storage_key, module, tenant_slug)
         return
-    data = backend.read_bytes(storage_key, module, tenant_slug)
+    if module in APPLICANT_INTAKE_MODULES:
+        data = read_applicant_bytes(storage_key, module, tenant_slug)
+    else:
+        data = backend.read_bytes(storage_key, module, tenant_slug)
     suffix = Path(storage_key).suffix or ".bin"
     fd, path_str = tempfile.mkstemp(suffix=suffix)
     try:
@@ -520,15 +660,51 @@ def readable_path(storage_key: str, module: str, tenant_slug: str | None = None)
 
 
 async def save_driver_doc_upload(tenant_slug: str, document_id: int, file: UploadFile) -> StoredFile:
+    """Legacy name; stores under ``people_docs``."""
     return await get_storage().save_upload(
-        tenant_slug, "driver_docs", "document", document_id, file
+        tenant_slug, "people_docs", "document", document_id, file
+    )
+
+
+async def save_person_doc_upload(
+    tenant_slug: str, person_id: int, document_id: int, file: UploadFile
+) -> StoredFile:
+    return await get_storage().save_upload(
+        tenant_slug, "people_docs", "person", f"{person_id}/doc/{document_id}", file
+    )
+
+
+async def copy_storage_blob_to_person_document(
+    *,
+    tenant_slug: str,
+    person_id: int,
+    document_id: int,
+    source_storage_key: str,
+    source_module: str,
+    filename_hint: str,
+    content_type: str | None,
+) -> StoredFile:
+    """Copy bytes from applicant (or legacy) storage into a person document slot."""
+    if source_module in APPLICANT_INTAKE_MODULES:
+        body = read_applicant_bytes(source_storage_key, source_module, tenant_slug)
+    else:
+        body = get_durable_storage().read_bytes(source_storage_key, source_module, tenant_slug)
+    durable = get_durable_storage()
+    return await durable.save_bytes(
+        tenant_slug,
+        "people_docs",
+        "person",
+        f"{person_id}/doc/{document_id}",
+        body,
+        filename_hint=filename_hint,
+        content_type=content_type,
     )
 
 
 async def save_applicant_dl_upload(
     tenant_slug: str, application_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_storage().save_upload(
+    return await get_staging_storage().save_upload(
         tenant_slug, "applicant_dl", "application", application_id, file
     )
 
@@ -541,7 +717,7 @@ async def save_applicant_dl_processed_bytes(
     original_storage_key: str,
 ) -> StoredFile:
     stem = Path(original_storage_key).name.rsplit(".", 1)[0]
-    return await get_storage().save_bytes(
+    return await get_staging_storage().save_bytes(
         tenant_slug,
         "applicant_dl",
         "application",
@@ -589,18 +765,27 @@ def purge_applicant_dl_application(
         raise StorageKeyError("invalid storage key")
     if int(application_id) <= 0:
         raise StorageKeyError("invalid storage key")
-    backend = get_storage()
     prefix = f"{tenant_slug}/{module}/application/{int(application_id)}/"
+    deleted = 0
+    staging = get_staging_storage()
+    try:
+        staging_dir = staging._key_to_path(f"{prefix}__purge__", module, tenant_slug).parent
+        if staging_dir.is_dir():
+            deleted += sum(1 for p in staging_dir.iterdir() if p.is_file())
+            shutil.rmtree(staging_dir)
+    except (StorageKeyError, OSError):
+        pass
+    backend = get_durable_storage()
     if isinstance(backend, LocalStorageBackend):
         dir_path = backend._key_to_path(f"{prefix}__purge__", module, tenant_slug).parent
         if not dir_path.is_dir():
-            return 0
+            return deleted
         count = sum(1 for p in dir_path.iterdir() if p.is_file())
         shutil.rmtree(dir_path)
-        return count
+        return deleted + count
     if isinstance(backend, S3StorageBackend):
         full_prefix = _s3_directory_prefix(backend, prefix, module, tenant_slug)
-        deleted = 0
+        s3_deleted = 0
         token: str | None = None
         while True:
             kwargs: dict = {"Bucket": backend._bucket, "Prefix": full_prefix}
@@ -612,18 +797,18 @@ def purge_applicant_dl_application(
                 break
             keys = [{"Key": item["Key"]} for item in contents]
             backend._client.delete_objects(Bucket=backend._bucket, Delete={"Objects": keys})
-            deleted += len(keys)
+            s3_deleted += len(keys)
             if not resp.get("IsTruncated"):
                 break
             token = resp.get("NextContinuationToken")
-        return deleted
-    return 0
+        return deleted + s3_deleted
+    return deleted
 
 
 async def save_applicant_doc_upload(
     tenant_slug: str, application_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_storage().save_upload(
+    return await get_staging_storage().save_upload(
         tenant_slug, "applicant_docs", "application", application_id, file
     )
 
@@ -860,6 +1045,23 @@ def _content_type_from_suffix(storage_key: str, default: str = "application/octe
     return default
 
 
+def _applicant_file_response_backend(
+    storage_key: str,
+    module: str,
+    tenant_slug: str | None,
+) -> tuple[StorageBackend, bool]:
+    """Return backend and whether the blob lives on staging (applicant modules only)."""
+    if module not in APPLICANT_INTAKE_MODULES:
+        return get_durable_storage(), False
+    staging = get_staging_storage()
+    try:
+        if staging.exists(storage_key, module, tenant_slug):
+            return staging, True
+    except StorageKeyError:
+        pass
+    return get_durable_storage(), False
+
+
 def serve_file(
     storage_key: str,
     module: str,
@@ -869,7 +1071,7 @@ def serve_file(
 ) -> Response:
     """Serve a file (inline display). Works for local and S3. Streams for large files."""
     from fastapi import HTTPException
-    backend = get_storage()
+    backend, _ = _applicant_file_response_backend(storage_key, module, tenant_slug)
     ct = content_type or _content_type_from_suffix(storage_key)
     fname = filename or Path(storage_key).name or "file"
     try:
@@ -885,7 +1087,11 @@ def serve_file(
             raise HTTPException(status_code=404, detail="File not found")
         return FileResponse(path, media_type=ct, filename=fname, content_disposition_type="inline")
     try:
-        found = backend.exists(storage_key, module, tenant_slug)
+        found = (
+            applicant_blob_exists(storage_key, module, tenant_slug or "")
+            if module in APPLICANT_INTAKE_MODULES
+            else backend.exists(storage_key, module, tenant_slug)
+        )
     except StorageKeyError:
         raise HTTPException(status_code=404, detail="File not found")
     if not found:
@@ -963,6 +1169,7 @@ async def put_bytes_at_storage_key(
     module: str | None = None,
     tenant_slug: str | None = None,
     allow_overwrite: bool = False,
+    backend: StorageBackend | None = None,
 ) -> StoredFile:
     """Persist bytes at an exact storage key (callers that need replace-on-retry must opt in).
 
@@ -971,7 +1178,7 @@ async def put_bytes_at_storage_key(
     """
     if not storage_key or ".." in storage_key or storage_key.startswith("/"):
         raise ValueError("invalid storage_key")
-    backend = get_storage()
+    backend = backend or get_storage()
     if not allow_overwrite and backend.exists(storage_key, module, tenant_slug):
         raise FileExistsError(f"storage key already exists: {storage_key}")
     original = _safe_filename(filename_hint)

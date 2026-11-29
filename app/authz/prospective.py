@@ -41,6 +41,38 @@ def subjects_for(spec: CapabilitySpec) -> tuple[str, ...]:
     return tuple(role for role in ROLE_ORDER if role in allowed)
 
 
+def enforced_subjects_for(spec: CapabilitySpec) -> tuple[str, ...]:
+    """Roles the ENFORCED role defaults grant (row 19/20). Same as the prospective grant, with a floor: a capability
+    whose live contract is admin-only today stays admin-only, and an ``owner_required`` capability keeps today's
+    gate instead of being omitted. When the owner changes a contract in the catalog, enforcement follows."""
+    if spec.current_contract in ("admin", "full_access_same_as_admin"):
+        return tuple(role for role in ROLE_ORDER if role in set(ADMIN_ROLES))
+    if spec.enforcement_approval == "owner_required":
+        return tuple(
+            role for role in ROLE_ORDER if role in set(ADMIN_ROLES) | {OPERATIONAL_FULL_ACCESS_ROLE, TENANT_MEMBER_ROLE}
+        )
+    return subjects_for(spec)
+
+
+def render_enforced_policy() -> str:
+    lines = ["# policy_version: 1", "# Enforced role defaults, derived from the catalog (see enforced_subjects_for).", ""]
+    for spec in CAPABILITIES.values():
+        for role in enforced_subjects_for(spec):
+            lines.append(f"p, {role}, *, {spec.resource}, {spec.action}, allow")
+    lines.append("")
+    return "\n".join(lines)
+
+
+def load_enforced_policy() -> LoadedPolicy:
+    """Validate and load the enforced role defaults (generated, never edited by hand)."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "policy_enforced.csv"
+        path.write_text(render_enforced_policy(), encoding="utf-8")
+        return load_policy(MODEL_PATH, path, shipped=False)
+
+
 def render_prospective_policy() -> str:
     lines = [
         "# policy_version: 1",

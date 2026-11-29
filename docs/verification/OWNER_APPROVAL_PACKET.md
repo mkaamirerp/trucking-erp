@@ -43,7 +43,7 @@ This packet satisfies the mandatory safety correction request: report **exact fi
 | Variable | Purpose |
 |----------|---------|
 | `TRUCKERP_VERIFICATION_POSTGRES_ADMIN_URL` | `postgresql://verify:***@<disposable-host>:5432/postgres` only |
-| `TRUCKERP_VERIFICATION_TENANT_REVISION` | Pinned tenant Alembic id (default: `dw1d_load_commercial_evidence_retention_varchar32`) |
+| `TRUCKERP_VERIFICATION_TENANT_REVISION` | Pinned tenant Alembic id (default: `f03_custody_event_corrections_x5`, the tenant pin) |
 | `TRUCKERP_VERIFICATION_TENANT_ARTIFACT` | Optional offline `.dump` / `.sql` (no live prod connection) |
 | `DATABASE_URL` | Disposable platform DB (auth waves only) |
 

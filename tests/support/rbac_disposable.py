@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from pathlib import Path
 from typing import Iterator
 from urllib.parse import urlparse, urlunparse
 
@@ -45,18 +46,21 @@ def _docker_postgres_host_for_host_side_tests() -> str | None:
     env = (os.environ.get("TRUCKERP_POSTGRES_HOST") or "").strip()
     if env:
         return env
-    proc = subprocess.run(
-        [
-            "docker",
-            "inspect",
-            "truckerp-postgres",
-            "-f",
-            "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            [
+                "docker",
+                "inspect",
+                "truckerp-postgres",
+                "-f",
+                "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        return None
     ip = (proc.stdout or "").strip()
     return ip or None
 
@@ -79,8 +83,6 @@ def _host_reachable_database_url(url: str) -> str:
 
 def rebind_platform_async_engine(*, database_url: str, postgres_admin_url: str | None = None) -> None:
     """Point platform AsyncSessionLocal at a host-reachable URL after Settings was imported early."""
-    import asyncio
-
     from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
     from sqlalchemy.orm import sessionmaker
 
@@ -97,18 +99,11 @@ def rebind_platform_async_engine(*, database_url: str, postgres_admin_url: str |
         settings.postgres_admin_url = sync_admin
 
     old = db_mod.engine
-
-    async def _dispose() -> None:
-        if old is not None:
-            await old.dispose()
-
-    try:
-        loop = asyncio.get_event_loop()
-        if loop.is_running():
-            raise RuntimeError("rebind_platform_async_engine cannot run inside a running loop")
-        loop.run_until_complete(_dispose())
-    except RuntimeError:
-        asyncio.run(_dispose())
+    if old is not None:
+        try:
+            old.sync_engine.dispose()
+        except Exception:
+            pass
 
     db_mod.engine = create_async_engine(async_url, pool_pre_ping=True)
     db_mod.AsyncSessionLocal = sessionmaker(
@@ -116,6 +111,42 @@ def rebind_platform_async_engine(*, database_url: str, postgres_admin_url: str |
         class_=AsyncSession,
         expire_on_commit=False,
     )
+    _sync_stale_async_session_local_imports(db_mod)
+
+
+def _sync_stale_async_session_local_imports(db_mod) -> None:
+    """Modules that bind AsyncSessionLocal at import time must track test rebinds."""
+    import importlib
+
+    for mod_name in (
+        "app.middleware.tenant_context",
+        "app.deps.tenant_db",
+        "app.services.domain_event_delivery",
+    ):
+        mod = importlib.import_module(mod_name)
+        mod.AsyncSessionLocal = db_mod.AsyncSessionLocal
+
+
+def dispose_tenant_engine_cache() -> None:
+    """Release asyncpg pools cached by tenant_db (host pytest must not leak connections)."""
+    import app.deps.tenant_db as tenant_db_mod
+
+    for eng in list(tenant_db_mod._ENGINE_CACHE.values()):
+        try:
+            eng.sync_engine.dispose()
+        except Exception:
+            pass
+    tenant_db_mod._ENGINE_CACHE.clear()
+
+
+def dispose_platform_async_engine() -> None:
+    import app.core.database as db_mod
+
+    if db_mod.engine is not None:
+        try:
+            db_mod.engine.sync_engine.dispose()
+        except Exception:
+            pass
 
 
 def resolve_database_url() -> str:
@@ -176,12 +207,19 @@ def _sync_tenant_url(url: str) -> str:
     return url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 
+def _repo_root() -> str:
+    override = (os.environ.get("TRUCKERP_REPO_ROOT") or "").strip()
+    if override:
+        return override
+    return str(Path(__file__).resolve().parents[2])
+
+
 def alembic_tenant(env_extra: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env.update(env_extra)
     return subprocess.run(
         ["alembic", "-c", "alembic_tenant.ini", *args],
-        cwd="/home/admin/trucking_erp",
+        cwd=_repo_root(),
         env=env,
         capture_output=True,
         text=True,
@@ -212,51 +250,6 @@ def assert_rbac_schema_absent(engine: Engine) -> None:
     insp = inspect(engine)
     names = set(insp.get_table_names())
     assert RBAC_TABLES.isdisjoint(names)
-
-
-def prove_rbac_migration_lineage(
-    admin_url: str,
-    revision: str,
-    down_revision: str,
-) -> None:
-    with temporary_check_database(admin_url=admin_url) as tenant_sync_url:
-        async_url = _async_tenant_url(tenant_sync_url)
-        env = {
-            "ALEMBIC_TENANT_DATABASE_URL": async_url,
-            "TENANT_DATABASE_URL": async_url,
-        }
-        up1 = alembic_tenant(env, "upgrade", revision)
-        assert up1.returncode == 0, up1.stderr or up1.stdout
-
-        engine = create_engine(tenant_sync_url)
-        try:
-            assert_rbac_schema_present(engine)
-            with engine.connect() as conn:
-                current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                assert current == revision
-        finally:
-            engine.dispose()
-
-        down = alembic_tenant(env, "downgrade", down_revision)
-        assert down.returncode == 0, down.stderr or down.stdout
-
-        engine = create_engine(tenant_sync_url)
-        try:
-            assert_rbac_schema_absent(engine)
-        finally:
-            engine.dispose()
-
-        up2 = alembic_tenant(env, "upgrade", revision)
-        assert up2.returncode == 0, up2.stderr or up2.stdout
-
-        engine = create_engine(tenant_sync_url)
-        try:
-            assert_rbac_schema_present(engine)
-            with engine.connect() as conn:
-                current = conn.execute(text("SELECT version_num FROM alembic_version")).scalar()
-                assert current == revision
-        finally:
-            engine.dispose()
 
 
 @pytest.fixture(scope="module")
@@ -298,7 +291,7 @@ def disposable_tenant_db(postgres_admin_url: str) -> Iterator[tuple[str, session
             "ALEMBIC_TENANT_DATABASE_URL": async_url,
             "TENANT_DATABASE_URL": async_url,
         }
-        result = alembic_tenant(env, "upgrade", "rbac_policy_foundation_fmp")
+        result = alembic_tenant(env, "upgrade", "head")
         assert result.returncode == 0, result.stderr or result.stdout
         engine = create_engine(tenant_sync_url)
         factory = sessionmaker(bind=engine)

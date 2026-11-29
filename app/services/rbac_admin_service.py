@@ -10,17 +10,19 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.authz.matrix_items import CATALOG, LOCKED_ITEM_IDS, MATRIX_ITEMS
-from app.authz.policy_resolver import PolicyCells
-from app.authz.rbac_effective import resolve_effective_access
-from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME
-from app.authz.rbac_validate import validate_cell_value, validate_limit_cap
+from app.authz.access_policies.matrix_items import CATALOG, LOCKED_ITEM_IDS, MATRIX_ITEMS
+from app.authz.access_policies.resolver import PolicyCells
+from app.authz.access_policies.effective import resolve_effective_access
+from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS, SYSTEM_ADMIN_POLICY_NAME
+from app.authz.access_policies.validate import validate_cell_value, validate_limit_cap
 from app.deps.admin import TENANT_ADMIN_ROLES, is_tenant_admin
-from app.models.platform import PlatformTenant, PlatformTenantMember, PlatformUser
+from app.models.person import Person, PersonRole
+from app.models.person_application import PersonApplication
+from app.models.platform import PlatformTenant
 from app.models.rbac_policy import RbacMemberLimit, RbacMemberPolicy, RbacPolicy, RbacPolicyCell
-from app.models.tenant_auth import TenantWorkspaceMember
+from app.models.tenant import AuditEvent
+from app.models.tenant_auth import TenantUser
 from app.services.audit_events import write_audit_event
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
 ITEM_UI_TAGS: dict[str, str] = {
     "l_rates": "Audited",
@@ -79,7 +81,13 @@ async def _get_policy_or_404(db: AsyncSession, tenant_id: int, policy_id: int) -
     return policy
 
 
-async def seed_system_policies_async(db: AsyncSession, tenant_id: int) -> list[str]:
+async def seed_system_policies_async(
+    db: AsyncSession,
+    tenant_id: int,
+    *,
+    actor_member_id: int | None = None,
+    request_id: str | None = None,
+) -> list[str]:
     created: list[str] = []
     for spec in STARTER_POLICY_SPECS:
         existing = await db.scalar(
@@ -101,6 +109,21 @@ async def seed_system_policies_async(db: AsyncSession, tenant_id: int) -> list[s
         for item_id, value in spec.cells.items():
             db.add(RbacPolicyCell(policy_id=policy.id, item_id=item_id, value=value))
         created.append(spec.name)
+    if created:
+        await write_audit_event(
+            db,
+            tenant_id=tenant_id,
+            module="rbac",
+            entity_type="rbac_policy",
+            entity_id="seed",
+            entity_label="System policies",
+            action="policy_seeded",
+            source="api",
+            actor_user_id=actor_member_id,
+            request_id=request_id,
+            changed_fields={"created": {"before": None, "after": created}},
+            best_effort=False,
+        )
     return created
 
 
@@ -331,40 +354,21 @@ async def delete_custom_policy(
     )
 
 
-async def _member_role_platform(
-    platform_db: AsyncSession, tenant_id: int, member_id: int
-) -> tuple[PlatformTenantMember, PlatformUser]:
-    ptm = await platform_db.scalar(
-        select(PlatformTenantMember)
-        .where(
-            PlatformTenantMember.tenant_id == tenant_id,
-            PlatformTenantMember.id == member_id,
-        )
-        .options(selectinload(PlatformTenantMember.platform_user))
-    )
-    if ptm is None or ptm.platform_user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail={"detail": "Member not found", "code": "MEMBER_NOT_FOUND"},
-        )
-    return ptm, ptm.platform_user
-
-
 async def _member_role_tenant_local(
     tenant_db: AsyncSession, tenant_id: int, member_id: int
-) -> TenantWorkspaceMember:
-    twm = await tenant_db.scalar(
-        select(TenantWorkspaceMember).where(
-            TenantWorkspaceMember.tenant_id == tenant_id,
-            TenantWorkspaceMember.id == member_id,
+) -> TenantUser:
+    tu = await tenant_db.scalar(
+        select(TenantUser).where(
+            TenantUser.tenant_id == tenant_id,
+            TenantUser.id == member_id,
         )
     )
-    if twm is None:
+    if tu is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"detail": "Member not found", "code": "MEMBER_NOT_FOUND"},
         )
-    return twm
+    return tu
 
 
 async def list_rbac_members(
@@ -374,26 +378,29 @@ async def list_rbac_members(
     tenant: PlatformTenant,
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    ptms = (
-        await platform_db.scalars(
-            select(PlatformTenantMember)
-            .where(PlatformTenantMember.tenant_id == tenant_id)
-            .options(selectinload(PlatformTenantMember.platform_user))
-        )
+    # members are the company's own logins (tenant_users)
+    tenant_users = (
+        await tenant_db.scalars(select(TenantUser).where(TenantUser.tenant_id == tenant_id))
     ).all()
-    for ptm in ptms:
-        user = ptm.platform_user
-        display = (
-            (getattr(user, "username", None) or "").strip()
-            or f"{(user.first_name or '')} {(user.last_name or '')}".strip()
-            or user.email
-        )
+    person_ids = [int(tu.person_id) for tu in tenant_users if tu.person_id is not None]
+    people_by_id = {}
+    if person_ids:
+        people_by_id = {
+            int(pp.id): pp
+            for pp in (
+                await tenant_db.scalars(
+                    select(Person).where(Person.tenant_id == tenant_id, Person.id.in_(person_ids))
+                )
+            ).all()
+        }
+    for tu in tenant_users:
+        person = people_by_id.get(int(tu.person_id)) if tu.person_id is not None else None
         policy_ids = list(
             await tenant_db.scalars(
                 select(RbacMemberPolicy.policy_id).where(
                     RbacMemberPolicy.tenant_id == tenant_id,
-                    RbacMemberPolicy.member_source == "platform",
-                    RbacMemberPolicy.member_id == ptm.id,
+                    RbacMemberPolicy.member_source == "tenant",
+                    RbacMemberPolicy.member_id == tu.id,
                 )
             )
         )
@@ -401,64 +408,30 @@ async def list_rbac_members(
             await tenant_db.scalars(
                 select(RbacMemberLimit).where(
                     RbacMemberLimit.tenant_id == tenant_id,
-                    RbacMemberLimit.member_source == "platform",
-                    RbacMemberLimit.member_id == ptm.id,
+                    RbacMemberLimit.member_source == "tenant",
+                    RbacMemberLimit.member_id == tu.id,
                 )
             )
         ).all()
         limits = {row.item_id: row.cap for row in limits_rows}
-        role = ptm.role
+        role = tu.workspace_role
+        display = (
+            (f"{(person.first_name or '')} {(person.last_name or '')}".strip() if person is not None else "")
+            or tu.email_norm
+            or f"Tenant user {tu.id}"
+        )
         out.append(
             {
-                "member_source": "platform",
-                "member_id": int(ptm.id),
+                "member_source": "tenant",
+                "member_id": int(tu.id),
                 "name": display,
-                "email": user.email,
+                "email": tu.email_norm or "",
                 "role": role,
                 "bypass": is_tenant_admin(role),
                 "policy_ids": [int(x) for x in policy_ids],
                 "limits": limits,
             }
         )
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        twms = (
-            await tenant_db.scalars(
-                select(TenantWorkspaceMember).where(TenantWorkspaceMember.tenant_id == tenant_id)
-            )
-        ).all()
-        for twm in twms:
-            policy_ids = list(
-                await tenant_db.scalars(
-                    select(RbacMemberPolicy.policy_id).where(
-                        RbacMemberPolicy.tenant_id == tenant_id,
-                        RbacMemberPolicy.member_source == "tenant",
-                        RbacMemberPolicy.member_id == twm.id,
-                    )
-                )
-            )
-            limits_rows = (
-                await tenant_db.scalars(
-                    select(RbacMemberLimit).where(
-                        RbacMemberLimit.tenant_id == tenant_id,
-                        RbacMemberLimit.member_source == "tenant",
-                        RbacMemberLimit.member_id == twm.id,
-                    )
-                )
-            ).all()
-            limits = {row.item_id: row.cap for row in limits_rows}
-            role = twm.role
-            out.append(
-                {
-                    "member_source": "tenant",
-                    "member_id": int(twm.id),
-                    "name": f"Tenant user {twm.tenant_user_id}",
-                    "email": "",
-                    "role": role,
-                    "bypass": is_tenant_admin(role),
-                    "policy_ids": [int(x) for x in policy_ids],
-                    "limits": limits,
-                }
-            )
     return out
 
 
@@ -473,12 +446,9 @@ async def set_member_policies(
     actor_member_id: int | None,
     request_id: str | None,
 ) -> None:
-    if member_source == "platform":
-        ptm, _user = await _member_role_platform(platform_db, tenant_id, member_id)
-        role = ptm.role
-    elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        role = twm.role
+    if member_source == "tenant":
+        tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        role = tu.workspace_role
     else:
         raise HTTPException(status_code=422, detail="Invalid member_source")
     if is_tenant_admin(role) and not policy_ids:
@@ -547,12 +517,9 @@ async def set_member_limits(
     actor_member_id: int | None,
     request_id: str | None,
 ) -> None:
-    if member_source == "platform":
-        ptm, _ = await _member_role_platform(platform_db, tenant_id, member_id)
-        role = ptm.role
-    elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        role = twm.role
+    if member_source == "tenant":
+        tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        role = tu.workspace_role
     else:
         raise HTTPException(status_code=422, detail="Invalid member_source")
     if is_tenant_admin(role):
@@ -613,12 +580,9 @@ async def get_member_effective(
     member_source: str,
     member_id: int,
 ) -> dict[str, Any]:
-    if member_source == "platform":
-        ptm, _ = await _member_role_platform(platform_db, tenant_id, member_id)
-        role = ptm.role
-    elif member_source == "tenant":
-        twm = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
-        role = twm.role
+    if member_source == "tenant":
+        tu = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        role = tu.workspace_role
     else:
         raise HTTPException(status_code=422, detail="Invalid member_source")
     attach = (
@@ -664,3 +628,253 @@ async def get_member_effective(
     }
     pairs = [[resource, action] for resource, action in sorted(effective.capability_pairs)]
     return {"items": items_out, "capability_pairs": pairs}
+
+
+# Step 4 backfill — role strings observed in membership storage (platform + tenant-local):
+# TENANT_OWNER, TENANT_ADMIN, TENANT_MEMBER (invite also maps to these two admin/member levels),
+# OWNER, ADMIN (TENANT_ADMIN_ROLES / is_tenant_admin), DISPATCHER, DRIVER, READ_ONLY.
+BACKFILL_POLICY_DISPATCHER = "Dispatcher"
+BACKFILL_POLICY_READ_ONLY = "Read only"
+
+
+def backfill_policy_name_for_role(role: str | None) -> str:
+    """Map stored membership role to starter policy name (idempotent backfill only)."""
+    if is_tenant_admin(role):
+        return SYSTEM_ADMIN_POLICY_NAME
+    if role and role.strip().upper() == "DISPATCHER":
+        return BACKFILL_POLICY_DISPATCHER
+    return BACKFILL_POLICY_READ_ONLY
+
+
+async def backfill_member_policies(
+    tenant_db: AsyncSession,
+    platform_db: AsyncSession,
+    *,
+    tenant_id: int,
+    tenant: PlatformTenant,
+    dry_run: bool,
+    actor_member_id: int | None,
+    request_id: str | None,
+) -> dict[str, Any]:
+    policies = (
+        await tenant_db.scalars(select(RbacPolicy).where(RbacPolicy.tenant_id == tenant_id))
+    ).all()
+    by_name = {p.name: int(p.id) for p in policies}
+    required = {SYSTEM_ADMIN_POLICY_NAME, BACKFILL_POLICY_DISPATCHER, BACKFILL_POLICY_READ_ONLY}
+    missing = required - set(by_name.keys())
+    if missing:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "detail": f"Missing starter policies: {', '.join(sorted(missing))}. Run POST /seed first.",
+                "code": "RBAC_POLICIES_MISSING",
+            },
+        )
+    members = await list_rbac_members(platform_db, tenant_db, tenant_id, tenant)
+    plan: list[dict[str, Any]] = []
+    pending: list[tuple[dict[str, Any], int]] = []
+    for member in members:
+        if member["policy_ids"]:
+            continue
+        policy_name = backfill_policy_name_for_role(member["role"])
+        policy_id = by_name[policy_name]
+        entry = {
+            "member_source": member["member_source"],
+            "member_id": member["member_id"],
+            "name": member["name"],
+            "email": member["email"],
+            "role": member["role"],
+            "policy_name": policy_name,
+        }
+        plan.append(entry)
+        pending.append((member, policy_id))
+    attached_count = 0
+    if not dry_run:
+        for member, policy_id in pending:
+            tenant_db.add(
+                RbacMemberPolicy(
+                    tenant_id=tenant_id,
+                    member_source=member["member_source"],
+                    member_id=int(member["member_id"]),
+                    policy_id=int(policy_id),
+                )
+            )
+            attached_count += 1
+        if attached_count:
+            await write_audit_event(
+                tenant_db,
+                tenant_id=tenant_id,
+                module="rbac",
+                entity_type="rbac_tenant",
+                entity_id=str(tenant_id),
+                action="member_policies_backfilled",
+                source="api",
+                actor_user_id=actor_member_id,
+                request_id=request_id,
+                snapshot_before={"members_without_policy": len(plan)},
+                snapshot_after={"attached_count": attached_count},
+                changed_fields={
+                    "plan": plan,
+                    "attached_count": attached_count,
+                    "dry_run": False,
+                },
+                best_effort=False,
+            )
+    return {
+        "dry_run": bool(dry_run),
+        "plan": plan,
+        "attached_count": attached_count,
+    }
+
+
+def _rbac_audit_summary(event: AuditEvent) -> str:
+    changed = event.changed_fields or {}
+    action = event.action
+    if action == "policy_seeded":
+        created = changed.get("created", {}).get("after")
+        if isinstance(created, list) and created:
+            return "Seeded policies: " + ", ".join(str(x) for x in created)
+        return "Seeded system policies"
+    if action == "policy_created":
+        name = changed.get("name", {}).get("after")
+        return f"Created policy {name}" if name else "Created policy"
+    if action == "policy_updated":
+        cells = changed.get("cells")
+        if isinstance(cells, dict) and cells:
+            parts = []
+            for item_id, delta in cells.items():
+                if isinstance(delta, dict):
+                    parts.append(f"{item_id}: {delta.get('before')} → {delta.get('after')}")
+            if parts:
+                return "; ".join(parts)
+        if changed.get("name"):
+            nb = changed["name"]
+            return f"Renamed policy {nb.get('before')} → {nb.get('after')}"
+        return "Updated policy"
+    if action == "policy_deleted":
+        after = event.snapshot_before or {}
+        name = after.get("name") if isinstance(after, dict) else None
+        return f"Deleted policy {name}" if name else "Deleted policy"
+    if action == "member_policies_set":
+        pol = changed.get("policy_ids", {})
+        return f"Member policies: {pol.get('before')} → {pol.get('after')}"
+    if action == "member_limits_set":
+        lim = changed.get("limits", {})
+        return f"Member limits updated"
+    if action == "member_policies_backfilled":
+        count = changed.get("attached_count")
+        if isinstance(count, int) and count:
+            return f"Backfilled policies for {count} member(s)"
+        return "Backfilled member policies"
+    return action.replace("_", " ").capitalize()
+
+
+def _rbac_audit_entity_label(event: AuditEvent) -> str:
+    if event.entity_label:
+        return event.entity_label
+    if event.entity_type == "rbac_policy" and event.entity_id.isdigit():
+        return f"Policy #{event.entity_id}"
+    if event.entity_type == "rbac_member":
+        return event.entity_id.replace(":", " ")
+    return event.entity_id
+
+
+async def list_rbac_audit(
+    db: AsyncSession,
+    tenant_id: int,
+    *,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
+    cap = max(1, min(int(limit), 500))
+    rows = (
+        await db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.tenant_id == tenant_id, AuditEvent.module == "rbac")
+            .order_by(AuditEvent.id.desc())
+            .limit(cap)
+        )
+    ).all()
+    out: list[dict[str, Any]] = []
+    for row in rows:
+        out.append(
+            {
+                "id": int(row.id),
+                "event_at": row.event_at,
+                "actor_label": row.actor_label or ("User" if row.actor_user_id else "System"),
+                "action": row.action,
+                "summary": _rbac_audit_summary(row),
+                "entity_label": _rbac_audit_entity_label(row),
+            }
+        )
+    return out
+
+
+async def get_member_person_link(
+    tenant_db: AsyncSession,
+    platform_db: AsyncSession,
+    *,
+    tenant_id: int,
+    member_source: str,
+    member_id: int,
+) -> dict[str, Any]:
+    """Resolve workspace member to tenant people row (read-only). No email matching."""
+    person: Person | None = None
+    how: str | None = None
+
+    if member_source == "tenant":
+        tenant_user = await _member_role_tenant_local(tenant_db, tenant_id, member_id)
+        if tenant_user.person_id is not None:
+            person = await tenant_db.scalar(
+                select(Person).where(
+                    Person.tenant_id == tenant_id,
+                    Person.id == tenant_user.person_id,
+                )
+            )
+            if person is not None:
+                how = "tenant_user_person_id"
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"detail": "Invalid member_source", "code": "MEMBER_NOT_FOUND"},
+        )
+
+    if person is None:
+        return {
+            "linked": False,
+            "person_id": None,
+            "name": None,
+            "roles": [],
+            "driver_id": None,
+            "onboarding_application_id": None,
+            "how": None,
+        }
+
+    role_codes = list(
+        await tenant_db.scalars(
+            select(PersonRole.role_code).where(
+                PersonRole.tenant_id == tenant_id,
+                PersonRole.person_id == person.id,
+                PersonRole.is_active.is_(True),
+            )
+        )
+    )
+    driver_id = int(person.id) if any(str(r).upper() == "DRIVER" for r in role_codes) else None
+    application_id = await tenant_db.scalar(
+        select(PersonApplication.id)
+        .where(
+            PersonApplication.tenant_id == tenant_id,
+            PersonApplication.person_id == person.id,
+        )
+        .order_by(PersonApplication.id.desc())
+        .limit(1)
+    )
+    display_name = f"{person.first_name} {person.last_name}".strip() or None
+    return {
+        "linked": True,
+        "person_id": int(person.id),
+        "name": display_name,
+        "roles": [str(r) for r in role_codes],
+        "driver_id": int(driver_id) if driver_id is not None else None,
+        "onboarding_application_id": int(application_id) if application_id is not None else None,
+        "how": how,
+    }

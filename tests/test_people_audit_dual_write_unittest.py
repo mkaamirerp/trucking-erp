@@ -8,9 +8,17 @@ import unittest
 import app.models.application_access_token  # noqa: F401
 import app.models.person_application  # noqa: F401
 
-from app.services.people_workspace import write_people_patch_audit
-from app.models.tenant_audit import TenantAuditLog
+from app.services.people_directory.audit import write_people_patch_audit
+from app.models.tenant import TenantAuditLog
 from app.models.tenant_audit_event import AuditEvent
+
+
+class _Savepoint:
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
 
 
 class FakeAsyncSession:
@@ -23,6 +31,9 @@ class FakeAsyncSession:
 
     async def flush(self):
         self.flushed += 1
+
+    def begin_nested(self):
+        return _Savepoint()
 
 
 class TestPeopleAuditDualWrite(unittest.TestCase):

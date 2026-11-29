@@ -19,6 +19,7 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Identity,
     Date,
     DateTime,
     ForeignKeyConstraint,
@@ -211,6 +212,12 @@ class FuelTransaction(Base):
             name="fk_fuel_transactions_batch_tenant",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_fuel_transactions_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
         CheckConstraint(
             "jsonb_typeof(provider_raw) = 'object'",
             name="ck_fuel_transactions_provider_raw_object",
@@ -306,11 +313,11 @@ class FuelTransaction(Base):
     # Parser/source hydration must not populate these. owner_operator_charge_amount is
     # owned by later O/O pricing/settlement logic only.
     truck_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     classification: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    classification_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    classification_source: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    classification_status: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    classification_source: Mapped[str | None] = mapped_column(String(255), nullable=True)
     classification_mapping_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     financial_responsibility: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: Evaluated Fuel flag: eligible for future Payroll/O-O Settlement consumption (not settled/paid).
@@ -443,8 +450,8 @@ class FuelTransactionFinancialEvent(Base):
     new_settlement_deduction_candidate: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     previous_owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     new_owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    previous_driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    new_driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    previous_person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    new_person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     previous_owner_operator_charge_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     new_owner_operator_charge_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     previous_oo_charge_unit_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 6), nullable=True)
@@ -720,6 +727,12 @@ class FuelCardAccountAssignment(Base):
         UniqueConstraint(
             "tenant_id", "id", name="uq_fuel_card_account_assignments_tenant_id_id"
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_fuel_card_assignments_tenant_person_to_people",
+            ondelete="RESTRICT",
+        ),
         Index("ix_fuel_card_account_assignments_tenant_id", "tenant_id"),
         Index(
             "ix_fuel_card_account_assignments_tenant_card",
@@ -744,7 +757,7 @@ class FuelCardAccountAssignment(Base):
     card_or_account_id: Mapped[str] = mapped_column(String(64), nullable=False)
 
     truck_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -771,7 +784,7 @@ class FuelBvd(Base):
         Index("ix_fuel_bvd_tenant_import_row", "tenant_id", "import_id", "source_row_number"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     import_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     row_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -876,7 +889,7 @@ class FuelBvdFieldCorrection(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     import_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     fuel_bvd_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
@@ -938,7 +951,7 @@ class FuelBvdStageRow(Base):
         Index("ix_fuel_bvd_stage_row_tenant_stage", "tenant_id", "stage_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     row_type: Mapped[str] = mapped_column(Text, nullable=False)
@@ -1001,7 +1014,7 @@ class FuelBvdStageFieldCorrection(Base):
         Index("ix_fuel_bvd_stage_field_correction_tenant_stage", "tenant_id", "stage_id"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     stage_row_id: Mapped[int] = mapped_column(BigInteger, nullable=False)

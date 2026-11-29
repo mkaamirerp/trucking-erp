@@ -42,11 +42,12 @@ from tests.support.integration_auth import (
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.integration_test_resources import integration_scope_context
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_TENANT_DB = not (
     os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
 )
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 @pytest.fixture
@@ -338,7 +339,16 @@ async def _create_second_trailer(client: AsyncClient, scope, tag: str) -> int:
     rr = await client.post(
         "/api/v1/trailers",
         headers=AUTH_HEADERS,
-        json={"unit_number": f"F03-{tag}-{suffix[:6]}", "status": "active"},
+        json={
+            "unit_number": f"F03-{tag}-{suffix[:6]}",
+            "vin": f"3{suffix.upper()}F{uuid.uuid4().hex[:8].upper()}"[:17],
+            "ownership_type": "company",
+            "plate_number": f"F{suffix[:6]}",
+            "plate_region": "ON",
+            "year": 2020,
+            "make": "Test",
+            "status": "active",
+        },
     )
     assert rr.status_code == 201, rr.text
     trailer_id = int(rr.json()["id"])

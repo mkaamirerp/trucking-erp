@@ -1,0 +1,160 @@
+# People / Directory — MASTER
+
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+>
+> **Module-specific compliance:** People identity/directory is the canonical Person identity. Employment agreement, hire/termination periods, worker classification and compensation belong to Onboarding & HR, not a parallel People truth. Authentication credentials remain under tenant_users. Current implementation duplicates fields in people/person_work_details; see DB-01/03, AGY P1-01/02/03. Do not drop fields until all API readers/writers and hire/dispatch/Fuel consumers are mapped. Verify tenant-scoped identity, role assignments, contact data, private fields, audit, and immutable hire packet references.
+
+
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
+**Status:** DRAFT for owner review (2026-11-16). Merged from `PEOPLE_SOT_MASTER_PLAN.md`, `DIRECTORY_TARGET_SCHEMA_2026-11-06.md`, `PHYSICAL_DEDUPE_PHASE.md`, `PEOPLE_ONBOARDING_CURRENT_BEHAVIOR.md`, `PEOPLE_SLICE_NEXT.md` (all in git history). No new rules were added in the merge; "Code today" lines were checked against `people-slice-1`.
+
+**Login / identity:** [`../auth/MASTER.md`](../auth/MASTER.md) — this file does not define logins.
+**Open work:** root [`TODO.md`](../../TODO.md) only.
+
+---
+
+## 1. The rule
+
+Everyone in the company is a **Person** (`people`). Driver, dispatcher, mechanic, HR, etc. are **roles** (`person_roles`), never a separate table or directory. **No table besides `people` stores a person's name, phone or address.** App permissions (RBAC) are not roles. Use this wording everywhere (UI copy, specs, runbooks): *Everyone in the company directory is a Person; driver, dispatcher, mechanic, HR and the other roles are what they do, not separate kinds of people.*
+
+---
+
+## 2. Tables (target and current state)
+
+| Table | Holds | Code today |
+|---|---|---|
+| `people` | Every single-value fact about a person | Exists |
+| `person_roles` | What job(s) the person does | Exists |
+| `person_credentials` | Licences and certificates (any role) | Exists (built 2026-11-10) |
+| `people_documents`, `people_document_files` | Files linked to `person_id` (renamed from `driver_documents`) | Exists |
+| `people_hire_packets` | Immutable copy of the application at approval | Exists |
+| `person_applications` | Onboarding workflow only (JSON) | Exists |
+| `drivers` | **Legacy — to be dropped** | Still exist (see §8). `driver_profiles` was dropped 2026-11-18 (rename sheet row 4; licence lives on `person_credentials`) |
+
+### `people`
+
+- One row per human per company. **Never hard-deleted.** `status` = `ACTIVE` / `SUSPENDED` / `DISABLED` only (no `APPLICANT`).
+- Name (incl. middle), date of birth, sex and height (optional; kept — owner 2026-11-16), nationality, email, address, emergency contact.
+- **Email** unique per company when not empty (`uq_people_tenant_email_norm`, on `lower(btrim(email))`). People are **never merged automatically by email**.
+- **Phones:** `mobile_phone`, `home_phone`, `work_phone`, stored E.164 (phone rule in `TODO.md`). Replace legacy `people.phone` and `driver_phones`.
+- **Postal:** `postal_code` absorbs `zip_code`.
+- **Tax ID:** `tax_id_encrypted` (SSN or SIN, one column, dedicated key, never returned in full), `tax_id_last4`, `tax_id_type` (`SSN`/`SIN`), `tax_id_country`.
+- **Work single-values** (owner decision 2026-11-16: these live on `people`, not a separate record): `employment_relationship_type`, `driver_operating_subtype`, `provides_own_truck`, `provides_own_trailer`, `equipment_contribution_type`, `insurance_commercial_approved`, `is_team_driver`, `team_role_type`, experience fields.
+- **Employment relationship applies to every role** (owner rule 2026-11-16): how the person works for the company — e.g. employee, contractor, staffing/agency, owner-operator. A contract auditor, a contract mechanic and a staffing driver all have a relationship; it is never a role. **Kind of driving** (long-haul, city/local, shunt/yard) is `driver_operating_subtype`, only for the DRIVER role. Shunter, company driver, owner-operator, contractor and staffing driver are all role **DRIVER**. Code today: the values are `company_driver` / `owner_operator`; the approver picks one for every application type when the application arrives (Onboarding MASTER §1.9) and it is written to `people.employment_relationship_type` at final approval. Employee, contractor and staffing come later.
+- **Hire / termination:** current period only; overwritten on rehire; past periods live in the audit log (no engagements table).
+- From approval: `employment_history`, `personal_references` (JSON), `agree_*` consents.
+- **Every edit** writes `tenant_audit_logs` in the same transaction (old → new, who, when).
+- **Not on `people`:** roles, credentials, logins, workspace admin authority.
+
+### `person_roles`
+
+- Allowed codes (9; owner decisions 2026-11-16 and 2026-11-21): `DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`, **`DIRECTOR`**. The first 8 match `APPLICATION_TYPES` (onboarding forms); `DIRECTOR` is a job role only, not an application type. New codes need owner approval.
+- **Company owner at signup (owner 2026-11-21, supersedes the 2026-11-05 "creator gets no occupational role" rule):** the owner is also an employee. Provisioning gives the owner the job role **`DIRECTOR`** by default (changeable later in People), **Owner access** (full) in RBAC, and an **Employee ID** (the company's first, 300) so the owner can be paid like any employee. Dividends are outside payroll.
+- Unique per person + role. **Rehire reactivates the same row**; never a second row.
+- `OWNER` is **not** a role. `OWNER_OPERATOR` is not a role — it is `employment_relationship_type` on `people`. Workspace admin strings (`TENANT_*`, `ADMIN`) are never roles; code rejects them (`FORBIDDEN_OCCUPATIONAL_ROLE_CODES`).
+- App permissions are RBAC, not `person_roles`.
+
+### `person_credentials`
+
+- `credential_type`: `CDL`, `DOT_MEDICAL_CARD`, `MECHANIC_CERT`, `FORKLIFT`, `TDG`, `OTHER`; number, class, region, country, endorsements, restrictions, conditions, issue/expiry, `is_current`.
+- No duplicate on (type, number, region, country) trimmed + uppercased.
+- **One current CDL per person.** Other types may have several current rows.
+- Renewal = new row, old row `is_current = false`.
+- Replaces `driver_profiles` and the licence columns once on `drivers` and `people`.
+
+### `people_documents`
+
+- Linked to `person_id`; optional `credential_id` when the file proves a credential.
+- For a credential proof, the **credential's** expiry is authoritative; document `expiry_date` is for non-credential docs (insurance, contracts).
+
+### `person_applications`
+
+- Workflow only. Form data lives in `intake_payload` / `intake_submitted_snapshot` (JSON); admin corrections in `intake_review_audit`. Tax ID only in the encrypted columns, never JSON.
+- Keeps `application_type` (which form) and `requested_role_code` (role granted at the final approval; it must be assigned or the application cannot be approved).
+- Statuses and lifecycle: Onboarding MASTER.
+
+---
+
+## 3. Approval (onboarding → People)
+
+Approval rules, the approval transaction, the field map, Combined/Segmented modes and Employee ID: [`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md). **Hard rule (owner 2026-11-20):** no one is in People until the application is finished; the final approval creates the Person as ACTIVE with an assigned role (Onboarding MASTER §1.0). In Segmented mode the screened application waits on the People page under the **New hire** menu (an application list, not in All users) and HR's final approval there (`hr-approve`) creates the Person; People sections are shown by RBAC permission.
+
+**Compensation after hiring:** People provides the authorized HR/Payroll surface for reviewing or changing a person's **current approved compensation**, including after a role change. Changes are effective-dated and audited; the original Onboarding application and its approved compensation snapshot are never reopened or overwritten. Payroll is not operational yet; when it is, it consumes the applicable approved compensation rather than choosing a different method or rate. The **single compensation model and available methods** are defined in [Payroll MASTER §3A](../payroll_settlements/MASTER.md), not duplicated here.
+
+**Driver versus owner-operator truck cost (owner decision 2026-11-18):** A hired Person with the DRIVER role can operate a truck owned by a **different** Person classified as an owner-operator. Keep the operating driver's identity, employment relationship, compensation and audit history separate from the truck owner's identity and settlement. The owner-operator bears the truck's operating expenses (Fuel/Tolls) **and the hired driver's pay cost as a deduction to the owner's settlement**, without changing the driver's approved salary/rate. Effective-dated truck ownership and driver assignments preserve prior facts. Future owner-operator portal and payment to their driver are documented in [Payroll MASTER §2](../payroll_settlements/MASTER.md), **not built**. People does not post fuel/toll deductions. **Company, leased and rental** Fleet trucks have company-paid operating expenses regardless of registered owner or operating driver's employment relationship; lease/rental provider payments are separate company obligations, not a Person's compensation (see [Payroll MASTER](../payroll_settlements/MASTER.md)).
+
+**Owner-operator fuel discount selection (owner decision 2026-11-18):** Authorized HR in People can view and edit the Person's approved O/O fuel discount option, including later in service. This is a **fuel-charge pricing policy**, not the person's compensation method/rate; the four available modes are defined only in [Fuel MASTER §3.C](../fuel/MASTER.md). Changes preserve effective-dated history and never change the locked Onboarding application. **Code gap:** no O/O discount selector in the People UI today; no implementation is authorized by this note.
+
+---
+
+## 3A. "+ Add person" = temporary-access invite (owner 2026-11-16, not built — **FROZEN**)
+
+**Frozen (owner 2026-11-16) until RBAC can give a "Read and write" permission that is not company admin.** Today the only full level maps to `TENANT_ADMIN` and Casbin runs in shadow/pilot only. Do not build any part of this until the owner unfreezes it.
+
+**Approved mockup:** [`./Add_Person_Invite_Mockup.html`](./Add_Person_Invite_Mockup.html) — build to it, nothing added.
+
+- For someone who needs time-limited access without being hired: e.g. a contract auditor, someone checking payroll, a temporary dispatcher.
+- **The button is only for temporary access** (no extra checkbox to turn the invite on).
+- **Admin box:** email, **role** (the 8 roles), **access: Read and write or Read only**, "works for us as" **Contractor** (fixed: not an employee, no Employee ID; a contractor can be anyone, e.g. a part-time mechanic or an auditor), **access end date**, and a **"No HR approval required"** checkbox. The audit log records who sent the link (the logged-in user), when, and to whom.
+- **Sign-in:** with "No HR approval required" ticked, the person can sign in as soon as the form is submitted; otherwise only after HR or an admin approves them on People.
+- **Form the person sees:** first name, last name, company name (e.g. their audit company), phone, address, password and confirm password. Nothing else.
+- **One-time link:** it has an expiry; once the form is submitted the link expires and is **deleted** (no leftover tokens or files).
+- **Approval** (when required): same as hiring — the person shows in People, and HR or an admin opens them there, approves **compensation terms**, if applicable; payment calculation belongs to future Payroll (see Payroll MASTER §3A), and this does not reopen an Onboarding application.
+- **No Employee ID** for temporary access.
+- **End of access:** the admin sets the end date; access is removed automatically on that date.
+- What they can see is set by RBAC permissions. Hiring still goes through Onboarding only.
+- Code today: the button is disabled; the accept side exists (`tenant_user_invites`, `POST /api/v1/auth/accept-invite`); the send side was removed (TODO 3b); there is no access end date (only the link expires).
+
+---
+
+## 4. Dispatch eligibility (current code)
+
+New trip / plan assignment needs: `drivers.is_active`, no `termination_date` on or before today, linked Person active, and an `APPROVED` driver application **or no driver application at all** (grandfathered). Pay readiness is **not** part of eligibility. Existing assignments are kept.
+
+> This reads the legacy `drivers` row. Target: eligibility from `people` + `person_roles` (DRIVER) + `people.status`, and only after the **final** approval (Onboarding MASTER §1.0). Because a Person exists only after final approval, a Person with no final approval must never exist; existing rows that do (e.g. demo Person 5) are data to correct.
+
+---
+
+## 5. Removing the legacy driver tables
+
+End state: `drivers` is dropped. Already done 2026-11-18: `driver_profiles` dropped (`pp04`), `driver_person_extensions` renamed `person_work_details` (`pp03`, owner decision A: it stays as the person-keyed work-details table), `driver_phones` replaced by `person_phones` (`pp02`, owner decision B).
+
+| Dropped | Moves to |
+|---|---|
+| `drivers` | hire/term → `people`; "is a driver" → `person_roles.DRIVER` |
+| `driver_profiles` | `person_credentials` (DONE 2026-11-18) |
+| `driver_person_extensions` | renamed `person_work_details` (DONE 2026-11-18, kept as a person-keyed table) |
+| `driver_phones` | `person_phones` (DONE 2026-11-18) |
+
+Before `drivers` can go, these re-point from `driver_id` to `person_id` (composite FK, delete blocked; **fail-closed** — migration stops and lists rows it cannot resolve): `loads`, `trips`, `future_movement_plans`, `driver_equipment_defaults`, `equipment_current_attachments`, `fuel_transactions`, `fuel_card_account_assignments`.
+
+Non-operational Payroll scaffolding (`pay_profiles`, `pay_entries`, `pay_run_items`) still uses `driver_id`; its migration stays at a separately approved Payroll checkpoint. The **target** compensation/payee ownership is already decided: tenant-scoped `person_id` (Payroll MASTER §3A). This does not authorize any schema or Payroll code change now.
+
+Order: one table per change, inventory writers → readers → stop writes → migration → screen proof. Do not reorder without owner approval.
+
+---
+
+## 6. Done so far
+
+- Read rewire (Checkpoints 1–3): People, onboarding admin, dispatch picker read from `people` + roles.
+- `drivers` contact columns dropped; `drivers` licence columns dropped.
+- `people` directory columns added; licence columns removed from `people` again after `person_credentials` was built.
+- `person_applications` contact columns dropped (JSON is the source).
+- `driver_documents` → `people_documents`.
+- `people` email unique index.
+- `tenant_users` first/last name dropped; login reads the name from `people` (Identity step 3).
+
+---
+
+## 7. Not decided
+
+- Engagements (work periods) table — deferred; hire/term on `people` until then.
+- Payee-link implementation and migration — Payroll checkpoint; **target `person_id` ownership is already decided** in Payroll MASTER §3A.
+- The three application status fields — kept for now.
+
+---
+
+## 8. Legacy code
+
+Legacy driver code found in the reviews is listed in `TODO.md` (Identity items 8 and 8a, People code notes). Dispatch eligibility target is in §4.

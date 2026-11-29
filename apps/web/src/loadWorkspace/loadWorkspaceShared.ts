@@ -79,7 +79,7 @@ export interface WorkspaceDraftFields {
   miles: string;
   /** Persisted in draft_json — operator parse-field edits (session + DB). */
   parseManualOverrideKeys?: ParseScalarFieldKey[];
-  driverId: number | null;
+  personId: number | null;
   truckId: number | null;
   trailerAssetId: number | null;
   customsBrokerId: number | null;
@@ -112,7 +112,7 @@ export function initialWorkspaceFieldsManual(): WorkspaceDraftFields {
     rate: "",
     customerRate: "",
     miles: "",
-    driverId: null,
+    personId: null,
     truckId: null,
     trailerAssetId: null,
     customsBrokerId: null,
@@ -184,7 +184,7 @@ export function buildWorkspaceDraftJson(
     customerRate: params.customerRate,
     miles: params.miles,
     /** Draft-only proposed trip assignment — not operational Load assignment. */
-    driverId: params.driverId ?? null,
+    personId: params.personId ?? null,
     truckId: params.truckId ?? null,
     trailerAssetId: params.trailerAssetId ?? null,
     customsBrokerId: params.customsBrokerId,
@@ -279,7 +279,7 @@ export function workspaceFieldsFromDraftJson(j: Record<string, unknown>): Worksp
     rate: String(j.rate ?? ""),
     customerRate: String(j.customerRate ?? j.customer_rate ?? ""),
     miles: String(j.miles ?? ""),
-    driverId: draftProposedAssignmentId(j.driverId ?? j.driver_id),
+    personId: draftProposedAssignmentId(j.personId ?? j.person_id),
     truckId: draftProposedAssignmentId(j.truckId ?? j.truck_id),
     trailerAssetId: draftProposedAssignmentId(
       j.trailerAssetId ?? j.trailer_asset_id ?? j.trailerId ?? j.trailer_id,
@@ -292,7 +292,7 @@ export function workspaceFieldsFromDraftJson(j: Record<string, unknown>): Worksp
 
 export function workspaceFieldsFromLoadPersistParams(
   p: LoadPersistParams,
-  extra: Pick<WorkspaceDraftFields, "status" | "driverId" | "truckId" | "trailerAssetId">,
+  extra: Pick<WorkspaceDraftFields, "status" | "personId" | "truckId" | "trailerAssetId">,
 ): WorkspaceDraftFields {
   return {
     status: extra.status,
@@ -318,7 +318,7 @@ export function workspaceFieldsFromLoadPersistParams(
     rate: p.rate,
     customerRate: p.customerRate,
     miles: p.miles,
-    driverId: extra.driverId,
+    personId: extra.personId,
     truckId: extra.truckId,
     trailerAssetId: extra.trailerAssetId,
     customsBrokerId: p.customsBrokerId,
@@ -352,7 +352,7 @@ export function workspaceFieldsFromLoad(l: Load): WorkspaceDraftFields {
     rate: l.rate != null ? String(l.rate) : "",
     customerRate: l.customer_rate != null ? String(l.customer_rate) : "",
     miles: l.miles != null ? String(l.miles) : "",
-    driverId: l.driver_id ?? null,
+    personId: l.person_id ?? null,
     truckId: l.truck_id ?? null,
     trailerAssetId: l.trailer_id ?? null,
     customsBrokerId: l.customs_broker_id ?? null,
@@ -1190,7 +1190,7 @@ export type LoadPersistParams = {
   miles: string;
   parseManualOverrideKeys?: ParseScalarFieldKey[];
   /** Draft-only proposed trip assignment (draft_json); never sent on Load PATCH. */
-  driverId?: number | null;
+  personId?: number | null;
   truckId?: number | null;
   trailerAssetId?: number | null;
   customsBrokerId: number | null;
@@ -1199,7 +1199,7 @@ export type LoadPersistParams = {
 };
 
 /**
- * Commercial Save body for PATCH. Never carries `status` or Load `driver_id` / `truck_id` / `trailer_id`:
+ * Commercial Save body for PATCH. Never carries `status` or Load `person_id` / `truck_id` / `trailer_id`:
  * readiness moves only via Mark ready, and equipment / lifecycle belong to the Trip.
  */
 export function buildLoadPersistPayload(params: LoadPersistParams): LoadWritePayload {

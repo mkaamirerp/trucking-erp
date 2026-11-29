@@ -7,8 +7,11 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-TRUCK_STATUSES = {"active", "inactive", "in_shop", "retired"}
-OWNERSHIP_TYPES = {"company", "owner_operator", "leased"}
+TRUCK_STATUSES = {"active", "out_of_service", "in_shop", "retired"}
+OWNERSHIP_TYPES = {"company", "owner_operator", "rental", "leased"}
+MANDATORY_TRUCK_FIELDS = (
+    "ownership_type", "unit_number", "vin", "plate_number", "plate_region", "year", "make",
+)
 FUEL_TYPES = {"diesel", "gas", "cng", "electric"}
 TRANSMISSION_TYPES = {"manual", "automatic", "automated_manual"}
 
@@ -36,6 +39,14 @@ class TruckBase(BaseModel):
     plate_region: Optional[str] = Field(default=None, max_length=20)
     ownership_type: str = Field(default="company", max_length=30)
     owner_person_id: Optional[int] = None
+    registered_owner_name: Optional[str] = Field(default=None, max_length=255)
+    plate_owner_name: Optional[str] = Field(default=None, max_length=255)
+    asset_type: Optional[str] = Field(default=None, max_length=100)
+    lessor_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_address: Optional[str] = Field(default=None, max_length=500)
+    lessor_phone: Optional[str] = Field(default=None, max_length=50)
+    lessor_email: Optional[str] = Field(default=None, max_length=255)
+    lessor_fax: Optional[str] = Field(default=None, max_length=50)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     engine_make: Optional[str] = Field(default=None, max_length=100)
@@ -54,6 +65,19 @@ class TruckBase(BaseModel):
     insurance_expiry: Optional[date] = None
     status: str = Field(default="active", max_length=30)
     notes: Optional[str] = Field(default=None, max_length=5000)
+
+
+    @field_validator('asset_type', 'lessor_name', 'lessor_address', 'lessor_phone', 'lessor_email', 'lessor_fax', mode="before")
+    @classmethod
+    def trim_optional_text(cls, v):
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
+
+    @field_validator("unit_number", "vin", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def uppercase_identifiers(cls, v):
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod
@@ -77,6 +101,8 @@ class TruckBase(BaseModel):
     def validate_status(cls, v: str) -> str:
         v = v.strip().lower()
         if v not in TRUCK_STATUSES:
+            if v == "inactive":
+                raise ValueError("status 'inactive' was replaced by 'out_of_service' (Out of Service)")
             raise ValueError(f"status must be one of {', '.join(sorted(TRUCK_STATUSES))}")
         return v
 
@@ -100,14 +126,23 @@ class TruckBase(BaseModel):
             raise ValueError(f"transmission must be one of {', '.join(sorted(TRANSMISSION_TYPES))}")
         return v
 
-    @model_validator(mode="after")
-    def odometer_last_updated_requires_current(self):
-        if self.odometer_last_updated is not None and self.current_odometer is None:
-            raise ValueError("odometer_last_updated requires current_odometer")
-        return self
+    @field_validator("odometer_last_updated")
+    @classmethod
+    def odometer_last_updated_requires_current(cls, v, info):
+        if v is not None and info.data.get("current_odometer") is None:
+            raise ValueError("Enter the current odometer, or clear the last-updated time")
+        return v
 
 
 class TruckCreate(TruckBase):
+    """Create: ownership type, unit, VIN, plate, plate region, year and make are mandatory."""
+
+    ownership_type: str = Field(..., max_length=30)
+    year: int = Field(..., ge=1900, le=2100)
+    make: str = Field(..., max_length=100)
+    plate_number: str = Field(..., max_length=50)
+    plate_region: str = Field(..., max_length=20)
+
     @field_validator("vin")
     @classmethod
     def vin_required(cls, v: str) -> str:
@@ -124,6 +159,14 @@ class TruckCreate(TruckBase):
             raise ValueError("unit_number is required")
         return n
 
+    @field_validator("make", "plate_number", "plate_region")
+    @classmethod
+    def text_required(cls, v: str, info) -> str:
+        n = (v or "").strip()
+        if not n:
+            raise ValueError(f"{info.field_name} is required")
+        return n
+
 
 class TruckUpdate(BaseModel):
     unit_number: Optional[str] = Field(default=None, max_length=50)
@@ -136,6 +179,14 @@ class TruckUpdate(BaseModel):
     plate_region: Optional[str] = Field(default=None, max_length=20)
     ownership_type: Optional[str] = Field(default=None, max_length=30)
     owner_person_id: Optional[int] = None
+    registered_owner_name: Optional[str] = Field(default=None, max_length=255)
+    plate_owner_name: Optional[str] = Field(default=None, max_length=255)
+    asset_type: Optional[str] = Field(default=None, max_length=100)
+    lessor_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_address: Optional[str] = Field(default=None, max_length=500)
+    lessor_phone: Optional[str] = Field(default=None, max_length=50)
+    lessor_email: Optional[str] = Field(default=None, max_length=255)
+    lessor_fax: Optional[str] = Field(default=None, max_length=50)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     engine_make: Optional[str] = Field(default=None, max_length=100)
@@ -154,6 +205,19 @@ class TruckUpdate(BaseModel):
     insurance_expiry: Optional[date] = None
     status: Optional[str] = Field(default=None, max_length=30)
     notes: Optional[str] = Field(default=None, max_length=5000)
+
+
+    @field_validator('asset_type', 'lessor_name', 'lessor_address', 'lessor_phone', 'lessor_email', 'lessor_fax', mode="before")
+    @classmethod
+    def trim_optional_text(cls, v):
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
+
+    @field_validator("unit_number", "vin", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def uppercase_identifiers(cls, v):
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod
@@ -183,6 +247,8 @@ class TruckUpdate(BaseModel):
             return None
         v = v.strip().lower()
         if v not in TRUCK_STATUSES:
+            if v == "inactive":
+                raise ValueError("status 'inactive' was replaced by 'out_of_service' (Out of Service)")
             raise ValueError(f"status must be one of {', '.join(sorted(TRUCK_STATUSES))}")
         return v
 
@@ -206,10 +272,22 @@ class TruckUpdate(BaseModel):
             raise ValueError(f"transmission must be one of {', '.join(sorted(TRANSMISSION_TYPES))}")
         return v
 
+    @field_validator("odometer_last_updated")
+    @classmethod
+    def odometer_last_updated_requires_current(cls, v, info):
+        if v is not None and info.data.get("current_odometer") is None:
+            raise ValueError("Enter the current odometer, or clear the last-updated time")
+        return v
+
     @model_validator(mode="after")
-    def odometer_last_updated_requires_current(self):
-        if self.odometer_last_updated is not None and self.current_odometer is None:
-            raise ValueError("odometer_last_updated requires current_odometer")
+    def mandatory_fields_not_blank(self):
+        blank = [
+            f for f in MANDATORY_TRUCK_FIELDS
+            if f in self.model_fields_set
+            and (getattr(self, f) is None or str(getattr(self, f)).strip() == "")
+        ]
+        if blank:
+            raise ValueError(f"{', '.join(blank)} cannot be blank")
         return self
 
 

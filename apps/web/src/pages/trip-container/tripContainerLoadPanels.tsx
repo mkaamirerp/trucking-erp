@@ -104,7 +104,7 @@ function applySecondaryFilters(
   if (dQ) {
     out = out.filter((t) => {
       const name = t.driver ? `${t.driver.first_name} ${t.driver.last_name}`.toLowerCase() : "";
-      return name.includes(dQ) || String(t.driver_id ?? "").includes(dQ);
+      return name.includes(dQ) || String(t.person_id ?? "").includes(dQ);
     });
   }
   if (tQ) {
@@ -333,7 +333,7 @@ export function SlimAssignmentPanel({
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [trailers, setTrailers] = useState<Trailer[]>([]);
   const [pickBusy, setPickBusy] = useState(false);
-  const [draftD, setDraftD] = useState(String(detail.driver_id ?? ""));
+  const [draftD, setDraftD] = useState(String(detail.person_id ?? ""));
   const [draftT, setDraftT] = useState(String(detail.truck_id ?? ""));
   const [draftR, setDraftR] = useState(String(detail.trailer_id ?? ""));
   const [saveBusy, setSaveBusy] = useState(false);
@@ -370,7 +370,7 @@ export function SlimAssignmentPanel({
     if (!value) return;
     void getTruckAssignmentHints(Number(value)).then((hint) => {
       if (req !== hintSeq.current) return;
-      if (hint.driver_id != null) setDraftD((v) => v || String(hint.driver_id));
+      if (hint.person_id != null) setDraftD((v) => v || String(hint.person_id));
       if (hint.trailer_id != null) setDraftR((v) => v || String(hint.trailer_id));
       setEquipmentHint(hint.warnings?.length ? `Equipment review: ${hint.warnings.join(", ")}` :
         hint.driver_source === "current" || hint.trailer_source === "hooked"
@@ -381,12 +381,12 @@ export function SlimAssignmentPanel({
   };
 
   useEffect(() => {
-    setDraftD(String(detail.driver_id ?? ""));
+    setDraftD(String(detail.person_id ?? ""));
     setDraftT(String(detail.truck_id ?? ""));
     setDraftR(String(detail.trailer_id ?? ""));
     hintSeq.current += 1;
     setEquipmentHint(null);
-  }, [detail.driver_id, detail.truck_id, detail.trailer_id, detail.id]);
+  }, [detail.person_id, detail.truck_id, detail.trailer_id, detail.id]);
 
   useEffect(() => {
     if (!assignOk) return;
@@ -421,10 +421,10 @@ export function SlimAssignmentPanel({
     setSaveBusy(true);
     setActionErr(null);
     try {
-      const driver_id = draftD.trim() === "" ? null : Number(draftD);
+      const person_id = draftD.trim() === "" ? null : Number(draftD);
       const truck_id = draftT.trim() === "" ? null : Number(draftT);
       const trailer_id = draftR.trim() === "" ? null : Number(draftR);
-      await updateTripAssignment(tripId, { driver_id, truck_id, trailer_id });
+      await updateTripAssignment(tripId, { person_id, truck_id, trailer_id });
       onRefreshTripDetail(tripId);
       onRefreshList();
     } catch (e: unknown) {
@@ -445,7 +445,7 @@ export function SlimAssignmentPanel({
         >
           <option value="">— Driver —</option>
           {drivers.map((d) => (
-            <option key={d.id} value={String(d.id)}>
+            <option key={d.id} value={String(d.person_id ?? '')}>
               {d.first_name} {d.last_name}
             </option>
           ))}
@@ -816,10 +816,10 @@ function CockpitStatsSubbar({
   );
 }
 
-function findActiveTripForDriver(driverId: number, trips: TripListItem[]): TripListItem | null {
+function findActiveTripForDriver(personId: number, trips: TripListItem[]): TripListItem | null {
   const hits = trips.filter(
     (t) =>
-      t.driver_id === driverId &&
+      t.person_id === personId &&
       !t.cancelled_at &&
       ["planned", "assigned", "in_progress"].includes((t.status || "").toLowerCase()),
   );

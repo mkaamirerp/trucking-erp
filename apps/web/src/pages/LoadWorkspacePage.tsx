@@ -160,7 +160,6 @@ import {
   type ParseScalarFieldKey,
 } from "@/loadWorkspace/loadParseHydrationState";
 import { validateDraftStopsClassifiedForSave } from "@/loadWorkspace/loadStopClassification";
-import { SectionSettlement } from "@/components/load/SectionSettlement";
 
 type WorkspaceToolbarTone = "success" | "warning" | "error" | "neutral";
 
@@ -539,7 +538,7 @@ function LoadWorkspacePage() {
     try {
       const hints = await getTruckAssignmentHints(id);
       setAssignmentWarnings(hints.warnings ?? []);
-      if (hints.driver_id != null) setDriverId(hints.driver_id);
+      if (hints.person_id != null) setPersonId(hints.person_id);
       setTrailerId(hints.trailer_id ?? null);
     } catch {
       setAssignmentWarnings([]);
@@ -603,7 +602,7 @@ function LoadWorkspacePage() {
   const [rate, setRate] = useState("");
   const [customerRate, setCustomerRate] = useState("");
   const [miles, setMiles] = useState("");
-  const [driverId, setDriverId] = useState<number | null>(null);
+  const [personId, setPersonId] = useState<number | null>(null);
   const [truckId, setTruckId] = useState<number | null>(null);
   const [trailerId, setTrailerId] = useState<number | null>(null);
   const [assignmentWarnings, setAssignmentWarnings] = useState<string[]>([]);
@@ -849,7 +848,7 @@ function LoadWorkspacePage() {
     setRate(fields.rate);
     setCustomerRate(fields.customerRate);
     setMiles(fields.miles);
-    setDriverId(fields.driverId);
+    setPersonId(fields.personId);
     setTruckId(fields.truckId);
     setTrailerId(fields.trailerAssetId);
     setCustomsBrokerId(fields.customsBrokerId);
@@ -967,7 +966,7 @@ function LoadWorkspacePage() {
     const extracted = (l.verification_extracted_text ?? "").trim();
     if (extracted) setWorkspaceReferenceText(extracted);
     setMiles(l.miles != null ? String(l.miles) : "");
-    setDriverId(l.driver_id ?? null);
+    setPersonId(l.person_id ?? null);
     setTruckId(l.truck_id ?? null);
     setTrailerId(l.trailer_id ?? null);
     setCustomsBrokerId(l.customs_broker_id ?? null);
@@ -979,18 +978,18 @@ function LoadWorkspacePage() {
   const syncMovementAssignmentFromLoad = useCallback(async (l: Load) => {
     const tripId = l.open_planned_trip_id ?? l.active_trip_id ?? null;
     if (tripId == null || tripId <= 0) {
-      setDriverId(l.driver_id ?? null);
+      setPersonId(l.person_id ?? null);
       setTruckId(l.truck_id ?? null);
       setTrailerId(l.trailer_id ?? null);
       return;
     }
     try {
       const trip = await getTrip(tripId);
-      setDriverId(trip.driver_id ?? null);
+      setPersonId(trip.person_id ?? null);
       setTruckId(trip.truck_id ?? null);
       setTrailerId(trip.trailer_id ?? null);
     } catch {
-      setDriverId(l.driver_id ?? null);
+      setPersonId(l.person_id ?? null);
       setTruckId(l.truck_id ?? null);
       setTrailerId(l.trailer_id ?? null);
     }
@@ -1163,7 +1162,7 @@ function LoadWorkspacePage() {
         palletCaseCount: string;
         customsBrokerId: number | null;
         existingInternalNotes: string;
-        driverId: number | null;
+        personId: number | null;
         truckId: number | null;
         trailerAssetId: number | null;
       },
@@ -1171,7 +1170,7 @@ function LoadWorkspacePage() {
       const merged = buildLoadPersistParamsAfterParseApply(workspaceAtParseStart, res, summary, seed);
       const mergedFields = workspaceFieldsFromLoadPersistParams(merged, {
         status,
-        driverId: seed.driverId,
+        personId: seed.personId,
         truckId: seed.truckId,
         trailerAssetId: seed.trailerAssetId,
       });
@@ -1331,7 +1330,7 @@ function LoadWorkspacePage() {
       if (workspaceMode !== "manual" && isDraftWorkspace && (!draftIdFromRoute || !workspaceDraft)) return;
       // Local PDF duplicate review must complete BEFORE semantic AI and form hydration.
       if (!continueAnyway) setDuplicateReview(null);
-      // Load Lab / parser: hydrate commercial fields only — no trip creation, assignment, dispatch_trips, or dispatched status.
+      // Parser: hydrate commercial fields only — no trip creation, assignment, dispatch_trips, or dispatched status.
       setParseBusy(true);
       if (!continueAnyway) setToolbarMessage(null);
       const workspaceAtParseStart = currentWorkspaceFieldsRef.current();
@@ -1341,7 +1340,7 @@ function LoadWorkspacePage() {
         palletCaseCount,
         customsBrokerId,
         existingInternalNotes: internalNotes,
-        driverId,
+        personId,
         truckId,
         trailerAssetId: trailerId,
       };
@@ -1497,7 +1496,7 @@ function LoadWorkspacePage() {
       customsBrokerId,
       status,
       navigate,
-      driverId,
+      personId,
       truckId,
       trailerId,
       syncParseProvenanceFromMerged,
@@ -1748,7 +1747,7 @@ function LoadWorkspacePage() {
     rate,
     customerRate,
     miles,
-    driverId,
+    personId,
     truckId,
     trailerAssetId: trailerId,
     customsBrokerId,
@@ -1785,7 +1784,7 @@ function LoadWorkspacePage() {
       rate: p.rate,
       customerRate: p.customerRate,
       miles: p.miles,
-      driverId: p.driverId ?? null,
+      personId: p.personId ?? null,
       truckId: p.truckId ?? null,
       trailerAssetId: p.trailerAssetId ?? null,
       customsBrokerId: p.customsBrokerId,
@@ -3531,10 +3530,10 @@ function LoadWorkspacePage() {
             setCustomerRate={setCustomerRateTracked}
             miles={miles}
             setMiles={setMilesTracked}
-            driverId={driverId}
+            personId={personId}
             truckId={truckId}
             trailerAssetId={trailerId}
-            setDriverId={canEditDraftAssignment ? setDriverId : undefined}
+            setPersonId={canEditDraftAssignment ? setPersonId : undefined}
             setTruckId={canEditDraftAssignment ? setTruckId : undefined}
             setTrailerAssetId={canEditDraftAssignment ? setTrailerId : undefined}
             assignmentWarnings={assignmentWarnings}
@@ -3559,11 +3558,6 @@ function LoadWorkspacePage() {
             parseConfidenceManualKeys={parseConfidenceManualKeys}
             suppressStopsRouteConfidence={stopsRouteConfidenceSuppressed}
           />
-
-          {/* Settlement — visible in payroll and audit modes */}
-          {sectionConfig.visible.includes("Settlement") && load ? (
-            <SectionSettlement load={load} />
-          ) : null}
 
           {/* AuditTimeline — visible in audit mode */}
           {sectionConfig.visible.includes("AuditTimeline") ? (

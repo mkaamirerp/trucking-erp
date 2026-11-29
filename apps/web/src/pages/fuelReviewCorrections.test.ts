@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 /** Mirrors backend authority boundary for Fuel source review UI. */
 const FORBIDDEN_REVIEW_FIELDS = new Set([
   "truck_id",
-  "driver_id",
+  "person_id",
   "owner_operator_payee_id",
   "owner_operator_charge_amount",
   "financial_responsibility",

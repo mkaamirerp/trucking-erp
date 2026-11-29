@@ -9,7 +9,7 @@ from fastapi import Request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,7 +22,7 @@ from app.services.equipment_state import (
     change_current_attachment,
     lock_trailer_and_truck_identities_for_eq,
 )
-from app.deps.tenant import require_tenant
+from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.schemas.dispatch_hints import TruckAssignmentHintsOut, TruckSuggestedTrailerOut
 from app.services.equipment_assignment_context import (
@@ -31,19 +31,21 @@ from app.services.equipment_assignment_context import (
 )
 from app.schemas.truck import TruckCreate, TruckResponse, TruckUpdate
 from app.services import trucks as trucks_service
+from app.services.fleet_rules import list_owner_candidates
+from app.services import fleet_registration_document, fleet_registration_http, fleet_vin_lookup
 
 router = APIRouter(prefix="/trucks", tags=["trucks"])
 
 
 class EquipmentStateOut(BaseModel):
     truck_id: int
-    driver_id: int | None = None
+    person_id: int | None = None
     trailer_id: int | None = None
     version: int = 0
 
 
 class ConfirmCurrentEquipmentBody(BaseModel):
-    driver_id: int = Field(gt=0)
+    person_id: int = Field(gt=0)
     trailer_id: int = Field(gt=0)
     expected_version: int = Field(ge=0)
 
@@ -51,7 +53,7 @@ class ConfirmCurrentEquipmentBody(BaseModel):
 class PhysicalEquipmentOperationBody(BaseModel):
     operation: Literal["confirm_driver", "release_driver", "hook_trailer", "drop_trailer"]
     expected_version: int = Field(ge=0)
-    driver_id: int | None = None
+    person_id: int | None = None
     trailer_id: int | None = None
     terminal_id: int | None = Field(default=None, gt=0)
     expected_trailer_placement_version: int | None = Field(default=None, ge=0)
@@ -60,7 +62,7 @@ class PhysicalEquipmentOperationBody(BaseModel):
 def _equipment_out(truck_id: int, row: EquipmentCurrentAttachment | None) -> EquipmentStateOut:
     return EquipmentStateOut(
         truck_id=truck_id,
-        driver_id=row.driver_id if row else None,
+        person_id=row.person_id if row else None,
         trailer_id=row.trailer_id if row else None,
         version=int(row.version) if row else 0,
     )
@@ -127,7 +129,7 @@ async def change_physical_equipment(
             db,
             tenant_id=tenant_id, truck_id=truck_id,
             operation=body.operation, expected_version=body.expected_version,
-            driver_id=body.driver_id, trailer_id=body.trailer_id,
+            person_id=body.person_id, trailer_id=body.trailer_id,
             terminal_id=body.terminal_id,
             expected_trailer_placement_version=body.expected_trailer_placement_version,
             request_id=getattr(request.state, "request_id", None),
@@ -182,16 +184,16 @@ async def confirm_current_equipment_pair(
         if not row and body.expected_version != 0:
             raise EquipmentStateConflict("Equipment state version mismatch")
         if row and (
-            row.driver_id not in (None, body.driver_id)
+            row.person_id not in (None, body.person_id)
             or row.trailer_id not in (None, body.trailer_id)
         ):
             raise EquipmentStateConflict("Different equipment already confirmed: release/drop first")
         version = body.expected_version
-        if row is None or row.driver_id is None:
+        if row is None or row.person_id is None:
             row = await change_current_attachment(
                 db, tenant_id=tenant_id, truck_id=truck_id,
                 operation="confirm_driver", expected_version=version,
-                driver_id=body.driver_id,
+                person_id=body.person_id,
                 request_id=getattr(request.state, "request_id", None),
                 **_equipment_actor(user),
             )
@@ -219,6 +221,104 @@ async def confirm_current_equipment_pair(
 
 
 
+@router.get("/owner-candidates", response_model=list[dict])
+async def owner_candidates(
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Drivers who can be picked as owner of an owner-operator truck or trailer (person ids)."""
+    rows = await list_owner_candidates(db, tenant_id)
+    return [{"person_id": p.id, "first_name": p.first_name, "last_name": p.last_name} for p in rows]
+
+
+@router.get("/asset-type-suggestions", response_model=list[str])
+async def asset_type_suggestions(
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Autocomplete list for the truck asset type: starters plus values already saved for this company."""
+    return await trucks_service.asset_type_suggestions(db, tenant_id)
+
+
+@router.get("/vin-lookup/{vin}")
+async def vin_lookup(
+    vin: str,
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+):
+    """Suggest year/make/model/engine from the NHTSA VIN decoder. Only the VIN is sent out."""
+    clean = fleet_vin_lookup.normalize_vin(vin)
+    problem = fleet_vin_lookup.vin_format_error(clean)
+    if problem:
+        raise HTTPException(status_code=422, detail=problem)
+    if not fleet_vin_lookup.vin_lookup_per_tenant.allow(f"vin_lookup:{tenant_id}"):
+        raise HTTPException(status_code=429, detail="Too many VIN lookups. Try again in a few minutes.")
+    return await fleet_vin_lookup.lookup_vin(clean)
+
+
+@router.post("/registration-read")
+async def registration_read(
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+):
+    """Read an uploaded registration with the Claude API; returns form suggestions only, saves nothing."""
+    return await fleet_registration_http.registration_read(file, tenant_id, "truck")
+
+
+@router.get("/{truck_id}/registration-document")
+async def registration_document_info(
+    truck_id: int,
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """The saved registration file of this truck (id, name, date), or null when none is saved."""
+    if await trucks_service.get_truck(db, tenant_id, truck_id) is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    return fleet_registration_document.registration_document_info(
+        await fleet_registration_document.latest_registration_document(db, tenant_id, "truck", truck_id)
+    )
+
+
+@router.get("/{truck_id}/registration-document/file")
+async def registration_document_file(
+    truck_id: int,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """View / download the saved registration file."""
+    if await trucks_service.get_truck(db, tenant_id, truck_id) is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    doc = await fleet_registration_document.latest_registration_document(db, tenant_id, "truck", truck_id)
+    if doc is None:
+        raise HTTPException(status_code=404, detail="No registration saved")
+    try:
+        data, content_type, name = fleet_registration_document.read_registration_file(doc, tenant_slug)
+    except (FileNotFoundError, OSError) as exc:
+        raise HTTPException(status_code=404, detail="Registration file not found") from exc
+    return Response(content=data, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
+@router.post("/{truck_id}/registration-document", status_code=status.HTTP_201_CREATED)
+async def registration_document(
+    truck_id: int,
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Keep the original registration file on the truck (called after the truck is saved)."""
+    if await trucks_service.get_truck(db, tenant_id, truck_id) is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    return await fleet_registration_http.registration_document(db, tenant_id, tenant_slug, "truck", truck_id, file)
+
+
 @router.post("", response_model=TruckResponse, status_code=status.HTTP_201_CREATED)
 async def create_truck(
     payload: TruckCreate,
@@ -239,6 +339,7 @@ async def list_trucks(
     unit_number: Optional[str] = Query(None),
     vin: Optional[str] = Query(None),
     plate_number: Optional[str] = Query(None),
+    q: Optional[str] = Query(None, max_length=100),
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=200),
 ):
@@ -250,6 +351,7 @@ async def list_trucks(
         unit_number=unit_number,
         vin=vin,
         plate_number=plate_number,
+        q=q,
         page=page,
         size=size,
     )

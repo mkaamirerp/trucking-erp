@@ -9,8 +9,9 @@ def signed_in_actor_label(user: CurrentUser) -> str | None:
     """Name of the logged-in account, for audit display. Email is not stored."""
     tu = user.tenant_user
     platform = user.user
-    first = ((tu.first_name if tu is not None else None) or platform.first_name or "").strip()
-    last = ((tu.last_name if tu is not None else None) or platform.last_name or "").strip()
+    person = getattr(user, "person", None) if tu is not None else None
+    first = ((person.first_name if person is not None else None) or platform.first_name or "").strip()
+    last = ((person.last_name if person is not None else None) or platform.last_name or "").strip()
     name = " ".join(part for part in (first, last) if part)
     if not name:
         return None

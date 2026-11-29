@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Same semantics as x1a2b3c4d5e6 backfill and Phase 2A.
+# HISTORICAL: used only by revision y1a2b3c4d5e4, when trips/loads still had driver_id. Do not rename it to person_id.
 SQL_INSERT_TRIPS_FOR_MISSING_MIRRORS = """
 INSERT INTO trips (
     tenant_id, trip_number, status, job_type, trailer_move_id,

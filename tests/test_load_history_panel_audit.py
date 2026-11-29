@@ -30,7 +30,7 @@ from tests.support.demo_clone_integration import (
     clear_demo_clone_http_test_overrides,
     install_demo_clone_http_test_overrides,
 )
-from tests.support.integration_isolation import database_name_from_url, require_integration_tenant_database_url
+from tests.support.integration_isolation import database_name_from_url, require_integration_tenant_database_url, INTEGRATION_AUTH_HOST
 
 REQUIRES_TENANT_DB = not (os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL"))
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
@@ -41,7 +41,7 @@ pytestmark = [
     pytest.mark.skipif(REQUIRES_TENANT_DB, reason="TENANT_DATABASE_URL not configured"),
 ]
 
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 def _tenant_async_url() -> str:
@@ -119,7 +119,7 @@ async def test_by_entity_returns_actor_label(client, override_auth_tenant) -> No
             from app.services.audit_events import write_audit_event
             from tests.support.tenant_test_ids import platform_tenant_id_for_slug
 
-            tenant_id = await platform_tenant_id_for_slug("pytest")
+            tenant_id = await platform_tenant_id_for_slug()
             await write_audit_event(
                 db,
                 tenant_id=tenant_id,

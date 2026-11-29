@@ -246,95 +246,9 @@ export async function promoteLoadWorkspaceDraft(
   return handle<LoadWorkspaceDraftPromoteResult>(res);
 }
 
-export async function getPayPeriods() {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-periods`);
-  return handle<PayPeriod[]>(res);
-}
-
 export async function getMe() {
   const res = await fetchWithTenant(`/api/v1/me`);
   return handle<Me>(res);
-}
-
-export async function createPayPeriod(payload: PayPeriodCreate) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-periods`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handle<PayPeriod>(res);
-}
-
-export async function closePayPeriod(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-periods/${id}/close`, { method: "POST" });
-  return handle<PayPeriod>(res);
-}
-
-export async function listPayRuns() {
-  // NOTE: backend currently lacks a list endpoint; this will fail until implemented.
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-runs`);
-  return handle<PayRunSummary[]>(res);
-}
-
-export async function createPayRun(payload: PayRunCreatePayload) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-runs`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handle<PayRun>(res);
-}
-
-export async function generatePayRun(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-runs/${id}/generate`, { method: "POST" });
-  return handle<{ pay_run_id: number; item_count: number }>(res);
-}
-
-export async function finalizePayRun(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-runs/${id}/finalize`, { method: "POST" });
-  return handle<{ pay_run_id: number; status: string; totals_snapshot?: unknown }>(res);
-}
-
-export async function getPayRun(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-runs/${id}`);
-  return handle<PayRunDetail>(res);
-}
-
-export async function getPayRunPayees(runId: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/pay-runs/${runId}/payees`);
-  return handle<PayRunPayeeRow[]>(res);
-}
-
-export async function getPayRunItems(runId: number, payeeId?: number) {
-  const url = new URL(`${API_BASE}/payroll/pay-runs/${runId}/items`, window.location.origin);
-  if (payeeId) url.searchParams.set("payee_id", String(payeeId));
-  const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
-  return handle<PayRunItem[]>(res);
-}
-
-export async function listDocuments() {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/documents`);
-  return handle<PayDocument[]>(res);
-}
-
-export type LoadSettlementItem = PayRunItem & {
-  pay_run_id: number;
-  pay_run_status: string;
-  pay_period_start: string;
-  pay_period_end: string;
-};
-
-export type LoadSettlementResponse = {
-  load_id: number;
-  items: LoadSettlementItem[];
-  total_earnings: number;
-  total_deductions: number;
-  net_total: number;
-};
-
-export async function getLoadSettlement(loadId: number) {
-  const res = await fetchWithTenant(`${API_BASE}/payroll/loads/${loadId}/settlement`);
-  return handle<LoadSettlementResponse>(res);
 }
 
 // ---- Public signup ----
@@ -400,13 +314,28 @@ export type WorkspaceIntakeSession = {
   last_name: string;
   email: string;
   phone_number: string;
+  company_name: string;
 };
 
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
 
+export type WorkspaceIntakeEmailCheck = {
+  outcome: "none" | "active" | "suspended" | "closed";
+  support_email?: string | null;
+  support_phone?: string | null;
+  normalized_email: string;
+};
+
+export async function checkWorkspaceIntakeEmail(email: string): Promise<WorkspaceIntakeEmailCheck> {
+  const q = encodeURIComponent(email.trim());
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/workspace-intake/check-email?email=${q}`);
+  return handle<WorkspaceIntakeEmailCheck>(res);
+}
+
 export async function submitWorkspaceIntake(payload: {
   first_name: string;
   last_name: string;
+  company_name: string;
   email: string;
   confirm_email: string;
   phone_number: string;
@@ -450,17 +379,28 @@ export async function getWorkspaceIntakeSession(): Promise<WorkspaceIntakeSessio
   return handle<WorkspaceIntakeSession>(res);
 }
 
+/** Is there a valid signed wi_draft cookie (HttpOnly, so only the server can tell)? Nothing is written. */
+export async function getSignupDraft(): Promise<{ active: boolean; email?: string; workspace_slug?: string }> {
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/signup/draft`);
+  return handle<{ active: boolean; email?: string; workspace_slug?: string }>(res);
+}
+
 export async function signup(payload: SignupPayload) {
-  // Send form payload with only key renames for backend: slug → workspace_slug, company_name → company_legal_name. Pass address through as the form sends it.
+  // Company name comes from the intake cookie; the address is the OWNER's (the company address is optional, in company setup). Only key rename: slug → workspace_slug.
   const body = {
     workspace_slug: payload.slug,
     email: payload.email.trim(),
-    password: payload.password,
     first_name: payload.first_name.trim(),
     last_name: payload.last_name.trim(),
-    phone: payload.phone.trim(),
-    company_legal_name: payload.company_name?.trim() ?? payload.slug,
-    address: payload.address,
+    mobile_phone: payload.mobile_phone.trim() || null,
+    work_phone: payload.work_phone.trim() || null,
+    address: {
+      street: payload.address.street,
+      city: payload.address.city,
+      region: payload.address.region,
+      postal_code: payload.address.postal,
+      country: payload.address.country,
+    },
   };
   const res = await fetchPublic(`${PUBLIC_API_BASE}/signup`, {
     method: "POST",
@@ -480,7 +420,9 @@ export async function signup(payload: SignupPayload) {
     } catch {
       /* use default */
     }
-    throw new Error(message);
+    const err = new Error(message);
+    (err as Error & { status?: number }).status = res.status;
+    throw err;
   }
   return handle<SignupResponse>(res);
 }
@@ -490,7 +432,8 @@ export type CreateWorkspacePayload = {
   company_legal_name: string;
   first_name: string;
   last_name: string;
-  phone: string;
+  mobile_phone: string;
+  work_phone: string;
   address: SignupAddress;
 };
 
@@ -555,12 +498,12 @@ export async function verifyOtp(payload: VerifyOtpRequest) {
   } as VerifyOtpResponse;
 }
 
-export async function resendOtp(payload: { email: string; signup_id?: string | null; attempt_id?: string; slug?: string }) {
-  const signupId = payload.signup_id ?? payload.attempt_id ?? undefined;
+export async function resendOtp(payload: { email: string }) {
+  // The signed wi_draft cookie (set by /signup) identifies the draft; no signup id.
   const res = await fetchPublic(`${PUBLIC_API_BASE}/resend-otp`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: payload.email, signup_id: signupId || undefined }),
+    body: JSON.stringify({ email: payload.email }),
   });
   return handle<{ ok: boolean; message: string; debug_otp?: string | null }>(res);
 }
@@ -609,13 +552,9 @@ export async function retryProvisioning(payload: { attempt_id: string }) {
   return handle<{ company_setup_url?: string }>(res);
 }
 
-export async function cancelSignup(payload: { signup_id?: string; attempt_id?: string }) {
-  const signup_id = payload.signup_id ?? payload.attempt_id;
-  const res = await fetchPublic(`${PUBLIC_API_BASE}/cancel-signup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ signup_id: signup_id || undefined, attempt_id: payload.attempt_id }),
-  });
+export async function cancelSignup() {
+  // Clears the signup cookies and deletes this email's pending OTP row (server reads the wi_draft cookie).
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/cancel-signup`, { method: "POST" });
   if (!res.ok) {
     const text = await res.text();
     let message = text || "Cancel failed";
@@ -631,14 +570,29 @@ export async function cancelSignup(payload: { signup_id?: string; attempt_id?: s
 
 export type SetupPrefillResponse = {
   prefill: {
+    company_name?: string;
     company_legal_name?: string;
     country?: string;
+    owner_name?: string;
     owner_email?: string;
     address?: { street?: string; city?: string; region?: string; postal?: string; country?: string };
+    usdot_number?: string | null;
+    mc_number?: string | null;
+    cvor_number?: string | null;
+    hst_number?: string | null;
+    operator_license?: string | null;
+    company_phone?: string | null;
   };
   required_remaining_fields: string[];
   country?: string | null;
 };
+
+export type OwnerAddress = { street: string; city: string; region: string; postal: string; country: string };
+
+export async function getOwnerAddress() {
+  const res = await fetchWithTenant(`/api/v1/me/owner-address`);
+  return handle<OwnerAddress>(res);
+}
 
 export async function getSetupPrefill() {
   const res = await fetchWithTenant(`${API_BASE}/public/company-setup/prefill`);
@@ -655,7 +609,6 @@ export async function companySetup(payload: CompanySetupRequest) {
 }
 
 export type SetupTenantPayload = {
-  legal_name?: string;
   address?: { street: string; city: string; region: string; postal: string; country: string };
   company_phone?: string;
   company_email?: string;
@@ -664,29 +617,20 @@ export type SetupTenantPayload = {
   cvor_number?: string;
   hst_number?: string;
   operator_license?: string;
-  country?: string;
-  geo_country?: string;
-  fleet_size?: number;
+  save_for_later?: boolean;
 };
 
 export async function setupTenant(payload: SetupTenantPayload) {
-  const c = (payload.country || payload.address?.country || "US").substring(0, 2).toUpperCase();
   const req: CompanySetupRequest = {
-    legal_name: payload.legal_name ?? "Company",
-    address: payload.address ?? {
-      street: "TBD",
-      city: "TBD",
-      region: "TBD",
-      postal: "TBD",
-      country: c as "US" | "CA",
-    },
-    company_phone: payload.company_phone || undefined,
-    company_email: payload.company_email || undefined,
+    address: payload.address,
+    company_phone: payload.company_phone, // "" clears the saved number; undefined leaves it
+    company_email: payload.company_email,
     usdot_number: payload.dot_number || undefined,
     mc_number: payload.mc_number || undefined,
     cvor_number: payload.cvor_number || undefined,
     operator_license: payload.operator_license || undefined,
     hst_number: payload.hst_number || undefined,
+    save_for_later: payload.save_for_later || false,
   };
   return companySetup(req);
 }
@@ -979,7 +923,7 @@ export async function getDashboardSummary() {
 
 export async function listLoads(params: {
   status?: string[];
-  driver_id?: number;
+  person_id?: number;
   broker_id?: number;
   truck_id?: number;
   trailer_id?: number;
@@ -993,7 +937,7 @@ export async function listLoads(params: {
   const url = new URL(`${API_BASE}/loads`, window.location.origin);
   if (params.dispatch_unassigned) url.searchParams.set("dispatch_unassigned", "true");
   if (params.status) params.status.forEach((s) => url.searchParams.append("status", s));
-  if (params.driver_id) url.searchParams.set("driver_id", String(params.driver_id));
+  if (params.person_id) url.searchParams.set("person_id", String(params.person_id));
   if (params.broker_id) url.searchParams.set("broker_id", String(params.broker_id));
   if (params.truck_id) url.searchParams.set("truck_id", String(params.truck_id));
   if (params.trailer_id) url.searchParams.set("trailer_id", String(params.trailer_id));
@@ -1049,7 +993,7 @@ export type TripDetail = {
   trip_number: string;
   status: string;
   job_type: string;
-  driver_id?: number | null;
+  person_id?: number | null;
   driver?: {
     id: number;
     first_name: string;
@@ -1084,7 +1028,7 @@ export type TripListItem = {
   trip_number: string;
   status: string;
   job_type: string;
-  driver_id?: number | null;
+  person_id?: number | null;
   driver?: TripDetail["driver"];
   truck_id?: number | null;
   truck?: { id: number; unit_number: string } | null;
@@ -1122,7 +1066,7 @@ export async function listTrips(params: { search?: string; status?: string; page
 export type CreatePlannedTripBody = {
   status?: string | null;
   job_type?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   load_ids?: number[];
@@ -1157,7 +1101,7 @@ export type FutureMovementPlan = {
   pickup_terminal_id?: number | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   converted_trip_id?: number | null;
@@ -1174,7 +1118,7 @@ export type FutureMovementPlanCreateBody = {
   pickup_terminal_id?: number | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   notes?: string | null;
@@ -1185,7 +1129,7 @@ export type FutureMovementPlanUpdateBody = {
   pickup_terminal_id?: number | null;
   planned_start_at?: string | null;
   expected_completion_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   notes?: string | null;
@@ -1194,7 +1138,7 @@ export type FutureMovementPlanUpdateBody = {
 };
 
 export type FutureMovementConvertBody = {
-  driver_id: number;
+  person_id: number;
   truck_id?: number | null;
   trailer_id?: number | null;
   conversion_idempotency_key?: string | null;
@@ -1545,7 +1489,7 @@ export const finalDeliveryTripLoadCustody = finalDeliveryLoad;
 
 /** PUT /api/v1/trips/{id}/assignment — Decision 14A: driver/truck/trailer only (all keys required; null clears). */
 export type TripAssignmentPayload = {
-  driver_id: number | null;
+  person_id: number | null;
   truck_id: number | null;
   trailer_id: number | null;
   dispatcher_operational_override?: {
@@ -1696,7 +1640,7 @@ export type DuplicateLoadCandidate = {
   delivery: string | null;
   trip_id: number | null;
   trip_status: string | null;
-  driver_id: number | null;
+  person_id: number | null;
   truck_id: number | null;
   trailer_id: number | null;
 };
@@ -1786,105 +1730,6 @@ export async function fetchLoadRateConfirmationPdfObjectUrl(
     url: URL.createObjectURL(blob),
     revisedCount: Number.isFinite(revisedCount) && revisedCount > 0 ? revisedCount : 0,
   };
-}
-
-/** Load Lab — persisted extraction run (tenant DB). */
-export type LoadLabRun = {
-  id: number;
-  tenant_id: number;
-  created_at: string;
-  updated_at: string;
-  source_route: string;
-  created_by_platform_user_id: string | null;
-  file_sha256: string;
-  filename: string;
-  mime_type: string;
-  file_size_bytes: number;
-  status: string;
-  extraction_path: string | null;
-  dedupe_prior_run_id: number | null;
-  parser_version: string;
-  schema_version: string;
-  prompt_version: string;
-  model_name: string;
-  ocr_engine_version: string | null;
-  normalizer_version: string;
-  classification_label: string | null;
-  relevance: string | null;
-  normalized_package: Record<string, unknown> | null;
-  parse_response?: Record<string, unknown> | null;
-  ai_model_output?: Record<string, unknown> | null;
-  warnings: unknown[] | null;
-  pipeline_error: string | null;
-  semantic_model_name?: string | null;
-  semantic_prompt_version?: string | null;
-  semantic_schema_version?: string | null;
-  semantic_extract_status?: string | null;
-  semantic_validation_result?: Record<string, unknown> | null;
-  lab_confidence?: Record<string, unknown> | null;
-  contradictions?: unknown[] | null;
-  lab_review_status?: string | null;
-  lab_review_summary?: string | null;
-};
-
-export type LoadLabRunUploadResult = {
-  run: LoadLabRun;
-  reused_existing_run: boolean;
-};
-
-export async function uploadLoadLabRun(file: File, opts?: { forceRerun?: boolean }) {
-  const fd = new FormData();
-  fd.append("file", file);
-  if (opts?.forceRerun) fd.append("force_rerun", "true");
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/runs/upload`, { method: "POST", body: fd });
-  return handle<LoadLabRunUploadResult>(res);
-}
-
-export async function listLoadLabRuns(limit = 30) {
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/runs?limit=${encodeURIComponent(String(limit))}`);
-  return handle<LoadLabRun[]>(res);
-}
-
-export async function clearLoadLabRuns() {
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/runs`, { method: "DELETE" });
-  return handle<{ deleted: number }>(res);
-}
-
-export async function getLoadLabRun(runId: number) {
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/runs/${runId}`);
-  return handle<LoadLabRun>(res);
-}
-
-/** Tenant admin only — OpenAI connectivity (GET /v1/models); does not parse PDFs. */
-export type LoadLabOpenaiSmokeResult = {
-  ok: boolean;
-  http_status: number | null;
-  sample_model_id?: string | null;
-  detail?: string | null;
-};
-
-export async function postLoadLabOpenaiSmoke() {
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/openai-smoke`, { method: "POST" });
-  return handle<LoadLabOpenaiSmokeResult>(res);
-}
-
-export async function postLoadLabSemanticExtract(
-  runId: number,
-  opts?: { force?: boolean; mode?: string; responseContract?: string }
-) {
-  const qs: string[] = [];
-  if (opts?.force) qs.push("force=true");
-  if (opts?.mode?.trim()) qs.push(`mode=${encodeURIComponent(opts.mode.trim())}`);
-  if (opts?.responseContract?.trim())
-    qs.push(`response_contract=${encodeURIComponent(opts.responseContract.trim())}`);
-  const q = qs.length ? `?${qs.join("&")}` : "";
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/runs/${runId}/semantic-extract${q}`, { method: "POST" });
-  return handle<LoadLabRun>(res);
-}
-
-export async function postLoadLabRecomputeReview(runId: number) {
-  const res = await fetchWithTenant(`${API_BASE}/load-lab/runs/${runId}/lab-review`, { method: "POST" });
-  return handle<LoadLabRun>(res);
 }
 
 export type BrokerResolveIdentity = {
@@ -2358,18 +2203,97 @@ export type Truck = {
   model?: string | null;
   plate_number?: string | null;
   status?: string;
+  registered_owner_name?: string | null;
+  plate_owner_name?: string | null;
+  lessor_name?: string | null;
+  lessor_address?: string | null;
+  lessor_phone?: string | null;
+  lessor_email?: string | null;
+  lessor_fax?: string | null;
+  asset_type?: string | null;
   ownership_type?: string;
   created_at?: string;
   updated_at?: string;
   [key: string]: unknown;
 };
-export async function listTrucks(params: { page?: number; size?: number; status?: string[] } = {}) {
+export async function listTrucks(params: { page?: number; size?: number; status?: string[]; q?: string } = {}) {
   const url = new URL(`${API_BASE}/trucks`, window.location.origin);
   if (params.page) url.searchParams.set("page", String(params.page));
+  if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
   if (params.size) url.searchParams.set("size", String(params.size));
   if (params.status) params.status.forEach((s) => url.searchParams.append("status", s));
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   return handle<PagedResponse<Truck>>(res);
+}
+
+/** Autocomplete list for the truck asset type: starters plus values already saved for this company. */
+export async function listTruckAssetTypeSuggestions() {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/asset-type-suggestions`);
+  return handle<string[]>(res);
+}
+
+export type FleetOwnerCandidate = { person_id: number; first_name: string; last_name: string };
+/** Active drivers who may be picked as owner of an owner-operator truck or trailer. */
+export async function listFleetOwnerCandidates() {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/owner-candidates`);
+  return handle<FleetOwnerCandidate[]>(res);
+}
+
+export type VinLookupResult = {
+  status: "ok" | "not_decoded" | "unavailable";
+  vin: string;
+  error: string | null;
+  suggestions: Record<"year" | "make" | "model" | "engine_make" | "engine_model" | "horsepower" | "fuel_type", string | number | null>;
+  info: { body_class: string | null; weight_class: string | null };
+};
+/** NHTSA VIN decode through our API; suggestions only. */
+export async function lookupVin(vin: string) {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/vin-lookup/${encodeURIComponent(vin)}`);
+  return handle<VinLookupResult>(res);
+}
+
+export type RegistrationKind = "trucks" | "trailers";
+export type RegistrationReadResult = {
+  status: "ok" | "not_available" | "unavailable";
+  message?: string;
+  suggestions: Record<string, string>;
+  warnings: { field: string; message: string }[];
+  not_read_clearly: string[];
+  /** Form fields filled from a medium-confidence read: the form marks them "Please check". */
+  check_fields?: string[];
+};
+/** Send a registration to the Claude reader; returns form suggestions only, nothing is saved. */
+export async function readRegistration(kind: RegistrationKind, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/registration-read`, { method: "POST", body });
+  return handle<RegistrationReadResult>(res);
+}
+export type SavedRegistrationDocument = { id: number; filename: string; created_at?: string };
+/** The saved registration file of a truck/trailer, or null when none is saved. */
+export async function getSavedRegistrationDocument(kind: RegistrationKind, id: number) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document`);
+  return handle<SavedRegistrationDocument | null>(res);
+}
+/** Open the saved registration file in a new tab (falls back to a download when the browser blocks the tab). */
+export async function openSavedRegistrationFile(kind: RegistrationKind, id: number): Promise<void> {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document/file`);
+  if (!res.ok) throw new Error("Registration file not found");
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  if (!window.open(url, "_blank")) {
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "registration";
+    anchor.click();
+  }
+}
+/** Keep the original registration on the saved truck/trailer (called after save). */
+export async function uploadRegistrationDocument(kind: RegistrationKind, id: number, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document`, { method: "POST", body });
+  return handle<{ id: number }>(res);
 }
 
 export async function getTruck(id: number) {
@@ -2388,6 +2312,14 @@ export type TruckCreatePayload = {
   plate_region?: string | null;
   ownership_type?: string;
   owner_person_id?: number | null;
+  registered_owner_name?: string | null;
+  plate_owner_name?: string | null;
+  lessor_name?: string | null;
+  lessor_address?: string | null;
+  lessor_phone?: string | null;
+  lessor_email?: string | null;
+  lessor_fax?: string | null;
+  asset_type?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   engine_make?: string | null;
@@ -2443,9 +2375,10 @@ export type Trailer = {
   updated_at?: string;
   [key: string]: unknown;
 };
-export async function listTrailers(params: { page?: number; size?: number; status?: string[] } = {}) {
+export async function listTrailers(params: { page?: number; size?: number; status?: string[]; q?: string } = {}) {
   const url = new URL(`${API_BASE}/trailers`, window.location.origin);
   if (params.page) url.searchParams.set("page", String(params.page));
+  if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
   if (params.size) url.searchParams.set("size", String(params.size));
   if (params.status) params.status.forEach((s) => url.searchParams.append("status", s));
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
@@ -2475,6 +2408,13 @@ export type TrailerCreatePayload = {
   reefer_serial?: string | null;
   ownership_type?: string;
   owner_person_id?: number | null;
+  registered_owner_name?: string | null;
+  plate_owner_name?: string | null;
+  lessor_name?: string | null;
+  lessor_address?: string | null;
+  lessor_phone?: string | null;
+  lessor_email?: string | null;
+  lessor_fax?: string | null;
   purchase_date?: string | null;
   purchase_price?: number | null;
   insurance_carrier?: string | null;
@@ -2503,11 +2443,6 @@ export async function updateTrailer(id: number, payload: TrailerUpdatePayload) {
   return handle<Trailer>(res);
 }
 
-export async function getDriverSummary(id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/drivers/${id}/summary`);
-  return handle<DriverSummary>(res);
-}
-
 export async function listDrivers(
   params: { limit?: number; offset?: number; include_inactive?: boolean; q?: string } = {},
 ) {
@@ -2517,13 +2452,13 @@ export async function listDrivers(
   if (params.include_inactive != null) sp.set("include_inactive", String(params.include_inactive));
   if (params.q != null && params.q.trim() !== "") sp.set("q", params.q.trim());
   const qs = sp.toString();
-  const url = `${API_BASE}/drivers${qs ? `?${qs}` : ""}`;
+  const url = `${API_BASE}/people-roster${qs ? `?${qs}` : ""}`;
   const res = await fetchWithTenant(url);
   return handle<Driver[]>(res);
 }
 
 export type EquipmentAssignmentHints = {
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id: number | null;
   trailer_id: number | null;
   truck_source?: string | null;
@@ -2535,7 +2470,7 @@ export type EquipmentAssignmentHints = {
 /** EQ02 confirmed physical equipment, independent of Trip planned assignment. */
 export type CurrentEquipmentState = {
   truck_id: number;
-  driver_id: number | null;
+  person_id: number | null;
   trailer_id: number | null;
   version: number;
 };
@@ -2547,7 +2482,7 @@ export async function getCurrentEquipmentState(truckId: number): Promise<Current
 
 export async function confirmCurrentEquipment(
   truckId: number,
-  body: { driver_id: number; trailer_id: number; expected_version: number },
+  body: { person_id: number; trailer_id: number; expected_version: number },
 ): Promise<CurrentEquipmentState> {
   const res = await fetchWithTenant(`${API_BASE}/trucks/${truckId}/confirm-current`, {
     method: "POST",
@@ -2562,7 +2497,7 @@ export async function changeCurrentEquipment(
   body: {
     operation: "confirm_driver" | "release_driver" | "hook_trailer" | "drop_trailer";
     expected_version: number;
-    driver_id?: number | null;
+    person_id?: number | null;
     trailer_id?: number | null;
   },
 ): Promise<CurrentEquipmentState> {
@@ -2576,8 +2511,8 @@ export async function changeCurrentEquipment(
 
 export type DriverAssignmentHints = EquipmentAssignmentHints;
 
-export async function getDriverAssignmentHints(driverId: number) {
-  const res = await fetchWithTenant(`${API_BASE}/drivers/${driverId}/assignment-hints`);
+export async function getDriverAssignmentHints(personId: number) {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/assignment-hints`);
   return handle<DriverAssignmentHints>(res);
 }
 
@@ -2593,7 +2528,7 @@ export async function createTripForLoadAssignment(
 ): Promise<TripDetail> {
   const trip = await createPlannedTrip({
     load_ids: [loadId],
-    driver_id: assignment.driver_id,
+    person_id: assignment.person_id,
     truck_id: assignment.truck_id,
     trailer_id: assignment.trailer_id,
   });
@@ -2633,6 +2568,7 @@ export type PersonApplicationListItem = {
   current_workflow_lane?: string;
   /** Set when admin opens detail / starts review (SUBMITTED only until approve/reject). */
   reviewed_at?: string | null;
+  rehire_person_id?: number | null;
 };
 
 export type ApplicantApplication = {
@@ -2671,6 +2607,10 @@ export type ApplicantApplication = {
   submitted_at?: string | null;
   created_at: string;
   updated_at: string;
+  tax_id_last4?: string | null;
+  tax_id_type?: string | null;
+  tax_id_country?: string | null;
+  tax_id_on_file?: boolean;
   intake_payload?: Record<string, unknown> | null;
   /** Admin GET: frozen intake JSON at applicant submit (evidence). */
   intake_submitted_snapshot?: Record<string, unknown> | null;
@@ -2678,6 +2618,8 @@ export type ApplicantApplication = {
   intake_review_audit?: Array<{ at?: string; by_user_id?: number; changed_keys?: string[] }> | null;
   /** When true, applicant may upload step-4 documents after submit (document-resume token). */
   document_resume_active?: boolean;
+  rehire_person_id?: number | null;
+  reopened_from_rejection_at?: string | null;
 };
 
 /** Used by OnboardingApplicantPage (same shape as ApplicantApplication). */
@@ -2727,7 +2669,7 @@ export type ApplicantApplicationUpdatePayload = {
 };
 
 export async function getApplicantApplication(token: string): Promise<ApplicantApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application`, window.location.origin);
   url.searchParams.set("token", token);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   return handle<ApplicantApplication>(res);
@@ -2735,11 +2677,17 @@ export async function getApplicantApplication(token: string): Promise<ApplicantA
 
 export async function listPersonApplicationsForAdmin(params: {
   status?: string;
+  /** hr_payroll + SUBMITTED = People -> New hire (screened, waiting for HR). */
+  lane?: string;
+  /** Include finished applications (Onboarding history). */
+  include_complete?: boolean;
   limit?: number;
   offset?: number;
 } = {}): Promise<PersonApplicationListItem[]> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applications`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applications`, window.location.origin);
   if (params.status) url.searchParams.set("status", params.status);
+  if (params.lane) url.searchParams.set("lane", params.lane);
+  if (params.include_complete) url.searchParams.set("include_complete", "true");
   if (params.limit) url.searchParams.set("limit", String(params.limit));
   if (params.offset) url.searchParams.set("offset", String(params.offset));
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
@@ -2747,14 +2695,14 @@ export async function listPersonApplicationsForAdmin(params: {
 }
 
 export async function getPersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}`);
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}`);
   return handle<ApplicantApplication>(res);
 }
 
 /** Idempotent: while SUBMITTED, sets reviewed_at so the admin queue moves the row to Processing. */
 export async function markAdminReviewEngaged(applicationId: number): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/mark-admin-review-engaged`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/mark-admin-review-engaged`,
     { method: "POST" },
   );
   return handle<ApplicantApplication>(res);
@@ -2771,14 +2719,7 @@ export type PersonRoleSummary = {
   updated_at?: string | null;
 };
 
-export type DriverProfileSummary = {
-  license_number?: string | null;
-  license_region?: string | null;
-  license_expiry?: string | null;
-  is_active: boolean;
-};
-
-export type DriverPersonExtensionSummary = {
+export type PersonWorkDetailsSummary = {
   employment_relationship_type: string;
   driver_operating_subtype: string;
   is_team_driver: boolean;
@@ -2821,43 +2762,158 @@ export type LinkedPersonApplicationSummary = {
   current_workflow_lane?: string | null;
 };
 
+export type PeopleStatus = "ACTIVE" | "SUSPENDED" | "DISABLED";
+
 export type PeopleListItem = {
   id: number;
   tenant_id: number;
+  user_id: string;
+  employee_number?: number | null;
   first_name: string;
   last_name: string;
   phone?: string | null;
   email?: string | null;
   city?: string | null;
   region?: string | null;
-  is_active: boolean;
+  status: PeopleStatus;
   created_at: string;
   updated_at: string;
   /** Active `person_roles` only; read-only list hint. */
   active_role_codes: string[];
   primary_role_code?: string | null;
+  is_owner?: boolean;
   /** Latest linked onboarding application (same ordering as detail). */
   latest_application?: LinkedPersonApplicationSummary | null;
 };
 
+export type PersonCredentialOut = {
+  id: number;
+  tenant_id: number;
+  person_id: number;
+  credential_type: string;
+  number?: string | null;
+  class?: string | null;
+  region?: string | null;
+  country?: string | null;
+  endorsements?: string | null;
+  restrictions?: string | null;
+  conditions?: string | null;
+  issue_date?: string | null;
+  expiry_date?: string | null;
+  is_current: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
 export type PeopleDetail = PeopleListItem & {
+  middle_name?: string | null;
+  date_of_birth?: string | null;
+  sex?: string | null;
+  height?: string | null;
+  mobile_phone?: string | null;
+  home_phone?: string | null;
+  work_phone?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_relationship?: string | null;
+  emergency_contact_phone?: string | null;
+  nationality?: string | null;
+  tax_id_last4?: string | null;
+  tax_id_type?: string | null;
+  tax_id_country?: string | null;
+  driver_license_number?: string | null;
+  license_region?: string | null;
+  license_issuing_country?: string | null;
+  license_issue_date?: string | null;
+  license_expiry?: string | null;
+  cdl_class?: string | null;
+  endorsements?: string | null;
+  restrictions?: string | null;
+  conditions?: string | null;
+  dot_medical_card_expiry?: string | null;
+  years_experience?: string | null;
+  total_miles?: string | null;
+  equipment_types?: string | null;
+  accidents_last_3_years?: string | null;
+  violations_last_3_years?: string | null;
+  employment_relationship_type?: string | null;
+  driver_operating_subtype?: string | null;
+  is_team_driver?: boolean | null;
+  team_role_type?: string | null;
+  provides_own_truck?: boolean | null;
+  provides_own_trailer?: boolean | null;
+  equipment_contribution_type?: string | null;
+  insurance_commercial_approved?: boolean | null;
+  hire_date?: string | null;
+  termination_date?: string | null;
+  agree_info_accurate?: boolean | null;
+  agree_background_check?: boolean | null;
+  agree_dot_compliance?: boolean | null;
+  application_compliance_acknowledged_at?: string | null;
+  employment_history?: unknown[] | null;
+  personal_references?: unknown[] | null;
   street_address?: string | null;
   postal_code?: string | null;
   zip_code?: string | null;
   country?: string | null;
   notes?: string | null;
   platform_user_id?: string | null;
+  /** the person's workspace login in the company database (null/absent = no sign-in) */
+  tenant_user_id?: number | null;
   roles: PersonRoleSummary[];
-  driver_profile?: DriverProfileSummary | null;
-  driver_person_extension?: DriverPersonExtensionSummary | null;
+  person_work_details?: PersonWorkDetailsSummary | null;
   operational_drivers: OperationalDriverSummary[];
   compensation: CompensationSummary;
+  credentials?: PersonCredentialOut[];
 };
 
 export type PeopleCorePatchPayload = {
   first_name?: string;
   last_name?: string;
+  middle_name?: string | null;
+  date_of_birth?: string | null;
+  sex?: string | null;
+  height?: string | null;
   phone?: string | null;
+  mobile_phone?: string | null;
+  home_phone?: string | null;
+  work_phone?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_relationship?: string | null;
+  emergency_contact_phone?: string | null;
+  nationality?: string | null;
+  tax_id_last4?: string | null;
+  tax_id_type?: string | null;
+  tax_id_country?: string | null;
+  driver_license_number?: string | null;
+  license_region?: string | null;
+  license_issuing_country?: string | null;
+  license_issue_date?: string | null;
+  license_expiry?: string | null;
+  cdl_class?: string | null;
+  endorsements?: string | null;
+  restrictions?: string | null;
+  conditions?: string | null;
+  dot_medical_card_expiry?: string | null;
+  years_experience?: string | null;
+  total_miles?: string | null;
+  equipment_types?: string | null;
+  accidents_last_3_years?: string | null;
+  violations_last_3_years?: string | null;
+  employment_relationship_type?: string | null;
+  driver_operating_subtype?: string | null;
+  is_team_driver?: boolean | null;
+  team_role_type?: string | null;
+  provides_own_truck?: boolean | null;
+  provides_own_trailer?: boolean | null;
+  equipment_contribution_type?: string | null;
+  insurance_commercial_approved?: boolean | null;
+  hire_date?: string | null;
+  termination_date?: string | null;
+  agree_info_accurate?: boolean | null;
+  agree_background_check?: boolean | null;
+  agree_dot_compliance?: boolean | null;
+  employment_history?: Record<string, string | null>[] | null;
+  personal_references?: Record<string, string | null>[] | null;
   email?: string | null;
   street_address?: string | null;
   city?: string | null;
@@ -2866,19 +2922,11 @@ export type PeopleCorePatchPayload = {
   zip_code?: string | null;
   country?: string | null;
   notes?: string | null;
-  is_active?: boolean;
-};
-
-export type DriverProfilePatchPayload = {
-  license_number?: string | null;
-  license_region?: string | null;
-  license_expiry?: string | null;
-  is_active?: boolean;
 };
 
 export type PeoplePatchResult = {
   person: PeopleDetail;
-  synced_operational_driver_ids: number[];
+  linked_operational_driver_ids: number[];
 };
 
 /** People workspace maintenance corrections (subset of tenant_audit_logs). */
@@ -2941,11 +2989,13 @@ export async function listPeopleForWorkspace(params: {
   q?: string;
   limit?: number;
   offset?: number;
+  include_disabled?: boolean;
 } = {}): Promise<PeopleListItem[]> {
   const url = new URL(`${API_BASE}/people`, window.location.origin);
   if (params.q?.trim()) url.searchParams.set("q", params.q.trim());
   if (params.limit != null) url.searchParams.set("limit", String(params.limit));
   if (params.offset != null) url.searchParams.set("offset", String(params.offset));
+  if (params.include_disabled) url.searchParams.set("include_disabled", "true");
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   return handle<PeopleListItem[]>(res);
 }
@@ -2953,6 +3003,167 @@ export async function listPeopleForWorkspace(params: {
 export async function getPersonWorkspaceDetail(personId: number): Promise<PeopleDetail> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}`);
   return handle<PeopleDetail>(res);
+}
+
+export type PeopleDocumentOut = {
+  id: number;
+  person_id: number;
+  doc_type: string;
+  title: string | null;
+  document_date: string | null;
+  expiry_date: string | null;
+  status: string;
+  review_status: string;
+  reviewed_at: string | null;
+  is_active: boolean;
+};
+
+export type PeopleDocumentFileOut = {
+  id: number;
+  people_document_id: number;
+  storage_key: string;
+  original_filename: string | null;
+  content_type: string | null;
+};
+
+export async function listPeopleDocuments(personId: number): Promise<PeopleDocumentOut[]> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${personId}`);
+  return handle<PeopleDocumentOut[]>(res);
+}
+
+export async function createPeopleDocument(
+  personId: number,
+  payload: { doc_type: string; title?: string; expiry_date?: string; is_current?: boolean },
+): Promise<PeopleDocumentOut> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${personId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PeopleDocumentOut>(res);
+}
+
+export async function uploadPeopleDocumentFile(documentId: number, file: File): Promise<PeopleDocumentFileOut> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/files`, {
+    method: "POST",
+    body: form,
+  });
+  return handle<PeopleDocumentFileOut>(res);
+}
+
+export async function listPeopleDocumentFiles(documentId: number): Promise<PeopleDocumentFileOut[]> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/files`);
+  return handle<PeopleDocumentFileOut[]>(res);
+}
+
+/** Authenticated download for People document file preview (tenant cookie + Host header). */
+export async function getPeopleDocumentFileObjectUrl(
+  documentId: number,
+  fileId: number,
+): Promise<string> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/people-documents/${documentId}/files/${fileId}/download`,
+  );
+  if (!res.ok) {
+    throw new Error("File not found");
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+/** Archived hire packet file (authenticated blob URL for in-app preview). */
+export async function getPeopleHirePacketFileObjectUrl(personId: number, fileId: string): Promise<string> {
+  const url = new URL(`${API_BASE}/people/${personId}/hire-packets/file`, window.location.origin);
+  url.searchParams.set("file_id", fileId);
+  const res = await fetchWithTenant(url.toString());
+  if (!res.ok) {
+    throw new Error("File not found");
+  }
+  const blob = await res.blob();
+  return URL.createObjectURL(blob);
+}
+
+export type PeopleHirePacket = {
+  id: number;
+  source_application_id: number;
+  application_type: string | null;
+  requested_role_code: string | null;
+  submitted_at: string | null;
+  approved_at: string | null;
+  approved_by_user_id: number | null;
+  packet: Record<string, unknown>;
+  locked: boolean;
+};
+
+export async function listPeopleHirePackets(personId: number): Promise<PeopleHirePacket[]> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/hire-packets`);
+  return handle<PeopleHirePacket[]>(res);
+}
+
+export async function requestPeopleDocuments(
+  personId: number,
+  body: { doc_types: string[]; subject: string; body: string },
+): Promise<{ documents_touched: number[]; upload_link: string | null; email_sent: boolean; email_error: string | null }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/request-documents`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handle(res);
+}
+
+export type PeopleDocumentUploadSession = {
+  person_id: number;
+  person_name: string;
+  items: { document_id: number; doc_type: string; title: string | null; review_status: string }[];
+};
+
+export async function getPeopleDocumentUploadSession(token: string): Promise<PeopleDocumentUploadSession> {
+  const qs = new URLSearchParams({ token });
+  const res = await fetchWithTenant(`${API_BASE}/people-document-upload/session?${qs}`);
+  return handle<PeopleDocumentUploadSession>(res);
+}
+
+export async function uploadPeopleDocumentViaToken(params: {
+  token: string;
+  documentId: number;
+  file: File;
+}): Promise<{ document_id: number; file_id: number; review_status: string }> {
+  const qs = new URLSearchParams({ token: params.token, document_id: String(params.documentId) });
+  const fd = new FormData();
+  fd.append("file", params.file);
+  const res = await fetchWithTenant(`${API_BASE}/people-document-upload/upload?${qs}`, {
+    method: "POST",
+    body: fd,
+  });
+  return handle(res);
+}
+
+export type PeopleDocumentReviewAction = "ACCEPT" | "CLEAR" | "REJECT";
+
+export async function acceptPeopleDocument(documentId: number): Promise<PeopleDocumentOut> {
+  return reviewPeopleDocument(documentId, "ACCEPT");
+}
+
+export async function reviewPeopleDocument(
+  documentId: number,
+  action: PeopleDocumentReviewAction,
+): Promise<PeopleDocumentOut> {
+  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action }),
+  });
+  return handle<PeopleDocumentOut>(res);
+}
+
+export function isApplicationClosedApiError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const status = (err as Error & { status?: number }).status;
+  if (status === 410) return true;
+  return /This application is closed/i.test(err.message);
 }
 
 export async function patchPersonWorkspaceCore(
@@ -2967,14 +3178,38 @@ export async function patchPersonWorkspaceCore(
   return handle<PeoplePatchResult>(res);
 }
 
-export async function patchPersonDriverProfile(
+export async function suspendPersonWorkspace(
   personId: number,
-  payload: DriverProfilePatchPayload,
+  reason: string,
 ): Promise<PeoplePatchResult> {
-  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driver-profile`, {
-    method: "PATCH",
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/suspend`, {
+    method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ reason }),
+  });
+  return handle<PeoplePatchResult>(res);
+}
+
+export async function disablePersonWorkspace(
+  personId: number,
+  reason: string,
+): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/disable`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason }),
+  });
+  return handle<PeoplePatchResult>(res);
+}
+
+export async function reactivatePersonWorkspace(
+  personId: number,
+  reason?: string | null,
+): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/reactivate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: reason ?? null }),
   });
   return handle<PeoplePatchResult>(res);
 }
@@ -2996,7 +3231,7 @@ export async function requestPersonApplicationDocuments(
   payload: PersonApplicationDocumentRequestPayload,
 ): Promise<PersonApplicationDocumentRequestResult> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/request-documents`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/request-documents`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3016,7 +3251,7 @@ export async function adminUploadPersonApplicationDocument(params: {
   form.append("doc_type", params.docType);
   form.append("file", params.file);
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${params.applicationId}/document-upload`,
+    `${API_BASE}/application-onboarding/applications/${params.applicationId}/document-upload`,
     { method: "POST", body: form },
   );
   return handle<ApplicantApplication>(res);
@@ -3029,7 +3264,7 @@ export async function setPersonApplicationDocumentAccepted(params: {
   accepted: boolean;
 }): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${params.applicationId}/documents/accept`,
+    `${API_BASE}/application-onboarding/applications/${params.applicationId}/documents/accept`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -3044,7 +3279,7 @@ export async function patchPersonApplicationReviewFields(
   payload: PersonApplicationReviewPatchPayload,
 ): Promise<ApplicantApplication> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/review-fields`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/review-fields`,
     {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -3056,7 +3291,7 @@ export async function patchPersonApplicationReviewFields(
 
 /** Fetch application file (DL or document) for admin review. Returns object URL for preview. */
 export async function getAdminApplicationFileUrl(applicationId: number, fileId: string): Promise<string> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applications/${applicationId}/file`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applications/${applicationId}/file`, window.location.origin);
   url.searchParams.set("file_id", fileId);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
   if (!res.ok) throw new Error("File not found");
@@ -3071,27 +3306,26 @@ export type CombinedDriverApproveReadiness = {
   detail?: string | null;
 };
 
-/** Combined tenant: create Person (+ driver entities) while SUBMITTED so admin setup cards can be used before approve. */
-export async function materializePersonForCombinedSetup(applicationId: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/materialize-person-for-combined-setup`,
-    { method: "POST" },
-  );
-  return handle<ApplicantApplication>(res);
-}
-
 /** Combined + DRIVER+DRIVER + SUBMITTED: whether required in-page setup is complete (Approve allowed). */
 export async function getCombinedDriverApproveReadiness(
   applicationId: number,
 ): Promise<CombinedDriverApproveReadiness> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/combined-driver-approve-readiness`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/combined-approve-readiness`,
   );
   return handle<CombinedDriverApproveReadiness>(res);
 }
 
 export async function approvePersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}/approve`, {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/approve`, {
+    method: "POST",
+  });
+  return handle<ApplicantApplication>(res);
+}
+
+/** Segmented mode: HR's final Approve (People -> New hire). Creates the Person ACTIVE with the assigned role. */
+export async function hrApprovePersonApplicationForAdmin(id: number): Promise<ApplicantApplication> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/hr-approve`, {
     method: "POST",
   });
   return handle<ApplicantApplication>(res);
@@ -3101,7 +3335,7 @@ export async function rejectPersonApplicationForAdmin(
   id: number,
   payload: PersonApplicationRejectRequest,
 ): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}/reject`, {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/reject`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -3110,14 +3344,14 @@ export async function rejectPersonApplicationForAdmin(
 }
 
 export async function completePersonApplicationOnboarding(id: number): Promise<ApplicantApplication> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-onboarding/applications/${id}/complete-onboarding`, {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/complete-onboarding`, {
     method: "POST",
   });
   return handle<ApplicantApplication>(res);
 }
 
 /** Combined-mode driver compensation (payees + compensation_profiles). */
-export type DriverCompensationSetupOut = {
+export type PersonCompensationSetupOut = {
   payee_id: number | null;
   worker_type: string | null;
   gross_calc_type: string | null;
@@ -3135,7 +3369,7 @@ export type DriverCompensationSetupOut = {
   employment_relationship_type: string | null;
 };
 
-export type DriverCompensationSetupWrite = {
+export type PersonCompensationSetupWrite = {
   gross_calc_type: "CPM" | "PERCENT_REVENUE" | "FLAT_PER_LOAD" | "HOURLY" | "SALARY";
   percent_rate?: string | null;
   cpm_loaded?: string | null;
@@ -3150,39 +3384,39 @@ export type DriverCompensationSetupWrite = {
   dispatch_fee_basis: string;
 };
 
-export async function getApplicationDriverCompensationSetup(
+export async function getApplicationCompensationSetup(
   applicationId: number,
-): Promise<DriverCompensationSetupOut> {
+): Promise<PersonCompensationSetupOut> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/driver-compensation-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/compensation-setup`,
   );
-  return handle<DriverCompensationSetupOut>(res);
+  return handle<PersonCompensationSetupOut>(res);
 }
 
-export async function putApplicationDriverCompensationSetup(
+export async function putApplicationCompensationSetup(
   applicationId: number,
-  payload: DriverCompensationSetupWrite,
-): Promise<DriverCompensationSetupOut> {
+  payload: PersonCompensationSetupWrite,
+): Promise<PersonCompensationSetupOut> {
   const res = await fetchWithTenant(
-    `${API_BASE}/driver-onboarding/applications/${applicationId}/driver-compensation-setup`,
+    `${API_BASE}/application-onboarding/applications/${applicationId}/compensation-setup`,
     {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     },
   );
-  return handle<DriverCompensationSetupOut>(res);
+  return handle<PersonCompensationSetupOut>(res);
 }
 
 /** People workspace: same payload/read model as onboarding compensation (payees + compensation_profiles). */
-export async function getPersonWorkspaceCompensationSetup(personId: number): Promise<DriverCompensationSetupOut> {
+export async function getPersonWorkspaceCompensationSetup(personId: number): Promise<PersonCompensationSetupOut> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/compensation-setup`);
-  return handle<DriverCompensationSetupOut>(res);
+  return handle<PersonCompensationSetupOut>(res);
 }
 
 export async function patchPersonWorkspaceCompensationSetup(
   personId: number,
-  payload: DriverCompensationSetupWrite,
+  payload: PersonCompensationSetupWrite,
 ): Promise<PeoplePatchResult> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/compensation-setup`, {
     method: "PATCH",
@@ -3212,8 +3446,8 @@ export async function patchDocRequestLinkExpiryDays(days: number): Promise<{ doc
   return handle<{ doc_request_link_expiry_days: number }>(res);
 }
 
-/** Phase 3A driver extension (tenant admin + admin_sensitive). */
-export type DriverPersonExtensionWrite = {
+/** Person work details (tenant admin + admin_sensitive). */
+export type PersonWorkDetailsWrite = {
   employment_relationship_type: string;
   driver_operating_subtype: string;
   is_team_driver: boolean;
@@ -3224,7 +3458,7 @@ export type DriverPersonExtensionWrite = {
   insurance_commercial_approved: boolean;
 };
 
-export type DriverPersonExtensionOut = DriverPersonExtensionWrite & {
+export type PersonWorkDetailsOut = PersonWorkDetailsWrite & {
   id: number;
   tenant_id: number;
   person_id: number;
@@ -3232,9 +3466,91 @@ export type DriverPersonExtensionOut = DriverPersonExtensionWrite & {
   updated_at: string;
 };
 
+export type OoFuelPricingChoice = {
+  /** NO_DISCOUNT | FULL_PROVIDER_DISCOUNT | FIXED_DISCOUNT | PERCENT_OF_PROVIDER_DISCOUNT */
+  pricing_mode: string;
+  fixed_discount_per_unit?: string | number | null;
+  /** fraction 0..1 (0.20 = 20%) */
+  percent_of_provider_discount?: string | number | null;
+};
+
+export type PersonEmploymentSetup = {
+  employment_relationship_type: string;
+  oo_fuel_pricing?: OoFuelPricingChoice | null;
+};
+
+/** Employment type (+ owner-operator fuel option) picked for this hire; kept on the application until approval. */
+export async function getApplicationSetupEmployment(applicationId: number): Promise<PersonEmploymentSetup | null> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-employment`);
+  if (res.status === 404) {
+    const text = await res.text();
+    if (text.includes("Employment type not set")) return null;
+    throw new Error(text || "Not found");
+  }
+  return handle<PersonEmploymentSetup>(res);
+}
+
+export async function putApplicationSetupEmployment(
+  applicationId: number,
+  payload: PersonEmploymentSetup,
+): Promise<PersonEmploymentSetup> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-employment`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PersonEmploymentSetup>(res);
+}
+
+export type PersonOoFuelPricing = {
+  employment_relationship_type?: string | null;
+  pricing?: OoFuelPricingChoice | null;
+  effective_from?: string | null;
+};
+
+export async function getPersonOoFuelPricing(personId: number): Promise<PersonOoFuelPricing> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/oo-fuel-pricing`);
+  return handle<PersonOoFuelPricing>(res);
+}
+
+export async function putPersonOoFuelPricing(personId: number, choice: OoFuelPricingChoice): Promise<PersonOoFuelPricing> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/oo-fuel-pricing`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(choice),
+  });
+  return handle<PersonOoFuelPricing>(res);
+}
+
+/**
+ * Combined-mode Driver Setup kept on the application (JSON) until Approve: no Person exists before the final
+ * approval (Onboarding MASTER §1.0). Returns null when nothing is saved yet.
+ */
+export async function getApplicationSetupWorkDetails(applicationId: number): Promise<PersonWorkDetailsWrite | null> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-work-details`);
+  if (res.status === 404) {
+    const text = await res.text();
+    if (text.includes("Work details not found")) return null;
+    throw new Error(text || "Not found");
+  }
+  return handle<PersonWorkDetailsWrite>(res);
+}
+
+export async function putApplicationSetupWorkDetails(
+  applicationId: number,
+  payload: PersonWorkDetailsWrite,
+): Promise<PersonWorkDetailsWrite> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${applicationId}/setup-work-details`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PersonWorkDetailsWrite>(res);
+}
+
 /** Returns null when no extension row exists (person must exist). */
-export async function getDriverPersonExtension(personId: number): Promise<DriverPersonExtensionOut | null> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-person-extensions/${personId}`);
+export async function getPersonWorkDetails(personId: number): Promise<PersonWorkDetailsOut | null> {
+  const res = await fetchWithTenant(`${API_BASE}/person-work-details/${personId}`);
   if (res.status === 404) {
     const text = await res.text();
     let detail = "";
@@ -3246,31 +3562,31 @@ export async function getDriverPersonExtension(personId: number): Promise<Driver
     if (detail === "Person not found") {
       throw new Error("Person not found for driver configuration.");
     }
-    if (detail === "Driver extension not found") return null;
+    if (detail === "Work details not found") return null;
     throw new Error(text || "Not found");
   }
-  return handle<DriverPersonExtensionOut>(res);
+  return handle<PersonWorkDetailsOut>(res);
 }
 
-export async function putDriverPersonExtension(
+export async function putPersonWorkDetails(
   personId: number,
-  payload: DriverPersonExtensionWrite,
-): Promise<DriverPersonExtensionOut> {
-  const res = await fetchWithTenant(`${API_BASE}/driver-person-extensions/${personId}`, {
+  payload: PersonWorkDetailsWrite,
+): Promise<PersonWorkDetailsOut> {
+  const res = await fetchWithTenant(`${API_BASE}/person-work-details/${personId}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
-  return handle<DriverPersonExtensionOut>(res);
+  return handle<PersonWorkDetailsOut>(res);
 }
 
 /**
- * People workspace: role-attached driver configuration (`driver_person_extensions`).
+ * People workspace: role-attached driver configuration (`person_work_details`).
  * Returns null when no row exists yet (person must exist).
  */
 export async function getPersonWorkspaceDriverRoleConfiguration(
   personId: number,
-): Promise<DriverPersonExtensionOut | null> {
+): Promise<PersonWorkDetailsOut | null> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driver-role-configuration`);
   if (!res.ok) {
     const text = await res.text();
@@ -3278,12 +3594,12 @@ export async function getPersonWorkspaceDriverRoleConfiguration(
   }
   const raw: unknown = await res.json();
   if (raw == null) return null;
-  return raw as DriverPersonExtensionOut;
+  return raw as PersonWorkDetailsOut;
 }
 
 export async function patchPersonWorkspaceDriverRoleConfiguration(
   personId: number,
-  payload: DriverPersonExtensionWrite,
+  payload: PersonWorkDetailsWrite,
 ): Promise<PeoplePatchResult> {
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driver-role-configuration`, {
     method: "PATCH",
@@ -3301,7 +3617,7 @@ export async function getPersonApplicationByOnboardingToken(token: string): Prom
 /** SSE URL for invite-token application change signals (EventSource; no custom headers). */
 export function buildApplicantApplicationEventsUrl(onboardingToken: string): string {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/events`,
+    `${API_BASE}/application-onboarding/applicant/application/events`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);
@@ -3317,7 +3633,7 @@ export async function updateApplicantApplication(
   token: string,
   payload: ApplicantApplicationUpdatePayload
 ): Promise<ApplicantApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application`, window.location.origin);
   url.searchParams.set("token", token);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "PUT",
@@ -3333,7 +3649,7 @@ export async function savePersonApplicationIntake(params: {
   onboardingToken: string;
   intakePayload: Record<string, unknown>;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/intake`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/intake`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "POST",
@@ -3349,7 +3665,7 @@ export async function submitPersonApplication(params: {
   onboardingToken: string;
   intakePayload: Record<string, unknown>;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/intake`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/intake`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "POST",
@@ -3363,7 +3679,7 @@ export async function resetPersonApplicationDraft(params: {
   appId: number;
   onboardingToken: string;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/reset`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/reset`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""), {
     method: "POST",
@@ -3383,7 +3699,7 @@ export type DlCaptureLinkResult = {
 /** Issue restricted phone DL capture link (applicant invite token auth). */
 export async function issueApplicantDlCaptureLink(onboardingToken: string): Promise<DlCaptureLinkResult> {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/dl-capture-link`,
+    `${API_BASE}/application-onboarding/applicant/application/dl-capture-link`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);
@@ -3393,10 +3709,10 @@ export async function issueApplicantDlCaptureLink(onboardingToken: string): Prom
   return handle<DlCaptureLinkResult>(res);
 }
 
-/** Issue a new restricted capture token and email it to PersonApplication.email. */
+/** Issue a new restricted capture token and email it to the applicant address in intake_payload. */
 export async function emailApplicantDlCaptureLink(onboardingToken: string): Promise<DlCaptureLinkResult> {
   const url = new URL(
-    `${API_BASE}/driver-onboarding/applicant/application/dl-capture-link/email`,
+    `${API_BASE}/application-onboarding/applicant/application/dl-capture-link/email`,
     window.location.origin,
   );
   url.searchParams.set("token", onboardingToken);
@@ -3413,7 +3729,7 @@ export async function uploadPersonApplicationDlFile(params: {
   docType: string;
   file: File;
 }): Promise<{ file_id?: string; intake_payload?: Record<string, unknown>; license_extract_status?: string; sanitized_file_id?: string }> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/dl-upload`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/dl-upload`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const form = new FormData();
   form.append("doc_type", params.docType);
@@ -3446,7 +3762,7 @@ export async function getPersonApplicationFileThumbnail(params: {
   fileId: string;
   onboardingToken: string;
 }): Promise<string> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/file`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/file`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   url.searchParams.set("file_id", params.fileId);
   const res = await fetchWithTenant(url.toString().replace(window.location.origin, ""));
@@ -3462,7 +3778,7 @@ export async function uploadPersonApplicationDocument(params: {
   docType: string;
   file: File;
 }): Promise<PersonApplication> {
-  const url = new URL(`${API_BASE}/driver-onboarding/applicant/application/document-upload`, window.location.origin);
+  const url = new URL(`${API_BASE}/application-onboarding/applicant/application/document-upload`, window.location.origin);
   url.searchParams.set("token", params.onboardingToken);
   const form = new FormData();
   form.append("doc_type", params.docType);
@@ -3472,6 +3788,88 @@ export async function uploadPersonApplicationDocument(params: {
     body: form,
   });
   return handle<PersonApplication>(res);
+}
+
+export type InviteCheckPerson = {
+  id: number;
+  name: string;
+  employee_number?: number | null;
+  status: string;
+  termination_date?: string | null;
+};
+
+export type InviteCheckApplication = {
+  id: number;
+  status: string;
+  rejection_reason?: string | null;
+  reviewed_at?: string | null;
+  submitted_at?: string | null;
+};
+
+export type InviteCheckSuggestion = { email: string; source: "person" | "login" | "application" };
+
+export type InviteCheckResponse = {
+  result: "clear" | "active_person" | "login_exists" | "former_person" | "open_application" | "rejected_application";
+  person?: InviteCheckPerson | null;
+  /** With active_person: that person's own open application, if any. */
+  application?: InviteCheckApplication | null;
+  /** With clear: an existing address one typo away from the one typed. */
+  suggestion?: InviteCheckSuggestion | null;
+};
+
+/** Parse 409 detail from create-invite when lookup blocks after a race. */
+export function parseInviteCreateConflict(error: unknown): InviteCheckResponse | null {
+  const msg = error instanceof Error ? error.message : String(error ?? "");
+  const trimmed = msg.trim();
+  if (!trimmed.startsWith("{")) return null;
+  try {
+    const outer = JSON.parse(trimmed) as { detail?: unknown };
+    const detail = outer.detail;
+    if (detail && typeof detail === "object" && detail !== null && "result" in detail) {
+      return detail as InviteCheckResponse;
+    }
+    if (typeof detail === "string" && detail.trim().startsWith("{")) {
+      return JSON.parse(detail) as InviteCheckResponse;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export async function inviteCheck(params: {
+  email?: string | null;
+  phone?: string | null;
+}): Promise<InviteCheckResponse> {
+  const res = await fetchWithTenant(`${API_BASE}/admin/onboarding/invite-check`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: params.email ?? null, phone: params.phone ?? null }),
+  });
+  return handle<InviteCheckResponse>(res);
+}
+
+export async function resendInviteLink(applicationId: number): Promise<OnboardingInviteLinkResponse> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/admin/onboarding/applications/${applicationId}/resend-link`,
+    { method: "POST" }
+  );
+  return handle<OnboardingInviteLinkResponse>(res);
+}
+
+export async function rejectApplicationAgain(
+  applicationId: number,
+  rejectionReason: string
+): Promise<{ application_id: number; status: string; rejection_reason: string }> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/admin/onboarding/applications/${applicationId}/reject-again`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rejection_reason: rejectionReason }),
+    }
+  );
+  return handle(res);
 }
 
 /** Create onboarding invite link (admin). Returns link and optional email_sent/email_error. */
@@ -3527,7 +3925,7 @@ export async function getCompanyProfile(): Promise<CompanyProfile> {
   return handle<CompanyProfile>(res);
 }
 
-// ---- Tenant admin: users (list, invite, suspend, reactivate, send-password-reset) ----
+// ---- People: workspace login account (person-scoped; was /admin/users) ----
 
 export type UserMember = {
   user_id: string;
@@ -3537,6 +3935,8 @@ export type UserMember = {
   access_level: string;  // READ_ONLY | FULL_ACCESS
   membership_status: string;
   joined_at: string;
+  person_id?: number;
+  workforce_display_name?: string | null;
 };
 
 export type SignInSecurity = {
@@ -3550,52 +3950,33 @@ export type SignInSecurity = {
   note: string;
 };
 
-export async function listTenantUsers(): Promise<UserMember[]> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users`);
-  return handle<UserMember[]>(res);
+export async function resolvePersonFromPlatformUser(
+  platformUserId: string,
+): Promise<{ person_id: number | null }> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/people/resolve-login-user/${encodeURIComponent(platformUserId)}`,
+  );
+  return handle<{ person_id: number | null }>(res);
 }
 
-export async function getTenantUserSignInSecurity(userId: string): Promise<SignInSecurity> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/sign-in-security`);
+export async function getPersonWorkspaceAccount(personId: number): Promise<UserMember> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account`);
+  return handle<UserMember>(res);
+}
+
+export async function getPersonSignInSecurity(personId: number): Promise<SignInSecurity> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/sign-in-security`);
   return handle<SignInSecurity>(res);
 }
 
-export type InviteUserPayload = {
-  username: string;
-  email: string;
-  phone?: string | null;
-  access_level?: string;  // READ_ONLY | FULL_ACCESS
-};
-
-export async function inviteTenantUser(payload: InviteUserPayload): Promise<{
-  ok: boolean;
-  email: string;
-  status: string;
-  message: string;
-  email_sent?: boolean;
-}> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/invite`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handle<{
-    ok: boolean;
-    email: string;
-    status: string;
-    message: string;
-    email_sent?: boolean;
-  }>(res);
-}
-
-export async function unlockTenantUserSignIn(userId: string): Promise<{
+export async function unlockPersonSignIn(personId: number): Promise<{
   ok: boolean;
   cleared: unknown;
   state_after: unknown;
   note: string;
   operator_message?: string;
 }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/unlock-sign-in`, {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/unlock-sign-in`, {
     method: "POST",
   });
   return handle<{
@@ -3607,37 +3988,37 @@ export async function unlockTenantUserSignIn(userId: string): Promise<{
   }>(res);
 }
 
-export async function suspendTenantUser(userId: string): Promise<{ ok: boolean; status: string }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/suspend`, {
+export async function suspendPersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; status: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/suspend`, {
     method: "POST",
   });
   return handle<{ ok: boolean; status: string }>(res);
 }
 
-export async function reactivateTenantUser(userId: string): Promise<{ ok: boolean; status: string }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/reactivate`, {
+export async function reactivatePersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; status: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/reactivate`, {
     method: "POST",
   });
   return handle<{ ok: boolean; status: string }>(res);
 }
 
-export async function resendTenantUserInvite(userId: string): Promise<{
-  ok: boolean;
-  email: string;
-  message: string;
-  email_sent?: boolean;
-}> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}/resend-invite`, {
+export async function removePersonWorkspaceAccess(personId: number): Promise<{ ok: boolean; message: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/remove-workspace-access`, {
     method: "POST",
-  });
-  return handle<{ ok: boolean; email: string; message: string; email_sent?: boolean }>(res);
-}
-
-export async function removeTenantUserFromWorkspace(userId: string): Promise<{ ok: boolean; message: string }> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/users/${encodeURIComponent(userId)}`, {
-    method: "DELETE",
   });
   return handle<{ ok: boolean; message: string }>(res);
+}
+
+export async function patchPersonWorkspaceAccessLevel(
+  personId: number,
+  access_level: string,
+): Promise<{ ok: boolean; access_level: string }> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/account/access-level`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ access_level }),
+  });
+  return handle<{ ok: boolean; access_level: string }>(res);
 }
 
 // ---- Tenant admin: email config (primary mailbox) ----
@@ -4195,92 +4576,6 @@ export async function createOnboardingInviteLink(params: OnboardingInviteLinkReq
 }
 
 // ---- Types ----
-export type PayPeriod = {
-  id: number;
-  name: string;
-  start_date: string;
-  end_date: string;
-  status: string;
-  created_at: string;
-  updated_at: string;
-  closed_at?: string | null;
-};
-
-export type PayPeriodCreate = {
-  name: string;
-  start_date: string;
-  end_date: string;
-};
-
-export type PayRunItem = {
-  id: number;
-  payee_id: number;
-  source_type: string;
-  description: string;
-  amount_signed: number;
-  currency: string;
-  quantity?: number | null;
-  unit_rate?: number | null;
-  charge_category_id?: number | null;
-  charge_category_code?: string | null;
-  metadata_json?: Record<string, unknown> | null;
-  created_at: string;
-};
-
-export type PayRun = {
-  id: number;
-  pay_period_id: number;
-  pay_document_type: string;
-  worker_type_snapshot: string;
-  base_currency_snapshot: string;
-  pay_date: string;
-  status: string;
-  payout_status: string;
-  calculation_snapshot_json?: Record<string, unknown> | null;
-  totals_snapshot?: Record<string, unknown> | null;
-  finalized_at?: string | null;
-  finalized_by?: number | null;
-  created_at: string;
-  updated_at: string;
-  items?: PayRunItem[];
-};
-
-export type PayRunSummary = PayRun;
-
-export type PayRunDetail = Omit<PayRun, "items">;
-
-export type PayRunPayeeRow = {
-  payee_id: number;
-  display_name: string;
-  net_amount: number;
-  flags: {
-    negative_net: boolean;
-    has_overrides: boolean;
-    missing_payout_preference: boolean;
-  };
-};
-
-export type PayRunCreatePayload = {
-  pay_period_id: number;
-  pay_document_type: string;
-  worker_type_snapshot: string;
-  pay_date: string;
-  base_currency_snapshot: string;
-};
-
-export type PayDocument = {
-  id: number;
-  tenant_id: number;
-  pay_run_id: number;
-  payee_id: number;
-  document_type: string;
-  file_storage_key: string;
-  version: number;
-  sha256?: string | null;
-  generated_at: string;
-  generated_by?: number | null;
-};
-
 export type Me = {
   user_id: number | null;
   tenant_id: number;
@@ -4315,12 +4610,10 @@ export type SignupPayload = {
   last_name: string;
   email: string;
   confirm_email: string;
-  phone: string;
-  company_name: string;
-  slug: string;
+  mobile_phone: string;
+  work_phone: string;
   address: SignupAddress;
-  password: string;
-  confirm_password: string;
+  slug: string;
   plan: string;
   accept_terms: boolean;
   is_owner_or_admin: boolean;
@@ -4329,7 +4622,6 @@ export type SignupPayload = {
 export type SignupResponse = {
   success: boolean;
   requires_otp?: boolean;
-  signup_id?: string | null;
   tenant_slug?: string;
   redirect_url?: string;
   message?: string;
@@ -4344,7 +4636,9 @@ export type SignupResponse = {
 export type VerifyOtpRequest = {
   email: string;
   otp: string;
-  signup_id?: string | null;
+  /** Chosen here (not at the signup form): /verify-otp is the only commit point. */
+  password: string;
+  confirm_password: string;
 };
 
 export type VerifyOtpResponse = {
@@ -4358,14 +4652,15 @@ export type VerifyOtpResponse = {
 };
 
 export type CompanySetupRequest = {
-  legal_name: string;
-  address: {
+  legal_name?: string;
+  address?: {
     street: string;
     city: string;
     region: string;
     postal: string;
     country: string;
   };
+  save_for_later?: boolean;
   company_phone?: string;
   company_email?: string;
   usdot_number?: string;
@@ -4535,7 +4830,7 @@ export type Load = {
   broker_contact_email_snapshot?: string | null;
   broker_id?: number | null;
   broker_contact_id?: number | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   truck_id?: number | null;
   trailer_id?: number | null;
   pickup_date?: string | null;
@@ -4781,6 +5076,8 @@ export async function syncFuelProviderConnection(id: number): Promise<FuelAdapte
 
 export type Driver = {
   id: number;
+  /** The Person this roster row belongs to; assignment uses this id. */
+  person_id?: number | null;
   first_name: string;
   last_name: string;
   phone?: string | null;
@@ -5569,7 +5866,7 @@ export type FuelProcessedOperationalTransaction = {
   unit_number_snapshot: string | null;
   card_or_account_id: string | null;
   driver_name_snapshot: string | null;
-  driver_id: number | null;
+  person_id: number | null;
   truck_id: number | null;
   owner_operator_payee_id: number | null;
   city: string | null;

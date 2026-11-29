@@ -61,12 +61,11 @@ def test_jwt_tenant_a_host_tenant_a_allowed(middleware: TenantContextMiddleware)
         db_status="READY",
         tenant_auth_mode="platform",
     )
-    membership = SimpleNamespace(id=1, user_id="user-a", tenant_id=10, status="active")
-    request = _make_request(host="alpha.truckerp.me", user_id="user-a")
+    request = _make_request(host="alpha.truckerp.me", user_id="42")  # JWT sub = tenant_users.id
 
     async def run() -> None:
         with patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory:
-            session_factory.return_value = _platform_session(row, membership)
+            session_factory.return_value = _platform_session(row)
             tid, slug = await middleware._resolve_tenant_from_request(
                 request, "/api/v1/drivers", jwt_tenant_id=10
             )
@@ -113,36 +112,10 @@ def test_jwt_tenant_a_host_tenant_b_forbidden_before_membership(
     asyncio.run(run())
 
 
-def test_user_without_membership_in_host_tenant_forbidden(
-    middleware: TenantContextMiddleware,
-) -> None:
-    """Authenticated user with matching JWT but no membership → 403."""
-    row = SimpleNamespace(
-        id=10,
-        slug="alpha",
-        status="ACTIVE",
-        db_status="READY",
-        tenant_auth_mode="platform",
-    )
-    request = _make_request(host="alpha.truckerp.me", user_id="outsider")
-
-    async def run() -> None:
-        with patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory:
-            session_factory.return_value = _platform_session(row, None)
-            with pytest.raises(HTTPException) as ei:
-                await middleware._resolve_tenant_from_request(
-                    request, "/api/v1/drivers", jwt_tenant_id=10
-                )
-            assert ei.value.status_code == 403
-            assert "access" in str(ei.value.detail).lower()
-
-    asyncio.run(run())
-
-
 def test_tenant_auth_mode_requires_workspace_member(
     middleware: TenantContextMiddleware,
 ) -> None:
-    """tenant_auth_mode=tenant: no active TenantWorkspaceMember → 403 (no bypass)."""
+    """tenant_auth_mode=tenant: no active workspace on tenant_users → 403 (no bypass)."""
     row = SimpleNamespace(
         id=10,
         slug="alpha",
@@ -186,7 +159,7 @@ def test_tenant_auth_mode_requires_workspace_member(
 def test_tenant_auth_mode_active_workspace_member_allowed(
     middleware: TenantContextMiddleware,
 ) -> None:
-    """tenant_auth_mode=tenant: active TenantWorkspaceMember → allowed."""
+    """tenant_auth_mode=tenant: active workspace on tenant_users → allowed."""
     row = SimpleNamespace(
         id=10,
         slug="alpha",
@@ -199,8 +172,9 @@ def test_tenant_auth_mode_active_workspace_member_allowed(
     tenant_session = AsyncMock()
     tenant_session.scalar = AsyncMock(
         side_effect=[
-            SimpleNamespace(id=42, tenant_id=10, status="ACTIVE"),
-            SimpleNamespace(id=1, tenant_user_id=42, status="active", role="TENANT_ADMIN"),
+            SimpleNamespace(
+                id=42, tenant_id=10, status="ACTIVE", workspace_status="active", workspace_role="TENANT_ADMIN"
+            ),
         ]
     )
 
@@ -261,7 +235,7 @@ def test_applicant_path_skips_jwt_match_and_membership(
         db_status="READY",
         tenant_auth_mode="platform",
     )
-    path = "/api/v1/driver-onboarding/applicant/application"
+    path = "/api/v1/application-onboarding/applicant/application"
     request = _make_request(host="beta.truckerp.me", path=path, user_id=None)
 
     async def run() -> None:
@@ -287,12 +261,11 @@ def test_missing_jwt_tenant_id_does_not_fail_match_check(
         db_status="READY",
         tenant_auth_mode="platform",
     )
-    membership = SimpleNamespace(id=1, user_id="user-a", tenant_id=10, status="active")
-    request = _make_request(host="alpha.truckerp.me", user_id="user-a")
+    request = _make_request(host="alpha.truckerp.me", user_id="42")
 
     async def run() -> None:
         with patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory:
-            session_factory.return_value = _platform_session(row, membership)
+            session_factory.return_value = _platform_session(row)
             tid, slug = await middleware._resolve_tenant_from_request(
                 request, "/api/v1/drivers", jwt_tenant_id=None
             )

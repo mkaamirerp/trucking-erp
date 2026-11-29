@@ -27,6 +27,16 @@ HOST_TENANT_ID = 17
 OTHER_TENANT_ID = 42
 
 
+@pytest.fixture(autouse=True)
+def _role_defaults_only(monkeypatch: pytest.MonkeyPatch):
+    """These unit tests cover the shipped role defaults and never open a tenant database: stored Access Policies
+    (company DB tables) are covered by tests/test_rbac_step4_enforcement.py."""
+    async def _no_stored_policy(*_a, **_k):
+        return None
+
+    monkeypatch.setattr("app.authz.access_policies.enforcement.stored_policy_decision", _no_stored_policy)
+
+
 class _Calls:
     def __init__(self) -> None:
         self.items: list[tuple[str, int]] = []
@@ -125,7 +135,7 @@ def _stub_success(monkeypatch: pytest.MonkeyPatch, calls: _Calls) -> None:
 
 
 def _enable(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "casbin_load_pilot_enforcement", True)
+    monkeypatch.setattr(settings, "casbin_enforcement", True)
 
 
 def _authz(response) -> dict:
@@ -149,13 +159,13 @@ def _exercise(client: TestClient) -> dict[str, object]:
 
 def test_validated_enforcer_is_reused_until_the_cache_resets(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = {"n": 0}
-    real = __import__("app.authz.prospective", fromlist=["load_prospective_policy"]).load_prospective_policy
+    real = __import__("app.authz.prospective", fromlist=["load_enforced_policy"]).load_enforced_policy
 
     def _count():
         calls["n"] += 1
         return real()
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _count)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _count)
     reset_pilot_policy_cache()
     first = get_pilot_enforcer()
     second = get_pilot_enforcer()
@@ -170,7 +180,7 @@ def test_invalid_policy_is_not_cached_and_stays_closed(monkeypatch: pytest.Monke
     def _bad():
         raise PolicyLoadError("policy file missing")
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _bad)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _bad)
     reset_pilot_policy_cache()
     with pytest.raises(PolicyLoadError):
         get_pilot_enforcer()
@@ -195,7 +205,7 @@ def test_http_switch_on_allows_admin_pilot_routes(
 
 
 def test_http_switch_off_lets_read_only_write(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert settings.casbin_load_pilot_enforcement is False
+    assert settings.casbin_enforcement is False
     assert access_level_to_role("READ_ONLY") == "TENANT_MEMBER"
     calls = _Calls()
     _stub_success(monkeypatch, calls)
@@ -274,7 +284,7 @@ def test_http_missing_policy_and_enforcer_exception_fail_closed(monkeypatch: pyt
     def _missing():
         raise PolicyLoadError("policy file missing")
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _missing)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _missing)
     reset_pilot_policy_cache()
     client = _client(HOST_TENANT_ID, _member("TENANT_ADMIN"))
     first = client.get("/api/v1/loads")
@@ -295,7 +305,7 @@ def test_http_missing_policy_and_enforcer_exception_fail_closed(monkeypatch: pyt
             rows=(),
         )
 
-    monkeypatch.setattr("app.authz.enforce.load_prospective_policy", _broken)
+    monkeypatch.setattr("app.authz.enforce.load_enforced_policy", _broken)
     reset_pilot_policy_cache()
     loaded = client.get("/api/v1/loads")
     reused = client.post("/api/v1/loads", json={"status": "draft"})
@@ -339,7 +349,7 @@ def test_http_authentication_and_tenant_context_still_reject(monkeypatch: pytest
 def test_http_load_integrity_guards_still_apply(
     monkeypatch: pytest.MonkeyPatch, enabled: bool
 ) -> None:
-    monkeypatch.setattr(settings, "casbin_load_pilot_enforcement", enabled)
+    monkeypatch.setattr(settings, "casbin_enforcement", enabled)
 
     async def _existing_draft(db, tenant_id, load_id):
         return _row()

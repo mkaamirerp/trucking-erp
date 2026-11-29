@@ -460,7 +460,7 @@ async def test_both_images_fail_keeps_current_failure_status(tmp_path: Path) -> 
     dbg = out.get("license_extract_debug") or {}
     assert dbg.get("barcode_image_source") == "original"
     assert dbg.get("original_fallback_used") is True
-    from app.routers.driver_onboarding import _pdf417_confirm_message
+    from app.routers.application_onboarding import _pdf417_confirm_message
 
     assert _pdf417_confirm_message(out) == (
         "We could not read licence details from this photo. "

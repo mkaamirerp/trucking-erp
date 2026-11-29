@@ -45,17 +45,39 @@ else
 fi
 
 echo ""
-echo "Step 3: Checking people.is_active column..."
+echo "Step 3: Checking People lifecycle migration (read-only; no independent DDL)..."
+# Slice 1: people.status ACTIVE|SUSPENDED|DISABLED is owned exclusively by the
+# the Tenant head.
+# This script must NOT create, backfill, or partially repair that schema.
 
-HAS_PEOPLE_IS_ACTIVE=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM information_schema.columns WHERE table_name='people' AND column_name='is_active';\"" 2>/dev/null || echo "0")
+HAS_PEOPLE_STATUS=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM information_schema.columns WHERE table_name='people' AND column_name='status';\"" 2>/dev/null || echo "0")
+HAS_STATUS_CK=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM pg_constraint WHERE conname IN ('ck_people_status_lifecycle','ck_people_status_active_disabled');\"" 2>/dev/null || echo "0")
+HAS_APP_FK=$(./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -tAc \"SELECT COUNT(*) FROM pg_constraint WHERE conname='fk_person_applications_tenant_person_to_people';\"" 2>/dev/null || echo "0")
 
-if [[ "$HAS_PEOPLE_IS_ACTIVE" == "0" ]]; then
-  echo "  ⚠️  Missing people.is_active column. Adding it..."
-  ./scripts/db_run.sh "PGPASSWORD=\"\${POSTGRES_PASSWORD}\" psql -h truckerp-postgres -U postgres -d $TENANT_DB -c \"ALTER TABLE people ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true;\""
-  echo "  ✅ people.is_active column added."
-else
-  echo "  ✅ people.is_active column exists."
+LIFECYCLE_OK=1
+if [[ "$HAS_PEOPLE_STATUS" == "0" ]]; then
+  echo "  ❌ Missing people.status (People lifecycle SoT)."
+  LIFECYCLE_OK=0
 fi
+if [[ "$HAS_STATUS_CK" == "0" ]]; then
+  echo "  ❌ Missing people.status check constraint (ck_people_status_lifecycle)."
+  LIFECYCLE_OK=0
+fi
+if [[ "$HAS_APP_FK" == "0" ]]; then
+  echo "  ❌ Missing fk_person_applications_tenant_person_to_people."
+  LIFECYCLE_OK=0
+fi
+
+if [[ "$LIFECYCLE_OK" == "0" ]]; then
+  echo ""
+  echo "STOP: People lifecycle schema is incomplete on $TENANT_DB."
+  echo "Do not use this script to invent lifecycle DDL."
+  echo "Apply the approved pinned tenant revision via the container wrapper, e.g.:"
+  echo "  docker exec truckerp-api bash -lc 'set -a && . /run/secrets/truckerp.env && set +a && cd /app && bash scripts/tenant_upgrade_head.sh'"
+  exit 1
+fi
+
+echo "  ✅ people.status + lifecycle check + person_applications FK present."
 
 echo ""
 echo "Step 4: Validating schema..."

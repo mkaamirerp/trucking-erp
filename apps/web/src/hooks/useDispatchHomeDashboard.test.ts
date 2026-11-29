@@ -36,7 +36,7 @@ describe("driver availability", () => {
   it("classifies in_progress as executing", () => {
     const rows = buildDriverRows(
       [driver(1, "A")],
-      [trip({ id: 10, trip_number: "T-1", driver_id: 1, status: "in_progress" })],
+      [trip({ id: 10, trip_number: "T-1", person_id: 1, status: "in_progress" })],
       { tripsListMayBeIncomplete: false },
     );
     expect(rows[0].status).toBe("executing");
@@ -45,7 +45,7 @@ describe("driver availability", () => {
   it("classifies planned assignment as scheduled (not available)", () => {
     const rows = buildDriverRows(
       [driver(1, "A")],
-      [trip({ id: 10, trip_number: "T-1", driver_id: 1, status: "planned" })],
+      [trip({ id: 10, trip_number: "T-1", person_id: 1, status: "planned" })],
       { tripsListMayBeIncomplete: false },
     );
     expect(rows[0].status).toBe("scheduled");
@@ -54,8 +54,8 @@ describe("driver availability", () => {
   it("prefers in_progress over future planned trip for same driver", () => {
     const picked = pickOpenTripForDriver(
       [
-        trip({ id: 1, trip_number: "P", driver_id: 5, status: "planned" }),
-        trip({ id: 2, trip_number: "E", driver_id: 5, status: "in_progress" }),
+        trip({ id: 1, trip_number: "P", person_id: 5, status: "planned" }),
+        trip({ id: 2, trip_number: "E", person_id: 5, status: "in_progress" }),
       ],
       5,
     );
@@ -64,11 +64,11 @@ describe("driver availability", () => {
 
   it("does not treat legacy active status as open", () => {
     const picked = pickOpenTripForDriver(
-      [trip({ id: 1, trip_number: "X", driver_id: 1, status: "active" })],
+      [trip({ id: 1, trip_number: "X", person_id: 1, status: "active" })],
       1,
     );
     expect(picked).toBeNull();
-    const rows = buildDriverRows([driver(1, "A")], [trip({ id: 1, trip_number: "X", driver_id: 2, status: "active" })], {
+    const rows = buildDriverRows([driver(1, "A")], [trip({ id: 1, trip_number: "X", person_id: 2, status: "active" })], {
       tripsListMayBeIncomplete: false,
     });
     expect(rows[0].status).toBe("available");
@@ -97,7 +97,7 @@ describe("driver availability", () => {
     vi.setSystemTime(new Date("2026-10-22T12:00:00Z"));
     const rows = buildDriverRows(
       [driver(1, "A", { license_expiry_date: "2020-01-01" })],
-      [trip({ id: 9, trip_number: "T-9", driver_id: 1, status: "in_progress" })],
+      [trip({ id: 9, trip_number: "T-9", person_id: 1, status: "in_progress" })],
       { tripsListMayBeIncomplete: false },
     );
     expect(rows[0].status).toBe("executing");
@@ -151,13 +151,13 @@ describe("loads to assign", () => {
   it("excludes assigned trips from the queue", () => {
     const rows = buildAssignQueue(
       [],
-      [trip({ id: 1, trip_number: "A", status: "assigned", driver_id: 3, truck_id: 1, trailer_id: 1 })],
+      [trip({ id: 1, trip_number: "A", status: "assigned", person_id: 3, truck_id: 1, trailer_id: 1 })],
     );
     expect(rows).toHaveLength(0);
   });
 
   it("queues planned trip without driver as needs_driver", () => {
-    const rows = buildAssignQueue([], [trip({ id: 7, trip_number: "T-7", status: "planned", driver_id: null })]);
+    const rows = buildAssignQueue([], [trip({ id: 7, trip_number: "T-7", status: "planned", person_id: null })]);
     expect(rows).toHaveLength(1);
     expect(rows[0].kind).toBe("trip");
     if (rows[0].kind === "trip") expect(rows[0].queueKind).toBe("needs_driver");
@@ -166,7 +166,7 @@ describe("loads to assign", () => {
   it("queues planned trip with driver but missing equipment separately", () => {
     const rows = buildAssignQueue(
       [],
-      [trip({ id: 8, trip_number: "T-8", status: "planned", driver_id: 2, truck_id: null, trailer_id: 5 })],
+      [trip({ id: 8, trip_number: "T-8", status: "planned", person_id: 2, truck_id: null, trailer_id: 5 })],
     );
     expect(rows).toHaveLength(1);
     if (rows[0].kind === "trip") {
@@ -196,7 +196,7 @@ describe("loads to assign", () => {
       ],
     } as import("../api").Load;
     const loadRows = buildUnassignedLoadAssignRows([sampleLoad]);
-    const tripRows = buildAssignQueue([], [trip({ id: 7, trip_number: "T-7", status: "planned", driver_id: null })]);
+    const tripRows = buildAssignQueue([], [trip({ id: 7, trip_number: "T-7", status: "planned", person_id: null })]);
     const merged = mergeAssignQueue([sampleLoad], tripRows);
     expect(merged[0].kind).toBe("unassigned_load");
     expect(merged.some((r) => r.kind === "trip")).toBe(true);
@@ -221,7 +221,7 @@ describe("loads to assign", () => {
     };
     const rows = buildAssignQueue(
       [fmp],
-      [trip({ id: 7, trip_number: "T-7", status: "planned", driver_id: null })],
+      [trip({ id: 7, trip_number: "T-7", status: "planned", person_id: null })],
     );
     expect(rows.some((r) => r.kind === "fmp")).toBe(true);
     expect(rows.some((r) => r.kind === "trip" && r.label === "T-7")).toBe(true);

@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.platform_extraction_learning import PlatformExtractionSanitizedPattern
-from app.routers.platform_tenants import require_platform_admin_key
+from app.routers.platform_tenants import require_platform_admin_session
 from app.schemas.platform_extraction_learning import (
     PlatformExtractionSanitizedPatternOut,
     PlatformExtractionSanitizedPatternUpsertIn,
@@ -22,7 +22,7 @@ router = APIRouter(prefix="/api/v1/platform", tags=["platform-extraction-learnin
 async def list_sanitized_patterns(
     is_active: bool | None = None,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     q = select(PlatformExtractionSanitizedPattern).order_by(PlatformExtractionSanitizedPattern.id.desc())
     if is_active is not None:
@@ -35,7 +35,7 @@ async def list_sanitized_patterns(
 async def upsert_sanitized_pattern(
     body: PlatformExtractionSanitizedPatternUpsertIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     reason = sanitized_pattern_looks_unsafe(
         body.broker_family_key.strip(),

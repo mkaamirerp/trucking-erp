@@ -24,21 +24,21 @@ export function canCancelTrip(d: TripDetail): boolean {
 export function nextActionSummary(t: {
   status: string;
   cancelled_at?: string | null;
-  driver_id?: number | null;
+  person_id?: number | null;
   job_type?: string | null;
 }): string {
   const st = (t.status || "").toLowerCase();
   if (t.cancelled_at) return "Cancelled";
   if (isOperationalMovementJobType(t.job_type)) {
-    if (st === "planned" && !t.driver_id) return "Assign driver and equipment";
-    if (st === "planned" && t.driver_id) return "Finish assignment";
+    if (st === "planned" && !t.person_id) return "Assign driver and equipment";
+    if (st === "planned" && t.person_id) return "Finish assignment";
     if (st === "assigned") return "Start movement";
     if (st === "in_progress") return "Complete when driver finishes";
     if (st === "completed") return "Completed";
     return "—";
   }
-  if (st === "planned" && !t.driver_id) return "Needs assignment";
-  if (st === "planned" && t.driver_id) return "Ready to send package";
+  if (st === "planned" && !t.person_id) return "Needs assignment";
+  if (st === "planned" && t.person_id) return "Ready to send package";
   if (st === "assigned") return "Ready to start";
   if (st === "in_progress") return "In progress";
   if (st === "completed") return "Completed";

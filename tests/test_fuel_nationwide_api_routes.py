@@ -30,7 +30,7 @@ from app.routers import fuel as fuel_router
 from app.services.fuel_nationwide_import import import_nationwide_digital_pdf
 from app.services.fuel_source_duplicate_gate import sha256_hex
 from app.services.fuel_nationwide_review import process_nationwide_import_review
-from tests.support.integration_isolation import require_integration_tenant_database_url
+from tests.support.integration_isolation import require_integration_tenant_database_url, integration_tenant_slug
 
 REPO = Path(__file__).resolve().parents[1]
 NW_PDF = REPO / "docs" / "fixtures" / "fuel" / "nationwide_fuel.pdf"
@@ -117,7 +117,7 @@ async def test_tenant_b_cannot_read_tenant_a_stage() -> None:
         stage_id, *_ = await import_nationwide_digital_pdf(
             session,
             tenant_id=TENANT_A,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="nationwide.pdf",
             uploaded_by="test",
@@ -163,7 +163,7 @@ async def test_process_success_twelve_canonical_transactions() -> None:
         stage_id, *_ = await import_nationwide_digital_pdf(
             session,
             tenant_id=TENANT_A,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="nationwide.pdf",
             uploaded_by="test",
@@ -173,7 +173,7 @@ async def test_process_success_twelve_canonical_transactions() -> None:
             tenant_id=TENANT_A,
             import_id=stage_id,
             reviewed_by="test",
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
         )
         batch = await session.scalar(
             select(FuelSourceBatch).where(

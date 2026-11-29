@@ -87,3 +87,41 @@ class EffectiveResponse(BaseModel):
     items: dict[str, EffectiveItemResponse]
     capability_pairs: list[list[str]]
     sources: dict[str, list[str]] | None = None
+
+
+class RbacAuditEntryOut(BaseModel):
+    id: int
+    event_at: datetime
+    actor_label: str
+    action: str
+    summary: str
+    entity_label: str
+
+
+class RbacAuditListResponse(BaseModel):
+    items: list[RbacAuditEntryOut]
+
+
+class BackfillPlanEntryOut(BaseModel):
+    member_source: str
+    member_id: int
+    name: str
+    email: str
+    role: str | None
+    policy_name: str
+
+
+class BackfillResponse(BaseModel):
+    dry_run: bool
+    plan: list[BackfillPlanEntryOut]
+    attached_count: int
+
+
+class MemberPersonResponse(BaseModel):
+    linked: bool
+    person_id: int | None = None
+    name: str | None = None
+    roles: list[str] = Field(default_factory=list)
+    driver_id: int | None = None
+    onboarding_application_id: int | None = None
+    how: str | None = None

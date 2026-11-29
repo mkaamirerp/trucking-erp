@@ -7,15 +7,15 @@ import os
 import pytest
 from sqlalchemy import func, select
 
-from app.authz.policy_resolver import resolve_access
-from app.authz.rbac_load import snapshot_from_policy_names
-from app.authz.rbac_seed import policy_cells_for_name, seed_system_policies
-from app.authz.rbac_starter_specs import STARTER_POLICY_SPECS, starter_policy_names
+from app.authz.access_policies.resolver import resolve_access
+from tests.support.rbac_snapshot import snapshot_from_policy_names
+from app.authz.access_policies.seed import policy_cells_for_name, seed_system_policies
+from app.authz.access_policies.starter_specs import STARTER_POLICY_SPECS, starter_policy_names
 from app.models.rbac_policy import RbacPolicy, RbacPolicyCell
 from tests.support.rbac_disposable import (
     disposable_tenant_db,
     postgres_admin_url,
-    prove_rbac_migration_lineage,
+    
 )
 
 
@@ -26,22 +26,6 @@ def _require_playground():
 
     if not dev_playground_enabled():
         pytest.fail("TRUCKERP_DEV_PLAYGROUND=1 is required for RBAC disposable DB tests")
-
-
-def test_rbac_migration_fmp_lineage_proves_upgrade_downgrade(_require_playground, postgres_admin_url: str) -> None:
-    prove_rbac_migration_lineage(
-        postgres_admin_url,
-        revision="rbac_policy_foundation_fmp",
-        down_revision="dispatch_cp3_trip_movement_route_fmp",
-    )
-
-
-def test_rbac_migration_x5_lineage_proves_upgrade_downgrade(_require_playground, postgres_admin_url: str) -> None:
-    prove_rbac_migration_lineage(
-        postgres_admin_url,
-        revision="rbac_policy_foundation_x5",
-        down_revision="dispatch_cp3_trip_movement_route_x5",
-    )
 
 
 def test_seed_creates_eight_policies_matching_mockup(disposable_tenant_db) -> None:
@@ -122,7 +106,7 @@ def test_resolve_dispatcher_from_seeded_rows(disposable_tenant_db) -> None:
         assert ("loads.records", "create") in pairs
         assert ("payroll.runs", "view") not in pairs
         assert ("people.compensation", "view") not in pairs
-        assert ("tenant.users", "list") not in pairs
+        assert ("people.account", "list") not in pairs
 
 
 def test_dispatcher_plus_fuel_view_adds_fuel_read_only(disposable_tenant_db) -> None:

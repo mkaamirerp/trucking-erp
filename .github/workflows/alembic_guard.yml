@@ -33,17 +33,19 @@ jobs:
 
       - name: Check Alembic templates exist
         run: |
-          test -f alembic/script.py.mako || (echo "Missing alembic/script.py.mako" && exit 1)
           test -f alembic_tenant/script.py.mako || (echo "Missing alembic_tenant/script.py.mako" && exit 1)
           echo "Alembic templates present"
 
       - name: Validate Alembic structure
         run: |
-          test -d alembic/versions || (echo "Missing alembic/versions" && exit 1)
+          # There is exactly one migration configuration per database: alembic_platform.ini and alembic_tenant.ini.
+          test ! -e alembic.ini || (echo "alembic.ini (legacy tree) must not exist" && exit 1)
+          test ! -d alembic/versions || (echo "alembic/versions (legacy tree) must not exist" && exit 1)
+          test -d alembic_platform/versions || (echo "Missing alembic_platform/versions" && exit 1)
           test -d alembic_tenant/versions || (echo "Missing alembic_tenant/versions" && exit 1)
-          test -f alembic/env.py || (echo "Missing alembic/env.py" && exit 1)
+          test -f alembic_platform/env.py || (echo "Missing alembic_platform/env.py" && exit 1)
           test -f alembic_tenant/env.py || (echo "Missing alembic_tenant/env.py" && exit 1)
-          test -f alembic.ini || (echo "Missing alembic.ini" && exit 1)
+          test -f alembic_platform.ini || (echo "Missing alembic_platform.ini" && exit 1)
           test -f alembic_tenant.ini || (echo "Missing alembic_tenant.ini" && exit 1)
           echo "Alembic structure valid"
 
@@ -69,54 +71,32 @@ jobs:
           fi
           echo "Platform Alembic single head: $OUT"
 
-      - name: Check tenant heads (single or approved I14 POD pair)
+      - name: Check single head (tenant)
         run: |
           OUT=$(python -m alembic -c alembic_tenant.ini heads 2>&1) || {
             echo "Tenant Alembic heads command failed."
             echo "$OUT"
             exit 1
           }
-          HEAD_IDS=$(printf "%s\n" "$OUT" | sed -n 's/^\([A-Za-z0-9_]*\) (head).*/\1/p' | sort)
-          HEAD_COUNT=$(printf "%s\n" "$HEAD_IDS" | grep -c . || true)
-          APPROVED_POD_HEADS="$(printf '%s\n' i14_load_pod_evidence i14_load_pod_evidence_x5 | sort)"
-          if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
-            echo "Tenant Alembic single head: $OUT"
-          elif [ "$HEAD_IDS" = "$APPROVED_POD_HEADS" ]; then
-            echo "Tenant Alembic approved I14 POD split (2 heads; upgrade head forbidden — pin revision per docs/load_trip/POD_MIGRATION_TARGETS.md):"
-            echo "$OUT"
-          else
-            echo "Tenant Alembic must have exactly one head or the approved POD pair (found: ${HEAD_COUNT})"
+          HEAD_COUNT=$(printf "%s\n" "$OUT" | grep -c "(head)" || true)
+          if [ "$HEAD_COUNT" != "1" ]; then
+            echo "Tenant Alembic must have exactly one head (found: $HEAD_COUNT)"
             echo "$OUT"
             exit 1
           fi
+          echo "Tenant Alembic single head: $OUT"
 
       - name: Python compile check
         run: |
-          python -m compileall -q alembic/versions alembic_tenant/versions
+          python -m compileall -q alembic_platform/versions alembic_tenant/versions
           echo "Revision files compile"
 
-      - name: Guard platform revisions
+      - name: Migration boundary (ownership registry, AST analysis, legacy freeze)
         run: |
-          # Canonical platform DDL lives under alembic_platform/versions (alembic_platform.ini).
-          # Legacy alembic/versions may retain historical tenant-shaped migrations; do not use it for this guard.
-          if rg -n --hidden --no-ignore-vcs "op\.(create_table|drop_table|add_column|drop_column|create_foreign_key|create_index|drop_index|add_constraint|drop_constraint|alter_table|batch_alter_table)\s*\(\s*[\"'](drivers|loads|dispatch|payroll|settlements|hos|eld|equipment|trailers)" alembic_platform/versions 2>/dev/null; then
-            echo "Platform migrations appear to touch tenant business tables"
-            exit 1
-          fi
-          # Check for ForeignKey references to tenant tables
-          if rg -n --hidden --no-ignore-vcs "ForeignKey\s*\([\"'](drivers|loads|dispatch|payroll|settlements|hos|eld|equipment|trailers)\." alembic_platform/versions 2>/dev/null; then
-            echo "Platform migrations appear to reference tenant business tables via ForeignKey"
-            exit 1
-          fi
-          echo "Platform revisions look platform-only"
-
-      - name: Guard tenant revisions
-        run: |
-          if rg -n --hidden --no-ignore-vcs "(platform_tenants|platform_users|platform_subscriptions|reserved_slugs|plan_features|platform_)\b" alembic_tenant/versions 2>/dev/null; then
-            echo "Tenant migrations appear to touch platform control-plane tables"
-            exit 1
-          fi
-          echo "Tenant revisions look tenant-only"
+          # app/db/table_ownership.py is the single registry. Platform revisions may touch only Platform tables, Tenant
+          # revisions only Tenant tables, no cross-database foreign keys, unanalyzable operations need a pinned review,
+          # and the legacy alembic/ tree is frozen. Replaces the old name-regex guards.
+          python tools/check_migration_boundary.py
 
       - name: Guard forbid alembic stamp
         run: |

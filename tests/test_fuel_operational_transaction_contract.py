@@ -191,9 +191,9 @@ def test_bvd_and_nationwide_and_test_provider_same_json_keys() -> None:
 
 
 def test_missing_fields_serialize_as_null() -> None:
-    row = fuel_transaction_to_operational_out(_minimal_txn(driver_id=None, truck_id=None, product=None))
+    row = fuel_transaction_to_operational_out(_minimal_txn(person_id=None, truck_id=None, product=None))
     payload = row.model_dump(mode="json")
-    assert payload["driver_id"] is None
+    assert payload["person_id"] is None
     assert payload["truck_id"] is None
     assert payload["product"] is None
     assert payload["owner_operator_payee_id"] is None
@@ -284,7 +284,7 @@ async def test_processed_batch_operational_contract_bvd_and_nationwide() -> None
         assert bvd_rich["product_code_raw"] == "DF"
         assert bvd_rich["total_amount"] == "125.5000"
         assert bvd_sparse["product_code_raw"] is None
-        assert bvd_sparse["driver_id"] is None
+        assert bvd_sparse["person_id"] is None
         assert nw_sparse["total_amount"] is None
         assert nw_rich["product_code_raw"] == "DF"
         assert nw_rich["total_amount"] == "125.5000"

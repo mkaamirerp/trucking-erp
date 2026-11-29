@@ -40,12 +40,13 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 REQUIRES_TENANT_DB = not (
     os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
 )
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 
 SNAPSHOT_DTO_KEYS = {
@@ -129,7 +130,7 @@ async def _pick_load_ids(client: AsyncClient, n: int = 1) -> list[int]:
 
 
 async def _first_driver_truck_trailer(client: AsyncClient) -> tuple[int, int, int] | None:
-    dr = await client.get("/api/v1/drivers?limit=5", headers=AUTH_HEADERS)
+    dr = await client.get("/api/v1/people-roster?limit=5", headers=AUTH_HEADERS)
     tr = await client.get("/api/v1/trucks?page=1&size=5", headers=AUTH_HEADERS)
     rr = await client.get("/api/v1/trailers?page=1&size=5", headers=AUTH_HEADERS)
     if dr.status_code != 200 or tr.status_code != 200 or rr.status_code != 200:
@@ -260,7 +261,7 @@ async def _make_active_membership(
     )
     assert r.status_code == 201, r.text
     trip_id = int(r.json()["id"])
-    assign = {"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id}
+    assign = {"person_id": d_id, "truck_id": t_id, "trailer_id": r_id}
     assert (
         await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
@@ -792,7 +793,7 @@ class TestCustodyFoundationSlice1:
             await client.put(
                 f"/api/v1/trips/{trip_id}/assignment",
                 headers=AUTH_HEADERS,
-                json={"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id},
+                json={"person_id": d_id, "truck_id": t_id, "trailer_id": r_id},
             )
         ).status_code == 200
         act = await client.post(

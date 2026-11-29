@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.core.db_url import to_async_pg_url
 from app.models.tenant import AuditEvent, TenantAuditLog
-from app.services.people_workspace import list_people_maintenance_audit_entries
+from app.services.people_directory.audit import list_people_maintenance_audit_entries
 
 # Ensure SQLAlchemy registry includes relationship targets referenced by string name.
 import app.models.application_access_token  # noqa: F401

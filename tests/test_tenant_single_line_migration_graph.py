@@ -1,0 +1,79 @@
+"""Tenant Alembic graph: one root (tenant_baseline), one head, the pin agrees; the revision planner works on it."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+from scripts.tenant_revision_plan import (
+    RevisionPlanError,
+    assert_target_matches_history,
+    fuel_test_migrate_target,
+    migration_target_for_request,
+    upgrade_plan,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+PIN = "tenant_baseline"  # the head and the provisioning pin; a later Tenant migration moves both
+
+
+@pytest.fixture(scope="module")
+def script() -> ScriptDirectory:
+    return ScriptDirectory.from_config(Config(str(ROOT / "alembic_tenant.ini")))
+
+
+def test_exactly_one_head_and_one_root(script: ScriptDirectory) -> None:
+    assert script.get_heads() == [PIN] or len(script.get_heads()) == 1
+    assert script.get_bases() == ["tenant_baseline"]
+
+
+def test_settings_pin_is_the_head(script: ScriptDirectory) -> None:
+    from app.core.config import Settings
+
+    assert [Settings.model_fields["tenant_alembic_target_rev"].default] == script.get_heads()
+
+
+def test_empty_database_plan_runs_each_revision_once_and_ends_at_the_head(script: ScriptDirectory) -> None:
+    plan = upgrade_plan(script, None, "head")
+    assert plan[0] == "tenant_baseline" and plan[-1] == script.get_heads()[0]
+    assert len(plan) == len(set(plan)) == len(list(script.walk_revisions()))
+
+
+def test_head_request_resolves_and_explicit_target_is_validated(script: ScriptDirectory) -> None:
+    head = script.get_heads()[0]
+    assert migration_target_for_request(script, None, None) == "head"
+    assert migration_target_for_request(script, None, head) == head
+    assert migration_target_for_request(script, head, head) == head
+
+
+def test_same_revision_is_a_noop_plan(script: ScriptDirectory) -> None:
+    head = script.get_heads()[0]
+    assert assert_target_matches_history(script, head, head) == []
+
+
+def test_unknown_revision_is_refused(script: ScriptDirectory) -> None:
+    with pytest.raises(RevisionPlanError, match="unknown revision"):
+        assert_target_matches_history(script, None, "people_user_id_fmp")
+    with pytest.raises(RevisionPlanError, match="unknown revision"):
+        assert_target_matches_history(script, "pc01_payee_compensation", script.get_heads()[0])
+
+
+def test_fuel_test_target_is_the_single_head(script: ScriptDirectory) -> None:
+    head = script.get_heads()[0]
+    assert fuel_test_migrate_target(script, None) == head
+    assert fuel_test_migrate_target(script, head) == head
+
+
+def test_demo_clone_default_revision_is_the_head(script: ScriptDirectory) -> None:
+    from scripts.demo_clone_runner import DEFAULT_DEMO_CLONE_TENANT_REVISION
+
+    assert DEFAULT_DEMO_CLONE_TENANT_REVISION == script.get_heads()[0]
+
+
+def test_no_history_helper_modules_or_pending_directory_remain() -> None:
+    assert sorted(p.name for p in (ROOT / "alembic_tenant" / "versions").glob("*.py")) == ["tenant_baseline.py"]
+    assert not list((ROOT / "alembic_tenant").glob("*_ddl.py"))
+    assert not (ROOT / "alembic_tenant" / "pending").exists()

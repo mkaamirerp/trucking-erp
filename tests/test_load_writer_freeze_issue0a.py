@@ -1,7 +1,7 @@
 """Issue 0A — executable legacy writer freeze for generic Load create / PATCH.
 
 Contract A (reject): Load create accepts only status=draft; Load create/PATCH reject legacy operational
-statuses and any driver_id / truck_id / trailer_id with explicit 409 codes. Historical legacy rows stay
+statuses and any person_id / truck_id / trailer_id with explicit 409 codes. Historical legacy rows stay
 readable and commercially editable when status/assignment are omitted. Load writes never mint or cancel
 dispatch_trips.
 
@@ -55,15 +55,16 @@ from tests.support.integration_auth import (
 )
 from tests.support.legacy_dispatch_test_seed import seed_load_dispatched_legacy_state
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 REQUIRES_INTEGRATION = _PLACEHOLDER_PLATFORM_DB or not (
     os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
 )
 
-ASSIGNMENT_FIELDS = ("driver_id", "truck_id", "trailer_id")
+ASSIGNMENT_FIELDS = ("person_id", "truck_id", "trailer_id")
 
 
 def _code(exc: HTTPException) -> str | None:
@@ -303,7 +304,7 @@ class TestLegacyMintCancelReachability:
         assert 'source="seed"' not in seed
         assert "update_load" not in seed
         raw = (REPO_ROOT / "seed_dispatch.py").read_text()
-        for legacy in ("unassigned", "assigned", "dispatched", "driver_id", "truck_id", "trailer_id"):
+        for legacy in ("unassigned", "assigned", "dispatched", "person_id", "truck_id", "trailer_id"):
             assert legacy not in raw, legacy
 
 
@@ -315,7 +316,7 @@ class TestHistoricalReadModelUnit:
                 "id": 1,
                 "load_number": "HIST-1",
                 "status": legacy_status,
-                "driver_id": 5,
+                "person_id": 5,
                 "truck_id": 6,
                 "trip_number": "IKL10001",
                 "active_dispatch_trip_id": 42,
@@ -325,7 +326,7 @@ class TestHistoricalReadModelUnit:
         assert resp.status == legacy_status
         assert resp.trip_number == "IKL10001"
         assert resp.active_dispatch_trip_id == 42
-        assert resp.driver_id == 5
+        assert resp.person_id == 5
 
 
 def test_mark_ready_route_still_registered() -> None:
@@ -509,7 +510,7 @@ class TestLoadWriterFreezeHttp:
         )
         assert ok.status_code == 200, ok.text
         cv = ok.json()["concurrency_version"]
-        for bad in ({"status": "dispatched"}, {"status": "assigned"}, {"driver_id": 1, "truck_id": 1}):
+        for bad in ({"status": "dispatched"}, {"status": "assigned"}, {"person_id": 1, "truck_id": 1}):
             r = await client.patch(
                 f"/api/v1/loads/{lid}", headers=AUTH_HEADERS, json={**bad, "expected_concurrency_version": cv}
             )

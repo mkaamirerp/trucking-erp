@@ -37,6 +37,7 @@ from app.services.fuel_provider_catalog import (
 )
 from app.services.fuel_provider_connections import connection_to_out, create_connection, _store_secrets
 from app.utils import encryption as encryption_mod
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def test_catalog_contains_locked_providers_and_no_live_adapters() -> None:
@@ -386,17 +387,17 @@ def api_client():
 def test_catalog_api_driven_by_backend(api_client) -> None:
     _install_auth(api_client, role="TENANT_ADMIN")
     client = TestClient(api_client)
-    resp = client.get("/api/v1/fuel/providers", headers={"host": "pytest.truckerp.me"})
+    resp = client.get("/api/v1/fuel/providers", headers={"host": INTEGRATION_AUTH_HOST})
     assert resp.status_code == 200
     data = resp.json()
     assert [p["provider_code"] for p in data][0] == "BVD"
-    bvd = client.get("/api/v1/fuel/providers/BVD", headers={"host": "pytest.truckerp.me"})
+    bvd = client.get("/api/v1/fuel/providers/BVD", headers={"host": INTEGRATION_AUTH_HOST})
     assert bvd.status_code == 200
     methods = {m["connection_method"] for m in bvd.json()["connection_methods"] if m["selectable"]}
     assert "PDF_UPLOAD" in methods
     assert "REST_API" not in methods
     assert bvd.json()["unverified_connection_methods"] == []
-    wex = client.get("/api/v1/fuel/providers/WEX", headers={"host": "pytest.truckerp.me"})
+    wex = client.get("/api/v1/fuel/providers/WEX", headers={"host": INTEGRATION_AUTH_HOST})
     assert wex.status_code == 200
     assert wex.json()["supported_connection_methods"] == []
     assert "REST_API" in wex.json()["unverified_connection_methods"]
@@ -405,7 +406,7 @@ def test_catalog_api_driven_by_backend(api_client) -> None:
 def test_member_cannot_manage_test_or_sync(api_client, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_auth(api_client, role="TENANT_MEMBER")
     client = TestClient(api_client)
-    headers = {"host": "pytest.truckerp.me"}
+    headers = {"host": INTEGRATION_AUTH_HOST}
     assert client.get("/api/v1/fuel/providers", headers=headers).status_code == 403
     create = client.post(
         "/api/v1/fuel/provider-connections",
@@ -420,7 +421,7 @@ def test_member_cannot_manage_test_or_sync(api_client, monkeypatch: pytest.Monke
 
 def test_unauthenticated_fuel_routes_rejected(api_client) -> None:
     client = TestClient(api_client)
-    resp = client.get("/api/v1/fuel/providers", headers={"host": "pytest.truckerp.me"})
+    resp = client.get("/api/v1/fuel/providers", headers={"host": INTEGRATION_AUTH_HOST})
     assert resp.status_code in (401, 400, 403)
 
 
@@ -431,7 +432,7 @@ def test_get_connection_404_for_other_tenant(api_client, monkeypatch: pytest.Mon
         AsyncMock(return_value=None),
     )
     client = TestClient(api_client)
-    resp = client.get("/api/v1/fuel/provider-connections/99", headers={"host": "pytest.truckerp.me"})
+    resp = client.get("/api/v1/fuel/provider-connections/99", headers={"host": INTEGRATION_AUTH_HOST})
     assert resp.status_code == 404
 
 
@@ -487,7 +488,7 @@ def test_unverified_method_create_rejected_by_api(api_client) -> None:
     client = TestClient(api_client)
     resp = client.post(
         "/api/v1/fuel/provider-connections",
-        headers={"host": "pytest.truckerp.me"},
+        headers={"host": INTEGRATION_AUTH_HOST},
         json={"provider_code": "WEX", "connection_method": "REST_API", "fields": {"api_key": "k"}},
     )
     assert resp.status_code == 422

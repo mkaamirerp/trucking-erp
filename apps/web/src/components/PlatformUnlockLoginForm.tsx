@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminJson,
   PlatformAdminHttpError,
   PlatformAdminUnauthorizedError,
@@ -86,9 +86,9 @@ export default function PlatformUnlockLoginForm({
   const runCheckStatus = useCallback(async () => {
     setError(null);
     setLockState(null);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       signalPlatformAdminUnauthorized();
-      setError("Save a platform admin key in the header first.");
+      setError("Sign in to the platform first.");
       return;
     }
     const slug = tenantSlug.trim().toLowerCase();
@@ -122,9 +122,9 @@ export default function PlatformUnlockLoginForm({
   const submit = useCallback(async () => {
     setError(null);
     setResult(null);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       signalPlatformAdminUnauthorized();
-      setError("Save a platform admin key in the header first.");
+      setError("Sign in to the platform first.");
       return;
     }
     const slug = tenantSlug.trim().toLowerCase();

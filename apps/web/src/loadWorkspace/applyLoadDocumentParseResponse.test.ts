@@ -327,12 +327,12 @@ describe("buildLoadPersistParamsFromParseResponse", () => {
       hydrationReviewNotes: [],
     };
     const params = buildLoadPersistParamsFromParseResponse(emptyRes(), summary, {
-      driverId: 30,
+      personId: 30,
       truckId: 6,
       trailerAssetId: 2,
     });
     const json = buildWorkspaceDraftJson({ ...params, status: "draft" });
-    expect(json).toMatchObject({ driverId: 30, truckId: 6, trailerAssetId: 2 });
+    expect(json).toMatchObject({ personId: 30, truckId: 6, trailerAssetId: 2 });
   });
 });
 
@@ -560,7 +560,7 @@ describe("persistWorkspaceDraftAfterParse", () => {
       brokerLoadReference: "101",
       loadReferences: [{ kind: "po_number", value: "556", label: "PO #" }],
       rate: "1500",
-      driverId: 10,
+      personId: 10,
       truckId: 20,
       trailerAssetId: 30,
     };
@@ -573,7 +573,7 @@ describe("persistWorkspaceDraftAfterParse", () => {
         rate: 900,
       }),
       summary,
-      { driverId: 10, truckId: 20, trailerAssetId: 30 },
+      { personId: 10, truckId: 20, trailerAssetId: 30 },
     );
     expect(params.brokerId).toBe(99);
     expect(params.brokerNameSnapshot).toBe("Broker B");

@@ -15,8 +15,7 @@ from starlette.responses import JSONResponse, Response
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformTenant, TenantMembership
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
+from app.models.platform import PlatformTenant
 from app.utils.jwt_auth import get_token_from_request, decode_token, TokenType
 
 logger = logging.getLogger(__name__)
@@ -55,7 +54,6 @@ DEFAULT_ALLOW_PATHS: Set[str] = {
     "/api/v1/webhooks/gmail/pubsub",
     "/api/v1/webhooks/microsoft-graph",
     "/api/v1/auth/logout",  # no tenant/token needed; just clear cookies
-    "/api/v1/auth/reset-password",
     "/api/v1/auth/signup/plan-options",
     # /api/v1/tools/*: see tenant_middleware_allow_paths() — only in dev-like envs when routers are mounted
     # /api/v1/tools/db/* intentionally not allowed — requires tenant context
@@ -94,7 +92,7 @@ PUBLIC_AUTH_PATHS: Set[str] = {
 }
 
 # Prefix for applicant (invite-link token) routes: resolve tenant but skip membership (auth is token in query)
-APPLICANT_ROUTE_PREFIX = "/api/v1/driver-onboarding/applicant/"
+APPLICANT_ROUTE_PREFIX = "/api/v1/application-onboarding/applicant/"
 
 # Apex/marketing host has no tenant subdomain; session probes must still work. Tenant id comes only from the
 # signed JWT issued at login (not from client headers), same trust model as subdomain requests.
@@ -293,6 +291,16 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 log("forgot_password_main_domain")
                 return response
 
+        # Reset-password from main domain (no tenant): same pass-through as before; on a company host the tenant
+        # is resolved so tenant-mode tokens are looked up only in that company's tenant_users.
+        if path.rstrip("/") == "/api/v1/auth/reset-password":
+            slug_from_host = self._slug_from_host(request)
+            if slug_from_host is None and jwt_tenant_id is None:
+                response = await call_next(request)
+                set_request_id(response)
+                log("reset_password_main_domain")
+                return response
+
         # Login from marketing apex (no subdomain): tenant is chosen in the handler from email + memberships.
         if request.method == "POST" and path.rstrip("/") == "/api/v1/auth/login":
             slug_from_host = self._slug_from_host(request)
@@ -455,32 +463,16 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                         status_code=status.HTTP_401_UNAUTHORIZED,
                         detail="Not authenticated",
                     )
-                mode = getattr(row, "tenant_auth_mode", None) or "platform"
-                if tenant_uses_tenant_db_auth(mode):
-                    # JWT `sub` is tenant_users.id; TenantWorkspaceMember + session parity are enforced in
-                    # get_current_user (same tenant DB session as credential lookup). Avoid a second tenant
-                    # session here that can race or drift from deps.
-                    try:
-                        int(str(user_id))
-                    except (TypeError, ValueError):
-                        raise HTTPException(
-                            status_code=status.HTTP_401_UNAUTHORIZED,
-                            detail="Invalid session",
-                        ) from None
-                    return (int(row.id), row.slug)
-
-                membership = await session.scalar(
-                    select(TenantMembership).where(
-                        TenantMembership.user_id == user_id,
-                        TenantMembership.tenant_id == row.id,
-                        TenantMembership.status == "active",
-                    ).limit(1)
-                )
-                if not membership:
+                # JWT `sub` is tenant_users.id; workspace_status + session parity are enforced in
+                # get_current_user (same tenant DB session as credential lookup). Avoid a second tenant
+                # session here that can race or drift from deps.
+                try:
+                    int(str(user_id))
+                except (TypeError, ValueError):
                     raise HTTPException(
-                        status_code=status.HTTP_403_FORBIDDEN,
-                        detail="User does not have access to this tenant",
-                    )
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid session",
+                    ) from None
                 return (int(row.id), row.slug)
         except HTTPException:
             raise

@@ -1,0 +1,1491 @@
+{
+ "global_booking_broker_aliases": [],
+ "global_booking_broker_domains": [
+  {
+   "domain": "chrobinson.com",
+   "global_broker_id": 38,
+   "id": 5,
+   "is_active": true
+  },
+  {
+   "domain": "tql.com",
+   "global_broker_id": 39,
+   "id": 6,
+   "is_active": true
+  },
+  {
+   "domain": "jbhunt.com",
+   "global_broker_id": 40,
+   "id": 7,
+   "is_active": true
+  },
+  {
+   "domain": "echo.com",
+   "global_broker_id": 41,
+   "id": 8,
+   "is_active": true
+  },
+  {
+   "domain": "arrivelogistics.com",
+   "global_broker_id": 42,
+   "id": 9,
+   "is_active": true
+  },
+  {
+   "domain": "landstar.com",
+   "global_broker_id": 43,
+   "id": 10,
+   "is_active": true
+  },
+  {
+   "domain": "wwex.com",
+   "global_broker_id": 44,
+   "id": 11,
+   "is_active": true
+  },
+  {
+   "domain": "rxo.com",
+   "global_broker_id": 45,
+   "id": 12,
+   "is_active": true
+  },
+  {
+   "domain": "uber.com",
+   "global_broker_id": 46,
+   "id": 13,
+   "is_active": true
+  },
+  {
+   "domain": "hubgroup.com",
+   "global_broker_id": 47,
+   "id": 14,
+   "is_active": true
+  },
+  {
+   "domain": "modeglobal.com",
+   "global_broker_id": 48,
+   "id": 15,
+   "is_active": true
+  },
+  {
+   "domain": "armstrongtransport.com",
+   "global_broker_id": 49,
+   "id": 16,
+   "is_active": true
+  },
+  {
+   "domain": "itslogistics.com",
+   "global_broker_id": 50,
+   "id": 17,
+   "is_active": true
+  },
+  {
+   "domain": "scotlynn.com",
+   "global_broker_id": 51,
+   "id": 18,
+   "is_active": true
+  },
+  {
+   "domain": "ryantrans.com",
+   "global_broker_id": 52,
+   "id": 19,
+   "is_active": true
+  },
+  {
+   "domain": "coyote.com",
+   "global_broker_id": 53,
+   "id": 20,
+   "is_active": true
+  },
+  {
+   "domain": "globaltranz.com",
+   "global_broker_id": 54,
+   "id": 21,
+   "is_active": true
+  },
+  {
+   "domain": "bnsflogistics.com",
+   "global_broker_id": 55,
+   "id": 22,
+   "is_active": true
+  },
+  {
+   "domain": "trinitylogistics.com",
+   "global_broker_id": 56,
+   "id": 23,
+   "is_active": true
+  },
+  {
+   "domain": "schneider.com",
+   "global_broker_id": 57,
+   "id": 24,
+   "is_active": true
+  },
+  {
+   "domain": "knight-swift.com",
+   "global_broker_id": 58,
+   "id": 25,
+   "is_active": true
+  },
+  {
+   "domain": "werner.com",
+   "global_broker_id": 59,
+   "id": 26,
+   "is_active": true
+  },
+  {
+   "domain": "nfiindustries.com",
+   "global_broker_id": 60,
+   "id": 27,
+   "is_active": true
+  },
+  {
+   "domain": "ruan.com",
+   "global_broker_id": 61,
+   "id": 28,
+   "is_active": true
+  },
+  {
+   "domain": "usxpress.com",
+   "global_broker_id": 62,
+   "id": 29,
+   "is_active": true
+  },
+  {
+   "domain": "allenlund.com",
+   "global_broker_id": 63,
+   "id": 30,
+   "is_active": true
+  },
+  {
+   "domain": "megacorplogistics.com",
+   "global_broker_id": 64,
+   "id": 31,
+   "is_active": true
+  },
+  {
+   "domain": "spotinc.com",
+   "global_broker_id": 65,
+   "id": 32,
+   "is_active": true
+  },
+  {
+   "domain": "loadsmart.com",
+   "global_broker_id": 66,
+   "id": 33,
+   "is_active": true
+  },
+  {
+   "domain": "mybluegrace.com",
+   "global_broker_id": 67,
+   "id": 34,
+   "is_active": true
+  },
+  {
+   "domain": "redwoodlogistics.com",
+   "global_broker_id": 68,
+   "id": 35,
+   "is_active": true
+  },
+  {
+   "domain": "sekologistics.com",
+   "global_broker_id": 69,
+   "id": 36,
+   "is_active": true
+  },
+  {
+   "domain": "ascentgl.com",
+   "global_broker_id": 70,
+   "id": 37,
+   "is_active": true
+  },
+  {
+   "domain": "transportationinsight.com",
+   "global_broker_id": 71,
+   "id": 38,
+   "is_active": true
+  },
+  {
+   "domain": "kencogroup.com",
+   "global_broker_id": 72,
+   "id": 39,
+   "is_active": true
+  },
+  {
+   "domain": "sclogistics.com",
+   "global_broker_id": 73,
+   "id": 40,
+   "is_active": true
+  },
+  {
+   "domain": "matson.com",
+   "global_broker_id": 74,
+   "id": 41,
+   "is_active": true
+  },
+  {
+   "domain": "sunbelt.com",
+   "global_broker_id": 75,
+   "id": 42,
+   "is_active": true
+  }
+ ],
+ "global_booking_broker_known_senders": [
+  {
+   "email_normalized": "solutions@chrobinson.com",
+   "global_broker_id": 38,
+   "id": 5,
+   "is_active": true
+  },
+  {
+   "email_normalized": "customerservice@tql.com",
+   "global_broker_id": 39,
+   "id": 6,
+   "is_active": true
+  },
+  {
+   "email_normalized": "360carriersupport@jbhunt.com",
+   "global_broker_id": 40,
+   "id": 7,
+   "is_active": true
+  },
+  {
+   "email_normalized": "info@echo.com",
+   "global_broker_id": 41,
+   "id": 8,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@arrivelogistics.com",
+   "global_broker_id": 42,
+   "id": 9,
+   "is_active": true
+  },
+  {
+   "email_normalized": "trailercs@landstar.com",
+   "global_broker_id": 43,
+   "id": 10,
+   "is_active": true
+  },
+  {
+   "email_normalized": "customerservice@wwex.com",
+   "global_broker_id": 44,
+   "id": 11,
+   "is_active": true
+  },
+  {
+   "email_normalized": "rxosolutions@rxo.com",
+   "global_broker_id": 45,
+   "id": 12,
+   "is_active": true
+  },
+  {
+   "email_normalized": "shipper-support@uber.com",
+   "global_broker_id": 46,
+   "id": 13,
+   "is_active": true
+  },
+  {
+   "email_normalized": "hgisolutions@hubgroup.com",
+   "global_broker_id": 47,
+   "id": 14,
+   "is_active": true
+  },
+  {
+   "email_normalized": "solutions@modeglobal.com",
+   "global_broker_id": 48,
+   "id": 15,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@armstrongtransport.com",
+   "global_broker_id": 49,
+   "id": 16,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@itslogistics.com",
+   "global_broker_id": 50,
+   "id": 17,
+   "is_active": true
+  },
+  {
+   "email_normalized": "info@scotlynn.com",
+   "global_broker_id": 51,
+   "id": 18,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@ryantrans.com",
+   "global_broker_id": 52,
+   "id": 19,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carriersupport@coyote.com",
+   "global_broker_id": 53,
+   "id": 20,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@globaltranz.com",
+   "global_broker_id": 54,
+   "id": 21,
+   "is_active": true
+  },
+  {
+   "email_normalized": "info@bnsflogistics.com",
+   "global_broker_id": 55,
+   "id": 22,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@trinitylogistics.com",
+   "global_broker_id": 56,
+   "id": 23,
+   "is_active": true
+  },
+  {
+   "email_normalized": "logistics@schneider.com",
+   "global_broker_id": 57,
+   "id": 24,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@knight-swift.com",
+   "global_broker_id": 58,
+   "id": 25,
+   "is_active": true
+  },
+  {
+   "email_normalized": "logistics@werner.com",
+   "global_broker_id": 59,
+   "id": 26,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@nfiindustries.com",
+   "global_broker_id": 60,
+   "id": 27,
+   "is_active": true
+  },
+  {
+   "email_normalized": "solutions@ruan.com",
+   "global_broker_id": 61,
+   "id": 28,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@usxpress.com",
+   "global_broker_id": 62,
+   "id": 29,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@allenlund.com",
+   "global_broker_id": 63,
+   "id": 30,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@megacorplogistics.com",
+   "global_broker_id": 64,
+   "id": 31,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@spotinc.com",
+   "global_broker_id": 65,
+   "id": 32,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@loadsmart.com",
+   "global_broker_id": 66,
+   "id": 33,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@mybluegrace.com",
+   "global_broker_id": 67,
+   "id": 34,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@redwoodlogistics.com",
+   "global_broker_id": 68,
+   "id": 35,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@sekologistics.com",
+   "global_broker_id": 69,
+   "id": 36,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@ascentgl.com",
+   "global_broker_id": 70,
+   "id": 37,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@transportationinsight.com",
+   "global_broker_id": 71,
+   "id": 38,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@kencogroup.com",
+   "global_broker_id": 72,
+   "id": 39,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@sclogistics.com",
+   "global_broker_id": 73,
+   "id": 40,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@matson.com",
+   "global_broker_id": 74,
+   "id": 41,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ops@sunbelt.com",
+   "global_broker_id": 75,
+   "id": 42,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier.onboarding@chrobinson.com",
+   "global_broker_id": 38,
+   "id": 43,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrierrelations@tql.com",
+   "global_broker_id": 39,
+   "id": 44,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier_relations@jbhunt.com",
+   "global_broker_id": 40,
+   "id": 45,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier@echo.com",
+   "global_broker_id": 41,
+   "id": 46,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@arrivelogistics.com",
+   "global_broker_id": 42,
+   "id": 47,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrieronboarding@landstar.com",
+   "global_broker_id": 43,
+   "id": 48,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier@wwex.com",
+   "global_broker_id": 44,
+   "id": 49,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrieronboarding@rxo.com",
+   "global_broker_id": 45,
+   "id": 50,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier-onboarding@uber.com",
+   "global_broker_id": 46,
+   "id": 51,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@hubgroup.com",
+   "global_broker_id": 47,
+   "id": 52,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@modeglobal.com",
+   "global_broker_id": 48,
+   "id": 53,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier@armstrongtransport.com",
+   "global_broker_id": 49,
+   "id": 54,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carriercompliance@itslogistics.com",
+   "global_broker_id": 50,
+   "id": 55,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@scotlynn.com",
+   "global_broker_id": 51,
+   "id": 56,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@ryantrans.com",
+   "global_broker_id": 52,
+   "id": 57,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@coyote.com",
+   "global_broker_id": 53,
+   "id": 58,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier@globaltranz.com",
+   "global_broker_id": 54,
+   "id": 59,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@bnsflogistics.com",
+   "global_broker_id": 55,
+   "id": 60,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@trinitylogistics.com",
+   "global_broker_id": 56,
+   "id": 61,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@schneider.com",
+   "global_broker_id": 57,
+   "id": 62,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrier@knight-swift.com",
+   "global_broker_id": 58,
+   "id": 63,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@werner.com",
+   "global_broker_id": 59,
+   "id": 64,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@nfiindustries.com",
+   "global_broker_id": 60,
+   "id": 65,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@ruan.com",
+   "global_broker_id": 61,
+   "id": 66,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@usxpress.com",
+   "global_broker_id": 62,
+   "id": 67,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@allenlund.com",
+   "global_broker_id": 63,
+   "id": 68,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@megacorplogistics.com",
+   "global_broker_id": 64,
+   "id": 69,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@spotinc.com",
+   "global_broker_id": 65,
+   "id": 70,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@loadsmart.com",
+   "global_broker_id": 66,
+   "id": 71,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@mybluegrace.com",
+   "global_broker_id": 67,
+   "id": 72,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@redwoodlogistics.com",
+   "global_broker_id": 68,
+   "id": 73,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@sekologistics.com",
+   "global_broker_id": 69,
+   "id": 74,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@ascentgl.com",
+   "global_broker_id": 70,
+   "id": 75,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@transportationinsight.com",
+   "global_broker_id": 71,
+   "id": 76,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@kencogroup.com",
+   "global_broker_id": 72,
+   "id": 77,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@sclogistics.com",
+   "global_broker_id": 73,
+   "id": 78,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@matson.com",
+   "global_broker_id": 74,
+   "id": 79,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@sunbelt.com",
+   "global_broker_id": 75,
+   "id": 80,
+   "is_active": true
+  },
+  {
+   "email_normalized": "chrobinson@pay.com",
+   "global_broker_id": 38,
+   "id": 81,
+   "is_active": true
+  },
+  {
+   "email_normalized": "quickpay@tql.com",
+   "global_broker_id": 39,
+   "id": 82,
+   "is_active": true
+  },
+  {
+   "email_normalized": "icsss@jbhunt.com",
+   "global_broker_id": 40,
+   "id": 83,
+   "is_active": true
+  },
+  {
+   "email_normalized": "accountspayable@echo.com",
+   "global_broker_id": 41,
+   "id": 84,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@arrivelogistics.com",
+   "global_broker_id": 42,
+   "id": 85,
+   "is_active": true
+  },
+  {
+   "email_normalized": "compliance@landstar.com",
+   "global_broker_id": 43,
+   "id": 86,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@wwex.com",
+   "global_broker_id": 44,
+   "id": 87,
+   "is_active": true
+  },
+  {
+   "email_normalized": "homedeliveryhelp@rxo.com",
+   "global_broker_id": 45,
+   "id": 88,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ar-freight@uber.com",
+   "global_broker_id": 46,
+   "id": 89,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrierrelations@hubgroup.com",
+   "global_broker_id": 47,
+   "id": 90,
+   "is_active": true
+  },
+  {
+   "email_normalized": "carrierrelations@modeglobal.com",
+   "global_broker_id": 48,
+   "id": 91,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@armstrongtransport.com",
+   "global_broker_id": 49,
+   "id": 92,
+   "is_active": true
+  },
+  {
+   "email_normalized": "accounting@itslogistics.com",
+   "global_broker_id": 50,
+   "id": 93,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@scotlynn.com",
+   "global_broker_id": 51,
+   "id": 94,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@ryantrans.com",
+   "global_broker_id": 52,
+   "id": 95,
+   "is_active": true
+  },
+  {
+   "email_normalized": "accounting@coyote.com",
+   "global_broker_id": 53,
+   "id": 96,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@globaltranz.com",
+   "global_broker_id": 54,
+   "id": 97,
+   "is_active": true
+  },
+  {
+   "email_normalized": "accounting@bnsflogistics.com",
+   "global_broker_id": 55,
+   "id": 98,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@trinitylogistics.com",
+   "global_broker_id": 56,
+   "id": 99,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@schneider.com",
+   "global_broker_id": 57,
+   "id": 100,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@knight-swift.com",
+   "global_broker_id": 58,
+   "id": 101,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@werner.com",
+   "global_broker_id": 59,
+   "id": 102,
+   "is_active": true
+  },
+  {
+   "email_normalized": "accounting@nfiindustries.com",
+   "global_broker_id": 60,
+   "id": 103,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@ruan.com",
+   "global_broker_id": 61,
+   "id": 104,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@usxpress.com",
+   "global_broker_id": 62,
+   "id": 105,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@allenlund.com",
+   "global_broker_id": 63,
+   "id": 106,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@megacorplogistics.com",
+   "global_broker_id": 64,
+   "id": 107,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@spotinc.com",
+   "global_broker_id": 65,
+   "id": 108,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@loadsmart.com",
+   "global_broker_id": 66,
+   "id": 109,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@mybluegrace.com",
+   "global_broker_id": 67,
+   "id": 110,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@redwoodlogistics.com",
+   "global_broker_id": 68,
+   "id": 111,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@sekologistics.com",
+   "global_broker_id": 69,
+   "id": 112,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@ascentgl.com",
+   "global_broker_id": 70,
+   "id": 113,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@transportationinsight.com",
+   "global_broker_id": 71,
+   "id": 114,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@kencogroup.com",
+   "global_broker_id": 72,
+   "id": 115,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@sclogistics.com",
+   "global_broker_id": 73,
+   "id": 116,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@matson.com",
+   "global_broker_id": 74,
+   "id": 117,
+   "is_active": true
+  },
+  {
+   "email_normalized": "ap@sunbelt.com",
+   "global_broker_id": 75,
+   "id": 118,
+   "is_active": true
+  }
+ ],
+ "global_booking_brokers": [
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "C.H. Robinson",
+   "dot_number": "223879",
+   "id": 38,
+   "legal_name": "C.H. Robinson",
+   "mc_number": "140515",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "C.H. Robinson",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Total Quality Logistics (TQL)",
+   "dot_number": "713630",
+   "id": 39,
+   "legal_name": "Total Quality Logistics (TQL)",
+   "mc_number": "322198",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Total Quality Logistics (TQL)",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "J.B. Hunt (ICS)",
+   "dot_number": "228518",
+   "id": 40,
+   "legal_name": "J.B. Hunt (ICS)",
+   "mc_number": "191398",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "J.B. Hunt (ICS)",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Echo Global Logistics",
+   "dot_number": "1453986",
+   "id": 41,
+   "legal_name": "Echo Global Logistics",
+   "mc_number": "551221",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Echo Global Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Arrive Logistics",
+   "dot_number": "2516401",
+   "id": 42,
+   "legal_name": "Arrive Logistics",
+   "mc_number": "787104",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Arrive Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Landstar System",
+   "dot_number": "229158",
+   "id": 43,
+   "legal_name": "Landstar System",
+   "mc_number": "161989",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Landstar System",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Worldwide Express (WWEX)",
+   "dot_number": "781898",
+   "id": 44,
+   "legal_name": "Worldwide Express (WWEX)",
+   "mc_number": "347518",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Worldwide Express (WWEX)",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "RXO (formerly XPO)",
+   "dot_number": "1059437",
+   "id": 45,
+   "legal_name": "RXO (formerly XPO)",
+   "mc_number": "421374",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "RXO (formerly XPO)",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Uber Freight",
+   "dot_number": "2927233",
+   "id": 46,
+   "legal_name": "Uber Freight",
+   "mc_number": "987790",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Uber Freight",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Hub Group",
+   "dot_number": "496359",
+   "id": 47,
+   "legal_name": "Hub Group",
+   "mc_number": "260172",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Hub Group",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "MODE Global",
+   "dot_number": "312218",
+   "id": 48,
+   "legal_name": "MODE Global",
+   "mc_number": "198031",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "MODE Global",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Armstrong Transport Group",
+   "dot_number": "2237077",
+   "id": 49,
+   "legal_name": "Armstrong Transport Group",
+   "mc_number": "571219",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Armstrong Transport Group",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "ITS Logistics",
+   "dot_number": "1064434",
+   "id": 50,
+   "legal_name": "ITS Logistics",
+   "mc_number": "447424",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "ITS Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Scotlynn",
+   "dot_number": "2242138",
+   "id": 51,
+   "legal_name": "Scotlynn",
+   "mc_number": "676451",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Scotlynn",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Ryan Transportation",
+   "dot_number": "2241697",
+   "id": 52,
+   "legal_name": "Ryan Transportation",
+   "mc_number": "333246",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Ryan Transportation",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Coyote Logistics",
+   "dot_number": "2235439",
+   "id": 53,
+   "legal_name": "Coyote Logistics",
+   "mc_number": "561135",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Coyote Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "GlobalTranz",
+   "dot_number": "1138431",
+   "id": 54,
+   "legal_name": "GlobalTranz",
+   "mc_number": "461535",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "GlobalTranz",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "BNSF Logistics",
+   "dot_number": "1055539",
+   "id": 55,
+   "legal_name": "BNSF Logistics",
+   "mc_number": "441315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "BNSF Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Trinity Logistics",
+   "dot_number": "443315",
+   "id": 56,
+   "legal_name": "Trinity Logistics",
+   "mc_number": "241311",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Trinity Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Schneider Logistics",
+   "dot_number": "264158",
+   "id": 57,
+   "legal_name": "Schneider Logistics",
+   "mc_number": "246115",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Schneider Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Knight-Swift Logistics",
+   "dot_number": "1033431",
+   "id": 58,
+   "legal_name": "Knight-Swift Logistics",
+   "mc_number": "345339",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Knight-Swift Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Werner Logistics",
+   "dot_number": "1055539",
+   "id": 59,
+   "legal_name": "Werner Logistics",
+   "mc_number": "441315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Werner Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "NFI Industries",
+   "dot_number": "229158",
+   "id": 60,
+   "legal_name": "NFI Industries",
+   "mc_number": "161989",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "NFI Industries",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Ruan Logistics",
+   "dot_number": "228518",
+   "id": 61,
+   "legal_name": "Ruan Logistics",
+   "mc_number": "241311",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Ruan Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "U.S. Xpress Logistics",
+   "dot_number": "228518",
+   "id": 62,
+   "legal_name": "U.S. Xpress Logistics",
+   "mc_number": "345339",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "U.S. Xpress Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Allen Lund Company",
+   "dot_number": "228518",
+   "id": 63,
+   "legal_name": "Allen Lund Company",
+   "mc_number": "131315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Allen Lund Company",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "MegaCorp Logistics",
+   "dot_number": "2138431",
+   "id": 64,
+   "legal_name": "MegaCorp Logistics",
+   "mc_number": "661315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "MegaCorp Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Spot Logistics",
+   "dot_number": "2241697",
+   "id": 65,
+   "legal_name": "Spot Logistics",
+   "mc_number": "641315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Spot Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Loadsmart",
+   "dot_number": "2516401",
+   "id": 66,
+   "legal_name": "Loadsmart",
+   "mc_number": "841315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Loadsmart",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "BlueGrace Logistics",
+   "dot_number": "2516401",
+   "id": 67,
+   "legal_name": "BlueGrace Logistics",
+   "mc_number": "441315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "BlueGrace Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Redwood Logistics",
+   "dot_number": "2516401",
+   "id": 68,
+   "legal_name": "Redwood Logistics",
+   "mc_number": "141315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Redwood Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Seko Logistics",
+   "dot_number": "2516401",
+   "id": 69,
+   "legal_name": "Seko Logistics",
+   "mc_number": "621315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Seko Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Ascent Global Logistics",
+   "dot_number": "2516401",
+   "id": 70,
+   "legal_name": "Ascent Global Logistics",
+   "mc_number": "421315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Ascent Global Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Transportation Insight",
+   "dot_number": "2516401",
+   "id": 71,
+   "legal_name": "Transportation Insight",
+   "mc_number": "321315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Transportation Insight",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Kenco Group",
+   "dot_number": "2516401",
+   "id": 72,
+   "legal_name": "Kenco Group",
+   "mc_number": "121315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Kenco Group",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Saddle Creek Logistics",
+   "dot_number": "2516401",
+   "id": 73,
+   "legal_name": "Saddle Creek Logistics",
+   "mc_number": "021315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Saddle Creek Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Matson Logistics",
+   "dot_number": "2516401",
+   "id": 74,
+   "legal_name": "Matson Logistics",
+   "mc_number": "341315",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Matson Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  },
+  {
+   "canonical_status": "approved",
+   "created_at": "2026-04-24T05:44:26.479627+00:00",
+   "cvor_number": null,
+   "display_name": "Sunbelt Logistics",
+   "dot_number": "2516401",
+   "id": 75,
+   "legal_name": "Sunbelt Logistics",
+   "mc_number": "241311",
+   "merged_at": null,
+   "merged_into_global_broker_id": null,
+   "name": "Sunbelt Logistics",
+   "notes": null,
+   "updated_at": "2026-04-24T05:44:26.479627+00:00"
+  }
+ ]
+}

@@ -10,11 +10,13 @@ export const OPS = {
   EMAIL_LOAD: "/inbox",
   /** Load Intake — verify broker docs, KPIs, draft loads from email queues. */
   INTAKE: "/intake",
-  DRIVER_ONBOARDING_REVIEW: "/operations/driver-onboarding-review",
-  DRIVER_ONBOARDING_REVIEW_DETAIL: (id: number | string) => `/operations/driver-onboarding-review/${id}`,
+  APPLICATION_ONBOARDING_REVIEW: "/operations/application-onboarding-review",
+  APPLICATION_ONBOARDING_REVIEW_DETAIL: (id: number | string) => `/operations/application-onboarding-review/${id}`,
   /** People — maintained person master (directory + core edit). */
   PEOPLE: "/operations/people",
+  PEOPLE_DIRECTORY: "/operations/people/directory",
   PEOPLE_DETAIL: (id: number | string) => `/operations/people/${id}`,
+  PEOPLE_DETAIL_TAB: (id: number | string, tab: string) => `/operations/people/${id}/${tab}`,
   DISPATCH: "/dispatch",
   /** Trip (operational container) — read-only shell; member loads link to /loads/:id. */
   TRIPS: "/trips",
@@ -29,7 +31,6 @@ export const OPS = {
   BROKER_DETAIL: (id: number | string) => `/brokers/${id}`,
   LOADS: "/loads",
   /** Load Lab — isolated PDF extraction testing and audit (does not replace main load workspace). */
-  LOAD_LAB: "/loads/lab",
   /** Manual load creation — canonical workspace in create mode; then continue at LOAD_DETAIL. */
   LOAD_NEW: "/loads/new",
   /** Pre-promotion commercial workspace (DW-1 draft). */
@@ -40,11 +41,6 @@ export const OPS = {
   /** Load workspace with intake context (same page as LOAD_DETAIL, plus query). */
   LOAD_WORKSPACE_INTAKE: (loadId: number | string, emailThreadId: number | string) =>
     `/loads/${loadId}?intakeThread=${encodeURIComponent(String(emailThreadId))}`,
-  PAY_RUNS: "/payroll/pay-runs",
-  PAY_RUN_NEW: "/payroll/pay-runs/new",
-  PAY_RUN_DETAIL: (id: number | string) => `/payroll/pay-runs/${id}`,
-  PAY_PERIODS: "/payroll/pay-periods",
-  DOCUMENTS: "/payroll/documents",
   FUEL: "/fuel",
   FUEL_PROVIDERS: "/fuel/providers",
   FUEL_REVIEW: "/fuel/review",
@@ -75,7 +71,7 @@ export function loadWorkspaceRemountKey(pathname: string): string {
   return pathname;
 }
 
-/** Apex-only platform control plane (X-Platform-Admin-Key). */
+/** Apex-only platform control plane (platform admin session). */
 export const PLATFORM = {
   HOME: "/platform",
   TENANTS: "/platform/tenants",
@@ -94,9 +90,7 @@ export const USER = {
 export const ADMIN = {
   ROOT: "/admin",
   COMPANY_PROFILE: "/admin/company-profile",
-  USERS: "/admin/users",
   ROLES: "/admin/roles",
-  PAYROLL: "/admin/payroll",
   DISPATCH_NUMBERING: "/admin/dispatch-numbering",
   BROKER_INTAKE: "/admin/broker-intake",
   SETTINGS_EMAIL: "/admin/settings/email",

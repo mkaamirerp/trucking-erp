@@ -23,9 +23,14 @@ reset_signup_validate_email() {
 }
 
 # demo and ikl are protected even when RESET_SIGNUP_ALLOW_ACTIVE names them.
+# The only way through is the PIN plus typing the slug again; tools/reset_signup.sh then sets
+# RESET_SIGNUP_PROTECTED_CONFIRMED to that exact slug for this run.
 reset_signup_assert_not_protected() {
   slug="$1"
   db_name="$2"
+  if [ -n "${RESET_SIGNUP_PROTECTED_CONFIRMED:-}" ] && [ "${RESET_SIGNUP_PROTECTED_CONFIRMED}" = "$slug" ]; then
+    return 0
+  fi
   case "$slug" in
     demo|ikl)
       reset_signup_refuse "Refusing protected production tenant slug '${slug}'."
@@ -46,4 +51,14 @@ reset_signup_assert_active_allowed() {
   if [ "$status" = "ACTIVE" ] && [ "$allow" != "$slug" ]; then
     reset_signup_refuse "Refusing active tenant '${slug}'. Set RESET_SIGNUP_ALLOW_ACTIVE=${slug} to identify it explicitly. demo and ikl stay protected."
   fi
+}
+
+# PIN gate. Only the SHA-256 of the PIN is stored here. This stops accidental runs; it is not a secret
+# from anyone who can read the repository.
+RESET_SIGNUP_PIN_SHA256="23aadc4582d4f5ac48582b5d13eb24851e581ba3bde3a4b504c74bff8d445646"
+
+reset_signup_pin_ok() {
+  [ -n "${1:-}" ] || return 1
+  got=$(printf '%s' "$1" | sha256sum | cut -d ' ' -f 1)
+  [ "$got" = "$RESET_SIGNUP_PIN_SHA256" ]
 }

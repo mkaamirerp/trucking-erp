@@ -57,7 +57,7 @@ class FuelFinancialResponsibilityResult:
     reason: str
     category: str
     ownership_type: str | None = None
-    driver_id_snapshot: int | None = None
+    person_id_snapshot: int | None = None
     oo_pricing: OoFuelPricingResult | None = None
     company_retained_discount_per_unit: Decimal | None = None
     provenance: dict[str, Any] = field(default_factory=dict)
@@ -155,7 +155,7 @@ def resolve_owner_operator_responsibility(
     *,
     category: str,
     owner_operator_payee_id: int | None,
-    driver_id_snapshot: int | None,
+    person_id_snapshot: int | None,
     pump_unit_price: Any = None,
     quantity: Any = None,
     provider_discount_per_unit: Any = None,
@@ -173,7 +173,7 @@ def resolve_owner_operator_responsibility(
             reason="MISSING_OWNER_OPERATOR_PAYEE",
             category=cat,
             ownership_type="owner_operator",
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             provenance={"policy": "owner_operator", "driver_not_payee": True},
         )
     if cat == CATEGORY_UNMAPPED:
@@ -184,7 +184,7 @@ def resolve_owner_operator_responsibility(
             reason="UNMAPPED_CATEGORY",
             category=cat,
             ownership_type="owner_operator",
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             provenance={"policy": "owner_operator"},
         )
     if cat == CATEGORY_CASH_ADVANCE:
@@ -195,7 +195,7 @@ def resolve_owner_operator_responsibility(
             reason="OO_CASH_ADVANCE",
             category=cat,
             ownership_type="owner_operator",
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             provenance={"policy": "owner_operator", "driver_not_payee": True},
         )
     if cat in {CATEGORY_TOLL, CATEGORY_LUMPER, CATEGORY_SCALE, CATEGORY_PARKING}:
@@ -206,7 +206,7 @@ def resolve_owner_operator_responsibility(
             reason="CROSS_MODULE_POLICY_NOT_LOCKED",
             category=cat,
             ownership_type="owner_operator",
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             provenance={"policy": "owner_operator"},
         )
     if cat == CATEGORY_REPAIR_OR_SERVICE:
@@ -217,7 +217,7 @@ def resolve_owner_operator_responsibility(
             reason="OO_REPAIR_OR_SERVICE_DEFAULT",
             category=cat,
             ownership_type="owner_operator",
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             provenance={"policy": "owner_operator"},
         )
     if cat in {CATEGORY_FUEL, CATEGORY_DEF, CATEGORY_PRODUCT_PURCHASE}:
@@ -242,7 +242,7 @@ def resolve_owner_operator_responsibility(
                 reason=pricing.reason or pricing.status,
                 category=cat,
                 ownership_type="owner_operator",
-                driver_id_snapshot=driver_id_snapshot,
+                person_id_snapshot=person_id_snapshot,
                 oo_pricing=pricing,
                 provenance={"policy": "owner_operator", "oo_pricing_status": pricing.status},
             )
@@ -257,7 +257,7 @@ def resolve_owner_operator_responsibility(
             reason="OO_FUEL_PRODUCT_PRICED",
             category=cat,
             ownership_type="owner_operator",
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             oo_pricing=pricing,
             company_retained_discount_per_unit=retained,
             provenance={
@@ -272,7 +272,7 @@ def resolve_owner_operator_responsibility(
         reason="UNKNOWN_CATEGORY",
         category=cat,
         ownership_type="owner_operator",
-        driver_id_snapshot=driver_id_snapshot,
+        person_id_snapshot=person_id_snapshot,
         provenance={"policy": "owner_operator"},
     )
 
@@ -283,7 +283,7 @@ def resolve_fuel_financial_responsibility(
     truck_id: int | None,
     at: datetime | None,
     ownership_history_rows: Sequence[Mapping[str, Any]] = (),
-    driver_id_snapshot: int | None = None,
+    person_id_snapshot: int | None = None,
     is_company_driver: bool | None = None,
     pump_unit_price: Any = None,
     quantity: Any = None,
@@ -312,7 +312,7 @@ def resolve_fuel_financial_responsibility(
             responsible_payee_id=None,
             reason=ownership.review_reason or ownership.status,
             category=cat,
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             provenance={"ownership_resolution": ownership.status},
         )
 
@@ -327,7 +327,7 @@ def resolve_fuel_financial_responsibility(
         return resolve_owner_operator_responsibility(
             category=cat,
             owner_operator_payee_id=payee_int,
-            driver_id_snapshot=driver_id_snapshot,
+            person_id_snapshot=person_id_snapshot,
             pump_unit_price=pump_unit_price,
             quantity=quantity,
             provider_discount_per_unit=provider_discount_per_unit,
@@ -344,7 +344,7 @@ def resolve_fuel_financial_responsibility(
         reason="UNKNOWN_OWNERSHIP_TYPE",
         category=cat,
         ownership_type=ownership_type or None,
-        driver_id_snapshot=driver_id_snapshot,
+        person_id_snapshot=person_id_snapshot,
         provenance={"ownership_type": ownership_type},
     )
 

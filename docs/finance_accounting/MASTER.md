@@ -1,0 +1,23 @@
+# Finance / Accounting — MASTER
+
+> **TruckERP constitutional compliance:** This MASTER is governed by the [Five Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
+>
+> **Module-specific application:** Finance owns its accounting postings and reconciliations; consume authorized source documents and settled amounts with unambiguous tenant/source references. Preserve finalized ledgers and audit adjustments; no independent edits to Fuel/Toll/HR source transactions or Payroll settlement history.
+
+
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
+**Status (2026-11-16):** AR, AP, invoicing, factoring, broker deposits and reconciliation are **not designed yet**. This file starts with the one rule that already applies. Open work: root `TODO.md` only.
+
+Related: pay stubs and settlements — [`../payroll_settlements/MASTER.md`](../payroll_settlements/MASTER.md); load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5.
+
+**Lease/rental company payments (owner decision 2026-11-18; future, not built):** Fleet classifications `company`, `leased`, `rental` incur **company-paid operating expenses** regardless of legal title; `owner_operator` operating expenses belong to the O/O settlement. In addition, leased/rented units require the company to pay the provider on the actual contract's schedule. Payroll/payment management tracks provider/payee, amount, due date, paid date and reference; Finance/AP payment execution and reconciliation remain undesigned. These are separate company obligations, not wages or O/O settlement deductions. Preserve provider/contract and payment audit history; no automatic payment capability is claimed. See [Fleet documentation](../assets_fleet/README.md) and [Payroll MASTER](../payroll_settlements/MASTER.md).
+
+---
+
+## 1. Company contact on business documents
+
+- Invoices, pay stubs and every company-facing PDF use **only** the company's own profile in its company database (`company_profile`): `legal_name`, `address_street`, `address_city`, `address_region`, `address_postal`, `address_country`, `company_phone`, `company_email`.
+- **Never** the owner's or a user's personal contact (`platform_users`, onboarding payloads).
+- A document is **blocked** if any of those fields is missing. Code: `app/services/company_contact.py` `get_canonical_company_contact_for_documents` (`is_document_ready`, `missing_fields`); every document generator must use it.
+- Code today: no invoice or pay-stub generator exists yet. `GET /api/v1/admin/company-profile` reads only `company_profile` and borrows nothing from the owner.

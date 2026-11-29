@@ -1,0 +1,9 @@
+# Rename 5 of 7 — entitlement driver_documents → people_documents; Casbin people.driver_documents → people.documents (sheet #6) + DEPLOY of renames 1-5
+
+- Branch `people-slice-1`; code commit `8a33c7152411c6c6aa870a84fc10cf9dc0100e91` (report is a second commit).
+- Changed: entitlement key/function in `app/deps/entitlements.py` (`require_people_documents_entitlement`) and `app/routers/people_documents.py:45`; Casbin object in `policy_prospective.csv` (5 rows), `modules/people.py`, `routes.py` (route bindings + entitlement arg), `matrix_items.py`; `DECISION_REPORT.md` names updated. Entitlement is a code-only string (no DB/plan row stores it). The DB table was already renamed earlier; `scripts/db_full_audit.sh` still lists old table names (left alone).
+- Deviation: DECISION_REPORT.md was NOT regenerated — the committed file was already out of sync with its generator (drivers/payroll/fleet lines), so regeneration would add unrelated changes. Only the names were replaced (sort order checked).
+- Verified: no `driver_documents` left in app/ (except alembic/docs/scripts); route smoke identical (448/444, hash 7f0f38e8b699); 8 authz/rbac/people-document test files: 7 failed / 142 passed, identical to baseline (7 pre-existing failures, left alone).
+- DEPLOYED to this server (renames 1-5): web build OK, API + nginx images rebuilt, `up -d`, `docker image prune -f`, API healthz ok, new bundle has "Access Policies", API has `people_directory.py`. 9.4 GB free.
+- Stale docs for owner: docs/rbac/* (prospective inventory, route checklist, issue register) still show `people.driver_documents` / `driver_documents`.
+- Decision for owner: 1. Please check on demo (hard-refresh): People → a person → Documents tab (list, preview a file, upload); Admin menu "Access Policies" (/admin/roles); People list/detail edit; a person's work-details panel. OK to start rename 6 (Casbin people.driver_profile → people.credentials)?

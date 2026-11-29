@@ -33,12 +33,12 @@ export function custodyStatusLabel(snapshot: LoadCustodySnapshot | null | undefi
   return `Custody: ${snapshot.custody_owner}`;
 }
 
-export function tripEligibleForCustody(trip: Pick<TripDetail, "status" | "cancelled_at" | "driver_id" | "truck_id" | "trailer_id">): boolean {
+export function tripEligibleForCustody(trip: Pick<TripDetail, "status" | "cancelled_at" | "person_id" | "truck_id" | "trailer_id">): boolean {
   if (trip.cancelled_at) return false;
   const status = (trip.status || "").toLowerCase();
   if (status !== "assigned" && status !== "in_progress") return false;
   if (trip.trailer_id == null) return false;
-  if (status === "assigned" && (trip.driver_id == null || trip.truck_id == null)) return false;
+  if (status === "assigned" && (trip.person_id == null || trip.truck_id == null)) return false;
   return true;
 }
 

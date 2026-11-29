@@ -20,7 +20,7 @@ describe("parseReparseOtherLoadMatch", () => {
               delivery: "Montreal, QC",
               trip_id: null,
               trip_status: null,
-              driver_id: 5,
+              person_id: 5,
               truck_id: null,
               trailer_id: null,
             },
@@ -30,7 +30,7 @@ describe("parseReparseOtherLoadMatch", () => {
     );
     const parsed = parseReparseOtherLoadMatch(err);
     expect(parsed?.candidates[0]?.pickup).toBe("Toronto, ON");
-    expect(parsed?.candidates[0]?.driver_id).toBe(5);
+    expect(parsed?.candidates[0]?.person_id).toBe(5);
   });
 
   it("returns null for plain string detail", () => {

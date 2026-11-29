@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from app.schemas.load import LoadCreate, LoadResponse, LoadUpdate
 from app.services.load_operational_references import sanitize_load_operational_references
 from app.services.loads import _load_data_from_payload
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
@@ -231,7 +232,7 @@ class TestLoadOperationalReferencesApi:
         clear_current_user_and_tenant_overrides(app)
 
     async def test_create_get_patch_references_lifecycle(self, client, override_auth_tenant) -> None:
-        headers = {"host": "pytest.truckerp.me"}
+        headers = {"host": INTEGRATION_AUTH_HOST}
         refs = [
             {"kind": "po_number", "value": "PO-KEEP", "label": "PO #", "confidence": "high"},
             {"kind": "pickup_number", "value": "PU-9"},

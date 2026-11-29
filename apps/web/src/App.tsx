@@ -1,16 +1,12 @@
 import { Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { lazy, Suspense } from "react";
 import Layout from "./components/Layout";
-import PayPeriodsPage from "./pages/PayPeriodsPage";
-import PayRunsPage from "./pages/PayRunsPage";
-import PayRunNewPage from "./pages/PayRunNewPage";
-import PayRunDetailPage from "./pages/PayRunDetailPage";
-import DocumentsPage from "./pages/DocumentsPage";
 import LandingPage from "./pages/LandingPage";
 import SignupPage from "./pages/SignupPage";
 import WorkspaceIntakePage from "./pages/WorkspaceIntakePage";
 import CompanySetupPage from "./pages/CompanySetupPage";
 import LoginPage from "./pages/LoginPage";
+import { TenantGatedLogin } from "./components/TenantGatedLogin";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -25,17 +21,16 @@ import TripWorkspacePage from "./pages/TripWorkspacePage";
 import TripContainerPage from "./pages/trip-container/TripContainerPage";
 import TripsListPage from "./pages/TripsListPage";
 import FutureMovementPlansPage from "./pages/FutureMovementPlansPage";
-import LoadLabPage from "./pages/LoadLabPage";
-import DriverOnboardingAdminListPage from "./pages/DriverOnboardingAdminListPage";
-import DriverOnboardingAdminDetailPage from "./pages/DriverOnboardingAdminDetailPage";
+import ApplicationOnboardingAdminListPage from "./pages/ApplicationOnboardingAdminListPage";
+import ApplicationOnboardingAdminDetailPage from "./pages/ApplicationOnboardingAdminDetailPage";
 import PeopleWorkspacePage from "./pages/PeopleWorkspacePage";
 import OnboardingApplicantPage from "./pages/OnboardingApplicantPage";
+import PeopleDocumentUploadPage from "./pages/PeopleDocumentUploadPage";
 const DlCapturePage = lazy(() => import("./pages/DlCapturePage"));
 import ToolsDiagnosticsPage from "./pages/ToolsDiagnosticsPage";
 import AdminLayout from "./components/AdminLayout";
 import AdminCompanyProfilePage from "./pages/AdminCompanyProfilePage";
-import AdminUsersPage from "./pages/AdminUsersPage";
-import AdminRolesPage from "./pages/AdminRolesPage";
+import AccessPoliciesPage from "./pages/AccessPoliciesPage";
 import AdminPlaceholderPage from "./pages/AdminPlaceholderPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
 import AddWorkspacePage from "./pages/AddWorkspacePage";
@@ -67,9 +62,9 @@ import PlatformLoginFailuresPage from "./pages/PlatformLoginFailuresPage";
 import PlatformUnlockLoginPage from "./pages/PlatformUnlockLoginPage";
 import PlatformGlobalBookingBrokersPage from "./pages/PlatformGlobalBookingBrokersPage";
 
-function RedirectDriverOnboardingDetail() {
+function RedirectApplicationOnboardingDetail() {
   const { id } = useParams<{ id: string }>();
-  return <Navigate to={`/operations/driver-onboarding-review/${id ?? ""}`} replace />;
+  return <Navigate to={`/operations/application-onboarding-review/${id ?? ""}`} replace />;
 }
 
 function App() {
@@ -78,6 +73,8 @@ function App() {
   const location = useLocation();
 
   const isAppRoute =
+    /^\/company-setup/.test(location.pathname) ||
+    /^\/account-setup/.test(location.pathname) ||
     /^\/payroll\//.test(location.pathname) ||
     /^\/dashboard/.test(location.pathname) ||
     /^\/dispatch/.test(location.pathname) ||
@@ -144,9 +141,9 @@ function App() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/signup" element={<SignupPage />} />
-      <Route path="/signup/*" element={<SignupPage />} />
-      <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<Navigate to="/workspace-intake" replace />} />
+      <Route path="/signup/*" element={<Navigate to="/workspace-intake" replace />} />
+      <Route path="/login" element={<TenantGatedLogin />} />
       <Route path="/workspace-intake" element={<WorkspaceIntakePage />} />
       <Route path="/create-workspace" element={<SignupPage publicWorkspaceEntry />} />
       <Route path="/add-workspace" element={<AddWorkspacePage />} />
@@ -154,6 +151,7 @@ function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />
       <Route path="/onboarding" element={<OnboardingApplicantPage />} />
+      <Route path="/people-document-upload" element={<PeopleDocumentUploadPage />} />
       <Route
         path="/dl-capture/:token"
         element={
@@ -236,14 +234,6 @@ function App() {
           </Layout>
         }
       />
-      <Route
-        path="/loads/lab"
-        element={
-          <Layout>
-            <LoadLabPage />
-          </Layout>
-        }
-      />
       <Route path="/loads/new" element={<LoadWorkspacePageRoute />} />
       <Route path="/loads/draft/:draftId" element={<LoadWorkspacePageRoute />} />
       <Route path="/loads/:id" element={<LoadWorkspacePageRoute />} />
@@ -287,49 +277,9 @@ function App() {
           </Layout>
         }
       />
-      <Route
-        path="/payroll/pay-periods"
-        element={
-          <Layout>
-            <PayPeriodsPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/pay-runs"
-        element={
-          <Layout>
-            <PayRunsPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/pay-runs/new"
-        element={
-          <Layout>
-            <PayRunNewPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/pay-runs/:id"
-        element={
-          <Layout>
-            <PayRunDetailPage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/payroll/documents"
-        element={
-          <Layout>
-            <DocumentsPage />
-          </Layout>
-        }
-      />
       <Route path="/operations/people/*" element={<Layout><PeopleWorkspacePage /></Layout>} />
-      <Route path="/operations/driver-onboarding-review" element={<Layout><DriverOnboardingAdminListPage /></Layout>} />
-      <Route path="/operations/driver-onboarding-review/:id" element={<Layout><DriverOnboardingAdminDetailPage /></Layout>} />
+      <Route path="/operations/application-onboarding-review" element={<Layout><ApplicationOnboardingAdminListPage /></Layout>} />
+      <Route path="/operations/application-onboarding-review/:id" element={<Layout><ApplicationOnboardingAdminDetailPage /></Layout>} />
       <Route
         path="/fuel"
         element={
@@ -425,9 +375,11 @@ function App() {
           </Layout>
         }
       />
-      {/* Redirect legacy /admin/driver-onboarding to operations namespace */}
-      <Route path="/admin/driver-onboarding" element={<Navigate to={OPS.DRIVER_ONBOARDING_REVIEW} replace />} />
-      <Route path="/admin/driver-onboarding/:id" element={<RedirectDriverOnboardingDetail />} />
+      {/* Redirect legacy /admin/driver-onboarding and the old /operations/driver-onboarding-review (bookmarks) to the current review screen */}
+      <Route path="/admin/driver-onboarding" element={<Navigate to={OPS.APPLICATION_ONBOARDING_REVIEW} replace />} />
+      <Route path="/admin/driver-onboarding/:id" element={<RedirectApplicationOnboardingDetail />} />
+      <Route path="/operations/driver-onboarding-review" element={<Navigate to={OPS.APPLICATION_ONBOARDING_REVIEW} replace />} />
+      <Route path="/operations/driver-onboarding-review/:id" element={<RedirectApplicationOnboardingDetail />} />
       {/* Tenant Admin (config) shell — company profile, users, settings. Role-gated. */}
       <Route
         path="/admin"
@@ -439,9 +391,7 @@ function App() {
       >
         <Route index element={<Navigate to="/admin/company-profile" replace />} />
         <Route path="company-profile" element={<AdminCompanyProfilePage />} />
-        <Route path="users" element={<AdminUsersPage />} />
-        <Route path="roles" element={<AdminRolesPage />} />
-        <Route path="payroll" element={<AdminPlaceholderPage title="Payroll Settings" description="Payroll configuration and defaults." />} />
+        <Route path="roles" element={<AccessPoliciesPage />} />
         <Route path="dispatch-numbering" element={<AdminDispatchNumberingPage />} />
         <Route path="broker-intake" element={<AdminBrokerIntakePage />} />
         <Route path="settings/email" element={<AdminEmailConfigPage />} />

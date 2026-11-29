@@ -1,10 +1,10 @@
 /**
- * Operator-only: recent login failures from platform DB (X-Platform-Admin-Key).
+ * Operator-only: recent login failures from platform DB.
  * Key UX lives in PlatformShellLayout; API calls use platformAdminJson.
  */
 import { useCallback, useState } from "react";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminJson,
   PlatformAdminHttpError,
   PlatformAdminUnauthorizedError,
@@ -44,7 +44,7 @@ export default function PlatformLoginFailuresPage() {
   const fetchRows = useCallback(async () => {
     setError(null);
     setLoading(true);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       setRows(null);
       setLoading(false);
       signalPlatformAdminUnauthorized();
@@ -81,8 +81,7 @@ export default function PlatformLoginFailuresPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-white">Login failures</h1>
         <p className="mt-1 text-sm text-slate-400">
-          Correlates with API logs <code className="text-slate-300">event=login_failed</code>. Requires{" "}
-          <code className="text-slate-300">PLATFORM_ADMIN_API_KEY</code> on the API.
+          Correlates with API logs <code className="text-slate-300">event=login_failed</code>.
         </p>
       </div>
 

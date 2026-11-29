@@ -178,6 +178,24 @@ async def send_otp_email_for_purpose(to: str, otp: str, *, purpose: str) -> None
     await send_otp_email(to, otp)
 
 
+async def send_workspace_intake_owner_sign_in_links_email(*, to: str, login_urls: list[str]) -> None:
+    """Email existing workspace owner their company sign-in URL(s) — never shown on the public intake form."""
+    urls = [u.strip() for u in login_urls if (u or "").strip()]
+    if not urls:
+        return
+    subject = "Your TruckERP company sign-in link"
+    lines = [
+        "Hi,",
+        "",
+        "You already have a TruckERP company on file. Use the link below to sign in to your company workspace.",
+        "Company sign-in is not available on truckerp.me — use your company web address only.",
+        "",
+    ]
+    lines.extend(urls)
+    lines.extend(["", "If you did not request this, you can ignore this email."])
+    await send_email(to=to, subject=subject, body="\n".join(lines), category="required")
+
+
 async def send_workspace_intake_continue_email(*, to: str, continue_url: str) -> None:
     """One-time link to open full workspace signup (expires in 24 hours per intake row)."""
     subject = "Continue creating your TruckERP workspace"

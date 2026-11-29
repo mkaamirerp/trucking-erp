@@ -25,8 +25,15 @@ def _make_request(headers: dict[str, str]) -> Request:
 
 
 def test_verify_otp_logs_exception_and_returns_500(caplog: pytest.LogCaptureFixture) -> None:
-    payload = VerifyOTPRequest(email="user@example.com", otp="123456")
-    request = _make_request({"host": "test.local"})
+    from datetime import timedelta
+
+    from app.utils.signup_tokens import PURPOSE_DRAFT, encode_signup_token
+
+    payload = VerifyOTPRequest(
+        email="user@example.com", otp="123456", password="password123456", confirm_password="password123456"
+    )
+    draft = encode_signup_token(PURPOSE_DRAFT, {"email": "user@example.com", "workspace_slug": "acme"}, timedelta(minutes=5))
+    request = _make_request({"host": "test.local", "cookie": f"wi_draft={draft}"})
     response = Response()
     db = AsyncMock()
     db.scalar.side_effect = RuntimeError("boom")

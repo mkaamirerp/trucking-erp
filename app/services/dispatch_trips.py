@@ -176,7 +176,7 @@ async def _upsert_trip_and_membership(
             job_type=d_trip.job_type,
             trailer_move_id=d_trip.trailer_move_id,
             legacy_dispatch_trip_id=d_trip.id,
-            driver_id=load.driver_id,
+            person_id=load.person_id,
             truck_id=load.truck_id,
             trailer_id=load.trailer_id,
             assigned_at=d_trip.assigned_at,
@@ -190,7 +190,7 @@ async def _upsert_trip_and_membership(
         container.status = d_trip.status
         container.job_type = d_trip.job_type
         container.trailer_move_id = d_trip.trailer_move_id
-        container.driver_id = load.driver_id
+        container.person_id = load.person_id
         container.truck_id = load.truck_id
         container.trailer_id = load.trailer_id
         container.updated_at = now

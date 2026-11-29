@@ -12,7 +12,7 @@ import { OPS } from "@/routes";
 
 type Props = {
   load: Load;
-  drivers: { id: number; first_name: string; last_name: string }[];
+  drivers: { id: number; person_id?: number | null; first_name: string; last_name: string }[];
   trucks: { id: number; unit_number?: string | null }[];
   trailers: { id: number; unit_number?: string | null }[];
   onClose: () => void;
@@ -31,7 +31,7 @@ export default function FollowUpDispatchDialog({
   const [terminals, setTerminals] = useState<TerminalOption[]>([]);
   const [terminalId, setTerminalId] = useState<number | "">("");
   const [plannedDate, setPlannedDate] = useState("");
-  const [driverId, setDriverId] = useState<number | "">("");
+  const [personId, setPersonId] = useState<number | "">("");
   const [truckId, setTruckId] = useState<number | "">("");
   const [trailerId, setTrailerId] = useState<number | "">("");
   const [busy, setBusy] = useState(false);
@@ -52,7 +52,7 @@ export default function FollowUpDispatchDialog({
     origin_kind: "follow_up_inbound",
     pickup_terminal_id: terminalId === "" ? null : terminalId,
     planned_start_at: plannedDate ? new Date(plannedDate).toISOString() : null,
-    driver_id: driverId === "" ? null : driverId,
+    person_id: personId === "" ? null : personId,
     truck_id: truckId === "" ? null : truckId,
     trailer_id: trailerId === "" ? null : trailerId,
     lines: [line],
@@ -73,7 +73,7 @@ export default function FollowUpDispatchDialog({
   };
 
   const assignAndSave = async () => {
-    if (driverId === "") {
+    if (personId === "") {
       setError("Driver is required to assign and create a trip.");
       return;
     }
@@ -82,10 +82,10 @@ export default function FollowUpDispatchDialog({
     try {
       const plan = await createFutureMovementPlan({
         ...baseBody(),
-        driver_id: driverId,
+        person_id: personId,
       });
       const trip = await convertFutureMovementPlan(plan.id, {
-        driver_id: driverId as number,
+        person_id: personId as number,
         truck_id: truckId === "" ? null : truckId,
         trailer_id: trailerId === "" ? null : trailerId,
         concurrency_version: plan.concurrency_version,
@@ -152,12 +152,12 @@ export default function FollowUpDispatchDialog({
             <span className="text-[var(--trk-text-muted)]">Driver</span>
             <select
               className="mt-0.5 w-full rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] px-2 py-1"
-              value={driverId}
-              onChange={(e) => setDriverId(e.target.value ? Number(e.target.value) : "")}
+              value={personId}
+              onChange={(e) => setPersonId(e.target.value ? Number(e.target.value) : "")}
             >
               <option value="">—</option>
               {drivers.map((d) => (
-                <option key={d.id} value={d.id}>
+                <option key={d.id} value={d.person_id ?? ''}>
                   {d.first_name} {d.last_name}
                 </option>
               ))}

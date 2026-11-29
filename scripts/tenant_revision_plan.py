@@ -1,118 +1,16 @@
-"""Plan a tenant Alembic upgrade and reject unsafe multi-branch plans.
+"""Plan a tenant Alembic upgrade on the single tenant migration line.
 
-Used by scripts/tenant_upgrade_revision.sh. Does not connect to a database.
+Used by scripts/tenant_upgrade_revision.sh, run_tenant_migrations.py and run_fuel_pytest.sh.
+Does not connect to a database.
 """
 
 from __future__ import annotations
 
 from alembic.script import ScriptDirectory
 
-LN01_FMP = "ln01_load_number_periods_fmp"
-LN01_X5 = "ln01_load_number_periods_x5"
-APPROVED_SPLIT_HEADS = frozenset({LN01_FMP, LN01_X5})
-
-EQ01_FMP = "eq01_equipment_attachments_fmp"
-EQ01_X5 = "eq01_equipment_attachments_x5"
-APPROVED_EQ01_HEADS = frozenset({EQ01_FMP, EQ01_X5})
-
-F02_FMP = "f02_trailer_placement_fmp"
-F02_X5 = "f02_trailer_placement_x5"
-APPROVED_F02_HEADS = frozenset({F02_FMP, F02_X5})
-
-CP3_FMP = "dispatch_cp3_trip_movement_route_fmp"
-CP3_X5 = "dispatch_cp3_trip_movement_route_x5"
-APPROVED_CP3_HEADS = frozenset({CP3_FMP, CP3_X5})
-
-POD_X5 = "i14_load_pod_evidence_x5"
-POD_DW1 = "i14_load_pod_evidence"
-APPROVED_POD_TARGETS = frozenset({POD_X5, POD_DW1})
-
-FMP02 = "fmp02_fmp_tenant_scope"
-X5 = "x5y6z7a8b9c0"
-DW1C = "dw1c_composite_fk_set_null_optional_columns"
-DW1D = "dw1d_load_commercial_evidence_retention_varchar32"
-
 
 class RevisionPlanError(Exception):
     pass
-
-
-def upgrade_plan(script: ScriptDirectory, current: str | None, target: str) -> list[str]:
-    """Revisions Alembic would run to move `current` to `target`, oldest first.
-
-    `current` None means base (empty alembic_version).
-    """
-    if target in {"head", "heads"}:
-        raise RevisionPlanError("refusing upgrade head while tenant branches are split")
-    lower = current or "base"
-    try:
-        pending = list(script.iterate_revisions(target, lower))
-    except Exception as exc:
-        raise RevisionPlanError(f"cannot plan {lower} -> {target}: {exc}") from exc
-    return [rev.revision for rev in reversed(pending)]
-
-
-def assert_ln01_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
-    """Reject any plan that runs both ln01 sibling revisions."""
-    if target not in APPROVED_SPLIT_HEADS:
-        return
-    ln_steps = [rev for rev in plan if rev in APPROVED_SPLIT_HEADS]
-    if len(ln_steps) > 1:
-        raise RevisionPlanError(
-            "plan runs both load-number period revisions "
-            f"({', '.join(ln_steps)}); refusing duplicate CREATE TABLE"
-        )
-    if target == LN01_X5 and LN01_FMP in plan:
-        raise RevisionPlanError("x5 ln01 target plan includes the FMP ln01 revision")
-    if target == LN01_FMP and LN01_X5 in plan:
-        raise RevisionPlanError("FMP ln01 target plan includes the x5 ln01 revision")
-    if current in APPROVED_SPLIT_HEADS and plan:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second ln01 revision"
-        )
-
-
-def assert_eq01_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
-    """Never install both EQ01 sibling migrations (both create the same tables)."""
-    if target not in APPROVED_EQ01_HEADS:
-        return
-    steps = [rev for rev in plan if rev in APPROVED_EQ01_HEADS]
-    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
-        raise RevisionPlanError(
-            "EQ01 plan must install exactly its own branch-specific revision"
-        )
-    other = EQ01_X5 if target == EQ01_FMP else EQ01_FMP
-    if other in plan or current == other:
-        raise RevisionPlanError("refusing EQ01 sibling cross-branch migration")
-
-
-def assert_pod_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
-    """Reject any plan that runs both POD revisions or the wrong branch."""
-    if target not in APPROVED_POD_TARGETS:
-        return
-    pod_steps = [rev for rev in plan if rev in APPROVED_POD_TARGETS]
-    if len(pod_steps) > 1:
-        raise RevisionPlanError(
-            "plan runs both POD revisions "
-            f"({', '.join(pod_steps)}); refusing duplicate CREATE TABLE"
-        )
-    if target == POD_X5 and POD_DW1 in plan:
-        raise RevisionPlanError("x5 POD target plan includes the DW-1 POD revision")
-    if target == POD_DW1 and POD_X5 in plan:
-        raise RevisionPlanError("DW-1 POD target plan includes the x5 POD revision")
-    if current in APPROVED_POD_TARGETS and plan:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second POD revision"
-        )
-    if target == POD_X5 and current not in {None, X5} and DW1C in _ancestor_ids(plan, current):
-        raise RevisionPlanError("refusing x5 POD revision on a DW-1 lineage database")
-
-
-def _ancestor_ids(plan: list[str], current: str | None) -> set[str]:
-    ids = set(plan)
-    if current:
-        ids.add(current)
-    return ids
 
 
 def ancestor_revisions(script: ScriptDirectory, revision: str) -> set[str]:
@@ -123,86 +21,57 @@ def ancestor_revisions(script: ScriptDirectory, revision: str) -> set[str]:
         if not rev_id or rev_id in found:
             continue
         found.add(rev_id)
-        try:
-            rev = script.get_revision(rev_id)
-        except Exception as exc:
-            raise RevisionPlanError(f"unknown revision {rev_id}") from exc
-        if rev is None:
-            raise RevisionPlanError(f"unknown revision {rev_id}")
+        rev = _get_revision(script, rev_id)
         pending.extend(rev._normalized_down_revisions)
     return found
 
 
-def on_dw1_line(script: ScriptDirectory, current: str) -> bool:
-    return any(
-        rev == DW1C or rev.startswith("dw0") or rev.startswith("dw1")
-        for rev in ancestor_revisions(script, current)
-    )
+def _get_revision(script: ScriptDirectory, rev_id: str):
+    try:
+        rev = script.get_revision(rev_id)
+    except Exception as exc:
+        raise RevisionPlanError(f"unknown revision {rev_id}") from exc
+    if rev is None or rev.revision != rev_id:
+        raise RevisionPlanError(f"unknown revision {rev_id}")  # exact ids only; alembic would accept prefixes
+    return rev
 
 
-def on_fmp_line(script: ScriptDirectory, current: str) -> bool:
-    return FMP02 in ancestor_revisions(script, current) or current == FMP02
+def _single_head(script: ScriptDirectory) -> str:
+    heads = sorted(script.get_heads())
+    if len(heads) != 1:
+        raise RevisionPlanError(f"tenant graph must have exactly one head; found {heads}")
+    return heads[0]
 
 
-def pod_dw1_direct_parent(script: ScriptDirectory) -> str:
-    rev = script.get_revision(POD_DW1)
-    if rev is None:
-        raise RevisionPlanError(f"unknown revision {POD_DW1}")
-    parent = rev.down_revision
-    if isinstance(parent, (list, tuple)):
-        if len(parent) != 1:
-            raise RevisionPlanError("unexpected merge parent for DW-1 POD revision")
-        parent = parent[0]
-    if not parent:
-        raise RevisionPlanError("DW-1 POD revision has no down_revision")
-    return str(parent)
+def upgrade_plan(script: ScriptDirectory, current: str | None, target: str) -> list[str]:
+    """Revisions Alembic would run to move `current` to `target`, oldest first.
+
+    `current` None means base (empty alembic_version). `head` resolves to the single head.
+    """
+    if target in {"head", "heads"}:
+        target = _single_head(script)
+    lower = current or "base"
+    try:
+        pending = list(script.iterate_revisions(target, lower))
+    except Exception as exc:
+        raise RevisionPlanError(f"cannot plan {lower} -> {target}: {exc}") from exc
+    return [rev.revision for rev in reversed(pending)]
 
 
-def assert_f02_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
-    """Never install both F02 sibling migrations (same column DDL)."""
-    if target not in APPROVED_F02_HEADS:
-        return
-    steps = [rev for rev in plan if rev in APPROVED_F02_HEADS]
-    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
-        raise RevisionPlanError(
-            "F02 plan must install exactly its own branch-specific revision"
-        )
-    other = F02_X5 if target == F02_FMP else F02_FMP
-    if other in plan or current == other:
-        raise RevisionPlanError("refusing F02 sibling cross-branch migration")
-
-
-def assert_cp3_plan_safe(plan: list[str], *, current: str | None, target: str) -> None:
-    """Never install both CP3 sibling migrations (same column DDL)."""
-    if target not in APPROVED_CP3_HEADS:
-        return
-    steps = [rev for rev in plan if rev in APPROVED_CP3_HEADS]
-    if len(steps) != 1 or steps[0] != target or plan[-1] != target:
-        raise RevisionPlanError(
-            "CP3 plan must install exactly its own branch-specific revision"
-        )
-    other = CP3_X5 if target == CP3_FMP else CP3_FMP
-    if other in plan or current == other:
-        raise RevisionPlanError("refusing CP3 sibling cross-branch migration")
-
-
-def approved_heads_are_split(script: ScriptDirectory) -> bool:
-    """Recognize the reviewed two-head migration layouts. upgrade head stays refused."""
-    heads = set(script.get_heads())
-    return heads in (
-        APPROVED_SPLIT_HEADS,
-        APPROVED_EQ01_HEADS,
-        APPROVED_F02_HEADS,
-        APPROVED_CP3_HEADS,
-    )
-
-
-def approved_f02_heads_are_split(script: ScriptDirectory) -> bool:
-    return set(script.get_heads()) == APPROVED_F02_HEADS
-
-
-def approved_eq01_heads_are_split(script: ScriptDirectory) -> bool:
-    return set(script.get_heads()) == APPROVED_EQ01_HEADS
+def assert_target_matches_history(script: ScriptDirectory, current: str | None, target: str) -> list[str]:
+    """Return the upgrade plan, or raise if target is unknown or not ahead of current."""
+    if target in {"head", "heads"}:
+        target = _single_head(script)
+    _get_revision(script, target)
+    if current is not None:
+        _get_revision(script, current)
+        if current == target:
+            return []
+        if current not in ancestor_revisions(script, target):
+            raise RevisionPlanError(
+                f"{target} is not ahead of the database revision {current}; refusing"
+            )
+    return upgrade_plan(script, current, target)
 
 
 def migration_target_for_request(
@@ -210,243 +79,19 @@ def migration_target_for_request(
     current: str | None,
     requested: str | None,
 ) -> str:
-    """Resolve a pinned tenant target; never silently choose a split-graph head."""
-    heads = set(script.get_heads())
+    """Resolve the target: no request or `head` means the single head; otherwise a validated revision."""
+    _single_head(script)
     if requested in {None, "", "head", "heads"}:
-        if approved_heads_are_split(script):
-            raise RevisionPlanError("refusing upgrade head while tenant branches are split")
-        if len(heads) != 1:
-            raise RevisionPlanError(f"unexpected tenant heads: {sorted(heads)}")
         return "head"
-
-    if current == requested:
-        return requested
-
-    if heads == APPROVED_CP3_HEADS:
-        allowed = APPROVED_CP3_HEADS
-    elif heads == APPROVED_F02_HEADS:
-        allowed = APPROVED_F02_HEADS | APPROVED_EQ01_HEADS
-    elif heads == APPROVED_EQ01_HEADS:
-        allowed = APPROVED_EQ01_HEADS
-    elif heads == APPROVED_SPLIT_HEADS:
-        allowed = APPROVED_SPLIT_HEADS
-    elif len(heads) == 1:
-        # Preserve the original single-head behavior: an explicitly pinned
-        # historical revision is permitted only if its upgrade plan is safe.
-        allowed = None
-    else:
-        raise RevisionPlanError(f"unexpected tenant heads: {sorted(heads)}")
-
-    if allowed is not None and requested not in allowed:
-        raise RevisionPlanError(
-            f"target must be one of {sorted(allowed)} for current migration heads; got {requested!r}"
-        )
     if current != requested:
         assert_target_matches_history(script, current, requested)
     return requested
 
 
 def fuel_test_migrate_target(script: ScriptDirectory, current: str | None) -> str:
-    """Pinned Fuel integration DB target: keep branch isolation, never use head."""
-    heads = set(script.get_heads())
-    if heads == APPROVED_F02_HEADS:
-        if current in APPROVED_F02_HEADS:
-            return current
-        if current is not None and on_fmp_line(script, current):
-            target = F02_FMP
-        elif current is not None and on_dw1_line(script, current):
-            target = POD_DW1
-        else:
-            target = F02_X5
-    elif heads == APPROVED_EQ01_HEADS:
-        if current in APPROVED_EQ01_HEADS:
-            return current
-        if current is not None and on_fmp_line(script, current):
-            target = EQ01_FMP
-        elif current is not None and on_dw1_line(script, current):
-            # Historical DW-1 tenants are deliberately only brought to POD.
-            # EQ01-FMP must not be inferred merely from a DW-1 ancestor.
-            target = POD_DW1
-        else:
-            target = EQ01_X5
-    elif heads == APPROVED_SPLIT_HEADS:
-        if current in APPROVED_SPLIT_HEADS:
-            return current
-        if current is not None and on_fmp_line(script, current):
-            target = LN01_FMP
-        elif current is not None and on_dw1_line(script, current):
-            target = POD_DW1
-        else:
-            target = LN01_X5
-    elif len(heads) == 1:
-        target = next(iter(heads))
-    else:
-        raise RevisionPlanError(f"unexpected tenant heads: {sorted(heads)}")
-
-    if current == target:
-        return target
-    assert_target_matches_history(script, current, target)
-    return target
-
-
-def assert_target_matches_history(script: ScriptDirectory, current: str | None, target: str) -> list[str]:
-    """Return the upgrade plan or raise RevisionPlanError."""
-    if current in APPROVED_CP3_HEADS and target in APPROVED_CP3_HEADS and current != target:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second CP3 revision"
-        )
-    if target in APPROVED_CP3_HEADS and current == target:
-        return []
-    if target == CP3_FMP:
-        if current is None or not on_fmp_line(script, current):
-            raise RevisionPlanError(
-                f"{CP3_FMP} requires established FMP lineage; current is {current}"
-            )
-    if target == CP3_X5:
-        if current is not None and current != X5 and POD_X5 not in ancestor_revisions(
-            script, current
-        ):
-            raise RevisionPlanError(
-                f"{CP3_X5} requires x5/POD-x5 lineage; current is {current}"
-            )
-
-    if current in APPROVED_F02_HEADS and target in APPROVED_F02_HEADS and current != target:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second F02 revision"
-        )
-    if target in APPROVED_F02_HEADS and current == target:
-        return []
-    if target == F02_FMP:
-        if current is None or not on_fmp_line(script, current):
-            raise RevisionPlanError(
-                f"{F02_FMP} requires established FMP lineage; current is {current}"
-            )
-    if target == F02_X5:
-        if current is not None and current != X5 and POD_X5 not in ancestor_revisions(script, current):
-            raise RevisionPlanError(
-                f"{F02_X5} requires x5/POD-x5 lineage; current is {current}"
-            )
-
-    if current in APPROVED_EQ01_HEADS and target in APPROVED_EQ01_HEADS and current != target:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second EQ01 revision"
-        )
-    if target in APPROVED_EQ01_HEADS and current == target:
-        return []
-    if target == EQ01_FMP:
-        if current is None or not on_fmp_line(script, current):
-            raise RevisionPlanError(
-                f"{EQ01_FMP} requires established FMP lineage; current is {current}"
-            )
-    if target == EQ01_X5:
-        if current is not None and current != X5 and POD_X5 not in ancestor_revisions(script, current):
-            raise RevisionPlanError(
-                f"{EQ01_X5} requires x5/POD-x5 lineage; current is {current}"
-            )
-
-    if current in APPROVED_SPLIT_HEADS and target in APPROVED_SPLIT_HEADS:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second ln01 revision"
-        )
-    if current in APPROVED_POD_TARGETS and target in APPROVED_POD_TARGETS:
-        raise RevisionPlanError(
-            f"database is already at {current}; refusing a second POD revision"
-        )
-
-    if target == LN01_X5 and current not in {None, X5, POD_X5}:
-        if not (current == POD_X5 or ancestor_revisions(script, current) >= {POD_X5}):
-            raise RevisionPlanError(
-                f"{LN01_X5} is only for x5/POD-x5 lineage; current is {current}"
-            )
-    if target == LN01_FMP and current not in {None, FMP02}:
-        if current != FMP02 and not on_fmp_line(script, current):
-            raise RevisionPlanError(
-                f"{LN01_FMP} requires FMP lineage (via {FMP02}); current is {current}"
-            )
-
-    if target == POD_X5 and current not in {None, X5}:
-        raise RevisionPlanError(
-            f"i14_load_pod_evidence_x5 is only for base or {X5}; current is {current}"
-        )
-
-    plan = upgrade_plan(script, current, target)
-
-    if target == LN01_X5 and any(
-        rev.startswith("dw0") or rev.startswith("dw1") or rev == POD_DW1 or rev == LN01_FMP
-        for rev in plan
-    ):
-        raise RevisionPlanError("x5 ln01 plan would apply FMP/DW-1 revisions")
-    if target == LN01_FMP and any(
-        rev.startswith("dw0")
-        or rev.startswith("dw1")
-        or rev in {POD_DW1, POD_X5, LN01_X5}
-        for rev in plan
-    ):
-        raise RevisionPlanError("FMP ln01 plan includes the x5 or DW-1 branch")
-
-    if target == POD_X5 and any(
-        rev.startswith("dw0") or rev.startswith("dw1") or rev == POD_DW1 for rev in plan
-    ):
-        raise RevisionPlanError("x5 POD plan would apply DW-1 revisions")
-    if target == POD_DW1:
-        parent = pod_dw1_direct_parent(script)
-        if POD_X5 in plan:
-            raise RevisionPlanError("DW-1 POD plan includes the x5 POD revision")
-        if plan.count(POD_DW1) != 1:
-            raise RevisionPlanError(f"DW-1 POD plan must apply {POD_DW1} exactly once; got {plan}")
-        if current == parent:
-            if plan != [POD_DW1]:
-                raise RevisionPlanError(
-                    "DW-1 POD plan would re-apply DW-1 revisions from the direct parent"
-                )
-        elif current is None or not on_dw1_line(script, current):
-            raise RevisionPlanError(
-                f"i14_load_pod_evidence requires DW-1 lineage (parent {parent}); current is {current}"
-            )
-        if plan[-1] != POD_DW1:
-            raise RevisionPlanError(f"DW-1 POD plan must end at {POD_DW1}; got {plan}")
-
-    if target in APPROVED_POD_TARGETS:
-        assert_pod_plan_safe(plan, current=current, target=target)
-    if target in APPROVED_EQ01_HEADS:
-        # Also forbid replaying either POD/ln01 branch's duplicate DDL.
-        if target == EQ01_FMP and any(rev in {POD_X5, LN01_X5, EQ01_X5} for rev in plan):
-            raise RevisionPlanError("FMP EQ01 plan crosses into the x5 branch")
-        if target == EQ01_X5 and any(
-            rev == POD_DW1 or rev == LN01_FMP or rev == EQ01_FMP
-            or rev == FMP02 or rev.startswith("dw0") or rev.startswith("dw1")
-            for rev in plan
-        ):
-            raise RevisionPlanError("x5 EQ01 plan crosses into the FMP/DW-1 branch")
-        assert_eq01_plan_safe(plan, current=current, target=target)
-    if target in APPROVED_F02_HEADS:
-        if target == F02_FMP and any(
-            rev in {POD_X5, LN01_X5, EQ01_X5, F02_X5} for rev in plan
-        ):
-            raise RevisionPlanError("FMP F02 plan crosses into the x5 branch")
-        if target == F02_X5 and any(
-            rev == POD_DW1 or rev == LN01_FMP or rev == EQ01_FMP or rev == F02_FMP
-            or rev == FMP02 or rev.startswith("dw0") or rev.startswith("dw1")
-            for rev in plan
-        ):
-            raise RevisionPlanError("x5 F02 plan crosses into the FMP/DW-1 branch")
-        assert_f02_plan_safe(plan, current=current, target=target)
-    if target in APPROVED_CP3_HEADS:
-        if target == CP3_FMP and any(
-            rev in {POD_X5, LN01_X5, EQ01_X5, F02_X5, CP3_X5} for rev in plan
-        ):
-            raise RevisionPlanError("FMP CP3 plan crosses into the x5 branch")
-        if target == CP3_X5 and any(
-            rev == POD_DW1 or rev == LN01_FMP or rev == EQ01_FMP or rev == F02_FMP
-            or rev == FMP02 or rev.startswith("dw0") or rev.startswith("dw1")
-            or rev == CP3_FMP or rev == "f03_custody_event_corrections"
-            for rev in plan
-        ):
-            raise RevisionPlanError("x5 CP3 plan crosses into the FMP/DW-1 branch")
-        assert_cp3_plan_safe(plan, current=current, target=target)
-    if target in APPROVED_SPLIT_HEADS:
-        assert_ln01_plan_safe(plan, current=current, target=target)
-
-    if target not in plan and current != target:
-        raise RevisionPlanError(f"target {target} is not pending from {current}")
-    return plan
+    """Pinned Fuel integration DB target: the single head."""
+    head = _single_head(script)
+    if current == head:
+        return head
+    assert_target_matches_history(script, current, head)
+    return head

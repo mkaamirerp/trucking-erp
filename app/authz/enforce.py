@@ -1,6 +1,6 @@
 """Disabled-by-default Loads pilot enforcement.
 
-The dependency is a no-op unless ``casbin_load_pilot_enforcement`` is true.
+The dependency is a no-op unless ``casbin_enforcement`` is true (one switch, row 16).
 It does not replace authentication, entitlements, or Load service rules.
 """
 
@@ -13,7 +13,7 @@ from fastapi import Depends, HTTPException
 
 from app.authz.decision import DecisionCode, decide
 from app.authz.loader import PolicyLoadError
-from app.authz.prospective import load_prospective_policy
+from app.authz.prospective import load_enforced_policy
 from app.authz.shadow import ShadowContextError, principal_from_member
 from app.core.config import settings
 from app.deps.auth import CurrentUser, get_current_user
@@ -37,11 +37,11 @@ DISPATCH_PILOT_CAPABILITIES = frozenset(
 
 
 def pilot_enforcement_enabled() -> bool:
-    return bool(settings.casbin_load_pilot_enforcement)
+    return bool(settings.casbin_enforcement)
 
 
 def dispatch_pilot_enforcement_enabled() -> bool:
-    return bool(settings.casbin_dispatch_pilot_enforcement)
+    return bool(settings.casbin_enforcement)
 
 
 _pilot_enforcer: object | None = None
@@ -77,7 +77,7 @@ def get_pilot_enforcer() -> object:
 
 def _load_pilot_enforcer() -> object:
     try:
-        loaded = load_prospective_policy()
+        loaded = load_enforced_policy()
     except PolicyLoadError:
         raise
     except Exception as exc:
@@ -85,6 +85,42 @@ def _load_pilot_enforcer() -> object:
     if loaded.enforcer is None:
         raise PolicyLoadError("pilot enforcer missing")
     return loaded.enforcer
+
+
+async def authorize_capability(user: CurrentUser, tenant_id: int, resource: str, action: str) -> None:
+    """The one Casbin decision (row 19/20): tenant check, the member's stored Access Policies, then the enforced role
+    defaults. Raises 403 AUTHZ_* when denied; returns None when allowed. Callers check the switch first."""
+    from app.authz.access_policies.enforcement import stored_policy_decision
+
+    if int(tenant_id) != int(user.tenant_id):
+        _closed("AUTHZ_FORBIDDEN", "cross_tenant")
+    stored = await stored_policy_decision(user, tenant_id, resource, action)
+    if stored is True:
+        return
+    if stored is False:
+        _closed("AUTHZ_FORBIDDEN", "capability_denied")
+    try:
+        principal = principal_from_member(user)
+    except ShadowContextError:
+        _closed("AUTHZ_UNAVAILABLE", "unvalidated_membership")
+    if principal.tenant_id != int(tenant_id):
+        _closed("AUTHZ_FORBIDDEN", "cross_tenant")
+    try:
+        enforcer = get_pilot_enforcer()
+    except PolicyLoadError:
+        _closed("AUTHZ_UNAVAILABLE", "policy_load_failed")
+    decision = decide(
+        enforcer,
+        role=principal.role,
+        domain=str(principal.tenant_id),
+        resource=resource,
+        action=action,
+    )
+    if decision.code is DecisionCode.ALLOW:
+        return
+    if decision.code is DecisionCode.UNAVAILABLE:
+        _closed("AUTHZ_UNAVAILABLE", decision.reason)
+    _closed("AUTHZ_FORBIDDEN", decision.reason)
 
 
 def require_pilot_capability(resource: str, action: str):
@@ -98,30 +134,8 @@ def require_pilot_capability(resource: str, action: str):
             return user
         if (resource, action) not in PILOT_CAPABILITIES:
             _closed("AUTHZ_UNAVAILABLE", "capability_not_in_pilot")
-        if int(tenant_id) != int(user.tenant_id):
-            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
-        try:
-            principal = principal_from_member(user)
-        except ShadowContextError:
-            _closed("AUTHZ_UNAVAILABLE", "unvalidated_membership")
-        if principal.tenant_id != int(tenant_id):
-            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
-        try:
-            enforcer = get_pilot_enforcer()
-        except PolicyLoadError:
-            _closed("AUTHZ_UNAVAILABLE", "policy_load_failed")
-        decision = decide(
-            enforcer,
-            role=principal.role,
-            domain=str(principal.tenant_id),
-            resource=resource,
-            action=action,
-        )
-        if decision.code is DecisionCode.ALLOW:
-            return user
-        if decision.code is DecisionCode.UNAVAILABLE:
-            _closed("AUTHZ_UNAVAILABLE", decision.reason)
-        _closed("AUTHZ_FORBIDDEN", decision.reason)
+        await authorize_capability(user, tenant_id, resource, action)
+        return user
 
     _dep.pilot_capability = (resource, action)  # type: ignore[attr-defined]
     return _dep
@@ -138,30 +152,8 @@ def require_dispatch_pilot_capability(resource: str, action: str):
             return user
         if (resource, action) not in DISPATCH_PILOT_CAPABILITIES:
             _closed("AUTHZ_UNAVAILABLE", "capability_not_in_dispatch_pilot")
-        if int(tenant_id) != int(user.tenant_id):
-            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
-        try:
-            principal = principal_from_member(user)
-        except ShadowContextError:
-            _closed("AUTHZ_UNAVAILABLE", "unvalidated_membership")
-        if principal.tenant_id != int(tenant_id):
-            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
-        try:
-            enforcer = get_pilot_enforcer()
-        except PolicyLoadError:
-            _closed("AUTHZ_UNAVAILABLE", "policy_load_failed")
-        decision = decide(
-            enforcer,
-            role=principal.role,
-            domain=str(principal.tenant_id),
-            resource=resource,
-            action=action,
-        )
-        if decision.code is DecisionCode.ALLOW:
-            return user
-        if decision.code is DecisionCode.UNAVAILABLE:
-            _closed("AUTHZ_UNAVAILABLE", decision.reason)
-        _closed("AUTHZ_FORBIDDEN", decision.reason)
+        await authorize_capability(user, tenant_id, resource, action)
+        return user
 
     _dep.dispatch_pilot_capability = (resource, action)  # type: ignore[attr-defined]
     return _dep

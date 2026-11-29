@@ -21,10 +21,11 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 REQUIRES_TENANT_DB = not (os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL"))
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 
 
@@ -79,7 +80,7 @@ async def locked_prefix(client, override_auth_tenant) -> str:
 
 
 async def _first_driver_truck_trailer(client: AsyncClient) -> tuple[int, int, int] | None:
-    dr = await client.get("/api/v1/drivers?limit=5", headers=AUTH_HEADERS)
+    dr = await client.get("/api/v1/people-roster?limit=5", headers=AUTH_HEADERS)
     tr = await client.get("/api/v1/trucks?page=1&size=5", headers=AUTH_HEADERS)
     rr = await client.get("/api/v1/trailers?page=1&size=5", headers=AUTH_HEADERS)
     if dr.status_code != 200 or tr.status_code != 200 or rr.status_code != 200:
@@ -113,11 +114,11 @@ class TestTripAssignmentSlice14aHttp:
         r_put = await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id},
+            json={"person_id": d_id, "truck_id": t_id, "trailer_id": r_id},
         )
         assert r_put.status_code == 200, r_put.text
         body = r_put.json()
-        assert body["driver_id"] == d_id
+        assert body["person_id"] == d_id
         assert body["truck_id"] == t_id
         assert body["trailer_id"] == r_id
         assert body["status"] == TRIP_CONTAINER_STATUS_ASSIGNED
@@ -127,7 +128,7 @@ class TestTripAssignmentSlice14aHttp:
         r = await client.put(
             "/api/v1/trips/999999991/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": None, "truck_id": None, "trailer_id": None},
+            json={"person_id": None, "truck_id": None, "trailer_id": None},
         )
         assert r.status_code == 404
 
@@ -153,7 +154,7 @@ class TestTripAssignmentSlice14aHttp:
         r_put = await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id},
+            json={"person_id": d_id, "truck_id": t_id, "trailer_id": r_id},
         )
         assert r_put.status_code == 409
         payload = r_put.json()
@@ -178,7 +179,7 @@ class TestTripAssignmentSlice14aHttp:
         r_put = await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": 999999992, "truck_id": t_id, "trailer_id": r_id},
+            json={"person_id": 999999992, "truck_id": t_id, "trailer_id": r_id},
         )
         assert r_put.status_code == 404
 
@@ -237,7 +238,7 @@ class TestTripAssignmentSlice14aHttp:
         r_put = await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id},
+            json={"person_id": d_id, "truck_id": t_id, "trailer_id": r_id},
         )
         assert r_put.status_code == 200, r_put.text
 
@@ -312,7 +313,7 @@ class TestTripAssignmentSlice14aHttp:
         r_put = await client.put(
             f"/api/v1/trips/{trip_id}/assignment",
             headers=AUTH_HEADERS,
-            json={"driver_id": d_id, "truck_id": t_id, "trailer_id": r_id},
+            json={"person_id": d_id, "truck_id": t_id, "trailer_id": r_id},
         )
         assert r_put.status_code == 200, r_put.text
 

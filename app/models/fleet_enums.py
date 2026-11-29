@@ -5,20 +5,22 @@ from enum import Enum
 
 class TruckStatus(str, Enum):
     ACTIVE = "active"
-    INACTIVE = "inactive"
+    OUT_OF_SERVICE = "out_of_service"
     IN_SHOP = "in_shop"
     RETIRED = "retired"
 
 
 class TrailerStatus(str, Enum):
     ACTIVE = "active"
-    INACTIVE = "inactive"
+    OUT_OF_SERVICE = "out_of_service"
+    IN_SHOP = "in_shop"
     RETIRED = "retired"
 
 
 class OwnershipType(str, Enum):
     COMPANY = "company"
     OWNER_OPERATOR = "owner_operator"
+    RENTAL = "rental"
     LEASED = "leased"
 
 

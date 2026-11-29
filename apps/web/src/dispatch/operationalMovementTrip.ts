@@ -81,7 +81,7 @@ export type SaveOperationalTripInput = {
   movement_origin: string;
   movement_destination: string;
   planned_start_at: string;
-  driver_id: number;
+  person_id: number;
   truck_id: number;
   trailer_id: number | null;
 };
@@ -98,13 +98,13 @@ export async function saveOperationalTripWithAssignment(
     movement_destination: input.movement_destination,
     planned_start_at: input.planned_start_at,
     expected_completion_at: null,
-    driver_id: input.driver_id,
+    person_id: input.person_id,
     truck_id: input.truck_id,
     trailer_id: input.trailer_id,
   });
   try {
     return await updateTripAssignment(trip.id, {
-      driver_id: input.driver_id,
+      person_id: input.person_id,
       truck_id: input.truck_id,
       trailer_id: input.trailer_id,
     });
@@ -116,7 +116,7 @@ export async function saveOperationalTripWithAssignment(
 /** Retry assignment only for a trip created during partial failure recovery. */
 export async function retryOperationalTripAssignment(
   tripId: number,
-  payload: { driver_id: number; truck_id: number; trailer_id: number | null },
+  payload: { person_id: number; truck_id: number; trailer_id: number | null },
 ): Promise<import("@/api").TripDetail> {
   const { updateTripAssignment } = await import("@/api");
   return updateTripAssignment(tripId, payload);

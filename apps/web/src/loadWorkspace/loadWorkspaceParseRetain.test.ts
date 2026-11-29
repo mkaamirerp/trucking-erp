@@ -82,13 +82,13 @@ describe("persistWorkspaceDraftAfterParse assignment seed", () => {
         palletCaseCount: "",
         customsBrokerId: null,
         existingInternalNotes: "",
-        driverId: 42,
+        personId: 42,
         truckId: 7,
         trailerAssetId: 3,
       },
       updateDraft,
       buildDraftJson: (params) => buildWorkspaceDraftJson(params),
     });
-    expect(saved.draft_json).toMatchObject({ driverId: 42, truckId: 7, trailerAssetId: 3 });
+    expect(saved.draft_json).toMatchObject({ personId: 42, truckId: 7, trailerAssetId: 3 });
   });
 });

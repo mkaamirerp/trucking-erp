@@ -17,8 +17,8 @@ from app.core.db_url import to_async_pg_url
 from app.main import app as fastapi_app
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
-from app.routers import driver_onboarding as ro
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
+from app.routers import application_onboarding as ro
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 AUTH_HEADERS = {"host": "demo.truckerp.me"}
@@ -140,7 +140,7 @@ async def _make_draft_driver_app_with_invite(
     tenant_session: AsyncSession,
     *,
     demo_tenant_id: int,
-    status: str = DriverOnboardingStatus.DRAFT.value,
+    status: str = ApplicationOnboardingStatus.DRAFT.value,
     email: str | None = "__auto__",
     application_type: str = "DRIVER",
 ) -> tuple[int, str]:
@@ -152,8 +152,7 @@ async def _make_draft_driver_app_with_invite(
         status=status,
         requested_role_code=application_type,
         application_type=application_type,
-        email=stored_email,
-        intake_payload={"step": "dl_upload"},
+        intake_payload={"step": "dl_upload", "email": stored_email},
     )
     tenant_session.add(app_row)
     await tenant_session.flush()
@@ -209,7 +208,7 @@ class TestApplicantDlCaptureLinkIssue:
     ) -> None:
         app_id, invite = await _make_draft_driver_app_with_invite(tenant_session, demo_tenant_id=demo_tenant_id)
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text
@@ -221,7 +220,7 @@ class TestApplicantDlCaptureLinkIssue:
 
         cap = body["token"]
         sess = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{cap}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{cap}",
             headers=AUTH_HEADERS,
         )
         assert sess.status_code == 200, sess.text
@@ -240,7 +239,7 @@ class TestApplicantDlCaptureLinkIssue:
             purpose=ro.TOKEN_PURPOSE_DOCUMENT_RESUME,
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={resume}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={resume}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 403, r.text
@@ -254,10 +253,10 @@ class TestApplicantDlCaptureLinkIssue:
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 409, r.text
@@ -276,11 +275,11 @@ class TestApplicantDlCaptureLinkIssue:
             purpose=ro.TOKEN_PURPOSE_DOCUMENT_RESUME,
         )
         r1 = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         r2 = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r1.status_code == 200 and r2.status_code == 200
@@ -289,13 +288,13 @@ class TestApplicantDlCaptureLinkIssue:
         assert first_cap != second_cap
 
         old_sess = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{first_cap}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{first_cap}",
             headers=AUTH_HEADERS,
         )
         assert old_sess.status_code == 404
 
         new_sess = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{second_cap}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{second_cap}",
             headers=AUTH_HEADERS,
         )
         assert new_sess.status_code == 200
@@ -327,19 +326,19 @@ class TestApplicantDlCaptureLinkIssue:
     ) -> None:
         app_id, invite = await _make_draft_driver_app_with_invite(tenant_session, demo_tenant_id=demo_tenant_id)
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers={"host": "other.truckerp.me"},
         )
         assert r.status_code in (404, 403, 400), r.text
 
         cap_r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert cap_r.status_code == 200
         cap = cap_r.json()["token"]
         wrong_host = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{cap}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{cap}",
             headers={"host": "other.truckerp.me"},
         )
         assert wrong_host.status_code in (404, 403, 400), wrong_host.text
@@ -363,7 +362,7 @@ class TestApplicantDlCaptureLinkEmail:
             email=None,
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 400, r.text
@@ -400,14 +399,14 @@ class TestApplicantDlCaptureLinkEmail:
             tenant_session, demo_tenant_id=demo_tenant_id
         )
         first = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert first.status_code == 200
         first_token = first.json()["token"]
 
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers=AUTH_HEADERS,
             json={"email": "attacker@evil.test"},
         )
@@ -424,12 +423,12 @@ class TestApplicantDlCaptureLinkEmail:
         assert sent["to"] != "attacker@evil.test"
 
         old = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{first_token}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{first_token}",
             headers=AUTH_HEADERS,
         )
         assert old.status_code == 404
         fresh = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{body['token']}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{body['token']}",
             headers=AUTH_HEADERS,
         )
         assert fresh.status_code == 200
@@ -461,18 +460,18 @@ class TestApplicantDlCaptureLinkEmail:
             email=None,
         )
         issued = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert issued.status_code == 200
         token = issued.json()["token"]
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 400, r.text
         still = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{token}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{token}",
             headers=AUTH_HEADERS,
         )
         assert still.status_code == 200, still.text
@@ -493,13 +492,13 @@ class TestApplicantDlCaptureLinkEmail:
             tenant_session, demo_tenant_id=demo_tenant_id
         )
         first = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert first.status_code == 200
         first_token = first.json()["token"]
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text
@@ -510,12 +509,12 @@ class TestApplicantDlCaptureLinkEmail:
         assert "/dl-capture/" in body["link"]
         assert "onboarding?token=" not in body["link"]
         old = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{first_token}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{first_token}",
             headers=AUTH_HEADERS,
         )
         assert old.status_code == 404
         fresh = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{body['token']}",
+            f"/api/v1/application-onboarding/applicant/dl-capture/{body['token']}",
             headers=AUTH_HEADERS,
         )
         assert fresh.status_code == 200
@@ -540,7 +539,7 @@ class TestApplicantDlCaptureLinkEmail:
             application_type="DISPATCHER",
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 403, r.text
@@ -560,10 +559,10 @@ class TestApplicantDlCaptureLinkEmail:
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 409, r.text
@@ -583,12 +582,12 @@ class TestApplicantDlCaptureLinkEmail:
             tenant_session, demo_tenant_id=demo_tenant_id
         )
         missing = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token=not-a-real-invite",
+            "/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token=not-a-real-invite",
             headers=AUTH_HEADERS,
         )
         assert missing.status_code in (404, 403, 400), missing.text
         wrong_host = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-capture-link/email?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application/dl-capture-link/email?token={invite}",
             headers={"host": "other.truckerp.me"},
         )
         assert wrong_host.status_code in (404, 403, 400), wrong_host.text

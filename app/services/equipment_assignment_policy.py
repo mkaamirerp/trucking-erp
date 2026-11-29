@@ -16,8 +16,8 @@ from typing import Literal
 
 
 @dataclass(frozen=True)
-class DriverTruckLink:
-    driver_id: int
+class PersonTruckLink:
+    person_id: int
     truck_id: int
 
 
@@ -31,21 +31,21 @@ class TruckTrailerLink:
 class EquipmentContext:
     """Authoritative current state supplied by a tenant-scoped repository.
 
-    `current_driver_trucks` is physical/operational attachment, NOT all Trips.
-    `default_driver_trucks` is a preference, NOT a current attachment.
+    `current_person_trucks` is physical/operational attachment, NOT all Trips.
+    `default_person_trucks` is a preference, NOT a current attachment.
     `hooked_trailers` is physical attachment confirmed after any last drop.
     Off-duty is a separate fact and never detaches equipment by itself.
     """
 
-    current_driver_trucks: tuple[DriverTruckLink, ...] = ()
-    default_driver_trucks: tuple[DriverTruckLink, ...] = ()
+    current_person_trucks: tuple[PersonTruckLink, ...] = ()
+    default_person_trucks: tuple[PersonTruckLink, ...] = ()
     hooked_trailers: tuple[TruckTrailerLink, ...] = ()
-    off_duty_driver_ids: frozenset[int] = frozenset()
+    off_duty_person_ids: frozenset[int] = frozenset()
 
 
 @dataclass(frozen=True)
 class AssignmentSuggestion:
-    driver_id: int | None
+    person_id: int | None
     truck_id: int | None
     trailer_id: int | None
     truck_source: Literal["current", "default"] | None = None
@@ -67,55 +67,55 @@ def _trailer_for_truck(context: EquipmentContext, truck_id: int) -> tuple[int | 
     return None, len(trailer_ids) > 1
 
 
-def suggest_for_driver(driver_id: int, context: EquipmentContext) -> AssignmentSuggestion:
+def suggest_for_person(person_id: int, context: EquipmentContext) -> AssignmentSuggestion:
     """Suggest confirmed current truck/trailer, or default truck alone.
 
     Never pull a hooked trailer through *only* a default-truck association.
     A released driver may have a usual truck but no current attachment.
     """
-    if driver_id <= 0:
-        raise ValueError("driver_id must be positive")
+    if person_id <= 0:
+        raise ValueError("person_id must be positive")
     warnings: list[str] = []
-    if driver_id in context.off_duty_driver_ids:
+    if person_id in context.off_duty_person_ids:
         warnings.append("DRIVER_OFF_DUTY")
 
     current = _unique_ids(
-        [link.truck_id for link in context.current_driver_trucks if link.driver_id == driver_id]
+        [link.truck_id for link in context.current_person_trucks if link.person_id == person_id]
     )
     if len(current) > 1:
         warnings.append("MULTIPLE_CURRENT_TRUCKS")
-        return AssignmentSuggestion(driver_id, None, None, warnings=tuple(warnings))
+        return AssignmentSuggestion(person_id, None, None, warnings=tuple(warnings))
     if len(current) == 1:
         truck_id = current[0]
         trailer_id, ambiguous = _trailer_for_truck(context, truck_id)
         if ambiguous:
             warnings.append("MULTIPLE_HOOKED_TRAILERS")
         return AssignmentSuggestion(
-            driver_id, truck_id, trailer_id,
+            person_id, truck_id, trailer_id,
             truck_source="current",
             trailer_source="hooked" if trailer_id is not None else None,
             warnings=tuple(warnings),
         )
 
     default = _unique_ids(
-        [link.truck_id for link in context.default_driver_trucks if link.driver_id == driver_id]
+        [link.truck_id for link in context.default_person_trucks if link.person_id == person_id]
     )
     if len(default) > 1:
         warnings.append("MULTIPLE_DEFAULT_TRUCKS")
     if len(default) == 1:
         truck_id = default[0]
         other_users = _unique_ids([
-            link.driver_id for link in context.current_driver_trucks
-            if link.truck_id == truck_id and link.driver_id != driver_id
+            link.person_id for link in context.current_person_trucks
+            if link.truck_id == truck_id and link.person_id != person_id
         ])
         if other_users:
             warnings.append("DEFAULT_TRUCK_CURRENTLY_ATTACHED_TO_OTHER_DRIVER")
-            return AssignmentSuggestion(driver_id, None, None, warnings=tuple(warnings))
+            return AssignmentSuggestion(person_id, None, None, warnings=tuple(warnings))
         warnings.append("DEFAULT_TRUCK_NOT_CONFIRMED_ATTACHED")
         return AssignmentSuggestion(
-            driver_id, truck_id, None, truck_source="default", warnings=tuple(warnings)
+            person_id, truck_id, None, truck_source="default", warnings=tuple(warnings)
         )
-    return AssignmentSuggestion(driver_id, None, None, warnings=tuple(warnings))
+    return AssignmentSuggestion(person_id, None, None, warnings=tuple(warnings))
 
 
 def suggest_for_truck(truck_id: int, context: EquipmentContext) -> AssignmentSuggestion:
@@ -127,20 +127,20 @@ def suggest_for_truck(truck_id: int, context: EquipmentContext) -> AssignmentSug
         raise ValueError("truck_id must be positive")
     warnings: list[str] = []
     drivers = _unique_ids([
-        link.driver_id for link in context.current_driver_trucks if link.truck_id == truck_id
+        link.person_id for link in context.current_person_trucks if link.truck_id == truck_id
     ])
-    driver_id = drivers[0] if len(drivers) == 1 else None
+    person_id = drivers[0] if len(drivers) == 1 else None
     if len(drivers) > 1:
         warnings.append("MULTIPLE_CURRENT_DRIVERS")
-    if driver_id is not None and driver_id in context.off_duty_driver_ids:
+    if person_id is not None and person_id in context.off_duty_person_ids:
         warnings.append("DRIVER_OFF_DUTY")
     trailer_id, ambiguous = _trailer_for_truck(context, truck_id)
     if ambiguous:
         warnings.append("MULTIPLE_HOOKED_TRAILERS")
     return AssignmentSuggestion(
-        driver_id, truck_id, trailer_id,
-        driver_source="current" if driver_id is not None else None,
-        truck_source="current" if driver_id is not None else None,
+        person_id, truck_id, trailer_id,
+        driver_source="current" if person_id is not None else None,
+        truck_source="current" if person_id is not None else None,
         trailer_source="hooked" if trailer_id is not None else None,
         warnings=tuple(warnings),
     )

@@ -6,8 +6,8 @@ function formatPlace(value: string | null | undefined): string {
 }
 
 function driverLine(candidate: DuplicateLoadCandidate, drivers: Driver[]): string {
-  if (candidate.driver_id == null) return "No driver assigned";
-  const match = drivers.find((d) => d.id === candidate.driver_id);
+  if (candidate.person_id == null) return "No driver assigned";
+  const match = drivers.find((d) => d.person_id === candidate.person_id);
   if (match) {
     const name = `${match.first_name ?? ""} ${match.last_name ?? ""}`.trim();
     if (name) return name;

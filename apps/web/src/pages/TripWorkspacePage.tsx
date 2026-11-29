@@ -229,7 +229,7 @@ export default function TripWorkspacePage() {
   const [assignDrivers, setAssignDrivers] = useState<Driver[]>([]);
   const [assignTrucks, setAssignTrucks] = useState<Truck[]>([]);
   const [assignTrailers, setAssignTrailers] = useState<Trailer[]>([]);
-  const [draftDriverId, setDraftDriverId] = useState("");
+  const [draftPersonId, setDraftPersonId] = useState("");
   const [draftTruckId, setDraftTruckId] = useState("");
   const [draftTrailerId, setDraftTrailerId] = useState("");
   const hintRequest = useRef(0);
@@ -237,7 +237,7 @@ export default function TripWorkspacePage() {
 
   const pickDriverWithHints = (value: string) => {
     const request = ++hintRequest.current;
-    setDraftDriverId(value);
+    setDraftPersonId(value);
     setDraftTruckId("");
     setDraftTrailerId("");
     setEquipmentHint(null);
@@ -270,7 +270,7 @@ export default function TripWorkspacePage() {
     if (!value) return;
     void getTruckAssignmentHints(Number(value)).then((hint) => {
       if (request !== hintRequest.current) return;
-      if (hint.driver_id != null) setDraftDriverId((prev) => prev || String(hint.driver_id));
+      if (hint.person_id != null) setDraftPersonId((prev) => prev || String(hint.person_id));
       if (hint.trailer_id != null) setDraftTrailerId((prev) => prev || String(hint.trailer_id));
       setEquipmentHint(hint.warnings?.length ? `Equipment review: ${hint.warnings.join(", ")}` :
         hint.driver_source === "current" || hint.trailer_source === "hooked"
@@ -323,7 +323,7 @@ export default function TripWorkspacePage() {
     setAssignDrivers([]);
     setAssignTrucks([]);
     setAssignTrailers([]);
-    setDraftDriverId("");
+    setDraftPersonId("");
     setDraftTruckId("");
     setDraftTrailerId("");
     hintRequest.current += 1;
@@ -340,10 +340,10 @@ export default function TripWorkspacePage() {
 
   useEffect(() => {
     if (!trip) return;
-    setDraftDriverId(trip.driver_id != null ? String(trip.driver_id) : "");
+    setDraftPersonId(trip.person_id != null ? String(trip.person_id) : "");
     setDraftTruckId(trip.truck_id != null ? String(trip.truck_id) : "");
     setDraftTrailerId(trip.trailer_id != null ? String(trip.trailer_id) : "");
-  }, [trip?.id, trip?.driver_id, trip?.truck_id, trip?.trailer_id]);
+  }, [trip?.id, trip?.person_id, trip?.truck_id, trip?.trailer_id]);
 
   useEffect(() => {
     if (!assignmentEditable) return;
@@ -481,25 +481,25 @@ export default function TripWorkspacePage() {
     setAssignSaveBusy(true);
     setAssignError(null);
     try {
-      const driver_id = draftDriverId.trim() === "" ? null : Number(draftDriverId);
+      const person_id = draftPersonId.trim() === "" ? null : Number(draftPersonId);
       const truck_id = draftTruckId.trim() === "" ? null : Number(draftTruckId);
       const trailer_id = draftTrailerId.trim() === "" ? null : Number(draftTrailerId);
       if (
-        (driver_id != null && !Number.isFinite(driver_id)) ||
+        (person_id != null && !Number.isFinite(person_id)) ||
         (truck_id != null && !Number.isFinite(truck_id)) ||
         (trailer_id != null && !Number.isFinite(trailer_id))
       ) {
         setAssignError("Select valid driver, truck, and trailer, or clear each dropdown.");
         return;
       }
-      const updated = await updateTripAssignment(tripId, { driver_id, truck_id, trailer_id });
+      const updated = await updateTripAssignment(tripId, { person_id, truck_id, trailer_id });
       setTrip(updated);
     } catch (e: unknown) {
       setAssignError(formatAssignmentError(e));
     } finally {
       setAssignSaveBusy(false);
     }
-  }, [tripId, trip, draftDriverId, draftTruckId, draftTrailerId]);
+  }, [tripId, trip, draftPersonId, draftTruckId, draftTrailerId]);
 
   const onCancelPlannedTrip = useCallback(async () => {
     if (!Number.isFinite(tripId)) return;
@@ -630,8 +630,8 @@ export default function TripWorkspacePage() {
                 <span className="font-medium text-[var(--trk-text)]">Driver: </span>
                 {trip.driver
                   ? `${trip.driver.first_name} ${trip.driver.last_name}`
-                  : trip.driver_id != null
-                    ? `#${trip.driver_id}`
+                  : trip.person_id != null
+                    ? `#${trip.person_id}`
                     : "—"}
               </p>
               <p className="mt-1 text-sm text-[var(--trk-text-muted)]">
@@ -667,14 +667,14 @@ export default function TripWorkspacePage() {
                     <label className="flex flex-col gap-1 text-[11px]">
                       <span className="text-[var(--trk-text-muted)]">Driver</span>
                       <select
-                        value={draftDriverId}
+                        value={draftPersonId}
                         onChange={(e) => pickDriverWithHints(e.target.value)}
                         disabled={assignSaveBusy}
                         className="rounded-md border border-[var(--trk-border)] bg-[var(--trk-bg)] px-2 py-1.5 text-sm text-[var(--trk-text)]"
                       >
                         <option value="">— None —</option>
                         {assignDrivers.map((d) => (
-                          <option key={d.id} value={String(d.id)}>
+                          <option key={d.id} value={String(d.person_id ?? '')}>
                             #{d.id} {d.first_name} {d.last_name}
                           </option>
                         ))}
@@ -733,7 +733,7 @@ export default function TripWorkspacePage() {
               {trip && !trip.cancelled_at && ["assigned", "in_progress", "completed"].includes(trip.status) ? (
                 <div className="mt-3 border-t border-[var(--trk-border)] pt-2">
                   <ConfirmEquipmentAction
-                    driverId={trip.driver_id}
+                    personId={trip.person_id}
                     truckId={trip.truck_id}
                     trailerId={trip.trailer_id}
                     allowConfirm={trip.status !== "completed"}

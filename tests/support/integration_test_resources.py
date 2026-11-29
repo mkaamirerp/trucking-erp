@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -84,6 +86,7 @@ class IntegrationResourceTracker:
     load_ids: list[int] = field(default_factory=list)
     trip_ids: list[int] = field(default_factory=list)
     driver_ids: list[int] = field(default_factory=list)
+    person_ids: list[int] = field(default_factory=list)
     truck_ids: list[int] = field(default_factory=list)
     trailer_ids: list[int] = field(default_factory=list)
 
@@ -107,6 +110,11 @@ class IntegrationResourceTracker:
         did = int(driver_id)
         if did not in self.driver_ids:
             self.driver_ids.append(did)
+
+    def track_person(self, person_id: int) -> None:
+        pid = int(person_id)
+        if pid not in self.person_ids:
+            self.person_ids.append(pid)
 
     def track_truck(self, truck_id: int) -> None:
         tid = int(truck_id)
@@ -178,12 +186,38 @@ class IntegrationTestScope:
         )
 
     async def create_fleet_bundle(self, tag: str) -> tuple[int, int, int]:
-        return await api_create_integration_fleet_bundle(
+        """(person_id, truck_id, trailer_id): the assignee is a Person with an active DRIVER role."""
+        _driver_id, truck_id, trailer_id = await api_create_integration_fleet_bundle(
             self.client,
             self.headers,
             tag,
             tracker=self.tracker,
         )
+        return await self._create_driver_person(tag), truck_id, trailer_id
+
+    async def _create_driver_person(self, tag: str) -> int:
+        engine = create_async_engine(to_async_pg_url(self.tenant_url), pool_pre_ping=True)
+        Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+        try:
+            async with Session() as db:
+                pid = await db.scalar(
+                    text(
+                        "insert into people (tenant_id, first_name, last_name) values (:t, :f, :l) returning id"
+                    ),
+                    {"t": self.tenant_id, "f": (tag or "Int")[:20], "l": f"P{uuid.uuid4().hex[:8]}"},
+                )
+                await db.execute(
+                    text(
+                        "insert into person_roles (tenant_id, person_id, role_code, is_primary, is_active) "
+                        "values (:t, :p, 'DRIVER', true, true)"
+                    ),
+                    {"t": self.tenant_id, "p": int(pid)},
+                )
+                await db.commit()
+        finally:
+            await engine.dispose()
+        self.tracker.track_person(int(pid))
+        return int(pid)
 
     async def create_ready_load_id(self, tag: str, **extra: Any) -> int:
         return int((await self.create_ready_load(tag, **extra))["id"])
@@ -229,6 +263,7 @@ class IntegrationTestScope:
             not self.tracker.trip_ids
             and not self.tracker.load_ids
             and not self.tracker.driver_ids
+            and not self.tracker.person_ids
             and not self.tracker.truck_ids
             and not self.tracker.trailer_ids
         ):
@@ -286,6 +321,20 @@ class IntegrationTestScope:
                         failures.append(
                             IntegrationCleanupFailure("truck", int(truck_id), exc)
                         )
+                        await db.rollback()
+                for person_id in reversed(self.tracker.person_ids):
+                    try:
+                        await db.execute(
+                            text("delete from person_roles where tenant_id=:t and person_id=:p"),
+                            {"t": self.tenant_id, "p": int(person_id)},
+                        )
+                        await db.execute(
+                            text("delete from people where tenant_id=:t and id=:p"),
+                            {"t": self.tenant_id, "p": int(person_id)},
+                        )
+                        await db.commit()
+                    except Exception as exc:
+                        failures.append(IntegrationCleanupFailure("person", int(person_id), exc))
                         await db.rollback()
                 for trailer_id in reversed(self.tracker.trailer_ids):
                     try:

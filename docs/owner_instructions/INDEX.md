@@ -1,0 +1,22 @@
+# Owner instructions — index and live status
+
+Every instruction the owner gives is saved here verbatim, one file per instruction, BEFORE work starts.
+A new session reads this index first. The final report must account for every numbered item of every OPEN instruction here
+(DONE / PARTIAL / NOT DONE, with file + test + commit).
+
+| Instruction file | Rows | Status |
+|---|---|---|
+| 2026-11-18-rows19-20-fail-closed-gate.md | 19, 20 | PARTIAL 2026-11-19 (e51365f6). Items 1-6 DONE (gate fail-closed, PUBLIC_ROUTES, unbound method, unresolved tenant, coverage guard, owner_required report, demo checks 22/22). Item 7 NOT DONE: stopped, see report 2026-11-19-1740. Switch is OFF again. Open owner decisions are in that report. |
+| 2026-11-20-company-setup-public.md | - | DONE in code 2026-11-20 (not deployed to demo; live check pending a rebuild you approve). |
+| 2026-11-20-company-setup-finish-and-public-followups.md | - | PARTIAL 2026-11-20: A, B, C1-C2 and 2 of 3 live checks DONE; live check "Owner opens /company-setup and Saves" NOT DONE (needs the owner's browser). |
+| 2026-11-20-company-setup-page-opens-incognito.md | - | DONE in code and deployed 2026-11-20 (follow-up: "Loading session" stuck fixed in useMe.tsx); browser check by owner pending |
+| 2026-11-20-company-setup-loading-session.md | - | DONE in code and deployed 2026-11-20; owner to confirm in browser |
+| 2026-11-20-rbac-wiring-pod-hire-audit.md | RBAC | DONE 2026-11-20 except: hire_packets prospective rows (none exist, see commit message); route kind for hire packets is admin, not read. UI checks not done (no browser). |
+| 2026-11-20-onboarding-people-hard-rule.md | people, onboarding | PARTIAL 2026-11-20: docs DONE; code (a) no early Person + role_required, (b) Combined one-click, (c) Segmented screening + People New hire + HR approve + Onboarding History tab DONE and deployed. NOT DONE: compensation display (bug), deductions and assets at the HR step, demo Person 5 correction (owner: not yet). |
+| 2026-11-21-database-architecture-cleanup.md | db architecture | PARTIAL 2026-11-21: phases 1, 2, 3, 5 (items 2-7, 9) DONE in code; phase 4 provisioning unified + tested; BLOCKED on Platform from-empty (needs owner decision: baseline); main integration is a fast-forward awaiting approval. See terminal report. |
+| 2026-11-21-platform-foundation-finish.md | db architecture | SUPERSEDED by 2026-11-21-database-alignment-revised.md (same day) |
+| 2026-11-21-database-alignment-revised.md | db architecture | SUPERSEDED in direction by 2026-11-21-db-clean-rebuild-plan-approval.md (was: supersedes the two earlier 2026-11-21 database instructions where they differ: no rewriting applied history, no stamp for fresh installs) |
+| 2026-11-21-db-clean-rebuild-plan-approval.md | db architecture | PARTIAL 2026-11-21 on db-alignment: baseline, models=migrations, broker seed, per-company policy seeding, provisioning retry, first-signup E2E, backups DONE and tested on disposable DBs. NOT DONE: step 6 (reset real DBs + rebuild API), by owner rule only after review of the proof. |
+| 2026-11-21-tenant-baseline-and-payroll-removal.md | db architecture | DONE in code 2026-11-21 on db-alignment (items 1-4, tested on disposable DBs); step 6 (reset real DBs + API rebuild) still NOT approved and NOT done |
+| 2026-11-21-payroll-finish-director-quick-proof.md | db architecture, people | DONE in code 2026-11-21 on db-alignment (items 1-3; quick proof passed on disposable DBs); step 6 NOT approved, NOT done |
+| 2026-11-21-merge-db-alignment-mainline.md | db architecture | PARTIAL 2026-11-21: db-alignment merged with origin/people-slice-1 and people-slice-1 fast-forwarded; main NOT done (waits for owner sign-off after using the demo tenant) |

@@ -1,4 +1,4 @@
-"""Platform control-plane diagnostics (platform DB). Requires X-Platform-Admin-Key."""
+"""Platform control-plane diagnostics (platform DB). Requires a platform admin session."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.platform import PlatformLoginFailureEvent
-from app.routers.platform_tenants import require_platform_admin_key
+from app.routers.platform_tenants import require_platform_admin_session
 
 router = APIRouter(prefix="/api/v1/platform", tags=["platform-diagnostics"])
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ async def list_login_failures(
     email_fingerprint: str | None = Query(default=None),
     limit: int = Query(default=200, ge=1, le=_MAX_LIMIT),
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     """Recent rows from platform_login_failure_events for operator support."""
     q = select(PlatformLoginFailureEvent)

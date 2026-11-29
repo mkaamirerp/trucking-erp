@@ -125,7 +125,7 @@ def test_bvd_aliases_hydrate_canonical_preserve_raw_and_cn_cad() -> None:
     assert hydrated["product_description_raw"] == "Tractor"
     # Retail stays raw evidence; not silently promoted to unit_price overwrite.
     assert hydrated["unit_price"] == raw["Billed"]
-    for key in ("truck_id", "driver_id", "owner_operator_charge_amount", "financial_responsibility"):
+    for key in ("truck_id", "person_id", "owner_operator_charge_amount", "financial_responsibility"):
         assert key not in hydrated
 
 

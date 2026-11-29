@@ -2,6 +2,10 @@
 # Playwright session (local only)
 # =========================
 tests/e2e/.auth/
+tests/e2e/test-results/
+
+# RBAC Step 3 proof (local secrets / disposable DB credentials)
+docs/mockups/rbac_step3_proof/proof_env.json
 
 # =========================
 # Local-only deployment (never commit — lives outside repo or copied by mistake)
@@ -136,3 +140,6 @@ alembic_tenant/versions.BAK.*/
 
 .cursor-plugin/
 artifacts/
+
+# database dumps (contain company data)
+backups/

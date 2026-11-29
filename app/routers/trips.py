@@ -52,7 +52,7 @@ async def create_planned_trip(
         tenant_id,
         status=body.status,
         job_type=body.job_type,
-        driver_id=body.driver_id,
+        person_id=body.person_id,
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
         load_ids=body.load_ids,

@@ -267,7 +267,7 @@ export function buildLoadPersistParamsAfterParseApply(
     palletCaseCount?: string;
     customsBrokerId?: number | null;
     existingInternalNotes?: string;
-    driverId?: number | null;
+    personId?: number | null;
     truckId?: number | null;
     trailerAssetId?: number | null;
   } = {},
@@ -323,7 +323,7 @@ export type PersistWorkspaceDraftAfterParseInput = {
     palletCaseCount: string;
     customsBrokerId: number | null;
     existingInternalNotes: string;
-    driverId?: number | null;
+    personId?: number | null;
     truckId?: number | null;
     trailerAssetId?: number | null;
   };
@@ -348,7 +348,7 @@ export async function persistWorkspaceDraftAfterParse(
       palletCaseCount: input.seed.palletCaseCount,
       customsBrokerId: input.seed.customsBrokerId,
       existingInternalNotes: input.seed.existingInternalNotes,
-      driverId: input.seed.driverId,
+      personId: input.seed.personId,
       truckId: input.seed.truckId,
       trailerAssetId: input.seed.trailerAssetId,
     },
@@ -407,7 +407,7 @@ export function buildLoadPersistParamsFromParseResponse(
     palletCaseCount?: string;
     customsBrokerId?: number | null;
     existingInternalNotes?: string;
-    driverId?: number | null;
+    personId?: number | null;
     truckId?: number | null;
     trailerAssetId?: number | null;
   } = {},
@@ -449,7 +449,7 @@ export function buildLoadPersistParamsFromParseResponse(
     customsBrokerId: seed.customsBrokerId ?? null,
     internalNotes,
     draftStops,
-    driverId: seed.driverId ?? null,
+    personId: seed.personId ?? null,
     truckId: seed.truckId ?? null,
     trailerAssetId: seed.trailerAssetId ?? null,
   };

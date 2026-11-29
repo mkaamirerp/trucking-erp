@@ -1,34 +1,21 @@
 from app.models.base import Base
 
-from app.models.driver import Driver
-from app.models.driver_phone import DriverPhone
+from app.models.person_phone import PersonPhone
 from app.models.truck import Truck
 from app.models.trailer import Trailer
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment
 from app.models.fleet_document import FleetDocument
 
-from app.models.driver_document import DriverDocument
-from app.models.driver_document_file import DriverDocumentFile
-from app.models.person import Person, PersonRole, DriverProfile
-from app.models.driver_person_extension import DriverPersonExtension
-from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember
+from app.models.people_document import PeopleDocument
+from app.models.people_document_file import PeopleDocumentFile
+from app.models.person import Person, PersonRole
+from app.models.company_profile import CompanyProfile
+from app.models.person_credential import PersonCredential
+from app.models.person_work_details import PersonWorkDetails
+from app.models.tenant_auth import TenantUser, TenantUserInvite
 from app.models.payee import (
     Payee,
     CompensationProfile,
-    TenantMileagePolicy,
-    ChargeCategory,
-    CompProfileChargeRule,
-    EscrowAccount,
-    EscrowRule,
-    EscrowLedgerEntry,
-    PayeeBalance,
-    PayRunOverride,
-    PayDocument,
-    PayoutRail,
-    TenantPayoutRailSetting,
-    PayeePayoutPreference,
-    PayRunPayment,
-    TenantBankConnector,
 )
 from app.models.broker import Broker, BrokerAlias, BrokerContact, BrokerDomain, BrokerKnownSender
 from app.models.customs_broker import CustomsBroker, CustomsBrokerContact, LoadCustomsSnapshot
@@ -38,7 +25,6 @@ from app.models.load_commercial_evidence import LoadCommercialEvidence
 from app.models.load_pod_evidence import LoadPodEvidence
 from app.models.load_custody_event import LoadCustodyEvent
 from app.models.terminal import Terminal
-from app.models.load_lab import LoadLabExtractionRun, LoadLabPromoteAudit
 from app.models.extraction_field_learning import ExtractionFieldLearningEvent
 from app.models.platform_extraction_learning import PlatformExtractionSanitizedPattern
 from app.models.dispatch_trip import TenantDispatchNumbering, DispatchTrip
@@ -51,11 +37,9 @@ from app.models.load_dispatch_instruction import LoadDispatchInstruction
 from app.models.platform import (
     PlatformTenant,
     PlatformUser,
-    PlatformTenantMember,
     PlatformSubscription,
     PlatformOTPToken,
     PlatformSecurityEvent,
-    PlatformCompanyProfile,
     PlatformOnboardingPayload,
     ReservedSlug,
 )
@@ -87,6 +71,7 @@ from app.models.fuel import (
     FuelTransaction,
 )
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
+from app.models.trailer_history import TrailerUnitNumberHistory
 from app.models.toll import (
     TollFileSourceRow,
     TollManualEntryStage,
@@ -97,5 +82,3 @@ from app.models.toll import (
     TollTransaction,
 )
 
-# Payroll foundations (B6)
-from app.models.payroll import PayPeriod, PayProfile, PayEntry, PayRun, PayRunItem

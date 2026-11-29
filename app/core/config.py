@@ -64,9 +64,9 @@ class Settings(BaseSettings):
     # Tenant DB app user credentials (shared, no per-tenant secrets stored in DB)
     tenant_db_app_user: str | None = None
     tenant_db_app_password: str | None = None
-    # New tenant databases stop at the x5 POD revision so provisioning does not apply DW-1.
-    # Do not set this back to "head" while i14_load_pod_evidence and i14_load_pod_evidence_x5 are both heads.
-    tenant_alembic_target_rev: str = "i14_load_pod_evidence_x5"
+    # New company databases are created at the single Tenant head (alembic_tenant/, root tenant_baseline).
+    # Move this pin together with every new Tenant migration (tests/test_tenant_single_line_migration_graph.py enforces it).
+    tenant_alembic_target_rev: str = "tenant_baseline"
     # Auth. No hardcoded JWT default — production/staging fail closed in enforce_jwt_secret_policy().
     jwt_secret: str | None = None
     jwt_algorithm: str = "HS256"
@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     secure_cookies: bool = False
     jwt_same_site: str = "lax"
     base_domain: str = "truckerp.me"
+    # Public marketing / intake support contact (platform console will own these later).
+    platform_support_email: str = "support@truckerp.me"
+    platform_support_phone: str = "+1 (800) 555-0199"
     # Optional dev port appended to workspace redirect URLs (e.g. 5173 for Vite). Unset in production.
     public_app_port: str | None = None
     # Dev/test-only origin for emailed password-reset links. Ignored in production/staging.
@@ -101,6 +104,8 @@ class Settings(BaseSettings):
 
     # Integration secrets (email mailbox OAuth/IMAP credentials in platform DB)
     integration_secret_encryption_key: str | None = None
+    # Applicant / people SSN-SIN (separate Fernet key from integration secrets)
+    pii_encryption_key: str | None = None
 
     # Google OAuth for Gmail (fixed platform callback; no wildcard redirect URIs)
     google_client_id: str | None = None
@@ -134,6 +139,8 @@ class Settings(BaseSettings):
     # Anthropic / Claude (optional). SSM → /truckerp/prod/platform/ANTHROPIC_API_KEY; not required for API startup.
     anthropic_api_key: str | None = None
     anthropic_extraction_model: str = "claude-haiku-4-5-20251001"
+    # Fleet registration reader (Add Truck / Add Trailer upload). Env FLEET_REGISTRATION_MODEL overrides.
+    fleet_registration_model: str = "claude-sonnet-5-5"
     # Load parser semantic LLM only: openai | anthropic (env LOAD_PARSER_LLM_PROVIDER). Pipeline unchanged.
     load_parser_llm_provider: str = "openai"
     load_parser_anthropic_model: str | None = "claude-haiku-4-5-20251001"
@@ -148,20 +155,20 @@ class Settings(BaseSettings):
     # When True, semantic stateless path only — no silent regex fallback (Track B1).
     load_parse_document_semantic_adapter_enabled: bool = False
 
-    # Phase 4A Loads pilot. Default off. Do not enable in production.
-    # When false, the four pilot routes keep today's authorization.
-    casbin_load_pilot_enforcement: bool = False
+    # ONE Casbin enforcement switch (row 16). Default off. When false the nine pilot-gated routes (Loads create/update/view,
+    # Trips create/assign/schedule, future movement plans) keep today's authorization. When true, each request is decided
+    # by Casbin: the member's stored Access Policies first (company-editable, DB tables), the shipped role defaults when
+    # no stored policy applies. Replaces casbin_load_pilot_enforcement, casbin_dispatch_pilot_enforcement and
+    # rbac_policy_enforcement.
+    casbin_enforcement: bool = False
 
-    # Dispatch S0 Casbin pilot (assignment, schedule, movement-plan, trip create). Default off:
-    # S0 security enforcement is inactive until CASBIN_DISPATCH_PILOT_ENFORCEMENT=1.
-    casbin_dispatch_pilot_enforcement: bool = False
-
-    # Storage (S3 or local)
+    # Durable committed tenant documents: local by default; S3 when explicitly configured.
     storage_provider: str = "local"
     aws_region: str = "us-east-1"
     s3_bucket: str = "truckerp-015421055625-us-east-1-an"
     s3_prefix: str = ""
     local_storage_dir: str | None = None
+    staging_local_storage_dir: str | None = None
     company_docs_dir: str | None = None
 
     model_config = SettingsConfigDict(extra="ignore")
@@ -205,6 +212,42 @@ def enforce_jwt_secret_policy(cfg: Settings | None = None) -> None:
 
 
 enforce_jwt_secret_policy(settings)
+
+
+def durable_storage_allows_local(cfg: Settings | None = None) -> bool:
+    """Local ``LocalStorageBackend`` for durable bytes.
+
+    Permitted in pytest/CI and whenever ``LOCAL_STORAGE_DIR`` is set (any ``ENVIRONMENT``).
+    """
+    s = cfg or settings
+    env = (s.environment or "").lower().strip()
+    if env in TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS:
+        return True
+    if (s.local_storage_dir or "").strip():
+        return True
+    return False
+
+
+def enforce_storage_provider_policy(cfg: Settings | None = None) -> None:
+    """``STORAGE_PROVIDER=local`` when ``durable_storage_allows_local()``; fail on unknown provider."""
+    s = cfg or settings
+    provider = (s.storage_provider or "").lower().strip()
+    if provider == "s3":
+        return
+    if provider == "local" and durable_storage_allows_local(s):
+        return
+    if provider == "local":
+        raise RuntimeError(
+            "STORAGE_PROVIDER=local requires LOCAL_STORAGE_DIR or ENVIRONMENT in "
+            f"{sorted(TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS)!r} "
+            f"(ENVIRONMENT={s.environment!r})."
+        )
+    raise RuntimeError(
+        f"Unknown STORAGE_PROVIDER {s.storage_provider!r}; use 's3' or 'local'."
+    )
+
+
+enforce_storage_provider_policy(settings)
 
 
 def enforce_test_bypass_auth_policy(cfg: Settings | None = None) -> None:

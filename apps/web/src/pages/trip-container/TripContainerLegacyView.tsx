@@ -284,7 +284,7 @@ function applySecondaryFilters(
   if (dQ) {
     out = out.filter((t) => {
       const name = t.driver ? `${t.driver.first_name} ${t.driver.last_name}`.toLowerCase() : "";
-      return name.includes(dQ) || String(t.driver_id ?? "").includes(dQ);
+      return name.includes(dQ) || String(t.person_id ?? "").includes(dQ);
     });
   }
   if (tQ) {
@@ -517,10 +517,10 @@ function CockpitStatsSubbar({
   );
 }
 
-function findActiveTripForDriver(driverId: number, trips: TripListItem[]): TripListItem | null {
+function findActiveTripForDriver(personId: number, trips: TripListItem[]): TripListItem | null {
   const hits = trips.filter(
     (t) =>
-      t.driver_id === driverId &&
+      t.person_id === personId &&
       !t.cancelled_at &&
       ["planned", "assigned", "in_progress"].includes((t.status || "").toLowerCase()),
   );
@@ -1086,7 +1086,7 @@ export function TripContainerLegacyView() {
       ? nextActionSummary({
           status: orientation.status,
           cancelled_at: "cancelled_at" in orientation ? orientation.cancelled_at : null,
-          driver_id: orientation.driver_id ?? null,
+          person_id: orientation.person_id ?? null,
         })
       : "—";
 
@@ -1111,7 +1111,7 @@ export function TripContainerLegacyView() {
         (t) =>
           !t.cancelled_at &&
           (t.status || "").toLowerCase() === "planned" &&
-          (t.driver_id == null || t.driver_id === undefined),
+          (t.person_id == null || t.person_id === undefined),
       ).length,
     [trips],
   );
@@ -1396,7 +1396,7 @@ export function TripContainerLegacyView() {
                     ["assigned", "in_progress", "completed"].includes(focusedDetail.status) ? (
                     <div className="border-b border-[var(--trk-border)] bg-[var(--trk-bg)]/25 px-3 py-2">
                       <ConfirmEquipmentAction
-                        driverId={focusedDetail.driver_id}
+                        personId={focusedDetail.person_id}
                         truckId={focusedDetail.truck_id}
                         trailerId={focusedDetail.trailer_id}
                         allowConfirm={focusedDetail.status !== "completed"}

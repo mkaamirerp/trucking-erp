@@ -23,11 +23,12 @@ from tests.support.integration_auth import (
 )
 from tests.support.custody_http import activate_via_custody, complete_via_custody, ensure_active_terminal
 from tests.support.integration_test_resources import IntegrationTestScope, integration_scope_context
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 REQUIRES_TENANT_DB = not (os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL"))
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _SLICE2_TERMINAL: int | None = None
 
 async def _terminal(client):
@@ -107,7 +108,7 @@ async def _pick_load_ids(scope, n: int = 1) -> list[int]:
 
 
 async def _first_driver_truck_trailer(client: AsyncClient) -> tuple[int, int, int] | None:
-    dr = await client.get("/api/v1/drivers?limit=5", headers=AUTH_HEADERS)
+    dr = await client.get("/api/v1/people-roster?limit=5", headers=AUTH_HEADERS)
     tr = await client.get("/api/v1/trucks?page=1&size=5", headers=AUTH_HEADERS)
     rr = await client.get("/api/v1/trailers?page=1&size=5", headers=AUTH_HEADERS)
     if dr.status_code != 200 or tr.status_code != 200 or rr.status_code != 200:

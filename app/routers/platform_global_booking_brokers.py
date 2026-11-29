@@ -25,7 +25,7 @@ from app.models.global_booking_broker import (
     GlobalBookingBrokerDuplicateCandidate,
     GlobalBookingBrokerKnownSender,
 )
-from app.routers.platform_tenants import require_platform_admin_key
+from app.routers.platform_tenants import require_platform_admin_session
 from app.schemas.platform_global_booking_broker import (
     GlobalBookingBrokerAuditEventOut,
     GlobalBookingBrokerCreateIn,
@@ -76,7 +76,7 @@ def _audit_global_booking_broker(
 async def list_global_booking_brokers(
     canonical_status: str | None = Query(None, description="Filter e.g. approved, pending"),
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     stmt = select(GlobalBookingBroker).order_by(GlobalBookingBroker.id.asc())
     if canonical_status:
@@ -105,7 +105,7 @@ def _duplicate_match_signals_list(raw: str | None) -> list[str]:
 async def list_global_booking_broker_duplicate_candidates(
     review_status: str | None = Query(None, description="Filter: open, dismissed, acknowledged; omit for all"),
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     stmt = select(GlobalBookingBrokerDuplicateCandidate).order_by(GlobalBookingBrokerDuplicateCandidate.id.desc())
     if review_status and review_status.strip().lower() not in ("all", ""):
@@ -159,7 +159,7 @@ async def list_global_booking_broker_duplicate_candidates(
 async def preview_global_booking_broker_merge(
     body: GlobalBookingBrokerMergePreviewIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     src = await db.get(GlobalBookingBroker, body.source_global_broker_id)
     surv = await db.get(GlobalBookingBroker, body.survivor_global_broker_id)
@@ -196,7 +196,7 @@ async def preview_global_booking_broker_merge(
 async def execute_global_booking_broker_merge_endpoint(
     body: GlobalBookingBrokerMergeExecuteIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     out = await execute_global_booking_broker_merge(
         db,
@@ -223,7 +223,7 @@ async def execute_global_booking_broker_merge_endpoint(
 )
 async def refresh_global_booking_broker_duplicate_candidates_endpoint(
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     result = await refresh_global_broker_duplicate_candidates(db)
     await db.commit()
@@ -243,7 +243,7 @@ async def patch_global_booking_broker_duplicate_candidate(
     candidate_id: int,
     body: GlobalBookingBrokerDuplicateCandidateReviewIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     cand = await db.get(GlobalBookingBrokerDuplicateCandidate, candidate_id)
     if cand is None:
@@ -308,7 +308,7 @@ async def patch_global_booking_broker_duplicate_candidate(
 async def create_global_booking_broker(
     body: GlobalBookingBrokerCreateIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     st = (body.canonical_status or "pending").strip().lower()
     if st not in ("pending", "approved", "rejected"):
@@ -401,7 +401,7 @@ def _audit_detail_from_row(ev: GlobalBookingBrokerAuditEvent) -> dict | None:
 async def list_global_booking_broker_audit_events(
     broker_id: int,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
     limit: int = Query(50, ge=1, le=200),
 ):
     row = await db.get(GlobalBookingBroker, broker_id)
@@ -433,7 +433,7 @@ async def patch_global_booking_broker_profile(
     broker_id: int,
     body: GlobalBookingBrokerProfilePatchIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     updates = body.model_dump(exclude_unset=True)
     if not updates:
@@ -470,7 +470,7 @@ async def patch_global_booking_broker(
     broker_id: int,
     body: GlobalBookingBrokerPatchIn,
     db: AsyncSession = Depends(get_db),
-    _: None = Depends(require_platform_admin_key),
+    _: None = Depends(require_platform_admin_session),
 ):
     st = body.canonical_status.strip().lower()
     if st not in ("pending", "approved", "rejected"):

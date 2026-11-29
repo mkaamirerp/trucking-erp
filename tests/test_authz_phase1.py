@@ -76,7 +76,7 @@ def test_current_full_access_mapping_is_unchanged() -> None:
 def test_admin_can_invite_and_operate_operational_role_cannot() -> None:
     enforcer = _prospective().enforcer
     admin = decide(
-        enforcer, role="TENANT_ADMIN", domain=_DOMAIN_A, resource="tenant.users", action="invite"
+        enforcer, role="TENANT_ADMIN", domain=_DOMAIN_A, resource="people.account", action="invite"
     )
     admin_write = decide(
         enforcer, role="TENANT_ADMIN", domain=_DOMAIN_A, resource="loads.records", action="update"
@@ -92,7 +92,7 @@ def test_admin_can_invite_and_operate_operational_role_cannot() -> None:
         enforcer,
         role=OPERATIONAL_FULL_ACCESS_ROLE,
         domain=_DOMAIN_A,
-        resource="tenant.users",
+        resource="people.account",
         action="invite",
     )
     operational_admin = decide(
@@ -122,10 +122,10 @@ def test_read_only_subject_can_view_but_not_mutate() -> None:
         action="update",
     )
     invite = decide(
-        enforcer, role=TENANT_MEMBER_ROLE, domain=_DOMAIN_A, resource="tenant.users", action="invite"
+        enforcer, role=TENANT_MEMBER_ROLE, domain=_DOMAIN_A, resource="people.account", action="invite"
     )
     users = decide(
-        enforcer, role=TENANT_MEMBER_ROLE, domain=_DOMAIN_A, resource="tenant.users", action="list"
+        enforcer, role=TENANT_MEMBER_ROLE, domain=_DOMAIN_A, resource="people.account", action="list"
     )
     assert view.code is DecisionCode.ALLOW
     assert users.code is DecisionCode.ALLOW
@@ -267,11 +267,8 @@ def test_route_classes_follow_the_handler_not_the_verb() -> None:
     assert deleted.pair is None
     assert "unresolved" in deleted.note
     assert "I5" in deleted.note
-    assert binding_for("DELETE", "/api/v1/drivers/{driver_id}").kind == "not_a_grant"
     assert binding_for("POST", "/api/v1/tolls/manual-entry/stages/{stage_id}/validate").kind == "write"
-    assert binding_for("GET", "/api/v1/admin/users").pair == ("tenant.users", "list")
-    assert binding_for("POST", "/api/v1/payroll/pay-runs").kind == "admin"
-    assert binding_for("POST", "/api/v1/payroll/pay-entries").kind == "write"
+    assert binding_for("GET", "/api/v1/people/{person_id}/account").pair == ("people.account", "list")
     custody = binding_for("POST", "/api/v1/trips/{trip_id}/loads/{load_id}/accept-custody")
     assert custody.pair == ("trips.custody", "transition")
     assert "trip service" in custody.note

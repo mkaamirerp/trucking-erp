@@ -9,37 +9,24 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 from app.utils.jwt_auth import TokenType, create_access_token, create_refresh_token, decode_token, extract_sv
 from app.core.config import settings
 from app.services.password_reset_links import build_password_reset_link
-from app.deps.auth import get_current_user, CurrentUser, get_current_platform_user
+from app.deps.auth import get_current_user, CurrentUser, get_current_workspace_owner
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.platform import (
     PlatformLoginOtpChallenge,
     PlatformTenant,
-    PlatformTenantMember,
-    PlatformUser,
-    TenantMembership,
     TenantStatus,
-    UserInvite,
-    PlatformTenantUserMap,
 )
-from app.models.tenant_auth import TenantUser, TenantUserInvite, TenantWorkspaceMember
+from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.routers.me import _account_setup_missing
+from app.services.company_profile import fetch_company_profile
 from app.core.database import get_db
 from app.utils.auth_identity import normalize_auth_email
 from app.utils.password import verify_password
 from app.deps.tenant import require_tenant
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
-from app.services.tenant_auth_dual_write import (
-    apply_apex_password_reset_sync_mapped_tenants,
-    apply_password_and_session_version_platform_primary,
-    apply_password_and_session_version_tenant_primary,
-    mirror_reset_tokens_to_platform,
-    mirror_reset_tokens_to_tenant,
-    mirror_tenant_user_credentials_to_platform,
-)
+from app.services.tenant_credentials import apply_password_and_session_version_tenant_primary
 from app.utils.email import send_password_reset_email
 from app.utils.rate_limit import (
     check_create_workspace_rate_limits,
@@ -55,7 +42,8 @@ from app.utils.login_trust_cookie import clear_login_trust_cookie, set_login_tru
 from app.utils.workspace_urls import build_workspace_url
 from app.utils.slug import is_slug_available
 from app.schemas.signup import CreateWorkspaceRequest, VerifyOTPResponse, _normalize_phone_digits
-from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
+from app.services.owner_profile_sync import to_e164
+from app.services.workspace_bootstrap import provision_new_company
 from app.services.login_failure_audit import (
     LOGIN_FAIL_APEX_NO_PLATFORM_TENANT,
     LOGIN_FAIL_NO_PLATFORM_MEMBERSHIP,
@@ -127,68 +115,36 @@ async def refresh(request: Request, response: Response, db=Depends(get_db)):
     if not tenant_row:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
 
-    mode = getattr(tenant_row, "tenant_auth_mode", None) or "platform"
+    try:
+        tu_id = int(str(user_id))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+    sub: int | None = None
+    sv_out: int | None = None
+    roles_for_tokens: list = []
+    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        tu = await tdb.scalar(
+            select(TenantUser).where(TenantUser.tenant_id == int(tenant_id), TenantUser.id == tu_id)
+        )
+        if not tu or (tu.status or "").upper() != "ACTIVE":
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+        if int(getattr(tu, "session_version", 1) or 1) != int(sv):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+        if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+        roles_for_tokens = [tu.workspace_role] if tu.workspace_role else []
+        sub = tu.id
+        sv_out = int(tu.session_version)
+        break
 
-    if tenant_uses_tenant_db_auth(mode):
-        try:
-            tu_id = int(str(user_id))
-        except (TypeError, ValueError):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-        sub: int | None = None
-        sv_out: int | None = None
-        roles_for_tokens: list = []
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
-            tu = await tdb.scalar(
-                select(TenantUser).where(TenantUser.tenant_id == int(tenant_id), TenantUser.id == tu_id)
-            )
-            if not tu or (tu.status or "").upper() != "ACTIVE":
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-            if int(getattr(tu, "session_version", 1) or 1) != int(sv):
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu_id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-            roles_for_tokens = [twm.role] if twm.role else []
-            sub = tu.id
-            sv_out = int(tu.session_version)
-            break
-
-        if sub is None or sv_out is None:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-        access = create_access_token(
-            user_id=sub, tenant_id=int(tenant_id), tenant_slug=tenant_slug, roles=roles_for_tokens, sv=sv_out
-        )
-        new_refresh = create_refresh_token(
-            user_id=sub, tenant_id=int(tenant_id), tenant_slug=tenant_slug, roles=roles_for_tokens, sv=sv_out
-        )
-    else:
-        user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(user_id)))
-        if not user or getattr(user, "status", "ACTIVE") != "ACTIVE":
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-        if int(getattr(user, "session_version", 1) or 1) != int(sv):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-        tm = await db.scalar(
-            select(TenantMembership).where(
-                TenantMembership.user_id == user.id,
-                TenantMembership.tenant_id == int(tenant_id),
-                TenantMembership.status == "active",
-            ).limit(1)
-        )
-        if not tm:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
-        sv_out = int(user.session_version)
-        access = create_access_token(
-            user_id=user.id, tenant_id=tenant_id, tenant_slug=tenant_slug, roles=roles, sv=sv_out
-        )
-        new_refresh = create_refresh_token(
-            user_id=user.id, tenant_id=tenant_id, tenant_slug=tenant_slug, roles=roles, sv=sv_out
-        )
+    if sub is None or sv_out is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
+    access = create_access_token(
+        user_id=sub, tenant_id=int(tenant_id), tenant_slug=tenant_slug, roles=roles_for_tokens, sv=sv_out
+    )
+    new_refresh = create_refresh_token(
+        user_id=sub, tenant_id=int(tenant_id), tenant_slug=tenant_slug, roles=roles_for_tokens, sv=sv_out
+    )
 
     response.set_cookie("access_token", access, **_cookie_params(TokenType.ACCESS))
     response.set_cookie("refresh_token", new_refresh, **_cookie_params(TokenType.REFRESH))
@@ -232,27 +188,37 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
     tenant = current.tenant
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
     company_profile = None
-    if tenant and tenant.company_profile:
-        p = tenant.company_profile
+    p = await fetch_company_profile(int(tenant.id)) if tenant else None
+    if p is not None:
         company_profile = {
             "legal_name": p.legal_name,
             "address": {
-                "street": p.address_street,
-                "city": p.address_city,
-                "region": p.address_region,
-                "postal": p.address_postal,
-                "country": p.address_country,
+                "street": p.address_street or "",
+                "city": p.address_city or "",
+                "region": p.address_region or "",
+                "postal": p.address_postal or "",
+                "country": p.address_country or "",
             },
         }
     theme = (
         current.tenant_user.theme if current.tenant_user is not None else current.user.theme
     ) or "dark"
+    profile_email = current.user.email
+    profile_first = current.user.first_name or None
+    profile_last = current.user.last_name or None
+    if current.tenant_user is not None:
+        tu = current.tenant_user
+        profile_email = tu.email_norm or profile_email
+        person = getattr(current, "person", None)
+        if person is not None:
+            profile_first = (person.first_name or "").strip() or profile_first
+            profile_last = (person.last_name or "").strip() or profile_last
     out = {
         "user_id": current.user.id,
-        "email": current.user.email,
+        "email": profile_email,
         "username": getattr(current.user, "username", None) or None,
-        "first_name": current.user.first_name or None,
-        "last_name": current.user.last_name or None,
+        "first_name": profile_first,
+        "last_name": profile_last,
         "tenant_id": tenant.id,
         "tenant_slug": tenant.slug,
         "tenant_name": tenant.name,
@@ -262,7 +228,7 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
         "account_setup_missing": missing_fields,
         "country_code": country,
         "company_profile": company_profile,
-        "tenant_auth_mode": getattr(tenant, "tenant_auth_mode", None) or "platform",
+        "tenant_auth_mode": "tenant",
         "theme": theme,
     }
     if current.tenant_user is not None:
@@ -306,7 +272,8 @@ class ForgotPasswordRequest(BaseModel):
 
 @router.post("/forgot-password")
 async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=Depends(get_db)):
-    """Request a password reset email. Public (no login). Tenant-aware via host subdomain. When on tenant subdomain, only sends if user is member of that tenant. Always returns 200 with generic message (no enumeration)."""
+    """Request a password reset email. Public (no login). Tenant-aware via host subdomain: only a person with a
+    login in that company's database gets an email. Always returns 200 with a generic message (no enumeration)."""
     ok_msg = {
         "ok": True,
         "sent": True,
@@ -316,114 +283,43 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
         email_norm = normalize_auth_email(payload.email)
         await rate_limit_forgot_password(request, email_norm)
         tenant_id = getattr(request.state, "tenant_id", None)
-        if tenant_id is not None:
-            await rate_limit_forgot_password_respects_login_tenant_bucket(int(tenant_id), email_norm)
-        tenant_row = None
-        if tenant_id is not None:
-            tenant_row = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+        if tenant_id is None:
+            return ok_msg  # company passwords are reset on the company's own web address
+        await rate_limit_forgot_password_respects_login_tenant_bucket(int(tenant_id), email_norm)
+        tenant_row = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
+        if tenant_row is None:
+            return ok_msg
 
         raw_token = secrets.token_urlsafe(32)
         token_hash = _hash_reset_token(raw_token)
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_EXPIRY_MINUTES)
-        user: PlatformUser | None = None
 
-        if (
-            tenant_row
-            and tenant_id is not None
-            and tenant_uses_tenant_db_auth(getattr(tenant_row, "tenant_auth_mode", None))
-        ):
-            async for tdb in open_tenant_session_by_id(int(tenant_id)):
-                tu = await tdb.scalar(
-                    select(TenantUser).where(
-                        TenantUser.tenant_id == int(tenant_id),
-                        TenantUser.email_norm == email_norm,
-                    )
+        async for tdb in open_tenant_session_by_id(int(tenant_id)):
+            tu = await tdb.scalar(
+                select(TenantUser).where(
+                    TenantUser.tenant_id == int(tenant_id),
+                    TenantUser.email_norm == email_norm,
                 )
-                if not tu:
-                    return ok_msg
-                twm_any = await tdb.scalar(
-                    select(TenantWorkspaceMember).where(
-                        TenantWorkspaceMember.tenant_id == int(tenant_id),
-                        TenantWorkspaceMember.tenant_user_id == tu.id,
-                    )
-                )
-                if not twm_any:
-                    return ok_msg
-                tu.password_reset_token_hash = token_hash
-                tu.password_reset_expires_at = expires_at
-                await tdb.commit()
-                pmap = await db.scalar(
-                    select(PlatformTenantUserMap).where(
-                        PlatformTenantUserMap.tenant_id == int(tenant_id),
-                        PlatformTenantUserMap.tenant_user_id == int(tu.id),
-                    )
-                )
-                if not pmap:
-                    logger.critical(
-                        "forgot_password missing map tenant_id=%s tenant_user_id=%s",
-                        tenant_id,
-                        tu.id,
-                    )
-                    raise RuntimeError("dual_write_missing_map")
-                await mirror_reset_tokens_to_platform(
-                    platform_db=db,
-                    platform_user_id=str(pmap.platform_user_id),
-                    token_hash=token_hash,
-                    expires_at=expires_at,
-                )
-                user = await db.scalar(select(PlatformUser).where(PlatformUser.id == str(pmap.platform_user_id)))
-                break
-        else:
-            user = await db.scalar(select(PlatformUser).where(PlatformUser.email == email_norm))
-            if not user:
+            )
+            if not tu:
                 return ok_msg
-            if tenant_id is not None:
-                membership = await db.scalar(
-                    select(PlatformTenantMember).where(
-                        PlatformTenantMember.platform_user_id == user.id,
-                        PlatformTenantMember.tenant_id == tenant_id,
-                    ).limit(1)
+            tu.password_reset_token_hash = token_hash
+            tu.password_reset_expires_at = expires_at
+            await tdb.commit()
+            recipient_email = tu.email_norm
+            tenant_slug = getattr(request.state, "tenant_slug", None)
+            reset_link = build_password_reset_link(raw_token=raw_token, tenant_slug=tenant_slug)
+            if not bool(settings.secure_cookies):
+                logger.warning("DEV_PASSWORD_RESET_LINK email=%s link=%s", recipient_email, reset_link)
+            try:
+                await send_password_reset_email(
+                    to=recipient_email,
+                    reset_link=reset_link,
+                    expires_minutes=RESET_TOKEN_EXPIRY_MINUTES,
                 )
-                if not membership:
-                    return ok_msg
-            user.password_reset_token_hash = token_hash
-            user.password_reset_expires_at = expires_at
-            await db.commit()
-            if tenant_id is not None:
-                pmap2 = await db.scalar(
-                    select(PlatformTenantUserMap).where(
-                        PlatformTenantUserMap.tenant_id == int(tenant_id),
-                        PlatformTenantUserMap.platform_user_id == str(user.id),
-                    )
-                )
-                if pmap2:
-                    try:
-                        async for tdb in open_tenant_session_by_id(int(tenant_id)):
-                            await mirror_reset_tokens_to_tenant(
-                                tenant_db=tdb,
-                                tenant_id=int(tenant_id),
-                                tenant_user_id=int(pmap2.tenant_user_id),
-                                token_hash=token_hash,
-                                expires_at=expires_at,
-                            )
-                    except Exception:
-                        logger.critical(
-                            "forgot_password dual_write tenant failed platform_user_id=%s",
-                            user.id,
-                        )
-                        raise
-
-        if not user:
-            return ok_msg
-
-        tenant_slug = getattr(request.state, "tenant_slug", None)
-        reset_link = build_password_reset_link(raw_token=raw_token, tenant_slug=tenant_slug)
-        if not bool(settings.secure_cookies):
-            logger.warning("DEV_PASSWORD_RESET_LINK email=%s link=%s", user.email, reset_link)
-        try:
-            await send_password_reset_email(to=user.email, reset_link=reset_link, expires_minutes=RESET_TOKEN_EXPIRY_MINUTES)
-        except Exception as e:
-            logger.warning("forgot_password: send_email failed: %s", e)
+            except Exception as e:
+                logger.warning("forgot_password: send_email failed: %s", e)
+            break
         return ok_msg
     except HTTPException:
         raise
@@ -444,73 +340,40 @@ class AcceptInviteRequest(BaseModel):
 
 @router.post("/reset-password")
 async def reset_password(payload: ResetPasswordRequest, request: Request, db=Depends(get_db)):
-    """Set a new password using the token from the reset email."""
+    """Set a new password using the token from the reset email (the token lives on the person's login in the
+    company database)."""
     try:
         token_hash = _hash_reset_token(payload.token)
         now = datetime.now(timezone.utc)
         tenant_id = getattr(request.state, "tenant_id", None)
-        tenant_row = None
-        if tenant_id is not None:
-            tenant_row = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
-
-        if (
-            tenant_row
-            and tenant_id is not None
-            and tenant_uses_tenant_db_auth(getattr(tenant_row, "tenant_auth_mode", None))
-        ):
-            async for tdb in open_tenant_session_by_id(int(tenant_id)):
-                tu = await tdb.scalar(
-                    select(TenantUser).where(
-                        TenantUser.tenant_id == int(tenant_id),
-                        TenantUser.password_reset_token_hash == token_hash,
-                        TenantUser.password_reset_expires_at > now,
-                    )
-                )
-                if tu:
-                    await apply_password_and_session_version_tenant_primary(
-                        platform_db=db,
-                        tenant_db=tdb,
-                        tenant_id=int(tenant_id),
-                        tenant_user=tu,
-                        new_password_plain=payload.new_password,
-                        bump_session=True,
-                    )
-                    return {"ok": True, "message": "Your password has been reset. You can now sign in."}
-                break
-
-        user: PlatformUser | None = await db.scalar(
-            select(PlatformUser).where(
-                PlatformUser.password_reset_token_hash == token_hash,
-                PlatformUser.password_reset_expires_at > now,
-            )
-        )
-        if not user:
+        if tenant_id is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid or expired reset link. Please request a new password reset.",
+                detail="Open the reset link from your company's web address.",
             )
-        mode = getattr(tenant_row, "tenant_auth_mode", None) or "platform" if tenant_row else "platform"
-        tid = int(tenant_id) if tenant_id is not None else None
-        if tid is not None:
-            async for tdb in open_tenant_session_by_id(tid):
-                await apply_password_and_session_version_platform_primary(
+        async for tdb in open_tenant_session_by_id(int(tenant_id)):
+            tu = await tdb.scalar(
+                select(TenantUser).where(
+                    TenantUser.tenant_id == int(tenant_id),
+                    TenantUser.password_reset_token_hash == token_hash,
+                    TenantUser.password_reset_expires_at > now,
+                )
+            )
+            if tu:
+                await apply_password_and_session_version_tenant_primary(
                     platform_db=db,
                     tenant_db=tdb,
-                    tenant_id=tid,
-                    platform_user=user,
-                    tenant_auth_mode=mode,
+                    tenant_id=int(tenant_id),
+                    tenant_user=tu,
                     new_password_plain=payload.new_password,
                     bump_session=True,
                 )
-                break
-        else:
-            await apply_apex_password_reset_sync_mapped_tenants(
-                platform_db=db,
-                platform_user=user,
-                new_password_plain=payload.new_password,
-                open_tenant_session=open_tenant_session_by_id,
-            )
-        return {"ok": True, "message": "Your password has been reset. You can now sign in."}
+                return {"ok": True, "message": "Your password has been reset. You can now sign in."}
+            break
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset link. Please request a new password reset.",
+        )
     except HTTPException:
         raise
     except SQLAlchemyError as e:
@@ -539,305 +402,68 @@ async def accept_invite(
     token_hash = _hash_reset_token(payload.token)
     now = datetime.now(timezone.utc)
     tenant = await db.scalar(
-        select(PlatformTenant).options(selectinload(PlatformTenant.company_profile)).where(PlatformTenant.id == tenant_id)
+        select(PlatformTenant).where(PlatformTenant.id == tenant_id)
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
 
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        sub: int | None = None
-        sv_out: int | None = None
-        roles: list = []
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
-            tinv = await tdb.scalar(
-                select(TenantUserInvite).where(
-                    TenantUserInvite.token_hash == token_hash,
-                    TenantUserInvite.tenant_id == int(tenant_id),
-                    TenantUserInvite.expires_at > now,
-                    TenantUserInvite.consumed_at.is_(None),
-                )
-            )
-            if not tinv:
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Invalid or expired invite link. Ask your admin to send a new invite.",
-                )
-            tu = await tdb.scalar(
-                select(TenantUser).where(
-                    TenantUser.tenant_id == int(tenant_id), TenantUser.id == tinv.tenant_user_id
-                )
-            )
-            if not tu:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                )
-            )
-            if not twm:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
-            await apply_password_and_session_version_tenant_primary(
-                platform_db=db,
-                tenant_db=tdb,
-                tenant_id=int(tenant_id),
-                tenant_user=tu,
-                new_password_plain=payload.new_password,
-                bump_session=True,
-                defer_tenant_commit=True,
-            )
-            tinv.consumed_at = now
-            twm.status = "active"
-            await tdb.commit()
-            await tdb.refresh(tu)
-            await mirror_tenant_user_credentials_to_platform(
-                platform_db=db,
-                tenant_id=int(tenant_id),
-                tenant_user=tu,
-                mirror_password=True,
-                mirror_session=True,
-            )
-            pmap = await db.scalar(
-                select(PlatformTenantUserMap).where(
-                    PlatformTenantUserMap.tenant_id == int(tenant_id),
-                    PlatformTenantUserMap.tenant_user_id == tu.id,
-                )
-            )
-            if not pmap:
-                raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Account mapping incomplete")
-            user = await db.get(PlatformUser, pmap.platform_user_id)
-            if not user:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
-            pinv = await db.scalar(
-                select(UserInvite).where(
-                    UserInvite.token_hash == token_hash,
-                    UserInvite.tenant_id == int(tenant_id),
-                    UserInvite.consumed_at.is_(None),
-                )
-            )
-            if pinv:
-                pinv.consumed_at = now
-            tm = await db.scalar(
-                select(TenantMembership).where(
-                    TenantMembership.user_id == user.id,
-                    TenantMembership.tenant_id == int(tenant_id),
-                )
-            )
-            if tm:
-                tm.status = "active"
-            await db.commit()
-            roles = [twm.role] if twm and twm.role else []
-            sv_out = int(tu.session_version)
-            sub = tu.id
-            break
-
-        if sub is None or sv_out is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Invite acceptance could not be completed. Please try again or contact support.",
-            )
-        access = create_access_token(
-            user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
-        )
-        refresh = create_refresh_token(
-            user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
-        )
-        response.set_cookie("access_token", access, **_cookie_params(TokenType.ACCESS))
-        response.set_cookie("refresh_token", refresh, **_cookie_params(TokenType.REFRESH))
-        workspace_url = _workspace_url(request, tenant.slug, "/dashboard")
-        return {"ok": True, "message": "Welcome! You can now sign in.", "workspace_url": workspace_url}
-
-    invite = await db.scalar(
-        select(UserInvite).where(
-            UserInvite.token_hash == token_hash,
-            UserInvite.expires_at > now,
-            UserInvite.consumed_at.is_(None),
-            UserInvite.tenant_id == tenant_id,
-        ).limit(1)
-    )
-    if not invite:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired invite link. Ask your admin to send a new invite.",
-        )
-    user = await db.get(PlatformUser, invite.user_id)
-    if not user:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
-
-    invite.consumed_at = now
-    tm = await db.scalar(
-        select(TenantMembership).where(
-            TenantMembership.user_id == user.id,
-            TenantMembership.tenant_id == tenant_id,
-        ).limit(1)
-    )
-    if tm:
-        tm.status = "active"
-
-    mode = getattr(tenant, "tenant_auth_mode", None) or "platform"
+    sub: int | None = None
+    sv_out: int | None = None
+    roles: list = []
     async for tdb in open_tenant_session_by_id(int(tenant_id)):
-        await apply_password_and_session_version_platform_primary(
+        tinv = await tdb.scalar(
+            select(TenantUserInvite).where(
+                TenantUserInvite.token_hash == token_hash,
+                TenantUserInvite.tenant_id == int(tenant_id),
+                TenantUserInvite.expires_at > now,
+                TenantUserInvite.consumed_at.is_(None),
+            )
+        )
+        if not tinv:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid or expired invite link. Ask your admin to send a new invite.",
+            )
+        tu = await tdb.scalar(
+            select(TenantUser).where(
+                TenantUser.tenant_id == int(tenant_id), TenantUser.id == tinv.tenant_user_id
+            )
+        )
+        if not tu:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid invite")
+        await apply_password_and_session_version_tenant_primary(
             platform_db=db,
             tenant_db=tdb,
             tenant_id=int(tenant_id),
-            platform_user=user,
-            tenant_auth_mode=mode,
+            tenant_user=tu,
             new_password_plain=payload.new_password,
             bump_session=True,
+            defer_tenant_commit=True,
         )
+        tinv.consumed_at = now
+        tu.workspace_status = WORKSPACE_STATUS_ACTIVE
+        await tdb.commit()
+        await tdb.refresh(tu)
+        roles = [tu.workspace_role] if tu.workspace_role else []
+        sv_out = int(tu.session_version)
+        sub = tu.id
         break
 
-    membership = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.platform_user_id == user.id,
-            PlatformTenantMember.tenant_id == tenant_id,
-        ).limit(1)
+    if sub is None or sv_out is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Invite acceptance could not be completed. Please try again or contact support.",
+        )
+    access = create_access_token(
+        user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
     )
-    roles = [membership.role] if membership and membership.role else []
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.id == user.id))
-    sv_out = int(getattr(user, "session_version", 1) or 1)
-    access = create_access_token(user_id=user.id, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out)
-    refresh = create_refresh_token(user_id=user.id, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out)
+    refresh = create_refresh_token(
+        user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
+    )
     response.set_cookie("access_token", access, **_cookie_params(TokenType.ACCESS))
     response.set_cookie("refresh_token", refresh, **_cookie_params(TokenType.REFRESH))
-
     workspace_url = _workspace_url(request, tenant.slug, "/dashboard")
     return {"ok": True, "message": "Welcome! You can now sign in.", "workspace_url": workspace_url}
-
-
-async def _resolve_tenant_id_for_apex_login(request: Request, db, payload: LoginRequest) -> int:
-    """
-    When the browser is on the marketing host (no workspace subdomain), resolve which tenant this
-    login targets using email + password and platform/tenant credentials (same rules as subdomain login).
-    """
-    email_norm = normalize_auth_email(payload.email)
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.email == email_norm))
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-    if getattr(user, "status", "ACTIVE") != "ACTIVE":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is deactivated. Contact your workspace admin or support.",
-        )
-
-    q = (
-        select(TenantMembership, PlatformTenant)
-        .join(PlatformTenant, PlatformTenant.id == TenantMembership.tenant_id)
-        .where(
-            TenantMembership.user_id == user.id,
-            TenantMembership.status == "active",
-            PlatformTenant.status == "ACTIVE",
-            PlatformTenant.db_status == "READY",
-        )
-        .order_by(PlatformTenant.id)
-    )
-    rows = (await db.execute(q)).all()
-    if not rows:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-    for _tm, tenant in rows:
-        tid = int(tenant.id)
-        if not tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-            continue
-        async for tdb in open_tenant_session_by_id(tid):
-            tu = await tdb.scalar(
-                select(TenantUser).where(
-                    TenantUser.tenant_id == tid,
-                    TenantUser.email_norm == email_norm,
-                )
-            )
-            if not tu or (tu.status or "").upper() != "ACTIVE":
-                break
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == tid,
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
-                break
-            if not tu.password_hash:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Password not set for this account. Use 'Forgot password' to set one.",
-                )
-            await assert_login_human_verification_if_armed(
-                tid, email_norm, payload.turnstile_token, request=request
-            )
-            if not verify_password(payload.password, tu.password_hash):
-                await record_login_password_verify_failure(tid, email_norm)
-                pt_row = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == tid))
-                if pt_row:
-                    await log_and_persist_login_failure(
-                        request=request,
-                        tenant_id=tid,
-                        tenant_slug=pt_row.slug,
-                        tenant_auth_mode=(getattr(pt_row, "tenant_auth_mode", None) or "tenant"),
-                        email_norm=email_norm,
-                        reason_code=LOGIN_FAIL_VERIFY_TENANT_PASSWORD,
-                    )
-                break
-            pmap = await db.scalar(
-                select(PlatformTenantUserMap).where(
-                    PlatformTenantUserMap.tenant_id == tid,
-                    PlatformTenantUserMap.tenant_user_id == tu.id,
-                )
-            )
-            if pmap and str(pmap.platform_user_id) == str(user.id):
-                return tid
-            break
-
-    platform_tenant_ids: list[int] = [
-        int(t.id)
-        for _tm, t in rows
-        if not tenant_uses_tenant_db_auth(getattr(t, "tenant_auth_mode", None))
-    ]
-    if not platform_tenant_ids:
-        t0 = rows[0][1]
-        await log_and_persist_login_failure(
-            request=request,
-            tenant_id=int(t0.id),
-            tenant_slug=t0.slug,
-            tenant_auth_mode=(getattr(t0, "tenant_auth_mode", None) or "platform"),
-            email_norm=email_norm,
-            reason_code=LOGIN_FAIL_APEX_NO_PLATFORM_TENANT,
-        )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-    if not user.password_hash:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Password not set for this account. Use 'Forgot password' to set one.",
-        )
-    tid_pf = platform_tenant_ids[0]
-    await assert_login_human_verification_if_armed(
-        tid_pf, email_norm, payload.turnstile_token, request=request
-    )
-    if not verify_password(payload.password, user.password_hash):
-        await record_login_password_verify_failure(tid_pf, email_norm)
-        pt = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == tid_pf))
-        if pt:
-            await log_and_persist_login_failure(
-                request=request,
-                tenant_id=tid_pf,
-                tenant_slug=pt.slug,
-                tenant_auth_mode=(getattr(pt, "tenant_auth_mode", None) or "platform"),
-                email_norm=email_norm,
-                reason_code=LOGIN_FAIL_VERIFY_PLATFORM_PASSWORD,
-            )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-    if len(platform_tenant_ids) > 1:
-        base = (settings.base_domain or "example.com").lower()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "This account is in more than one workspace. Sign in using your company's web address, "
-                f"for example https://your-workspace.{base}/login"
-            ),
-        )
-    return platform_tenant_ids[0]
 
 
 @router.post("/login")
@@ -851,16 +477,19 @@ async def login(
     email_norm = normalize_auth_email(payload.email)
     tenant_id_ctx = getattr(request.state, "tenant_id", None)
     if tenant_id_ctx is None:
-        tenant_id = await _resolve_tenant_id_for_apex_login(request, db, payload)
-        request.state.tenant_id = tenant_id
-        t_slug_row = await db.scalar(select(PlatformTenant.slug).where(PlatformTenant.id == int(tenant_id)))
-        if t_slug_row:
-            request.state.tenant_slug = str(t_slug_row)
-    else:
-        tenant_id = int(tenant_id_ctx)
+        base = (settings.base_domain or "truckerp.me").strip().lower()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "Company sign-in is only available on your workspace web address "
+                f"(for example https://your-company.{base}/login). "
+                "Platform console access is separate."
+            ),
+        )
+    tenant_id = int(tenant_id_ctx)
     await rate_limit_login_tenant_email(request, tenant_id, email_norm)
     tenant: PlatformTenant | None = await db.scalar(
-        select(PlatformTenant).options(selectinload(PlatformTenant.company_profile)).where(PlatformTenant.id == tenant_id)
+        select(PlatformTenant).where(PlatformTenant.id == tenant_id)
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
@@ -875,232 +504,97 @@ async def login(
         login_challenge_id=payload.login_challenge_id,
     )
 
-    if tenant_uses_tenant_db_auth(getattr(tenant, "tenant_auth_mode", None)):
-        sub: int | None = None
-        sv_out: int | None = None
-        roles: list = []
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
-            tu = await tdb.scalar(
-                select(TenantUser).where(
-                    TenantUser.tenant_id == int(tenant_id),
-                    TenantUser.email_norm == email_norm,
-                )
+    sub: int | None = None
+    sv_out: int | None = None
+    roles: list = []
+    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        tu = await tdb.scalar(
+            select(TenantUser).where(
+                TenantUser.tenant_id == int(tenant_id),
+                TenantUser.email_norm == email_norm,
             )
-            if not tu:
-                await log_and_persist_login_failure(
-                    request=request,
-                    tenant_id=tenant_id,
-                    tenant_slug=tenant.slug,
-                    tenant_auth_mode="tenant",
-                    email_norm=email_norm,
-                    reason_code=LOGIN_FAIL_NO_TENANT_USER,
-                )
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-            if (tu.status or "").upper() != "ACTIVE":
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Account is deactivated. Contact your workspace admin or support.",
-                )
-            twm = await tdb.scalar(
-                select(TenantWorkspaceMember).where(
-                    TenantWorkspaceMember.tenant_id == int(tenant_id),
-                    TenantWorkspaceMember.tenant_user_id == tu.id,
-                    TenantWorkspaceMember.status == "active",
-                )
-            )
-            if not twm:
-                await log_and_persist_login_failure(
-                    request=request,
-                    tenant_id=tenant_id,
-                    tenant_slug=tenant.slug,
-                    tenant_auth_mode="tenant",
-                    email_norm=email_norm,
-                    reason_code=LOGIN_FAIL_NO_WORKSPACE_MEMBER,
-                )
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-            if not tu.password_hash:
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Password not set for this account. Use 'Forgot password' to set one.",
-                )
-            await assert_login_human_verification_if_armed(
-                tenant_id,
-                email_norm,
-                payload.turnstile_token,
-                request=request,
-                already_satisfied=human_verification_already_satisfied,
-            )
-            if not verify_password(payload.password, tu.password_hash):
-                await record_login_password_verify_failure(tenant_id, email_norm)
-                await log_and_persist_login_failure(
-                    request=request,
-                    tenant_id=tenant_id,
-                    tenant_slug=tenant.slug,
-                    tenant_auth_mode="tenant",
-                    email_norm=email_norm,
-                    reason_code=LOGIN_FAIL_VERIFY_TENANT_PASSWORD,
-                )
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-            pmap = await db.scalar(
-                select(PlatformTenantUserMap).where(
-                    PlatformTenantUserMap.tenant_id == int(tenant_id),
-                    PlatformTenantUserMap.tenant_user_id == tu.id,
-                )
-            )
-            if not pmap:
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Account mapping incomplete; contact support.",
-                )
-            user: PlatformUser | None = await db.scalar(
-                select(PlatformUser).where(PlatformUser.id == str(pmap.platform_user_id))
-            )
-            if not user or getattr(user, "status", "ACTIVE") != "ACTIVE":
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Account is deactivated. Contact your workspace admin or support.",
-                )
-            tm = await db.scalar(
-                select(TenantMembership).where(
-                    TenantMembership.user_id == user.id,
-                    TenantMembership.tenant_id == tenant_id,
-                ).limit(1)
-            )
-            if not tm or (tm.status or "").lower() != "active":
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Access to this workspace is suspended. Contact your admin.",
-                )
-            gate = await login_step_up_challenge_gate_after_password(
-                db,
-                tenant_id=tenant_id,
-                email_norm=email_norm,
-                login_challenge_id=payload.login_challenge_id,
-            )
-            if gate is not None:
-                return gate
-            roles = [twm.role] if twm.role else []
-            sv_out = int(getattr(tu, "session_version", 1) or 1)
-            sub = tu.id
-            break
-
-        if sub is None or sv_out is None:
+        )
+        if not tu:
             await log_and_persist_login_failure(
                 request=request,
                 tenant_id=tenant_id,
                 tenant_slug=tenant.slug,
                 tenant_auth_mode="tenant",
                 email_norm=email_norm,
-                reason_code=LOGIN_FAIL_TENANT_AUTH_INCOMPLETE,
+                reason_code=LOGIN_FAIL_NO_TENANT_USER,
             )
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-        await clear_login_password_fail_streak(tenant_id, email_norm)
-        access = create_access_token(
-            user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
+        if (tu.status or "").upper() != "ACTIVE":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Account is deactivated. Contact your workspace admin or support.",
+            )
+        if (tu.workspace_status or "").lower() != WORKSPACE_STATUS_ACTIVE:
+            await log_and_persist_login_failure(
+                request=request,
+                tenant_id=tenant_id,
+                tenant_slug=tenant.slug,
+                tenant_auth_mode="tenant",
+                email_norm=email_norm,
+                reason_code=LOGIN_FAIL_NO_WORKSPACE_MEMBER,
+            )
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
+        if not tu.password_hash:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Password not set for this account. Use 'Forgot password' to set one.",
+            )
+        await assert_login_human_verification_if_armed(
+            tenant_id,
+            email_norm,
+            payload.turnstile_token,
+            request=request,
+            already_satisfied=human_verification_already_satisfied,
         )
-        refresh = create_refresh_token(
-            user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
-        )
-        response.set_cookie("access_token", access, **_cookie_params(TokenType.ACCESS))
-        response.set_cookie("refresh_token", refresh, **_cookie_params(TokenType.REFRESH))
-        if payload.trust_this_device:
-            set_login_trust_cookie(response, int(tenant_id))
-        workspace_url = _workspace_url(request, tenant.slug, "/dashboard")
-        return {
-            "ok": True,
-            "workspace_url": workspace_url,
-            "familiar_device": familiar_device,
-        }
+        if not verify_password(payload.password, tu.password_hash):
+            await record_login_password_verify_failure(tenant_id, email_norm)
+            await log_and_persist_login_failure(
+                request=request,
+                tenant_id=tenant_id,
+                tenant_slug=tenant.slug,
+                tenant_auth_mode="tenant",
+                email_norm=email_norm,
+                reason_code=LOGIN_FAIL_VERIFY_TENANT_PASSWORD,
+            )
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
-    user = await db.scalar(select(PlatformUser).where(PlatformUser.email == email_norm))
-    if not user:
+        gate = await login_step_up_challenge_gate_after_password(
+            db,
+            tenant_id=tenant_id,
+            email_norm=email_norm,
+            login_challenge_id=payload.login_challenge_id,
+        )
+        if gate is not None:
+            return gate
+        roles = [tu.workspace_role] if tu.workspace_role else []
+        sv_out = int(getattr(tu, "session_version", 1) or 1)
+        sub = tu.id
+        break
+
+    if sub is None or sv_out is None:
         await log_and_persist_login_failure(
             request=request,
             tenant_id=tenant_id,
             tenant_slug=tenant.slug,
-            tenant_auth_mode=(getattr(tenant, "tenant_auth_mode", None) or "platform"),
+            tenant_auth_mode="tenant",
             email_norm=email_norm,
-            reason_code=LOGIN_FAIL_NO_PLATFORM_USER,
+            reason_code=LOGIN_FAIL_TENANT_AUTH_INCOMPLETE,
         )
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-    membership: PlatformTenantMember | None = await db.scalar(
-        select(PlatformTenantMember).where(
-            PlatformTenantMember.platform_user_id == user.id, PlatformTenantMember.tenant_id == tenant_id
-        )
+    await clear_login_password_fail_streak(tenant_id, email_norm)
+    access = create_access_token(
+        user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
     )
-    if not membership:
-        await log_and_persist_login_failure(
-            request=request,
-            tenant_id=tenant_id,
-            tenant_slug=tenant.slug,
-            tenant_auth_mode=(getattr(tenant, "tenant_auth_mode", None) or "platform"),
-            email_norm=email_norm,
-            reason_code=LOGIN_FAIL_NO_PLATFORM_MEMBERSHIP,
-        )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-    if getattr(user, "status", "ACTIVE") != "ACTIVE":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account is deactivated. Contact your workspace admin or support.",
-        )
-
-    tm = await db.scalar(
-        select(TenantMembership).where(
-            TenantMembership.user_id == user.id,
-            TenantMembership.tenant_id == tenant_id,
-        ).limit(1)
+    refresh = create_refresh_token(
+        user_id=sub, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out
     )
-    if not tm or (tm.status or "").lower() != "active":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Access to this workspace is suspended. Contact your admin.",
-        )
-
-    if not user.password_hash:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Password not set for this account. Use 'Forgot password' to set one.",
-        )
-    await assert_login_human_verification_if_armed(
-        tenant_id,
-        email_norm,
-        payload.turnstile_token,
-        request=request,
-        already_satisfied=human_verification_already_satisfied,
-    )
-    if not verify_password(payload.password, user.password_hash):
-        await record_login_password_verify_failure(tenant_id, email_norm)
-        await log_and_persist_login_failure(
-            request=request,
-            tenant_id=tenant_id,
-            tenant_slug=tenant.slug,
-            tenant_auth_mode=(getattr(tenant, "tenant_auth_mode", None) or "platform"),
-            email_norm=email_norm,
-            reason_code=LOGIN_FAIL_VERIFY_PLATFORM_PASSWORD,
-        )
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
-
-    gate_pf = await login_step_up_challenge_gate_after_password(
-        db,
-        tenant_id=tenant_id,
-        email_norm=email_norm,
-        login_challenge_id=payload.login_challenge_id,
-    )
-    if gate_pf is not None:
-        return gate_pf
-
-    roles = [membership.role] if membership.role else []
-    sv_out = int(getattr(user, "session_version", 1) or 1)
-    access = create_access_token(user_id=user.id, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out)
-    refresh = create_refresh_token(user_id=user.id, tenant_id=tenant.id, tenant_slug=tenant.slug, roles=roles, sv=sv_out)
-
     response.set_cookie("access_token", access, **_cookie_params(TokenType.ACCESS))
     response.set_cookie("refresh_token", refresh, **_cookie_params(TokenType.REFRESH))
-
-    await clear_login_password_fail_streak(tenant_id, email_norm)
     if payload.trust_this_device:
         set_login_trust_cookie(response, int(tenant_id))
     workspace_url = _workspace_url(request, tenant.slug, "/dashboard")
@@ -1178,43 +672,52 @@ async def create_workspace(
     payload: CreateWorkspaceRequest,
     request: Request,
     response: Response,
-    user: PlatformUser = Depends(get_current_platform_user),
+    owner: CurrentUser = Depends(get_current_workspace_owner),
     db=Depends(get_db),
 ):
     """
-    Authenticated user creates an additional workspace (new platform tenant + provision + seed).
-    Uses platform DB + provisioning only; does not read or mutate other tenants' business data.
+    The signed-in company OWNER adds another company (new platform tenant + its own database). The owner profile is
+    shared; the new company gets the owner's same login (email + password hash) and a new people row. No platform
+    user / map / membership rows are created. Uses platform DB + provisioning only.
     """
-    check_create_workspace_rate_limits(request, str(user.id))
+    check_create_workspace_rate_limits(request, str(owner.user_id))
 
     normalized_slug = payload.workspace_slug
     if not await is_slug_available(db, normalized_slug):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Slug is not available")
 
-    user.first_name = payload.first_name.strip()
-    user.last_name = payload.last_name.strip()
-    digits = _normalize_phone_digits(payload.phone)
-    if digits:
-        user.phone = f"+{digits}"
+    tu = owner.tenant_user
+    if tu is None or not tu.password_hash:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Account has no password set")
+    owner_phone = to_e164(payload.phone)
+    if not owner_phone:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Phone is required")
+    addr = payload.address
+    owner_address = {
+        "street": addr.street, "city": addr.city, "region": addr.region,
+        "postal_code": addr.postal, "country": addr.country.strip().upper(),
+    }
 
     now = datetime.now(timezone.utc)
-    country = payload.address.country.strip().upper()
     try:
-        tenant, membership = await provision_new_workspace_for_platform_user(
+        tenant = await provision_new_company(
             db,
-            user=user,
+            owner_email=tu.email_norm,
+            owner_first_name=payload.first_name.strip(),
+            owner_last_name=payload.last_name.strip(),
+            owner_phone=owner_phone,
+            owner_password_hash=tu.password_hash,
             normalized_slug=normalized_slug,
-            tenant_display_name=payload.company_legal_name.strip(),
-            country_code=country,
-            creator_first_name=payload.first_name.strip(),
-            creator_last_name=payload.last_name.strip(),
+            company_name=payload.company_legal_name.strip(),
+            country_code=owner_address["country"],
             now=now,
-            onboarding_draft=None,
+            owner_address=owner_address,
+            owner_mobile_phone=owner_phone,
         )
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        logger.exception("create_workspace integrity_error user_id=%s slug=%s", user.id, normalized_slug)
+        logger.exception("create_workspace integrity_error owner=%s slug=%s", owner.user_id, normalized_slug)
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Could not create workspace. Try a different slug.",
@@ -1224,7 +727,7 @@ async def create_workspace(
         raise
     except Exception as exc:
         await db.rollback()
-        logger.exception("create_workspace failed user_id=%s", user.id)
+        logger.exception("create_workspace failed owner=%s", owner.user_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Workspace creation failed",
@@ -1237,21 +740,30 @@ async def create_workspace(
         "/company-setup" if requires_company_setup else "/",
     )
 
-    await db.refresh(user)
-    sv_tok = int(getattr(user, "session_version", 1) or 1)
+    new_tu_id: int | None = None
+    new_sv = 1
+    new_roles = ["TENANT_ADMIN"]
+    async for tdb in open_tenant_session_by_id(int(tenant.id)):
+        new_tu = await tdb.scalar(
+            select(TenantUser).where(
+                TenantUser.tenant_id == int(tenant.id), TenantUser.email_norm == tu.email_norm
+            )
+        )
+        if new_tu is not None:
+            new_tu_id = int(new_tu.id)
+            new_sv = int(getattr(new_tu, "session_version", 1) or 1)
+            new_roles = [new_tu.workspace_role or "TENANT_ADMIN"]
+        break
+    if new_tu_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Workspace setup incomplete. Please contact support.",
+        )
     access = create_access_token(
-        user_id=user.id,
-        tenant_id=int(tenant.id),
-        tenant_slug=tenant.slug,
-        roles=[membership.role],
-        sv=sv_tok,
+        user_id=new_tu_id, tenant_id=int(tenant.id), tenant_slug=tenant.slug, roles=new_roles, sv=new_sv
     )
     refresh = create_refresh_token(
-        user_id=user.id,
-        tenant_id=int(tenant.id),
-        tenant_slug=tenant.slug,
-        roles=[membership.role],
-        sv=sv_tok,
+        user_id=new_tu_id, tenant_id=int(tenant.id), tenant_slug=tenant.slug, roles=new_roles, sv=new_sv
     )
     response.set_cookie("access_token", access, **_cookie_params(TokenType.ACCESS))
     response.set_cookie("refresh_token", refresh, **_cookie_params(TokenType.REFRESH))

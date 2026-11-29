@@ -428,7 +428,7 @@ async def test_propose_reparse_pre_ai_other_load_raises_candidates(
             "delivery": "Montreal, QC",
             "trip_id": None,
             "trip_status": None,
-            "driver_id": 7,
+            "person_id": 7,
             "truck_id": None,
             "trailer_id": None,
         }
@@ -476,7 +476,7 @@ async def test_reparse_route_409_body_includes_other_load_candidates(
             "delivery": "Montreal, QC",
             "trip_id": None,
             "trip_status": None,
-            "driver_id": 7,
+            "person_id": 7,
             "truck_id": None,
             "trailer_id": None,
         }
@@ -510,7 +510,7 @@ async def test_reparse_route_409_body_includes_other_load_candidates(
     assert detail["code"] == "REPARSE_MATCHES_OTHER_LOAD"
     assert detail["candidates"][0]["pickup"] == "Toronto, ON"
     assert detail["candidates"][0]["delivery"] == "Montreal, QC"
-    assert detail["candidates"][0]["driver_id"] == 7
+    assert detail["candidates"][0]["person_id"] == 7
 
 
 def test_popup_change_and_reparse_do_not_hydrate_or_call_save() -> None:
@@ -946,7 +946,7 @@ def _plain_load() -> SimpleNamespace:
         concurrency_version=4,
         rate=Decimal("100.00"),
         customer_rate=Decimal("100.00"),
-        driver_id=None,
+        person_id=None,
         customs_broker_id=None,
         broker_id=None,
         promotion_origin_workspace_draft_id=None,

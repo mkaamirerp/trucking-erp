@@ -10,8 +10,18 @@ from pydantic import ValidationError
 
 from app.schemas.truck import TruckCreate
 from app.schemas.trailer import TrailerCreate
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
+
+TRUCK_OK = dict(
+    ownership_type="company", unit_number="101", vin="1HGBH41JXMN109186",
+    plate_number="ABC123", plate_region="ON", year=2020, make="Kenworth",
+)
+TRAILER_OK = dict(
+    ownership_type="company", unit_number="T01", vin="1HGBH41JXMN109186",
+    plate_number="TRL123", plate_region="ON", year=2020, make="Great Dane",
+)
 
 
 # --- Schema validation (no DB) ---
@@ -19,41 +29,40 @@ REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
 class TestTruckSchemaValidation:
     def test_vin_normalized_uppercase(self) -> None:
-        payload = TruckCreate(unit_number="101", vin="  abc123xyz  ")
+        payload = TruckCreate(**{**TRUCK_OK, "vin": "  abc123xyz  "})
         assert payload.vin == "ABC123XYZ"
 
     def test_unit_number_trimmed(self) -> None:
-        payload = TruckCreate(unit_number="  101  ", vin="1HGBH41JXMN109186")
+        payload = TruckCreate(**{**TRUCK_OK, "unit_number": "  101  "})
         assert payload.unit_number == "101"
 
     def test_vin_required_empty_rejected(self) -> None:
         with pytest.raises(ValidationError) as exc:
-            TruckCreate(unit_number="101", vin="   ")
+            TruckCreate(**{**TRUCK_OK, "vin": "   "})
         assert "vin" in str(exc.value).lower()
 
     def test_odometer_last_updated_requires_current_rejected(self) -> None:
         with pytest.raises(ValidationError):
             TruckCreate(
-                unit_number="101",
-                vin="1HGBH41JXMN109186",
+                **TRUCK_OK,
                 current_odometer=None,
                 odometer_last_updated=datetime.now(timezone.utc),
             )
 
     def test_purchase_price_ge_zero(self) -> None:
         with pytest.raises(ValidationError):
-            TruckCreate(unit_number="101", vin="1HGBH41JXMN109186", purchase_price=-1)
+            TruckCreate(**TRUCK_OK, purchase_price=-1)
 
     def test_horsepower_positive(self) -> None:
         with pytest.raises(ValidationError):
-            TruckCreate(unit_number="101", vin="1HGBH41JXMN109186", horsepower=0)
+            TruckCreate(**TRUCK_OK, horsepower=0)
 
 
 class TestTrailerSchemaValidation:
     def test_reefer_fields_only_when_reefer(self) -> None:
         with pytest.raises(ValidationError) as exc:
             TrailerCreate(
-                unit_number="T01",
+                **TRAILER_OK,
                 trailer_type="dry_van",
                 reefer_make="Thermo King",
             )
@@ -61,7 +70,7 @@ class TestTrailerSchemaValidation:
 
     def test_reefer_fields_allowed_when_reefer(self) -> None:
         payload = TrailerCreate(
-            unit_number="T01",
+            **TRAILER_OK,
             trailer_type="reefer",
             reefer_make="Thermo King",
             reefer_model="SL-200",
@@ -69,9 +78,9 @@ class TestTrailerSchemaValidation:
         assert payload.reefer_make == "Thermo King"
         assert payload.reefer_model == "SL-200"
 
-    def test_vin_nullable_trailer(self) -> None:
-        payload = TrailerCreate(unit_number="T02", trailer_type="flatbed")
-        assert payload.vin is None
+    def test_vin_mandatory_trailer(self) -> None:
+        with pytest.raises(ValidationError):
+            TrailerCreate(**{k: v for k, v in TRAILER_OK.items() if k != "vin"})
 
 
 # --- Service tests (mocked DB) ---
@@ -88,10 +97,11 @@ class TestTrucksService:
             db.refresh = AsyncMock()
             db.rollback = AsyncMock()
             db.add = MagicMock()
+            db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # unit number is free
 
-            payload = TruckCreate(unit_number="101", vin="  abc123  ")
+            payload = TruckCreate(**{**TRUCK_OK, "vin": "  abc123  "})
             result = await trucks_service.create_truck(db, 1, payload)
-            added_truck = db.add.call_args[0][0]
+            added_truck = db.add.call_args_list[0][0][0]
             assert added_truck.vin == "ABC123"
             assert result.vin == "ABC123"
 
@@ -109,11 +119,12 @@ class TestTrailersService:
             db.refresh = AsyncMock()
             db.rollback = AsyncMock()
 
-            payload = TrailerCreate(unit_number="T01", trailer_type="flatbed")
+            payload = TrailerCreate(**TRAILER_OK, trailer_type="flatbed")
             db.add = MagicMock()
+            db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # unit number is free
 
             await trailers_service.create_trailer(db, 1, payload)
-            call_args = db.add.call_args[0][0]
+            call_args = db.add.call_args_list[0][0][0]
             assert call_args.trailer_type == "flatbed"
             assert call_args.reefer_make is None
 
@@ -142,12 +153,12 @@ class TestTrucksAPIAuth:
         resp = client.post(
             "/api/v1/trucks",
             json={"unit_number": "101", "vin": "1HGBH41JXMN109186"},
-            headers={"Host": "pytest.truckerp.me"},
+            headers={"Host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code in (401, 400, 403)
 
     def test_list_trucks_401_without_auth(self, client) -> None:
-        resp = client.get("/api/v1/trucks", headers={"Host": "pytest.truckerp.me"})
+        resp = client.get("/api/v1/trucks", headers={"Host": INTEGRATION_AUTH_HOST})
         assert resp.status_code in (401, 400, 403)
 
 
@@ -156,7 +167,7 @@ class TestTrailersAPIAuth:
         resp = client.post(
             "/api/v1/trailers",
             json={"unit_number": "T01", "trailer_type": "dry_van"},
-            headers={"Host": "pytest.truckerp.me"},
+            headers={"Host": INTEGRATION_AUTH_HOST},
         )
         assert resp.status_code in (401, 400, 403)
 
@@ -169,7 +180,7 @@ def test_truck_tenant_isolation_list(client) -> None:
     """List trucks must only return trucks for the resolved tenant (via middleware)."""
     resp = client.get(
         "/api/v1/trucks",
-        headers={"host": "pytest.truckerp.me"},
+        headers={"host": INTEGRATION_AUTH_HOST},
     )
     if resp.status_code == 401:
         pytest.skip("Auth required - run with valid session")

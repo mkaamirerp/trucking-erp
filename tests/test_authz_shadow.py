@@ -53,7 +53,7 @@ def _eval(role: str, method: str, path: str, **kwargs):
 
 
 @pytest.mark.parametrize("role", sorted(ADMIN_ROLES))
-def test_four_admin_roles_match_on_fuel_and_invites(role: str) -> None:
+def test_four_admin_roles_match_on_fuel_and_account_suspend(role: str) -> None:
     fuel = _eval(
         role,
         "GET",
@@ -63,7 +63,7 @@ def test_four_admin_roles_match_on_fuel_and_invites(role: str) -> None:
     invite = _eval(
         role,
         "POST",
-        "/api/v1/admin/users/invite",
+        "/api/v1/people/{person_id}/account/suspend",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
     assert fuel.outcome is ShadowOutcome.MATCH
@@ -94,10 +94,10 @@ def test_tenant_member_read_only_label_uses_member_role() -> None:
     listed = _eval(
         TENANT_MEMBER_ROLE,
         "GET",
-        "/api/v1/admin/users",
+        "/api/v1/people/1/account",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
-    invite = _eval(TENANT_MEMBER_ROLE, "POST", "/api/v1/admin/users/invite")
+    invite = _eval(TENANT_MEMBER_ROLE, "POST", "/api/v1/people/{person_id}/account/suspend")
     assert listed.outcome is ShadowOutcome.MATCH
     assert listed.existing is ExistingCode.ALLOW
     assert invite.outcome is ShadowOutcome.MATCH
@@ -129,7 +129,7 @@ def test_platform_and_tenant_local_modes_agree() -> None:
 
 def test_tenant_local_without_workspace_member_is_rejected() -> None:
     member = _member("TENANT_ADMIN", mode="tenant", with_tenant_user=False)
-    with pytest.raises(ShadowContextError, match="TenantWorkspaceMember"):
+    with pytest.raises(ShadowContextError, match="tenant_users"):
         principal_from_member(member)
 
 
@@ -148,21 +148,17 @@ def test_cross_tenant_request_is_rejected() -> None:
     assert result.existing is ExistingCode.DENY
 
 
-def test_people_and_payroll_reads_stay_pending() -> None:
+def test_people_reads_stay_pending() -> None:
     people = _eval(
         "OWNER",
         "GET",
         "/api/v1/people",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
     )
-    payroll = _eval("TENANT_ADMIN", "GET", "/api/v1/payroll/pay-runs")
     assert people.outcome is ShadowOutcome.PENDING_OWNER_APPROVAL
     assert people.existing is ExistingCode.ALLOW
     assert people.casbin is ShadowCasbin.PENDING
     assert people.casbin is not ShadowCasbin.DENY
-    assert payroll.outcome is ShadowOutcome.PENDING_OWNER_APPROVAL
-    assert payroll.existing is ExistingCode.UNKNOWN
-    assert payroll.existing_reason == "no_role_gate"
 
 
 def test_mapped_and_unmapped_routes() -> None:
@@ -196,14 +192,14 @@ def test_unavailable_casbin_is_not_an_allow() -> None:
 def test_existing_allow_versus_prospective_deny(tmp_path: Path) -> None:
     policy = tmp_path / "policy.csv"
     policy.write_text(
-        "# policy_version: 1\np, TENANT_MEMBER, *, tenant.users, list, deny\n",
+        "# policy_version: 1\np, TENANT_MEMBER, *, people.account, list, deny\n",
         encoding="utf-8",
     )
     enforcer = load_policy(MODEL_PATH, policy, shipped=False).enforcer
     result = _eval(
         TENANT_MEMBER_ROLE,
         "GET",
-        "/api/v1/admin/users",
+        "/api/v1/people/1/account",
         granted_entitlements=_ADMIN_ENTITLEMENTS,
         enforcer=enforcer,
     )
@@ -211,7 +207,7 @@ def test_existing_allow_versus_prospective_deny(tmp_path: Path) -> None:
         enforcer,
         role=TENANT_MEMBER_ROLE,
         domain="17",
-        resource="tenant.users",
+        resource="people.account",
         action="list",
     )
     assert raw.code is DecisionCode.DENY

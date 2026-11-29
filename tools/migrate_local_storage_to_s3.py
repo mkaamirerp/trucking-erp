@@ -74,27 +74,11 @@ def _tenant_slug_from_storage_key(storage_key: str) -> str | None:
 async def _collect_platform_records(session: Any) -> list[FileRecord]:
     """Collect storage_key records from platform DB."""
     from sqlalchemy import select
-    from app.models.platform import PlatformTenant, PlatformCompanyProfile, PlatformOnboardingPayload
+    from app.models.platform import PlatformTenant, PlatformOnboardingPayload
 
     records: list[FileRecord] = []
 
-    # platform_company_profiles.w9_storage_key
-    result = await session.execute(
-        select(PlatformCompanyProfile, PlatformTenant.slug).join(
-            PlatformTenant, PlatformCompanyProfile.tenant_id == PlatformTenant.id
-        ).where(PlatformCompanyProfile.w9_storage_key.isnot(None))
-    )
-    for row in result:
-        profile, slug = row[0], row[1]
-        key = profile.w9_storage_key.strip()
-        if key:
-            records.append(FileRecord(
-                storage_key=key,
-                module="company_docs",
-                tenant_slug=slug,
-                source="platform_company_profiles.w9_storage_key",
-                extra={"profile_id": profile.id},
-            ))
+    # Company W9 keys now live in each company database (company_profile.w9_storage_key), not on the platform.
 
     # platform_onboarding_payloads.payload_json.w9_storage_key (only where tenant_id set)
     result = await session.execute(
@@ -128,7 +112,6 @@ async def _collect_tenant_records(
     """Collect storage_key records from a tenant DB."""
     from sqlalchemy import select, text
     from app.models.driver_document_file import DriverDocumentFile
-    from app.models.payee import PayDocument
     from app.models.person_application import PersonApplication
 
     records: list[FileRecord] = []
@@ -144,17 +127,6 @@ async def _collect_tenant_records(
                 module="driver_docs",
                 tenant_slug=tenant_slug,
                 source="driver_document_files.storage_key",
-            ))
-
-    # pay_documents.file_storage_key
-    result = await session.execute(select(PayDocument.file_storage_key))
-    for (key,) in result:
-        if key and key.strip():
-            records.append(FileRecord(
-                storage_key=key.strip(),
-                module="pay_documents",
-                tenant_slug=tenant_slug,
-                source="pay_documents.file_storage_key",
             ))
 
     # person_applications.intake_payload: files (CDL) and documents

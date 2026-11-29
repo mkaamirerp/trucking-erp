@@ -25,6 +25,7 @@ class FutureMovementPlan(Base):
     __tablename__ = "future_movement_plans"
     __table_args__ = (
         Index("uq_fmp_tenant_id", "tenant_id", "id", unique=True),
+        ForeignKeyConstraint(["tenant_id", "person_id"], ["people.tenant_id", "people.id"], name="fk_fmp_tenant_person_to_people", ondelete="RESTRICT"),
         Index("ix_fmp_tenant_status", "tenant_id", "status"),
         Index(
             "uq_fmp_tenant_conversion_idem",
@@ -44,9 +45,7 @@ class FutureMovementPlan(Base):
     )
     planned_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     expected_completion_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    driver_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("drivers.id", ondelete="SET NULL"), nullable=True
-    )
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     truck_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("trucks.id", ondelete="SET NULL"), nullable=True
     )

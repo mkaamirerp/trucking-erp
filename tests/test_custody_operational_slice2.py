@@ -46,12 +46,13 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 REQUIRES_TENANT_DB = not (
     os.environ.get("TENANT_DATABASE_URL") or os.environ.get("ALEMBIC_TENANT_DATABASE_URL")
 )
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 _PLACEHOLDER_PLATFORM_DB = "db.example.invalid" in (os.environ.get("DATABASE_URL") or "")
 
 
@@ -124,7 +125,7 @@ async def _pick_load_ids(client: AsyncClient, n: int = 1) -> list[int]:
 
 
 async def _first_driver_truck_trailer(client: AsyncClient) -> tuple[int, int, int] | None:
-    dr = await client.get("/api/v1/drivers?limit=5", headers=AUTH_HEADERS)
+    dr = await client.get("/api/v1/people-roster?limit=5", headers=AUTH_HEADERS)
     tr = await client.get("/api/v1/trucks?page=1&size=5", headers=AUTH_HEADERS)
     rr = await client.get("/api/v1/trailers?page=1&size=10", headers=AUTH_HEADERS)
     if dr.status_code != 200 or tr.status_code != 200 or rr.status_code != 200:

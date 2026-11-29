@@ -6,28 +6,33 @@ from urllib.parse import urlparse
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from app.routers.fleet import router as fleet_router
 
-from app.core.config import enforce_jwt_secret_policy, enforce_test_bypass_auth_policy, settings
+from app.core.config import (
+    enforce_jwt_secret_policy,
+    enforce_storage_provider_policy,
+    enforce_test_bypass_auth_policy,
+    settings,
+)
 from app.routers.health import router as health_router
-from app.routers.drivers import router as drivers_router
-from app.routers.driver_person_extension import router as driver_person_extension_router
-from app.routers.people_workspace import router as people_workspace_router
-from app.routers.driver_phones import router as driver_phones_router
-from app.routers.driver_documents import router as driver_documents_router
-from app.routers.admin_onboarding import router as admin_onboarding_router
-from app.routers.driver_onboarding import router as driver_onboarding_router
+from app.routers.people_roster import router as people_roster_router
+from app.routers.person_work_details import router as person_work_details_router
+from app.routers.people_directory import router as people_directory_router
+from app.routers.person_assignment_hints import router as person_assignment_hints_router
+from app.routers.people_account import router as people_account_router
+from app.routers.person_phones import router as person_phones_router
+from app.routers.people_documents import router as people_documents_router
+from app.routers.people_documents import upload_public_router as people_document_upload_public_router
+from app.routers.application_onboarding_admin import router as application_onboarding_admin_router
+from app.routers.application_onboarding import router as application_onboarding_router
 from app.routers.public_signup import router as public_signup_router
 from app.routers.workspace_intake import router as workspace_intake_router
 from app.routers.platform_extraction_learning import router as platform_extraction_learning_router
 from app.routers.platform_global_booking_brokers import router as platform_global_booking_brokers_router
 from app.routers.platform_tenants import router as platform_tenants_router
+from app.routers.platform_admin_auth import router as platform_admin_auth_router
 from app.routers.platform_diagnostics import router as platform_diagnostics_router
 from app.routers.platform_testing import router as platform_testing_router
-from app.routers.onboarding import router as onboarding_router
 from app.routers.meta import router as meta_router
-from app.routers.payroll import router as payroll_router
-from app.routers.pay_runs import router as pay_runs_router
 from app.routers.me import router as me_router
 from app.routers.auth import router as auth_router
 from app.routers.brokers import router as brokers_router
@@ -37,7 +42,6 @@ from app.routers.load_workspace_drafts import router as load_workspace_drafts_ro
 from app.routers.terminals import router as terminals_router
 from app.routers.trips import router as trips_router
 from app.routers.future_movement_plans import router as future_movement_plans_router
-from app.routers.load_lab import router as load_lab_router
 from app.routers.audit_events import router as audit_events_router
 from app.routers.dispatch import router as dispatch_router
 from app.routers.trucks import router as trucks_router
@@ -99,6 +103,7 @@ logger = logging.getLogger("trucking_erp")
 @app.on_event("startup")
 def _log_startup():
     enforce_jwt_secret_policy()
+    enforce_storage_provider_policy()
     enforce_test_bypass_auth_policy()
     _guard_environment_from_ssm_secrets()
     _startup_banner()
@@ -122,6 +127,25 @@ async def _start_domain_event_dispatcher() -> None:
     await get_domain_event_dispatcher().start()
 
 
+_platform_cleanup_task = None
+
+
+@app.on_event("startup")
+async def _start_platform_cleanup() -> None:
+    import asyncio
+
+    from app.services.platform_cleanup import platform_cleanup_loop
+
+    global _platform_cleanup_task
+    _platform_cleanup_task = asyncio.create_task(platform_cleanup_loop())
+
+
+@app.on_event("shutdown")
+async def _stop_platform_cleanup() -> None:
+    if _platform_cleanup_task is not None:
+        _platform_cleanup_task.cancel()
+
+
 @app.on_event("shutdown")
 async def _stop_domain_event_dispatcher() -> None:
     from app.services.domain_event_delivery import get_domain_event_dispatcher
@@ -139,22 +163,22 @@ app.include_router(health_router, prefix="/api/v1")
 app.include_router(public_signup_router)
 app.include_router(workspace_intake_router, prefix="/api/v1/public")
 app.include_router(platform_tenants_router)
+app.include_router(platform_admin_auth_router)
 app.include_router(platform_extraction_learning_router)
 app.include_router(platform_global_booking_brokers_router)
 app.include_router(platform_diagnostics_router)
 app.include_router(platform_testing_router)
-app.include_router(drivers_router, prefix="/api/v1")
-app.include_router(driver_person_extension_router, prefix="/api/v1")
-app.include_router(people_workspace_router)
-app.include_router(fleet_router, prefix="/api/v1")
-app.include_router(driver_phones_router, prefix="/api/v1")
-app.include_router(driver_documents_router, prefix="/api/v1")
-app.include_router(admin_onboarding_router)
-app.include_router(driver_onboarding_router)
-app.include_router(onboarding_router)
+app.include_router(people_roster_router, prefix="/api/v1")
+app.include_router(person_work_details_router, prefix="/api/v1")
+app.include_router(people_account_router)
+app.include_router(people_directory_router)
+app.include_router(person_assignment_hints_router, prefix="/api/v1")
+app.include_router(person_phones_router, prefix="/api/v1")
+app.include_router(people_documents_router, prefix="/api/v1")
+app.include_router(people_document_upload_public_router)
+app.include_router(application_onboarding_admin_router)
+app.include_router(application_onboarding_router)
 app.include_router(meta_router)
-app.include_router(payroll_router)
-app.include_router(pay_runs_router)
 app.include_router(me_router)
 app.include_router(auth_router)
 app.include_router(brokers_router, prefix="/api/v1")
@@ -164,7 +188,6 @@ app.include_router(load_workspace_drafts_router, prefix="/api/v1")
 app.include_router(terminals_router, prefix="/api/v1")
 app.include_router(trips_router, prefix="/api/v1")
 app.include_router(future_movement_plans_router, prefix="/api/v1")
-app.include_router(load_lab_router, prefix="/api/v1")
 app.include_router(audit_events_router, prefix="/api/v1")
 app.include_router(dispatch_router, prefix="/api/v1")
 app.include_router(trucks_router, prefix="/api/v1")
@@ -219,3 +242,9 @@ async def healthz():
 @app.get("/api/v1/healthz", include_in_schema=False)
 async def healthz_v1():
     return {"status": "ok", "service": "trucking-erp-api"}
+
+
+# One Casbin gate on every route that has a capability binding (rows 19/20). No-op while casbin_enforcement is off.
+from app.authz.route_gate import attach_route_gate  # noqa: E402
+
+attach_route_gate(app)

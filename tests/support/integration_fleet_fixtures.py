@@ -51,6 +51,11 @@ async def api_create_integration_fleet_bundle(
         json={
             "unit_number": f"UT-{suffix}",
             "vin": vin,
+            "ownership_type": "company",
+            "plate_number": f"P{suffix[:6]}",
+            "plate_region": "ON",
+            "year": 2020,
+            "make": "Test",
             "status": "active",
         },
     )
@@ -65,6 +70,12 @@ async def api_create_integration_fleet_bundle(
         headers=headers,
         json={
             "unit_number": f"TR-{suffix}",
+            "vin": f"2{suffix.upper()}T{uuid.uuid4().hex[:8].upper()}"[:17],
+            "ownership_type": "company",
+            "plate_number": f"R{suffix[:6]}",
+            "plate_region": "ON",
+            "year": 2020,
+            "make": "Test",
             "status": "active",
         },
     )

@@ -6,8 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.authz.matrix_items import MATRIX_ITEMS
-from app.authz.policy_resolver import (
+from app.authz.access_policies.matrix_items import MATRIX_ITEMS
+from app.authz.access_policies.resolver import (
     MemberPolicySnapshot,
     PolicyCells,
     apply_limits,
@@ -101,7 +101,7 @@ def test_dispatcher_like_policy_resolves_expected_pairs() -> None:
     assert ("dispatch.board", "view") in pairs
     assert ("assets.trucks", "manage") in pairs
     assert ("trips.assignment", "manage") in pairs
-    assert ("people.drivers", "view") in pairs
+    assert ("people.driver_roster", "view") in pairs
     assert ("tenant.admin", "access") not in pairs
 
 

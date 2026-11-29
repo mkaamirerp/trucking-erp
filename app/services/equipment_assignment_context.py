@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.equipment_assignment_policy import (
-    AssignmentSuggestion, EquipmentContext, suggest_for_driver, suggest_for_truck,
+    AssignmentSuggestion, EquipmentContext, suggest_for_person, suggest_for_truck,
 )
 from app.services.equipment_state import load_confirmed_equipment_context
 
@@ -25,10 +25,10 @@ async def load_equipment_context(db: AsyncSession, tenant_id: int) -> EquipmentC
     return await load_confirmed_equipment_context(db, tenant_id)
 
 
-async def suggest_assignment_for_driver(
-    db: AsyncSession, tenant_id: int, driver_id: int
+async def suggest_assignment_for_person(
+    db: AsyncSession, tenant_id: int, person_id: int
 ) -> AssignmentSuggestion:
-    return suggest_for_driver(driver_id, await load_equipment_context(db, tenant_id))
+    return suggest_for_person(person_id, await load_equipment_context(db, tenant_id))
 
 
 async def suggest_assignment_for_truck(
@@ -40,11 +40,11 @@ async def suggest_assignment_for_truck(
 def assignment_suggestion_to_hints(
     suggestion: AssignmentSuggestion,
     *,
-    anchor_driver_id: int | None = None,
+    anchor_person_id: int | None = None,
     anchor_truck_id: int | None = None,
 ) -> dict:
     return {
-        "driver_id": suggestion.driver_id if suggestion.driver_id is not None else anchor_driver_id,
+        "person_id": suggestion.person_id if suggestion.person_id is not None else anchor_person_id,
         "truck_id": suggestion.truck_id if suggestion.truck_id is not None else anchor_truck_id,
         "trailer_id": suggestion.trailer_id,
         "truck_source": suggestion.truck_source,

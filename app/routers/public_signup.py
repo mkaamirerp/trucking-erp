@@ -4,7 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status, File, UploadFile, Response
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -13,25 +13,30 @@ from app.core.config import settings
 from app.utils.cookie_domain import effective_cookie_domain
 from app.utils.workspace_urls import build_workspace_url
 from app.core.database import get_db
+from app.deps.auth import get_current_workspace_owner
 from app.deps.tenant import tenant_slug_from_request
 from app.core.storage import save_company_doc_upload, serve_file
 from app.services.load_parser_tenant_identity_exclusion import (
     invalidate_load_parser_tenant_identity_cache,
 )
 from app.models.platform import (
-    OnboardingStatus,
     OTPPurpose,
-    PlatformCompanyProfile,
-    PlatformOnboardingPayload,
     PlatformOTPToken,
     PlatformSecurityEvent,
+    PlatformOwnerProfile,
     PlatformTenant,
-    PlatformUser,
     TenantDBStatus,
     TenantStatus,
 )
+from app.services.company_profile import (
+    ID_FIELDS,
+    ensure_company_profile,
+    fetch_company_profile,
+    get_company_profile_row,
+    save_company_profile,
+)
+from app.services.owner_profile_sync import platform_owner_phone, to_e164
 from app.schemas.signup import (
-    CancelSignupRequest,
     CompanySetupRequest,
     CompanySetupResponse,
     SignupRequest,
@@ -52,28 +57,45 @@ from app.utils.rate_limit import (
     check_resend_otp_identity_limit,
     check_verify_otp_identity_limit,
     rate_limit_resend_otp,
+    rate_limit_workspace_intake_check_email,
     rate_limit_verify_otp,
 )
 from app.utils.slug import SLUG_REGEX, generate_slug_suggestions, is_slug_available, normalize_slug
 from app.services.tenant_provisioning import provision_tenant_db
-from app.services.workspace_bootstrap import provision_new_workspace_for_platform_user
-from app.services.workspace_intake import intake_selected_package_for_signup
+from app.services.workspace_bootstrap import provision_new_company
+from app.deps.tenant_db import open_tenant_session_by_id
+from app.models.tenant_auth import TenantUser
+from app.utils.auth_identity import normalize_auth_email
+from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME
+from app.services.workspace_intake import workspace_intake_email_check
+from app.utils.signup_tokens import (
+    COOKIE_DRAFT,
+    PURPOSE_DRAFT,
+    TTL_DRAFT,
+    encode_signup_token,
+    read_continuation_cookie,
+    read_draft_cookie,
+)
 
 router = APIRouter(prefix="/api/v1/public", tags=["public-signup"])
 logger = logging.getLogger(__name__)
 
 
 async def _tenant_from_host_for_company_setup(request: Request, db: AsyncSession) -> PlatformTenant:
+    """Company-setup routes hold the company profile, so they need the signed-in OWNER of the workspace named by the Host.
+
+    The host alone is not proof of anything: anyone on the internet can type a workspace subdomain.
+    """
     slug = tenant_slug_from_request(request)
     if not slug:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Tenant required: open company setup from your workspace URL (tenant subdomain).",
         )
-    tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug.lower()))
-    if not tenant:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    return tenant
+    owner = await get_current_workspace_owner(request, db)  # 401 without a session, 403 unless owner
+    if (owner.tenant.slug or "").lower() != slug.lower():
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Session workspace does not match this host")
+    return owner.tenant
 
 
 def _request_host(request: Request) -> str | None:
@@ -140,7 +162,6 @@ async def get_tenant_status(slug: str, db: AsyncSession = Depends(get_db)):
             "exists": True,
             "slug": tenant.slug,
             "status": tenant.status,
-            "db_status": tenant.db_status,
             "ready": False,
             "reason": "Tenant account is suspended",
             **_public_sign_in_client_config(),
@@ -151,7 +172,6 @@ async def get_tenant_status(slug: str, db: AsyncSession = Depends(get_db)):
             "exists": True,
             "slug": tenant.slug,
             "status": tenant.status,
-            "db_status": tenant.db_status,
             "ready": False,
             "reason": "Tenant database is not ready",
             **_public_sign_in_client_config(),
@@ -162,14 +182,14 @@ async def get_tenant_status(slug: str, db: AsyncSession = Depends(get_db)):
         "exists": True,
         "slug": tenant.slug,
         "status": tenant.status,
-        "db_status": tenant.db_status,
         "ready": tenant.status == TenantStatus.ACTIVE.value,
         **_public_sign_in_client_config(),
     }
 
 
 @router.get("/check-slug-availability", response_model=SlugAvailabilityResponse)
-async def check_slug_availability(slug: str, db: AsyncSession = Depends(get_db)):
+async def check_slug_availability(slug: str, request: Request, db: AsyncSession = Depends(get_db)):
+    await rate_limit_workspace_intake_check_email(request, f"slug:{(slug or '').strip().lower()}")
     try:
         normalized = normalize_slug(slug)
         # Reject if normalization altered invalid characters or pattern does not match
@@ -202,7 +222,7 @@ async def check_slug_availability(slug: str, db: AsyncSession = Depends(get_db))
 
 
 @router.get("/check-signup-email", response_model=SignupFieldAvailabilityResponse)
-async def check_signup_email_availability(email: str, db: AsyncSession = Depends(get_db)):
+async def check_signup_email_availability(email: str, request: Request, db: AsyncSession = Depends(get_db)):
     """
     Pre-submit UX: reports whether the email is already registered.
     Does not change POST /signup anti-enumeration behavior.
@@ -210,25 +230,85 @@ async def check_signup_email_availability(email: str, db: AsyncSession = Depends
     email_lower = (email or "").strip().lower()
     if not email_lower or "@" not in email_lower or len(email_lower) > 255:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
-    existing = await db.scalar(select(PlatformUser.id).where(PlatformUser.email == email_lower))
-    return SignupFieldAvailabilityResponse(available=existing is None, normalized=email_lower)
+    await rate_limit_workspace_intake_check_email(request, email_lower)
+    owner_outcome = await workspace_intake_email_check(db, email_lower)
+    return SignupFieldAvailabilityResponse(
+        available=owner_outcome == "none",
+        normalized=email_lower,
+    )
 
 
 @router.get("/check-signup-phone", response_model=SignupFieldAvailabilityResponse)
-async def check_signup_phone_availability(phone: str, db: AsyncSession = Depends(get_db)):
+async def check_signup_phone_availability(phone: str, request: Request, db: AsyncSession = Depends(get_db)):
     """
-    Pre-submit UX: reports whether the normalized phone digits are already used on a platform account.
-    Comparison matches signup storage: digits-only equality against existing platform_users.phone.
+    Pre-submit UX: phone uniqueness for new workspace owners only (platform_owner_profiles).
     """
     digits = _normalize_phone_digits(phone or "")
     if len(digits) < 7 or len(digits) > 15:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid phone")
-    normalized_phone = func.nullif(
-        func.regexp_replace(func.coalesce(PlatformUser.phone, ""), "[^0-9]", "", "g"),
+    await rate_limit_workspace_intake_check_email(request, f"phone:{digits}")
+    owner_phone_digits = func.nullif(
+        func.regexp_replace(func.coalesce(PlatformOwnerProfile.phone, ""), "[^0-9]", "", "g"),
         "",
     )
-    existing = await db.scalar(select(PlatformUser.id).where(normalized_phone == digits))
+    existing = await db.scalar(select(PlatformOwnerProfile.id).where(owner_phone_digits == digits))
     return SignupFieldAvailabilityResponse(available=existing is None, normalized=digits)
+
+
+def _signup_cookie_params(max_age: int, *, samesite: str) -> dict:
+    out: dict = {
+        "httponly": True,
+        "secure": True,  # wi_draft: HttpOnly + Secure + SameSite=Lax (locked rule); independent of SECURE_COOKIES
+        "samesite": samesite,
+        "path": "/",
+        "max_age": max_age,
+    }
+    domain = effective_cookie_domain()
+    if domain:
+        out["domain"] = domain
+    return out
+
+
+def _clear_signup_cookies(response: Response) -> None:
+    domain = effective_cookie_domain()
+    for name in (COOKIE_DRAFT, WORKSPACE_INTAKE_COOKIE_NAME):
+        response.delete_cookie(name, path="/", domain=domain or None)
+
+
+async def _delete_unconsumed_signup_otps(db: AsyncSession, email_lower: str) -> None:
+    """Remove this email's pending signup OTP rows, plus any other pending signup OTP row that has expired.
+
+    Consumed rows are kept: they are the record of a completed signup. Run before every new OTP and on cancel,
+    so an abandoned signup leaves at most one OTP row, and expired rows from abandoned signups are swept by the
+    next signup / resend / cancel from anyone (there is no scheduler).
+    """
+    await db.execute(
+        delete(PlatformOTPToken).where(
+            PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
+            PlatformOTPToken.consumed_at.is_(None),
+            or_(PlatformOTPToken.email == email_lower, PlatformOTPToken.expires_at < func.now()),
+        )
+    )
+
+
+SIGNUP_SESSION_EXPIRED = "Your signup session expired. Please start again."
+
+
+@router.get("/signup/draft")
+async def signup_draft_status(request: Request, response: Response):
+    """Is there a valid signed ``wi_draft`` cookie (HttpOnly, so the page cannot read it)? Writes nothing.
+
+    The signup page shows the OTP screen only when this says active.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    draft = read_draft_cookie(request)
+    if draft is None:
+        return {"active": False}
+    return {
+        "active": True,
+        "email": (draft.get("email") or "").lower().strip(),
+        "workspace_slug": draft.get("workspace_slug") or "",
+    }
 
 
 @router.post("/signup", response_model=SignupResponse, status_code=status.HTTP_201_CREATED)
@@ -236,14 +316,14 @@ async def public_signup(
     request: Request, response: Response, payload: SignupRequest, db: AsyncSession = Depends(get_db)
 ):
     """
-    Step 1 of signup: validate slug + email, create server-side draft (PlatformOnboardingPayload),
-    create OTP token, send OTP email, return { requires_otp: true, signup_id: <id> }.
+    Step 3 of signup (request OTP). Draft until OTP: the only row written is the hashed OTP in
+    platform_otp_tokens. Everything else is kept in the signed, short-lived ``wi_draft`` cookie.
+    The password is NOT collected here; it is chosen at /verify-otp, the only commit point.
 
-    Anti-enumeration: email-already-exists and slug-taken are the only checks that can differ
-    by real vs. fake email; we return a uniform "OTP sent" response in both edge cases rather
-    than revealing which condition triggered.
+    Requires a valid ``wi_continue`` cookie (from the emailed intake link) whose email equals payload.email.
 
-    Does NOT create tenant, user, membership, subscription, or provision DB. No auth cookies.
+    Anti-enumeration: when the email already owns a workspace we return the same "OTP sent" shape
+    (no cookie, no OTP) rather than revealing it.
     """
     async def notify_failure(error_message: str) -> None:
         try:
@@ -251,15 +331,13 @@ async def public_signup(
                 first_name=payload.first_name or "",
                 last_name=payload.last_name or "",
                 email=payload.email,
-                phone=payload.phone or None,
-                company_name=payload.company_legal_name or payload.workspace_slug,
+                phone=(payload.work_phone or payload.mobile_phone) or None,
+                company_name=payload.workspace_slug,
                 slug=payload.workspace_slug,
                 error_message=error_message,
             )
         except Exception as exc:
             logger.warning("signup_failure_alert_failed error=%s", exc)
-
-    now = datetime.now(timezone.utc)
 
     try:
         if _is_tenant_subdomain(_request_host(request)):
@@ -268,23 +346,7 @@ async def public_signup(
                 detail="Signup must be performed on truckerp.me, not a tenant subdomain.",
             )
 
-        # ── record attempt (best-effort, non-blocking) ────────────────────────
-        try:
-            security_event = PlatformSecurityEvent(
-                event_type="signup_attempt",
-                email=payload.email,
-                ip=request.client.host if request.client else None,
-                user_agent=request.headers.get("user-agent"),
-                metadata_json={"slug": payload.workspace_slug},
-            )
-            db.add(security_event)
-            await db.flush()
-        except Exception as exc:
-            logger.warning("signup_security_event_failed error=%s", exc)
-            try:
-                await db.rollback()
-            except Exception:
-                pass
+        logger.info("signup_attempt slug=%s", payload.workspace_slug)  # log only: nothing is stored pre-OTP
 
         # ── validate slug format ──────────────────────────────────────────────
         normalized_slug = normalize_slug(payload.workspace_slug)
@@ -294,83 +356,64 @@ async def public_signup(
                 detail="Slug must contain only lowercase letters, numbers, and hyphens",
             )
 
-        # ── anti-enumeration: check email + slug together ─────────────────────
-        # If email already exists we do NOT reveal it; just return the same
-        # "OTP sent" shape.  Slug availability is a UX check (check-slug endpoint
-        # is called first) so a 400 here is acceptable for slug collisions.
+        # ── intake gate: signup only from the emailed intake link (signed continuation cookie) ──
         email_lower = payload.email.lower()
-        existing_user = await db.scalar(
-            select(PlatformUser).where(PlatformUser.email == email_lower)
-        )
-        if existing_user:
-            # Same shape as a normal signup so the caller cannot tell whether the email is already registered.
-            logger.info("signup_attempt_duplicate_email email=%s", email_lower)
+        intake = read_continuation_cookie(request)
+        if (
+            intake is None
+            or (intake.get("email") or "").lower().strip() != email_lower
+            or not (intake.get("company_name") or "").strip()
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Please start from the link we emailed you.",
+            )
+
+        # ── anti-enumeration: check email + slug together ─────────────────────
+        owner_outcome = await workspace_intake_email_check(db, email_lower)
+        if owner_outcome in ("active", "suspended", "closed"):
+            logger.info("signup_attempt_existing_workspace_owner email=%s outcome=%s", email_lower, owner_outcome)
             return SignupResponse(success=True, requires_otp=True)
 
         available = await is_slug_available(db, normalized_slug)
         if not available:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Slug is not available")
 
-        # ── mark any previous PENDING drafts for this email as STALE ─────────
-        stale_drafts = (
-            await db.scalars(
-                select(PlatformOnboardingPayload)
-                .where(
-                    PlatformOnboardingPayload.payload_json.op("->>")("email") == email_lower,
-                    PlatformOnboardingPayload.status == OnboardingStatus.PENDING.value,
-                    PlatformOnboardingPayload.tenant_id.is_(None),
-                )
-            )
-        ).all()
-        for old_draft in stale_drafts:
-            old_draft.status = OnboardingStatus.STALE.value
-            old_draft.updated_at = now
-
-        # ── create new draft payload ──────────────────────────────────────────
-        expires_at = now + timedelta(days=7)
-        intake_package = await intake_selected_package_for_signup(request, db, email_lower, now)
-        payload_json: dict = {
+        # ── signed draft cookie (no password, nothing in the DB) ──────────────
+        draft_claims: dict = {
             "workspace_slug": normalized_slug,
             "email": email_lower,
             "first_name": (payload.first_name or "").strip(),
             "last_name": (payload.last_name or "").strip(),
-            "phone": payload.phone.strip() if payload.phone else None,
-            "company_legal_name": payload.company_legal_name.strip(),
-            "password_hash": hash_password(payload.password),
-            "address": {
-                "street": payload.address.street.strip(),
-                "city": payload.address.city.strip(),
-                "region": payload.address.region.strip(),
-                "postal": payload.address.postal.strip(),
-                "country": payload.address.country.strip().upper(),
-            },
+            "mobile_phone": payload.mobile_phone,
+            "work_phone": payload.work_phone,
+            "company_name": intake["company_name"].strip(),
+            "address": payload.address.model_dump(),
         }
-        if intake_package:
-            payload_json["selected_package_code"] = intake_package
-        onboarding = PlatformOnboardingPayload(
-            tenant_id=None,
-            status=OnboardingStatus.PENDING.value,
-            payload_json=payload_json,
-            expires_at=expires_at,
-            consumed_at=None,
-        )
-        db.add(onboarding)
-        await db.flush()  # get onboarding.id before creating OTP
+        if intake.get("selected_package_code"):
+            draft_claims["selected_package_code"] = intake["selected_package_code"]
+        draft_token = encode_signup_token(PURPOSE_DRAFT, draft_claims, TTL_DRAFT)
 
-        # ── create OTP token linked to the new draft ──────────────────────────
+        # ── the only DB write: the hashed OTP (old pending rows for this email removed first) ──
+        await _delete_unconsumed_signup_otps(db, email_lower)
         otp = generate_otp()
-        otp_row = PlatformOTPToken(
-            purpose=OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
-            email=email_lower,
-            user_id=None,
-            onboarding_payload_id=onboarding.id,
-            otp_hash=hash_otp(otp),
-            expires_at=get_otp_expiration(),
-            request_ip=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
+        db.add(
+            PlatformOTPToken(
+                purpose=OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
+                email=email_lower,
+                user_id=None,
+                onboarding_payload_id=None,
+                otp_hash=hash_otp(otp),
+                expires_at=get_otp_expiration(),
+                request_ip=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent"),
+            )
         )
-        db.add(otp_row)
         await db.commit()
+
+        response.set_cookie(
+            COOKIE_DRAFT, draft_token, **_signup_cookie_params(int(TTL_DRAFT.total_seconds()), samesite="lax")
+        )
 
         # ── send OTP email (non-fatal) ────────────────────────────────────────
         try:
@@ -378,7 +421,7 @@ async def public_signup(
         except Exception as exc:
             logger.warning("send_otp_email_failed error=%s", exc)
 
-        return SignupResponse(success=True, requires_otp=True, signup_id=onboarding.public_id)
+        return SignupResponse(success=True, requires_otp=True)
 
     except HTTPException:
         try:
@@ -403,37 +446,6 @@ def _workspace_url(request: Request, slug: str, path_suffix: str = "/company-set
     return build_workspace_url(request, slug, path_suffix)
 
 
-def _account_setup_missing_for_payload(country: str, payload: CompanySetupRequest) -> list[str]:
-    missing: list[str] = []
-    country = (country or "").upper()
-
-    def _require(label: str, value: str | None) -> None:
-        if not value or not str(value).strip():
-            missing.append(label)
-
-    # Address
-    if not all(
-        [
-            payload.address.street,
-            payload.address.city,
-            payload.address.region,
-            payload.address.postal,
-            payload.address.country,
-        ]
-    ):
-        missing.append("company_address")
-
-    if country == "US":
-        _require("mc_number", payload.mc_number)
-        _require("usdot_number", payload.usdot_number)
-        _require("w9_upload", payload.w9_storage_key)
-    elif country == "CA":
-        _require("cvor_number", payload.cvor_number)
-        _require("hst_number", payload.hst_number)
-
-    return missing
-
-
 @router.post("/verify-otp", response_model=VerifyOTPResponse)
 async def verify_otp(
     payload: VerifyOTPRequest,
@@ -443,20 +455,20 @@ async def verify_otp(
     _rate_limit: None = Depends(rate_limit_verify_otp),
 ):
     """
-    Step 2 of signup: after OTP is valid, create tenant, user, memberships, subscription,
-    provision tenant DB, set auth cookies, return redirect URL.
+    Step 4 of signup: THE commit point. Body: email, otp, password, confirm_password.
 
-    Lookup order for OTP:
-      1. If signup_id is provided → look up OTP by onboarding_payload_id (fast, exact)
-      2. Fallback → latest non-consumed, non-superseded OTP for the email (legacy path)
-    Transaction strategy (Option A):
-      - All platform rows (tenant, user, memberships, subscription) + otp.consumed_at
-        are written in a *single* commit AFTER provision_tenant_db succeeds.
-      - If provision fails the platform DB rows are never committed.
+    Nothing exists in the database before this call except the hashed OTP. We verify the signed ``wi_draft``
+    cookie, the OTP and the password, re-check owner gate + slug (race safety), then create owner profile,
+    tenant (name = the company name from the intake), subscription, company DB, owner people + tenant_users
+    login (with this password). No platform company profile is written: address and the rest of the company
+    profile are collected in company setup inside the workspace. Slug taken => 409 and nothing is created; the draft
+    cookie is kept so the user can go back and pick another web address.
+
+    Transaction strategy (Option A): all platform rows + otp.consumed_at are written in a single commit
+    AFTER provision_tenant_db succeeds; if provisioning fails the platform rows are never committed.
     """
     context = {
         "email": payload.email.lower(),
-        "signup_id": payload.signup_id,
         "slug": None,
         "tenant_id": None,
         "request_host": request.headers.get("host"),
@@ -467,173 +479,120 @@ async def verify_otp(
         now = datetime.now(timezone.utc)
         email_lower = payload.email.lower()
 
-        # Per-identity rate limit (signup_id or email-hash)
-        check_verify_otp_identity_limit(
-            payload.signup_id if (payload.signup_id and payload.signup_id.strip()) else None,
-            email_lower,
-        )
+        # Per-identity rate limit (email-hash)
+        check_verify_otp_identity_limit(None, email_lower)
 
-        # ── 1. Locate OTP token ───────────────────────────────────────────────
+        # ── 1. Verify the signed draft cookie ────────────────────────────────
+        context["provisioning_step"] = "verify_draft"
+        p = read_draft_cookie(request)
+        if p is None or (p.get("email") or "").lower().strip() != email_lower:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=SIGNUP_SESSION_EXPIRED,
+            )
+        if payload.password != payload.confirm_password:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Passwords do not match")
+
+        # ── 2. Locate and check the OTP ───────────────────────────────────────
         context["provisioning_step"] = "lookup_otp"
-        otp_row = None
-        signup_id_clean = (payload.signup_id or "").strip() or None
-
-        if signup_id_clean:
-            # Preferred: resolve payload by public_id (UUID), then OTP by onboarding_payload_id
-            draft_by_public = await db.scalar(
-                select(PlatformOnboardingPayload).where(
-                    PlatformOnboardingPayload.public_id == signup_id_clean,
-                )
+        otp_row = await db.scalar(
+            select(PlatformOTPToken)
+            .where(
+                PlatformOTPToken.email == email_lower,
+                PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
+                PlatformOTPToken.consumed_at.is_(None),
+                PlatformOTPToken.superseded_at.is_(None),
             )
-            if draft_by_public:
-                otp_row = await db.scalar(
-                    select(PlatformOTPToken)
-                    .where(
-                        PlatformOTPToken.onboarding_payload_id == draft_by_public.id,
-                        PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
-                        PlatformOTPToken.email == email_lower,
-                    )
-                    .order_by(PlatformOTPToken.created_at.desc())
-                    .limit(1)
-                )
-
-        if otp_row is None:
-            # Fallback: latest non-consumed, non-superseded OTP for email (uses ix_otp_tokens_email_created)
-            otp_row = await db.scalar(
-                select(PlatformOTPToken)
-                .where(
-                    PlatformOTPToken.email == email_lower,
-                    PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
-                    PlatformOTPToken.consumed_at.is_(None),
-                    PlatformOTPToken.superseded_at.is_(None),
-                )
-                .order_by(PlatformOTPToken.created_at.desc())
-                .limit(1)
-            )
-
+            .order_by(PlatformOTPToken.created_at.desc())
+            .limit(1)
+        )
         if otp_row is None:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
-
         is_valid, reason = check_otp(payload.otp, otp_row)
         if not is_valid:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired code")
 
-        # ── 2. Locate the draft onboarding payload ────────────────────────────
-        context["provisioning_step"] = "lookup_draft_payload"
-
-        if otp_row.onboarding_payload_id is not None:
-            # Fast path: OTP is linked to a specific payload
-            draft_row = await db.get(PlatformOnboardingPayload, otp_row.onboarding_payload_id)
-            if draft_row and draft_row.status not in (
-                OnboardingStatus.PENDING.value, OnboardingStatus.FAILED.value
-            ):
-                draft_row = None  # Already consumed / stale
-        else:
-            # Legacy path: find latest PENDING draft matching email
-            draft_row = await db.scalar(
-                select(PlatformOnboardingPayload)
-                .where(
-                    PlatformOnboardingPayload.tenant_id.is_(None),
-                    PlatformOnboardingPayload.consumed_at.is_(None),
-                    PlatformOnboardingPayload.expires_at > now,
-                    PlatformOnboardingPayload.payload_json.op("->>")("email") == email_lower,
-                )
-                .order_by(PlatformOnboardingPayload.created_at.desc())
-                .limit(1)
-            )
-
-        if not draft_row or not draft_row.payload_json:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Signup session expired or not found. Please sign up again.",
-            )
-
-        # Validate draft not already expired
-        exp = draft_row.expires_at
-        if exp.tzinfo is None:
-            exp = exp.replace(tzinfo=timezone.utc)
-        if now > exp:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Signup session expired. Please sign up again.",
-            )
-
-        # ── 3. Extract payload fields ─────────────────────────────────────────
-        p = draft_row.payload_json
+        # ── 3. Extract draft fields ───────────────────────────────────────────
         normalized_slug = (p.get("workspace_slug") or "").strip().lower()
         if not normalized_slug:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid signup session")
-        tenant_name = (p.get("company_legal_name") or normalized_slug).strip() or normalized_slug
-        addr = p.get("address") or {}
-        country_code = (addr.get("country") or "").strip().upper() or None
+        tenant_name = (p.get("company_name") or normalized_slug).strip() or normalized_slug
         first_name = (p.get("first_name") or "").strip()
         last_name = (p.get("last_name") or "").strip()
-        email = (p.get("email") or email_lower).lower()
-        phone_raw = p.get("phone")
-        phone_digits = _normalize_phone_digits(phone_raw) if phone_raw else None
-        password_hash = p.get("password_hash") or ""
+        mobile_e164 = to_e164(p.get("mobile_phone"))
+        work_e164 = to_e164(p.get("work_phone"))
+        owner_phone = platform_owner_phone(mobile_e164, work_e164)
+        if not owner_phone:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid signup session")
+        owner_address = p.get("address") if isinstance(p.get("address"), dict) else None
+        password_hash = hash_password(payload.password)
 
-        # ── 4. Platform account must not already exist (defense in depth) ─────
-        existing_platform_user_id = await db.scalar(
-            select(PlatformUser.id).where(PlatformUser.email == email_lower)
-        )
-        if existing_platform_user_id:
+        # ── 4. Block only existing workspace owners (not employees in other tenants) ──
+        owner_outcome = await workspace_intake_email_check(db, email_lower)
+        if owner_outcome == "active":
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    "An account with this email already exists. Sign in, then use Create workspace "
-                    "to add a new company."
+                    "This email already has an active TruckERP workspace. "
+                    "Sign in at your company TruckERP web address (the subdomain you chose when you signed up)."
+                ),
+            )
+        if owner_outcome == "suspended":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This company account is suspended. Contact TruckERP support to restore access.",
+            )
+        if owner_outcome == "closed":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "This company account is closed. Reactivation will be offered from the platform console later."
                 ),
             )
 
-        # ── 5. Create user, tenant, membership, provision DB (one commit) ─────
-        context["provisioning_step"] = "create_user"
-        user = PlatformUser(
-            first_name=first_name,
-            last_name=last_name,
-            email=email,
-            password_hash=password_hash,
-            phone=f"+{phone_digits}" if phone_digits else None,
-            is_email_verified=True,
-            status="ACTIVE",
-        )
-        db.add(user)
-        await db.flush()
+        # ── 4b. Race safety: the web address may have been taken since step 3 ──
+        if not await is_slug_available(db, normalized_slug):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="That web address was just taken. Please choose another web address.",
+            )
 
+        # ── 5. Create the company: platform tenant + owner profile, then the company's own database ──
+        # (no platform_users / user-map / membership rows: the owner's login lives in the company database)
         otp_row.consumed_at = now
-        otp_row.user_id = user.id
-
         context["provisioning_step"] = "provision_workspace"
-        tenant, membership = await provision_new_workspace_for_platform_user(
+        tenant = await provision_new_company(
             db,
-            user=user,
+            owner_email=email_lower,
+            owner_first_name=first_name,
+            owner_last_name=last_name,
+            owner_phone=owner_phone,
+            owner_password_hash=password_hash,
             normalized_slug=normalized_slug,
-            tenant_display_name=tenant_name,
-            country_code=country_code,
-            creator_first_name=first_name,
-            creator_last_name=last_name,
+            company_name=tenant_name,
             now=now,
-            onboarding_draft=draft_row,
+            owner_address=owner_address,
+            owner_mobile_phone=mobile_e164,
+            owner_work_phone=work_e164,
         )
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug
         context["db_name"] = tenant.db_name
 
+        await db.refresh(tenant)
+
         # ── 6. Single final commit (Option A) ─────────────────────────────────
         await db.commit()
 
         # ── 7. Build redirect URLs ─────────────────────────────────────────────
-        requires_company_setup = tenant.status == TenantStatus.PENDING_SETUP.value
-        workspace_url = _workspace_url(
-            request,
-            tenant.slug,
-            "/company-setup" if requires_company_setup else "/",
-        )
+        # No company profile data exists yet (it is optional, entered in company setup), so setup is offered next.
+        requires_company_setup = True
+        workspace_url = _workspace_url(request, tenant.slug, "/company-setup")
 
         # ── 8. Welcome email (non-fatal) ──────────────────────────────────────
         try:
             await send_signup_welcome_email(
-                to=user.email,
+                to=email_lower,
                 company_name=tenant.name,
                 slug=tenant.slug,
                 login_url=workspace_url,
@@ -641,21 +600,40 @@ async def verify_otp(
         except Exception as exc:
             logger.warning("send_signup_welcome_email_failed error=%s", exc)
 
-        # ── 9. Issue auth cookies ─────────────────────────────────────────────
+        # ── 9. Issue auth cookies (JWT sub = tenant_users.id in the company database) ─
         context["provisioning_step"] = "issue_tokens"
-        sv_tok = int(getattr(user, "session_version", 1) or 1)
+        token_sub: int | None = None
+        sv_tok = 1
+        token_roles = ["TENANT_ADMIN"]
+        async for tdb in open_tenant_session_by_id(int(tenant.id)):
+            tu = await tdb.scalar(
+                select(TenantUser).where(
+                    TenantUser.tenant_id == int(tenant.id),
+                    TenantUser.email_norm == normalize_auth_email(email_lower),
+                )
+            )
+            if not tu:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Workspace setup incomplete. Please contact support.",
+                )
+            token_sub = int(tu.id)
+            sv_tok = int(getattr(tu, "session_version", 1) or 1)
+            token_roles = [tu.workspace_role or "TENANT_ADMIN"]
+            break
+
         access = create_access_token(
-            user_id=user.id,
+            user_id=token_sub,
             tenant_id=int(tenant.id),
             tenant_slug=tenant.slug,
-            roles=[membership.role],
+            roles=token_roles,
             sv=sv_tok,
         )
         refresh = create_refresh_token(
-            user_id=user.id,
+            user_id=token_sub,
             tenant_id=int(tenant.id),
             tenant_slug=tenant.slug,
-            roles=[membership.role],
+            roles=token_roles,
             sv=sv_tok,
         )
         secure = bool(settings.secure_cookies)
@@ -679,6 +657,7 @@ async def verify_otp(
             refresh_cookie["domain"] = domain
         response.set_cookie("access_token", access, **access_cookie)
         response.set_cookie("refresh_token", refresh, **refresh_cookie)
+        _clear_signup_cookies(response)  # wi_draft + wi_continue: the signup is done
 
         return VerifyOTPResponse(
             message="Email verified.",
@@ -709,154 +688,55 @@ async def resend_otp(
     _rate_limit: None = Depends(rate_limit_resend_otp),
 ):
     """
-    Resend an OTP during the signup flow (pre-user state).
-
-    Lookup order for the draft payload:
-      1. If signup_id provided → look up PlatformOnboardingPayload by id
-      2. Fallback → latest PENDING draft for the email
-
-    Old non-consumed, non-superseded OTP tokens for the same payload are superseded.
-    Always returns 200 (anti-enumeration: caller cannot tell if draft exists).
+    Resend the signup OTP. Needs a valid ``wi_draft`` cookie whose email matches (400 otherwise); the old
+    pending OTP rows are deleted and one new row is written.
     """
-    now = datetime.now(timezone.utc)
     email_lower = payload.email.lower()
-    signup_id_clean = (payload.signup_id or "").strip() or None
-
-    # Per-identity rate limit
-    check_resend_otp_identity_limit(signup_id_clean, email_lower)
-
+    check_resend_otp_identity_limit(None, email_lower)
+    msg = "If a pending signup exists for this email, a new code has been sent."
+    draft = read_draft_cookie(request)
+    if draft is None or (draft.get("email") or "").lower().strip() != email_lower:
+        logger.info("resend_otp_no_draft email=%s", email_lower)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SIGNUP_SESSION_EXPIRED)
     try:
-        # ── locate draft payload ──────────────────────────────────────────────
-        draft_row = None
-
-        if signup_id_clean:
-            draft_row = await db.scalar(
-                select(PlatformOnboardingPayload).where(
-                    PlatformOnboardingPayload.public_id == signup_id_clean,
-                )
-            )
-            if draft_row:
-                stored_email = (draft_row.payload_json or {}).get("email", "").lower()
-                if stored_email != email_lower:
-                    draft_row = None
-                elif draft_row.status not in (
-                    OnboardingStatus.PENDING.value, OnboardingStatus.FAILED.value
-                ):
-                    draft_row = None
-
-        if draft_row is None:
-            draft_row = await db.scalar(
-                select(PlatformOnboardingPayload)
-                .where(
-                    PlatformOnboardingPayload.payload_json.op("->>")("email") == email_lower,
-                    PlatformOnboardingPayload.status == OnboardingStatus.PENDING.value,
-                    PlatformOnboardingPayload.tenant_id.is_(None),
-                    PlatformOnboardingPayload.expires_at > now,
-                )
-                .order_by(PlatformOnboardingPayload.created_at.desc())
-                .limit(1)
-            )
-
-        if not draft_row:
-            # Anti-enumeration: return success even when no draft found.
-            # Do NOT send an OTP in this case (silent no-op).
-            logger.info("resend_otp_no_draft email=%s signup_id=%s", email_lower, payload.signup_id)
-            return {"ok": True, "message": "If a pending signup exists for this email, a new code has been sent."}
-
-        # ── supersede all active (non-consumed, non-superseded) OTP tokens ────
-        active_tokens = (
-            await db.scalars(
-                select(PlatformOTPToken).where(
-                    PlatformOTPToken.onboarding_payload_id == draft_row.id,
-                    PlatformOTPToken.consumed_at.is_(None),
-                    PlatformOTPToken.superseded_at.is_(None),
-                )
-            )
-        ).all()
-        for old_token in active_tokens:
-            old_token.superseded_at = now
-
-        # ── issue new OTP linked to the same draft ────────────────────────────
+        await _delete_unconsumed_signup_otps(db, email_lower)
         otp = generate_otp()
-        new_otp_row = PlatformOTPToken(
-            purpose=OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
-            email=email_lower,
-            user_id=None,
-            onboarding_payload_id=draft_row.id,
-            otp_hash=hash_otp(otp),
-            expires_at=get_otp_expiration(),
-            request_ip=request.client.host if request.client else None,
-            user_agent=request.headers.get("user-agent"),
+        db.add(
+            PlatformOTPToken(
+                purpose=OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
+                email=email_lower,
+                user_id=None,
+                onboarding_payload_id=None,
+                otp_hash=hash_otp(otp),
+                expires_at=get_otp_expiration(),
+                request_ip=request.client.host if request.client else None,
+                user_agent=request.headers.get("user-agent"),
+            )
         )
-        db.add(new_otp_row)
         await db.commit()
-
         try:
             await send_otp_email(email_lower, otp)
         except Exception as exc:
             logger.warning("resend_otp_send_failed error=%s", exc)
-
-        return {"ok": True, "message": "If a pending signup exists for this email, a new code has been sent.", "debug_otp": None}
-
-    except Exception as exc:
+        return {"ok": True, "message": msg, "debug_otp": None}
+    except Exception:
         try:
             await db.rollback()
         except Exception:
             pass
         logger.exception("resend_otp_failed email=%s", email_lower)
-        # Always return 200 to prevent enumeration
-        return {"ok": True, "message": "If a pending signup exists for this email, a new code has been sent."}
+        return {"ok": True, "message": msg}
 
 
 @router.post("/cancel-signup")
-async def cancel_signup(payload: CancelSignupRequest, db: AsyncSession = Depends(get_db)):
-    """
-    Abandon an in-progress signup: marks the onboarding draft STALE and invalidates pending OTPs.
-    Requires signup_id (UUID from signup response); legacy clients may send attempt_id.
-    """
-    now = datetime.now(timezone.utc)
-    signup_uuid = payload.resolved_signup_public_id()
-    if not signup_uuid:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="signup_id is required",
-        )
-
-    draft = await db.scalar(
-        select(PlatformOnboardingPayload).where(PlatformOnboardingPayload.public_id == signup_uuid)
-    )
-    if not draft:
-        return {"ok": True, "message": "Nothing to cancel."}
-
-    if draft.tenant_id is not None:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="This signup already created a workspace; use support if you need to remove it.",
-        )
-
-    if draft.status == OnboardingStatus.COMPLETED.value:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Signup already completed.",
-        )
-
-    draft.status = OnboardingStatus.STALE.value
-    draft.updated_at = now
-
-    active_tokens = (
-        await db.scalars(
-            select(PlatformOTPToken).where(
-                PlatformOTPToken.onboarding_payload_id == draft.id,
-                PlatformOTPToken.purpose == OTPPurpose.SIGNUP_EMAIL_VERIFY.value,
-                PlatformOTPToken.consumed_at.is_(None),
-                PlatformOTPToken.superseded_at.is_(None),
-            )
-        )
-    ).all()
-    for tok in active_tokens:
-        tok.superseded_at = now
-
-    await db.commit()
+async def cancel_signup(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Abandon an in-progress signup: clears the signup cookies and deletes this email's pending signup OTP rows."""
+    draft = read_draft_cookie(request) or read_continuation_cookie(request)
+    email_lower = ((draft or {}).get("email") or "").lower().strip()
+    if email_lower:
+        await _delete_unconsumed_signup_otps(db, email_lower)
+        await db.commit()
+    _clear_signup_cookies(response)
     return {"ok": True, "message": "Signup cancelled."}
 
 
@@ -869,22 +749,12 @@ async def upload_w9_document(
     tenant = await _tenant_from_host_for_company_setup(request, db)
 
     stored = await save_company_doc_upload(tenant.slug, tenant.id, file)
-    payload_row = await db.scalar(
-        select(PlatformOnboardingPayload).where(
-            PlatformOnboardingPayload.tenant_id == tenant.id,
-            PlatformOnboardingPayload.consumed_at.is_(None),
-            PlatformOnboardingPayload.expires_at > datetime.now(timezone.utc),
-        )
-    )
-    profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
-    if payload_row and payload_row.payload_json is not None:
-        updated = dict(payload_row.payload_json)
-        updated["w9_storage_key"] = stored.storage_key
-        payload_row.payload_json = updated
-    elif profile:
+    async for tdb in open_tenant_session_by_id(int(tenant.id)):
+        profile = await ensure_company_profile(tdb, int(tenant.id), tenant.name)
         profile.w9_storage_key = stored.storage_key
-    if payload_row or profile:
-        await db.commit()
+        profile.w9_original_filename = stored.original_filename
+        await tdb.commit()
+        break
     return {
         "storage_key": stored.storage_key,
         "original_filename": stored.original_filename,
@@ -901,81 +771,53 @@ async def download_company_setup_document(
     db: AsyncSession = Depends(get_db),
 ):
     """Download a company doc (e.g. W9) by storage_key. Tenant from Host subdomain only; validates ownership."""
-    tenant_slug = tenant_slug_from_request(request)
-    if not tenant_slug:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Tenant required: use your workspace subdomain in the URL.",
-        )
+    tenant_slug = (await _tenant_from_host_for_company_setup(request, db)).slug
     if not storage_key.startswith(f"{tenant_slug}/"):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Storage key not valid for tenant")
     tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == tenant_slug))
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    payload_row = await db.scalar(
-        select(PlatformOnboardingPayload).where(
-            PlatformOnboardingPayload.tenant_id == tenant.id,
-            PlatformOnboardingPayload.consumed_at.is_(None),
-            PlatformOnboardingPayload.expires_at > datetime.now(timezone.utc),
-        )
-    )
-    profile = await db.scalar(select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant.id))
-    in_payload = bool(
-        payload_row and payload_row.payload_json and payload_row.payload_json.get("w9_storage_key") == storage_key
-    )
-    in_profile = bool(profile and profile.w9_storage_key == storage_key)
-    # Require an explicit platform record to reference this key (blocks slug-prefix-only guesses when no setup rows exist).
-    if not in_payload and not in_profile:
+    profile = await fetch_company_profile(int(tenant.id))
+    # Require the company's own record to reference this key (blocks slug-prefix-only guesses).
+    if not profile or profile.w9_storage_key != storage_key:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found for this tenant")
     return serve_file(storage_key, "company_docs", tenant_slug=tenant_slug)
 
 
-def _required_remaining_fields_for_country(country: str) -> list[str]:
-    """Country-driven editable fields at step 3 (address + compliance)."""
-    c = (country or "").upper()
-    fields = ["address", "usdot_number"]
-    if c == "US":
-        fields.extend(["mc_number", "w9_upload"])
-    elif c == "CA":
-        fields.extend(["cvor_number", "hst_number"])
-    return fields
-
-
 @router.get("/company-setup/prefill", response_model=SetupPrefillResponse)
 async def company_setup_prefill(request: Request, db: AsyncSession = Depends(get_db)):
-    """Return prefill from onboarding payload (read-only) + required_remaining_fields. No profile yet."""
+    """Read-only context for the optional company-setup page: the intake company name (``platform_tenants.name``),
+    the owner's name/email, and whatever company address/IDs were already saved. The company address is never
+    derived from the owner's address. No signup draft is read."""
     tenant = await _tenant_from_host_for_company_setup(request, db)
 
-    payload_row = await db.scalar(
-        select(PlatformOnboardingPayload).where(
-            PlatformOnboardingPayload.tenant_id == tenant.id,
-            PlatformOnboardingPayload.consumed_at.is_(None),
-            PlatformOnboardingPayload.expires_at > datetime.now(timezone.utc),
-        )
-    )
-    if not payload_row or not payload_row.payload_json:
-        country = (tenant.country_code or "US").upper()
-        return SetupPrefillResponse(
-            prefill={},
-            required_remaining_fields=_required_remaining_fields_for_country(country),
-            country=country,
-        )
-
-    p = payload_row.payload_json
-    addr = p.get("address") or {}
-    country = (addr.get("country") or tenant.country_code or "US").upper()
-    prefill = {
-        "company_legal_name": p.get("company_legal_name") or tenant.name,
+    profile = None
+    async for tdb in open_tenant_session_by_id(int(tenant.id)):
+        profile = await get_company_profile_row(tdb, int(tenant.id))
+        break
+    owner = None
+    if tenant.owner_profile_id is not None:
+        owner = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.id == tenant.owner_profile_id))
+    country = ((profile.address_country if profile else None) or tenant.country_code or "").upper()
+    prefill: dict = {
+        "company_name": tenant.name,
+        "company_legal_name": (profile.legal_name if profile else None) or tenant.name,
         "country": country,
-        "owner_email": p.get("email"),
-        "owner_phone": p.get("phone"),
-        "address": addr,
+        "owner_name": " ".join(x for x in ((owner.first_name, owner.last_name) if owner else ()) if x),
+        "owner_email": owner.email if owner else None,
     }
-    return SetupPrefillResponse(
-        prefill=prefill,
-        required_remaining_fields=_required_remaining_fields_for_country(country),
-        country=country,
-    )
+    if profile is not None:
+        prefill["address"] = {
+            "street": profile.address_street or "",
+            "city": profile.address_city or "",
+            "region": profile.address_region or "",
+            "postal": profile.address_postal or "",
+            "country": profile.address_country or "",
+        }
+        prefill["company_phone"] = profile.company_phone
+        for key in ("usdot_number", "mc_number", "cvor_number", "hst_number", "operator_license"):
+            prefill[key] = getattr(profile, key)
+    return SetupPrefillResponse(prefill=prefill, required_remaining_fields=[], country=country or None)
 
 
 @router.post("/company-setup", response_model=CompanySetupResponse)
@@ -983,79 +825,34 @@ async def company_setup(payload: CompanySetupRequest, request: Request, db: Asyn
     tenant = await _tenant_from_host_for_company_setup(request, db)
     tenant_id = int(tenant.id)
 
-    country = (tenant.country_code or payload.address.country or "").upper()
-    missing = _account_setup_missing_for_payload(country, payload)
-    if missing:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Missing required fields: {', '.join(missing)}",
-        )
+    country = (payload.address.country or tenant.country_code or "").upper()
+    if country:
+        tenant.country_code = country
 
-    tenant.country_code = country
-
-    # Final write: platform company profile (billing/display); consume onboarding payload if present
-    onboarding = await db.scalar(
-        select(PlatformOnboardingPayload).where(
-            PlatformOnboardingPayload.tenant_id == tenant_id,
-            PlatformOnboardingPayload.consumed_at.is_(None),
-        )
-    )
     now = datetime.now(timezone.utc)
-    if onboarding:
-        onboarding.consumed_at = now
-
-    existing_profile = await db.scalar(
-        select(PlatformCompanyProfile).where(PlatformCompanyProfile.tenant_id == tenant_id)
-    )
-    # Resolve company_phone / company_email: request first, then onboarding payload
-    company_phone = (payload.company_phone or "").strip() or None
+    company_phone = to_e164(payload.company_phone)  # the company's own phone; never synced to the owner profile
     company_email = (payload.company_email or "").strip() or None
-    if onboarding and onboarding.payload_json and (not company_phone or not company_email):
-        pj = onboarding.payload_json
-        if not company_phone:
-            company_phone = (pj.get("phone") or "").strip() or None
-        if not company_email:
-            company_email = (pj.get("email") or "").strip().lower() or None
+    ids = {k: getattr(payload, k) for k in ID_FIELDS}
 
-    if existing_profile:
-        profile = existing_profile
-        profile.legal_name = payload.legal_name
-        profile.address_street = payload.address.street
-        profile.address_city = payload.address.city
-        profile.address_region = payload.address.region
-        profile.address_postal = payload.address.postal
-        profile.address_country = payload.address.country
-        profile.company_phone = company_phone
-        profile.company_email = company_email
-        profile.usdot_number = payload.usdot_number
-        profile.mc_number = payload.mc_number
-        profile.cvor_number = payload.cvor_number
-        profile.operator_license = payload.operator_license
-        profile.hst_number = payload.hst_number
-        profile.w9_storage_key = payload.w9_storage_key
-        profile.w9_original_filename = payload.w9_original_filename
-        profile.setup_completed_at = now
-    else:
-        profile = PlatformCompanyProfile(
+    # Source of truth: the company's own database.
+    async for tdb in open_tenant_session_by_id(tenant_id):
+        saved = await save_company_profile(
+            tdb,
             tenant_id=tenant_id,
+            tenant_name=tenant.name,
             legal_name=payload.legal_name,
-            address_street=payload.address.street,
-            address_city=payload.address.city,
-            address_region=payload.address.region,
-            address_postal=payload.address.postal,
-            address_country=payload.address.country,
+            address=payload.address.model_dump(),
             company_phone=company_phone,
             company_email=company_email,
-            usdot_number=payload.usdot_number,
-            mc_number=payload.mc_number,
-            cvor_number=payload.cvor_number,
-            operator_license=payload.operator_license,
-            hst_number=payload.hst_number,
+            clear_phone="company_phone" in payload.model_fields_set and not company_phone,
+            clear_email="company_email" in payload.model_fields_set and not company_email,
+            ids=ids,
+            save_for_later=payload.save_for_later,
+            now=now,
             w9_storage_key=payload.w9_storage_key,
             w9_original_filename=payload.w9_original_filename,
-            setup_completed_at=now,
         )
-        db.add(profile)
+        break
 
     await db.commit()
     # Identity fields feed load-parser tenant_identity_exclusion; drop stale cache.

@@ -31,7 +31,6 @@ If the diff vs base branch changes any protected file, the **Config Guard** work
 
 - PR title contains `CONFIG-CHANGE: <reason>`
 - Any commit message in the PR contains `CONFIG-CHANGE: <reason>`
-- `docs/CONFIG_CHANGE_APPROVAL.md` is updated in the same change set with a short justification
 
 No approval → CI fails.
 
@@ -46,7 +45,7 @@ No approval → CI fails.
 
 - **Deploy / public server (canonical):**  
   `docker compose -f docker-compose.yml up -d`  
-  Rebuild API/nginx via `.cursor/rules/rebuild-restart-commands.mdc`, `scripts/reload_api.sh`, and `scripts/publish_frontend.sh`.
+  Rebuild API/nginx via `.cursor/rules/core.mdc`, `scripts/reload_api.sh`, and `scripts/publish_frontend.sh`.
 
 - **Local machine (same compose as server):**  
   `./scripts/dev-up.sh` — same as **`docker compose -f docker-compose.yml`** build/up only.

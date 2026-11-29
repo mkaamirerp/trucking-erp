@@ -7,7 +7,7 @@
 #   1. Drops every database whose name starts with "tenant_" (terminates
 #      connections first).
 #   2. Resets the platform database: DROP SCHEMA public CASCADE; CREATE SCHEMA public.
-#   3. Runs platform migrations (alembic_platform.ini upgrade head).
+#   3. Installs the Platform schema + reference data (tools/platform_install.sh: alembic upgrade head + seed).
 #
 # Requirements:
 #   - Docker: truckerp-postgres and truckerp-api running.
@@ -109,7 +109,7 @@ docker exec "$API_CONTAINER" sh -lc "
   set -a
   . $ENV_FILE
   set +a
-  cd /app && alembic -c alembic_platform.ini upgrade head
+  cd /app && bash tools/platform_install.sh
 "
 
 echo ""

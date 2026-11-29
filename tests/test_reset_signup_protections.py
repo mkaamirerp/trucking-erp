@@ -129,6 +129,7 @@ exit 0
 def _run_reset(tmp_path: Path, stub: Path, *, allow_active: str | None) -> subprocess.CompletedProcess[str]:
     env = os.environ.copy()
     env["RESET_SIGNUP_COMPOSE"] = str(stub)
+    env["RESET_SIGNUP_PIN"] = "2647"
     if allow_active is None:
         env.pop("RESET_SIGNUP_ALLOW_ACTIVE", None)
     else:
@@ -220,3 +221,80 @@ def test_registry_delete_failure_after_drop_is_partial(tmp_path: Path) -> None:
     assert "was dropped" in result.stderr
     assert "removed registry" not in result.stdout
     assert "removed registry" not in result.stderr
+
+
+def _fake_docker_env(tmp_path: Path) -> tuple[dict[str, str], Path]:
+    called = tmp_path / "docker-called"
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    docker = fake_bin / "docker"
+    docker.write_text("#!/bin/sh\nprintf called >> '" + str(called) + "'\nexit 99\n", encoding="utf-8")
+    docker.chmod(docker.stat().st_mode | stat.S_IEXEC)
+    env = os.environ.copy()
+    env["PATH"] = str(fake_bin) + os.pathsep + env.get("PATH", "")
+    for k in ("RESET_SIGNUP_COMPOSE", "RESET_SIGNUP_PIN", "RESET_SIGNUP_CONFIRM_PROTECTED", "RESET_SIGNUP_ALLOW_ACTIVE"):
+        env.pop(k, None)
+    return env, called
+
+
+def test_wrong_or_missing_pin_refuses_before_any_docker_call(tmp_path: Path) -> None:
+    env, called = _fake_docker_env(tmp_path)
+    for pin in (None, "0000"):
+        if pin is not None:
+            env["RESET_SIGNUP_PIN"] = pin
+        result = subprocess.run(
+            ["sh", str(RESET), "flowtest-abc", "owner@example.com", "tenant_flowtest_abc"],
+            cwd=ROOT, env=env, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+        )
+        assert result.returncode == 1
+        assert "PIN" in result.stderr
+    assert not called.exists()
+
+
+def test_protected_slug_needs_pin_and_confirmation(tmp_path: Path) -> None:
+    env, called = _fake_docker_env(tmp_path)
+    env["RESET_SIGNUP_PIN"] = "2647"
+    no_confirm = subprocess.run(
+        ["sh", str(RESET), "demo", "owner@example.com", "tenant_demo"],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+    )
+    assert no_confirm.returncode == 1
+    assert "protected production tenant" in no_confirm.stderr
+    assert not called.exists()
+
+
+def test_protected_slug_passes_gate_with_pin_and_confirmation(tmp_path: Path) -> None:
+    stub = _compose_stub(tmp_path, drop_ok=True, still_present=False)
+    env = os.environ.copy()
+    env["RESET_SIGNUP_COMPOSE"] = str(stub)
+    env["RESET_SIGNUP_PIN"] = "2647"
+    env["RESET_SIGNUP_CONFIRM_PROTECTED"] = "demo"
+    env["RESET_SIGNUP_ALLOW_ACTIVE"] = "demo"
+    result = subprocess.run(
+        ["sh", str(RESET), "demo", "owner@example.com", "tenant_demo"],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=False, stdin=subprocess.DEVNULL,
+    )
+    # The stub registry says the slug maps to tenant_flowtest_abc, so the run stops at the registry check:
+    # it got past the protection gate, and nothing was dropped.
+    assert result.returncode == 1
+    assert "protected production tenant" not in result.stderr
+    assert "does not match" in result.stderr
+    log = (tmp_path / "sql.log").read_text(encoding="utf-8")
+    assert "DROP DATABASE" not in log
+
+
+def test_cleanup_sql_covers_owner_profile_users_and_email_data(tmp_path: Path) -> None:
+    stub = _compose_stub(tmp_path, drop_ok=True, still_present=False)
+    result = _run_reset(tmp_path, stub, allow_active="flowtest-abc")
+    assert result.returncode == 0, result.stderr
+    log = (tmp_path / "sql.log").read_text(encoding="utf-8")
+    for needle in (
+        "column_name = 'tenant_id'",
+        "DELETE FROM platform_owner_profiles",
+        "platform_admins",
+        "DELETE FROM platform_users",
+        "platform_workspace_intake_requests",
+        "platform_otp_tokens",
+        "load_lab_uploads",
+    ):
+        assert needle in log, needle

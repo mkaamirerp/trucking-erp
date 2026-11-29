@@ -66,6 +66,12 @@ def _pod_actor(user: CurrentUser) -> tuple[int | None, str | None]:
     return load_audit_actor(user)
 
 
+async def _enriched_load_response(db: AsyncSession, tenant_id: int, load) -> LoadResponse:
+    """Load read model with trip mirrors and People-canonical nested driver when linked."""
+    resp = LoadResponse.model_validate(load)
+    return (await loads_service.enrich_load_responses(db, tenant_id, [resp]))[0]
+
+
 @router.post("", response_model=LoadResponse, status_code=status.HTTP_201_CREATED)
 async def create_load(
     payload: LoadCreate,
@@ -84,7 +90,7 @@ async def create_load(
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
-    return LoadResponse.model_validate(load)
+    return await _enriched_load_response(db, tenant_id, load)
 
 
 @router.get("", response_model=dict)
@@ -93,7 +99,7 @@ async def list_loads(
     _user=Depends(require_pilot_capability("loads.records", "view")),
     db: AsyncSession = Depends(get_tenant_db),
     status: Optional[List[str]] = Query(None),
-    driver_id: int | None = Query(None),
+    person_id: int | None = Query(None),
     broker_id: int | None = Query(None),
     truck_id: int | None = Query(None),
     trailer_id: int | None = Query(None),
@@ -114,7 +120,7 @@ async def list_loads(
             db,
             tenant_id=tenant_id,
             statuses=status,
-            driver_id=driver_id,
+            person_id=person_id,
             broker_id=broker_id,
             truck_id=truck_id,
             trailer_id=trailer_id,
@@ -310,7 +316,7 @@ async def save_load_reparse(
         reparse_acknowledgement_required=acknowledgement_required,
         acknowledgement_reason=acknowledgement_reason,
     )
-    return LoadResponse.model_validate(load)
+    return await _enriched_load_response(db, tenant_id, load)
 
 
 @router.get("/{load_id}", response_model=LoadResponse)
@@ -357,7 +363,7 @@ async def update_load(
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
-    return LoadResponse.model_validate(load)
+    return await _enriched_load_response(db, tenant_id, load)
 
 
 @router.post("/{load_id}/confirm-document-snapshot", response_model=LoadResponse)
@@ -381,7 +387,7 @@ async def confirm_document_snapshot(
         actor_user_id=actor_user_id,
         actor_label=actor_label,
     )
-    return LoadResponse.model_validate(load)
+    return await _enriched_load_response(db, tenant_id, load)
 
 
 @router.post("/{load_id}/mark-ready", response_model=LoadResponse)
@@ -404,7 +410,7 @@ async def mark_load_ready(
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
-    resp = LoadResponse.model_validate(load)
+    resp = await _enriched_load_response(db, tenant_id, load)
     planned = await trips_service.get_open_planned_trip_for_load(db, tenant_id, load_id)
     updates: dict = {}
     if planned is not None:
@@ -440,7 +446,7 @@ async def cancel_load(
         request_id=getattr(request.state, "request_id", None),
         source="ui",
     )
-    return LoadResponse.model_validate(load)
+    return await _enriched_load_response(db, tenant_id, load)
 
 
 @router.get("/{load_id}/custody", response_model=LoadCustodySnapshotResponse)

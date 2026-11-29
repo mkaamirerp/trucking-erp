@@ -262,7 +262,7 @@ async def _plan_to_out(db: AsyncSession, plan: FutureMovementPlan) -> FutureMove
         pickup_terminal_id=plan.pickup_terminal_id,
         planned_start_at=plan.planned_start_at,
         expected_completion_at=plan.expected_completion_at,
-        driver_id=plan.driver_id,
+        person_id=plan.person_id,
         truck_id=plan.truck_id,
         trailer_id=plan.trailer_id,
         converted_trip_id=plan.converted_trip_id,
@@ -337,11 +337,11 @@ async def create_future_movement_plan(
 ) -> FutureMovementPlanOut:
     await _validate_terminal(db, tenant_id, body.pickup_terminal_id)
     await _assert_loads_tenant_ready(db, tenant_id, body.lines)
-    if body.driver_id or body.truck_id or body.trailer_id:
+    if body.person_id or body.truck_id or body.trailer_id:
         await _validate_assignment_targets(
             db,
             tenant_id,
-            driver_id=body.driver_id,
+            person_id=body.person_id,
             truck_id=body.truck_id,
             trailer_id=body.trailer_id,
         )
@@ -353,7 +353,7 @@ async def create_future_movement_plan(
         pickup_terminal_id=body.pickup_terminal_id,
         planned_start_at=body.planned_start_at,
         expected_completion_at=body.expected_completion_at,
-        driver_id=body.driver_id,
+        person_id=body.person_id,
         truck_id=body.truck_id,
         trailer_id=body.trailer_id,
         notes=body.notes,
@@ -429,14 +429,14 @@ async def update_future_movement_plan(
         )
 
     await _validate_terminal(db, tenant_id, body.pickup_terminal_id)
-    if body.driver_id is not None or body.truck_id is not None or body.trailer_id is not None:
+    if body.person_id is not None or body.truck_id is not None or body.trailer_id is not None:
         await _validate_assignment_targets(
             db,
             tenant_id,
-            driver_id=body.driver_id,
+            person_id=body.person_id,
             truck_id=body.truck_id,
             trailer_id=body.trailer_id,
-            current_driver_id=plan.driver_id,
+            current_person_id=plan.person_id,
         )
 
     if body.lines is not None:
@@ -451,7 +451,7 @@ async def update_future_movement_plan(
     plan.pickup_terminal_id = body.pickup_terminal_id
     plan.planned_start_at = body.planned_start_at
     plan.expected_completion_at = body.expected_completion_at
-    plan.driver_id = body.driver_id
+    plan.person_id = body.person_id
     plan.truck_id = body.truck_id
     plan.trailer_id = body.trailer_id
     plan.notes = body.notes
@@ -561,11 +561,11 @@ async def convert_future_movement_plan(
             detail={"detail": "Plan has no open load lines", "code": "FMP_NO_OPEN_LINES"},
         )
 
-    driver_id = int(body.driver_id)
+    person_id = int(body.person_id)
     truck_id = body.truck_id
     trailer_id = body.trailer_id
     await _validate_assignment_targets(
-        db, tenant_id, driver_id=driver_id, truck_id=truck_id, trailer_id=trailer_id
+        db, tenant_id, person_id=person_id, truck_id=truck_id, trailer_id=trailer_id
     )
 
     plan.status = FMP_STATUS_CONVERTING
@@ -581,7 +581,7 @@ async def convert_future_movement_plan(
         job_type=JOB_TYPE_FREIGHT_LOAD,
         trailer_move_id=None,
         legacy_dispatch_trip_id=None,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
         planned_start_at=plan.planned_start_at,
@@ -594,13 +594,13 @@ async def convert_future_movement_plan(
 
     trip = await _lock_trip_for_mutation(db, tenant_id, int(trip.id))
 
-    complete = driver_id is not None and truck_id is not None and trailer_id is not None
+    complete = person_id is not None and truck_id is not None and trailer_id is not None
     if complete:
         await _assert_f01_committed_assignment_gates(
             db,
             tenant_id,
             trip,
-            driver_id=driver_id,
+            person_id=person_id,
             truck_id=truck_id,
             trailer_id=trailer_id,
         )
@@ -625,7 +625,7 @@ async def convert_future_movement_plan(
         ln.converted_at = now
     plan.status = FMP_STATUS_CONVERTED
     plan.converted_trip_id = int(trip.id)
-    plan.driver_id = driver_id
+    plan.person_id = person_id
     plan.truck_id = truck_id
     plan.trailer_id = trailer_id
     plan.concurrency_version = int(plan.concurrency_version) + 1

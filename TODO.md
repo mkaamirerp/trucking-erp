@@ -1,5 +1,182 @@
 # TruckERP TODO
 
+## Delete when payroll is designed — legacy `pay_profiles` (second compensation model)
+
+Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` §3A, `GPTMASTER.md` decision 8). The old driver-keyed `pay_profiles` table (`app/models/payroll.py` `PayProfile`, CRUD at `/payroll/pay-profiles` in `app/routers/payroll.py`, schemas `PayProfile*` in `app/schemas/payroll.py`, migration `b6f6bba0c1d3`, 0 rows, no web UI) is a second compensation logic. It stays untouched for now, but it must **not survive into the payroll work**.
+
+- [ ] **Delete `pay_profiles`** (table, model, routes, schemas, tests) when the payroll database is designed; do not migrate its shape into the new design. Needs owner approval for the drop. Pending `pc01` (`payees`, `compensation_profiles`) is likewise not the final schema.
+
+---
+
+## Expense types + person deductions tables (owner 2026-11-20; NOT BUILT)
+
+Rule: `docs/payroll_settlements/MASTER.md` §3G. Mockup: `docs/application_onboarding/compensation_mockup.html`.
+
+- [ ] One migration: `expense_types` (per company: name, charge kind = monthly bill / insurance rule / escrow / actual charge, active, locked) and per-person deduction lines (payee, expense type, payer, amount, period, due date/day, once-or-split, escrow total, effective dates).
+- [ ] Seed locked system types: insurance, ELD, parking, escrow, tolls, plates, IFTA, fuel.
+- [ ] Create new types in company settings and inline on the compensation screen ("+ New type").
+
+---
+
+## Company pay settings page + employment kinds (owner 2026-11-20; NOT BUILT)
+
+Rules: `docs/payroll_settlements/MASTER.md` §3D, `docs/application_onboarding/MASTER.md` §1.9. Mockup: `docs/application_onboarding/compensation_mockup.html`.
+
+- [ ] Company admin/configuration page: **payday weekday for all company employees** (M–S) and the **company biweekly cycle**. Until it exists, the biweekly cycle starts from each person's start date.
+- [ ] Employment kinds: extend `EMPLOYMENT_RELATIONSHIP_TYPES` (today `company_driver`, `owner_operator`) to **Company, Owner-operator, Staffing, Contractor**; payee worker-type mapping for Staffing/Contractor to be defined with Payroll.
+
+---
+
+## Compensation agreement PDF + digital signature (owner 2026-11-20; NOT BUILT)
+
+Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboarding/compensation_mockup.html`.
+
+- [ ] At final approval, generate a PDF of the approved compensation for that application/job (pay method and rates, pay frequency/payday/hold, deductions, fuel option, escrow; for employees vacation pay, overtime, TD1/source-deduction claims).
+- [ ] Send the hired person a link to sign it digitally; store the signed PDF on the Person (People documents) and with the locked application snapshot.
+- [ ] Decide: may deductions start before signature; re-sign flow when terms change.
+
+---
+
+## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, BUILT on `people-slice-1`; items 1–4, 6 done, 5 open)
+
+**SIGNUP SCOPE CLOSED by owner, 2026-11-12.** Final shape: intake (name, email, phone, company name) → emailed link → signup page (slug, owner address required, terms) → OTP + password = commit → company setup (optional, prefilled from owner address, Skip allowed). No more signup changes unless the owner reopens it. Still open and tracked elsewhere: Turnstile (item 5 below), owner phone E.164 check in People (Phone section), drop old signup tables (item 6 follow-up), company profile move (identity step 7). On-screen check list: `docs/reports/ec2/2026-11-13-signup-screen-checklist.md`.
+
+**Rule (same as the load parser):** nothing is written to the database until the owner proves the email with the OTP. Before that, everything is a draft. Bots can fill the forms all day and leave nothing to clean up.
+
+**As built:** all pre-OTP state is signed JWTs (`app/utils/signup_tokens.py`; key = HMAC(JWT secret, "workspace-signup"), `purpose` claim enforced; never valid as login tokens). Only `platform_otp_tokens` is written before the OTP (one row per email; `onboarding_payload_id` NULL).
+
+- [x] **1. Intake form writes nothing.** `POST /workspace-intake` emails a link carrying a signed `wi_intake` token (24 h). Link stays reusable until it expires (accepted: the OTP still proves the inbox).
+- [x] **2. Link → signup page.** `POST /workspace-intake/consume` verifies the token and sets the `wi_continue` cookie (signed, 2 h); `/session` reads it. Nothing in the DB.
+- [x] **3. Choose slug, request OTP.** `POST /signup` needs a valid `wi_continue` (email must match); sets HttpOnly `wi_draft` cookie (signed, 15 min; **no password**); writes only the hashed OTP (10 min), deleting that email's pending signup OTP rows first. `/resend-otp` needs `wi_draft`; `/cancel-signup` clears cookies + deletes pending OTP rows.
+- [x] **4. OTP step = commit point.** `POST /verify-otp` (email, otp, password, confirm_password): verifies `wi_draft`, OTP, owner gate and slug (race → 409 "choose another web address", draft kept), then creates owner profile, tenant, subscription, company DB, owner person + `tenant_users` login with this password, and the platform company profile (name/address, setup not completed). Clears both cookies. `/company-setup/prefill` reads the committed records.
+- [ ] **5. Turnstile (bot check) on the intake form** + existing per-IP / per-email rate limits — sending email is the real bot cost.
+- [x] **6. Retire the old storage (code + one-time playground purge).** Nothing writes `platform_workspace_intake_requests` or `platform_onboarding_payloads` for signup any more. **Follow-up migration (not done, needs approval):** drop both tables and `platform_otp_tokens.onboarding_payload_id`; remove `PlatformOnboardingPayload` readers (`tenant_admin.py` company-profile repair, `public_signup.py` W-9 upload/download, `workspace_bootstrap.py onboarding_draft`, `scripts/cleanup_onboarding.py`).
+
+---
+
+## Identity model — one fact, one place (LOCKED 2026-11-12, PARTLY BUILT — steps 1–3, 3b done)
+
+**Design:** [docs/auth/TENANT_IDENTITY_MODEL.md](docs/auth/TENANT_IDENTITY_MODEL.md) — `people` = who the person is (master); `tenant_users` = login only, linked by FK; no copied fields; 24-char `user_id` is the external identity; owner profile is the only deliberate copy (one-way to platform).
+
+- [x] **1** — (done `371fd95`) Readers take names from `people`; remove name-sync block in `PATCH /people/{id}` (`9b12897`). Load audit actor needs separate approval.
+- [x] **2** — (done `371fd95`) Report all duplicated columns `people` ↔ `tenant_users` with readers/writers.
+- [x] **3** — (done `371fd95`, all playground tenant DBs migrated) Tenant migration: drop `tenant_users.first_name/last_name`; `person_id` NOT NULL + UNIQUE + FK RESTRICT.
+- [ ] **3a** — Follow-ups from `371fd95`: ~~invite must start from an existing person~~ (moot — old invite removed in 3b; new invite comes with the hire package); migration backfill should RAISE instead of inventing names; consider composite FK `(tenant_id, person_id)`; add new heads to `scripts/tenant_migrate_preflight.sh`.
+- [x] **3b** — (done `234a7b1`, `9213841`, `cfa2f24`, `38bec2e`: invite + resend removed, sync is link-only and never creates a Person) Remove the old email-based invite (`POST /people/account/invite`, `resend-invite`, api.ts callers, Classic resend button, its tests). Keep `tenant_user_invites` + `/auth/accept-invite` for the hire package. Only door into People = onboarding → hire package (later).
+- [x] **4** — Checkpoint B DONE 2026-11-13: company people have no `platform_users`/map/membership rows (signed-in user from `tenant_users`+`people`; People account actions, last-admin guard, add-company all tenant-local). Proof: `tests/live_flow/company_signin_flow.py` (24/24 before and after) + `tests/test_checkpoint_b_company_people_have_no_platform_rows.py`. Legacy `platform` login mode removed and `platform_tenant_user_map` / `platform_tenant_members` / `tenant_memberships` / `user_invites` dropped (revision 0049, same day); RBAC test worlds ported to tenant mode. **Still open:** `platform_users` columns trimmed to what platform admins need; unused `people.platform_user_id` column (tenant migration, both lineages); `platform_admins` has no row yet (create Amir's).
+- [ ] **5** — Owner one-way sync: owner's `people` record → `platform_owner_profiles` (name, phone, address, email after verification). Platform migration adds 5 address columns (street, city, region, postal_code, country). Postal/ZIP one column; labels + validation by country. See `docs/auth/COMPANY_PROFILE_MOVE_PLAN.md` §2b.
+- [ ] **6** — Then Tenant Auth Events (below).
+- [ ] **7** — (steps 1-3 built 2026-11-13: tenant `company_profile` table; setup, Company Profile page and every other reader use it, mirror removed; legacy `platform_company_profiles` dropped (0048); still open: platform_users duplicate; see `docs/auth/COMPANY_PROFILE_MOVE_PLAN.md` §10-11) Company profile to the company DB: platform keeps the owner profile + company name as given at signup; the company's own profile (its name, address, phone/email, USDOT, MC, CVOR, HST, W9) lives in a tenant `company_profile` table and is freely editable there; one-way sync company → platform for owner-profile fields only; switch all readers (listed in the identity model doc); retire `platform_company_profiles`. A workspace rename also updates the platform company name (one-way).
+- [ ] **7a** — Admin → Company profile page (`/admin/company-profile`, `routers/tenant_admin.py get_company_profile`; found 2026-11-12 on demo): (1) has no edit ("Edit (coming soon)"); (2) reads the LEGACY platform tables (`platform_company_profiles`, plus `platform_onboarding_payloads` and `platform_users` as fallbacks) — must read the company DB `company_profile` after step 7; (3) shows the OWNER's phone/email as "Company phone/email" through the fallback — company phone/email must be the company's own fields only; (4) after Company setup (address, USDOT, MC, CVOR, HST, W9, company phone) every value must show here and be editable here, same table as the setup page; (5) company rename also updates `platform_tenants.name`; (6) Business Address shows "No business address on file" until the owner saves one. Part of step 7; do not build separately.
+- [ ] **8** — Remove the leftover Driver / DriverPhone code and tables (driver is a role, not a table; phones live on `people`): `app/models/driver.py`, `driver_phone.py`, `driver_person_extension.py`, `app/routers/driver_phones.py`, `app/schemas/driver_phone.py`, imports in `app/models/__init__.py` and `app/main.py`; check first whether `drivers` / `driver_phones` tables still exist in the live company DBs and that nothing reads them. Report-first, no code until approved (noted 2026-11-13).
+- [ ] **8a** — More legacy driver code found in the People docs cleanup (2026-11-16), same report-first rule: `driver_profiles` (`DriverProfile` in `app/models/person.py` + `Person.driver_profile` relationship) is superseded by `person_credentials`; `Person.driver_person_extension` relationship and `app/routers/driver_person_extension.py`, `app/routers/drivers.py` serve the legacy tables; `people.phone` and `people.zip_code` are still columns (replaced by the three phone columns and `postal_code`). Dispatch eligibility still reads `drivers.is_active` (see `docs/people/MASTER.md` §4).
+
+---
+
+## Phone numbers — E.164 everywhere (LOCKED 2026-11-12 by owner, PARTLY BUILT)
+
+**Rule:** every phone number in TruckERP is stored as E.164 `+14165550142`. Screens show it friendly (e.g. `(416) 555-0142`); inputs accept any format and normalise on save. One shared normaliser (no module has its own rule).
+
+- [x] **1** — (done `0e13af8`) `to_e164()` in `app/services/owner_profile_sync.py`; used at `/verify-otp` (owner phone) and in the People → platform owner sync.
+- [x] **2** — (done) Signup has Mobile phone + Work phone (at least one); `/verify-otp` writes both E.164 into the owner's `people.mobile_phone` / `work_phone` (legacy `people.phone` untouched); platform owner phone = work, else mobile. People → platform sync triggers on `mobile_phone`/`work_phone` (same rule); the owner's People phones are stored E.164 on save (other people still as typed until item 5). Company phone on `/account-setup` is the company's own, E.164, never synced to the owner.
+- [ ] **2b** — Legacy `people.phone`: still read by People list/search (`people_workspace.py` ~301, ~1190), driver search (`routers/drivers.py` ~137), and written by the People form's "whatsapp" row and intake. Decide: migrate into mobile/work and drop, or keep.
+- [ ] **3** — Inventory only (no code): every phone column (People mobile/home/work, onboarding applications, brokers/contacts, dispatch/messaging, platform tables), every writer/reader, and what is stored today.
+- [ ] **4** — One shared normaliser: backend (move `to_e164` to a util) + frontend input/display helper; People form stops using digits-only.
+- [ ] **5** — Switch every writer to the normaliser; validation by country (CA/US 10 digits; other countries need `+` prefix).
+- [ ] **6** — Convert existing rows (needs owner approval; includes the test companies `lived39286`, `liveaae740`).
+
+---
+
+## Platform admin page — company data that still lives on the platform (OWNER-NOTED 2026-11-13, LATER)
+
+Not part of the current signup / identity work. Handle when the platform admin page is built.
+
+- [ ] **Company secrets on the platform:** `tenant_integration_secrets` (platform DB) holds encrypted credentials for company integrations (IMAP email-intake mailboxes, fuel provider connections); the company DB keeps only the settings + `credential_ref`. Owner wants company data on the company side: decide whether these secrets move into each company's own database (key handling, rotation, who can read).
+- [ ] **Gmail pointer:** `platform_gmail_mailbox_index` (Gmail address -> company id) is only a lookup for the Google Pub/Sub webhook, which arrives with no company context. Gmail connection itself (account, tokens, scope) is already in the company DB. Owner's view: this belongs to the company side; decide how the webhook finds the company without a platform lookup (or keep the minimal pointer).
+- [ ] **Leftover signup tables (all empty):** `platform_workspace_intake_requests`, `platform_onboarding_payloads`, `signup_attempts`, `signup_otp_tokens`, `slug_reservations`, `platform_workspace_claims` — confirm unused, then drop in one platform migration (owner approval). `onboarding_token_lookup` (6 rows, unknown origin) — check what writes it.
+- [ ] **Platform admins:** `platform_admins` showed 0 rows on 2026-11-13 (approximate count) — verify exact count and how the owner signs in to the platform before Checkpoint B removes the `platform_users` stub.
+
+- [ ] **Platform admin login + tenant directory (IN PROGRESS 2026-11-14):** replace the shared `X-Platform-Admin-Key` box at `/platform` with email + password (httpOnly cookie, `platform_admins`); read-only tenant directory; first admin via a script the owner runs. Fix actions on a tenant page (edit company profile, reset owner sign-in, suspend/reactivate) not chosen yet. Subdomain (`admin.` / `platform.truckerp.me`) later: needs DNS, certificate, nginx (owner on EC2) and a reserved slug.
+- [ ] **Platform audit log (OWNER-NOTED 2026-11-14, LATER, not now):** build the tenant Auth Events log first (see "Tenant Auth Events" section, `docs/auth/TENANT_AUTH_EVENTS_DESIGN.md`). When that is done, do the platform side the same way (platform admin sign-ins, codes, failures, lockouts, and what an admin changed on a tenant) and add more to it then. Until then platform admin sign-in failures only go to the existing login-failure audit.
+- [ ] **Legacy cleanup in platform code (found 2026-11-14, report first, owner approval before removing):**
+  1. `app/models/platform.py` still defines `PlatformTenantMember`, `TenantMembership`, `PlatformCompanyProfile`, `PlatformTenantUserMap`, `UserInvite` (tables dropped in 0048/0049); `PlatformTenant` still has `members` / `company_profile` relationships.
+  2. `app/routers/auth.py` forgot-password `else:` branch (platform users, dropped tables) is dead for tenant-mode companies.
+  3. `auth.py` still has about 16 `PlatformUser` references incl. invite accept (reads dropped invites table).
+  4. `tenant_auth_sync_core.py`, `tenant_auth_dual_write.py`, `tenant_auth_cutover_verify.py`, scripts `sync_tenant_auth_from_platform`, `verify_tenant_auth_cutover`, `reconcile_tenant_auth_before_rollback`, test `test_tenant_auth_cutover_drift_e2e.py`: all for dropped tables.
+  5. `tenant_auth_mode` column still defaults to `"platform"` and is read in 8 places; all companies are `tenant`.
+  6. `POST /auth/workspaces` ("create additional workspace") still needs `get_current_platform_user`; company people have no platform user, so likely broken (unconfirmed).
+---
+
+## Fleet — add truck: ownership first, mandatory fields, registration upload (OWNER-APPROVED 2026-11-14, NOT BUILT)
+
+Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists (`app/models/truck.py`, `trailer.py`, `truck_history.py`, `equipment_attachment.py`, `fleet_document.py`, routers `trucks.py` / `trailers.py` / `fleet.py`, `apps/web/src/pages/FleetPage.tsx`). Nothing below is built; each step needs owner GO.
+
+- [ ] **Ownership picked FIRST** (both manual and upload mode), dropdown: `company`, `owner_operator`, `rental`, `leased`. `rental` is NEW (server allows only company / owner_operator / leased today, `app/schemas/truck.py` OWNERSHIP_TYPES). If `owner_operator`: pick the owner person (mandatory; `owner_person_id` exists). **Owner decision 2026-11-18:** company/leased/rental all have company-paid operating expenses regardless of legal title; owner_operator unit expenses belong to the named O/O settlement. Lease/rental provider contract payments are separate company obligations.
+- [ ] **Mandatory fields on Add Truck:** ownership type, unit number, VIN, plate number, plate region, year, make (+ owner person for owner-operator). Everything else optional. Server today requires only unit number + VIN.
+- [ ] **Clear field-level errors** instead of raw JSON. Known case: "odometer_last_updated requires current_odometer" (form sends last-updated without a reading). VIN should be 17 characters with a valid check digit (today only max length 50).
+- [ ] **Trailers get the same flow and rules** (ownership first incl. `rental`, same mandatory list: ownership type, unit number, VIN, plate number, plate region, year, make, owner person for owner-operator). Trailer-specific adjustments (owner 2026-11-14): axle configuration **tandem / tridem** (today only `num_axles`, no label; tandem = 2, tridem = 3, decide whether to store the label or derive it), type **dry / reefer** (exists: `trailer_type`, reefer-only fields enforced), and **size** (`length_ft` exists; decide choices such as 53 ft). Today trailers require only unit number; VIN is optional and must become mandatory.
+- [ ] **Fleet build rules (owner 2026-11-14):** tenant side ONLY (platform is parked; no tenant/platform cross-talk, no back door). Only the VIN leaves the system (to the VIN service). The permit reader is NEW code written in Fleet that reuses only the IDEA of the driver licence reader (image prep: straighten, try 0/90/180/270, sharpen/contrast); NOT copy-paste, and do NOT edit or import the DL, fuel, toll or Rate Confirmation code. A permit has no field barcode (DL reads fields from PDF417), so fields come from LOCAL OCR only (*SUPERSEDED 2026-11-15 night: registration is read by Claude vision, with local OCR as fallback; see item 92 below*). Sandbox test on the sample scan: after rotating upright, 400 dpi, autocontrast and sparse-text mode, tesseract read the VIN as `XKYD49X9FI973044` (true: `1XKYD49X9FJ973044`): leading digit lost and J read as I. Fix with VIN rules (I/O/Q are not valid VIN characters, 17 characters, check digit; try the leading 1/2/3) and always confirm the VIN with the user beside the image. Plate and permit number were not read in that quick test; plan label-anchored extraction for the fixed Ontario permit layout, with manual entry as the fallback.
+- [ ] **Fleet build order:** 1) manual form (ownership first, mandatory fields, clear errors, VIN check, expiry field, trailer changes); 2) VIN lookup button (NHTSA vPIC works; returns make/model/year/body/weight class/fuel/engine; axles empty, weight is a class not lbs); 3) registration upload + read + VIN confirm; 4) VIN highlight (needs bounding boxes, parser has none). fleet_documents is a model only (unused) and the Add Truck form sends JSON only, so upload/storage is new work.
+- [ ] **Fleet / People / roles (owner 2026-11-14):** an owner-operator IS a driver (a person with the driver role), so no separate role is added. For ownership type `owner_operator` the owner picker lists drivers only (`trucks.owner_person_id` / `trailers.owner_person_id` -> `people`). Access to Fleet is by the person's role via `assets.fleet`, `assets.trucks`, `assets.trailers` (view / manage); being the owner of a truck gives no access by itself.
+- [ ] **Fleet ownership history (open design question):** creating a truck sets `owner_person_id` only; `truck_ownership_history` (dated owner / O-O payee record) is not written. Decide whether create (and a later owner change) must write the history row; trailers have no history table. Report first, no change until owner GO.
+- [ ] **Fleet step 1 follow-ups (reviewed 2026-11-14, commit 4a53ee0):** (a) owner picker must list DRIVERS only and the server must check the owner is a driver (picker lists all people today; fix instruction given to EC2); (b) **OWNER DECIDED 2026-11-18:** rental/leased trucks have company-paid operating expenses; Fuel's current `REVIEW_REQUIRED` handling still needs an implementation audit, but the business rule is no longer open; (c) server-side VIN rejection (17 chars, no I/O/Q, check digit) after the VIN lookup exists (form shows a warning only); (d) 6 old failing tests in `test_trucks_trailers` / `test_integration_fleet_cleanup` / `test_custody_f03_corrections_slice1` (driver create needs person_id, async loop error), same failures without step 1: fold into Driver/DriverPhone cleanup (item 8); (e) Load custody test helpers were edited only to add mandatory truck fields: re-run those tests once the driver failures are fixed; (f) web build + deploy of step 1 not done.
+- [ ] **Fleet form layout (owner 2026-11-14, NOT BUILT; owner 2026-11-15: build TOGETHER with the Upload registration box, one task, not separately):** today Add Truck / Add Trailer open as a right-side panel (`FleetPage.tsx`, `fixed inset-0`, backdrop `onClick={onCancel}`). (1) Clicking anywhere outside the panel closes it and the typed data is lost: must not happen (no close on outside click, or ask before discarding). (2) The long single form covers the Fleet screen and is too long: change to ACCORDIONS. Accordion 1 = the mandatory fields (manual mode). Accordion 2+ = optional details, "if the owner cares to fill". (3) Save button at the TOP and at the BOTTOM. (4) Every accordion has its own visible edit icon. Same for trailers.
+- [ ] **Fleet status + unit number rule (owner 2026-11-14, NOT BUILT):** statuses wanted: Active, Out of Service, In Shop, Retired (per FMCSA and Canadian rules). Today trucks allow active / inactive / in_shop / retired and trailers active / inactive / retired (`TRUCK_STATUSES`, `TRAILER_STATUSES`, `fleet_enums.py`); "Out of Service" is new, DECIDED 2026-11-15: "Inactive" is REPLACED by "Out of Service" (existing inactive rows become out_of_service). Rule: a truck or trailer NUMBER cannot be reused: if truck 101 is retired, a new truck cannot be 101 (the DB already has a unique tenant+unit_number constraint on trucks and a `truck_unit_number_history` table; check that retired units keep their number and that trailers follow the same rule). A VIN may legally be reused by the regulations; owner: we do not use that, but the logic should be there. Confirm exact meaning with owner before building ("logic is there" = keep the check, VIN stays unique for now).
+- [ ] **Unit number: ONE RULE (owner 2026-11-15):** once a truck or trailer number has been assigned, it can NEVER be used again by another unit, because FMCSA does not allow it. This includes former numbers after a rename (rename 101 -> 205 must not free 101) and retired units. TO BUILD: Fleet must record every assigned number in the unit-number history on create and rename (today Fleet never writes `truck_unit_number_history`; trailers have no history table yet), and the create/rename check must look at that history as well as current units. STILL OPEN (not answered): trailer VIN unique in the DB or not; whether unit numbers compare case-insensitively (t01 vs T01).
+- [x] **VIN format = WARNING ONLY (owner 2026-11-15):** a VIN that fails the format/check-digit test only shows a warning on the form; the server never rejects it. Closes the "server-side VIN rejection" idea. A duplicate VIN is still blocked (unique per company).
+- [ ] **VIN messages, trucks and trailers the same (owner 2026-11-15):** a duplicate TRUCK VIN gets the same field error as trailers ("VIN is already in the database", shown under the VIN box, not a combined top message). The warning-only rule for a badly formed VIN applies to trailers as well as trucks. Small change, to be bundled with the next Fleet task.
+- [ ] **Fuel x Fleet notes (owner 2026-11-15, NOT Fleet work, for when we work on Fuel):** (1) Fuel DOES read `truck_ownership_history` from the DB (`fuel_financial_responsibility_refresh.load_ownership_history_rows`) to decide who pays for fuel and tolls per truck. Fleet now writes a starting row on truck create (type + date, NO owner-operator payee). For an owner-operator truck Fuel then answers REVIEW_REQUIRED / MISSING_OWNER_OPERATOR_PAYEE until a payee is linked; **owner decided 2026-11-18:** rental and leased trucks are company-paid for operating expenses; exact code behavior remains unchecked. (2) Fuel does not read `truck_unit_number_history` from the DB today (only overlap-check helpers). (3) Owner: trailers use fuel too (reefer units). Fuel types in use: Diesel, Gas, Propane, CNG, DEF. Check that Fuel can attach fuel/tolls to a trailer and that all five fuel types exist in Fuel.
+- [ ] **MONEY STUDY (owner + architect, Q&A one question at a time, started 2026-11-15; existing docs under docs/fuel, docs/tolls, docs/payroll_settlements were AI-written and must be checked against how the business really runs):** ANSWERS SO FAR: (1) Anyone who gets paid is a PAYEE (payroll, Fuel and settlements all hang off `payees`; `drivers.payee_id` links a driver to a payee; today payee_type = DRIVER/CARRIER and worker_type = EMPLOYEE_DRIVER / CONTRACTOR_COMPANY_DRIVER / OWNER_OPERATOR_LEASED_ON / THIRD_PARTY_CARRIER). (2) JAYSM uses ALL FOUR worker types AND ALSO drivers supplied by a STAFFING COMPANY (a fifth kind, not in the code today). (3) Real world to model: drivers also pay the company through deductions (benefits/medical share, other deductions); WSIB: employer pays for workers, an independent operator pays his own premium or uses private insurance (WSIB decides worker vs independent operator by questionnaire). OPEN QUESTIONS to ask next: how each type is paid, what is deducted per type, who pays fuel/tolls per type, trailer rental, dispatch fees, staffing-company billing.
+- [ ] **Trailer location status (owner 2026-11-14, NOT BUILT):** show where a trailer is: in the yard (which terminal) or hooked to a truck, with the status coming from the Dispatch module, not duplicated in Fleet. Starting points in code: `equipment_current_attachments` (driver / truck / trailer), `trailers.placement_*` (F-02 last confirmed yard placement, independent of Load/Trip), `trucks/{id}/equipment-state` and `confirm-current`, stop actions `hook_trailer` / `drop_trailer` / `yard_move` in `app/models/load.py`. Report first: what Dispatch already computes and how Fleet should read it without writing to Dispatch.
+- [ ] **Fleet Add Truck entry flow (owner 2026-11-15, supersedes the "Look up VIN" button; NOT BUILT):** no VIN button on the form. Add Truck: the owner can simply start typing (manual), OR clicks **Upload registration**, which opens a box with two buttons: **"I don't have a registration"** (-> manual form) and **"Upload registration"**. After upload show visible progress while it works in the background, then auto-populate the fields. The box/notice tells the user to check the filled fields against the registration before saving (the user is responsible for correctness; wording to be friendly). The VIN lookup (step 2 server route, NHTSA) runs inside this flow, not from a button. Step 2 button is built (commit 9ec5766) but NOT deployed: remove the button before deploying, keep the server route. Ownership type is still picked first. Open: how ambiguous VINs (J vs 1) are flagged after auto-fill (suggested: flag the VIN field and offer the candidates, plus a general "review everything" notice).
+- [ ] **DECISION 2026-11-15 night (owner, supersedes "local OCR only" and "AI not approved"):** the registration is read by the CLAUDE API (vision). Flow: upload -> send the registration to the Claude API -> keep only fields read with full confidence -> if a VIN was read, validate it locally (17 chars, no I/O/Q, check digit) and decode it with NHTSA for more fields -> fill ONLY fields that exist in the form, never overwrite typed values -> local validation checks with clear messages. Later registrations will be clean color PDFs. The local VIN reader (`fleet_permit_vin.py`) stays as a second opinion when the Claude VIN fails its check digit. Migration for `registered_owner_name` + `plate_owner_name` on trucks and trailers APPROVED, to be applied on the demo company DB (`tenant_demo`) only. EC2 was told to finish it, deploy to demo, and leave a morning checklist. API key: the app already has `anthropic_api_key` (SSM `/truckerp/prod/platform/ANTHROPIC_API_KEY`); no SSM change without owner OK. Data-terms review of sending company documents to the provider is still the owner's to do.
+- [ ] **Fleet owner names from the registration (owner 2026-11-15, migration APPROVED 2026-11-15 night):** the Ontario permit has two names: the vehicle portion = REGISTERED OWNER of the truck (owner's own company, e.g. an owner-operator's numbered company) and the plate portion = PLATE OWNER (the carrier that supplied the plates, whose name is on the plate half). The owner wants BOTH in the form. Trucks/trailers have no field for either today (only `owner_person_id` = a driver). Proposed: two optional text fields `registered_owner_name` and `plate_owner_name` on trucks and trailers (needs one tenant migration; ask owner OK first), filled from the permit, editable by hand.
+- [ ] **Fleet registration read: medium-confidence suggestions (owner 2026-11-15, NEXT WORK):** the owner will check the registered owner name, plate owner name and plate number himself. So fields the reader is only FAIRLY sure about (medium confidence) should also be filled, clearly marked "please check", instead of left blank (today only high confidence is filled, so plate, plate region and owner names appear in some runs and not others). Low confidence stays blank. The VIN keeps its strict check-digit rule. Live result on demo 2026-11-15: VIN right in 3/3 runs, year/make/colour/fuel right, axles never read, 30-37 s per read.
+- [ ] **Trailer rules (owner 2026-11-15):** KEEP the Fleet trailer rules as they are (same mandatory fields and ownership types). Trailers that move around (pickup of other companies' trailers, power-only, broker moves such as location A to a Walmart DC or Amazon to Penske) are handled by relaxing the rule on the DISPATCH side, not in Fleet. No fifth ownership type. Revisit when Dispatch is worked on.
+- [ ] **Fleet rental/lease company details (owner 2026-11-15, NEXT WORK, not in tonight's EC2 task):** the Add truck/trailer form is dynamic by ownership type. When ownership = Rental or Lease, show ONE EXTRA accordion, optional (not mandatory): company name, address, phone, email, fax. Nothing else. Needs a tenant migration (new columns or a small table) and the owner's OK on the schema before building; applies to trucks and trailers.
+- [ ] **Fleet page search bar (owner 2026-11-15, NEXT WORK, not in tonight's EC2 task):** add a search bar to the Fleet page (trucks and trailers). Which fields it searches (unit number, VIN, plate, make, owner) to be confirmed with the owner before building.
+- [ ] **Fleet asset type (owner 2026-11-15, NEXT WORK, not in tonight's EC2 task):** OPTIONAL free-text field on the truck form (e.g. Day Cab, Bunk Bed, Straight Truck, Van, Pickup Truck, Car). The owner types anything; every value typed is remembered and offered as an autocomplete suggestion next time (like Excel fill-as-you-type), per company. Start the suggestion list with Day Cab, Bunk Bed, Straight Truck, Van. Not a fixed dropdown. DECIDED: TRUCKS ONLY (trailers get their own treatment when we move to trailers). Still to confirm before building: needs one new text column (migration needs owner OK); suggestions can come from the distinct values already saved, no extra table.
+- [ ] **Fleet permit reading status (2026-11-15):** local reader finds the VIN in about 25 s, confirmed by NHTSA (year, make, model, engine, fuel); other permit fields are still unreliable locally. AI reading of the permit worked on the sample but means sending the document to an outside service: NOT approved for production (owner rule was local only); decide later, needs API key in SSM, data-terms review and per-company switch. Auto mode on the EC2 session was seen again ("Allowed by auto mode"); owner wanted it off.
+- [ ] **Registration expiry** field on the truck (permit has it; form has none).
+- [ ] **Path 2 — upload registration:** pick ownership type, pick the registration file, OK. System reads it, shows the image with the VIN highlighted ("Is this VIN correct?" OK or edit), validates the VIN check digit, looks the VIN up in a free VIN service (NHTSA vPIC; only the VIN is sent), then fills the form: from the VIN service = year, make, model, body type, engine, fuel, weight, axles; from the registration only = plate, plate region, expiry, owner, permit number. User reviews and edits, never auto-save. Original file stays attached (`fleet_document`).
+- [ ] **Reuse the shared Document Parser engine** with a new Ontario vehicle permit profile; do not touch the Rate Confirmation profile or the Load module. Sample scan is rotated and blurry, so the reader must handle rotation and the review step is mandatory.
+- [ ] **First step (read-only report):** how a profile attaches to the shared parser, whether it returns text positions (for the VIN highlight), how the driver licence parser handles a document, whether it copes with rotated scans, and whether the API server can reach the VIN service (test with a few real VINs).
+- [ ] Docs: write `docs/assets_fleet/` master doc after the report (README is a scaffold).
+
+---
+
+## Tenant Auth Events — sign-in & account activity log (DESIGN APPROVED, NOT BUILT)
+
+**Status:** Field set owner-approved 2026-11-12. **Not implemented** — no code, migration or deploy authorized; each phase needs owner GO. Starts after tenant login isolation (B1–B5, B7) is merged and verified.
+
+**Complete plan:** [docs/auth/TENANT_AUTH_EVENTS_DESIGN.md](docs/auth/TENANT_AUTH_EVENTS_DESIGN.md)
+
+- [ ] **Phase 0** — Real client IP behind nginx (`client_ip` helper, trusted proxy). Also fixes today's shared rate-limit bucket (`rate_limit.py::_client_ip` sees nginx's IP).
+- [ ] **Phase 1** — `tenant_auth_events` table (company DB, append-only) + `tenant_users.last_sign_in_at`; `record_auth_event` service; emit core events (sign-in, OTP, sign-out, lock/unlock, reset, password change, invite, suspend/reactivate, account created).
+- [ ] **Phase 2** — People → Sign-in log page, person Account & security history, People list *Last sign-in* column, read API, RBAC visibility.
+- [ ] **Phase 3** — Location from IP (MaxMind GeoLite2), UA parsing library, CSV export, retention purge (requirements/deploy approval needed).
+- [ ] **Phase 4** — Move failed-login history from platform into each company's log.
+- [ ] **Phase 5** — New-device / new-country alerts, "was this you?".
+- [ ] **Owner decisions open:** retention period, who can see the log, refresh logging, UA/geo libraries, Phase 0 first.
+
+---
+
+## Signup / Workspace Intake — existing-owner status outcomes (FUTURE PLATFORM ADMIN WORK)
+
+**Status:** Product decisions recorded; **not approved for implementation** in this documentation change. The full Platform Admin settings/reactivation experience does not exist yet.
+
+**Canonical module master:** [docs/signup/MASTER.md](docs/signup/MASTER.md). Existing identity model: [docs/signup/PLATFORM_OWNER_IDENTITY.md](docs/signup/PLATFORM_OWNER_IDENTITY.md).
+
+- [ ] **Active owner:** After appropriate ownership verification, show the existing company login link `https://<slug>.truckerp.me/login`; do not open another company from public intake.
+- [ ] **Suspended company:** Show contact-support message; support **email and phone are unconfigured placeholders** until future Platform Admin settings exist.
+- [ ] **Terminated / closed company:** Retain company tenant data **7 years after closure**. Show a **Reactivate** option, but **no reactivation action** until Platform Admin policy, approvals, billing, and recovery handling are decided and implemented.
+- [ ] **Safety:** Intake checks platform ownership only, never employee identities in other tenants; never leak account-specific details via anonymous email lookup.
+- [ ] **Platform Admin dependency:** Build support contact settings, company status management, reactivation review/audit, and data-retention policy handling as separately approved work.
+
+**Do not implement, migrate, delete, deploy, or change Signup/Auth in this documentation checkpoint.**
+
+---
+
 ## Load / Rate Confirmation — dispatcher verification acknowledgement (OWNER-LOCKED TODO, 2026-10-28)
 
 **Status:** TODO — exact approval wording and audit requirement recorded; **not implemented, deployed, or verified**. This is a future focused implementation slice, not permission to change the parser, Re-parse comparison logic, or database today.
@@ -19,7 +196,7 @@
 - [ ] Keep Re-parse proposal and field-level **Change** actions non-persistent until the dispatcher deliberately accepts and saves; closing/discarding a popup must never silently approve the PDF or divert an ordinary Save into Re-parse.
 - [ ] Verify RBAC, tenant isolation, concurrency, form/verified-JSON alignment, failed-Save behavior, PDF associations and browser user acknowledgement before marking complete.
 
-**Documentation reference:** [Load Parser README](docs/load_parser/README.md). The existing PDF parser and its original field-extraction contract must remain unchanged by this TODO.
+**Documentation reference:** [Load Parser MASTER](docs/load_parser/MASTER.md). The existing PDF parser and its original field-extraction contract must remain unchanged by this TODO.
 
 ---
 
@@ -42,11 +219,27 @@
 
 ---
 
+## Load parser — code notes from the docs cleanup (2026-11-16)
+
+Report-first, no code until approved. Details: `docs/load_parser/MASTER.md` §8.
+
+- [ ] **Remove Load Lab (owner decision 2026-11-16).** It is an older test pipeline, not the parser. Report the full dependency list first, then remove:
+  - backend: `app/routers/load_lab.py` (+ registration in `app/main.py`), `app/models/load_lab.py` (+ `app/models/__init__.py`), `app/schemas/load_lab.py`, `app/schemas/load_lab_semantic.py`, `app/services/load_lab*.py` (9 files), `app/services/critical_extraction_v11_*.py` (3) and `app/schemas/critical_extraction_v11.py` (Lab's old contract — it reads a doc that no longer exists, so Lab runs on a fallback prompt today);
+  - check first: `app/models/extraction_field_learning.py`, `app/services/extraction_field_learning.py`, `app/schemas/extraction_field_learning.py`, `app/routers/platform_extraction_learning.py` read Lab runs — decide keep or remove with Lab; `app/authz/matrix.py` mentions Lab;
+  - scripts: `app/scripts/load_lab_eval_6pdf.py`, `app/scripts/compare_load_lab_contracts_eval.py`; Lab references in `app/scripts/dev_purge_loads_and_trips.py`;
+  - frontend: `apps/web/src/pages/LoadLabPage.tsx`, its route `/loads/lab` in `App.tsx`, the `LoadLab*` calls in `api.ts`;
+  - checked 2026-11-16: the production parser (New Load, drafts, email intake, re-parse — 160 backend modules) imports **no** Lab code, and the Load page does not use Lab. Removing Lab does not change the parser.
+  - database: Lab tables from tenant migrations `l9a8b7c6d5e4`, `m8n7o6p5q4r3`, `k9j8h7g6f5e4`, `v0a1b2c3d4e5`, `w1a2b3c4d5e6` — drop with a **new** migration (owner-approved), never by editing old ones;
+  - keep `docs/fixtures/load_lab/` (production parser tests use it) — rename/move with the tests.
+- [ ] Stale docstrings: `load_parser_mechanical_validation.py` ("not wired into production" — it is), `load_rate_confirmation_duplicate.py` (claims an exact-PDF check — that is `load_parser_duplicate_precheck.py`).
+
+---
+
 ## Load parser — side-by-side PDF evidence verification
 
 **Status:** TODO — locked product requirement; implement after current GPT-5-mini / parser architecture validation.
 
-**Design reference:** `docs/load_parser/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md` — section **"Human verification / temporary PDF evidence review — LOCKED"**.
+**Design reference:** the checklist below is the full requirement (parser behaviour: `docs/load_parser/MASTER.md`).
 
 **Reason:** Visible source evidence is required because even a single wrong ZIP/postal code, address, appointment time, or operational reference can materially misroute or disrupt a shipment.
 
@@ -70,16 +263,6 @@ Do **not** implement this UI in the current parser-architecture validation slice
 
 ---
 
-## Load parser — digital PDF OpenAI handoff (no duplicate page text)
-
-**Status:** INCOMPLETE — not on `main`; do not treat as shipped.
-
-**Intent:** For digital rate confirmations, OpenAI receives the original PDF bytes plus rules/schema; locally extracted page text stays in `raw_text` / mechanical validation but must **not** be duplicated into `document.pages` in the AI user message (see reconciliation backup `gpt_review_reconcile_20261019_0150Z` and prior `gpt-review` worktree WIP).
-
-**Remaining before merge to `main`:** land `load_parser_openai_handoff_v2.py`, `load_document_parse_rate_con.py`, guarded + digital handoff tests; TQLRC regression; owner review. **Do not** label parser module Gold until batch results are reviewed.
-
----
-
 ## BVD import staging — hardening (post-rollout)
 
 **Status:** TODO — follow-up only; do not side-track staging rollout.
@@ -87,6 +270,31 @@ Do **not** implement this UI in the current parser-architecture validation slice
 **Checklist:** `docs/fuel/FUEL_BVD_STAGING_HARDENING_TODO.md`
 
 Covers correction revert chains, malformed payloads, storage orphans, session-safe cleanup, Process retry after partial cleanup, TTL refresh, scheduled expiry purge, duplicate lookup efficiency, and related items.
+
+---
+
+## Fleet lease/rental company payments (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] In Fleet, `company`, `leased` and `rental` units have company-paid Fuel/Tolls/operating expenses regardless of who owns the title. For leased/rental equipment, Fleet must expose provider/arrangement; Payroll/payment management must track **contract payee, amount, frequency, term, due dates and paid history** and make timely company provider payments separately from wages and O/O settlements. Finance/AP execution is not designed. Do not presume auto-pay, add a default schedule, or change code/migrations without approval. Source: Fleet README; Payroll §1, Fuel §3.C, Tolls §2, Finance MASTER.
+
+---
+
+## Owner-operator truck expense and driver-pay settlement (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] Design and verify effective-dated O/O truck operating cost allocation (Fuel/Tolls) **independent of operating driver's identity**, driver-pay cost deducted from owner-operator's settlement, itemized gross/deductions/net, audit-safe historical attribution and the future owner-operator portal from which the owner pays their driver. Source rules: Payroll MASTER §1–2; Fuel §3.C; Tolls §2; People §3; Onboarding §1. No code, schema or portal work authorized yet.
+
+---
+
+## Owner-operator fuel discount selection — Onboarding / People (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] Add all four O/O fuel discount options to Onboarding hiring and HR/People review/edit, with authorized effective-dated changes and immutable approved application history. One definition: `docs/fuel/MASTER.md` §3.C; cross-references: `docs/application_onboarding/MASTER.md` §1 and `docs/people/MASTER.md` §3. No code/migration authorized yet.
+- [ ] **Fuel-card assignment administration and Person mismatch (owner-locked 2026-11-18):** admin needs full control to create/correct card → Person + truck/unit assignments with effective dates and status; unknown cards or mismatched users go to admin review. Admin corrects the dated assignment, then Fuel rematches; no guessing or deduction while unresolved, and no one-off Person assignment as a substitute. Fuel MASTER §3.C. Report/code approval needed; not built.
+
+---
+
+## Fuel processed-row verified links and inline correction (owner-locked 2026-11-18; NOT BUILT)
+
+- [ ] In processed Fuel list, show card's **last four digits** beside Unit (verified card identity, not account-number guess); verify **each row** against its card/person/date, Fleet truck, owner/payee, charge treatment and any actual required Payroll/Settlement line. **Green** = automatic full pass; **orange** = audited administrator inline mapping repair followed by full pass; **no check** = unresolved/mismatch. Admin can correct effective operational mapping on the row after Process; preserve original provider evidence and prior financial events, correct dated master assignments when applicable, and revalidate downstream without rewriting closed settlements or source-money values. Keep candidate, verified link, settled and paid separate. Code/API/UI/RBAC/integration and audit tests require separately approved design and implementation. See Fuel MASTER §3.G, Payroll MASTER §2, GPTMASTER decision 11.
 
 ---
 
@@ -233,25 +441,72 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ---
 
-## RBAC — Casbin authorization (`app/authz/`)
+## Dispatch vs Dashboard — owner decision 2026-11-16
 
-**Authority:** `docs/load_trip/MASTER.md` — *WORKSTREAM NOTE — Casbin/RBAC (paused, not superseded)*. Operational contracts: `app/authz/STARTUP_AND_ROLLBACK.md`, `app/authz/DECISION_REPORT.md`.
+**Rule:** `docs/load_trip/MASTER.md` §0.4 — Dashboard is view only; all dispatch work happens on the Dispatch screen.
 
-| Layer | Status on `main` (`3e3bdab`) |
-|-------|------------------------------|
-| **Implementation** | **Done (foundation + pilot code).** Casbin 1.41.0; Phase 0 loader/model/policies; capability catalog; shadow comparison; simulated decision matrix; route inventory; **default-off** Loads pilot (`CASBIN_LOAD_PILOT_ENFORCEMENT`, four `/api/v1/loads` routes). Primary landing commit: `c46490f`. |
-| **Integration** | **Partial.** Pilot is wired but **off by default**; legacy role/entitlement gates remain authoritative for almost all routes. Full module enforcement and UI are not rolled out. |
-| **Verification** | **Partial.** Substantial unit coverage on `main` (`tests/test_authz_phase0.py` … `test_authz_phase4c.py`, `test_authz_shadow.py`, `test_authz_matrix.py`, etc.). Live pilot-on regression and production-image proof are **open** (separate from Load Integrity F1). |
-| **Future enhancements** | Tenant-admin Roles & Access UI; custom tenant roles; expand enforcement beyond Loads pilot; resolve pending cells in `DECISION_REPORT.md`; AGY P2-C frontend/navigation alignment — **product backlog**, not missing core implementation. |
+- [ ] **Code conflicts with the rule (report-first, no code until approved):** the loads-first assign row (`DispatchUnassignedLoadAssignRow`, `useDispatchHomeDashboard`) lives on `/dashboard` (`DashboardPage` → `DispatchHomeDashboard`), while top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`). Move assign/actions to the Dispatch screen and make `/dashboard` view-only — together with the Dispatch screen redesign.
 
-**Remote branches (historical / integration candidates — do not auto-merge):**
+---
 
-- `origin/casbin-integration` — 16 commits not on `main` (e.g. Load audit-identity alignment, FastAPI pilot auth tests, `docs(authz)` contract notes). **Diverged below `main`** on Load/F1 (`loads.py` / router differ); needs owner replay onto current `main`, not a wholesale merge.
-- `origin/casbin` — earlier Casbin line (14 commits not on `main`; largely superseded by the port in `c46490f`).
-- `origin/casbin-prod-6919ec0` — isolated release `6919ec0` line + `f9c9067` production-schema Casbin candidate; not the current `main` integration target.
+## Broker rate locked to the rate con — owner decision 2026-11-16
 
-**Historical review markdown** (`docs/reviews/CASBIN_RBAC_*.md` in local WIP or backup) is **inspection evidence**, not a second implementation. Do not treat proposed permissions or matrix `pending` rows as “Casbin not built.”
+**Rule:** `docs/load_trip/MASTER.md` §0.5 — broker rate (`loads.rate`) changes only with a new rate con (Upload Revised RC).
 
+- [ ] **Code conflict (report-first, no code until approved):** `loads.rate` can be edited on the load today without attaching a revised RC (`app/services/loads.py` has the revised-RC attach, but no rule tying a rate change to it).
+
+---
+
+## Security — dev DB inspector password (found 2026-11-16, URGENT)
+
+- [ ] **Check EC2 now:** does `/api/v1/tools/…` (DB inspector, `/tools/diagnostics`) answer on `demo.truckerp.me`? It is only mounted when `allow_tenant_resolution_shortcuts` is on in an allowed environment. If it answers, set a private `TOOLS_DEV_PASSWORD` (and `TOOLS_DEV_SECRET`) in SSM or turn the flag off.
+- [ ] **Code (report-first):** `app/tools/dev_tools_auth.py` hard-codes `DEFAULT_PASSWORD` / `DEFAULT_SECRET`; the same password was printed in the deleted `ENGINEERING_CHECKLIST.md` and is in git history of this **public** repo. Remove the defaults (refuse to mount the tools when no env password is set) and rotate.
+- [ ] **CI:** `.github/workflows/config_guard.yml` accepts an update to `docs/CONFIG_CHANGE_APPROVAL.md` as config-change approval — that file does not exist (deleted). Remove that option; keep PR title / commit message `CONFIG-CHANGE:`.
+
+---
+
+## Tech debt — pytest warnings on the login smoke run
+
+- [ ] The two canonical login smoke tests print many deprecation warnings (Pydantic v2 `Config`, FastAPI `on_event`, SQLAlchemy `datetime.utcnow`). Fix the call sites in app code / shared test utilities; never weaken or grow the two smoke files, never change login behaviour as "warning cleanup". Find the biggest sources with `pytest -W error::DeprecationWarning`.
+
+---
+
+## DL parser — code notes from the docs cleanup (2026-11-16)
+
+Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
+
+- [ ] **Canadian AAMVA dates:** `app/services/dl_pdf417.py` `_parse_date` tries `%Y%m%d`, `%m%d%Y`, `%d%m%Y`. Rule: Canadian issuer (IIN / `DCG`) → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → `None` (manual entry).
+- [ ] **Legacy endpoints:** `app/routers/onboarding.py` — `POST /api/v1/onboarding/driver-license/ocr` (placeholder, empty) and `/driver-license/confirm` (legacy `drivers` row + `driver_profiles` mirror). Not used by the web app; remove with the legacy driver tables (Identity item 8a).
+
+---
+
+## Onboarding — code vs owner rules (2026-11-16; see `docs/application_onboarding/MASTER.md` §1, §4)
+
+- [ ] **HARD RULE (owner 2026-11-20, `docs/owner_instructions/2026-11-20-onboarding-people-hard-rule.md`):** no Person before the final approval, both modes; a role must be assigned to approve; Combined = one Approve → People ACTIVE; Segmented = hiring admin Approve → application to HR (People → New hire, not All users) → HR decides compensation, deductions, assignments (ELD/truck/trailer/computer/devices) → HR Approve → Person ACTIVE; application stays in Onboarding as history. **Done 2026-11-20:** early Person creation removed, `role_required` guard on approve, Combined Approve is final, Configure-tab setup kept in application JSON. **Done 2026-11-20 (c):** Segmented hiring Approve = screening only, People → New hire list + HR Approve (`hr-approve`), Onboarding History tab. **Still open:** correct demo Person 5;  compensation saved today shows nowhere (bug); asset assignment at HR step not built. Report-first; no code until approved.
+
+- [ ] **Combined final approval:** approval must complete onboarding (one click, Person ACTIVE; the extra `complete-onboarding` click goes away); today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
+- [ ] **Segmented HR final approval on People:** first approval = screening only (nothing goes to People; the application waits under People → New hire); HR final approval from the People page does not exist yet. It saves the logged-in user and the time, like the Onboarding approval does.
+- [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, all 8 roles.
+- [ ] **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application; must require the final approval.
+- [ ] **All 8 roles:** only one application type works; the other 7 are refused (role-specific forms come later, Onboarding MASTER §1.7).
+- [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
+
+## People — code notes from the docs cleanup (2026-11-16)
+
+- [x] **Old People screen (owner 2026-11-16: mark for removal):** the new directory (`apps/web/src/pages/people-directory/`) is in use; the old screen is still at `/operations/people/legacy` (`OPS.PEOPLE_LEGACY` in `apps/web/src/routes.ts`, old `PersonDetailView` in `PeopleWorkspacePage.tsx`). Claude on EC2 reports first (what the old screen has that the new one lacks, what code goes); removal only after the owner's OK.
+- [x] **Compensation shows for one role only:** fixed 2026-11-20: any person, any job role, no active-driver gate; employment type picked at hiring (Onboarding MASTER §1.9).
+- [ ] **FROZEN (owner 2026-11-16) — "+ Add person" temporary-access invite (owner 2026-11-16; rules `docs/people/MASTER.md` §3A; approved mockup `docs/people/Add_Person_Invite_Mockup.html`):** button is disabled. Build: admin box (email, role, Read and write / Read only, Contractor, access end date, "No HR approval required"); rebuild the send side (accept side `POST /api/v1/auth/accept-invite` exists); one-time link deleted on submit; audit who sent it; approval + compensation on People when required; no Employee ID; automatic removal on the end date. Report-first. EC2 report 2026-11-16 found: no code creates an invite row (table has inviter/expiry/consumed columns); accept-invite only sets a password, keeps the used row and creates no person; "Read and write" has no safe policy (only TENANT_ADMIN), Casbin shadow-only; temp people would not show under "Waiting for HR"; nothing ends access on a date. Open owner questions when unfrozen: create the person on send or on submit; "Read and write" as a new RBAC policy; access end date on `tenant_users`.
+- [ ] **Dead company-profile fallback flags:** `company_phone_is_fallback`, `company_email_is_fallback`, `address_is_fallback` (`app/routers/tenant_admin.py` ~L78, `apps/web/src/api.ts` ~L4039, `AdminCompanyProfilePage.tsx` ~L108) are always false since the owner fallback was removed. Remove them; report-first.
+- [ ] **Employment relationship is driver-only in code:** `app/schemas/driver_person_extension.py` `EMPLOYMENT_RELATIONSHIP_TYPES = {company_driver, owner_operator}`. Owner rule: relationship applies to every role (e.g. employee, contractor, staffing/agency, owner-operator). Final value list to be agreed with the owner before code.
+
+## RBAC — Casbin (`app/authz/`)
+
+**Authority:** [docs/rbac/MASTER.md](docs/rbac/MASTER.md). Fundamental rule: Casbin is the only authorization engine.
+
+- [ ] **Design** — merge the owner's RBAC logic onto Casbin (MASTER §3–§6): areas/fields/actions, built-in policies, per-person add-ons + taken-away (deny wins), per-company policy storage, People access screen. Owner discussion first; no code until approved.
+- [ ] **Legacy (non-Casbin stored RBAC) — remove, report-first, no code until approved (noted 2026-11-16):** `app/authz/rbac_effective.py`, `rbac_enforce.py`, `rbac_load.py`, `rbac_schema.py`, `rbac_seed.py`, `rbac_starter_specs.py`, `rbac_validate.py`; `policy_resolver.py` / `matrix_items.py` (stored-policy matrix — check what Casbin code still imports); the `rbac_policy_enforcement` switch in `app/core/config.py` and its hook in `app/authz/enforce.py`; tenant tables from `rbac_policy_foundation_x5` (+ `alembic_tenant/rbac_policy_foundation_ddl.py`); `app/routers/rbac_admin.py`, `app/schemas/rbac_admin.py`, `app/services/rbac_admin_service.py`, `apps/web/src/api/rbacAdmin.ts`; User Hub page `apps/web/src/pages/AdminUserHubPage.tsx` + `adminUserHub/` (its Access tab reads the stored policies — rebuild on Casbin per MASTER §6); legacy proof tests/fixtures `tests/test_rbac_step3_proof_capture.py`, `tests/test_rbac_step4_proof_capture.py`, `tests/e2e/rbac_step3_*`, `scripts/rbac_step3_proof_run.py`, `docs/mockups/rbac_step3_proof/`, `docs/mockups/rbac_step4_proof/`.
+- [ ] Casbin pilots (Loads, Dispatch) are built and **off**; live pilot-on proof still open.
+- [x] **Remove `app/authz/DECISION_REPORT.md` from the repo (noted 2026-11-16):** it is a generated V1 simulation that reads like RBAC rules. Change `tests/test_authz_matrix.py` to compare against output written to a temp file (not `app/authz/`), point `_REPORT_PATH` in `app/authz/matrix.py` away from the repo, then delete the `.md`. Small code change; owner approval first. **DONE 2026-11-19 (owner approved):** file deleted, `_REPORT_PATH` removed, test writes the report to a temp path.
 ---
 
 ## AUTH SECURITY HARDENING — PARKED

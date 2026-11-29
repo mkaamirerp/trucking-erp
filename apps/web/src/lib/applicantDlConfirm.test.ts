@@ -3,7 +3,7 @@ import { applicantDlConfirmRequestUrl, nextDlManualRotateCw } from "./applicantD
 
 const TOKEN = "Iij8sN52eiWNUcoVKfVNT8G04s5lQYGpBGvuhPelVFc";
 const PAGE = "https://demo.truckerp.me";
-const PATH = "/driver-onboarding/applicant/application/dl-confirm";
+const PATH = "/application-onboarding/applicant/application/dl-confirm";
 const QS = `?token=${encodeURIComponent(TOKEN)}`;
 
 describe("applicantDlConfirmRequestUrl", () => {
@@ -65,7 +65,7 @@ describe("applicantDlConfirmRequestUrl", () => {
     });
     expect(out.startsWith("/api/v1")).toBe(true);
     expect(out).toContain(`token=${encodeURIComponent(`${PAGE}/evil`)}`);
-    expect(out).not.toContain("https://demo.truckerp.me/driver-onboarding");
+    expect(out).not.toContain("https://demo.truckerp.me/application-onboarding");
   });
 });
 

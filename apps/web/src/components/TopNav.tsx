@@ -19,7 +19,7 @@ export const dispatchLinks = [
 
 const fleetLinks = [
   { label: "People", to: OPS.PEOPLE },
-  { label: "Review", to: OPS.DRIVER_ONBOARDING_REVIEW },
+  { label: "Review", to: OPS.APPLICATION_ONBOARDING_REVIEW },
   { label: "Fleet", to: OPS.FLEET },
   { label: "Brokers", to: OPS.BROKERS },
 ];
@@ -27,9 +27,6 @@ const fleetLinks = [
 export const financeLinks = [
   { label: "Fuel", to: OPS.FUEL },
   { label: "Tolls", to: OPS.TOLLS },
-  { label: "Payroll", to: OPS.PAY_RUNS },
-  { label: "Cards", to: OPS.PAY_PERIODS },
-  { label: "Docs", to: OPS.DOCUMENTS },
 ];
 
 export const settingsGroups = [
@@ -37,8 +34,7 @@ export const settingsGroups = [
     label: "Company",
     items: [
       { label: "Company Profile", to: ADMIN.COMPANY_PROFILE },
-      { label: "Users", to: ADMIN.USERS },
-      { label: "Roles & Permissions", to: ADMIN.ROLES },
+      { label: "Access Policies", to: ADMIN.ROLES },
     ],
   },
   {
@@ -51,7 +47,6 @@ export const settingsGroups = [
   {
     label: "Config",
     items: [
-      { label: "Payroll Settings", to: ADMIN.PAYROLL },
       { label: "Dispatch Numbering", to: ADMIN.DISPATCH_NUMBERING },
       { label: "Broker Intake", to: ADMIN.BROKER_INTAKE },
       { label: "Onboarding Settings", to: ADMIN.ONBOARDING },
@@ -72,16 +67,11 @@ function usePageLabel(): string {
   if (pathname.startsWith("/inbox")) return "Email";
   if (pathname.startsWith("/intake")) return "Intake";
   if (pathname.startsWith("/operations/people")) return "People";
-  if (pathname.startsWith("/operations/driver-onboarding")) return "Onboarding Review";
+  if (pathname.startsWith("/operations/application-onboarding")) return "Onboarding Review";
   if (pathname.startsWith("/fleet")) return "Fleet";
   if (pathname.startsWith("/brokers")) return "Brokers";
-  if (pathname.startsWith("/payroll/pay-runs")) return "Pay Runs";
-  if (pathname.startsWith("/payroll/pay-periods")) return "Pay Periods";
-  if (pathname.startsWith("/payroll/documents")) return "Documents";
   if (pathname.startsWith("/admin/company-profile")) return "Company Profile";
-  if (pathname.startsWith("/admin/users")) return "Users";
-  if (pathname.startsWith("/admin/roles")) return "Roles & Permissions";
-  if (pathname.startsWith("/admin/payroll")) return "Payroll Settings";
+  if (pathname.startsWith("/admin/roles")) return "Access Policies";
   if (pathname.startsWith("/admin/dispatch-numbering")) return "Dispatch Numbering";
   if (pathname.startsWith("/admin/broker-intake")) return "Broker Intake";
   if (pathname.startsWith("/admin/settings/email")) return "Email Settings";

@@ -17,15 +17,15 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver import Driver
 from app.models.enums import GrossCalcType, PayeeType, SettlementFrequency, WorkerType
 from app.models.payee import CompensationProfile, Payee
-from app.models.person import Person
+from app.models.person import Person, PersonRole
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def _tenant_async_url() -> str | None:
@@ -37,7 +37,7 @@ def _tenant_async_url() -> str | None:
 
 REQUIRES_TENANT_DB = _tenant_async_url() is None
 REQUIRES_INTEGRATION_DB = REQUIRES_TENANT_DB or not (os.environ.get("DATABASE_URL") or "").strip()
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 _COMP_PAYLOAD = {
     "gross_calc_type": "HOURLY",
@@ -77,6 +77,16 @@ def override_auth_tenant(test_bypass_env):
     install_host_aligned_current_user_and_tenant(app)
     yield
     clear_current_user_and_tenant_overrides(app)
+
+
+@pytest.fixture
+async def payroll_tables(tenant_session):
+    """These tests need the payees / compensation tables; payroll is not built yet, so skip until it is."""
+    from sqlalchemy import text
+
+    ok = await tenant_session.scalar(text("SELECT to_regclass('payees') IS NOT NULL"))
+    if not ok:
+        pytest.skip("payroll tables (payees, compensation_profiles) not built yet")
 
 
 @pytest.fixture
@@ -131,7 +141,7 @@ class TestPeopleWorkspaceCompensation:
             await tenant_session.commit()
 
     async def test_patch_409_no_payee_requires_classification_to_bootstrap(
-        self,
+        self, payroll_tables,
         client: AsyncClient,
         override_auth_tenant,
         tenant_session: AsyncSession,
@@ -147,19 +157,11 @@ class TestPeopleWorkspaceCompensation:
         )
         tenant_session.add(p)
         await tenant_session.flush()
-        drv = Driver(
-            tenant_id=demo_tenant_id,
-            person_id=p.id,
-            first_name="P",
-            last_name=f"X{suffix}",
-            email=email,
-            is_active=True,
-        )
-        tenant_session.add(drv)
+        tenant_session.add(PersonRole(tenant_id=demo_tenant_id, person_id=p.id, role_code="DRIVER", is_active=True))
         await tenant_session.commit()
         await tenant_session.refresh(p)
         pid = int(p.id)
-        drv_id = int(drv.id)
+        drv_id = pid
         try:
             r = await client.patch(
                 f"/api/v1/people/{pid}/compensation-setup",
@@ -167,14 +169,16 @@ class TestPeopleWorkspaceCompensation:
                 headers=AUTH_HEADERS,
             )
             assert r.status_code == 409, r.text
-            assert "payee" in r.text.lower() or "classification" in r.text.lower()
+            # no employment type on the person yet: the payee cannot be created (owner 2026-11-20: employment type
+            # decides the worker type, not Driver Setup)
+            assert "employment type" in r.text.lower()
         finally:
-            await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
+            await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == drv_id))
             await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
             await tenant_session.commit()
 
     async def test_patch_updates_open_compensation_profile(
-        self,
+        self, payroll_tables,
         client: AsyncClient,
         override_auth_tenant,
         tenant_session: AsyncSession,
@@ -195,20 +199,12 @@ class TestPeopleWorkspaceCompensation:
             payee_type=PayeeType.DRIVER,
             worker_type=WorkerType.EMPLOYEE_DRIVER,
             display_name=f"C M{suffix}",
+            person_id=p.id,
             is_active=True,
         )
         tenant_session.add(payee)
         await tenant_session.flush()
-        drv = Driver(
-            tenant_id=demo_tenant_id,
-            person_id=p.id,
-            payee_id=payee.id,
-            first_name="C",
-            last_name=f"M{suffix}",
-            email=email,
-            is_active=True,
-        )
-        tenant_session.add(drv)
+        tenant_session.add(PersonRole(tenant_id=demo_tenant_id, person_id=p.id, role_code="DRIVER", is_active=True))
         await tenant_session.flush()
         prof = CompensationProfile(
             tenant_id=demo_tenant_id,
@@ -228,7 +224,7 @@ class TestPeopleWorkspaceCompensation:
         await tenant_session.commit()
         await tenant_session.refresh(p)
         pid = int(p.id)
-        drv_id = int(drv.id)
+        drv_id = pid
         payee_id = int(payee.id)
         prof_id = int(prof.id)
         try:
@@ -263,7 +259,7 @@ class TestPeopleWorkspaceCompensation:
             assert data["person"]["compensation"]["effective_from"] == today.isoformat()
         finally:
             await tenant_session.execute(delete(CompensationProfile).where(CompensationProfile.payee_id == payee_id))
-            await tenant_session.execute(delete(Driver).where(Driver.id == drv_id))
+            await tenant_session.execute(delete(PersonRole).where(PersonRole.person_id == drv_id))
             await tenant_session.execute(delete(Payee).where(Payee.id == payee_id))
             await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
             await tenant_session.commit()
@@ -275,14 +271,14 @@ class TestCompensationEffectiveDating:
     """C2/C4: versions never overlap; unchanged saves are no-ops; past dates never rewritten."""
 
     async def _driver_with_extension(self, session: AsyncSession, tenant_id: int) -> tuple[int, int]:
-        from app.models.driver_person_extension import DriverPersonExtension
+        from app.models.person_work_details import PersonWorkDetails
 
         sfx = uuid.uuid4().hex[:8]
         p = Person(tenant_id=tenant_id, first_name="Ver", last_name=f"S{sfx}")
         session.add(p)
         await session.flush()
         session.add(
-            DriverPersonExtension(
+            PersonWorkDetails(
                 tenant_id=tenant_id,
                 person_id=p.id,
                 employment_relationship_type="owner_operator",
@@ -295,23 +291,22 @@ class TestCompensationEffectiveDating:
                 insurance_commercial_approved=False,
             )
         )
-        drv = Driver(tenant_id=tenant_id, person_id=p.id, first_name="Ver", last_name=f"S{sfx}", is_active=True)
-        session.add(drv)
+        session.add(PersonRole(tenant_id=tenant_id, person_id=p.id, role_code="DRIVER", is_active=True))
         await session.commit()
-        return int(p.id), int(drv.id)
+        return int(p.id), int(p.id)
 
     async def _cleanup(self, session: AsyncSession, tenant_id: int, person_id: int, driver_id: int) -> None:
-        from app.models.driver_person_extension import DriverPersonExtension
+        from app.models.person_work_details import PersonWorkDetails
 
         await session.rollback()
-        payee_id = await session.scalar(select(Driver.payee_id).where(Driver.id == driver_id))
-        await session.execute(delete(Driver).where(Driver.id == driver_id))
+        payee_id = await session.scalar(select(Payee.id).where(Payee.person_id == person_id))
+        await session.execute(delete(PersonRole).where(PersonRole.person_id == person_id))
         if payee_id:
             await session.execute(delete(CompensationProfile).where(CompensationProfile.payee_id == payee_id))
             await session.execute(delete(Payee).where(Payee.id == payee_id))
         await session.execute(
-            delete(DriverPersonExtension).where(
-                DriverPersonExtension.tenant_id == tenant_id, DriverPersonExtension.person_id == person_id
+            delete(PersonWorkDetails).where(
+                PersonWorkDetails.tenant_id == tenant_id, PersonWorkDetails.person_id == person_id
             )
         )
         await session.execute(delete(Person).where(Person.id == person_id))
@@ -327,24 +322,24 @@ class TestCompensationEffectiveDating:
             )
         ).scalars().all()
 
-    async def test_versioning_rules(self, tenant_session: AsyncSession, demo_tenant_id: int) -> None:
-        from app.schemas.driver_compensation_setup import DriverCompensationSetupWrite
-        from app.services.driver_compensation_setup import (
-            get_driver_compensation_setup,
+    async def test_versioning_rules(self, payroll_tables, tenant_session: AsyncSession, demo_tenant_id: int) -> None:
+        from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
+        from app.services.person_compensation_setup import (
+            get_person_compensation_setup,
             select_compensation_profile_for_work_date,
-            upsert_driver_compensation_setup,
+            upsert_person_compensation_setup,
         )
 
         person_id, driver_id = await self._driver_with_extension(tenant_session, demo_tenant_id)
         today = date.today()
 
-        def body(rate: str, start: date | None = None) -> DriverCompensationSetupWrite:
-            return DriverCompensationSetupWrite(
+        def body(rate: str, start: date | None = None) -> PersonCompensationSetupWrite:
+            return PersonCompensationSetupWrite(
                 gross_calc_type="PERCENT_REVENUE", percent_rate=rate, effective_from=start
             )
 
         async def save(rate: str, start: date | None = None):
-            out = await upsert_driver_compensation_setup(
+            out = await upsert_person_compensation_setup(
                 tenant_session, tenant_id=demo_tenant_id, person_id=person_id, payload=body(rate, start)
             )
             await tenant_session.commit()
@@ -408,7 +403,7 @@ class TestCompensationEffectiveDating:
             assert await rate_on(future) == Decimal("0.8100")
             assert await rate_on(future + timedelta(days=400)) == Decimal("0.8100")
 
-            current = await get_driver_compensation_setup(
+            current = await get_person_compensation_setup(
                 tenant_session, tenant_id=demo_tenant_id, person_id=person_id
             )
             assert current.percent_rate == Decimal("0.7200") and current.effective_from == today
@@ -416,7 +411,7 @@ class TestCompensationEffectiveDating:
             await self._cleanup(tenant_session, demo_tenant_id, person_id, driver_id)
 
     async def test_people_patch_rejects_past_effective_from_409(
-        self, client: AsyncClient, override_auth_tenant, tenant_session: AsyncSession, demo_tenant_id: int
+        self, payroll_tables, client: AsyncClient, override_auth_tenant, tenant_session: AsyncSession, demo_tenant_id: int
     ) -> None:
         person_id, driver_id = await self._driver_with_extension(tenant_session, demo_tenant_id)
         try:

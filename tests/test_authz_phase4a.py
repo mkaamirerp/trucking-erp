@@ -57,7 +57,7 @@ def _run(user, resource: str, action: str, tenant_id: int = 17):
 
 
 def _enable(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(settings, "casbin_load_pilot_enforcement", True)
+    monkeypatch.setattr(settings, "casbin_enforcement", True)
 
 
 def _detail(exc: HTTPException) -> dict:
@@ -66,9 +66,19 @@ def _detail(exc: HTTPException) -> dict:
     return exc.detail
 
 
+@pytest.fixture(autouse=True)
+def _role_defaults_only(monkeypatch: pytest.MonkeyPatch):
+    """These unit tests cover the shipped role defaults and never open a tenant database: stored Access Policies
+    (company DB tables) are covered by tests/test_rbac_step4_enforcement.py."""
+    async def _no_stored_policy(*_a, **_k):
+        return None
+
+    monkeypatch.setattr("app.authz.access_policies.enforcement.stored_policy_decision", _no_stored_policy)
+
+
 def test_switch_defaults_off_and_preserves_ungated_write(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert Settings.model_fields["casbin_load_pilot_enforcement"].default is False
-    monkeypatch.setattr(settings, "casbin_load_pilot_enforcement", False)
+    assert Settings.model_fields["casbin_enforcement"].default is False
+    monkeypatch.setattr(settings, "casbin_enforcement", False)
 
     def _explode():
         raise AssertionError("policy must not load while enforcement is off")

@@ -58,7 +58,7 @@ def _positive_int_from_draft(value: object) -> int | None:
 
 def proposed_assignment_from_draft_json(draft_json: dict) -> tuple[int | None, int | None, int | None]:
     """Pre-promote movement assignment stored in draft_json (not on Load)."""
-    driver_id = _positive_int_from_draft(draft_json.get("driverId") or draft_json.get("driver_id"))
+    person_id = _positive_int_from_draft(draft_json.get("personId") or draft_json.get("person_id"))
     truck_id = _positive_int_from_draft(draft_json.get("truckId") or draft_json.get("truck_id"))
     trailer_id = _positive_int_from_draft(
         draft_json.get("trailerAssetId")
@@ -66,14 +66,14 @@ def proposed_assignment_from_draft_json(draft_json: dict) -> tuple[int | None, i
         or draft_json.get("trailerId")
         or draft_json.get("trailer_id")
     )
-    return driver_id, truck_id, trailer_id
+    return person_id, truck_id, trailer_id
 
 
 def draft_json_has_non_empty_driver_reference(draft_json: dict) -> bool:
     """True when the operator set a driver on the draft (including invalid non-numeric values)."""
-    raw = draft_json.get("driverId")
+    raw = draft_json.get("personId")
     if raw is None:
-        raw = draft_json.get("driver_id")
+        raw = draft_json.get("person_id")
     if raw is None:
         return False
     if isinstance(raw, bool):
@@ -94,8 +94,8 @@ async def assert_draft_movement_assignment_promotable(
     draft_json: dict,
 ) -> tuple[int | None, int | None, int | None]:
     """Reject promotion when draft shows driver intent but assignment cannot be honored."""
-    driver_id, truck_id, trailer_id = proposed_assignment_from_draft_json(draft_json)
-    if draft_json_has_non_empty_driver_reference(draft_json) and driver_id is None:
+    person_id, truck_id, trailer_id = proposed_assignment_from_draft_json(draft_json)
+    if draft_json_has_non_empty_driver_reference(draft_json) and person_id is None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail={
@@ -103,15 +103,15 @@ async def assert_draft_movement_assignment_promotable(
                 "detail": "Driver assignment on the draft is invalid. Clear or fix the driver before creating the load.",
             },
         )
-    if driver_id is not None:
+    if person_id is not None:
         await _validate_assignment_targets(
             db,
             tenant_id,
-            driver_id=driver_id,
+            person_id=person_id,
             truck_id=truck_id,
             trailer_id=trailer_id,
         )
-    return driver_id, truck_id, trailer_id
+    return person_id, truck_id, trailer_id
 
 
 async def _trip_id_for_promoted_load(db: AsyncSession, tenant_id: int, load_id: int) -> int | None:
@@ -135,7 +135,7 @@ async def _create_planned_trip_for_promoted_load(
     tenant_id: int,
     load_id: int,
     *,
-    driver_id: int,
+    person_id: int,
     truck_id: int | None,
     trailer_id: int | None,
     audit_actor_user_id: int | None,
@@ -144,7 +144,7 @@ async def _create_planned_trip_for_promoted_load(
     trip_detail = await create_planned_trip(
         db,
         tenant_id,
-        driver_id=driver_id,
+        person_id=person_id,
         truck_id=truck_id,
         trailer_id=trailer_id,
         load_ids=[int(load_id)],
@@ -154,7 +154,7 @@ async def _create_planned_trip_for_promoted_load(
         db,
         tenant_id,
         trip_id,
-        TripAssignmentBody(driver_id=driver_id, truck_id=truck_id, trailer_id=trailer_id),
+        TripAssignmentBody(person_id=person_id, truck_id=truck_id, trailer_id=trailer_id),
         actor_user_id=audit_actor_user_id,
         actor_label=audit_actor_label,
     )
@@ -361,13 +361,13 @@ async def promote_workspace_draft(
     )
 
     trip_id: int | None = None
-    driver_id, truck_id, trailer_id = movement_assignment
-    if driver_id is not None:
+    person_id, truck_id, trailer_id = movement_assignment
+    if person_id is not None:
         trip_id = await _create_planned_trip_for_promoted_load(
             db,
             tenant_id,
             int(load.id),
-            driver_id=driver_id,
+            person_id=person_id,
             truck_id=truck_id,
             trailer_id=trailer_id,
             audit_actor_user_id=audit_actor_user_id,

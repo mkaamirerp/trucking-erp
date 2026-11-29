@@ -9,15 +9,17 @@ import {
   resendOtp,
   getSignupStatus,
   resumeSignup,
+  getSignupDraft,
   changeSignupSlug,
   retryProvisioning,
   cancelSignup,
   consumeWorkspaceIntakeToken,
   getWorkspaceIntakeSession,
 } from "../api";
-import { COUNTRIES } from "../data/countries";
 import { useAuth } from "../contexts/AuthContext";
 import { getTenantSlugFromHost } from "../tenant";
+import { COUNTRIES } from "../data/countries";
+import { detectCountryByIp, postalRule } from "../utils/addressCountry";
 import {
   getPasswordValidation,
   checkHaveIBeenPwned,
@@ -57,6 +59,45 @@ function isValidEmailFormat(value: string): boolean {
 function isValidPhone(value: string): boolean {
   const digits = (value || "").replace(/\D/g, "");
   return digits.length >= 7 && digits.length <= 15;
+}
+
+// Mirrors SignupRequest: CA/US numbers without a leading "+" need 10 digits (or 11 starting with 1).
+function phoneProblem(value: string, country: string): string | null {
+  const v = value.trim();
+  if (!v) return null;
+  if (!isValidPhone(v)) return "Must have 7–15 digits (e.g. +1 555 123 4567).";
+  if ((country === "CA" || country === "US") && !v.startsWith("+")) {
+    const d = v.replace(/\D/g, "");
+    if (!(d.length === 10 || (d.length === 11 && d.startsWith("1")))) {
+      return "Enter a 10-digit number, or start with + and the country code.";
+    }
+  }
+  return null;
+}
+
+function usePhoneAvailability(value: string, enabled: boolean): FieldAvailabilityState {
+  const [state, setState] = useState<FieldAvailabilityState>({ status: "idle" });
+  useEffect(() => {
+    if (!enabled) {
+      setState({ status: "idle" });
+      return;
+    }
+    if (!isValidPhone(value)) {
+      setState({ status: "idle" });
+      return;
+    }
+    setState({ status: "checking" });
+    const t = setTimeout(async () => {
+      try {
+        const res = await checkSignupPhoneAvailability(value.trim());
+        setState(res.available ? { status: "ok" } : { status: "bad", message: "This phone number is already being used." });
+      } catch {
+        setState({ status: "bad", message: "Could not verify phone. Try again." });
+      }
+    }, 450);
+    return () => clearTimeout(t);
+  }, [value, enabled]);
+  return state;
 }
 
 function makeSuggestions(slug: string) {
@@ -99,6 +140,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const { authReady, isAuthenticated, session } = useAuth();
   const [intakeGateReady, setIntakeGateReady] = useState(!publicWorkspaceEntry);
   const [intakeGateBlocked, setIntakeGateBlocked] = useState(false);
+  const [intakeEmailLocked, setIntakeEmailLocked] = useState(false);
   const [selectedPackageCode, setSelectedPackageCode] = useState<string | null>(null);
 
   // Step 1 (basic)
@@ -110,12 +152,10 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [companyName, setCompanyName] = useState("");
-  const [street, setStreet] = useState("");
-  const [city, setCity] = useState("");
-  const [region, setRegion] = useState("");
-  const [postal, setPostal] = useState("");
-  const [country, setCountry] = useState<string>("");
-  const [phone, setPhone] = useState("");
+  const [mobilePhone, setMobilePhone] = useState("");
+  const [workPhone, setWorkPhone] = useState("");
+  const [ownerAddr, setOwnerAddr] = useState({ street: "", city: "", region: "", postal: "", country: "" });
+  const [countryTouched, setCountryTouched] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [acceptTerms, setAcceptTerms] = useState(false);
@@ -134,16 +174,20 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [resumePrompt, setResumePrompt] = useState<string | null>(null);
   const [resumeCtaLabel, setResumeCtaLabel] = useState("Continue previous signup");
   const [resumeCandidate, setResumeCandidate] = useState<any | null>(null);
-  const [hasStoredDraftOnLoad, setHasStoredDraftOnLoad] = useState(false);
 
   const [slugState, setSlugState] = useState<SlugState>({ status: "idle" });
   const [emailAvailState, setEmailAvailState] = useState<FieldAvailabilityState>({ status: "idle" });
-  const [phoneAvailState, setPhoneAvailState] = useState<FieldAvailabilityState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
   const [step, setStep] = useState<Step>("signup");
 
   const [serverMsg, setServerMsg] = useState<string | null>(null);
+  const [needsRestart, setNeedsRestart] = useState(false);
+  const messageRef = useRef<HTMLDivElement | null>(null);
+  // The message box sits below a long form: bring every message (especially errors) into view.
+  useEffect(() => {
+    if (serverMsg) messageRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [serverMsg]);
   const [workspaceUrl, setWorkspaceUrl] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
   const [reservationExpiresAt, setReservationExpiresAt] = useState<string | null>(null);
@@ -171,15 +215,22 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       emailAvailState.status === "checking" ||
       emailAvailState.status === "bad" ||
       emailAvailState.status === "taken");
+  const mobileAvailState = usePhoneAvailability(mobilePhone, step === "signup" && !isAuthenticated);
+  const workAvailState = usePhoneAvailability(workPhone, step === "signup" && !isAuthenticated);
   const phoneAvailabilityBlocksSignup =
-    !isAuthenticated && (phoneAvailState.status === "checking" || phoneAvailState.status === "bad");
+    !isAuthenticated &&
+    [mobileAvailState, workAvailState].some((st) => st.status === "checking" || st.status === "bad");
 
-  const sendOtpDisabled =
+  // Password is chosen at the OTP step (the only commit point), not on the signup form.
+  const verifyDisabled =
     busy ||
     !passwordValidation.valid ||
     !passwordsMatch ||
     breachCheckStatus === "checking" ||
-    breachCheckStatus === "breached" ||
+    breachCheckStatus === "breached";
+
+  const sendOtpDisabled =
+    busy ||
     slugAvailabilityBlocksSignup ||
     emailAvailabilityBlocksSignup ||
     phoneAvailabilityBlocksSignup;
@@ -210,11 +261,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   }, [passwordValidation.valid, passwordValidation.trimmed]);
 
   const inputClass = (hasError: boolean) =>
-    `w-full rounded-lg bg-slate-950 border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${
-      hasError ? "border-rose-500" : "border-slate-800"
-    }`;
-  const selectClass = (hasError: boolean) =>
-    `w-full rounded-lg bg-slate-950 border px-3 py-2 text-sm outline-none focus:border-indigo-500 ${
+    `w-full rounded-lg bg-slate-950 border px-3 py-1.5 text-sm outline-none focus:border-indigo-500 ${
       hasError ? "border-rose-500" : "border-slate-800"
     }`;
 
@@ -251,7 +298,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             setLastName(data.last_name);
             setEmail(data.email);
             setConfirmEmail(data.email);
-            setPhone(data.phone_number);
+            setIntakeEmailLocked(true);
+            setMobilePhone(data.phone_number);
+            setCompanyName(data.company_name);
             setSelectedPackageCode(data.selected_package_code);
             nav("/create-workspace", { replace: true });
             setIntakeGateReady(true);
@@ -265,7 +314,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               setLastName(sess.last_name);
               setEmail(sess.email);
               setConfirmEmail(sess.email);
-              setPhone(sess.phone_number);
+              setIntakeEmailLocked(true);
+              setMobilePhone(sess.phone_number);
+          setCompanyName(sess.company_name);
               setSelectedPackageCode(sess.selected_package_code);
               nav("/create-workspace", { replace: true });
               setIntakeGateReady(true);
@@ -284,7 +335,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           setLastName(sess.last_name);
           setEmail(sess.email);
           setConfirmEmail(sess.email);
-          setPhone(sess.phone_number);
+          setIntakeEmailLocked(true);
+          setMobilePhone(sess.phone_number);
+          setCompanyName(sess.company_name);
           setSelectedPackageCode(sess.selected_package_code);
           setIntakeGateBlocked(false);
         } else {
@@ -303,49 +356,30 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     };
   }, [publicWorkspaceEntry, nav]);
 
+  // The OTP screen is shown only while the server confirms a valid wi_draft cookie (nothing is kept in localStorage).
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("signupDraft");
-      if (!raw) return;
-      const draft = JSON.parse(raw);
-      const hasDraftData =
-        draft?.attemptId ||
-        draft?.email ||
-        draft?.workspaceSlug ||
-        draft?.firstName ||
-        draft?.lastName ||
-        draft?.companyName;
-      if (hasDraftData) {
-        setHasStoredDraftOnLoad(true);
-        if (draft?.step === "signup" || !draft?.step) {
-          setShowResume(true);
-          setResumePrompt("Continue previous signup.");
-          setResumeCtaLabel("Continue previous signup");
-        }
-      }
-      if (draft?.workspaceSlug) setWorkspaceSlug(draft.workspaceSlug);
-      if (draft?.email) setEmail(draft.email);
-      if (draft?.confirmEmail) setConfirmEmail(draft.confirmEmail);
-      if (draft?.firstName) setFirstName(draft.firstName);
-      if (draft?.lastName) setLastName(draft.lastName);
-      if (draft?.companyName) setCompanyName(draft.companyName);
-      if (draft?.country) setCountry(draft.country);
-      if (draft?.street) setStreet(draft.street);
-      if (draft?.city) setCity(draft.city);
-      if (draft?.region) setRegion(draft.region);
-      if (draft?.postal) setPostal(draft.postal);
-      if (draft?.phone) setPhone(draft.phone);
-      if (draft?.acceptTerms != null) setAcceptTerms(draft.acceptTerms);
-      if (draft?.isOwnerOrAdmin != null) setIsOwnerOrAdmin(draft.isOwnerOrAdmin);
-      if (draft?.plan) setPlan(draft.plan);
-      if (draft?.selectedPackageCode) setSelectedPackageCode(draft.selectedPackageCode);
-      if (draft?.attemptId) setAttemptId(draft.attemptId);
-      if (draft?.idempotencyKey) setIdempotencyKey(draft.idempotencyKey);
-      if (draft?.reservationExpiresAt) setReservationExpiresAt(draft.reservationExpiresAt);
-      if (draft?.step) setStep(draft.step);
+      localStorage.removeItem("signupDraft"); // old versions stored the form (and the OTP step) here
     } catch {
-      // ignore draft parse issues
+      /* storage unavailable */
     }
+    let cancelled = false;
+    getSignupDraft()
+      .then((d) => {
+        if (cancelled || !d?.active) return;
+        if (d.email) {
+          setEmail(d.email);
+          setConfirmEmail(d.email);
+        }
+        if (d.workspace_slug) setWorkspaceSlug(d.workspace_slug);
+        setStep("otp");
+      })
+      .catch(() => {
+        /* no draft or offline: stay on the signup form */
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -356,58 +390,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     }
     nav("/dashboard");
   }, [isAuthenticated, session, nav]);
-
-  useEffect(() => {
-    const draft = {
-      workspaceSlug,
-      email,
-      confirmEmail,
-      firstName,
-      lastName,
-      companyName,
-      street,
-      city,
-      region,
-      postal,
-      country,
-      phone,
-      acceptTerms,
-      isOwnerOrAdmin,
-      plan,
-      selectedPackageCode,
-      attemptId,
-      idempotencyKey,
-      reservationExpiresAt,
-      step,
-      updatedAt: Date.now(),
-    };
-    try {
-      localStorage.setItem("signupDraft", JSON.stringify(draft));
-    } catch {
-      // ignore storage failures
-    }
-  }, [
-    workspaceSlug,
-    email,
-    confirmEmail,
-    firstName,
-    lastName,
-    companyName,
-    country,
-    street,
-    city,
-    region,
-    postal,
-    phone,
-    acceptTerms,
-    isOwnerOrAdmin,
-    plan,
-    selectedPackageCode,
-    attemptId,
-    idempotencyKey,
-    reservationExpiresAt,
-    step,
-  ]);
 
   useEffect(() => {
     if (!attemptId) return;
@@ -479,7 +461,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
 
   useEffect(() => {
     if (step !== "signup") return;
-    if (hasStoredDraftOnLoad) return;
     const trimmedEmail = email.trim();
     if (!trimmedEmail || !normalizedSlug) {
       setShowResume(false);
@@ -510,7 +491,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [email, normalizedSlug, step, hasStoredDraftOnLoad]);
+  }, [email, normalizedSlug, step]);
 
   // Debounced slug availability check (only when slug is long enough to be valid)
   useEffect(() => {
@@ -591,83 +572,28 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     return () => clearTimeout(t);
   }, [email, step, isAuthenticated]);
 
-  // Debounced phone uniqueness (digits compared to platform_users.phone)
+  const ownerPostal = postalRule(ownerAddr.country);
+
+  function setAddrField(field: "street" | "city" | "region" | "postal" | "country", value: string) {
+    setOwnerAddr((a) => ({ ...a, [field]: value }));
+    clearFieldError("addr" + field.charAt(0).toUpperCase() + field.slice(1));
+  }
+
   useEffect(() => {
-    if (step !== "signup") {
-      setPhoneAvailState({ status: "idle" });
-      return;
-    }
-    if (isAuthenticated) {
-      setPhoneAvailState({ status: "ok" });
-      return;
-    }
-    if (!isValidPhone(phone)) {
-      setPhoneAvailState({ status: "idle" });
-      return;
-    }
-
-    setPhoneAvailState({ status: "checking" });
-    const t = setTimeout(async () => {
-      try {
-        const res = await checkSignupPhoneAvailability(phone.trim());
-        if (res.available) {
-          setPhoneAvailState({ status: "ok" });
-        } else {
-          setPhoneAvailState({
-            status: "bad",
-            message: "This phone number is already being used.",
-          });
-        }
-      } catch {
-        setPhoneAvailState({
-          status: "bad",
-          message: "Could not verify phone. Try again.",
-        });
-      }
-    }, 450);
-    return () => clearTimeout(t);
-  }, [phone, step, isAuthenticated]);
-
-  const browserRegion = useMemo(() => {
-    if (typeof navigator === "undefined") return "";
-    const languages =
-      navigator.languages && navigator.languages.length > 0
-        ? navigator.languages
-        : [navigator.language];
-    for (const lang of languages) {
-      const region = lang.split("-")[1];
-      if (region) return region.toUpperCase();
-    }
-    return "";
-  }, []);
-
-  // Auto-select country based on browser region + IP (fallback)
-  useEffect(() => {
-    if (!country && browserRegion === "CA") {
-      setCountry("CA");
-    }
-    if (country) return;
     let cancelled = false;
-    fetch("https://ipapi.co/json/")
-      .then((res) => res.json())
-      .then((data) => {
-        if (cancelled) return;
-        const code = String(data?.country_code || "").toUpperCase();
-        if (code) {
-          const preferred = code === "US" && browserRegion === "CA" ? "CA" : code;
-          setCountry((prev) => prev || preferred);
-        }
-      })
-      .catch(() => {
-        // ignore geo failures
-      });
+    detectCountryByIp().then((code) => {
+      if (cancelled || !code) return;
+      setOwnerAddr((a) => (a.country || countryTouched ? a : { ...a, country: code }));
+    });
     return () => {
       cancelled = true;
     };
-  }, [browserRegion, country]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function resetMessages() {
     setServerMsg(null);
+    setNeedsRestart(false);
     setWorkspaceUrl(null);
     setFieldErrors({});
   }
@@ -699,32 +625,30 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     const errors: Record<string, string> = {};
     if (!firstName.trim()) errors.firstName = "First name is required.";
     if (!lastName.trim()) errors.lastName = "Last name is required.";
-    if (!companyName.trim()) errors.companyName = "Company name is required.";
-    if (!country.trim()) errors.country = "Country is required.";
-    if (!street.trim()) errors.street = "Street address is required.";
-    if (!city.trim()) errors.city = "City is required.";
-    if (!region.trim()) errors.region = "State / Province is required.";
-    if (!postal.trim()) errors.postal = "Postal / ZIP code is required.";
-    if (!phone.trim()) errors.phone = "Phone is required.";
-    else if (!isValidPhone(phone)) errors.phone = "Phone must have 7–15 digits (e.g. +1 555 123 4567).";
-    const pwdValidation = getPasswordValidation(password);
-    if (!pwdValidation.valid && pwdValidation.message) errors.password = pwdValidation.message;
-    if (confirmPassword.trim() !== pwdValidation.trimmed) errors.confirmPassword = "Passwords do not match.";
+    if (!mobilePhone.trim() && !workPhone.trim()) errors.mobilePhone = "Enter a mobile phone or a work phone.";
+    const mobileErr = phoneProblem(mobilePhone, ownerAddr.country);
+    const workErr = phoneProblem(workPhone, ownerAddr.country);
+    if (mobileErr) errors.mobilePhone = `Mobile phone: ${mobileErr}`;
+    if (workErr) errors.workPhone = `Work phone: ${workErr}`;
+    if (!ownerAddr.street.trim()) errors.addrStreet = "Street address is required.";
+    else if (!ownerAddr.city.trim()) errors.addrCity = "City is required.";
+    else if (!ownerAddr.region.trim()) errors.addrRegion = `${ownerPostal.regionLabel} is required.`;
+    else if (!ownerAddr.country) errors.addrCountry = "Country is required.";
+    else if (!ownerAddr.postal.trim()) errors.addrPostal = `${ownerPostal.label} is required.`;
+    else if (!ownerPostal.valid(ownerAddr.postal)) errors.addrPostal = ownerPostal.error;
     if (!acceptTerms) errors.acceptTerms = "You must accept the terms.";
     if (!isOwnerOrAdmin) errors.isOwnerOrAdmin = "You must confirm you are authorized.";
     setFieldErrors(errors);
     return (
       errors.firstName ||
       errors.lastName ||
-      errors.companyName ||
-      errors.country ||
-      errors.street ||
-      errors.city ||
-      errors.region ||
-      errors.postal ||
-      errors.phone ||
-      errors.password ||
-      errors.confirmPassword ||
+      errors.mobilePhone ||
+      errors.workPhone ||
+      errors.addrStreet ||
+      errors.addrCity ||
+      errors.addrRegion ||
+      errors.addrCountry ||
+      errors.addrPostal ||
       errors.acceptTerms ||
       errors.isOwnerOrAdmin ||
       null
@@ -740,10 +664,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       return;
     }
 
-    if (breachCheckStatus === "breached") {
-      setServerMsg("This password has been exposed in a data breach. Choose a different one.");
-      return;
-    }
     const err1 = validateBasic();
     if (err1) {
       setServerMsg(err1);
@@ -774,13 +694,15 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setServerMsg(emailAvailState.message);
       return;
     }
-    if (phoneAvailState.status === "checking") {
-      setServerMsg("Checking phone…");
-      return;
-    }
-    if (phoneAvailState.status === "bad") {
-      setServerMsg(phoneAvailState.message);
-      return;
+    for (const st of [mobileAvailState, workAvailState]) {
+      if (st.status === "checking") {
+        setServerMsg("Checking phone…");
+        return;
+      }
+      if (st.status === "bad") {
+        setServerMsg(st.message);
+        return;
+      }
     }
 
     setBusy(true);
@@ -794,18 +716,16 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           last_name: lastName.trim(),
           email: email.trim(),
           confirm_email: confirmEmail.trim(),
-          phone: phone.trim(),
-          company_name: companyName.trim(),
-          slug: normalizedSlug,
+          mobile_phone: mobilePhone.trim(),
+          work_phone: workPhone.trim(),
           address: {
-            street: street.trim(),
-            city: city.trim(),
-            region: region.trim(),
-            postal: postal.trim(),
-            country: country.trim().toUpperCase(),
+            street: ownerAddr.street.trim(),
+            city: ownerAddr.city.trim(),
+            region: ownerAddr.region.trim(),
+            postal: ownerAddr.postal.trim(),
+            country: ownerAddr.country,
           },
-          password: passwordValidation.trimmed,
-          confirm_password: confirmPassword.trim(),
+          slug: normalizedSlug,
           plan,
           accept_terms: acceptTerms,
           is_owner_or_admin: isOwnerOrAdmin,
@@ -823,8 +743,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         window.location.href = (res as any).redirect_url;
         return;
       }
-      if ((res as any)?.requires_otp && (res as any)?.signup_id) {
-        setAttemptId(String((res as any).signup_id));
+      if ((res as any)?.requires_otp) {
+        // Nothing is stored yet except the OTP; the signed wi_draft cookie holds the form (15 min).
         setAttemptState("OTP_SENT");
         setStep("otp");
         setServerMsg("OTP sent. Please check your email.");
@@ -836,7 +756,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setStep("otp");
       setServerMsg(res?.message || "OTP sent. Please check your email.");
     } catch (e: any) {
-      setServerMsg(e?.message?.slice(0, 400) || "Signup failed");
+      const msg: string = e?.message?.slice(0, 400) || "Signup failed";
+      setServerMsg(msg);
+      // 403: the emailed-link cookie is missing or expired; 400 session expired: start again from the intake form.
+      const st = (e as { status?: number })?.status;
+      setNeedsRestart(st === 403 || (st === 400 && /session expired/i.test(msg)));
     } finally {
       setBusy(false);
     }
@@ -856,13 +780,28 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setServerMsg("Enter the OTP code.");
       return;
     }
+    if (!passwordValidation.valid) {
+      setFieldErrors({ password: passwordValidation.message || "Choose a stronger password." });
+      setServerMsg(passwordValidation.message || "Choose a stronger password.");
+      return;
+    }
+    if (!passwordsMatch) {
+      setFieldErrors({ confirmPassword: "Passwords do not match." });
+      setServerMsg("Passwords do not match.");
+      return;
+    }
+    if (breachCheckStatus === "breached") {
+      setServerMsg("This password has been exposed in a data breach. Choose a different one.");
+      return;
+    }
 
     setBusy(true);
     try {
       const res: any = await verifyOtp({
-        signup_id: attemptId || undefined,
         email: email.trim(),
         otp: otp.trim(),
+        password: passwordValidation.trimmed,
+        confirm_password: confirmPassword.trim(),
       });
 
       if (res?.success) {
@@ -894,7 +833,23 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         setServerMsg(res?.message || "OTP verification failed");
       }
     } catch (e: any) {
-      setServerMsg(e?.message?.slice(0, 400) || "OTP verification failed");
+      let msg: string = e?.message?.slice(0, 400) || "OTP verification failed";
+      try {
+        const j = JSON.parse(e?.message ?? "");
+        if (j?.detail && typeof j.detail === "string") msg = j.detail;
+      } catch {
+        /* keep raw */
+      }
+      // 409: the web address was taken since the form was sent. Nothing was created; go back and pick another.
+      // 400 "session expired": the signed draft cookie is gone; start again from the form.
+      if (
+        (e as { status?: number })?.status === 409 ||
+        ((e as { status?: number })?.status === 400 && /signup session expired/i.test(msg))
+      ) {
+        setOtp("");
+        setStep("signup");
+      }
+      setServerMsg(msg);
     } finally {
       setBusy(false);
     }
@@ -908,11 +863,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
     }
     setResendBusy(true);
     try {
-      const res: any = await resendOtp({
-        signup_id: attemptId || undefined,
-        email: email.trim(),
-        slug: normalizedSlug,
-      });
+      const res: any = await resendOtp({ email: email.trim() });
       if (res?.status === "already_verified") {
         setServerMsg("Already verified. Continue to login or setup.");
         if (res?.setup_url) {
@@ -925,7 +876,18 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       }
       setServerMsg(res?.message || "OTP resent. Please check your email.");
     } catch (e: any) {
-      setServerMsg(e?.message?.slice(0, 300) || "Resend failed");
+      let msg: string = e?.message?.slice(0, 300) || "Resend failed";
+      try {
+        const j = JSON.parse(e?.message ?? "");
+        if (j?.detail && typeof j.detail === "string") msg = j.detail;
+      } catch {
+        /* keep raw */
+      }
+      if ((e as { status?: number })?.status === 400 && /signup session expired/i.test(msg)) {
+        setOtp("");
+        setStep("signup");
+      }
+      setServerMsg(msg);
     } finally {
       setResendBusy(false);
     }
@@ -945,8 +907,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       if (res?.first_name) setFirstName(res.first_name);
       if (res?.last_name) setLastName(res.last_name);
       if (res?.company_name) setCompanyName(res.company_name);
-      if (res?.phone) setPhone(res.phone);
-      if (res?.country) setCountry(res.country);
+      if (res?.phone) setMobilePhone(res.phone);
       if (res?.plan) setPlan(res.plan);
       if (res?.reservation_expires_at) setReservationExpiresAt(res.reservation_expires_at);
       if (res?.state) {
@@ -1040,18 +1001,15 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
 
   async function onCancelSignup() {
     resetMessages();
-    if (!attemptId) {
-      setServerMsg("Missing signup attempt.");
-      return;
-    }
     try {
-      await cancelSignup({ signup_id: attemptId });
+      await cancelSignup();
       setAttemptId(null);
       setReservationExpiresAt(null);
       setAttemptState(null);
       setOtp("");
       setStep("signup");
-      setServerMsg("Signup cancelled. You can start again.");
+      // /cancel-signup cleared wi_draft and wi_continue, so this page cannot continue: go home with a notice.
+      nav("/", { replace: true, state: { notice: "Signup cancelled. You can start again any time." } });
     } catch (e: any) {
       setServerMsg(e?.message?.slice(0, 300) || "Cancel failed");
     }
@@ -1097,8 +1055,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-6 py-12">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900/40 p-8">
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4 py-4 sm:px-6">
+      <div
+        className={`w-full rounded-2xl border border-slate-800 bg-slate-900/40 ${
+          step === "signup" ? "max-w-[800px] p-5 sm:p-6" : "max-w-lg p-8"
+        }`}
+      >
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="text-sm font-semibold text-slate-400">TruckERP</div>
@@ -1112,7 +1074,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           </button>
         </div>
 
-        <p className="mt-2 text-sm text-slate-400">Choose a workspace slug (your subdomain) and verify your email.</p>
+        <p className="mt-1 text-sm text-slate-400">Choose a workspace slug (your subdomain) and verify your email.</p>
 
         {authReady && isAuthenticated && step === "signup" ? (
           <div className="mt-4 rounded-xl border border-sky-800/60 bg-sky-950/30 p-3 text-sm text-sky-200">
@@ -1125,7 +1087,11 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         ) : null}
 
         {serverMsg ? (
-          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm text-slate-200">
+          <div
+            ref={messageRef}
+            role="alert"
+            className="mt-4 rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm text-slate-200"
+          >
             {polling ? (
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
@@ -1140,6 +1106,17 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             ) : (
               <>
                 <div>{serverMsg}</div>
+                {needsRestart ? (
+                  <div className="mt-2">
+                    <button
+                      type="button"
+                      className="text-indigo-400 hover:underline font-medium"
+                      onClick={() => nav("/workspace-intake")}
+                    >
+                      Start again
+                    </button>
+                  </div>
+                ) : null}
                 {serverMsg && serverMsg.toLowerCase().includes("already exists") ? (
                   <div className="mt-2">
                     <button
@@ -1181,9 +1158,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
         ) : null}
 
         {step === "signup" ? (
-          <form onSubmit={onSignup} className="mt-6 space-y-4">
+          <form onSubmit={onSignup} className="mt-4 space-y-3">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-3 md:grid-cols-2">
+              <section aria-labelledby="account-heading" className="space-y-3">
+                <h2 id="account-heading" className="text-sm font-semibold text-slate-200">Account</h2>
             <div>
-              <label className="block text-base text-slate-400 mb-1">Workspace slug</label>
+              <label className="block text-sm text-slate-400 mb-1">Workspace slug</label>
               <input
                 value={workspaceSlug}
                 onChange={(e) => {
@@ -1232,11 +1212,13 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             </div>
 
             <div>
-              <label className="block text-base text-slate-400 mb-1">Email</label>
+              <label className="block text-sm text-slate-400 mb-1">Email</label>
               <input
                 type="email"
                 value={email}
+                readOnly={publicWorkspaceEntry && intakeEmailLocked}
                 onChange={(e) => {
+                  if (publicWorkspaceEntry && intakeEmailLocked) return;
                   setEmail(e.target.value);
                   clearFieldError("email");
                   clearFieldError("confirmEmail");
@@ -1289,11 +1271,13 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               ) : null}
             </div>
             <div>
-              <label className="block text-base text-slate-400 mb-1">Confirm email</label>
+              <label className="block text-sm text-slate-400 mb-1">Confirm email</label>
               <input
                 type="email"
                 value={confirmEmail}
+                readOnly={publicWorkspaceEntry && intakeEmailLocked}
                 onChange={(e) => {
+                  if (publicWorkspaceEntry && intakeEmailLocked) return;
                   setConfirmEmail(e.target.value);
                   clearFieldError("confirmEmail");
                   clearFieldError("email");
@@ -1312,10 +1296,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 </p>
               ) : null}
             </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              </section>
+              <section aria-labelledby="owner-heading" className="space-y-3">
+                <h2 id="owner-heading" className="text-sm font-semibold text-slate-200">Owner</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-base text-slate-400 mb-1">First name</label>
+                <label className="block text-sm text-slate-400 mb-1">First name</label>
                 <input
                   value={firstName}
                   onChange={(e) => {
@@ -1329,7 +1315,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
 
               <div>
-                <label className="block text-base text-slate-400 mb-1">Last name</label>
+                <label className="block text-sm text-slate-400 mb-1">Last name</label>
                 <input
                   value={lastName}
                   onChange={(e) => {
@@ -1343,218 +1329,149 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               </div>
             </div>
 
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label htmlFor="mobilePhone" className="block text-sm text-slate-400 mb-1">Mobile phone</label>
+                <input
+                  id="mobilePhone"
+                  value={mobilePhone}
+                  onChange={(e) => {
+                    setMobilePhone(e.target.value);
+                    clearFieldError("mobilePhone");
+                  }}
+                  className={inputClass(Boolean(fieldErrors.mobilePhone) || mobileAvailState.status === "bad")}
+                  placeholder="+1 555 123 4567"
+                  autoComplete="tel"
+                />
+                {fieldErrors.mobilePhone ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{fieldErrors.mobilePhone}</p>
+                ) : mobileAvailState.status === "checking" ? (
+                  <p className="mt-1 text-xs text-slate-400" role="status">Checking phone…</p>
+                ) : mobileAvailState.status === "bad" ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{mobileAvailState.message}</p>
+                ) : null}
+              </div>
+              <div>
+                <label htmlFor="workPhone" className="block text-sm text-slate-400 mb-1">Work phone</label>
+                <input
+                  id="workPhone"
+                  value={workPhone}
+                  onChange={(e) => {
+                    setWorkPhone(e.target.value);
+                    clearFieldError("workPhone");
+                  }}
+                  className={inputClass(Boolean(fieldErrors.workPhone) || workAvailState.status === "bad")}
+                  placeholder="+1 555 123 4567"
+                  autoComplete="tel"
+                />
+                {fieldErrors.workPhone ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{fieldErrors.workPhone}</p>
+                ) : workAvailState.status === "checking" ? (
+                  <p className="mt-1 text-xs text-slate-400" role="status">Checking phone…</p>
+                ) : workAvailState.status === "bad" ? (
+                  <p className="mt-1 text-xs text-rose-200" role="alert">{workAvailState.message}</p>
+                ) : null}
+              </div>
+              <p className="text-xs text-slate-500">
+                Use the number you want us to contact. A company line is fine.
+              </p>
+            </div>
+
             <div>
-              <label className="block text-base text-slate-400 mb-1">Company name</label>
+              <label className="block text-sm text-slate-400 mb-1">Company name</label>
               <input
                 value={companyName}
-                onChange={(e) => {
-                  setCompanyName(e.target.value);
-                  clearFieldError("companyName");
-                }}
-                className={inputClass(Boolean(fieldErrors.companyName))}
-                placeholder="e.g. Amir Logistics Inc"
+                readOnly
+                className={inputClass(false)}
                 autoComplete="organization"
               />
+              <p className="mt-1 text-xs text-slate-500">
+                Company address is optional and added later in company setup.
+              </p>
+            </div>
+              </section>
             </div>
 
-            <div>
-              <label className="block text-base text-slate-400 mb-1">Street address</label>
-              <input
-                value={street}
-                onChange={(e) => {
-                  setStreet(e.target.value);
-                  clearFieldError("street");
-                }}
-                className={inputClass(Boolean(fieldErrors.street))}
-                placeholder="123 Main St"
-                autoComplete="street-address"
-              />
-              {fieldErrors.street ? (
-                <p className="mt-1 text-xs text-rose-200" role="alert">
-                  {fieldErrors.street}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <section aria-labelledby="owner-address-heading" className="space-y-2">
+              <h2 id="owner-address-heading" className="text-sm font-semibold text-slate-200">Your address (owner)</h2>
+              <p className="text-xs text-slate-500">
+                Used for billing and your profile. Your company address is separate and optional.
+              </p>
               <div>
-                <label className="block text-base text-slate-400 mb-1">City</label>
+                <label htmlFor="owner_street" className="block text-sm text-slate-400 mb-1">Street</label>
                 <input
-                  value={city}
-                  onChange={(e) => {
-                    setCity(e.target.value);
-                    clearFieldError("city");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.city))}
-                  placeholder="City"
-                  autoComplete="address-level2"
+                  id="owner_street"
+                  value={ownerAddr.street}
+                  onChange={(e) => setAddrField("street", e.target.value)}
+                  className={inputClass(Boolean(fieldErrors.addrStreet))}
+                  placeholder="123 Main St"
+                  autoComplete="address-line1"
                 />
-                {fieldErrors.city ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.city}
-                  </p>
-                ) : null}
               </div>
-              <div>
-                <label className="block text-base text-slate-400 mb-1">State / Province</label>
-                <input
-                  value={region}
-                  onChange={(e) => {
-                    setRegion(e.target.value);
-                    clearFieldError("region");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.region))}
-                  placeholder="ON"
-                  autoComplete="address-level1"
-                />
-                {fieldErrors.region ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.region}
-                  </p>
-                ) : null}
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <div>
+                  <label htmlFor="owner_city" className="block text-sm text-slate-400 mb-1">City</label>
+                  <input
+                    id="owner_city"
+                    value={ownerAddr.city}
+                    onChange={(e) => setAddrField("city", e.target.value)}
+                    className={inputClass(Boolean(fieldErrors.addrCity))}
+                    autoComplete="address-level2"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="owner_region" className="block text-sm text-slate-400 mb-1">{ownerPostal.regionLabel}</label>
+                  <input
+                    id="owner_region"
+                    value={ownerAddr.region}
+                    onChange={(e) => setAddrField("region", e.target.value)}
+                    className={inputClass(Boolean(fieldErrors.addrRegion))}
+                    placeholder={ownerAddr.country === "CA" ? "ON" : ownerAddr.country === "US" ? "NY" : ""}
+                    autoComplete="address-level1"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="owner_postal" className="block text-sm text-slate-400 mb-1">{ownerPostal.label}</label>
+                  <input
+                    id="owner_postal"
+                    value={ownerAddr.postal}
+                    onChange={(e) => setAddrField("postal", e.target.value)}
+                    className={inputClass(Boolean(fieldErrors.addrPostal))}
+                    placeholder={ownerPostal.placeholder}
+                    autoComplete="postal-code"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="owner_country" className="block text-sm text-slate-400 mb-1">Country</label>
+                  <select
+                    id="owner_country"
+                    value={ownerAddr.country}
+                    onChange={(e) => {
+                      setCountryTouched(true);
+                      setAddrField("country", e.target.value);
+                    }}
+                    className={inputClass(Boolean(fieldErrors.addrCountry))}
+                    autoComplete="country"
+                  >
+                    <option value="">Select…</option>
+                    <option value="CA">Canada</option>
+                    <option value="US">United States</option>
+                    {COUNTRIES.filter((c) => c.code !== "US" && c.code !== "CA").map((c) => (
+                      <option key={c.code} value={c.code}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Postal / ZIP</label>
-                <input
-                  value={postal}
-                  onChange={(e) => {
-                    setPostal(e.target.value);
-                    clearFieldError("postal");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.postal))}
-                  placeholder="M5V 1A1"
-                  autoComplete="postal-code"
-                />
-                {fieldErrors.postal ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.postal}
-                  </p>
-                ) : null}
-              </div>
-            </div>
+              {["addrStreet", "addrCity", "addrRegion", "addrPostal", "addrCountry"]
+                .map((k) => fieldErrors[k])
+                .filter(Boolean)
+                .slice(0, 1)
+                .map((m) => (
+                  <p key={m} className="text-xs text-rose-200" role="alert">{m}</p>
+                ))}
+            </section>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Country</label>
-                <select
-                  value={country}
-                  onChange={(e) => {
-                    setCountry(e.target.value || "US");
-                    clearFieldError("country");
-                  }}
-                  className={selectClass(Boolean(fieldErrors.country))}
-                >
-                  <option value="US">United States</option>
-                  <option value="CA">Canada</option>
-                  {COUNTRIES.filter((c) => c.code !== "US" && c.code !== "CA").map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Phone</label>
-                <input
-                  value={phone}
-                onChange={(e) => {
-                  setPhone(e.target.value);
-                  clearFieldError("phone");
-                }}
-                className={inputClass(Boolean(fieldErrors.phone) || phoneAvailState.status === "bad")}
-                placeholder="+1 555 123 4567"
-                autoComplete="tel"
-              />
-                {fieldErrors.phone ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.phone}
-                  </p>
-                ) : phoneAvailState.status === "checking" ? (
-                  <p className="mt-1 text-xs text-slate-400" role="status">
-                    Checking phone…
-                  </p>
-                ) : phoneAvailState.status === "ok" ? (
-                  <p className="mt-1 text-xs text-emerald-400" role="status">
-                    Phone is available.
-                  </p>
-                ) : phoneAvailState.status === "bad" ? (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {phoneAvailState.message}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-slate-500">7–15 digits (E.164)</p>
-                )}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Password</label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    clearFieldError("password");
-                  }}
-                  className={inputClass(
-                    Boolean(fieldErrors.password) ||
-                      (password.length > 0 && !passwordValidation.valid) ||
-                      breachCheckStatus === "breached"
-                  )}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  aria-invalid={
-                    (password.length > 0 && !passwordValidation.valid) || breachCheckStatus === "breached"
-                  }
-                  aria-describedby="password-criteria password-error"
-                />
-                <p id="password-criteria" className="mt-1 text-xs text-slate-500">
-                  At least {PASSWORD_MIN_LENGTH} characters (passphrases encouraged). No mandatory symbols or
-                  numbers. We check strength and block passwords exposed in data breaches.
-                </p>
-                {breachCheckStatus === "checking" && (
-                  <p className="mt-1 text-xs text-slate-400" role="status">
-                    Checking whether this password has been exposed…
-                  </p>
-                )}
-                {(fieldErrors.password ||
-                  (password.length > 0 && !passwordValidation.valid) ||
-                  breachCheckStatus === "breached") && (
-                  <p id="password-error" className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.password ||
-                      (breachCheckStatus === "breached"
-                        ? "This password has been exposed in a data breach. Choose a different one."
-                        : passwordValidation.message)}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-base text-slate-400 mb-1">Confirm password</label>
-                <input
-                  type="password"
-                  value={confirmPassword}
-                  onChange={(e) => {
-                    setConfirmPassword(e.target.value);
-                    clearFieldError("confirmPassword");
-                  }}
-                  className={inputClass(
-                    Boolean(fieldErrors.confirmPassword) || (confirmPassword.length > 0 && !passwordsMatch)
-                  )}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  aria-invalid={confirmPassword.length > 0 && !passwordsMatch}
-                />
-                {((confirmPassword.length > 0 && !passwordsMatch) || fieldErrors.confirmPassword) && (
-                  <p className="mt-1 text-xs text-rose-200" role="alert">
-                    {fieldErrors.confirmPassword || "Passwords do not match."}
-                  </p>
-                )}
-              </div>
-            </div>
-
+            <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
             <div className="flex items-start gap-3">
               <input
                 id="accept_terms"
@@ -1590,31 +1507,27 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 I am the owner/admin for this company
               </label>
             </div>
+            </div>
 
             <div className="flex gap-3">
               <button
                 disabled={sendOtpDisabled}
-                className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="flex-1 rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed"
                 type="submit"
-                title={
-                  sendOtpDisabled && !busy
-                    ? breachCheckStatus === "breached"
-                      ? "This password was exposed in a data breach. Choose a different one."
-                      : breachCheckStatus === "checking"
-                        ? "Checking password…"
-                        : !passwordValidation.valid
-                          ? "Meet password criteria first."
-                          : !passwordsMatch
-                            ? "Passwords must match."
-                            : undefined
-                    : undefined
-                }
               >
                 {busy ? "Sending OTP…" : "Send OTP"}
               </button>
+              <button
+                type="button"
+                className="flex-1 rounded-lg border border-slate-800 bg-slate-950/40 py-2 font-semibold text-slate-200 hover:bg-slate-900"
+                onClick={onCancelSignup}
+              >
+                Cancel
+              </button>
             </div>
 
-            <div className="text-center text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+            <div className="text-xs text-slate-500">
               Plan:{" "}
               <select
                 value={plan}
@@ -1627,12 +1540,12 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                   <option value="enterprise">Enterprise</option>
                 </select>
             </div>
-
-            <div className="text-center text-sm text-slate-400">
+            <div className="text-sm text-slate-400">
               Already have a workspace?{" "}
               <button type="button" className="text-indigo-400 hover:underline" onClick={() => nav("/login")}>
                 Login
               </button>
+            </div>
             </div>
           </form>
         ) : (
@@ -1671,12 +1584,79 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                   />
                 </div>
 
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-base text-slate-400 mb-1">Password</label>
+                    <input
+                      type="password"
+                      value={password}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        clearFieldError("password");
+                      }}
+                      className={inputClass(
+                        Boolean(fieldErrors.password) ||
+                          (password.length > 0 && !passwordValidation.valid) ||
+                          breachCheckStatus === "breached"
+                      )}
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      aria-invalid={
+                        (password.length > 0 && !passwordValidation.valid) || breachCheckStatus === "breached"
+                      }
+                      aria-describedby="password-criteria password-error"
+                    />
+                    <p id="password-criteria" className="mt-1 text-xs text-slate-500">
+                      At least {PASSWORD_MIN_LENGTH} characters (passphrases encouraged). No mandatory symbols or
+                      numbers. We check strength and block passwords exposed in data breaches.
+                    </p>
+                    {breachCheckStatus === "checking" && (
+                      <p className="mt-1 text-xs text-slate-400" role="status">
+                        Checking whether this password has been exposed…
+                      </p>
+                    )}
+                    {(fieldErrors.password ||
+                      (password.length > 0 && !passwordValidation.valid) ||
+                      breachCheckStatus === "breached") && (
+                      <p id="password-error" className="mt-1 text-xs text-rose-200" role="alert">
+                        {fieldErrors.password ||
+                          (breachCheckStatus === "breached"
+                            ? "This password has been exposed in a data breach. Choose a different one."
+                            : passwordValidation.message)}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-base text-slate-400 mb-1">Confirm password</label>
+                    <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => {
+                        setConfirmPassword(e.target.value);
+                        clearFieldError("confirmPassword");
+                      }}
+                      className={inputClass(
+                        Boolean(fieldErrors.confirmPassword) || (confirmPassword.length > 0 && !passwordsMatch)
+                      )}
+                      placeholder="••••••••"
+                      autoComplete="new-password"
+                      aria-invalid={confirmPassword.length > 0 && !passwordsMatch}
+                    />
+                    {((confirmPassword.length > 0 && !passwordsMatch) || fieldErrors.confirmPassword) && (
+                      <p className="mt-1 text-xs text-rose-200" role="alert">
+                        {fieldErrors.confirmPassword || "Passwords do not match."}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 <button
-                  disabled={busy}
+                  disabled={verifyDisabled}
                   className="w-full rounded-lg bg-indigo-600 py-2 font-semibold hover:bg-indigo-500 disabled:opacity-60"
                   type="submit"
                 >
-                  {busy ? "Verifying…" : "Verify & Continue"}
+                  {busy ? "Verifying…" : "Verify & create workspace"}
                 </button>
               </>
             ) : (
@@ -1691,29 +1671,6 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 </button>
               </div>
             )}
-
-            <div className="rounded-xl border border-slate-800 bg-slate-950/40 p-3 text-sm">
-              <div className="text-slate-400 mb-2">Need to change your slug?</div>
-              <div className="flex gap-2">
-                <input
-                  value={newSlug}
-                  onChange={(e) => {
-                    setNewSlug(e.target.value);
-                    clearFieldError("newSlug");
-                  }}
-                  className={inputClass(Boolean(fieldErrors.newSlug))}
-                  placeholder="new-workspace-slug"
-                />
-                <button
-                  type="button"
-                  className="rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm font-semibold text-slate-200 hover:bg-slate-900 disabled:opacity-60"
-                  onClick={onChangeSlug}
-                  disabled={changeSlugBusy}
-                >
-                  {changeSlugBusy ? "Saving…" : "Update"}
-                </button>
-              </div>
-            </div>
 
             <button
               type="button"
@@ -1740,7 +1697,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               className="w-full rounded-lg border border-slate-800 bg-slate-950/40 py-2 font-semibold text-slate-200 hover:bg-slate-900"
               onClick={() => {
                 setOtp("");
-                setStep("details");
+                setStep("signup");
                 setServerMsg(null);
               }}
             >

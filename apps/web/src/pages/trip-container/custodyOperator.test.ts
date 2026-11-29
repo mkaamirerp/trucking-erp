@@ -30,7 +30,7 @@ function trip(status: string, members: TripMemberLoad[], extra: Partial<TripDeta
     trip_number: "T3",
     status,
     job_type: "linehaul",
-    driver_id: 1,
+    person_id: 1,
     truck_id: 2,
     trailer_id: 8,
     cancelled_at: null,

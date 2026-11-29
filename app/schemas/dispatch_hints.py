@@ -5,12 +5,12 @@ from __future__ import annotations
 from pydantic import BaseModel
 
 
-class DriverAssignmentHintsOut(BaseModel):
-    """Suggested truck/trailer for a driver via universal equipment policy."""
+class PersonAssignmentHintsOut(BaseModel):
+    """Suggested truck/trailer for a person (driver role) via universal equipment policy."""
 
     truck_id: int | None = None
     trailer_id: int | None = None
-    driver_id: int | None = None
+    person_id: int | None = None
     truck_source: str | None = None
     trailer_source: str | None = None
     driver_source: str | None = None
@@ -20,7 +20,7 @@ class DriverAssignmentHintsOut(BaseModel):
 class TruckAssignmentHintsOut(BaseModel):
     """Suggested driver/trailer for a truck via universal equipment policy."""
 
-    driver_id: int | None = None
+    person_id: int | None = None
     truck_id: int | None = None
     trailer_id: int | None = None
     truck_source: str | None = None

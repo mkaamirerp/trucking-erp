@@ -46,7 +46,7 @@ function baseFields(overrides: Partial<WorkspaceDraftFields> = {}): WorkspaceDra
     rate: "",
     customerRate: "",
     miles: "",
-    driverId: null,
+    personId: null,
     truckId: null,
     trailerAssetId: null,
     customsBrokerId: null,

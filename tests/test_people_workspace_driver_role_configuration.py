@@ -1,4 +1,4 @@
-"""People workspace driver-role-configuration GET/PATCH (`driver_person_extensions`)."""
+"""People workspace driver-role-configuration GET/PATCH (`person_work_details`)."""
 
 from __future__ import annotations
 
@@ -15,13 +15,14 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver_person_extension import DriverPersonExtension
+from app.models.person_work_details import PersonWorkDetails
 from app.models.person import Person, PersonRole
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def _tenant_async_url() -> str | None:
@@ -33,7 +34,7 @@ def _tenant_async_url() -> str | None:
 
 REQUIRES_TENANT_DB = _tenant_async_url() is None
 REQUIRES_INTEGRATION_DB = REQUIRES_TENANT_DB or not (os.environ.get("DATABASE_URL") or "").strip()
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 _VALID_BODY = {
     "employment_relationship_type": "company_driver",
@@ -200,21 +201,21 @@ class TestPeopleWorkspaceDriverRoleConfiguration:
             )
             assert r.status_code == 200, r.text
             body = r.json()
-            assert body["person"]["driver_person_extension"] is not None
-            assert body["person"]["driver_person_extension"]["employment_relationship_type"] == "company_driver"
+            assert body["person"]["person_work_details"] is not None
+            assert body["person"]["person_work_details"]["employment_relationship_type"] == "company_driver"
 
             ext = await tenant_session.scalar(
-                select(DriverPersonExtension).where(
-                    DriverPersonExtension.tenant_id == demo_tenant_id,
-                    DriverPersonExtension.person_id == pid,
+                select(PersonWorkDetails).where(
+                    PersonWorkDetails.tenant_id == demo_tenant_id,
+                    PersonWorkDetails.person_id == pid,
                 )
             )
             assert ext is not None
             assert ext.driver_operating_subtype == "long_haul"
         finally:
             await tenant_session.execute(
-                delete(DriverPersonExtension).where(
-                    DriverPersonExtension.person_id == pid, DriverPersonExtension.tenant_id == demo_tenant_id
+                delete(PersonWorkDetails).where(
+                    PersonWorkDetails.person_id == pid, PersonWorkDetails.tenant_id == demo_tenant_id
                 )
             )
             await tenant_session.execute(

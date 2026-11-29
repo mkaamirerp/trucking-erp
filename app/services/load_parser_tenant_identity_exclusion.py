@@ -1,6 +1,6 @@
 """Load / rate-confirmation parser: tenant identity exclusion builder + cache.
 
-Runtime-derived from PlatformTenant + PlatformCompanyProfile only.
+Runtime-derived from PlatformTenant (name) + the company's own ``company_profile`` (company database).
 No broker detection. No hardcoded tenant/company values. No OpenAI payload wiring.
 
 See docs/TruckERP_Load_Rate_Confirmation_Semantic_Parser_Design.md §4–§5.
@@ -23,9 +23,9 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from app.models.platform import PlatformCompanyProfile, PlatformTenant
+from app.models.platform import PlatformTenant
+from app.services.company_profile import fetch_company_profile
 
 # In-process cache (Slice 1B). Not Redis — single API worker on this deployment.
 CACHE_KEY_PREFIX = "load_parser_tenant_identity"
@@ -210,7 +210,7 @@ def build_address_dict(
 def build_load_parser_tenant_identity_exclusion(
     *,
     tenant: PlatformTenant | None = None,
-    profile: PlatformCompanyProfile | None = None,
+    profile: Any = None,
     tenant_name: str | None = None,
     legal_name: str | None = None,
     mc_number: str | None = None,
@@ -303,21 +303,17 @@ async def load_platform_tenant_with_company_profile(
     platform_db: AsyncSession,
     *,
     tenant_id: int,
-) -> tuple[PlatformTenant | None, PlatformCompanyProfile | None]:
+) -> tuple[PlatformTenant | None, Any]:
     """Read PlatformTenant + company_profile from the platform DB session.
 
     Same query pattern as ``company_contact.get_canonical_company_contact_for_documents``.
     Caller must pass a **platform** AsyncSession (``get_db`` / ``AsyncSessionLocal``),
     not the tenant business DB.
     """
-    tenant = await platform_db.scalar(
-        select(PlatformTenant)
-        .options(selectinload(PlatformTenant.company_profile))
-        .where(PlatformTenant.id == int(tenant_id))
-    )
+    tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
     if not tenant:
         return None, None
-    profile = tenant.company_profile
+    profile = await fetch_company_profile(int(tenant_id), strict=True)  # raises on a failed read: never cached as empty
     return tenant, profile
 
 
@@ -348,7 +344,7 @@ def cache_key_for_tenant(tenant_id: int) -> str:
 def invalidate_load_parser_tenant_identity_cache(tenant_id: int | None = None) -> None:
     """Drop one tenant's entry, or all entries when ``tenant_id`` is None.
 
-    Call after PlatformCompanyProfile create/update (identity fields) and after any
+    Call after a company_profile create/update (identity fields) and after any
     future PlatformTenant.name change (name contributes to ``names[]``).
     """
     with _cache_lock:

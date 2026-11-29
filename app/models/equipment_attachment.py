@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
-    CheckConstraint, DateTime, ForeignKeyConstraint, Index, Integer,
+    BigInteger, CheckConstraint, DateTime, ForeignKeyConstraint, Index, Integer,
     String, text, func,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -22,9 +22,9 @@ class DriverEquipmentDefault(Base):
     __tablename__ = "driver_equipment_defaults"
     __table_args__ = (
         ForeignKeyConstraint(
-            ["tenant_id", "driver_id"],
-            ["drivers.tenant_id", "drivers.id"],
-            name="fk_equipment_defaults_driver_tenant",
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_equipment_defaults_person_tenant",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
@@ -44,7 +44,7 @@ class DriverEquipmentDefault(Base):
     )
 
     tenant_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    driver_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    person_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     default_truck_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     equipment_binding_mode: Mapped[str] = mapped_column(
         String(24), nullable=False, server_default="pooled"
@@ -68,9 +68,9 @@ class EquipmentCurrentAttachment(Base):
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
-            ["tenant_id", "driver_id"],
-            ["drivers.tenant_id", "drivers.id"],
-            name="fk_equipment_attachments_driver_tenant",
+            ["tenant_id", "person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_equipment_attachments_person_tenant",
             ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
@@ -80,9 +80,9 @@ class EquipmentCurrentAttachment(Base):
             ondelete="RESTRICT",
         ),
         Index(
-            "uq_equipment_current_tenant_driver",
-            "tenant_id", "driver_id", unique=True,
-            postgresql_where=text("driver_id IS NOT NULL"),
+            "uq_equipment_current_tenant_person",
+            "tenant_id", "person_id", unique=True,
+            postgresql_where=text("person_id IS NOT NULL"),
         ),
         Index(
             "uq_equipment_current_tenant_trailer",
@@ -96,7 +96,7 @@ class EquipmentCurrentAttachment(Base):
 
     tenant_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     truck_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    driver_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     trailer_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     confirmed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

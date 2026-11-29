@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,9 +21,9 @@ async def _require_entity_audit_access(
     user: CurrentUser = Depends(get_current_user),
     tenant_id: int = Depends(require_tenant),
 ) -> CurrentUser:
-    if (entity_type or "").strip().lower() == "load":
-        return await _require_load_records_view(user=user, tenant_id=tenant_id)
-    return user
+    if (entity_type or "").strip().lower() != "load":
+        raise HTTPException(status_code=400, detail="Only entity_type=load is supported.")
+    return await _require_load_records_view(user=user, tenant_id=tenant_id)
 
 
 @router.get("/by-entity", response_model=list[AuditEventOut])

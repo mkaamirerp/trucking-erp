@@ -32,6 +32,7 @@ from app.services.email_ingestion_imap import (
     sync_other_imap_inbox_for_tenant,
 )
 from app.utils.encryption import decrypt_secret, encrypt_secret
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 try:
     SKIP_NO_DB = not bool(getattr(settings, "database_url", None) or "")
@@ -41,7 +42,7 @@ except Exception:
 TENANT_ID = 53
 # Valid platform tenant id ≠ TENANT_ID for cross-tenant secret negative test (FK to platform_tenants).
 _WRONG_SECRET_TENANT_ID = 62
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 @pytest.fixture

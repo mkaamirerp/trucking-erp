@@ -136,9 +136,9 @@ function tripStatusRank(status: string): number {
 }
 
 /** Prefer current execution over future assignment when multiple open trips exist. */
-export function pickOpenTripForDriver(trips: TripListItem[], driverId: number): TripListItem | null {
+export function pickOpenTripForDriver(trips: TripListItem[], personId: number): TripListItem | null {
   const candidates = trips.filter((t) => {
-    if (t.driver_id !== driverId || t.cancelled_at || t.completed_at) return false;
+    if (t.person_id !== personId || t.cancelled_at || t.completed_at) return false;
     const st = (t.status || "").toLowerCase();
     return OPEN_TRIP_STATUSES.has(st);
   });
@@ -261,7 +261,7 @@ export function buildAssignQueue(
       kind: "fmp",
       id: plan.id,
       label: `Future plan #${plan.id}`,
-      sublabel: plan.driver_id ? "Driver set — convert in workspace" : "Unassigned onward movement",
+      sublabel: plan.person_id ? "Driver set — convert in workspace" : "Unassigned onward movement",
       href: `/dispatch/future-plans/${plan.id}`,
       loadCount: loads,
     });
@@ -272,7 +272,7 @@ export function buildAssignQueue(
     if (st === "assigned") continue;
     if (st !== "planned") continue;
 
-    if (trip.driver_id == null) {
+    if (trip.person_id == null) {
       rows.push({
         kind: "trip",
         id: trip.id,

@@ -26,7 +26,7 @@ class FutureMovementPlanCreate(BaseModel):
     pickup_terminal_id: Optional[int] = None
     planned_start_at: Optional[datetime] = None
     expected_completion_at: Optional[datetime] = None
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     notes: Optional[str] = None
@@ -37,7 +37,7 @@ class FutureMovementPlanUpdate(BaseModel):
     pickup_terminal_id: Optional[int] = None
     planned_start_at: Optional[datetime] = None
     expected_completion_at: Optional[datetime] = None
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     notes: Optional[str] = None
@@ -53,7 +53,7 @@ class FutureMovementPlanOut(BaseModel):
     pickup_terminal_id: Optional[int] = None
     planned_start_at: Optional[datetime] = None
     expected_completion_at: Optional[datetime] = None
-    driver_id: Optional[int] = None
+    person_id: Optional[int] = None
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     converted_trip_id: Optional[int] = None
@@ -78,7 +78,7 @@ class FutureMovementPlanCancelBody(BaseModel):
 
 
 class FutureMovementConvertBody(BaseModel):
-    driver_id: int
+    person_id: int
     truck_id: Optional[int] = None
     trailer_id: Optional[int] = None
     conversion_idempotency_key: Optional[str] = Field(default=None, max_length=128)

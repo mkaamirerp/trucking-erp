@@ -8,7 +8,7 @@ globs: app/core/storage.py,**/storage*.py
 
 ## Bucket
 
-All documents (driver docs, pay documents, company docs, etc.) are stored in:
+All documents (People docs, pay documents, company docs, etc.) are stored in:
 
 ```
 s3://truckerp-015421055625-us-east-1-an

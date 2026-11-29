@@ -104,49 +104,13 @@ fi
 
 HEAD_IDS="$(printf "%s\n" "$HEADS_OUT" | sed -n 's/^\([A-Za-z0-9_]*\) (head).*/\1/p' | sort)"
 HEAD_COUNT=$(printf "%s\n" "$HEAD_IDS" | grep -c . || true)
-APPROVED_EQ01_HEADS="$(printf '%s\n' eq01_equipment_attachments_fmp eq01_equipment_attachments_x5 | sort)"
-APPROVED_F02_HEADS="$(printf '%s\n' f02_trailer_placement_fmp f02_trailer_placement_x5 | sort)"
-APPROVED_LN01_HEADS="$(printf '%s\n' ln01_load_number_periods_fmp ln01_load_number_periods_x5 | sort)"
-APPROVED_POD_HEADS="$(printf '%s\n' i14_load_pod_evidence i14_load_pod_evidence_x5 | sort)"
-APPROVED_FMP_X5_HEADS="$(printf '%s\n' fmp02_fmp_tenant_scope i14_load_pod_evidence_x5 | sort)"
-APPROVED_CP3_HEADS="$(printf '%s\n' dispatch_cp3_trip_movement_route_fmp dispatch_cp3_trip_movement_route_x5 | sort)"
-if [ "${HEAD_COUNT:-0}" -eq 1 ]; then
-  echo "  tenant heads: 1"
-elif [ "$HEAD_IDS" = "$APPROVED_F02_HEADS" ]; then
-  echo "  tenant heads: 2 (approved F02 split: FMP and x5)"
-  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
-  echo "    FMP line:         f02_trailer_placement_fmp"
-  echo "    x5 / POD-x5 line: f02_trailer_placement_x5"
-elif [ "$HEAD_IDS" = "$APPROVED_EQ01_HEADS" ]; then
-  echo "  tenant heads: 2 (approved EQ01 split: FMP and x5)"
-  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
-  echo "    FMP line:         eq01_equipment_attachments_fmp"
-  echo "    x5 / POD-x5 line: eq01_equipment_attachments_x5"
-elif [ "$HEAD_IDS" = "$APPROVED_LN01_HEADS" ]; then
-  echo "  tenant heads: 2 (approved ln01 split: ln01_load_number_periods_fmp + ln01_load_number_periods_x5)"
-  echo "  upgrade head is forbidden. Pin the revision:"
-  echo "    x5 / POD-x5 line: ln01_load_number_periods_x5"
-  echo "    FMP line:         ln01_load_number_periods_fmp"
-elif [ "$HEAD_IDS" = "$APPROVED_POD_HEADS" ]; then
-  echo "  tenant heads: 2 (approved I14 POD split: i14_load_pod_evidence + i14_load_pod_evidence_x5)"
-  echo "  upgrade head is forbidden. Pin the revision:"
-  echo "    x5 (no DW-1):  i14_load_pod_evidence_x5"
-  echo "    dw1c (no POD): i14_load_pod_evidence"
-  echo "    already i14:  do not apply i14_load_pod_evidence_x5"
-elif [ "$HEAD_IDS" = "$APPROVED_FMP_X5_HEADS" ]; then
-  echo "  tenant heads: 2 (FMP line + x5 POD: fmp02_fmp_tenant_scope + i14_load_pod_evidence_x5)"
-  echo "  upgrade head is forbidden. Pin explicit revisions (e.g. fmp01_future_movement_plan)."
-elif [ "$HEAD_IDS" = "$APPROVED_CP3_HEADS" ]; then
-  echo "  tenant heads: 2 (approved CP3 split: FMP and x5)"
-  echo "  upgrade head is forbidden. Pin the revision after owner approval:"
-  echo "    FMP line:         dispatch_cp3_trip_movement_route_fmp"
-  echo "    x5 / POD-x5 line: dispatch_cp3_trip_movement_route_x5"
-else
-  echo "Preflight failed: tenant Alembic heads are not the single head or an approved split pair (got: $HEAD_COUNT)."
+if [ "${HEAD_COUNT:-0}" -ne 1 ]; then
+  echo "Preflight failed: tenant Alembic must have exactly one head (got: $HEAD_COUNT)."
   echo "$HEADS_OUT"
   echo "$STOP_BANNER"
   exit 1
 fi
+echo "  tenant heads: 1 ($HEAD_IDS)"
 
 # 5) Critical read-only safety checks (psql)
 run_count() {
@@ -155,12 +119,7 @@ run_count() {
 
 FAILED=0
 
-# Orphan rows: driver_profiles -> people
-C=$(run_count "select count(*) from public.driver_profiles dp left join public.people p on p.tenant_id = dp.tenant_id and p.id = dp.person_id where dp.person_id is not null and p.id is null")
-if [ "${C:-0}" -ne 0 ]; then
-  echo "Preflight failed: orphan rows driver_profiles->people = $C (must be 0)."
-  FAILED=1
-fi
+# (driver_profiles retired 2026-11-18, rename sheet row 4: its orphan/cross-tenant/NULL checks were removed)
 
 # Orphan rows: person_roles -> people
 C=$(run_count "select count(*) from public.person_roles pr left join public.people p on p.tenant_id = pr.tenant_id and p.id = pr.person_id where pr.person_id is not null and p.id is null")
@@ -173,13 +132,6 @@ fi
 C=$(run_count "select count(*) from public.drivers d left join public.people p on p.tenant_id = d.tenant_id and p.id = d.person_id where d.person_id is not null and p.id is null")
 if [ "${C:-0}" -ne 0 ]; then
   echo "Preflight failed: orphan rows drivers->people = $C (must be 0)."
-  FAILED=1
-fi
-
-# Cross-tenant: driver_profiles -> people
-C=$(run_count "select count(*) from public.driver_profiles dp join public.people p on p.id = dp.person_id where dp.tenant_id <> p.tenant_id")
-if [ "${C:-0}" -ne 0 ]; then
-  echo "Preflight failed: cross-tenant mismatches driver_profiles->people = $C (must be 0)."
   FAILED=1
 fi
 
@@ -197,7 +149,7 @@ if [ "${C:-0}" -ne 0 ]; then
   FAILED=1
 fi
 
-# FKs referencing people that do NOT include tenant_id (B19 style; include ref_table in CTE)
+# FKs referencing people that do NOT include tenant_id (B19 style). Exempt: fk_tenant_users_person_id (plain FK by design, TENANT_IDENTITY_MODEL.md)
 FK_BAD=$(psql "$TENANT_DATABASE_URL" "${PSQL_OPTS[@]}" -c "
 with fk_cols as (
   select
@@ -217,7 +169,7 @@ with fk_cols as (
   where con.contype='f' and nsp.nspname='public'
   group by con.oid, con.conname, rel.relname, rel2.relname
 )
-select count(*) from fk_cols where ref_table='people' and not ('tenant_id' = any(cols) and 'tenant_id' = any(ref_cols));
+select count(*) from fk_cols where ref_table='people' and not ('tenant_id' = any(cols) and 'tenant_id' = any(ref_cols)) and fk_name <> 'fk_tenant_users_person_id';
 ")
 if [ "${FK_BAD:-0}" -ne 0 ]; then
   echo "Preflight failed: FKs referencing people that do NOT include tenant_id = $FK_BAD (must be 0)."
@@ -228,11 +180,6 @@ fi
 NULL_PEOPLE=$(run_count "select count(*) from public.people where tenant_id is null or id is null")
 if [ "${NULL_PEOPLE:-0}" -ne 0 ]; then
   echo "Preflight failed: people.tenant_id or people.id NULL rows = $NULL_PEOPLE (must be 0)."
-  FAILED=1
-fi
-NULL_DP=$(run_count "select count(*) from public.driver_profiles where tenant_id is null or id is null or person_id is null")
-if [ "${NULL_DP:-0}" -ne 0 ]; then
-  echo "Preflight failed: driver_profiles critical NULL rows = $NULL_DP (must be 0)."
   FAILED=1
 fi
 NULL_PR=$(run_count "select count(*) from public.person_roles where tenant_id is null or id is null or person_id is null")

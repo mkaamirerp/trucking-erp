@@ -1,7 +1,7 @@
 """Document-safe company contact accessor.
 
 Business documents (invoices, pay stubs, PDFs) must use ONLY canonical
-platform_company_profiles data. Owner/user contact from platform_users must
+the company's own ``company_profile`` data. Owner/user contact from platform_users must
 never be used as the source for document-facing company identity.
 
 This module is the required source for all document generation paths.
@@ -13,12 +13,11 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy import select
-from sqlalchemy.orm import selectinload
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.platform import PlatformCompanyProfile, PlatformTenant
+from app.services.company_profile import fetch_company_profile
 
 
 # Document-readiness: a company is document-ready only when canonical profile has:
@@ -77,26 +76,22 @@ async def get_canonical_company_contact_for_documents(
     tenant_id: int, db: AsyncSession
 ) -> DocumentContactResult:
     """
-    Fetch document-safe company contact from platform_company_profiles ONLY.
+    Fetch document-safe company contact from the company's own database (``company_profile``) ONLY.
+    ``db`` is accepted for signature compatibility and is not used.
 
     Does NOT fall back to platform_users (owner) or onboarding payload.
     Returns complete data only when all required fields are present in the profile.
 
     Use this for: invoices, pay stubs, business PDFs, outgoing business templates.
     """
-    tenant = await db.scalar(
-        select(PlatformTenant)
-        .options(selectinload(PlatformTenant.company_profile))
-        .where(PlatformTenant.id == tenant_id)
-    )
-    if not tenant or not tenant.company_profile:
+    profile = await fetch_company_profile(int(tenant_id), strict=True)
+    if profile is None:
         return DocumentContactResult(
             is_document_ready=False,
             contact=None,
             missing_fields=list(_REQUIRED_FOR_DOCUMENTS),
         )
 
-    profile: PlatformCompanyProfile = tenant.company_profile
     missing: list[str] = []
 
     legal_name = (profile.legal_name or "").strip()

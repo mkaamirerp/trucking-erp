@@ -149,7 +149,7 @@ def test_company_def_candidate_false() -> None:
 def test_company_cash_advance_candidate_true_without_oo_pricing_json() -> None:
     txn = _txn(
         classification=CATEGORY_CASH_ADVANCE,
-        driver_id=501,
+        person_id=501,
         principal_amount=Decimal("100.00"),
         provider_fee_amount=Decimal("3.00"),
         total_amount=Decimal("103.00"),
@@ -169,7 +169,7 @@ def test_company_cash_advance_candidate_true_without_oo_pricing_json() -> None:
 
 
 def test_company_cash_advance_missing_driver_review_false_candidate() -> None:
-    txn = _txn(classification=CATEGORY_CASH_ADVANCE, driver_id=None)
+    txn = _txn(classification=CATEGORY_CASH_ADVANCE, person_id=None)
     result = compute_financial_responsibility_for_transaction(
         txn, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
     )
@@ -197,7 +197,7 @@ def test_oo_fuel_candidate_true_column() -> None:
 def test_oo_cash_advance_candidate_true_and_basis_103() -> None:
     txn = _txn(
         classification=CATEGORY_CASH_ADVANCE,
-        driver_id=999,
+        person_id=999,
         principal_amount=Decimal("100.00"),
         provider_fee_amount=Decimal("3.00"),
         total_amount=Decimal("103.00"),
@@ -217,7 +217,7 @@ def test_cash_advance_basis_ignores_unrelated_fee_fields() -> None:
     """Only principal + row provider_fee — not a separate unrelated fee on another row."""
     txn = _txn(
         classification=CATEGORY_CASH_ADVANCE,
-        driver_id=1,
+        person_id=1,
         principal_amount=Decimal("100.00"),
         provider_fee_amount=Decimal("3.00"),
         out_of_network_fee=Decimal("50.00"),
@@ -239,7 +239,7 @@ def test_cash_advance_basis_decimal_safe() -> None:
 async def test_basis_amount_change_audited() -> None:
     txn = _txn(
         classification=CATEGORY_CASH_ADVANCE,
-        driver_id=501,
+        person_id=501,
         principal_amount=Decimal("100.00"),
         provider_fee_amount=Decimal("3.00"),
     )
@@ -316,7 +316,7 @@ async def test_reclassification_writes_second_event() -> None:
         ):
             await refresh_fuel_financial_responsibility_for_transaction_row(db, txn)
     txn.classification = CATEGORY_CASH_ADVANCE
-    txn.driver_id = 501
+    txn.person_id = 501
     with patch(
         "app.services.fuel_financial_responsibility_refresh.load_ownership_history_rows",
         AsyncMock(return_value=_company_hist()),
@@ -351,7 +351,7 @@ async def test_idempotent_refresh_no_duplicate_event() -> None:
 
 @pytest.mark.asyncio
 async def test_candidate_true_to_false_audited() -> None:
-    txn = _txn(classification=CATEGORY_CASH_ADVANCE, driver_id=88)
+    txn = _txn(classification=CATEGORY_CASH_ADVANCE, person_id=88)
     db = AsyncMock()
     with patch(
         "app.services.fuel_financial_responsibility_refresh.load_ownership_history_rows",
@@ -438,7 +438,7 @@ async def test_manual_classification_recomputes_financial() -> None:
         classification_source=CLASSIFICATION_SOURCE_MANUAL,
         mapping_id=None,
     )
-    txn.driver_id = 77
+    txn.person_id = 77
     txn.principal_amount = Decimal("100.00")
     txn.provider_fee_amount = Decimal("3.00")
     with patch(
@@ -456,10 +456,10 @@ async def test_manual_classification_recomputes_financial() -> None:
     assert txn.settlement_deduction_basis_amount == Decimal("103.0000")
 
 
-def test_driver_deduction_uses_driver_id_not_owner_operator_payee() -> None:
+def test_driver_deduction_uses_person_id_not_owner_operator_payee() -> None:
     txn = _txn(
         classification=CATEGORY_CASH_ADVANCE,
-        driver_id=501,
+        person_id=501,
         principal_amount=Decimal("100.00"),
         provider_fee_amount=Decimal("3.00"),
     )
@@ -468,7 +468,7 @@ def test_driver_deduction_uses_driver_id_not_owner_operator_payee() -> None:
     )
     apply_financial_responsibility_result(txn, result)
     assert txn.owner_operator_payee_id is None
-    assert txn.driver_id == 501
+    assert txn.person_id == 501
 
 
 def test_no_settlement_module_import_in_refresh() -> None:

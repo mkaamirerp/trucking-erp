@@ -19,7 +19,7 @@ from app.main import app as fastapi_app
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.domain_event_outbox import DomainEventOutbox
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.services.domain_event_delivery import DomainEventDispatcher, SubscriberRegistry, format_sse_application_changed
 from app.services.domain_event_outbox import (
     EVENT_DRIVER_LICENCE_BACK_EXTRACTED,
@@ -31,7 +31,7 @@ from app.services.domain_event_outbox import (
     build_dl_confirm_domain_events,
     build_dl_licence_domain_events,
 )
-from app.routers import driver_onboarding as ro
+from app.routers import application_onboarding as ro
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 AUTH_HEADERS = {"host": "demo.truckerp.me"}
@@ -309,11 +309,10 @@ async def _make_draft_driver_app_with_invite(
     app_row = PersonApplication(
         tenant_id=demo_tenant_id,
         source="domain_event_test",
-        status=DriverOnboardingStatus.DRAFT.value,
+        status=ApplicationOnboardingStatus.DRAFT.value,
         requested_role_code="DRIVER",
         application_type="DRIVER",
-        email=f"evt.{suffix}@test.invalid",
-        intake_payload={"step": "dl_upload"},
+        intake_payload={"step": "dl_upload", "email": f"evt.{suffix}@test.invalid"},
     )
     tenant_session.add(app_row)
     await tenant_session.flush()
@@ -402,7 +401,7 @@ class TestDomainEventOutboxIntegration:
             tenant_session, demo_tenant_id=demo_tenant_id
         )
         app_resp = await client.get(
-            f"/api/v1/driver-onboarding/applicant/application?token={invite}",
+            f"/api/v1/application-onboarding/applicant/application?token={invite}",
             headers=AUTH_HEADERS,
         )
         assert app_resp.status_code == 200
@@ -431,7 +430,7 @@ class TestDomainEventOutboxIntegration:
         )
         await tenant_session.commit()
         resp = await client.get(
-            f"/api/v1/driver-onboarding/applicant/application/events?token={resume}",
+            f"/api/v1/application-onboarding/applicant/application/events?token={resume}",
             headers=AUTH_HEADERS,
         )
         assert resp.status_code == 403

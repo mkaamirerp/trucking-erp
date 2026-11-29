@@ -15,7 +15,7 @@ describe("formatDuplicateLoadRoute", () => {
         delivery: "Romeoville, IL",
         trip_id: null,
         trip_status: null,
-        driver_id: null,
+        person_id: null,
         truck_id: null,
         trailer_id: null,
       }),

@@ -1,0 +1,108 @@
+# Driver Licence (DL) Parser — MASTER
+
+> **TruckERP constitutional compliance:** This MASTER is governed by the [Five Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
+>
+> **Module-specific application:** DL Parser extracts candidate credential data only; People/Onboarding & HR retain authoritative identity, qualification and approval decisions. Confirmed changes must use owning service with tenant and sensitive-field authorization, preserve submitted evidence and avoid independent credential copies.
+
+
+> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+
+**Status:** Completed module. Checked against code on `people-slice-1` (2026-11-16). Replaces every other doc in `docs/dl_parser/` (git history only).
+
+**Scope:** licence image capture, cropping, deskewing, PDF417 decoding, field extraction, validation, confirmation and image retention. DL Parser is a **component of Onboarding**, not a separate app module; the onboarding workflow (applications, approvals, applicant documents, hand-off to People) is owned by the Onboarding MASTER ([`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md)), which references this file instead of repeating it. Licences are stored as `person_credentials` ([`../people/MASTER.md`](../people/MASTER.md)). Test fixture rules: `tests/fixtures/dl/README.md` (real licence photos never go in the repo).
+
+---
+
+## 1. Flow
+
+```text
+Applicant picks / takes a photo (front, back)
+  → browser: EXIF-aware decode, long side ≤ 2400 px, never upscale, JPEG 0.92   (normalizeDlUpload.ts)
+  → POST /api/v1/driver-onboarding/applicant/application/dl-upload
+  → server keeps that image as the source ("original")
+  → OpenCV finds and confirms the card → warps to 1000×631 → stored separately (enh_file_id)
+  → preview → applicant confirms ("Use This Photo")
+  → BACK: PDF417 barcode → AAMVA fields → fill the application
+```
+
+Code: `applicant_dl_preprocess.py` (orchestrator), `applicant_dl_opencv.py` (geometry, `PREPROCESS_VERSION = "2026-08-29-hsv-canny-rough-v1"`), `applicant_dl_pdf417.py` (decode order), `dl_pdf417.py` (AAMVA field parsing), `routers/driver_onboarding.py`; web `DLUploadStep.tsx`, `DlCapturePage.tsx`, `normalizeDlUpload.ts`, `applicantDlConfirm.ts`, `dlCaptureHandoff.ts`.
+
+---
+
+## 2. Three scales (frozen — do not collapse)
+
+| Scale | Job |
+|---|---|
+| **2400** | Browser upload / stored source ceiling (`DL_UPLOAD_MAX_LONG_SIDE`) |
+| **1544** | Temporary OpenCV **detection** copy only (`WORKING_COPY_MAX_SIDE`); never stored, never the pixel source |
+| **1000×631** | Final confirmed card |
+
+**Geometry may come from the 1544 copy; pixels never do.** Corners are mapped back and the warp is cut from the source pixels (this fixed a real PDF417 regression). Do not change 1544 without rerunning the full DL battery (incl. private IMG6446) — direct 2400 failed IMG6446 and was slower.
+
+---
+
+## 3. Card detection (OpenCV)
+
+- Tries the image at 0 / 90 / 180 / 270 to find card geometry (not reading direction).
+- Rough locators in order: **HSV** (scene-adaptive background masks; guarded close-up mode) → **Canny** external contours if HSV fails. Canny only proposes a location; it is not a second crop engine.
+- **Four-edge confirmer is the only acceptance authority**: all four fitted edges (Sobel → RANSAC → fitLine), valid intersections, card ratio 1.25–1.95, max angle error 20°, edge inliers ≥ 50 (close-up ≥ 80; polygon ≤ 0.65 normal / ≤ 0.98 close-up). A rectangle that is the photo border (within 8 px on all sides) is rejected.
+- **Success** → `PROCESSED`, separate 1000×631 image. **Failure** → `FAILED`, keep the original, show it, offer retry. **Never** a guessed crop, rough-box crop, letterboxed "fake success", relaxed back-side thresholds, or manual corner picking.
+- Frozen numbers (change only with evidence and the full battery): gradient 25, RANSAC 4.5 px / 400 iterations / seed 123, inliers 50 / 80, ratio 1.25–1.95, angle 20°, polygon 0.65 / 0.98.
+- Regression battery expectation: IMG_6446 and ed3411 PASS via Canny; IMG_8788, IMG_9083, 03_magenta, 04_dark, 05_wood, IMG_9084, closeup_8EF4, closeup_59a5 PASS via HSV; **IMG_8789 FAIL** (honest failure — do not lower thresholds for it).
+
+---
+
+## 4. Which way is up
+
+- **FRONT:** no automatic 180° flip. The applicant sees the processed crop, can **Rotate** in 90° steps, and confirm; the server bakes `rotate_cw_deg` (0/90/180/270) into the pixels on confirm (no OpenCV rerun).
+- **BACK:** the dark-pixel 180° heuristic stays on (`apply_dark_pixel_180` for CDL_BACK only).
+- An ML orientation classifier (PaddleX doc-orientation / Tesseract OSD) was tested in isolation and **not** added. If ever revisited: bake-off on TruckERP fixtures first, never depend on EXIF for final orientation.
+
+---
+
+## 5. Barcode (PDF417) and AAMVA fields
+
+- PDF417 runs **only on the BACK**, and only on the image the applicant **confirmed** (the processed crop, after any manual rotation). The front is never a barcode source.
+- **No raw-photo fallback today:** the helper supports "processed first, then original", but the only caller passes the confirmed image as both, so the original is never tried. If decoding fails → manual entry. **Owner 2026-11-16: leave as is.**
+- One generic AAMVA parser for all of Canada (not 13 province parsers). Read the header (IIN, version, subfiles) — the **six-digit IIN** identifies the issuer; never infer the province from a `Z` prefix (`ZN` is shared by NB, NL, NS, NT, NU).
+- Standard fields hydrated: `DAQ` licence #, `DCS`/`DAC`/`DAD` names, `DBA`/`DBD`/`DBB` dates, `DBC` sex (`1→M`, `2→F`, `9→X`), `DAU` height, `DAG`/`DAI`/`DAJ`/`DAK` address, `DCG` country. `DCA`/`DCB`/`DCD` (class / restrictions / endorsements) captured raw — meaning is province-specific.
+- `DAY` (eye colour) and any `Z[A-Z0-9]{2}` element are **field boundaries** so they can't leak into the previous field; unknown `Zxx` values are never hydrated.
+- Only Ontario is proven with real fixtures. Add a province to the verified list only after a real card passes (record fixture id, size, SHA-256, IIN, AAMVA version, expected result).
+- Source trust: successful PDF417 > (future) front OCR/AI > manual entry. A later source never overwrites a trusted PDF417 field.
+
+---
+
+## 5A. Confirmation, extracted fields and validation
+
+- **Confirm per side** (`POST …/applicant/application/dl-confirm`, "Use This Photo"): only a side with status `PROCESSED` can be confirmed, and only while the application is `DRAFT`. A failed side cannot be confirmed — retry or capture again.
+- Decoded values are written into the application's intake JSON with `field_sources = pdf417`. Status: `SUCCESS`, `NO_FIELDS_FOUND` or `FAILED`. The decode reruns only if the side was not yet confirmed, the rotation changed, or the last status was empty / failed / no fields.
+- The applicant can edit any field; edits are tracked in `user_edited_fields`. Replacing the back photo removes the old PDF417 values **except** fields the applicant edited; the new decode then writes all decoded values, so it can replace an edited field. **Owner 2026-11-16: leave as is.**
+- Licence data becomes a `person_credentials` row only at approval (People MASTER §3).
+
+## 5B. Image retention
+
+- Kept: the uploaded (browser-normalized) source image and, on success, the separate 1000×631 processed image — per side, in tenant storage area `applicant_dl`.
+- On confirm, older staging images for that side are deleted (never the confirmed image, the other side's images, or anything already bound to the application).
+- At approval, application files are copied to People storage (`people_documents`); the application keeps its frozen snapshot.
+- No licence image or screenshot is ever committed to git (`tests/fixtures/dl/README.md`).
+
+---
+
+## 6. Phone capture link
+
+Built: `https://{tenant}.truckerp.me/dl-capture/{opaque-token}` (token purpose `dl_capture`, emailed via `send_dl_capture_link_email`). No personal data in the URL; token bound to the tenant host, valid 24 h (`DL_CAPTURE_TOKEN_TTL`), revocable; one token covers front and back; progress is server-side and resumes at the first incomplete side; same server pipeline as normal upload.
+
+---
+
+## 7. Not built
+
+- Guided camera with an on-screen card frame and auto-capture.
+- Front OCR / AI fallback when the back barcode fails.
+- SMS / QR / WhatsApp delivery of the capture link (email only today).
+
+---
+
+## 8. Known code issues (tracked in `TODO.md`, report-first)
+
+- **Canadian dates:** `dl_pdf417._parse_date` still tries `YYYYMMDD`, then `MMDDYYYY`, then `DDMMYYYY`. Rule: Canadian issuer → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → empty for manual entry.
+- **Legacy endpoints:** `POST /api/v1/onboarding/driver-license/ocr` is a placeholder returning nothing, and `POST /api/v1/onboarding/driver-license/confirm` works on the legacy `drivers` row (the `driver_profiles` mirror it described is gone: table dropped 2026-11-18). Neither is called by the web app.

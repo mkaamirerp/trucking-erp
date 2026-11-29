@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type 
 import { useSearchParams } from "react-router-dom";
 import {
   getPersonApplicationByOnboardingToken,
+  isApplicationClosedApiError,
   getPersonApplicationFileThumbnail,
   buildApplicantApplicationEventsUrl,
   uploadPersonApplicationDlFile,
@@ -12,6 +13,13 @@ import {
   type PersonApplication,
 } from "../api";
 import DLUploadStep from "../components/DLUploadStep";
+import PersonPhoneNumbersEditor from "../components/PersonPhoneNumbersEditor";
+import {
+  applicantIntakePhonesFromRows,
+  firstNonEmptyPhone,
+  phoneRowsFromIntake,
+  type PersonPhoneRow,
+} from "../components/personPhoneNumbers";
 import {
   cleanIntakeText,
   hydrateOnboardingFormFromIntake,
@@ -208,10 +216,26 @@ function dlReviewAccentAny(
   return "";
 }
 
+function parseApiDetailMessage(raw: string): string | null {
+  if (!raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as { detail?: string | { code?: string; message?: string } };
+    const d = parsed.detail;
+    if (typeof d === "string" && d.trim()) return d;
+    if (d && typeof d === "object" && typeof d.message === "string" && d.message.trim()) {
+      return d.message;
+    }
+  } catch {
+    /* not JSON */
+  }
+  return null;
+}
+
 function userFacingErrorMessage(error: unknown, fallback: string): string {
   const raw = typeof error === "string" ? error : (error as any)?.message;
   const status = Number((error as any)?.status);
-  const message = typeof raw === "string" ? raw.trim() : "";
+  const parsedDetail = typeof raw === "string" ? parseApiDetailMessage(raw) : null;
+  const message = parsedDetail || (typeof raw === "string" ? raw.trim() : "");
   if (status === 413) {
     return "This image file is too large. Please upload a smaller image.";
   }
@@ -331,6 +355,7 @@ export default function OnboardingApplicantPage() {
   const token = (searchParams.get("token") || "").trim();
 
   const [loading, setLoading] = useState(true);
+  const [applicationClosed, setApplicationClosed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [app, setApp] = useState<PersonApplication | null>(null);
   const [step, setStep] = useState<Step>(0);
@@ -346,6 +371,9 @@ export default function OnboardingApplicantPage() {
 
   // Step 2 local state
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [phoneRows, setPhoneRows] = useState<PersonPhoneRow[]>(() => phoneRowsFromIntake({ phone: "" }));
+  const [taxIdOnFile, setTaxIdOnFile] = useState(false);
+  const [taxIdOnFileLast4, setTaxIdOnFileLast4] = useState<string | null>(null);
 
   // Step 3 local state
   const [jobs, setJobs] = useState<JobEntry[]>([{ ...EMPTY_JOB }]);
@@ -384,17 +412,26 @@ export default function OnboardingApplicantPage() {
         const data = await getPersonApplicationByOnboardingToken(token);
         if (cancelled) return;
         setApp(data);
+        applyTaxIdFromApplication(data);
         const intake = (data.intake_payload as any) || {};
-        setForm((f) =>
-          hydrateOnboardingFormFromIntake(
-            {
-              ...f,
-              email: data.email || cleanIntakeText(intake.email) || f.email,
-              phone: data.phone || cleanIntakeText(intake.phone) || f.phone,
-            },
-            intake,
-            "initial",
-          ),
+        const hydrated = hydrateOnboardingFormFromIntake(
+          {
+            ...EMPTY_FORM,
+            email: data.email || cleanIntakeText(intake.email) || "",
+            phone: data.phone || cleanIntakeText(intake.phone) || "",
+          },
+          intake,
+          "initial",
+        );
+        setForm(hydrated);
+        setPhoneRows(
+          phoneRowsFromIntake({
+            phone: hydrated.phone || cleanIntakeText(intake.phone) || data.phone,
+            mobile_phone: cleanIntakeText(intake.mobile_phone),
+            home_phone: cleanIntakeText(intake.home_phone),
+            work_phone: cleanIntakeText(intake.work_phone),
+            whatsapp_phone: cleanIntakeText(intake.whatsapp_phone),
+          }),
         );
         setPreviewUrl((prev) => {
           (["CDL_FRONT", "CDL_BACK"] as DocType[]).forEach((docType) => {
@@ -462,8 +499,16 @@ export default function OnboardingApplicantPage() {
             });
           }
         })();
-      } catch (e: any) {
-        if (!cancelled) setError(e?.message || "Could not load onboarding link");
+      } catch (e: unknown) {
+        if (!cancelled) {
+          if (isApplicationClosedApiError(e)) {
+            setApplicationClosed(true);
+            setApp(null);
+            setError(null);
+          } else {
+            setError(e instanceof Error ? e.message : "Could not load onboarding link");
+          }
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -475,8 +520,15 @@ export default function OnboardingApplicantPage() {
   const sources = useMemo(() => (intake.field_sources || {}) as Record<string, any>, [intake]);
   const edited = useMemo(() => (intake.user_edited_fields || {}) as Record<string, boolean>, [intake]);
 
+  function applyTaxIdFromApplication(data: PersonApplication) {
+    const onFile = !!data.tax_id_on_file;
+    setTaxIdOnFile(onFile);
+    setTaxIdOnFileLast4(onFile ? data.tax_id_last4?.trim() || null : null);
+  }
+
   function handlePhoneApplicationUpdated(data: PersonApplication) {
     setApp(data);
+    applyTaxIdFromApplication(data);
     const { dlState: nextDlState } = applyApplicationDlRefresh(data, token, setPreviewUrl);
     setDlState(nextDlState);
     const extract = (data.intake_payload as Record<string, unknown> | undefined)?.license_extract_status;
@@ -629,6 +681,7 @@ export default function OnboardingApplicantPage() {
       const resetApp = await resetPersonApplicationDraft({ appId: app.id, onboardingToken: token });
       const intake = (resetApp.intake_payload as Record<string, any>) || {};
       setApp(resetApp);
+      applyTaxIdFromApplication(resetApp);
       setForm(hydrateOnboardingFormFromIntake({ ...EMPTY_FORM }, intake, "initial"));
       setJobs([{ ...EMPTY_JOB }]);
       setRefs([{ ...EMPTY_REF }, { ...EMPTY_REF }]);
@@ -679,6 +732,11 @@ export default function OnboardingApplicantPage() {
     return `Please upload both sides of your driver license and complete all license detail fields before continuing. Missing: ${missing.join(", ")}.`;
   }
 
+  function taxIdSatisfied(): boolean {
+    if (taxIdOnFile) return true;
+    return (form.ssn || "").replace(/\D/g, "").length === 9;
+  }
+
   function canProceedStep1(): boolean {
     const trim = (s: string) => (s || "").trim();
     const cc = trim(form.address_country).toUpperCase();
@@ -692,11 +750,12 @@ export default function OnboardingApplicantPage() {
       trim(form.first_name).length > 0 &&
       trim(form.last_name).length > 0 &&
       trim(form.email).length > 0 &&
-      trim(form.phone).length > 0 &&
+      firstNonEmptyPhone(phoneRows).length > 0 &&
       trim(form.address_street).length > 0 &&
       trim(form.address_city).length > 0 &&
       (trim(form.address_region).length > 0 || hasPostalOrZip) &&
-      trim(form.address_country).length > 0
+      trim(form.address_country).length > 0 &&
+      taxIdSatisfied()
     );
   }
 
@@ -705,7 +764,7 @@ export default function OnboardingApplicantPage() {
     if (!(form.first_name || "").trim()) missing.push("First Name");
     if (!(form.last_name || "").trim()) missing.push("Last Name");
     if (!(form.email || "").trim()) missing.push("Email");
-    if (!(form.phone || "").trim()) missing.push("Phone");
+    if (!firstNonEmptyPhone(phoneRows)) missing.push("Phone");
     if (!(form.address_street || "").trim()) missing.push("Street Address");
     if (!(form.address_city || "").trim()) missing.push("City");
     const cc = (form.address_country || "").trim().toUpperCase();
@@ -725,6 +784,7 @@ export default function OnboardingApplicantPage() {
       );
     }
     if (!(form.address_country || "").trim()) missing.push("Country");
+    if (!taxIdSatisfied()) missing.push("SSN or SIN (9 digits)");
     return `Please complete all required personal information fields before continuing. Missing: ${missing.join(", ")}.`;
   }
 
@@ -775,7 +835,7 @@ export default function OnboardingApplicantPage() {
     try {
       const payload = mergeIntakeForSave(
         ((app.intake_payload as any) || {}) as Record<string, unknown>,
-        form,
+        { ...form, phone: firstNonEmptyPhone(phoneRows) },
         {
           jobs,
           refs,
@@ -783,14 +843,16 @@ export default function OnboardingApplicantPage() {
           agree_background_check: agree2,
           agree_dot_compliance: agree3,
           onboarding_step: nextStep,
+          ...applicantIntakePhonesFromRows(phoneRows),
         },
       );
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
+      applyTaxIdFromApplication(updated);
       setStep(nextStep);
       window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e: any) {
-      setError(e?.message || "Failed to save. Please try again.");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Failed to save. Please try again."));
     } finally {
       setSaving(false);
     }
@@ -804,21 +866,23 @@ export default function OnboardingApplicantPage() {
     try {
       const payload = mergeIntakeForSave(
         ((app.intake_payload as any) || {}) as Record<string, unknown>,
-        form,
+        { ...form, phone: firstNonEmptyPhone(phoneRows) },
         {
           jobs,
           refs,
           agree_info_accurate: agree1,
           agree_background_check: agree2,
           agree_dot_compliance: agree3,
+          ...applicantIntakePhonesFromRows(phoneRows),
         },
       );
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
+      applyTaxIdFromApplication(updated);
       setSubmitted(updated.status === "SUBMITTED" || updated.status === "APPROVED");
       setDocumentResumeActive(!!(updated as { document_resume_active?: boolean }).document_resume_active);
-    } catch (e: any) {
-      setError(e?.message || "Submit failed");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Submit failed"));
     } finally {
       setSaving(false);
     }
@@ -829,6 +893,13 @@ export default function OnboardingApplicantPage() {
   function setRef(i: number, key: keyof RefEntry, val: string) { setRefs(r => r.map((x, idx) => idx === i ? { ...x, [key]: val } : x)); }
 
   if (loading) return <div className="min-h-screen bg-gray-900 flex items-center justify-center text-gray-400">Loading…</div>;
+  if (applicationClosed) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
+        <p className="text-center text-lg text-gray-200">This application is closed.</p>
+      </div>
+    );
+  }
 
   const isDriver = (app?.application_type || "DRIVER") === "DRIVER";
   const appTitle = isDriver ? "Driver Onboarding" : `${app?.application_type || "Application"} Application`;
@@ -869,7 +940,6 @@ export default function OnboardingApplicantPage() {
       const payload = {
         first_name: form.first_name,
         last_name: form.last_name,
-        phone: form.phone,
         email: form.email,
         address_street: form.address_street,
         address_city: form.address_city,
@@ -878,11 +948,12 @@ export default function OnboardingApplicantPage() {
         zip_code: form.zip_code,
         address_country: form.address_country,
         notes: form.notes,
+        ...applicantIntakePhonesFromRows(phoneRows),
       };
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
-    } catch (e: any) {
-      setError(e?.message || "Failed to save.");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Failed to save."));
     } finally {
       setSaving(false);
     }
@@ -902,7 +973,6 @@ export default function OnboardingApplicantPage() {
       const payload = {
         first_name: form.first_name,
         last_name: form.last_name,
-        phone: form.phone,
         email: form.email,
         address_street: form.address_street,
         address_city: form.address_city,
@@ -911,12 +981,14 @@ export default function OnboardingApplicantPage() {
         zip_code: form.zip_code,
         address_country: form.address_country,
         notes: form.notes,
+        ...applicantIntakePhonesFromRows(phoneRows),
       };
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
       setApp(updated);
+      applyTaxIdFromApplication(updated);
       setSubmitted(true);
-    } catch (e: any) {
-      setError(e?.message || "Submit failed");
+    } catch (e: unknown) {
+      setError(userFacingErrorMessage(e, "Submit failed"));
     } finally {
       setSaving(false);
     }
@@ -945,9 +1017,18 @@ export default function OnboardingApplicantPage() {
               <Field label="Email">
                 <input className={`${inp} ${showValidationStep1 && !(form.email || "").trim() ? inpErr : ""}`} type="email" value={form.email} onChange={e => setF("email", e.target.value)} placeholder="you@email.com" />
               </Field>
-              <Field label="Phone">
-                <input className={`${inp} ${showValidationStep1 && !(form.phone || "").trim() ? inpErr : ""}`} type="tel" value={form.phone} onChange={e => setF("phone", e.target.value)} placeholder="(555) 000-0000" />
-              </Field>
+              <div className="col-span-2">
+                <PersonPhoneNumbersEditor
+                  rows={phoneRows}
+                  onChange={setPhoneRows}
+                  label="Phone numbers"
+                  showValidation={showValidationStep1}
+                  inputClassName={inp}
+                  selectClassName={sel}
+                  addButtonClassName="text-sm font-medium text-orange-400 hover:underline"
+                  removeButtonClassName="text-sm text-red-400 hover:underline"
+                />
+              </div>
               <div className="col-span-2">
                 <Field label="Street Address">
                   <input className={`${inp} ${showValidationStep1 && !(form.address_street || "").trim() ? inpErr : ""}`} value={form.address_street} onChange={e => setF("address_street", e.target.value)} placeholder="Street Address" />
@@ -1204,8 +1285,16 @@ export default function OnboardingApplicantPage() {
                 <Field label="Date of Birth">
                   <input className={`${inp} ${dlReviewAccent(sources.date_of_birth, edited.date_of_birth, form.date_of_birth)}`} type="date" value={form.date_of_birth} onChange={e => setF("date_of_birth", e.target.value)} />
                 </Field>
-                <Field label="SSN (last 4 optional)">
-                  <input className={inp} value={form.ssn} onChange={e => setF("ssn", e.target.value)} placeholder="XXX-XX-XXXX" />
+                <Field label={taxIdOnFile ? "SSN" : "SSN (required)"}>
+                  <input
+                    className={`${inp} ${showValidationStep1 && !taxIdSatisfied() ? inpErr : ""}`}
+                    value={form.ssn}
+                    onChange={e => setF("ssn", e.target.value)}
+                    placeholder="XXX-XX-XXXX"
+                  />
+                  {taxIdOnFile && taxIdOnFileLast4 && !(form.ssn || "").trim() ? (
+                    <p className="mt-1 text-xs text-gray-400">On file: •••-••-{taxIdOnFileLast4.replace(/\D/g, "").slice(-4)}</p>
+                  ) : null}
                 </Field>
                 <Field label="Nationality">
                   <input className={inp} value={form.nationality} onChange={e => setF("nationality", e.target.value)} placeholder="e.g. US Citizen" />
@@ -1234,9 +1323,18 @@ export default function OnboardingApplicantPage() {
                 <Field label="Email">
                   <input className={`${inp} ${showValidationStep1 && !(form.email || "").trim() ? inpErr : ""}`} type="email" value={form.email} onChange={e => setF("email", e.target.value)} placeholder="you@email.com" />
                 </Field>
-                <Field label="Phone">
-                  <input className={`${inp} ${showValidationStep1 && !(form.phone || "").trim() ? inpErr : ""}`} type="tel" value={form.phone} onChange={e => setF("phone", e.target.value)} placeholder="(555) 000-0000" />
-                </Field>
+                <div className="col-span-2">
+                  <PersonPhoneNumbersEditor
+                    rows={phoneRows}
+                    onChange={setPhoneRows}
+                    label="Phone numbers"
+                    showValidation={showValidationStep1}
+                    inputClassName={inp}
+                    selectClassName={sel}
+                    addButtonClassName="text-sm font-medium text-orange-400 hover:underline"
+                    removeButtonClassName="text-sm text-red-400 hover:underline"
+                  />
+                </div>
                 <div className="col-span-2">
                   <Field label="Street Address">
                     <input className={`${inp} ${showValidationStep1 && !(form.address_street || "").trim() ? inpErr : ""}`} value={form.address_street} onChange={e => setF("address_street", e.target.value)} placeholder="Street Address" />

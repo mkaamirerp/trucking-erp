@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { PLATFORM } from "../routes";
+import PlatformAdminUnlockForm from "../components/PlatformAdminUnlockForm";
 import PlatformUnlockLoginForm from "../components/PlatformUnlockLoginForm";
 
 export default function PlatformUnlockLoginPage() {
@@ -12,6 +13,7 @@ export default function PlatformUnlockLoginPage() {
         <h1 className="text-xl font-semibold text-white tracking-tight mt-2">Testing: unlock login</h1>
       </div>
       <PlatformUnlockLoginForm />
+      <PlatformAdminUnlockForm />
     </div>
   );
 }

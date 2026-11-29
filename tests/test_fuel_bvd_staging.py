@@ -38,7 +38,7 @@ from app.services.fuel_bvd_stage import (
     process_stage_to_permanent,
 )
 from app.services.fuel_source_duplicate_gate import FUEL_DUPLICATE_EXACT, sha256_hex
-from tests.support.integration_isolation import require_integration_tenant_database_url
+from tests.support.integration_isolation import require_integration_tenant_database_url, integration_tenant_slug
 
 REPO = Path(__file__).resolve().parents[1]
 BVD_PDF = REPO / "docs" / "fixtures" / "fuel" / "BVD_invoice_972201.pdf"
@@ -158,7 +158,7 @@ async def test_upload_creates_stage_zero_fuel_bvd(monkeypatch: pytest.MonkeyPatc
         stage_id, count, status, reused = await create_bvd_import_stage_from_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf_bytes,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="staging_test",
@@ -176,7 +176,7 @@ async def test_upload_creates_stage_zero_fuel_bvd(monkeypatch: pytest.MonkeyPatc
         assert stage.source_storage_ref == stored_keys[0]
 
         await discard_bvd_import_stage(
-            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug="pytest", stage_id=stage_id
+            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug=integration_tenant_slug(), stage_id=stage_id
         )
 
     await engine.dispose()
@@ -206,18 +206,18 @@ async def test_discard_then_reupload_same_pdf(monkeypatch: pytest.MonkeyPatch) -
         s1, *_ = await create_bvd_import_stage_from_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="staging_test",
         )
         await discard_bvd_import_stage(
-            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug="pytest", stage_id=s1
+            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug=integration_tenant_slug(), stage_id=s1
         )
         s2, count, status, reused = await create_bvd_import_stage_from_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="staging_test",
@@ -227,7 +227,7 @@ async def test_discard_then_reupload_same_pdf(monkeypatch: pytest.MonkeyPatch) -
         assert reused is False
         assert s2 != s1
         await discard_bvd_import_stage(
-            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug="pytest", stage_id=s2
+            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug=integration_tenant_slug(), stage_id=s2
         )
 
     await engine.dispose()
@@ -257,7 +257,7 @@ async def test_active_stage_duplicate_reuses_stage_id(monkeypatch: pytest.Monkey
         s1, c1, st1, _ = await create_bvd_import_stage_from_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="staging_test",
@@ -265,7 +265,7 @@ async def test_active_stage_duplicate_reuses_stage_id(monkeypatch: pytest.Monkey
         s2, c2, st2, reused = await create_bvd_import_stage_from_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="staging_test",
@@ -275,7 +275,7 @@ async def test_active_stage_duplicate_reuses_stage_id(monkeypatch: pytest.Monkey
         assert c1 == c2 == 24
         assert st1 == st2
         await discard_bvd_import_stage(
-            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug="pytest", stage_id=s1
+            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug=integration_tenant_slug(), stage_id=s1
         )
 
     await engine.dispose()
@@ -305,7 +305,7 @@ async def test_save_review_writes_stage_corrections_only(monkeypatch: pytest.Mon
         stage_id, *_ = await create_bvd_import_stage_from_pdf(
             session,
             tenant_id=INTEGRATION_TENANT_ID,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf_bytes,
             filename="BVD_invoice_972201.pdf",
             uploaded_by="staging_test",
@@ -338,7 +338,7 @@ async def test_save_review_writes_stage_corrections_only(monkeypatch: pytest.Mon
         )
         assert stage_corr == 1
         await discard_bvd_import_stage(
-            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug="pytest", stage_id=stage_id
+            session, tenant_id=INTEGRATION_TENANT_ID, tenant_slug=integration_tenant_slug(), stage_id=stage_id
         )
 
     await engine.dispose()

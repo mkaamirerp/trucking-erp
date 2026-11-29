@@ -23,7 +23,7 @@ from app.services.fuel_nationwide_review import process_nationwide_import_review
 from app.services.fuel_nationwide_stage import create_nationwide_import_stage_from_pdf
 from app.services.fuel_processed_read import get_processed_fuel_batch, list_processed_fuel
 from app.services.fuel_source_duplicate_gate import sha256_hex
-from tests.support.integration_isolation import require_integration_tenant_database_url
+from tests.support.integration_isolation import require_integration_tenant_database_url, integration_tenant_slug
 
 REPO = Path(__file__).resolve().parents[1]
 NW_PDF = REPO / "docs" / "fixtures" / "fuel" / "nationwide_fuel.pdf"
@@ -165,7 +165,7 @@ async def test_nationwide_demo_batch_8_canonical_totals() -> None:
         import_id, *_ = await create_nationwide_import_stage_from_pdf(
             session,
             tenant_id=TENANT_A,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="nationwide_fuel.pdf",
             uploaded_by="test",
@@ -175,7 +175,7 @@ async def test_nationwide_demo_batch_8_canonical_totals() -> None:
             tenant_id=TENANT_A,
             import_id=import_id,
             reviewed_by="test",
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
         )
         batch = await session.scalar(
             select(FuelSourceBatch).where(

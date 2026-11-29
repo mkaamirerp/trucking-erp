@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.routers import driver_onboarding as ro
+from app.routers import application_onboarding as ro
 
 
 def test_phone_step_stays_front_until_user_confirms() -> None:
@@ -52,17 +52,25 @@ def test_failed_side_is_not_confirmed() -> None:
     assert ro._dl_capture_phone_step(intake) == "FRONT"
 
 
-def test_mark_confirmed_does_not_change_preprocess_status() -> None:
+def test_point_confirmed_sets_single_key_on_side_and_alias() -> None:
     intake = {
         "files": {
-            "CDL_FRONT": {"dl_preprocess_status": "PROCESSED", "enh_file_id": "front.jpg"},
+            "CDL_FRONT": {
+                "dl_preprocess_status": "PROCESSED",
+                "storage_key": "raw.jpg",
+                "enh_file_id": "front.jpg",
+            },
+            "CDL_FRONT_PROCESSED": {"storage_key": "front.jpg", "file_id": "front.jpg"},
         }
     }
-    next_intake = ro._mark_dl_side_user_confirmed(intake, "CDL_FRONT")
-    assert next_intake["files"]["CDL_FRONT"]["dl_preprocess_status"] == "PROCESSED"
-    assert next_intake["files"]["CDL_FRONT"]["dl_user_confirmed"] is True
-    assert next_intake["files"]["CDL_FRONT"]["enh_file_id"] == "front.jpg"
-    assert intake["files"]["CDL_FRONT"].get("dl_user_confirmed") is not True
+    next_intake = ro._point_dl_side_at_confirmed_image(intake, "CDL_FRONT", "front.jpg")
+    front = next_intake["files"]["CDL_FRONT"]
+    alias = next_intake["files"]["CDL_FRONT_PROCESSED"]
+    assert front["dl_preprocess_status"] == "PROCESSED"
+    assert front["dl_user_confirmed"] is True
+    assert front["storage_key"] == front["file_id"] == front["enh_file_id"] == "front.jpg"
+    assert alias["storage_key"] == alias["file_id"] == alias["enh_file_id"] == "front.jpg"
+    assert intake["files"]["CDL_FRONT"]["storage_key"] == "raw.jpg"
 
 
 def test_replace_processed_meta_keeps_original_upload_key() -> None:
@@ -167,11 +175,6 @@ async def test_bake_manual_rotate_rewrites_processed_without_opencv(monkeypatch)
     src[0:10] = 255
     jpeg = encode_processed_jpeg(src)
 
-    class Store:
-        def read_bytes(self, key, module, slug):
-            assert key == "processed.jpg"
-            return jpeg
-
     saved: dict[str, object] = {}
 
     async def fake_save(_slug, _app_id, body, *, original_storage_key):
@@ -179,7 +182,10 @@ async def test_bake_manual_rotate_rewrites_processed_without_opencv(monkeypatch)
         saved["original_storage_key"] = original_storage_key
         return SimpleNamespace(storage_key="rotated.jpg", original_filename="rotated.jpg")
 
-    monkeypatch.setattr("app.core.storage.get_storage", lambda: Store())
+    monkeypatch.setattr(
+        "app.core.storage.read_applicant_bytes",
+        lambda key, module, slug: jpeg if key == "processed.jpg" else b"",
+    )
     monkeypatch.setattr("app.core.storage.save_applicant_dl_processed_bytes", fake_save)
     monkeypatch.setattr(
         "app.services.applicant_dl_preprocess.run_applicant_dl_opencv",

@@ -1,6 +1,7 @@
 """
 GET   /api/v1/me               — current user identity + theme
 PATCH /api/v1/me/preferences   — update per-user preferences (theme)
+GET   /api/v1/me/owner-address — the signed-in OWNER's own address (for "Same as owner address" in company setup)
 """
 from __future__ import annotations
 
@@ -11,9 +12,9 @@ from sqlalchemy import select
 from app.core.database import get_db
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformCompanyProfile, PlatformTenant, PlatformUser
+from app.models.platform import PlatformTenant
+from app.services.company_profile import fetch_company_profile
 from app.models.tenant_auth import TenantUser
-from app.services.tenant_auth_constants import tenant_uses_tenant_db_auth
 
 router = APIRouter(prefix="/api/v1", tags=["Auth"])
 
@@ -29,43 +30,10 @@ VALID_THEMES: frozenset[str] = frozenset({"dark", "dark-blue"})
 # ---------------------------------------------------------------------------
 
 def _account_setup_missing(tenant: PlatformTenant | None) -> tuple[bool, list[str], str | None]:
-    """
-    Returns (requires_setup, missing_fields, country_code)
-    """
+    """Returns (requires_setup, missing_fields, country_code). Company setup is optional, so it never gates."""
     if not tenant:
         return True, ["tenant_not_found"], None
-
-    profile: PlatformCompanyProfile | None = tenant.company_profile
-    country = (tenant.country_code or "").upper() or None
-
-    missing: list[str] = []
-    if not profile:
-        return True, ["company_profile"], country
-
-    def _require(label: str, value: str | None) -> None:
-        if not value or not str(value).strip():
-            missing.append(label)
-
-    address_fields = [
-        profile.address_street,
-        profile.address_city,
-        profile.address_region,
-        profile.address_postal,
-        profile.address_country,
-    ]
-    if not all(address_fields):
-        missing.append("company_address")
-
-    if country == "US":
-        _require("mc_number", profile.mc_number)
-        _require("usdot_number", profile.usdot_number)
-        _require("w9_upload", profile.w9_storage_key)
-    elif country == "CA":
-        _require("cvor_number", profile.cvor_number)
-        _require("hst_number", profile.hst_number)
-
-    requires_setup = bool(missing)
-    return requires_setup, missing, country
+    return False, [], (tenant.country_code or "").upper() or None
 
 
 def _resolve_theme(current: CurrentUser) -> str:
@@ -99,16 +67,16 @@ async def get_me(
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
 
     company_profile = None
-    if tenant and tenant.company_profile:
-        p = tenant.company_profile
+    p = await fetch_company_profile(int(tenant.id)) if tenant else None
+    if p is not None:
         company_profile = {
             "legal_name": p.legal_name,
             "address": {
-                "street": p.address_street,
-                "city": p.address_city,
-                "region": p.address_region,
-                "postal": p.address_postal,
-                "country": p.address_country,
+                "street": p.address_street or "",
+                "city": p.address_city or "",
+                "region": p.address_region or "",
+                "postal": p.address_postal or "",
+                "country": p.address_country or "",
             },
         }
 
@@ -122,6 +90,23 @@ async def get_me(
         "tenant_slug": tenant.slug if tenant else None,
         "company_profile": company_profile,
         "theme": _resolve_theme(user),
+    }
+
+
+@router.get("/me/owner-address")
+async def get_me_owner_address(current: CurrentUser = Depends(get_current_user)) -> dict:
+    """Only the workspace owner gets an address back; everyone else gets blanks."""
+    person = current.person
+    owner_uid = (getattr(current.tenant, "owner_person_user_id", None) or "").strip()
+    blank = {"street": "", "city": "", "region": "", "postal": "", "country": ""}
+    if person is None or not owner_uid or str(person.user_id).strip() != owner_uid:
+        return blank
+    return {
+        "street": person.street_address or "",
+        "city": person.city or "",
+        "region": person.region or "",
+        "postal": person.postal_code or "",
+        "country": (person.country or "")[:2].upper(),
     }
 
 
@@ -145,38 +130,22 @@ async def patch_me_preferences(
             detail=f"Invalid theme '{body.theme}'. Valid values: {sorted(VALID_THEMES)}",
         )
 
-    mode = getattr(current.tenant, "tenant_auth_mode", None) or "platform"
-
-    if tenant_uses_tenant_db_auth(mode) and current.tenant_user is not None:
-        # Tenant-auth-mode: theme lives on TenantUser in the tenant DB.
-        # Re-fetch within a writable session — the tenant_user on CurrentUser
-        # was loaded in a separate session inside get_current_user.
-        async for tdb in open_tenant_session_by_id(current.tenant_id):
-            tu = await tdb.scalar(
-                select(TenantUser).where(
-                    TenantUser.tenant_id == current.tenant_id,
-                    TenantUser.id == int(current.tenant_user.id),
-                )
+    # Theme lives on the person's login in the company database. Re-fetch within a writable session:
+    # the tenant_user on CurrentUser was loaded in a separate session inside get_current_user.
+    async for tdb in open_tenant_session_by_id(current.tenant_id):
+        tu = await tdb.scalar(
+            select(TenantUser).where(
+                TenantUser.tenant_id == current.tenant_id,
+                TenantUser.id == int(current.tenant_user.id),
             )
-            if not tu:
-                raise HTTPException(
-                    status_code=status.HTTP_404_NOT_FOUND,
-                    detail="User not found",
-                )
-            tu.theme = body.theme
-            await tdb.commit()
-            break
-    else:
-        # Platform-auth-mode: theme lives on PlatformUser in the platform DB.
-        puser = await db.scalar(
-            select(PlatformUser).where(PlatformUser.id == str(current.user.id))
         )
-        if not puser:
+        if not tu:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="User not found",
             )
-        puser.theme = body.theme
-        await db.commit()
+        tu.theme = body.theme
+        await tdb.commit()
+        break
 
     return {"theme": body.theme}

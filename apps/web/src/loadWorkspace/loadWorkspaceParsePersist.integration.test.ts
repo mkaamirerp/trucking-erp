@@ -138,12 +138,12 @@ describe("parse → manual edit → re-parse → persist", () => {
       hydrationReviewNotes: [],
     };
     const params = buildLoadPersistParamsAfterParseApply(workspaceAtReparse, res, summary, {
-      driverId: 42,
+      personId: 42,
       truckId: 7,
       trailerAssetId: 3,
     });
     expect(params.rate).toBe("1500");
-    expect(params.driverId).toBe(42);
+    expect(params.personId).toBe(42);
 
     const updateDraft = vi.fn().mockImplementation(async (_id: string, body: { draft_json: Record<string, unknown> }) => ({
       concurrency_version: 2,
@@ -156,12 +156,12 @@ describe("parse → manual edit → re-parse → persist", () => {
       summary,
       workspaceAtParseStart: workspaceAtReparse,
       status: "draft",
-      seed: { driverId: 42, truckId: 7, trailerAssetId: 3 },
+      seed: { personId: 42, truckId: 7, trailerAssetId: 3 },
       updateDraft,
       buildDraftJson: buildWorkspaceDraftJson,
     });
     expect(saved.draft_json?.rate).toBe("1500");
-    expect(saved.draft_json?.driverId).toBe(42);
+    expect(saved.draft_json?.personId).toBe(42);
 
     const reopened = workspaceFieldsFromDraftJson(saved.draft_json ?? {});
     expect(reopened.rate).toBe("1500");
@@ -310,7 +310,7 @@ describe("parse → manual edit → re-parse → persist", () => {
       brokerLoadReference: "101",
       loadReferences: [{ kind: "po_number", value: "556", label: "PO #" }],
       rate: "1500",
-      driverId: 10,
+      personId: 10,
       truckId: 20,
       trailerAssetId: 30,
     };
@@ -356,7 +356,7 @@ describe("parse → manual edit → re-parse → persist", () => {
       workspaceAtReparse,
       reparseRes,
       second.summary,
-      { driverId: 10, truckId: 20, trailerAssetId: 30 },
+      { personId: 10, truckId: 20, trailerAssetId: 30 },
     );
     const draftJson = buildWorkspaceDraftJson({ ...merged, status: "draft" });
     expect(draftJson.brokerId).toBe(99);
@@ -365,7 +365,7 @@ describe("parse → manual edit → re-parse → persist", () => {
     expect(draftJson.brokerLoadReference).toBe("101");
     expect(draftJson.loadReferences).toEqual([{ kind: "po_number", value: "556", label: "PO #" }]);
     expect(draftJson.rate).toBe("1500");
-    expect(draftJson.driverId).toBe(10);
+    expect(draftJson.personId).toBe(10);
     expect(draftJson.truckId).toBe(20);
     expect(draftJson.trailerAssetId).toBe(30);
 
@@ -386,7 +386,7 @@ describe("parse → manual edit → re-parse → persist", () => {
         palletCaseCount: "",
         customsBrokerId: null,
         existingInternalNotes: "",
-        driverId: 10,
+        personId: 10,
         truckId: 20,
         trailerAssetId: 30,
       },
@@ -401,7 +401,7 @@ describe("parse → manual edit → re-parse → persist", () => {
       brokerContactId: 5,
       brokerLoadReference: "101",
       rate: "1500",
-      driverId: 10,
+      personId: 10,
       truckId: 20,
       trailerAssetId: 30,
     });
@@ -409,7 +409,7 @@ describe("parse → manual edit → re-parse → persist", () => {
 
     const displayFields = workspaceFieldsFromLoadPersistParams(merged, {
       status: "draft",
-      driverId: 10,
+      personId: 10,
       truckId: 20,
       trailerAssetId: 30,
     });

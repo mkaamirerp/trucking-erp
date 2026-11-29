@@ -215,7 +215,7 @@ class FuelTransactionOut(BaseModel):
     merchant_network: str | None = None
     provider_raw: dict[str, Any] = Field(default_factory=dict)
     truck_id: int | None = None
-    driver_id: int | None = None
+    person_id: int | None = None
     owner_operator_payee_id: int | None = None
     classification: str | None = None
     financial_responsibility: str | None = None
@@ -984,7 +984,7 @@ class FuelProcessedOperationalTransactionOut(BaseModel):
     unit_number_snapshot: str | None = None
     card_or_account_id: str | None = None
     driver_name_snapshot: str | None = None
-    driver_id: int | None = None
+    person_id: int | None = None
     truck_id: int | None = None
     owner_operator_payee_id: int | None = None
 
@@ -1191,7 +1191,7 @@ def fuel_transaction_to_operational_out(txn: Any) -> FuelProcessedOperationalTra
         unit_number_snapshot=txn.unit_number_snapshot,
         card_or_account_id=txn.card_or_account_id,
         driver_name_snapshot=txn.driver_name_snapshot,
-        driver_id=txn.driver_id,
+        person_id=txn.person_id,
         truck_id=txn.truck_id,
         owner_operator_payee_id=txn.owner_operator_payee_id,
         city=txn.city,

@@ -37,11 +37,11 @@ from app.constants.trip_dispatch import (
     TRIP_LOAD_STATUS_WITHIN_ACTIVE,
 )
 from app.models.broker import Broker, BrokerContact
-from app.models.driver import Driver
 from app.models.customs_broker import CustomsBroker, LoadCustomsSnapshot
 from app.models.load import Load, LoadNote, LoadStop, LoadStopAction
 from app.models.load_commercial_evidence import LoadCommercialEvidence
 from app.models.future_movement_plan import FutureMovementPlanLoad
+from app.models.person import Person
 from app.models.trip import Trip, TripLoad
 from app.core.concurrency.conflicts import load_version_conflict_exception
 from app.schemas.load import LoadCreate, LoadResponse, LoadUpdate, LoadStopCreate, ALLOWED_STATUSES
@@ -61,6 +61,7 @@ from app.services.trips import (
     _trip_load_is_open_planned_clause,
     close_open_trip_load_memberships_for_commercial_cancel,
 )
+from app.services.people_directory.read_models import overlay_nested_drivers_on_load_responses, trip_driver_display_name, trip_driver_display_name_from_join
 from app.utils.pagination import paginate
 
 # Commercial money fields audited on PATCH (Issue 26).
@@ -669,7 +670,6 @@ async def get_load(db: AsyncSession, tenant_id: int, load_id: int) -> Load | Non
     result = await db.execute(
         select(Load)
         .options(
-            selectinload(Load.driver),
             selectinload(Load.broker),
             selectinload(Load.broker_contact),
             selectinload(Load.customs_broker),
@@ -698,7 +698,7 @@ async def list_loads(
     db: AsyncSession,
     tenant_id: int,
     statuses: Iterable[str] | None = None,
-    driver_id: int | None = None,
+    person_id: int | None = None,
     broker_id: int | None = None,
     truck_id: int | None = None,
     trailer_id: int | None = None,
@@ -709,7 +709,6 @@ async def list_loads(
     stmt = (
         select(Load)
         .options(
-            selectinload(Load.driver),
             selectinload(Load.broker),
             selectinload(Load.broker_contact),
             selectinload(Load.customs_broker),
@@ -736,8 +735,8 @@ async def list_loads(
                 Load.trip_number.ilike(pat),
             )
         )
-    if driver_id:
-        stmt = stmt.where(Load.driver_id == driver_id)
+    if person_id:
+        stmt = stmt.where(Load.person_id == person_id)
     if broker_id:
         stmt = stmt.where(Load.broker_id == broker_id)
     if truck_id:
@@ -789,12 +788,6 @@ def _dispatch_unassigned_pickup_order_clauses(pickup_subq):
     )
 
 
-def trip_driver_display_name(first_name: str | None, last_name: str | None) -> str | None:
-    """Read-model label for a Trip's driver. Does not write Load assignment columns."""
-    name = " ".join(part for part in ((first_name or "").strip(), (last_name or "").strip()) if part)
-    return name or None
-
-
 async def _open_membership_trip_map(
     db: AsyncSession,
     tenant_id: int,
@@ -810,8 +803,9 @@ async def _open_membership_trip_map(
                 TripLoad.load_id,
                 Trip.id,
                 Trip.trip_number,
-                Driver.first_name,
-                Driver.last_name,
+                Trip.person_id,
+                Person.first_name,
+                Person.last_name,
             )
             .select_from(TripLoad)
             .join(
@@ -819,8 +813,11 @@ async def _open_membership_trip_map(
                 and_(Trip.tenant_id == TripLoad.tenant_id, Trip.id == TripLoad.trip_id),
             )
             .outerjoin(
-                Driver,
-                and_(Driver.tenant_id == Trip.tenant_id, Driver.id == Trip.driver_id),
+                Person,
+                and_(
+                    Person.tenant_id == Trip.tenant_id,
+                    Person.id == Trip.person_id,
+                ),
             )
             .where(
                 TripLoad.tenant_id == tenant_id,
@@ -831,13 +828,19 @@ async def _open_membership_trip_map(
         )
     ).all()
     out: dict[int, tuple[int, str, str | None]] = {}
-    for load_id, trip_id, trip_number, first_name, last_name in rows:
+    for load_id, trip_id, trip_number, driver_person_id, p_first, p_last in rows:
         lid = int(load_id)
         if lid not in out:
             out[lid] = (
                 int(trip_id),
                 str(trip_number or ""),
-                trip_driver_display_name(first_name, last_name),
+                trip_driver_display_name_from_join(
+                    driver_person_id=int(driver_person_id) if driver_person_id is not None else None,
+                    driver_first=None,
+                    driver_last=None,
+                    person_first=p_first,
+                    person_last=p_last,
+                ),
             )
     return out
 
@@ -854,8 +857,9 @@ async def _latest_closed_membership_trip_map(
                 TripLoad.load_id,
                 Trip.id,
                 Trip.trip_number,
-                Driver.first_name,
-                Driver.last_name,
+                Trip.person_id,
+                Person.first_name,
+                Person.last_name,
             )
             .select_from(TripLoad)
             .join(
@@ -863,8 +867,11 @@ async def _latest_closed_membership_trip_map(
                 and_(Trip.tenant_id == TripLoad.tenant_id, Trip.id == TripLoad.trip_id),
             )
             .outerjoin(
-                Driver,
-                and_(Driver.tenant_id == Trip.tenant_id, Driver.id == Trip.driver_id),
+                Person,
+                and_(
+                    Person.tenant_id == Trip.tenant_id,
+                    Person.id == Trip.person_id,
+                ),
             )
             .where(
                 TripLoad.tenant_id == tenant_id,
@@ -875,15 +882,34 @@ async def _latest_closed_membership_trip_map(
         )
     ).all()
     out: dict[int, tuple[int, str, str | None]] = {}
-    for load_id, trip_id, trip_number, first_name, last_name in rows:
+    for load_id, trip_id, trip_number, driver_person_id, p_first, p_last in rows:
         lid = int(load_id)
         if lid not in out:
             out[lid] = (
                 int(trip_id),
                 str(trip_number or ""),
-                trip_driver_display_name(first_name, last_name),
+                trip_driver_display_name_from_join(
+                    driver_person_id=int(driver_person_id) if driver_person_id is not None else None,
+                    driver_first=None,
+                    driver_last=None,
+                    person_first=p_first,
+                    person_last=p_last,
+                ),
             )
     return out
+
+
+async def _load_conflict_server_snapshot_json(
+    db: AsyncSession,
+    tenant_id: int,
+    current_load: Load | None,
+) -> dict | None:
+    """Version-conflict payload: LoadResponse with People overlay on nested driver contact."""
+    if current_load is None:
+        return None
+    resp = LoadResponse.model_validate(current_load)
+    overlaid = await overlay_nested_drivers_on_load_responses(db, tenant_id, [resp])
+    return overlaid[0].model_dump(mode="json")
 
 
 async def _open_planned_trip_map(
@@ -946,7 +972,7 @@ async def enrich_load_responses(
         if lid in fmp:
             updates["open_future_movement_plan_id"] = fmp[lid]
         enriched.append(resp.model_copy(update=updates) if updates else resp)
-    return enriched
+    return await overlay_nested_drivers_on_load_responses(db, tenant_id, enriched)
 
 
 async def list_dispatch_unassigned_loads(
@@ -971,7 +997,6 @@ async def list_dispatch_unassigned_loads(
     stmt = (
         select(Load)
         .options(
-            selectinload(Load.driver),
             selectinload(Load.broker),
             selectinload(Load.stops),
             selectinload(Load.customs_broker),
@@ -1325,7 +1350,7 @@ async def update_load(
 
     expected = payload.expected_concurrency_version
     old_status = (load.status or "").strip().lower()
-    old_driver_id = load.driver_id
+    old_person_id = load.person_id
     old_customs_broker_id = load.customs_broker_id
     data = _load_data_from_payload(payload)
     _fill_customer_rate_from_rc(
@@ -1388,7 +1413,7 @@ async def update_load(
     if result.rowcount != 1:
         await db.rollback()
         current_load = await get_load(db, tenant_id, load_id)
-        server_snapshot = LoadResponse.model_validate(current_load).model_dump(mode="json") if current_load else None
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected,
@@ -1450,7 +1475,7 @@ async def update_load(
     # Duplicate-event policy:
     # - Emit semantic events for status/assignment/customs broker changes.
     # - Emit `load_updated` only for residual diffs not fully explained by semantic events.
-    semantic_keys = {"status", "driver_id", "customs_broker_id"}
+    semantic_keys = {"status", "person_id", "customs_broker_id"}
     residual_changed = {k: v for k, v in changed.items() if k not in semantic_keys}
 
     if residual_changed:
@@ -1525,7 +1550,7 @@ async def update_load(
                 best_effort=False,
             )
 
-    if old_driver_id != out.driver_id:
+    if old_person_id != out.person_id:
         await _write_load_audit(
             db,
             tenant_id=tenant_id,
@@ -1536,7 +1561,7 @@ async def update_load(
             request_id=request_id,
             correlation_id=corr,
             source=source,
-            changed_fields={"driver_id": {"before": old_driver_id, "after": out.driver_id}},
+            changed_fields={"person_id": {"before": old_person_id, "after": out.person_id}},
             best_effort=False,
         )
 
@@ -1736,11 +1761,7 @@ async def cancel_load(
         if current_load and (current_load.status or "").strip().lower() == LOAD_COMMERCIAL_STATUS_CANCELLED:
             replay = await get_load(db, tenant_id, load_id)
             return replay if replay is not None else current_load
-        server_snapshot = (
-            LoadResponse.model_validate(current_load).model_dump(mode="json")
-            if current_load
-            else None
-        )
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected_concurrency_version,
@@ -1807,7 +1828,6 @@ async def list_loads_for_board(
     stmt = (
         select(Load)
         .options(
-            selectinload(Load.driver),
             selectinload(Load.broker),
             selectinload(Load.broker_contact),
             selectinload(Load.customs_broker),
@@ -1904,7 +1924,7 @@ async def mark_load_ready(
     if result.rowcount != 1:
         await db.rollback()
         current_load = await get_load(db, tenant_id, load_id)
-        server_snapshot = LoadResponse.model_validate(current_load).model_dump(mode="json") if current_load else None
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected_concurrency_version,
@@ -2065,7 +2085,7 @@ async def confirm_load_customs_document_snapshot(
     if result.rowcount != 1:
         await db.rollback()
         current_load = await get_load(db, tenant_id, load_id)
-        server_snapshot = LoadResponse.model_validate(current_load).model_dump(mode="json") if current_load else None
+        server_snapshot = await _load_conflict_server_snapshot_json(db, tenant_id, current_load)
         raise load_version_conflict_exception(
             load_id=load_id,
             client_version=expected_concurrency_version,

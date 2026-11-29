@@ -1,0 +1,47 @@
+---
+description: WINDOWS LAPTOP ONLY (repo at C:\ERP\trucking-erp-local) — Dispatch line folder, branch, ports. Ignore on EC2 or any other machine.
+alwaysApply: false
+---
+
+# Parallel agents and local development — Windows laptop only
+
+> **Applies only when the repo is at `C:\ERP\trucking-erp-local` on the owner's Windows laptop.** Anywhere else (EC2, other machines): ignore this file.
+
+This worktree is the **Dispatch** line on the owner’s Windows laptop. These rules stop collisions with other branches and shared runtime. They **complement** `AGENTS.md` and the other rules here. They do not weaken any STOP / tenant / migration / deploy gate.
+
+## One agent = one folder = one branch
+
+| Item | Value |
+|------|--------|
+| Branch | `Dispatch` (push only to `origin/Dispatch` when the task authorizes) |
+| Folder (Windows) | `C:\ERP\trucking-erp-local` |
+
+- Work only in this folder on this branch. Never edit, commit in, or switch branches in another agent’s checkout without owner instruction.
+- Never work on `main`. Never push to `main`. Merging into `main` happens only after the owner approves.
+- The owner’s task names the branch to push to; that **overrides** the default `gpt-review` branch in `core.mdc` when they conflict.
+- Commit and push only when the task explicitly authorizes it. Report the **full 40-character commit hash**.
+
+## Local stack: do not touch what is not yours
+
+- Never edit `C:\ERP\Truck_erp\local.env` or reconfigure containers without owner approval. Rebuild and restart this line's stack after every code change (`core.mdc`) — no approval needed.
+- Local site for this line: **`http://demo.localhost:8080`** (API **8000**, nginx **8080**, Postgres **5433** on this laptop).
+- If you start anything for a proof or test, clean up only what you started, and report what you stopped.
+
+## Tests and data
+
+- Never use `tenant_demo` on EC2 or shared demo hosts for disposable test runs; on this laptop, follow the task’s DB policy.
+- Do not run tests, browsers or heavy builds on the EC2 demo server.
+- A passing isolated test is not proof of done. Check the real end-to-end flow (real login, real API, no mocked responses) and say exactly what you checked.
+
+## Hooks and checks
+
+- Never use `git commit --no-verify`, and never skip or disable a hook or check. If a hook blocks a commit, STOP and report the exact error to the owner.
+- **Never set `TRUCKERP_PROTECTED_APPROVED` yourself; only the owner approves protected-path commits.**
+
+## Scope
+
+- Do not change files outside your module (for example Fuel, shared config such as `vite.config.ts`, shared test helpers) to make your task work. If you think you must, STOP and send a scope report first (`AGENTS.md`).
+
+## Secrets
+
+- Never write passwords, tokens or keys into code, docs, logs, screenshots or commit messages. If the owner pastes a password into chat, do not repeat it or save it anywhere; remind the owner to change it.

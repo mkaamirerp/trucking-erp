@@ -7,8 +7,7 @@ export default function PlatformHomePage() {
     <div>
       <h1 className="text-xl font-semibold text-white tracking-tight">Control plane</h1>
       <p className="mt-1 text-sm text-slate-400">
-        Internal tools for platform operators. Uses{" "}
-        <code className="text-slate-300">X-Platform-Admin-Key</code> on the{" "}
+        Internal tools for platform operators. Sign-in is email, password and an emailed code, on the{" "}
         <strong className="text-slate-200 font-medium">apex hostname only</strong> (not{" "}
         <code className="text-slate-400">demo.…</code> workspace URLs).
       </p>

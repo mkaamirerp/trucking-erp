@@ -22,8 +22,10 @@ from app.core.storage import (
     purge_fuel_bvd_stage_files,
     purge_fuel_nationwide_import_files,
     purge_fuel_nationwide_stage_files,
+    reset_storage_backends_for_tests,
     serve_file,
 )
+from tests.support.integration_isolation import integration_tenant_slug
 
 
 class TestBuildStorageKey:
@@ -167,39 +169,77 @@ class TestLocalStorageBackend:
 
 class TestGetStorage:
     def test_local_by_default(self) -> None:
-        import app.core.storage as storage_mod
-        orig_engine = storage_mod._engine
-        try:
-            storage_mod._engine = None
-            with patch("app.core.storage.settings") as mock:
-                mock.storage_provider = "local"
-                mock.local_storage_dir = None
-                mock.company_docs_dir = None
-                backend = get_storage()
-                assert isinstance(backend, LocalStorageBackend)
-        finally:
-            storage_mod._engine = orig_engine
+        reset_storage_backends_for_tests()
+        with patch("app.core.storage.settings") as mock:
+            mock.storage_provider = "local"
+            mock.local_storage_dir = None
+            mock.staging_local_storage_dir = None
+            mock.company_docs_dir = None
+            backend = get_storage()
+            assert isinstance(backend, LocalStorageBackend)
 
     def test_s3_when_configured(self) -> None:
         try:
             import boto3  # noqa: F401
         except ImportError:
             pytest.skip("boto3 not installed")
-        import app.core.storage as storage_mod
-        orig_engine = storage_mod._engine
-        try:
-            storage_mod._engine = None
-            with patch("app.core.storage.settings") as mock:
-                mock.storage_provider = "s3"
-                mock.aws_region = "us-east-1"
-                mock.s3_bucket = "test-bucket"
-                mock.s3_prefix = ""
-                with patch("boto3.client") as mock_client:
-                    mock_client.return_value = MagicMock()
-                    backend = get_storage()
-                    assert isinstance(backend, S3StorageBackend)
-        finally:
-            storage_mod._engine = orig_engine
+        reset_storage_backends_for_tests()
+        with patch("app.core.storage.settings") as mock:
+            mock.storage_provider = "s3"
+            mock.aws_region = "us-east-1"
+            mock.s3_bucket = "test-bucket"
+            mock.s3_prefix = ""
+            mock.staging_local_storage_dir = None
+            mock.local_storage_dir = None
+            mock.company_docs_dir = None
+            with patch("boto3.client") as mock_client:
+                mock_client.return_value = MagicMock()
+                backend = get_storage()
+                assert isinstance(backend, S3StorageBackend)
+
+
+def test_storage_provider_policy_local_with_storage_dir() -> None:
+    from app.core.config import Settings, enforce_storage_provider_policy
+
+    db = "postgresql://u:p@truckerp-postgres:5432/trucking_erp"
+    ok = Settings(
+        environment="production",
+        storage_provider="local",
+        local_storage_dir="/app/storage_persistent",
+        jwt_secret="x" * 32,
+        database_url=db,
+    )
+    enforce_storage_provider_policy(ok)
+
+    ok_test = Settings(environment="test", storage_provider="local", jwt_secret="test-secret", database_url=db)
+    enforce_storage_provider_policy(ok_test)
+
+
+def test_storage_provider_policy_local_without_storage_dir_in_production() -> None:
+    from app.core.config import Settings, enforce_storage_provider_policy
+
+    bad = Settings(
+        environment="production",
+        storage_provider="local",
+        local_storage_dir=None,
+        jwt_secret="x" * 32,
+        database_url="postgresql://u:p@truckerp-postgres:5432/trucking_erp",
+    )
+    with pytest.raises(RuntimeError, match="STORAGE_PROVIDER=local requires LOCAL_STORAGE_DIR"):
+        enforce_storage_provider_policy(bad)
+
+
+def test_storage_provider_policy_unknown_provider() -> None:
+    from app.core.config import Settings, enforce_storage_provider_policy
+
+    bad = Settings(
+        environment="production",
+        storage_provider="azure",
+        jwt_secret="x" * 32,
+        database_url="postgresql://u:p@truckerp-postgres:5432/trucking_erp",
+    )
+    with pytest.raises(RuntimeError, match="Unknown STORAGE_PROVIDER"):
+        enforce_storage_provider_policy(bad)
 
 
 def _local_backend(tmp_path: Path, *, company_docs_dir: str | None = None) -> LocalStorageBackend:
@@ -276,37 +316,39 @@ class TestLocalPathTraversal:
         (external / "legacy-w9.pdf").write_bytes(b"w9-bytes")
         backend = _local_backend(tmp_path, company_docs_dir=str(external))
         try:
-            assert backend.read_bytes("legacy-w9.pdf", module="company_docs", tenant_slug="pytest") == b"w9-bytes"
+            assert backend.read_bytes("legacy-w9.pdf", module="company_docs", tenant_slug=integration_tenant_slug()) == b"w9-bytes"
             legacy_dl = storage / "driver_docs" / "applicant_dl" / "old-license.jpg"
             legacy_dl.parent.mkdir(parents=True)
             legacy_dl.write_bytes(b"legacy-dl")
-            assert backend.read_bytes("old-license.jpg", module="applicant_dl", tenant_slug="pytest") == b"legacy-dl"
+            assert backend.read_bytes("old-license.jpg", module="applicant_dl", tenant_slug=integration_tenant_slug()) == b"legacy-dl"
             full = storage / "pytest" / "company_docs" / "company" / "3" / "uuid.pdf"
             full.parent.mkdir(parents=True)
             full.write_bytes(b"full-company")
             assert (
                 backend.read_bytes(
-                    "pytest/company_docs/company/3/uuid.pdf", module="company_docs", tenant_slug="pytest"
+                    "pytest/company_docs/company/3/uuid.pdf", module="company_docs", tenant_slug=integration_tenant_slug()
                 )
                 == b"full-company"
             )
             secret = tmp_path / "secret.txt"
             secret.write_bytes(b"NO")
             with pytest.raises(StorageKeyError):
-                backend.read_bytes("../secret.txt", module="company_docs", tenant_slug="pytest")
+                backend.read_bytes("../secret.txt", module="company_docs", tenant_slug=integration_tenant_slug())
             with pytest.raises(StorageKeyError):
-                backend.read_bytes(str(secret), module="company_docs", tenant_slug="pytest")
+                backend.read_bytes(str(secret), module="company_docs", tenant_slug=integration_tenant_slug())
         finally:
             _stop_backend(backend)
 
-    def test_serve_file_traversal_is_404(self, tmp_path: Path) -> None:
+    def test_serve_file_traversal_is_404(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         import app.core.storage as storage_mod
 
         secret = tmp_path / "secret.txt"
         secret.write_bytes(b"TOP-SECRET")
         backend = _local_backend(tmp_path)
-        orig = storage_mod._engine
-        storage_mod._engine = backend
+        monkeypatch.setattr(storage_mod, "get_durable_storage", lambda: backend)
+        staging = MagicMock()
+        staging.exists.return_value = False
+        monkeypatch.setattr(storage_mod, "get_staging_storage", lambda: staging)
         try:
             with pytest.raises(HTTPException) as exc:
                 serve_file("../secret.txt", "applicant_dl", "pytest")
@@ -315,7 +357,6 @@ class TestLocalPathTraversal:
                 serve_file(str(secret), "driver_docs", "pytest")
             assert exc_abs.value.status_code == 404
         finally:
-            storage_mod._engine = orig
             _stop_backend(backend)
 
 
@@ -352,21 +393,22 @@ class TestS3KeyAuthorization:
         backend = MagicMock()
         backend.exists.return_value = True
         backend.stream_chunks.return_value = iter([b"owned-bytes"])
-        monkeypatch.setattr(storage_mod, "get_storage", lambda: backend)
+        staging = MagicMock()
+        staging.exists.return_value = False
+        monkeypatch.setattr(storage_mod, "get_staging_storage", lambda: staging)
+        monkeypatch.setattr(storage_mod, "get_durable_storage", lambda: backend)
+        monkeypatch.setattr(storage_mod, "applicant_blob_exists", lambda *a, **k: True)
         response = serve_file(
             "pytest/applicant_docs/application/4/abc.pdf",
             "applicant_docs",
             "pytest",
         )
         assert response.status_code == 200
-        backend.exists.assert_called_once()
         backend.stream_chunks.assert_called_once()
-        backend.exists.reset_mock()
         backend.stream_chunks.reset_mock()
         with pytest.raises(HTTPException) as exc:
             serve_file("../../etc/passwd", "applicant_docs", "pytest")
         assert exc.value.status_code == 404
-        backend.exists.assert_not_called()
         backend.stream_chunks.assert_not_called()
 
     def test_object_key_rejects_trailing_slash_and_purge_prefixes_keep_it(self) -> None:
@@ -383,8 +425,11 @@ class TestS3KeyAuthorization:
 
         listed = self._backend()
         listed._client.list_objects_v2.return_value = {"Contents": [], "IsTruncated": False}
-        orig = storage_mod._engine
-        storage_mod._engine = listed
+        monkeypatch = pytest.MonkeyPatch()
+        monkeypatch.setattr(storage_mod, "get_durable_storage", lambda: listed)
+        staging = MagicMock()
+        staging.exists.return_value = False
+        monkeypatch.setattr(storage_mod, "get_staging_storage", lambda: staging)
         cases = (
             (purge_applicant_dl_application, ("tenant-a", 12), "tenant-a/applicant_dl/application/12/"),
             (
@@ -416,4 +461,4 @@ class TestS3KeyAuthorization:
                 assert fn(*args) == 0
                 assert listed._client.list_objects_v2.call_args.kwargs["Prefix"] == prefix
         finally:
-            storage_mod._engine = orig
+            monkeypatch.undo()

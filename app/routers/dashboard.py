@@ -12,9 +12,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.deps.auth import get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
-from app.models.driver import Driver
 from app.models.load import Load, LoadStop
-from app.schemas.driver import DriverListOut, driver_row_to_list_out
+from app.schemas.driver import DriverListOut
+from app.services.people_directory.read_models import dispatch_roster_stmt, person_to_roster_row
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 logger = logging.getLogger(__name__)
@@ -83,9 +83,8 @@ async def dashboard_summary(
         revenue_this_week = await db.scalar(
             select(func.coalesce(func.sum(Load.rate), 0)).where(Load.tenant_id == tenant_id, Load.id.in_(pickup_in_week))
         )
-        drivers_total = await db.scalar(
-            select(func.count()).where(Driver.tenant_id == tenant_id, Driver.is_active == True)
-        )
+        roster_ids = dispatch_roster_stmt(tenant_id=tenant_id, include_inactive=False).subquery()
+        drivers_total = await db.scalar(select(func.count()).select_from(roster_ids))
     except ProgrammingError as e:
         # Tenant DB may not have loads/drivers tables yet (migrations not run or old schema)
         msg = str(getattr(e, "orig", e))
@@ -97,10 +96,15 @@ async def dashboard_summary(
     # Include driver list in same request so dashboard always has drivers when count > 0 (permissive schema, no skip)
     try:
         drivers_result = await db.execute(
-            select(Driver).where(Driver.tenant_id == tenant_id).order_by(Driver.id.desc()).limit(50)
+            dispatch_roster_stmt(tenant_id=tenant_id, include_inactive=False).limit(50)
         )
-        driver_rows = list(drivers_result.scalars().all())
-        drivers_out = [driver_row_to_list_out(d) for d in driver_rows]
+        people = list(drivers_result.scalars().all())
+        from app.services.person_credentials import batch_current_cdl_for_people
+
+        cdl_by_person = await batch_current_cdl_for_people(
+            db, tenant_id=tenant_id, person_ids={int(p.id) for p in people}
+        )
+        drivers_out = [person_to_roster_row(p, cdl=cdl_by_person.get(int(p.id))) for p in people]
     except SQLAlchemyError as e:
         logger.exception("Dashboard: driver list database error: %s", e)
         raise HTTPException(

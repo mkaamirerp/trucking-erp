@@ -17,16 +17,16 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.routers.driver_onboarding import _is_driver_workflow_application, _sanitize_intake_for_workflow
+from app.routers.application_onboarding import _is_driver_workflow_application, _sanitize_intake_for_workflow
 from app.models.application_access_token import ApplicationAccessToken
-from app.models.driver import Driver
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
@@ -72,7 +72,7 @@ def _tenant_async_url() -> str | None:
 
 
 REQUIRES_TENANT_DB = _tenant_async_url() is None
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 @pytest.fixture(autouse=True)
@@ -118,6 +118,26 @@ async def tenant_session():
         await engine.dispose()
 
 
+@pytest.fixture(autouse=True)
+async def _cleanup_phase1_applications(tenant_session: AsyncSession, demo_tenant_id: int):
+    """These tests run on the demo company: every application they tag source='phase1_test' (and its tokens) is
+    removed afterwards, even when a test fails before its own cleanup."""
+    yield
+    await tenant_session.rollback()
+    ids = select(PersonApplication.id).where(
+        PersonApplication.tenant_id == demo_tenant_id, PersonApplication.source == "phase1_test"
+    )
+    await tenant_session.execute(delete(ApplicationAccessToken).where(ApplicationAccessToken.application_id.in_(ids)))
+    await tenant_session.execute(
+        delete(PersonApplication).where(
+            PersonApplication.tenant_id == demo_tenant_id,
+            PersonApplication.source == "phase1_test",
+            PersonApplication.person_id.is_(None),
+        )
+    )
+    await tenant_session.commit()
+
+
 async def _make_tokenized_application(
     tenant_session: AsyncSession,
     *,
@@ -129,13 +149,11 @@ async def _make_tokenized_application(
     app_row = PersonApplication(
         tenant_id=demo_tenant_id,
         source="phase1_test",
-        status=DriverOnboardingStatus.DRAFT.value,
+        status=ApplicationOnboardingStatus.DRAFT.value,
         requested_role_code=requested_role_code,
         application_type=application_type,
-        first_name=None,
-        last_name=None,
-        email=email,
         intake_payload={
+            "email": email,
             "step": "dl_upload" if application_type == "DRIVER" else "common",
             "form_country_default": "US",
             "form_region_default": "TX",
@@ -178,7 +196,7 @@ class TestOnboardingPhase1ApplicantGating:
         files = {"file": ("x.jpg", b"\xff\xd8\xff", "image/jpeg")}
         data = {"doc_type": "CDL_FRONT"}
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/dl-upload?token={token}",
+            f"/api/v1/application-onboarding/applicant/application/dl-upload?token={token}",
             data=data,
             files=files,
             headers=AUTH_HEADERS,
@@ -200,7 +218,7 @@ class TestOnboardingPhase1ApplicantGating:
             email=f"hr.{suffix}@phase1-test.invalid",
         )
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/intake?token={token}",
+            f"/api/v1/application-onboarding/applicant/application/intake?token={token}",
             json={
                 "intake_payload": {
                     "first_name": "Alex",
@@ -228,11 +246,14 @@ class TestOnboardingPhase1ApplicantGating:
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="phase1_test",
-            status=DriverOnboardingStatus.DRAFT.value,
+            status=ApplicationOnboardingStatus.DRAFT.value,
             requested_role_code="OTHER",
             application_type="OTHER",
-            email=f"rst.{suffix}@phase1-test.invalid",
-            intake_payload={"step": "common", "first_name": "Temp"},
+            intake_payload={
+                "step": "common",
+                "first_name": "Temp",
+                "email": f"rst.{suffix}@phase1-test.invalid",
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.flush()
@@ -252,7 +273,7 @@ class TestOnboardingPhase1ApplicantGating:
         app_row.intake_payload = {"form_country_default": "US"}
         await tenant_session.commit()
         r = await client.post(
-            f"/api/v1/driver-onboarding/applicant/application/reset?token={raw_token}",
+            f"/api/v1/application-onboarding/applicant/application/reset?token={raw_token}",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text
@@ -273,20 +294,24 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         tenant_session: AsyncSession,
         demo_tenant_id: int,
     ) -> None:
-        """MVP mismatch: workflow is not DRIVER — do not materialize DriverProfile/drivers."""
+        """MVP mismatch: workflow is not DRIVER — do not materialize drivers."""
         suffix = uuid.uuid4().hex[:10]
         email = f"mismatch.{suffix}@phase1-test.invalid"
         app_row = PersonApplication(
             tenant_id=demo_tenant_id,
             source="phase1_test",
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
             requested_role_code="DRIVER",
             application_type="DISPATCHER",
-            first_name="Sam",
-            last_name=f"M{suffix}",
-            email=email,
-            phone="+15555550111",
-            intake_payload={"first_name": "Sam"},
+            intake_payload={
+                "first_name": "Sam",
+                "last_name": f"M{suffix}",
+                "email": email,
+                "phone": "+15555550111",
+                # what the approver picks before the final approval (Onboarding MASTER 1.9)
+                "setup_employment": {"employment_relationship_type": "company_driver"},
+                "setup_compensation": {"gross_calc_type": "SALARY", "salary_amount": "4000", "settlement_frequency": "BIWEEKLY"},
+            },
         )
         tenant_session.add(app_row)
         await tenant_session.commit()
@@ -294,7 +319,7 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         app_id = int(app_row.id)
 
         r = await client.post(
-            f"/api/v1/driver-onboarding/applications/{app_id}/approve",
+            f"/api/v1/application-onboarding/applications/{app_id}/approve",
             headers=AUTH_HEADERS,
         )
         assert r.status_code == 200, r.text
@@ -303,10 +328,14 @@ class TestOnboardingPhase1ApprovalDriverEntities:
             (await tenant_session.scalar(select(PersonApplication.person_id).where(PersonApplication.id == app_id))) or 0
         )
         assert person_id > 0
-        n_drivers = await tenant_session.scalar(
-            select(func.count()).select_from(Driver).where(Driver.tenant_id == demo_tenant_id, Driver.person_id == person_id)
+        from app.models.person import PersonRole as _PR
+
+        n_driver_roles = await tenant_session.scalar(
+            select(func.count()).select_from(_PR).where(
+                _PR.tenant_id == demo_tenant_id, _PR.person_id == person_id, func.upper(_PR.role_code) == "DRIVER"
+            )
         )
-        assert int(n_drivers or 0) == 0
+        assert int(n_driver_roles or 0) == 0
 
         from app.models.person import Person, PersonRole
 
@@ -315,6 +344,17 @@ class TestOnboardingPhase1ApprovalDriverEntities:
         await tenant_session.execute(
             delete(PersonRole).where(PersonRole.person_id == person.id, PersonRole.tenant_id == demo_tenant_id)
         )
-        await tenant_session.execute(delete(Person).where(Person.id == person.id))
+        from app.models.people_hire_packet import PeopleHirePacket
+
+        await tenant_session.execute(delete(PeopleHirePacket).where(PeopleHirePacket.person_id == person.id))
         await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_id))
+        # the approval saved compensation, so the person has a payee now (RESTRICT): remove it first
+        from sqlalchemy import text as _text
+
+        await tenant_session.execute(
+            _text("DELETE FROM compensation_profiles WHERE payee_id IN (SELECT id FROM payees WHERE person_id = :p)"),
+            {"p": person.id},
+        )
+        await tenant_session.execute(_text("DELETE FROM payees WHERE person_id = :p"), {"p": person.id})
+        await tenant_session.execute(delete(Person).where(Person.id == person.id))
         await tenant_session.commit()

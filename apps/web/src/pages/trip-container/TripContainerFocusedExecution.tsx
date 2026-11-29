@@ -35,7 +35,7 @@ import {
 
 export function driverLine(t: TripListItem | TripDetail): string {
   if (t.driver) return `${t.driver.first_name ?? ""} ${t.driver.last_name ?? ""}`.trim() || "—";
-  if (t.driver_id != null) return `#${t.driver_id}`;
+  if (t.person_id != null) return `#${t.person_id}`;
   return "—";
 }
 
@@ -150,7 +150,7 @@ export function TripContainerFocusedExecution({
       ? nextActionSummary({
           status: orientation.status,
           cancelled_at: "cancelled_at" in orientation ? orientation.cancelled_at : null,
-          driver_id: orientation.driver_id ?? null,
+          person_id: orientation.person_id ?? null,
           job_type: "job_type" in orientation ? orientation.job_type : null,
         })
       : "—";
@@ -337,7 +337,7 @@ export function TripContainerFocusedExecution({
       {detail && !detail.cancelled_at && ["assigned", "in_progress", "completed"].includes(detail.status) ? (
         <div className="border-b border-[var(--trk-border)] bg-[var(--trk-bg)]/25 px-3 py-2">
           <ConfirmEquipmentAction
-            driverId={detail.driver_id}
+            personId={detail.person_id}
             truckId={detail.truck_id}
             trailerId={detail.trailer_id}
             allowConfirm={detail.status !== "completed"}

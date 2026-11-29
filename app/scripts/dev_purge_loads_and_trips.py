@@ -1,7 +1,7 @@
 """
 Dev playground only: remove all loads, trips, and load/trip operational rows for one tenant.
 
-Does NOT delete drivers, brokers, fuel, tolls, fleet assets, people, or load_lab tables.
+Does NOT delete drivers, brokers, fuel, tolls, fleet assets or people.
 
 Guards:
   - Database name must be tenant_demo (override with ALLOWED_TENANT_DB=tenant_demo).
@@ -139,7 +139,7 @@ async def _purge(db: AsyncSession, tenant_id: int) -> None:
             active_dispatch_trip_id = NULL,
             custody_trip_id = NULL,
             trip_number = NULL,
-            driver_id = NULL,
+            person_id = NULL,
             truck_id = NULL,
             trailer_id = NULL,
             custody_trailer_id = NULL

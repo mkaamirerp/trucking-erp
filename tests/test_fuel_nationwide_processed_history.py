@@ -31,7 +31,7 @@ from app.services.fuel_nationwide_review import (
 )
 from app.services.fuel_nationwide_stage import create_nationwide_import_stage_from_pdf
 from app.services.fuel_source_duplicate_gate import sha256_hex
-from tests.support.integration_isolation import require_integration_tenant_database_url
+from tests.support.integration_isolation import require_integration_tenant_database_url, integration_tenant_slug
 
 REPO = Path(__file__).resolve().parents[1]
 NW_PDF = REPO / "docs" / "fixtures" / "fuel" / "nationwide_fuel.pdf"
@@ -81,7 +81,7 @@ async def test_processed_nationwide_appears_in_completed_history() -> None:
         import_id, *_ = await create_nationwide_import_stage_from_pdf(
             session,
             tenant_id=TENANT_A,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="nationwide_fuel.pdf",
             uploaded_by="test",
@@ -91,7 +91,7 @@ async def test_processed_nationwide_appears_in_completed_history() -> None:
             tenant_id=TENANT_A,
             import_id=import_id,
             reviewed_by="test",
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
         )
         await session.commit()
 
@@ -173,7 +173,7 @@ async def test_tenant_b_cannot_read_tenant_a_processed_nationwide() -> None:
         import_id, *_ = await create_nationwide_import_stage_from_pdf(
             session,
             tenant_id=TENANT_A,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             pdf_bytes=pdf,
             filename="nationwide_fuel.pdf",
             uploaded_by="test",
@@ -183,7 +183,7 @@ async def test_tenant_b_cannot_read_tenant_a_processed_nationwide() -> None:
             tenant_id=TENANT_A,
             import_id=import_id,
             reviewed_by="test",
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
         )
         await session.commit()
 

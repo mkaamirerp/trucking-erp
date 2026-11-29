@@ -28,10 +28,10 @@ from app.constants.person_onboarding import (
     normalize_person_setup_ui_mode,
     validate_person_setup_ui_mode_for_write,
 )
-from app.services.driver_compensation_setup import assert_combined_driver_onboarding_ready
+from app.services.person_compensation_setup import assert_combined_application_onboarding_ready
 from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 
 
 def _utcnow() -> datetime:
@@ -45,7 +45,7 @@ def set_submitted_lane_on_applicant_submit(app: PersonApplication) -> None:
 
 def ensure_processing_lane_if_submitted_admin_engaged(app: PersonApplication) -> None:
     """Meaningful admin work on a SUBMITTED row moves routing off the submitted bucket."""
-    if app.status != DriverOnboardingStatus.SUBMITTED.value:
+    if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         return
     if normalize_workflow_lane(getattr(app, "current_workflow_lane", None)) == WORKFLOW_LANE_SUBMITTED:
         app.current_workflow_lane = WORKFLOW_LANE_PROCESSING
@@ -112,7 +112,7 @@ async def reconcile_person_application_lanes_for_tenant_ui_mode(
             update(PersonApplication)
             .where(
                 PersonApplication.tenant_id == tenant_id,
-                PersonApplication.status == DriverOnboardingStatus.APPROVED.value,
+                PersonApplication.status == ApplicationOnboardingStatus.APPROVED.value,
                 PersonApplication.setup_status != SETUP_STATUS_COMPLETE,
                 PersonApplication.current_workflow_lane == WORKFLOW_LANE_PROCESSING,
             )
@@ -123,7 +123,7 @@ async def reconcile_person_application_lanes_for_tenant_ui_mode(
             update(PersonApplication)
             .where(
                 PersonApplication.tenant_id == tenant_id,
-                PersonApplication.status == DriverOnboardingStatus.APPROVED.value,
+                PersonApplication.status == ApplicationOnboardingStatus.APPROVED.value,
                 PersonApplication.setup_status != SETUP_STATUS_COMPLETE,
                 PersonApplication.current_workflow_lane == WORKFLOW_LANE_HR_PAYROLL,
             )
@@ -171,15 +171,15 @@ async def finalize_person_application_onboarding(
     app = res.scalar_one_or_none()
     if not app:
         raise ValueError("application_not_found")
-    if app.status != DriverOnboardingStatus.APPROVED.value:
+    if app.status != ApplicationOnboardingStatus.APPROVED.value:
         raise ValueError("application_not_approved")
     if getattr(app, "setup_status", None) == SETUP_STATUS_COMPLETE:
         return app
 
     if person_setup_ui_mode is not None:
         mode = normalize_person_setup_ui_mode(person_setup_ui_mode)
-        if mode == PERSON_SETUP_UI_COMBINED and is_driver_driver_person_application(app):
-            await assert_combined_driver_onboarding_ready(tenant_db, tenant_id=tenant_id, app=app)
+        if mode == PERSON_SETUP_UI_COMBINED:
+            await assert_combined_application_onboarding_ready(tenant_db, tenant_id=tenant_id, app=app)
 
     now = _utcnow()
     app.onboarded_at = now

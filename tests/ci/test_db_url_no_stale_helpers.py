@@ -47,4 +47,4 @@ def test_tenant_provisioning_defines_provisioning_entrypoints() -> None:
     tree = ast.parse(path.read_text(encoding="utf-8"))
     async_defs = {n.name for n in tree.body if isinstance(n, ast.AsyncFunctionDef)}
     assert "provision_tenant_db" in async_defs
-    assert "backfill_tenant_creator_person" in async_defs
+    assert "backfill_tenant_creator_person" not in async_defs  # removed: company people have no platform user to backfill from

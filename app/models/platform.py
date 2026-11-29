@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timezone
 from enum import Enum
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CHAR, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -50,13 +50,39 @@ class ReservedSlug(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
 
+class PlatformOwnerProfile(Base):
+    """Platform control-plane owner identity. No password or session data."""
+
+    __tablename__ = "platform_owner_profiles"
+    __table_args__ = (UniqueConstraint("email_normalized", name="uq_platform_owner_profiles_email_normalized"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    first_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    email: Mapped[str] = mapped_column(String(254), nullable=False)
+    email_normalized: Mapped[str] = mapped_column(String(254), nullable=False, index=True)
+    phone: Mapped[str] = mapped_column(String(32), nullable=False)
+    address_street: Mapped[str | None] = mapped_column(Text, nullable=True)
+    address_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    address_region: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    address_postal_code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    address_country: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+
 class PlatformTenant(Base):
     __tablename__ = "platform_tenants"
     __table_args__ = (UniqueConstraint("slug", name="uq_platform_tenants_slug"),)
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
-    slug: Mapped[str] = mapped_column(String(63), nullable=False, index=True)
+    slug: Mapped[str] = mapped_column(String(150), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(30), nullable=False, default=TenantStatus.PROVISIONING.value)
     plan: Mapped[str | None] = mapped_column(String(50), nullable=True)
     modules_json: Mapped[dict | None] = mapped_column("modules_enabled", JSONB, nullable=True)
@@ -77,9 +103,9 @@ class PlatformTenant(Base):
     db_last_error_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     provisioned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    base_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    base_currency: Mapped[str] = mapped_column(CHAR(3), nullable=False, default="USD")
     timezone: Mapped[str] = mapped_column(Text, nullable=False, default="America/Toronto")
-    country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
+    country_code: Mapped[str | None] = mapped_column(CHAR(2), nullable=True)
     billing_status: Mapped[str | None] = mapped_column(Text, nullable=True)
     billing_provider: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -97,12 +123,14 @@ class PlatformTenant(Base):
     doc_request_link_expiry_days: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="21", default=21
     )
-
-    members = relationship("PlatformTenantMember", back_populates="tenant", cascade="all, delete-orphan")
-    subscriptions = relationship("PlatformSubscription", back_populates="tenant", cascade="all, delete-orphan")
-    company_profile = relationship(
-        "PlatformCompanyProfile", back_populates="tenant", cascade="all, delete-orphan", uselist=False
+    # people.user_id (24-char external id) of the owner's People record in this company's database.
+    owner_person_user_id: Mapped[str | None] = mapped_column(CHAR(24), nullable=True)
+    owner_profile_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("platform_owner_profiles.id", ondelete="RESTRICT"), nullable=True, index=True
     )
+
+    owner_profile = relationship("PlatformOwnerProfile", backref="tenants")
+    subscriptions = relationship("PlatformSubscription", back_populates="tenant", cascade="all, delete-orphan")
     onboarding_payload = relationship(
         "PlatformOnboardingPayload", back_populates="tenant", cascade="all, delete-orphan", uselist=False
     )
@@ -158,47 +186,14 @@ class PlatformUser(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
-    memberships = relationship("PlatformTenantMember", back_populates="platform_user", cascade="all, delete-orphan")
     otp_tokens = relationship("PlatformOTPToken", back_populates="user", cascade="all, delete-orphan")
-
-
-class PlatformTenantMember(Base):
-    __tablename__ = "platform_tenant_members"
-    __table_args__ = (UniqueConstraint("tenant_id", "platform_user_id", name="uq_platform_tenant_member_unique"),)
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
-    platform_user_id: Mapped[str] = mapped_column(ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False)
-    role: Mapped[str] = mapped_column(String(50), nullable=False, default="TENANT_OWNER")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-
-    tenant = relationship("PlatformTenant", back_populates="members")
-    platform_user = relationship("PlatformUser", back_populates="memberships")
-
-
-class TenantMembership(Base):
-    """Platform membership gate: gates tenant access by status (active|suspended|pending|invited)."""
-
-    __tablename__ = "tenant_memberships"
-    __table_args__ = (UniqueConstraint("user_id", "tenant_id", name="uq_tenant_memberships_user_tenant"),)
-
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
-    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
-    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    is_break_glass_owner: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-
-    tenant = relationship("PlatformTenant", backref="tenant_memberships")
-    platform_user = relationship("PlatformUser", backref="tenant_memberships")
 
 
 class PlatformSubscription(Base):
     __tablename__ = "platform_subscriptions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False)
     plan: Mapped[str] = mapped_column(String(50), nullable=False, default=SubscriptionPlan.TRIAL.value)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default=SubscriptionStatus.TRIAL_ACTIVE.value)
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -267,33 +262,6 @@ class PlatformSecurityEvent(Base):
     user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
     metadata_json: Mapped[dict | None] = mapped_column("metadata", JSONB, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-
-
-class PlatformCompanyProfile(Base):
-    __tablename__ = "platform_company_profiles"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    tenant_id: Mapped[int] = mapped_column(ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False, unique=True)
-    legal_name: Mapped[str] = mapped_column(String(255), nullable=False)
-    address_street: Mapped[str] = mapped_column(String(255), nullable=False)
-    address_city: Mapped[str] = mapped_column(String(100), nullable=False)
-    address_region: Mapped[str] = mapped_column(String(100), nullable=False)
-    address_postal: Mapped[str] = mapped_column(String(20), nullable=False)
-    address_country: Mapped[str] = mapped_column(String(2), nullable=False)
-    company_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    company_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    usdot_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    mc_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    cvor_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    operator_license: Mapped[str | None] = mapped_column(String(100), nullable=True)
-    hst_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
-    w9_storage_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    w9_original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    setup_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
-
-    tenant = relationship("PlatformTenant", back_populates="company_profile")
 
 
 class OnboardingTokenLookup(Base):
@@ -377,38 +345,6 @@ class PlatformLoginFailureEvent(Base):
     email_fingerprint: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     request_host: Mapped[str | None] = mapped_column(String(255), nullable=True)
-
-
-class PlatformTenantUserMap(Base):
-    """Maps platform_users.id to tenant_users.id per workspace for dual-write and rollback."""
-
-    __tablename__ = "platform_tenant_user_map"
-    __table_args__ = (
-        UniqueConstraint("platform_user_id", "tenant_id", name="uq_ptum_platform_tenant"),
-        UniqueConstraint("tenant_id", "tenant_user_id", name="uq_ptum_tenant_tuser"),
-    )
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    platform_user_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
-    tenant_user_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
-
-
-class UserInvite(Base):
-    """Tenant-admin invite: token for new/invited users to set password and activate membership."""
-    __tablename__ = "user_invites"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True, index=True)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("platform_users.id", ondelete="CASCADE"), nullable=False, index=True)
-    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="CASCADE"), nullable=False, index=True)
-    inviter_user_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("platform_users.id", ondelete="SET NULL"), nullable=True, index=True)
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
 
 
 class PlatformWorkspaceIntakeRequest(Base):

@@ -137,6 +137,8 @@ workspace_intake_submit_per_ip = SlidingWindowLimiter(max_requests=30, window_se
 workspace_intake_submit_per_email = SlidingWindowLimiter(max_requests=5, window_seconds=86400)  # per day
 workspace_intake_submit_per_phone = SlidingWindowLimiter(max_requests=8, window_seconds=86400)  # per day (digits hash)
 workspace_intake_consume_per_ip = SlidingWindowLimiter(max_requests=60, window_seconds=900)  # per 15 min
+workspace_intake_check_per_ip = SlidingWindowLimiter(max_requests=40, window_seconds=900)
+workspace_intake_check_per_email = SlidingWindowLimiter(max_requests=8, window_seconds=3600)
 
 
 def _client_ip(request: Request) -> str:
@@ -350,6 +352,17 @@ async def rate_limit_workspace_intake_submit(request: Request, email_norm: str, 
         raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
     ph = _phone_fingerprint_hash(phone)
     if ph != "empty" and not workspace_intake_submit_per_phone.allow(f"wi_submit_phone:{ph}"):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
+
+
+async def rate_limit_workspace_intake_check_email(request: Request, email_norm: str) -> None:
+    from fastapi import HTTPException
+
+    ip = _client_ip(request)
+    if not workspace_intake_check_per_ip.allow(f"wi_check_ip:{ip}"):
+        raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
+    eh = _email_hash(email_norm)
+    if not workspace_intake_check_per_email.allow(f"wi_check_email:{eh}"):
         raise HTTPException(status_code=429, detail="Too many requests. Try again later.")
 
 

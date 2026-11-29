@@ -45,7 +45,6 @@ def validate_tenant_schema(tenant_db_url: str) -> list[str]:
         required_tables = {
             "people",
             "person_roles",
-            "driver_profiles",
         }
         missing_tables = required_tables - tables
         if missing_tables:
@@ -86,21 +85,11 @@ def validate_tenant_schema(tenant_db_url: str) -> list[str]:
                 "first_name",
                 "last_name",
                 "email",
-                "is_active",
+                "status",
             }
             missing_cols = required_cols - cols
             if missing_cols:
                 errors.append(f"people table missing required columns: {', '.join(sorted(missing_cols))}")
-
-        # ---- Validate driver_profiles ----
-        if "driver_profiles" in tables:
-            cols = {c["name"] for c in inspector.get_columns("driver_profiles", schema="public")}
-            required_cols = {"id", "tenant_id", "person_id", "is_active"}
-            missing_cols = required_cols - cols
-            if missing_cols:
-                errors.append(
-                    f"driver_profiles table missing required columns: {', '.join(sorted(missing_cols))}"
-                )
 
         # ---- Check alembic_version exists ----
         if "alembic_version" not in tables:

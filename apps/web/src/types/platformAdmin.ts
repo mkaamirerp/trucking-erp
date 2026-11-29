@@ -11,4 +11,5 @@ export type PlatformTenantRow = {
   provisioned_at?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
+  owner_email?: string | null;
 };

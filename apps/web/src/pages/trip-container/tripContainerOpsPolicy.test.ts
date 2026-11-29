@@ -8,11 +8,11 @@ import {
   resolveFocusTripId,
 } from "./tripContainerOpsPolicy";
 
-const base = (overrides: Partial<{ status: string; cancelled_at: string | null; driver_id: number | null; job_type: string | null }> = {}) =>
+const base = (overrides: Partial<{ status: string; cancelled_at: string | null; person_id: number | null; job_type: string | null }> = {}) =>
   ({
     status: "planned",
     cancelled_at: null,
-    driver_id: null,
+    person_id: null,
     job_type: "freight",
     ...overrides,
   }) as Parameters<typeof canStartExecution>[0];

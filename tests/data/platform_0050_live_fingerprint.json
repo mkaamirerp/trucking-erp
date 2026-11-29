@@ -1,0 +1,3260 @@
+{
+ "columns": {
+  "global_booking_broker_aliases.alias": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_aliases.global_broker_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_aliases.id": [
+   "integer",
+   true,
+   "nextval('global_booking_broker_aliases_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_broker_aliases.is_active": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "global_booking_broker_audit_events.action": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_audit_events.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "global_booking_broker_audit_events.detail": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_audit_events.global_broker_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_audit_events.id": [
+   "integer",
+   true,
+   "nextval('global_booking_broker_audit_events_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_broker_domains.domain": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_domains.global_broker_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_domains.id": [
+   "integer",
+   true,
+   "nextval('global_booking_broker_domains_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_broker_domains.is_active": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.broker_id_high": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.broker_id_low": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.duplicate_review_reason_code": [
+   "character varying(64)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.id": [
+   "integer",
+   true,
+   "nextval('global_booking_broker_duplicate_candidates_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.match_signals": [
+   "text",
+   true,
+   "'[]'::text",
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.note": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.review_status": [
+   "character varying(32)",
+   true,
+   "'open'::character varying",
+   "",
+   ""
+  ],
+  "global_booking_broker_duplicate_candidates.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "global_booking_broker_known_senders.email_normalized": [
+   "character varying(320)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_known_senders.global_broker_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_known_senders.id": [
+   "integer",
+   true,
+   "nextval('global_booking_broker_known_senders_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_broker_known_senders.is_active": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.duplicate_candidate_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.id": [
+   "integer",
+   true,
+   "nextval('global_booking_broker_merge_previews_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.preview_hash": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.preview_payload": [
+   "text",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.source_global_broker_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_broker_merge_previews.survivor_global_broker_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.canonical_status": [
+   "character varying(32)",
+   true,
+   "'pending'::character varying",
+   "",
+   ""
+  ],
+  "global_booking_brokers.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "global_booking_brokers.cvor_number": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.display_name": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.dot_number": [
+   "character varying(32)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.id": [
+   "integer",
+   true,
+   "nextval('global_booking_brokers_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "global_booking_brokers.legal_name": [
+   "character varying(500)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.mc_number": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.merged_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.merged_into_global_broker_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.name": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.notes": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "global_booking_brokers.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "onboarding_token_lookup.application_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "onboarding_token_lookup.created_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "onboarding_token_lookup.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "onboarding_token_lookup.id": [
+   "integer",
+   true,
+   "nextval('onboarding_token_lookup_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "onboarding_token_lookup.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "onboarding_token_lookup.token": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "plan_features.id": [
+   "integer",
+   true,
+   "nextval('plan_features_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "plan_features.plan_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "plan_features.sort_order": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "plan_features.text": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "plans.annual_price": [
+   "double precision",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.audit_retention_days": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "plans.currency": [
+   "character varying(10)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.description": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.display_order": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "plans.id": [
+   "integer",
+   true,
+   "nextval('plans_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "plans.integrations_enabled": [
+   "boolean",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.is_archived": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "plans.is_contact_sales": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "plans.is_featured": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "plans.is_public": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "plans.is_published": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "plans.max_drivers": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.max_trailers": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.max_trucks": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.monthly_price": [
+   "double precision",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.name": [
+   "character varying(200)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "plans.slug": [
+   "character varying(150)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "plans.storage_limit_gb": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.tagline": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.trial_days": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "plans.trial_enabled": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "plans.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.admin_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.email_fingerprint": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.event": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.id": [
+   "bigint",
+   true,
+   "nextval('platform_admin_auth_events_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.ip": [
+   "character varying(45)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.occurred_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_admin_auth_events.user_agent": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.admin_id": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.attempts": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.code_hash": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.consumed_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.created_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_challenges.superseded_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_fail_streaks.email_fingerprint": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_fail_streaks.id": [
+   "bigint",
+   true,
+   "nextval('platform_admin_login_fail_streaks_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_admin_login_fail_streaks.streak_count": [
+   "integer",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_fail_streaks.updated_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admin_login_fail_streaks.window_started_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admins.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_admins.created_by_admin_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admins.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admins.id": [
+   "integer",
+   true,
+   "nextval('platform_admins_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_admins.is_active": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "platform_admins.is_super_admin": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "platform_admins.last_login_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_admins.must_change_password": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "platform_admins.password_hash": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admins.platform_user_id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_admins.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_audit_log.action": [
+   "character varying(120)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.actor_user_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_audit_log.id": [
+   "integer",
+   true,
+   "nextval('platform_audit_log_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_audit_log.ip": [
+   "character varying(45)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.metadata": [
+   "jsonb",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.target_id": [
+   "character varying(120)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.target_type": [
+   "character varying(120)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.tenant_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_audit_log.user_agent": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.broker_family_key": [
+   "character varying(128)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.confidence": [
+   "numeric(5,4)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.field_path": [
+   "character varying(256)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.id": [
+   "integer",
+   true,
+   "nextval('platform_extraction_sanitized_patterns_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.is_active": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.maturity": [
+   "character varying(32)",
+   true,
+   "'observation'::character varying",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.negative_count": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.notes": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.positive_count": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.section_role": [
+   "character varying(64)",
+   true,
+   "'unknown'::character varying",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.source_label_pattern": [
+   "character varying(256)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.source_section_pattern": [
+   "character varying(256)",
+   true,
+   "''::character varying",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_extraction_sanitized_patterns.value_shape_class": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_gmail_mailbox_index.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_gmail_mailbox_index.gmail_address_norm": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_gmail_mailbox_index.id": [
+   "bigint",
+   true,
+   "nextval('platform_gmail_mailbox_index_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_gmail_mailbox_index.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_gmail_mailbox_index.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_login_failure_events.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_login_failure_events.email_fingerprint": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_failure_events.id": [
+   "bigint",
+   true,
+   "nextval('platform_login_failure_events_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_login_failure_events.reason_code": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_failure_events.request_host": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_failure_events.request_id": [
+   "character varying(64)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_failure_events.tenant_auth_mode": [
+   "character varying(20)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_failure_events.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_failure_events.tenant_slug": [
+   "character varying(63)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.created_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.email_norm": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.otp_verified_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.password_verified_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.session_issued_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_otp_challenges.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_password_fail_streaks.email_fingerprint": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_password_fail_streaks.id": [
+   "bigint",
+   true,
+   "nextval('platform_login_password_fail_streaks_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_login_password_fail_streaks.streak_count": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "platform_login_password_fail_streaks.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_password_fail_streaks.updated_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_password_fail_streaks.window_started_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_unlock_step_up_pending.created_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_unlock_step_up_pending.email_fingerprint": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_login_unlock_step_up_pending.id": [
+   "bigint",
+   true,
+   "nextval('platform_login_unlock_step_up_pending_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_login_unlock_step_up_pending.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.consumed_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.id": [
+   "integer",
+   true,
+   "nextval('platform_onboarding_payloads_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.normalized_email": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.normalized_slug": [
+   "character varying(63)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.payload_json": [
+   "jsonb",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.public_id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.status": [
+   "character varying(20)",
+   true,
+   "'PENDING'::character varying",
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.tenant_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_onboarding_payloads.updated_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.consumed_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_otp_tokens.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.failed_attempts": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "platform_otp_tokens.id": [
+   "integer",
+   true,
+   "nextval('platform_otp_tokens_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_otp_tokens.login_challenge_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.onboarding_payload_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.otp_hash": [
+   "character varying(128)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.purpose": [
+   "character varying(50)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.request_ip": [
+   "character varying(45)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.superseded_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.tenant_id": [
+   "bigint",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.user_agent": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_otp_tokens.user_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.address_city": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.address_country": [
+   "character varying(10)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.address_postal_code": [
+   "character varying(20)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.address_region": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.address_street": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_owner_profiles.email": [
+   "character varying(254)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.email_normalized": [
+   "character varying(254)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.email_verified_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.first_name": [
+   "character varying(100)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.last_name": [
+   "character varying(100)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.phone": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_owner_profiles.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_security_events.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_security_events.email": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_security_events.event_type": [
+   "character varying(50)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_security_events.id": [
+   "integer",
+   true,
+   "nextval('platform_security_events_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_security_events.ip": [
+   "character varying(45)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_security_events.metadata": [
+   "jsonb",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_security_events.tenant_id": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_security_events.user_agent": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_security_events.user_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_subscriptions.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_subscriptions.id": [
+   "integer",
+   true,
+   "nextval('platform_subscriptions_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_subscriptions.plan": [
+   "character varying(50)",
+   true,
+   "'TRIAL'::character varying",
+   "",
+   ""
+  ],
+  "platform_subscriptions.status": [
+   "character varying(50)",
+   true,
+   "'TRIAL_ACTIVE'::character varying",
+   "",
+   ""
+  ],
+  "platform_subscriptions.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_subscriptions.trial_ends_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_subscriptions.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_tenants.audit_visibility_mode": [
+   "character varying(30)",
+   true,
+   "'tenant_support'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.base_currency": [
+   "character(3)",
+   true,
+   "'USD'::bpchar",
+   "",
+   ""
+  ],
+  "platform_tenants.billing_provider": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.billing_status": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.broker_auto_create_from_global": [
+   "boolean",
+   true,
+   "true",
+   "",
+   ""
+  ],
+  "platform_tenants.country_code": [
+   "character(2)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_tenants.created_from_claim_id": [
+   "uuid",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.db_host": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.db_last_error": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.db_last_error_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.db_name": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.db_port": [
+   "integer",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.db_status": [
+   "character varying(20)",
+   false,
+   "'NOT_PROVISIONED'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.db_user": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.doc_request_link_expiry_days": [
+   "integer",
+   true,
+   "21",
+   "",
+   ""
+  ],
+  "platform_tenants.email_last_test_result": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.email_last_tested_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.email_provider_type": [
+   "character varying(50)",
+   true,
+   "'platform_smtp'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.id": [
+   "integer",
+   true,
+   "nextval('platform_tenants_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "platform_tenants.modules_enabled": [
+   "jsonb",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.name": [
+   "character varying(200)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.owner_person_user_id": [
+   "character(24)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.owner_profile_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.person_setup_ui_mode": [
+   "character varying(20)",
+   true,
+   "'combined'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.plan": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.privacy_mode": [
+   "character varying(30)",
+   true,
+   "'standard'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.provision_error": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.provision_started_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.provisioned_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.provisioning_mode": [
+   "character varying(20)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.signup_attempt_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.slug": [
+   "character varying(150)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.ssl_mode": [
+   "character varying(30)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_tenants.status": [
+   "character varying(30)",
+   true,
+   "'PROVISIONING'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.tenant_auth_mode": [
+   "character varying(20)",
+   true,
+   "'platform'::character varying",
+   "",
+   ""
+  ],
+  "platform_tenants.timezone": [
+   "text",
+   true,
+   "'America/Toronto'::text",
+   "",
+   ""
+  ],
+  "platform_tenants.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_users.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_users.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.first_name": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.is_email_verified": [
+   "boolean",
+   true,
+   "false",
+   "",
+   ""
+  ],
+  "platform_users.last_name": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.password_hash": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.password_reset_expires_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.password_reset_token_hash": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.phone": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.session_version": [
+   "integer",
+   true,
+   "1",
+   "",
+   ""
+  ],
+  "platform_users.status": [
+   "character varying(20)",
+   true,
+   "'ACTIVE'::character varying",
+   "",
+   ""
+  ],
+  "platform_users.theme": [
+   "character varying(20)",
+   true,
+   "'dark'::character varying",
+   "",
+   ""
+  ],
+  "platform_users.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_users.username": [
+   "character varying(255)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.verification_token_expires_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_users.verification_token_hash": [
+   "character varying(128)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.company_name": [
+   "character varying(150)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.country_code": [
+   "character varying(2)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_workspace_claims.email": [
+   "text",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.expires_at": [
+   "timestamp with time zone",
+   true,
+   "(now() + '1 day'::interval)",
+   "",
+   ""
+  ],
+  "platform_workspace_claims.first_name": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.id": [
+   "uuid",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.idempotency_key_last": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.last_error": [
+   "text",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.last_name": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.last_retry_provision_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.last_slug_change_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.otp_last_sent_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.otp_send_count": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "platform_workspace_claims.phone": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.plan": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.slug": [
+   "text",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_claims.state": [
+   "text",
+   true,
+   "'ERROR'::text",
+   "",
+   ""
+  ],
+  "platform_workspace_claims.step": [
+   "text",
+   true,
+   "'LEGACY'::text",
+   "",
+   ""
+  ],
+  "platform_workspace_claims.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.client_ip_hash": [
+   "character varying(64)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.consumed_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.continuation_expires_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.continuation_token_hash": [
+   "character varying(64)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.created_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.first_name": [
+   "character varying(100)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.intake_token_hash": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.last_name": [
+   "character varying(100)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.phone_number": [
+   "character varying(30)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.selected_package_code": [
+   "character varying(32)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.status": [
+   "character varying(20)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.updated_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "platform_workspace_intake_requests.user_agent_hash": [
+   "character varying(64)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "reserved_slugs.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "reserved_slugs.id": [
+   "integer",
+   true,
+   "nextval('reserved_slugs_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "reserved_slugs.slug": [
+   "character varying(63)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.company_name": [
+   "character varying(150)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.country_code": [
+   "character varying(2)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "signup_attempts.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.expires_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.first_name": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.id": [
+   "character varying(36)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.idempotency_key_last": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.last_name": [
+   "character varying(100)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.last_retry_provision_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.last_slug_change_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.otp_last_sent_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.otp_send_count": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "signup_attempts.phone": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.plan": [
+   "character varying(50)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.slug_requested": [
+   "character varying(63)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_attempts.state": [
+   "character varying(30)",
+   true,
+   "'DRAFT'::character varying",
+   "",
+   ""
+  ],
+  "signup_attempts.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "signup_otp_tokens.attempt_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.claim_id": [
+   "uuid",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.code_hash": [
+   "character varying(128)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "signup_otp_tokens.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.expires_at": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.failed_attempts": [
+   "integer",
+   true,
+   "0",
+   "",
+   ""
+  ],
+  "signup_otp_tokens.id": [
+   "integer",
+   true,
+   "nextval('signup_otp_tokens_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "signup_otp_tokens.last_sent_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.locked_until": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "signup_otp_tokens.send_count": [
+   "integer",
+   true,
+   "1",
+   "",
+   ""
+  ],
+  "signup_otp_tokens.used_at": [
+   "timestamp with time zone",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "slug_reservations.attempt_id": [
+   "character varying(36)",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "slug_reservations.claim_id": [
+   "uuid",
+   false,
+   null,
+   "",
+   ""
+  ],
+  "slug_reservations.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "slug_reservations.email": [
+   "character varying(255)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "slug_reservations.id": [
+   "integer",
+   true,
+   "nextval('slug_reservations_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "slug_reservations.reserved_until": [
+   "timestamp with time zone",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "slug_reservations.slug": [
+   "character varying(63)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "slug_reservations.status": [
+   "character varying(20)",
+   true,
+   "'RESERVED'::character varying",
+   "",
+   ""
+  ],
+  "slug_reservations.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.created_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.credential_ref": [
+   "character varying(64)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.encrypted_payload": [
+   "bytea",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.id": [
+   "bigint",
+   true,
+   "nextval('tenant_integration_secrets_id_seq'::regclass)",
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.integration_type": [
+   "character varying(50)",
+   true,
+   "'email_mailbox'::character varying",
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.key_version": [
+   "integer",
+   true,
+   "1",
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.provider": [
+   "character varying(50)",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.tenant_id": [
+   "bigint",
+   true,
+   null,
+   "",
+   ""
+  ],
+  "tenant_integration_secrets.updated_at": [
+   "timestamp with time zone",
+   true,
+   "now()",
+   "",
+   ""
+  ]
+ },
+ "constraints": {
+  "global_booking_broker_aliases.global_booking_broker_aliases_global_broker_id_fkey": [
+   "f",
+   "FOREIGN KEY (global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_aliases.global_booking_broker_aliases_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "global_booking_broker_audit_events.global_booking_broker_audit_events_global_broker_id_fkey": [
+   "f",
+   "FOREIGN KEY (global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_audit_events.global_booking_broker_audit_events_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "global_booking_broker_domains.global_booking_broker_domains_global_broker_id_fkey": [
+   "f",
+   "FOREIGN KEY (global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_domains.global_booking_broker_domains_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "global_booking_broker_duplicate_candidates.global_booking_broker_duplicate_candidates_broker_id_high_fkey": [
+   "f",
+   "FOREIGN KEY (broker_id_high) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_duplicate_candidates.global_booking_broker_duplicate_candidates_broker_id_low_fkey": [
+   "f",
+   "FOREIGN KEY (broker_id_low) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_duplicate_candidates.global_booking_broker_duplicate_candidates_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "global_booking_broker_duplicate_candidates.uq_global_booking_broker_dup_pair": [
+   "u",
+   "UNIQUE (broker_id_low, broker_id_high)"
+  ],
+  "global_booking_broker_known_senders.global_booking_broker_known_senders_global_broker_id_fkey": [
+   "f",
+   "FOREIGN KEY (global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_known_senders.global_booking_broker_known_senders_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "global_booking_broker_merge_previews.global_booking_broker_merge_prev_survivor_global_broker_id_fkey": [
+   "f",
+   "FOREIGN KEY (survivor_global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_merge_previews.global_booking_broker_merge_previe_source_global_broker_id_fkey": [
+   "f",
+   "FOREIGN KEY (source_global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE CASCADE"
+  ],
+  "global_booking_broker_merge_previews.global_booking_broker_merge_preview_duplicate_candidate_id_fkey": [
+   "f",
+   "FOREIGN KEY (duplicate_candidate_id) REFERENCES global_booking_broker_duplicate_candidates(id) ON DELETE SET NULL"
+  ],
+  "global_booking_broker_merge_previews.global_booking_broker_merge_previews_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "global_booking_brokers.fk_global_booking_brokers_merged_into": [
+   "f",
+   "FOREIGN KEY (merged_into_global_broker_id) REFERENCES global_booking_brokers(id) ON DELETE RESTRICT"
+  ],
+  "global_booking_brokers.global_booking_brokers_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "onboarding_token_lookup.onboarding_token_lookup_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "plan_features.plan_features_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "plan_features.plan_features_plan_id_fkey": [
+   "f",
+   "FOREIGN KEY (plan_id) REFERENCES plans(id) ON DELETE CASCADE"
+  ],
+  "plans.plans_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "plans.uq_plans_slug": [
+   "u",
+   "UNIQUE (slug)"
+  ],
+  "platform_admin_auth_events.platform_admin_auth_events_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_admin_login_challenges.platform_admin_login_challenges_admin_id_fkey": [
+   "f",
+   "FOREIGN KEY (admin_id) REFERENCES platform_admins(id) ON DELETE CASCADE"
+  ],
+  "platform_admin_login_challenges.platform_admin_login_challenges_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_admin_login_fail_streaks.platform_admin_login_fail_streaks_email_fingerprint_key": [
+   "u",
+   "UNIQUE (email_fingerprint)"
+  ],
+  "platform_admin_login_fail_streaks.platform_admin_login_fail_streaks_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_admins.platform_admins_created_by_admin_id_fkey": [
+   "f",
+   "FOREIGN KEY (created_by_admin_id) REFERENCES platform_admins(id) ON DELETE SET NULL"
+  ],
+  "platform_admins.platform_admins_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_admins.platform_admins_platform_user_id_fkey": [
+   "f",
+   "FOREIGN KEY (platform_user_id) REFERENCES platform_users(id) ON DELETE CASCADE"
+  ],
+  "platform_audit_log.platform_audit_log_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_extraction_sanitized_patterns.platform_extraction_sanitized_patterns_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_gmail_mailbox_index.platform_gmail_mailbox_index_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_gmail_mailbox_index.platform_gmail_mailbox_index_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_gmail_mailbox_index.uq_platform_gmail_mailbox_index_norm": [
+   "u",
+   "UNIQUE (gmail_address_norm)"
+  ],
+  "platform_login_failure_events.platform_login_failure_events_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_login_failure_events.platform_login_failure_events_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_login_otp_challenges.platform_login_otp_challenges_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_login_otp_challenges.platform_login_otp_challenges_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_login_password_fail_streaks.platform_login_password_fail_streaks_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_login_password_fail_streaks.platform_login_password_fail_streaks_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_login_password_fail_streaks.uq_plpfs_tenant_fp": [
+   "u",
+   "UNIQUE (tenant_id, email_fingerprint)"
+  ],
+  "platform_login_unlock_step_up_pending.platform_login_unlock_step_up_pending_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_login_unlock_step_up_pending.platform_login_unlock_step_up_pending_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_login_unlock_step_up_pending.uq_plusup_tenant_fp": [
+   "u",
+   "UNIQUE (tenant_id, email_fingerprint)"
+  ],
+  "platform_onboarding_payloads.platform_onboarding_payloads_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_onboarding_payloads.platform_onboarding_payloads_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_otp_tokens.fk_otp_tokens_onboarding_payload_id": [
+   "f",
+   "FOREIGN KEY (onboarding_payload_id) REFERENCES platform_onboarding_payloads(id) ON DELETE SET NULL"
+  ],
+  "platform_otp_tokens.fk_platform_otp_tokens_login_challenge_id": [
+   "f",
+   "FOREIGN KEY (login_challenge_id) REFERENCES platform_login_otp_challenges(id) ON DELETE CASCADE"
+  ],
+  "platform_otp_tokens.fk_platform_otp_tokens_tenant_id": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_otp_tokens.platform_otp_tokens_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_otp_tokens.platform_otp_tokens_user_id_fkey": [
+   "f",
+   "FOREIGN KEY (user_id) REFERENCES platform_users(id) ON DELETE CASCADE"
+  ],
+  "platform_owner_profiles.platform_owner_profiles_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_owner_profiles.uq_platform_owner_profiles_email_normalized": [
+   "u",
+   "UNIQUE (email_normalized)"
+  ],
+  "platform_security_events.platform_security_events_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_subscriptions.platform_subscriptions_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_subscriptions.platform_subscriptions_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ],
+  "platform_tenants.chk_platform_tenants_base_currency_len": [
+   "c",
+   "CHECK ((char_length(base_currency) = 3))"
+  ],
+  "platform_tenants.fk_platform_tenants_created_from_claim": [
+   "f",
+   "FOREIGN KEY (created_from_claim_id) REFERENCES platform_workspace_claims(id) ON DELETE SET NULL"
+  ],
+  "platform_tenants.fk_platform_tenants_owner_profile_id": [
+   "f",
+   "FOREIGN KEY (owner_profile_id) REFERENCES platform_owner_profiles(id) ON DELETE RESTRICT"
+  ],
+  "platform_tenants.platform_tenants_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_tenants.uq_platform_tenants_slug": [
+   "u",
+   "UNIQUE (slug)"
+  ],
+  "platform_users.platform_users_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_users.uq_platform_users_email": [
+   "u",
+   "UNIQUE (email)"
+  ],
+  "platform_workspace_claims.platform_workspace_claims_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_workspace_intake_requests.platform_workspace_intake_requests_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "platform_workspace_intake_requests.uq_platform_workspace_intake_token_hash": [
+   "u",
+   "UNIQUE (intake_token_hash)"
+  ],
+  "reserved_slugs.reserved_slugs_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "reserved_slugs.reserved_slugs_slug_key": [
+   "u",
+   "UNIQUE (slug)"
+  ],
+  "signup_attempts.signup_attempts_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "signup_attempts.uq_signup_attempt_email_slug": [
+   "u",
+   "UNIQUE (email, slug_requested)"
+  ],
+  "signup_otp_tokens.fk_signup_otp_tokens_claim": [
+   "f",
+   "FOREIGN KEY (claim_id) REFERENCES platform_workspace_claims(id) ON DELETE CASCADE"
+  ],
+  "signup_otp_tokens.signup_otp_tokens_attempt_id_fkey": [
+   "f",
+   "FOREIGN KEY (attempt_id) REFERENCES signup_attempts(id) ON DELETE CASCADE"
+  ],
+  "signup_otp_tokens.signup_otp_tokens_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "slug_reservations.fk_slug_reservations_claim": [
+   "f",
+   "FOREIGN KEY (claim_id) REFERENCES platform_workspace_claims(id) ON DELETE CASCADE"
+  ],
+  "slug_reservations.slug_reservations_attempt_id_fkey": [
+   "f",
+   "FOREIGN KEY (attempt_id) REFERENCES signup_attempts(id) ON DELETE CASCADE"
+  ],
+  "slug_reservations.slug_reservations_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "slug_reservations.uq_slug_reservations_slug": [
+   "u",
+   "UNIQUE (slug)"
+  ],
+  "tenant_integration_secrets.tenant_integration_secrets_pkey": [
+   "p",
+   "PRIMARY KEY (id)"
+  ],
+  "tenant_integration_secrets.tenant_integration_secrets_tenant_id_fkey": [
+   "f",
+   "FOREIGN KEY (tenant_id) REFERENCES platform_tenants(id) ON DELETE CASCADE"
+  ]
+ },
+ "indexes": {
+  "global_booking_broker_aliases.global_booking_broker_aliases_pkey": "CREATE UNIQUE INDEX global_booking_broker_aliases_pkey ON global_booking_broker_aliases USING btree (id)",
+  "global_booking_broker_aliases.ix_global_booking_broker_aliases_broker_id": "CREATE INDEX ix_global_booking_broker_aliases_broker_id ON global_booking_broker_aliases USING btree (global_broker_id)",
+  "global_booking_broker_aliases.uq_global_booking_broker_aliases_alias_active": "CREATE UNIQUE INDEX uq_global_booking_broker_aliases_alias_active ON global_booking_broker_aliases USING btree (alias) WHERE (is_active IS TRUE)",
+  "global_booking_broker_audit_events.global_booking_broker_audit_events_pkey": "CREATE UNIQUE INDEX global_booking_broker_audit_events_pkey ON global_booking_broker_audit_events USING btree (id)",
+  "global_booking_broker_audit_events.ix_global_booking_broker_audit_events_broker_id": "CREATE INDEX ix_global_booking_broker_audit_events_broker_id ON global_booking_broker_audit_events USING btree (global_broker_id)",
+  "global_booking_broker_audit_events.ix_global_booking_broker_audit_events_created_at": "CREATE INDEX ix_global_booking_broker_audit_events_created_at ON global_booking_broker_audit_events USING btree (created_at)",
+  "global_booking_broker_domains.global_booking_broker_domains_pkey": "CREATE UNIQUE INDEX global_booking_broker_domains_pkey ON global_booking_broker_domains USING btree (id)",
+  "global_booking_broker_domains.ix_global_booking_broker_domains_broker_id": "CREATE INDEX ix_global_booking_broker_domains_broker_id ON global_booking_broker_domains USING btree (global_broker_id)",
+  "global_booking_broker_domains.uq_global_booking_broker_domains_domain_active": "CREATE UNIQUE INDEX uq_global_booking_broker_domains_domain_active ON global_booking_broker_domains USING btree (domain) WHERE (is_active IS TRUE)",
+  "global_booking_broker_duplicate_candidates.global_booking_broker_duplicate_candidates_pkey": "CREATE UNIQUE INDEX global_booking_broker_duplicate_candidates_pkey ON global_booking_broker_duplicate_candidates USING btree (id)",
+  "global_booking_broker_duplicate_candidates.ix_gbb_dup_candidates_high": "CREATE INDEX ix_gbb_dup_candidates_high ON global_booking_broker_duplicate_candidates USING btree (broker_id_high)",
+  "global_booking_broker_duplicate_candidates.ix_gbb_dup_candidates_low": "CREATE INDEX ix_gbb_dup_candidates_low ON global_booking_broker_duplicate_candidates USING btree (broker_id_low)",
+  "global_booking_broker_duplicate_candidates.ix_gbb_dup_candidates_review_status": "CREATE INDEX ix_gbb_dup_candidates_review_status ON global_booking_broker_duplicate_candidates USING btree (review_status)",
+  "global_booking_broker_duplicate_candidates.uq_global_booking_broker_dup_pair": "CREATE UNIQUE INDEX uq_global_booking_broker_dup_pair ON global_booking_broker_duplicate_candidates USING btree (broker_id_low, broker_id_high)",
+  "global_booking_broker_known_senders.global_booking_broker_known_senders_pkey": "CREATE UNIQUE INDEX global_booking_broker_known_senders_pkey ON global_booking_broker_known_senders USING btree (id)",
+  "global_booking_broker_known_senders.ix_global_booking_broker_known_senders_broker_id": "CREATE INDEX ix_global_booking_broker_known_senders_broker_id ON global_booking_broker_known_senders USING btree (global_broker_id)",
+  "global_booking_broker_known_senders.uq_global_booking_broker_known_senders_email_active": "CREATE UNIQUE INDEX uq_global_booking_broker_known_senders_email_active ON global_booking_broker_known_senders USING btree (email_normalized) WHERE (is_active IS TRUE)",
+  "global_booking_broker_merge_previews.global_booking_broker_merge_previews_pkey": "CREATE UNIQUE INDEX global_booking_broker_merge_previews_pkey ON global_booking_broker_merge_previews USING btree (id)",
+  "global_booking_broker_merge_previews.ix_gbb_merge_previews_created": "CREATE INDEX ix_gbb_merge_previews_created ON global_booking_broker_merge_previews USING btree (created_at)",
+  "global_booking_broker_merge_previews.ix_gbb_merge_previews_hash": "CREATE INDEX ix_gbb_merge_previews_hash ON global_booking_broker_merge_previews USING btree (preview_hash)",
+  "global_booking_brokers.global_booking_brokers_pkey": "CREATE UNIQUE INDEX global_booking_brokers_pkey ON global_booking_brokers USING btree (id)",
+  "global_booking_brokers.ix_global_booking_brokers_canonical_status": "CREATE INDEX ix_global_booking_brokers_canonical_status ON global_booking_brokers USING btree (canonical_status)",
+  "global_booking_brokers.ix_global_booking_brokers_merged_into": "CREATE INDEX ix_global_booking_brokers_merged_into ON global_booking_brokers USING btree (merged_into_global_broker_id)",
+  "onboarding_token_lookup.ix_onboarding_token_lookup_application_id": "CREATE INDEX ix_onboarding_token_lookup_application_id ON onboarding_token_lookup USING btree (application_id)",
+  "onboarding_token_lookup.ix_onboarding_token_lookup_tenant_id": "CREATE INDEX ix_onboarding_token_lookup_tenant_id ON onboarding_token_lookup USING btree (tenant_id)",
+  "onboarding_token_lookup.ix_onboarding_token_lookup_token": "CREATE UNIQUE INDEX ix_onboarding_token_lookup_token ON onboarding_token_lookup USING btree (token)",
+  "onboarding_token_lookup.onboarding_token_lookup_pkey": "CREATE UNIQUE INDEX onboarding_token_lookup_pkey ON onboarding_token_lookup USING btree (id)",
+  "plan_features.plan_features_pkey": "CREATE UNIQUE INDEX plan_features_pkey ON plan_features USING btree (id)",
+  "plans.plans_pkey": "CREATE UNIQUE INDEX plans_pkey ON plans USING btree (id)",
+  "plans.uq_plans_featured_true": "CREATE UNIQUE INDEX uq_plans_featured_true ON plans USING btree (is_featured) WHERE (is_featured = true)",
+  "plans.uq_plans_slug": "CREATE UNIQUE INDEX uq_plans_slug ON plans USING btree (slug)",
+  "platform_admin_auth_events.ix_platform_admin_auth_events_email_fingerprint": "CREATE INDEX ix_platform_admin_auth_events_email_fingerprint ON platform_admin_auth_events USING btree (email_fingerprint)",
+  "platform_admin_auth_events.ix_platform_admin_auth_events_event": "CREATE INDEX ix_platform_admin_auth_events_event ON platform_admin_auth_events USING btree (event)",
+  "platform_admin_auth_events.ix_platform_admin_auth_events_occurred_at": "CREATE INDEX ix_platform_admin_auth_events_occurred_at ON platform_admin_auth_events USING btree (occurred_at)",
+  "platform_admin_auth_events.platform_admin_auth_events_pkey": "CREATE UNIQUE INDEX platform_admin_auth_events_pkey ON platform_admin_auth_events USING btree (id)",
+  "platform_admin_login_challenges.ix_platform_admin_login_challenges_admin_id": "CREATE INDEX ix_platform_admin_login_challenges_admin_id ON platform_admin_login_challenges USING btree (admin_id)",
+  "platform_admin_login_challenges.platform_admin_login_challenges_pkey": "CREATE UNIQUE INDEX platform_admin_login_challenges_pkey ON platform_admin_login_challenges USING btree (id)",
+  "platform_admin_login_fail_streaks.platform_admin_login_fail_streaks_email_fingerprint_key": "CREATE UNIQUE INDEX platform_admin_login_fail_streaks_email_fingerprint_key ON platform_admin_login_fail_streaks USING btree (email_fingerprint)",
+  "platform_admin_login_fail_streaks.platform_admin_login_fail_streaks_pkey": "CREATE UNIQUE INDEX platform_admin_login_fail_streaks_pkey ON platform_admin_login_fail_streaks USING btree (id)",
+  "platform_admins.ix_platform_admins_created_by_admin_id": "CREATE INDEX ix_platform_admins_created_by_admin_id ON platform_admins USING btree (created_by_admin_id)",
+  "platform_admins.ix_platform_admins_email": "CREATE UNIQUE INDEX ix_platform_admins_email ON platform_admins USING btree (email)",
+  "platform_admins.ix_platform_admins_platform_user_id": "CREATE INDEX ix_platform_admins_platform_user_id ON platform_admins USING btree (platform_user_id)",
+  "platform_admins.platform_admins_pkey": "CREATE UNIQUE INDEX platform_admins_pkey ON platform_admins USING btree (id)",
+  "platform_audit_log.platform_audit_log_pkey": "CREATE UNIQUE INDEX platform_audit_log_pkey ON platform_audit_log USING btree (id)",
+  "platform_extraction_sanitized_patterns.ix_pesp_active": "CREATE INDEX ix_pesp_active ON platform_extraction_sanitized_patterns USING btree (is_active)",
+  "platform_extraction_sanitized_patterns.ix_pesp_broker_family": "CREATE INDEX ix_pesp_broker_family ON platform_extraction_sanitized_patterns USING btree (broker_family_key)",
+  "platform_extraction_sanitized_patterns.ix_pesp_field_path": "CREATE INDEX ix_pesp_field_path ON platform_extraction_sanitized_patterns USING btree (field_path)",
+  "platform_extraction_sanitized_patterns.ix_pesp_maturity": "CREATE INDEX ix_pesp_maturity ON platform_extraction_sanitized_patterns USING btree (maturity)",
+  "platform_extraction_sanitized_patterns.ix_pesp_section_role": "CREATE INDEX ix_pesp_section_role ON platform_extraction_sanitized_patterns USING btree (section_role)",
+  "platform_extraction_sanitized_patterns.ix_pesp_unique_tuples": "CREATE UNIQUE INDEX ix_pesp_unique_tuples ON platform_extraction_sanitized_patterns USING btree (broker_family_key, field_path, source_label_pattern, source_section_pattern, value_shape_class)",
+  "platform_extraction_sanitized_patterns.ix_pesp_value_shape": "CREATE INDEX ix_pesp_value_shape ON platform_extraction_sanitized_patterns USING btree (value_shape_class)",
+  "platform_extraction_sanitized_patterns.platform_extraction_sanitized_patterns_pkey": "CREATE UNIQUE INDEX platform_extraction_sanitized_patterns_pkey ON platform_extraction_sanitized_patterns USING btree (id)",
+  "platform_gmail_mailbox_index.ix_platform_gmail_mailbox_index_tenant_id": "CREATE INDEX ix_platform_gmail_mailbox_index_tenant_id ON platform_gmail_mailbox_index USING btree (tenant_id)",
+  "platform_gmail_mailbox_index.platform_gmail_mailbox_index_pkey": "CREATE UNIQUE INDEX platform_gmail_mailbox_index_pkey ON platform_gmail_mailbox_index USING btree (id)",
+  "platform_gmail_mailbox_index.uq_platform_gmail_mailbox_index_norm": "CREATE UNIQUE INDEX uq_platform_gmail_mailbox_index_norm ON platform_gmail_mailbox_index USING btree (gmail_address_norm)",
+  "platform_login_failure_events.ix_platform_login_failure_events_created_at": "CREATE INDEX ix_platform_login_failure_events_created_at ON platform_login_failure_events USING btree (created_at)",
+  "platform_login_failure_events.ix_platform_login_failure_events_email_fingerprint": "CREATE INDEX ix_platform_login_failure_events_email_fingerprint ON platform_login_failure_events USING btree (email_fingerprint)",
+  "platform_login_failure_events.ix_platform_login_failure_events_reason_code": "CREATE INDEX ix_platform_login_failure_events_reason_code ON platform_login_failure_events USING btree (reason_code)",
+  "platform_login_failure_events.ix_platform_login_failure_events_tenant_id": "CREATE INDEX ix_platform_login_failure_events_tenant_id ON platform_login_failure_events USING btree (tenant_id)",
+  "platform_login_failure_events.platform_login_failure_events_pkey": "CREATE UNIQUE INDEX platform_login_failure_events_pkey ON platform_login_failure_events USING btree (id)",
+  "platform_login_otp_challenges.ix_platform_login_otp_challenges_tid_email": "CREATE INDEX ix_platform_login_otp_challenges_tid_email ON platform_login_otp_challenges USING btree (tenant_id, email_norm)",
+  "platform_login_otp_challenges.platform_login_otp_challenges_pkey": "CREATE UNIQUE INDEX platform_login_otp_challenges_pkey ON platform_login_otp_challenges USING btree (id)",
+  "platform_login_password_fail_streaks.ix_platform_login_password_fail_streaks_tenant_fp": "CREATE INDEX ix_platform_login_password_fail_streaks_tenant_fp ON platform_login_password_fail_streaks USING btree (tenant_id, email_fingerprint)",
+  "platform_login_password_fail_streaks.platform_login_password_fail_streaks_pkey": "CREATE UNIQUE INDEX platform_login_password_fail_streaks_pkey ON platform_login_password_fail_streaks USING btree (id)",
+  "platform_login_password_fail_streaks.uq_plpfs_tenant_fp": "CREATE UNIQUE INDEX uq_plpfs_tenant_fp ON platform_login_password_fail_streaks USING btree (tenant_id, email_fingerprint)",
+  "platform_login_unlock_step_up_pending.ix_platform_login_unlock_step_up_pending_tenant_id": "CREATE INDEX ix_platform_login_unlock_step_up_pending_tenant_id ON platform_login_unlock_step_up_pending USING btree (tenant_id)",
+  "platform_login_unlock_step_up_pending.platform_login_unlock_step_up_pending_pkey": "CREATE UNIQUE INDEX platform_login_unlock_step_up_pending_pkey ON platform_login_unlock_step_up_pending USING btree (id)",
+  "platform_login_unlock_step_up_pending.uq_plusup_tenant_fp": "CREATE UNIQUE INDEX uq_plusup_tenant_fp ON platform_login_unlock_step_up_pending USING btree (tenant_id, email_fingerprint)",
+  "platform_onboarding_payloads.ix_platform_onboarding_payloads_normalized_email": "CREATE INDEX ix_platform_onboarding_payloads_normalized_email ON platform_onboarding_payloads USING btree (normalized_email)",
+  "platform_onboarding_payloads.ix_platform_onboarding_payloads_normalized_slug": "CREATE INDEX ix_platform_onboarding_payloads_normalized_slug ON platform_onboarding_payloads USING btree (normalized_slug)",
+  "platform_onboarding_payloads.ix_platform_onboarding_payloads_public_id": "CREATE UNIQUE INDEX ix_platform_onboarding_payloads_public_id ON platform_onboarding_payloads USING btree (public_id)",
+  "platform_onboarding_payloads.ix_platform_onboarding_payloads_tenant_id": "CREATE UNIQUE INDEX ix_platform_onboarding_payloads_tenant_id ON platform_onboarding_payloads USING btree (tenant_id)",
+  "platform_onboarding_payloads.platform_onboarding_payloads_pkey": "CREATE UNIQUE INDEX platform_onboarding_payloads_pkey ON platform_onboarding_payloads USING btree (id)",
+  "platform_onboarding_payloads.uq_platform_onboarding_payloads_pending_email": "CREATE UNIQUE INDEX uq_platform_onboarding_payloads_pending_email ON platform_onboarding_payloads USING btree (normalized_email) WHERE ((tenant_id IS NULL) AND ((status)::text = 'PENDING'::text) AND (normalized_email IS NOT NULL))",
+  "platform_onboarding_payloads.uq_platform_onboarding_payloads_pending_slug": "CREATE UNIQUE INDEX uq_platform_onboarding_payloads_pending_slug ON platform_onboarding_payloads USING btree (normalized_slug) WHERE ((tenant_id IS NULL) AND ((status)::text = 'PENDING'::text) AND (normalized_slug IS NOT NULL))",
+  "platform_otp_tokens.ix_otp_tokens_email_created": "CREATE INDEX ix_otp_tokens_email_created ON platform_otp_tokens USING btree (email, created_at)",
+  "platform_otp_tokens.ix_otp_tokens_onboarding_payload_id": "CREATE INDEX ix_otp_tokens_onboarding_payload_id ON platform_otp_tokens USING btree (onboarding_payload_id)",
+  "platform_otp_tokens.ix_platform_otp_tokens_login_challenge_id": "CREATE INDEX ix_platform_otp_tokens_login_challenge_id ON platform_otp_tokens USING btree (login_challenge_id)",
+  "platform_otp_tokens.ix_platform_otp_tokens_login_step_up_lookup": "CREATE INDEX ix_platform_otp_tokens_login_step_up_lookup ON platform_otp_tokens USING btree (purpose, tenant_id, email)",
+  "platform_otp_tokens.platform_otp_tokens_pkey": "CREATE UNIQUE INDEX platform_otp_tokens_pkey ON platform_otp_tokens USING btree (id)",
+  "platform_owner_profiles.ix_platform_owner_profiles_email_normalized": "CREATE UNIQUE INDEX ix_platform_owner_profiles_email_normalized ON platform_owner_profiles USING btree (email_normalized)",
+  "platform_owner_profiles.platform_owner_profiles_pkey": "CREATE UNIQUE INDEX platform_owner_profiles_pkey ON platform_owner_profiles USING btree (id)",
+  "platform_owner_profiles.uq_platform_owner_profiles_email_normalized": "CREATE UNIQUE INDEX uq_platform_owner_profiles_email_normalized ON platform_owner_profiles USING btree (email_normalized)",
+  "platform_security_events.platform_security_events_pkey": "CREATE UNIQUE INDEX platform_security_events_pkey ON platform_security_events USING btree (id)",
+  "platform_subscriptions.platform_subscriptions_pkey": "CREATE UNIQUE INDEX platform_subscriptions_pkey ON platform_subscriptions USING btree (id)",
+  "platform_tenants.ix_platform_tenants_owner_profile_id": "CREATE INDEX ix_platform_tenants_owner_profile_id ON platform_tenants USING btree (owner_profile_id)",
+  "platform_tenants.ix_platform_tenants_signup_attempt_id": "CREATE INDEX ix_platform_tenants_signup_attempt_id ON platform_tenants USING btree (signup_attempt_id)",
+  "platform_tenants.platform_tenants_pkey": "CREATE UNIQUE INDEX platform_tenants_pkey ON platform_tenants USING btree (id)",
+  "platform_tenants.uq_platform_tenants_slug": "CREATE UNIQUE INDEX uq_platform_tenants_slug ON platform_tenants USING btree (slug)",
+  "platform_users.ix_platform_users_username": "CREATE INDEX ix_platform_users_username ON platform_users USING btree (username)",
+  "platform_users.platform_users_pkey": "CREATE UNIQUE INDEX platform_users_pkey ON platform_users USING btree (id)",
+  "platform_users.uq_platform_users_email": "CREATE UNIQUE INDEX uq_platform_users_email ON platform_users USING btree (email)",
+  "platform_users.uq_platform_users_username_lower": "CREATE UNIQUE INDEX uq_platform_users_username_lower ON platform_users USING btree (lower((username)::text)) WHERE (username IS NOT NULL)",
+  "platform_workspace_claims.platform_workspace_claims_pkey": "CREATE UNIQUE INDEX platform_workspace_claims_pkey ON platform_workspace_claims USING btree (id)",
+  "platform_workspace_claims.uq_workspace_claims_email_claiming": "CREATE UNIQUE INDEX uq_workspace_claims_email_claiming ON platform_workspace_claims USING btree (email) WHERE (state = 'CLAIMING'::text)",
+  "platform_workspace_claims.uq_workspace_claims_slug_claiming": "CREATE UNIQUE INDEX uq_workspace_claims_slug_claiming ON platform_workspace_claims USING btree (slug) WHERE (state = 'CLAIMING'::text)",
+  "platform_workspace_intake_requests.ix_platform_workspace_intake_requests_email": "CREATE INDEX ix_platform_workspace_intake_requests_email ON platform_workspace_intake_requests USING btree (email)",
+  "platform_workspace_intake_requests.ix_platform_workspace_intake_requests_status_expires": "CREATE INDEX ix_platform_workspace_intake_requests_status_expires ON platform_workspace_intake_requests USING btree (status, expires_at)",
+  "platform_workspace_intake_requests.platform_workspace_intake_requests_pkey": "CREATE UNIQUE INDEX platform_workspace_intake_requests_pkey ON platform_workspace_intake_requests USING btree (id)",
+  "platform_workspace_intake_requests.uq_platform_workspace_intake_token_hash": "CREATE UNIQUE INDEX uq_platform_workspace_intake_token_hash ON platform_workspace_intake_requests USING btree (intake_token_hash)",
+  "reserved_slugs.reserved_slugs_pkey": "CREATE UNIQUE INDEX reserved_slugs_pkey ON reserved_slugs USING btree (id)",
+  "reserved_slugs.reserved_slugs_slug_key": "CREATE UNIQUE INDEX reserved_slugs_slug_key ON reserved_slugs USING btree (slug)",
+  "signup_attempts.signup_attempts_pkey": "CREATE UNIQUE INDEX signup_attempts_pkey ON signup_attempts USING btree (id)",
+  "signup_attempts.uq_signup_attempt_email_slug": "CREATE UNIQUE INDEX uq_signup_attempt_email_slug ON signup_attempts USING btree (email, slug_requested)",
+  "signup_otp_tokens.ix_signup_otp_tokens_claim_id": "CREATE INDEX ix_signup_otp_tokens_claim_id ON signup_otp_tokens USING btree (claim_id)",
+  "signup_otp_tokens.signup_otp_tokens_pkey": "CREATE UNIQUE INDEX signup_otp_tokens_pkey ON signup_otp_tokens USING btree (id)",
+  "slug_reservations.ix_slug_reservations_claim_id": "CREATE INDEX ix_slug_reservations_claim_id ON slug_reservations USING btree (claim_id)",
+  "slug_reservations.slug_reservations_pkey": "CREATE UNIQUE INDEX slug_reservations_pkey ON slug_reservations USING btree (id)",
+  "slug_reservations.uq_slug_reservations_slug": "CREATE UNIQUE INDEX uq_slug_reservations_slug ON slug_reservations USING btree (slug)",
+  "tenant_integration_secrets.ix_tenant_integration_secrets_credential_ref": "CREATE UNIQUE INDEX ix_tenant_integration_secrets_credential_ref ON tenant_integration_secrets USING btree (credential_ref)",
+  "tenant_integration_secrets.ix_tenant_integration_secrets_tenant_type": "CREATE INDEX ix_tenant_integration_secrets_tenant_type ON tenant_integration_secrets USING btree (tenant_id, integration_type)",
+  "tenant_integration_secrets.tenant_integration_secrets_pkey": "CREATE UNIQUE INDEX tenant_integration_secrets_pkey ON tenant_integration_secrets USING btree (id)"
+ },
+ "sequences": {
+  "global_booking_broker_aliases_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_broker_aliases.id"
+  ],
+  "global_booking_broker_audit_events_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_broker_audit_events.id"
+  ],
+  "global_booking_broker_domains_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_broker_domains.id"
+  ],
+  "global_booking_broker_duplicate_candidates_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_broker_duplicate_candidates.id"
+  ],
+  "global_booking_broker_known_senders_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_broker_known_senders.id"
+  ],
+  "global_booking_broker_merge_previews_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_broker_merge_previews.id"
+  ],
+  "global_booking_brokers_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "global_booking_brokers.id"
+  ],
+  "onboarding_token_lookup_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "onboarding_token_lookup.id"
+  ],
+  "plan_features_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "plan_features.id"
+  ],
+  "plans_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "plans.id"
+  ],
+  "platform_admin_auth_events_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "platform_admin_auth_events.id"
+  ],
+  "platform_admin_login_fail_streaks_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "platform_admin_login_fail_streaks.id"
+  ],
+  "platform_admins_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_admins.id"
+  ],
+  "platform_audit_log_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_audit_log.id"
+  ],
+  "platform_extraction_sanitized_patterns_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_extraction_sanitized_patterns.id"
+  ],
+  "platform_gmail_mailbox_index_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "platform_gmail_mailbox_index.id"
+  ],
+  "platform_login_failure_events_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "platform_login_failure_events.id"
+  ],
+  "platform_login_password_fail_streaks_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "platform_login_password_fail_streaks.id"
+  ],
+  "platform_login_unlock_step_up_pending_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "platform_login_unlock_step_up_pending.id"
+  ],
+  "platform_onboarding_payloads_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_onboarding_payloads.id"
+  ],
+  "platform_otp_tokens_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_otp_tokens.id"
+  ],
+  "platform_security_events_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_security_events.id"
+  ],
+  "platform_subscriptions_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_subscriptions.id"
+  ],
+  "platform_tenants_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "platform_tenants.id"
+  ],
+  "reserved_slugs_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "reserved_slugs.id"
+  ],
+  "signup_otp_tokens_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "signup_otp_tokens.id"
+  ],
+  "slug_reservations_id_seq": [
+   "integer",
+   "1",
+   "1",
+   "2147483647",
+   "1",
+   false,
+   "slug_reservations.id"
+  ],
+  "tenant_integration_secrets_id_seq": [
+   "bigint",
+   "1",
+   "1",
+   "9223372036854775807",
+   "1",
+   false,
+   "tenant_integration_secrets.id"
+  ]
+ }
+}

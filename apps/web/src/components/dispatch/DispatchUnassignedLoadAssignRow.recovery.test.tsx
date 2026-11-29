@@ -29,7 +29,7 @@ vi.mock("@/api", () => ({
   }),
   getTruckAssignmentHints: vi.fn().mockResolvedValue({
     warnings: [],
-    driver_id: 1,
+    person_id: 1,
     trailer_id: 3,
   }),
 }));
@@ -51,7 +51,7 @@ const row: UnassignedLoadQueueRow = {
   badge: "Unassigned",
 };
 
-const drivers: Driver[] = [{ id: 1, first_name: "Sam", last_name: "R", is_active: true }];
+const drivers: Driver[] = [{ id: 1, person_id: 1, first_name: "Sam", last_name: "R", is_active: true }];
 const trucks: Truck[] = [{ id: 2, unit_number: "T-2", status: "active" } as Truck];
 const trailers: Trailer[] = [{ id: 3, unit_number: "R-3", status: "active" } as Trailer];
 
@@ -99,7 +99,7 @@ describe("DispatchUnassignedLoadAssignRow recovery persistence", () => {
     vi.mocked(updateTripAssignment).mockResolvedValue({
       id: 501,
       trip_number: "IKL10099",
-      driver_id: 1,
+      person_id: 1,
       truck_id: 2,
       trailer_id: 3,
     } as Awaited<ReturnType<typeof updateTripAssignment>>);
@@ -155,7 +155,7 @@ describe("DispatchUnassignedLoadAssignRow recovery persistence", () => {
     expect(createTripForLoadAssignment).toHaveBeenCalledTimes(1);
     expect(updateTripAssignment).toHaveBeenCalledTimes(1);
     expect(updateTripAssignment).toHaveBeenCalledWith(501, {
-      driver_id: 1,
+      person_id: 1,
       truck_id: 2,
       trailer_id: 3,
     });

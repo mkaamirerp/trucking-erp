@@ -364,7 +364,7 @@ def resolve_card_account_assignment(
         value_builder=lambda r: {
             "assignment_id": int(r["id"]),
             "truck_id": None if r.get("truck_id") is None else int(r["truck_id"]),
-            "driver_id": None if r.get("driver_id") is None else int(r["driver_id"]),
+            "person_id": None if r.get("person_id") is None else int(r["person_id"]),
             "owner_operator_payee_id": (
                 None
                 if r.get("owner_operator_payee_id") is None

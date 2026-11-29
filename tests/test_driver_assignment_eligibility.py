@@ -16,18 +16,18 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.models.driver import Driver
-from app.models.person import Person
+from app.models.person import Person, PersonRole
 from app.models.person_application import PersonApplication
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.services.trips import DRIVER_NOT_ASSIGNABLE
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 def _tenant_async_url() -> str | None:
@@ -102,9 +102,28 @@ class _Fixtures:
         is_active: bool = True,
         termination_date: date | None = None,
         person_active: bool = True,
+        person_status: str | None = None,
     ) -> int:
         sfx = uuid.uuid4().hex[:8]
-        person = Person(tenant_id=self.tenant_id, first_name="Elig", last_name=f"T{sfx}", is_active=person_active)
+        from app.models.person import (
+            PEOPLE_STATUS_ACTIVE,
+            PEOPLE_STATUS_DISABLED,
+            PEOPLE_STATUS_SUSPENDED,
+        )
+
+        if person_status is not None:
+            status = person_status
+        else:
+            status = PEOPLE_STATUS_ACTIVE if person_active else PEOPLE_STATUS_DISABLED
+        # Keep SUSPENDED import referenced for callers that pass person_status explicitly.
+        _ = PEOPLE_STATUS_SUSPENDED
+
+        person = Person(
+            tenant_id=self.tenant_id,
+            first_name="Elig",
+            last_name=f"T{sfx}",
+            status=status,
+        )
         self.s.add(person)
         await self.s.flush()
         self.person_ids.append(int(person.id))
@@ -117,22 +136,17 @@ class _Fixtures:
                     status=app_status,
                     requested_role_code="DRIVER",
                     application_type="DRIVER",
-                    first_name="Elig",
-                    last_name=f"T{sfx}",
+                    intake_payload={"first_name": "Elig", "last_name": f"T{sfx}"},
                 )
             )
-        drv = Driver(
-            tenant_id=self.tenant_id,
-            person_id=person.id,
-            first_name="Elig",
-            last_name=f"T{sfx}",
-            is_active=is_active,
-            termination_date=termination_date,
+        # The drivers table is retired: a driver is a Person holding the DRIVER role; the id is the person id.
+        person.termination_date = termination_date
+        self.s.add(
+            PersonRole(tenant_id=self.tenant_id, person_id=person.id, role_code="DRIVER", is_active=is_active)
         )
-        self.s.add(drv)
         await self.s.commit()
-        self.driver_ids.append(int(drv.id))
-        return int(drv.id)
+        self.driver_ids.append(int(person.id))
+        return int(person.id)
 
     async def cleanup(self) -> None:
         await self.s.rollback()
@@ -141,9 +155,8 @@ class _Fixtures:
                 text("UPDATE trips SET driver_id = NULL WHERE tenant_id = :t AND id = ANY(:ids)"),
                 {"t": self.tenant_id, "ids": self.trip_ids},
             )
-        if self.driver_ids:
-            await self.s.execute(delete(Driver).where(Driver.id.in_(self.driver_ids)))
         if self.person_ids:
+            await self.s.execute(delete(PersonRole).where(PersonRole.person_id.in_(self.person_ids)))
             await self.s.execute(delete(PersonApplication).where(PersonApplication.person_id.in_(self.person_ids)))
             await self.s.execute(delete(Person).where(Person.id.in_(self.person_ids)))
         await self.s.commit()
@@ -175,12 +188,19 @@ class TestDriverAssignmentEligibility:
     @pytest.mark.parametrize(
         "kwargs, reason_fragment",
         [
-            ({"app_status": DriverOnboardingStatus.SUBMITTED.value}, "not approved"),
-            ({"app_status": DriverOnboardingStatus.REJECTED.value}, "not approved"),
-            ({"app_status": DriverOnboardingStatus.DRAFT.value}, "not approved"),
+            ({"app_status": ApplicationOnboardingStatus.SUBMITTED.value}, "not approved"),
+            ({"app_status": ApplicationOnboardingStatus.REJECTED.value}, "not approved"),
+            ({"app_status": ApplicationOnboardingStatus.DRAFT.value}, "not approved"),
             ({"app_status": None, "termination_date": date(2026, 1, 1), "is_active": True}, "terminated"),
             ({"app_status": None, "is_active": False}, "inactive"),
-            ({"app_status": DriverOnboardingStatus.APPROVED.value, "person_active": False}, "person record"),
+            ({"app_status": ApplicationOnboardingStatus.APPROVED.value, "person_active": False}, "not active"),
+            (
+                {
+                    "app_status": ApplicationOnboardingStatus.APPROVED.value,
+                    "person_status": "SUSPENDED",
+                },
+                "not active",
+            ),
         ],
     )
     async def test_ineligible_driver_rejected_on_new_assignment(
@@ -200,7 +220,7 @@ class TestDriverAssignmentEligibility:
 
     @pytest.mark.parametrize(
         "app_status",
-        [DriverOnboardingStatus.APPROVED.value, None],
+        [ApplicationOnboardingStatus.APPROVED.value, None],
         ids=["approved_application", "grandfathered_no_application"],
     )
     async def test_eligible_driver_assigned_to_no_load_trip(
@@ -221,11 +241,11 @@ class TestDriverAssignmentEligibility:
     ):
         fx = _Fixtures(tenant_session, tenant_id)
         try:
-            d_id = await fx.driver(app_status=DriverOnboardingStatus.APPROVED.value)
+            d_id = await fx.driver(app_status=ApplicationOnboardingStatus.APPROVED.value)
             trip_id = await _new_no_load_trip(client, fx)
             assert (await _assign(client, trip_id, d_id)).status_code == 200
             await tenant_session.execute(
-                text("UPDATE drivers SET is_active = false, termination_date = CURRENT_DATE WHERE id = :id"),
+                text("UPDATE people SET termination_date = CURRENT_DATE WHERE id = :id"),
                 {"id": d_id},
             )
             await tenant_session.commit()

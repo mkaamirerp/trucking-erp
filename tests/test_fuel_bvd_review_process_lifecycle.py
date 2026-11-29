@@ -31,6 +31,7 @@ from app.services.fuel_bvd_review import (
 from app.core.integration_db_guard import assert_tenant_database_url_allowed
 from app.models.platform import PlatformTenant
 from tests.test_fuel_bvd_effective_review import _df_to_s_scale_fixture
+from tests.support.integration_isolation import integration_tenant_slug
 
 
 def _tenant_url() -> str | None:
@@ -59,7 +60,7 @@ async def _resolve_pytest_tenant_id() -> int:
     try:
         async with AsyncSession(platform_engine, expire_on_commit=False) as platform_session:
             tid = await platform_session.scalar(
-                select(PlatformTenant.id).where(PlatformTenant.slug == "pytest").limit(1)
+                select(PlatformTenant.id).where(PlatformTenant.slug == integration_tenant_slug()).limit(1)
             )
             if tid is None:
                 pytest.fail("platform tenant slug=pytest not found")

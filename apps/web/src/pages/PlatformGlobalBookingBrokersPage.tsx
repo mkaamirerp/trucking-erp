@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminFetch,
   platformAdminJson,
   PlatformAdminHttpError,
@@ -440,7 +440,7 @@ function DuplicateCandidatesPanel() {
   const loadDup = useCallback(async () => {
     setDupErr(null);
     setDupLoading(true);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       setDupRows(null);
       setDupLoading(false);
       return;
@@ -717,7 +717,7 @@ export default function PlatformGlobalBookingBrokersPage() {
   const load = useCallback(async () => {
     setError(null);
     setLoading(true);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       setRows(null);
       setLoading(false);
       return;

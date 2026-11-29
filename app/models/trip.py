@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
@@ -28,7 +29,8 @@ class Trip(Base):
         Index("ix_trips_tenant_id", "tenant_id"),
         Index("ix_trips_tenant_id_status", "tenant_id", "status"),
         Index("ix_trips_tenant_id_job_type", "tenant_id", "job_type"),
-        Index("ix_trips_tenant_id_driver_id", "tenant_id", "driver_id"),
+        Index("ix_trips_tenant_id_person_id", "tenant_id", "person_id"),
+        ForeignKeyConstraint(["tenant_id", "person_id"], ["people.tenant_id", "people.id"], name="fk_trips_tenant_person_to_people", ondelete="RESTRICT"),
         Index("ix_trips_tenant_id_truck_id", "tenant_id", "truck_id"),
         Index("ix_trips_tenant_id_trailer_id", "tenant_id", "trailer_id"),
         # Partial unique: one legacy id when set (see migration; matches DB).
@@ -49,9 +51,8 @@ class Trip(Base):
     legacy_dispatch_trip_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("dispatch_trips.id", ondelete="RESTRICT"), nullable=True, index=True
     )
-    driver_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("drivers.id", ondelete="SET NULL"), nullable=True, index=True
-    )
+    #: The assigned Person (has the driver role); references people, tenant-scoped.
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     truck_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("trucks.id", ondelete="SET NULL"), nullable=True, index=True
     )
@@ -73,7 +74,6 @@ class Trip(Base):
     )
 
     trip_loads = relationship("TripLoad", back_populates="trip")
-    driver = relationship("Driver", foreign_keys=[driver_id], viewonly=True)
     truck = relationship("Truck", foreign_keys=[truck_id], viewonly=True)
     trailer = relationship("Trailer", foreign_keys=[trailer_id], viewonly=True)
 

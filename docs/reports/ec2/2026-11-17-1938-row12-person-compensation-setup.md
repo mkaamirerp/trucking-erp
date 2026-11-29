@@ -1,0 +1,8 @@
+# Sheet #12 Part A — driver_compensation_setup → person_compensation_setup (pure rename)
+
+- Branch `people-slice-1`; commit see git log.
+- Renamed files: services/schemas `person_compensation_setup.py`, panel `PersonCompensationSetupAdminPanel.tsx`, test `test_person_compensation_setup.py`. Symbols: PersonCompensationSetupOut/Write/AdminPanel, PersonCompensationGrossModel, get/upsert_person_compensation_setup, get/put_application_compensation_setup, _apply_person_compensation_write, assert_combined_application_onboarding_ready. No logic change; no persisted strings affected.
+- Route renamed (owner: make sure they all work): /application-onboarding/applications/{id}/driver-compensation-setup → /compensation-setup (router, api.ts, authz inventory test, docs). /people/{id}/compensation-setup unchanged.
+- Verified: tools/run_tests.sh on 3 files (compensation, people-workspace compensation, authz route inventory): 26 passed, 6 failed — the same 6 fail before (stash) and after: test_authz_route_inventory 1 (unmapped-routes set mismatch: people reactivate/disable, admin/rbac routes), test_people_workspace_compensation 5. tsc: no errors in renamed files; 1 pre-existing error PersonDetailView.tsx:952 (PeopleHireApplicationPanel `variant` prop).
+- Not done: API + nginx not rebuilt (frontend route change needs both deployed together). Part B (role-neutral payee lookup, Driver row → person) needs a STOP report. Still driver-named: route/func `combined-driver-approve-readiness` (onboarding), enum values; stale docs/rbac checklist path names.
+- Decisions: 1. Rename `combined-driver-approve-readiness` → `combined-approve-readiness` next? 2. Rebuild/deploy API + web now? 3. Start the Part B STOP report?

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { PLATFORM } from "../routes";
 import {
-  getPlatformAdminApiKey,
+  hasPlatformAdminCredentials,
   platformAdminJson,
   PlatformAdminUnauthorizedError,
 } from "../lib/platformAdminFetch";
@@ -13,11 +13,12 @@ export default function PlatformTenantsPage() {
   const [rows, setRows] = useState<PlatformTenantRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
     setError(null);
     setLoading(true);
-    if (!getPlatformAdminApiKey().trim()) {
+    if (!hasPlatformAdminCredentials()) {
       setRows(null);
       setLoading(false);
       setError(null);
@@ -44,6 +45,14 @@ export default function PlatformTenantsPage() {
     void load();
   }, [load]);
 
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!rows || !q) return rows;
+    return rows.filter((t) =>
+      [t.slug, t.name, t.owner_email ?? "", t.status].some((v) => v.toLowerCase().includes(q)),
+    );
+  }, [rows, search]);
+
   return (
     <div>
       <div className="flex items-center justify-between gap-4">
@@ -58,6 +67,15 @@ export default function PlatformTenantsPage() {
         </button>
       </div>
 
+      <input
+        type="search"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search slug, company, owner email, status"
+        aria-label="Search tenants"
+        className="mt-4 w-full max-w-md rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100"
+      />
+
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
 
       {loading ? <p className="mt-6 text-sm text-slate-400">Loading…</p> : null}
@@ -66,21 +84,27 @@ export default function PlatformTenantsPage() {
         <p className="mt-6 text-sm text-slate-400">No tenants.</p>
       ) : null}
 
-      {!loading && rows && rows.length > 0 ? (
+      {!loading && rows && rows.length > 0 && visible && visible.length === 0 ? (
+        <p className="mt-6 text-sm text-slate-400">No tenants match your search.</p>
+      ) : null}
+
+      {!loading && visible && visible.length > 0 ? (
         <div className="mt-6 overflow-x-auto rounded-lg border border-slate-800">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-900/80 text-slate-400">
               <tr>
                 <th className="px-3 py-2 font-medium">ID</th>
                 <th className="px-3 py-2 font-medium">Slug</th>
-                <th className="px-3 py-2 font-medium">Name</th>
+                <th className="px-3 py-2 font-medium">Company</th>
+                <th className="px-3 py-2 font-medium">Owner email</th>
                 <th className="px-3 py-2 font-medium">Status</th>
+                <th className="px-3 py-2 font-medium">Created</th>
                 <th className="px-3 py-2 font-medium">DB</th>
                 <th className="px-3 py-2 font-medium">Sign-in</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800">
-              {rows.map((t) => (
+              {visible.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-900/40">
                   <td className="px-3 py-2 text-slate-300">{t.id}</td>
                   <td className="px-3 py-2">
@@ -89,7 +113,11 @@ export default function PlatformTenantsPage() {
                     </Link>
                   </td>
                   <td className="px-3 py-2 text-slate-300">{t.name}</td>
+                  <td className="px-3 py-2 text-slate-300">{t.owner_email ?? "—"}</td>
                   <td className="px-3 py-2 text-slate-300">{t.status}</td>
+                  <td className="px-3 py-2 text-slate-300 whitespace-nowrap">
+                    {t.created_at ? new Date(t.created_at).toLocaleDateString() : "—"}
+                  </td>
                   <td className="px-3 py-2 text-slate-300">{t.db_status ?? "—"}</td>
                   <td className="px-3 py-2">
                     <Link

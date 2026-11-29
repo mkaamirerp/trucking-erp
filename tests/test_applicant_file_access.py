@@ -22,8 +22,8 @@ from app.core.storage import S3StorageBackend
 from app.main import app as fastapi_app
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.person_application import PersonApplication
-from app.routers import driver_onboarding as onboarding
-from app.schemas.driver_onboarding import DriverOnboardingStatus
+from app.routers import application_onboarding as onboarding
+from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -83,14 +83,14 @@ def test_storage_key_must_match_tenant_and_application() -> None:
     bound = onboarding._storage_key_bound_to_application
     ok = bound(
         "pytest/applicant_dl/application/4/abc.jpg",
-        tenant_slug="pytest",
+        tenant_slug=integration_tenant_slug(),
         application_id=4,
         module="applicant_dl",
     )
     assert ok == "pytest/applicant_dl/application/4/abc.jpg"
     flat_uuid = "a" * 32 + ".jpg"
-    assert bound(flat_uuid, tenant_slug="pytest", application_id=4, module="applicant_dl") is None
-    assert bound("old-license.jpg", tenant_slug="pytest", application_id=4, module="applicant_dl") is None
+    assert bound(flat_uuid, tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
+    assert bound("old-license.jpg", tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
     refused = [
         "pytest/applicant_dl/application/5/abc.jpg",
         "acme/applicant_dl/application/4/abc.jpg",
@@ -103,7 +103,7 @@ def test_storage_key_must_match_tenant_and_application() -> None:
     ]
     for key in refused:
         assert (
-            bound(key, tenant_slug="pytest", application_id=4, module="applicant_dl") is None
+            bound(key, tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
         ), key
 
 
@@ -154,7 +154,7 @@ async def _add_app(
     *,
     tenant_id: int,
     intake: dict | None = None,
-    status: str = DriverOnboardingStatus.DRAFT.value,
+    status: str = ApplicationOnboardingStatus.DRAFT.value,
 ) -> tuple[int, str]:
     suffix = uuid.uuid4().hex[:10]
     row = PersonApplication(
@@ -163,8 +163,7 @@ async def _add_app(
         status=status,
         requested_role_code="DRIVER",
         application_type="DRIVER",
-        email=f"fileaccess.{suffix}@test.invalid",
-        intake_payload=intake or {"step": "dl_upload"},
+        intake_payload={**(intake or {"step": "dl_upload"}), "email": f"fileaccess.{suffix}@test.invalid"},
     )
     session.add(row)
     await session.flush()
@@ -249,7 +248,7 @@ async def test_dl_capture_cannot_upload_step4_document(
         submitted_id, _submitted_invite = await _add_app(
             tenant_session,
             tenant_id=tenant_id,
-            status=DriverOnboardingStatus.SUBMITTED.value,
+            status=ApplicationOnboardingStatus.SUBMITTED.value,
         )
         created.extend([draft_id, submitted_id])
         capture = await _add_token(
@@ -267,7 +266,7 @@ async def test_dl_capture_cannot_upload_step4_document(
         before_files = _stored_files(storage_root)
 
         denied = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/document-upload",
+            "/api/v1/application-onboarding/applicant/application/document-upload",
             params={"token": capture},
             headers=headers,
             data={"doc_type": "mvr"},
@@ -282,7 +281,7 @@ async def test_dl_capture_cannot_upload_step4_document(
         assert _stored_files(storage_root) == before_files
 
         uploaded = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/document-upload",
+            "/api/v1/application-onboarding/applicant/application/document-upload",
             params={"token": invite},
             headers=headers,
             data={"doc_type": "mvr"},
@@ -296,7 +295,7 @@ async def test_dl_capture_cannot_upload_step4_document(
         )
 
         resumed = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/document-upload",
+            "/api/v1/application-onboarding/applicant/application/document-upload",
             params={"token": resume},
             headers=headers,
             data={"doc_type": "dot_medical"},
@@ -376,7 +375,7 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
         await tenant_session.commit()
 
         injected = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/intake",
+            "/api/v1/application-onboarding/applicant/application/intake",
             params={"token": invite},
             headers=headers,
             json={
@@ -403,7 +402,7 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
         assert saved["files"]["CDL_FRONT"]["storage_key"] == own_dl
         assert saved["documents"] == {}
 
-        async def fetch(token: str, file_id: str, path: str = "/api/v1/driver-onboarding/applicant/application/file"):
+        async def fetch(token: str, file_id: str, path: str = "/api/v1/application-onboarding/applicant/application/file"):
             return await client.get(path, params={"token": token, "file_id": file_id}, headers=headers)
 
         blocked = await fetch(invite, victim_key)
@@ -511,26 +510,26 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
         capture_file = await fetch(
             capture,
             own_enh,
-            path=f"/api/v1/driver-onboarding/applicant/dl-capture/{capture}/file",
+            path=f"/api/v1/application-onboarding/applicant/dl-capture/{capture}/file",
         )
         assert capture_file.status_code == 200, capture_file.text
         assert capture_file.content == b"own-processed"
         capture_doc_attempt = await fetch(
             capture,
             victim_key,
-            path=f"/api/v1/driver-onboarding/applicant/dl-capture/{capture}/file",
+            path=f"/api/v1/application-onboarding/applicant/dl-capture/{capture}/file",
         )
         assert capture_doc_attempt.status_code == 404
 
         # Submitted document-resume link still cannot overwrite file pointers.
-        poisoned.status = DriverOnboardingStatus.SUBMITTED.value
+        poisoned.status = ApplicationOnboardingStatus.SUBMITTED.value
         poisoned.intake_payload = {
             "files": {"CDL_FRONT": {"storage_key": own_dl, "file_id": own_dl}},
             "documents": {"mvr": {"storage_key": f"{slug}/applicant_docs/application/{attacker_id}/keep.pdf", "file_id": "keep"}},
         }
         await tenant_session.commit()
         resume_write = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/intake",
+            "/api/v1/application-onboarding/applicant/application/intake",
             params={"token": resume},
             headers=headers,
             json={
@@ -550,10 +549,10 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
 
         # Normal document upload + applicant download. Reset to draft so the invite can upload.
         await tenant_session.refresh(poisoned)
-        poisoned.status = DriverOnboardingStatus.DRAFT.value
+        poisoned.status = ApplicationOnboardingStatus.DRAFT.value
         await tenant_session.commit()
         uploaded = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/document-upload",
+            "/api/v1/application-onboarding/applicant/application/document-upload",
             params={"token": invite},
             headers=headers,
             data={"doc_type": "mvr"},
@@ -571,7 +570,7 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
 
         # Normal DL upload stores a tenant UUID key and the applicant can download it.
         dl_up = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/dl-upload",
+            "/api/v1/application-onboarding/applicant/application/dl-upload",
             params={"token": invite},
             headers=headers,
             data={"doc_type": "CDL_FRONT"},
@@ -591,33 +590,33 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
         install_host_aligned_current_user_and_tenant(fastapi_app, role="TENANT_ADMIN")
         try:
             admin_ok = await client.get(
-                f"/api/v1/driver-onboarding/applications/{attacker_id}/file",
+                f"/api/v1/application-onboarding/applications/{attacker_id}/file",
                 params={"file_id": doc_key},
                 headers=headers,
             )
             assert admin_ok.status_code == 200, admin_ok.text
             assert admin_ok.content == PDF
             admin_dl = await client.get(
-                f"/api/v1/driver-onboarding/applications/{attacker_id}/file",
+                f"/api/v1/application-onboarding/applications/{attacker_id}/file",
                 params={"file_id": front["storage_key"]},
                 headers=headers,
             )
             assert admin_dl.status_code == 200, admin_dl.text
             admin_other = await client.get(
-                f"/api/v1/driver-onboarding/applications/{attacker_id}/file",
+                f"/api/v1/application-onboarding/applications/{attacker_id}/file",
                 params={"file_id": victim_key},
                 headers=headers,
             )
             assert admin_other.status_code == 404
             assert VICTIM_BYTES not in admin_other.content
             admin_escape = await client.get(
-                f"/api/v1/driver-onboarding/applications/{attacker_id}/file",
+                f"/api/v1/application-onboarding/applications/{attacker_id}/file",
                 params={"file_id": str(secret)},
                 headers=headers,
             )
             assert admin_escape.status_code == 404
             admin_missing_app = await client.get(
-                "/api/v1/driver-onboarding/applications/999999999/file",
+                "/api/v1/application-onboarding/applications/999999999/file",
                 params={"file_id": doc_key},
                 headers=headers,
             )
@@ -628,7 +627,7 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
         install_host_aligned_current_user_and_tenant(fastapi_app, role="TENANT_MEMBER")
         try:
             member = await client.get(
-                f"/api/v1/driver-onboarding/applications/{attacker_id}/file",
+                f"/api/v1/application-onboarding/applications/{attacker_id}/file",
                 params={"file_id": doc_key},
                 headers=headers,
             )
@@ -661,7 +660,7 @@ async def test_general_applicant_routes_require_invite_or_resume_purpose(
     monkeypatch.setattr(storage_mod.settings, "company_docs_dir", None)
     monkeypatch.setattr(storage_mod.settings, "storage_provider", "local")
     monkeypatch.setattr(storage_mod, "_engine", storage_mod.LocalStorageBackend())
-    base = "/api/v1/driver-onboarding/applicant/application"
+    base = "/api/v1/application-onboarding/applicant/application"
     invalid = "Invalid or expired invite link"
 
     created: list[int] = []
@@ -728,7 +727,7 @@ async def test_general_applicant_routes_require_invite_or_resume_purpose(
 
         # Capture routes still accept the capture token.
         capture_get = await client.get(
-            f"/api/v1/driver-onboarding/applicant/dl-capture/{capture}", headers=headers
+            f"/api/v1/application-onboarding/applicant/dl-capture/{capture}", headers=headers
         )
         assert capture_get.status_code == 200, capture_get.text
 
@@ -846,7 +845,7 @@ async def test_new_invite_stores_hash_only_and_legacy_plaintext_still_resolves(
             await platform.commit()
 
         ok = await client.get(
-            "/api/v1/driver-onboarding/applicant/application", params={"token": raw}, headers=headers
+            "/api/v1/application-onboarding/applicant/application", params={"token": raw}, headers=headers
         )
         assert ok.status_code == 200, ok.text
 
@@ -866,7 +865,7 @@ async def test_new_invite_stores_hash_only_and_legacy_plaintext_still_resolves(
         )
         await tenant_session.commit()
         legacy = await client.get(
-            "/api/v1/driver-onboarding/applicant/application", params={"token": legacy_raw}, headers=headers
+            "/api/v1/application-onboarding/applicant/application", params={"token": legacy_raw}, headers=headers
         )
         assert legacy.status_code == 200, legacy.text
     finally:
@@ -881,10 +880,10 @@ def test_log_redaction_removes_applicant_tokens() -> None:
 
     secret = "abcDEF123_-xyz"
     cases = [
-        f"/api/v1/driver-onboarding/applicant/dl-capture/{secret}",
-        f"/api/v1/driver-onboarding/applicant/dl-capture/{secret}/upload",
-        f"/api/v1/driver-onboarding/applicant/application?token={secret}",
-        f"/api/v1/driver-onboarding/applicant/application/file?file_id=x&token={secret}&y=1",
+        f"/api/v1/application-onboarding/applicant/dl-capture/{secret}",
+        f"/api/v1/application-onboarding/applicant/dl-capture/{secret}/upload",
+        f"/api/v1/application-onboarding/applicant/application?token={secret}",
+        f"/api/v1/application-onboarding/applicant/application/file?file_id=x&token={secret}&y=1",
         f"/onboarding?token={secret}",
     ]
     for url in cases:
@@ -964,7 +963,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
             file_id,
             db=shared,
             tenant_id=1,
-            tenant_slug="pytest",
+            tenant_slug=integration_tenant_slug(),
             application_id=application_id,
             include_documents=True,
         )
@@ -979,7 +978,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
         legacy,
         db=sole,
         tenant_id=1,
-        tenant_slug="pytest",
+        tenant_slug=integration_tenant_slug(),
         application_id=application_id,
         include_documents=True,
     )
@@ -999,7 +998,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
         document_legacy,
         db=_FakeTenantDb([application_id]),
         tenant_id=1,
-        tenant_slug="pytest",
+        tenant_slug=integration_tenant_slug(),
         application_id=application_id,
         include_documents=True,
     )
@@ -1036,7 +1035,7 @@ async def test_reset_removes_only_own_applicant_uploads_and_retries_after_partia
 
         async def upload(token: str, doc_type: str) -> str:
             r = await client.post(
-                "/api/v1/driver-onboarding/applicant/application/document-upload",
+                "/api/v1/application-onboarding/applicant/application/document-upload",
                 params={"token": token},
                 headers=headers,
                 data={"doc_type": doc_type},
@@ -1064,7 +1063,7 @@ async def test_reset_removes_only_own_applicant_uploads_and_retries_after_partia
 
         monkeypatch.setattr(storage_mod, "purge_applicant_dl_application", flaky)
         r1 = await client.post(
-            "/api/v1/driver-onboarding/applicant/application/reset", params={"token": invite}, headers=headers
+            "/api/v1/application-onboarding/applicant/application/reset", params={"token": invite}, headers=headers
         )
         assert r1.status_code == 200, r1.text
         assert not (r1.json()["intake_payload"] or {}).get("documents")
@@ -1074,7 +1073,7 @@ async def test_reset_removes_only_own_applicant_uploads_and_retries_after_partia
         monkeypatch.setattr(storage_mod, "purge_applicant_dl_application", real_purge)
         for _ in range(2):  # retry + repeated reset are both safe
             r = await client.post(
-                "/api/v1/driver-onboarding/applicant/application/reset", params={"token": invite}, headers=headers
+                "/api/v1/application-onboarding/applicant/application/reset", params={"token": invite}, headers=headers
             )
             assert r.status_code == 200, r.text
         assert not (storage_root / own_key).exists()

@@ -21,21 +21,15 @@ from __future__ import annotations
 
 from typing import Any, Iterable
 
-# On ``drivers``, these PATCH fields duplicate People-owned or driver-profile-owned truth
+# On ``drivers``, these PATCH fields duplicate People-owned or credential-owned truth
 # when the row is linked to a person. Keep in sync with ``DriverUpdate`` and canonical
-# models (``people``, ``driver_profiles``).
+# models (``people``, ``person_credentials``).
 DRIVERS_PATCH_FIELDS_CANONICAL_ON_PEOPLE: frozenset[str] = frozenset(
     {
         "first_name",
         "last_name",
         "email",
         "phone",
-        "issuing_country",
-        "issuing_region",
-        "license_number",
-        "license_class",
-        "license_issue_date",
-        "license_expiry_date",
     }
 )
 

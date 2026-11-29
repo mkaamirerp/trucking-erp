@@ -7,8 +7,11 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-TRAILER_STATUSES = {"active", "inactive", "retired"}
-OWNERSHIP_TYPES = {"company", "owner_operator", "leased"}
+TRAILER_STATUSES = {"active", "out_of_service", "in_shop", "retired"}
+OWNERSHIP_TYPES = {"company", "owner_operator", "rental", "leased"}
+MANDATORY_TRAILER_FIELDS = (
+    "ownership_type", "unit_number", "vin", "plate_number", "plate_region", "year", "make",
+)
 TRAILER_TYPES = {
     "dry_van",
     "reefer",
@@ -53,6 +56,13 @@ class TrailerBase(BaseModel):
     reefer_serial: Optional[str] = Field(default=None, max_length=100)
     ownership_type: str = Field(default="company", max_length=30)
     owner_person_id: Optional[int] = None
+    registered_owner_name: Optional[str] = Field(default=None, max_length=255)
+    plate_owner_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_address: Optional[str] = Field(default=None, max_length=500)
+    lessor_phone: Optional[str] = Field(default=None, max_length=50)
+    lessor_email: Optional[str] = Field(default=None, max_length=255)
+    lessor_fax: Optional[str] = Field(default=None, max_length=50)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     insurance_carrier: Optional[str] = Field(default=None, max_length=255)
@@ -60,6 +70,19 @@ class TrailerBase(BaseModel):
     insurance_expiry: Optional[date] = None
     status: str = Field(default="active", max_length=30)
     notes: Optional[str] = Field(default=None, max_length=5000)
+
+
+    @field_validator('lessor_name', 'lessor_address', 'lessor_phone', 'lessor_email', 'lessor_fax', mode="before")
+    @classmethod
+    def trim_optional_text(cls, v):
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
+
+    @field_validator("unit_number", "vin", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def uppercase_identifiers(cls, v):
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod
@@ -83,6 +106,8 @@ class TrailerBase(BaseModel):
     def validate_status(cls, v: str) -> str:
         v = v.strip().lower()
         if v not in TRAILER_STATUSES:
+            if v == "inactive":
+                raise ValueError("status 'inactive' was replaced by 'out_of_service' (Out of Service)")
             raise ValueError(f"status must be one of {', '.join(sorted(TRAILER_STATUSES))}")
         return v
 
@@ -115,6 +140,15 @@ class TrailerBase(BaseModel):
 
 
 class TrailerCreate(TrailerBase):
+    """Create: ownership type, unit, VIN, plate, plate region, year and make are mandatory."""
+
+    ownership_type: str = Field(..., max_length=30)
+    vin: str = Field(..., max_length=50)
+    year: int = Field(..., ge=1900, le=2100)
+    make: str = Field(..., max_length=100)
+    plate_number: str = Field(..., max_length=50)
+    plate_region: str = Field(..., max_length=20)
+
     @field_validator("unit_number")
     @classmethod
     def unit_number_required(cls, v: str) -> str:
@@ -122,6 +156,14 @@ class TrailerCreate(TrailerBase):
         if not n:
             raise ValueError("unit_number is required")
         return n
+
+    @field_validator("vin", "make", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def text_required(cls, v, info):
+        n = v.strip() if isinstance(v, str) else v
+        if not n:
+            raise ValueError(f"{info.field_name} is required")
+        return n.upper() if info.field_name == "vin" else n
 
 
 class TrailerUpdate(BaseModel):
@@ -142,6 +184,13 @@ class TrailerUpdate(BaseModel):
     reefer_serial: Optional[str] = Field(default=None, max_length=100)
     ownership_type: Optional[str] = Field(default=None, max_length=30)
     owner_person_id: Optional[int] = None
+    registered_owner_name: Optional[str] = Field(default=None, max_length=255)
+    plate_owner_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_name: Optional[str] = Field(default=None, max_length=255)
+    lessor_address: Optional[str] = Field(default=None, max_length=500)
+    lessor_phone: Optional[str] = Field(default=None, max_length=50)
+    lessor_email: Optional[str] = Field(default=None, max_length=255)
+    lessor_fax: Optional[str] = Field(default=None, max_length=50)
     purchase_date: Optional[date] = None
     purchase_price: Optional[float] = Field(default=None, ge=0)
     insurance_carrier: Optional[str] = Field(default=None, max_length=255)
@@ -149,6 +198,19 @@ class TrailerUpdate(BaseModel):
     insurance_expiry: Optional[date] = None
     status: Optional[str] = Field(default=None, max_length=30)
     notes: Optional[str] = Field(default=None, max_length=5000)
+
+
+    @field_validator('lessor_name', 'lessor_address', 'lessor_phone', 'lessor_email', 'lessor_fax', mode="before")
+    @classmethod
+    def trim_optional_text(cls, v):
+        if isinstance(v, str):
+            return v.strip() or None
+        return v
+
+    @field_validator("unit_number", "vin", "plate_number", "plate_region", mode="before")
+    @classmethod
+    def uppercase_identifiers(cls, v):
+        return v.strip().upper() if isinstance(v, str) else v
 
     @field_validator("vin", "unit_number", mode="before")
     @classmethod
@@ -176,6 +238,8 @@ class TrailerUpdate(BaseModel):
             return None
         v = v.strip().lower()
         if v not in TRAILER_STATUSES:
+            if v == "inactive":
+                raise ValueError("status 'inactive' was replaced by 'out_of_service' (Out of Service)")
             raise ValueError(f"status must be one of {', '.join(sorted(TRAILER_STATUSES))}")
         return v
 
@@ -207,6 +271,17 @@ class TrailerUpdate(BaseModel):
                 raise ValueError(
                     "reefer_make, reefer_model, reefer_serial are only allowed when trailer_type is reefer"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def mandatory_fields_not_blank(self):
+        blank = [
+            f for f in MANDATORY_TRAILER_FIELDS
+            if f in self.model_fields_set
+            and (getattr(self, f) is None or str(getattr(self, f)).strip() == "")
+        ]
+        if blank:
+            raise ValueError(f"{', '.join(blank)} cannot be blank")
         return self
 
 

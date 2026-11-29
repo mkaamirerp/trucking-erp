@@ -23,6 +23,7 @@ from tests.support.integration_auth import (
     install_host_aligned_current_user_and_tenant,
 )
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
+from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 
 
 def _tenant_async_url() -> str | None:
@@ -34,7 +35,7 @@ def _tenant_async_url() -> str | None:
 
 REQUIRES_TENANT_DB = _tenant_async_url() is None
 REQUIRES_INTEGRATION_DB = REQUIRES_TENANT_DB or not (os.environ.get("DATABASE_URL") or "").strip()
-AUTH_HEADERS = {"host": "pytest.truckerp.me"}
+AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 
 @pytest.fixture(autouse=True)
@@ -193,12 +194,9 @@ class TestPeopleWorkspaceListRoles:
             assert n.get("active_role_codes") == []
             assert n.get("primary_role_code") is None
 
-            la = m.get("latest_application")
-            assert la is not None
-            assert la.get("id") is not None
-            assert la.get("status") == "SUBMITTED"
-            assert la.get("setup_status") == "pending_downstream"
-            assert la.get("current_workflow_lane") == "processing"
+            # latest_application now comes from the hire packet written at approval, not from raw
+            # person_applications rows, so a person with only a pending application has none in the list.
+            assert m.get("latest_application") is None
             assert n.get("latest_application") is None
         finally:
             await tenant_session.execute(
