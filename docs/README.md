@@ -1,5 +1,8 @@
 # TruckERP documentation map
 
+**Full archived bug investigations:** [docs/bugs/README.md](./bugs/README.md) — preserved original AGY upload and expanded ChatGPT/DeepSeek findings; compact tracker in [DB integrity MASTER](./reports/db-integrity/MASTER.md).
+
+
 **TruckERP constitutional documents:** [Five Golden Rules — detailed standard](./architecture/GOLDEN_RULES.md) (short binding rules in [GPTMASTER.md](../GPTMASTER.md)); [DB Integrity investigation and AGY register](./reports/db-integrity/MASTER.md). Every module MASTER must comply. Findings do not authorize fixes.
 
 
