@@ -1,12 +1,17 @@
 # Finance / Accounting — MASTER
 
+> **TruckERP constitutional compliance:** This MASTER is governed by the [Five Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
+>
+> **Module-specific application:** Finance owns its accounting postings and reconciliations; consume authorized source documents and settled amounts with unambiguous tenant/source references. Preserve finalized ledgers and audit adjustments; no independent edits to Fuel/Toll/HR source transactions or Payroll settlement history.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status (2026-11-16):** AR, AP, invoicing, factoring, broker deposits and reconciliation are **not designed yet**. This file starts with the one rule that already applies. Open work: root `TODO.md` only.
 
 Related: pay stubs and settlements — [`../payroll_settlements/MASTER.md`](../payroll_settlements/MASTER.md); load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.5.
 
-**Lease/rental company payments (owner decision 2026-11-18; future, not built):** Fleet classifications `company`, `leased`, `rental` incur **company-paid operating expenses** regardless of legal title; `owner_operator` operating expenses belong to the O/O settlement. In addition, leased/rented units require the company to pay the provider on the actual contract's schedule. Payroll/payment management tracks provider/payee, amount, due date, paid date and reference; Finance/AP payment execution and reconciliation remain undesigned. These are separate company obligations, not wages or O/O settlement deductions. Preserve provider/contract and payment audit history; no automatic payment capability is claimed. See [Fleet documentation](../assets_fleet/README.md) and [Payroll MASTER](../payroll_settlements/MASTER.md).
+**Lease/rental company payments (owner decision 2026-11-18; future, not built):** Fleet classifications `company`, `leased`, `rental` incur **company-paid operating expenses** regardless of legal title; `owner_operator` operating costs follow the approved owner responsibility, with **tolls specifically assigned to Company or Owner-Operator by the hiring agreement** (owner correction 2026-11-21). Company-paid tolls have no O/O deduction; only owner-paid verified Toll charges flow to Payroll. In addition, leased/rented units require the company to pay the provider on the actual contract's schedule. Payroll/payment management tracks provider/payee, amount, due date, paid date and reference; Finance/AP payment execution and reconciliation remain undesigned. These are separate company obligations, not wages or O/O settlement deductions. Preserve provider/contract and payment audit history; no automatic payment capability is claimed. See [Fleet documentation](../assets_fleet/README.md) and [Payroll MASTER](../payroll_settlements/MASTER.md).
 
 ---
 

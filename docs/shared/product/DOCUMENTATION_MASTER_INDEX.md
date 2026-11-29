@@ -1,5 +1,14 @@
 # TruckERP — documentation master index
 
+## Cross-module governing rules and active DB audit
+
+- [GPTMASTER.md](../../../GPTMASTER.md) — **Five Golden Rules** (short, owner-approved constitutional rules).
+- [Golden Rules detailed enforcement](../../architecture/GOLDEN_RULES.md) — one canonical definition of SSOT, domain ownership, authorization, workflow eligibility and immutable history; no module MASTER may override.
+- [DB Integrity MASTER](../../reports/db-integrity/MASTER.md) — consolidated DB-01–DB-62 audit/investigation scopes and AGY P1-01–P1-12, **not implementation approval**.
+
+---
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Purpose:** Single navigation map for current design/operator truth. Always open the linked document for full detail.

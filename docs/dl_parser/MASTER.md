@@ -1,5 +1,10 @@
 # Driver Licence (DL) Parser — MASTER
 
+> **TruckERP constitutional compliance:** This MASTER is governed by the [Five Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
+>
+> **Module-specific application:** DL Parser extracts candidate credential data only; People/Onboarding & HR retain authoritative identity, qualification and approval decisions. Confirmed changes must use owning service with tenant and sensitive-field authorization, preserve submitted evidence and avoid independent credential copies.
+
+
 > **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** Completed module. Checked against code on `people-slice-1` (2026-11-16). Replaces every other doc in `docs/dl_parser/` (git history only).
