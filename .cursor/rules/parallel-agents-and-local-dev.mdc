@@ -13,12 +13,10 @@ This worktree is the **Dispatch** line on the owner’s Windows laptop. These ru
 
 | Item | Value |
 |------|--------|
-| Branch | `Dispatch` (push only to `origin/Dispatch` when the task authorizes) |
+| Branch | `main` only — no branches (owner rule 2026-12-01); push to `origin/main` when the task authorizes |
 | Folder (Windows) | `C:\ERP\trucking-erp-local` |
 
 - Work only in this folder on this branch. Never edit, commit in, or switch branches in another agent’s checkout without owner instruction.
-- Never work on `main`. Never push to `main`. Merging into `main` happens only after the owner approves.
-- The owner’s task names the branch to push to; that **overrides** the default `gpt-review` branch in `core.mdc` when they conflict.
 - Commit and push only when the task explicitly authorizes it. Report the **full 40-character commit hash**.
 
 ## Local stack: do not touch what is not yours

@@ -2,7 +2,9 @@
 
 ## Mandatory TruckERP Golden Rules (owner decision)
 
-Before designing, reviewing or changing any module, read [GPTMASTER.md](GPTMASTER.md) (five short constitutional rules), the [canonical detailed standard](docs/architecture/GOLDEN_RULES.md), and the affected module MASTER. The five rules are **Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, and Immutable History**. Module instructions cannot override them. Cross-domain ownership, tenant/RBAC checks, eligibility, historical integrity and associated tests are mandatory; unknown or conflicting behavior must be reported, not assumed. The [DB integrity findings register](docs/reports/db-integrity/MASTER.md) is evidence / investigation, **not authorization to fix**.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](docs/architecture/GOLDEN_RULES.md).
+
+Before designing, reviewing or changing any module, read [GPTMASTER.md](GPTMASTER.md) (six short constitutional rules), the [canonical detailed standard](docs/architecture/GOLDEN_RULES.md), and the affected module MASTER. The six rules are **Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History, and Driver Is a Role (not a person)**. Module instructions cannot override them. Cross-domain ownership, tenant/RBAC checks, eligibility, historical integrity and associated tests are mandatory; unknown or conflicting behavior must be reported, not assumed. The [DB integrity findings register](docs/reports/db-integrity/MASTER.md) is evidence / investigation, **not authorization to fix**.
 
 ---
 
@@ -13,7 +15,7 @@ TruckERP is one proprietary application with a shared core (FastAPI routers/APIs
 ## Scope first — mandatory before editing
 1. Read the relevant module documentation, current code, tests, migrations and repository instructions. Respect locked business rules and existing contracts.
 2. Record the intended module, allowed files, dependencies, affected APIs/tables, and baseline tests. Inspect callers and consumers, not just the new feature.
-3. Develop on **`gpt-review`**; push for review on **GitHub** (Claude or ChatGPT per `.cursor/rules/core.mdc`); merge to **`main` only after owner approval**. Do not migrate, merge to `main`, or change protected configuration without explicit authorization. Rebuild/restart after every code change is required and needs no permission (`.cursor/rules/core.mdc`).
+3. **No branches (owner rule 2026-12-01).** All work is committed and pushed directly to **`main`**; do not create feature or review branches. Commit and push only when the task authorizes it, and report the commit hash. Do not migrate or change protected configuration without explicit authorization. Rebuild/restart after every code change is required and needs no permission (`.cursor/rules/core.mdc`).
 
 ## Load / Trip architecture — read before write
 Before changing code, schema, APIs, UI, migrations, or business rules that touch **Load**, **Trip**, **TripLoad**, **Dispatch**, Trip Container, Load/Trip Workspace, assignment, `Load.status`, `Trip.status`, trip number, `dispatch_trips`, `active_trip_id`, custody, terminal/yard, handoff, recovery/repower, operational board/planning queue, or payroll/read-models that depend on Load/Trip:
@@ -26,14 +28,14 @@ That file is the **sole** canonical Load/Trip architecture and remediation track
 
 ## People / workforce vocabulary (all modules and docs)
 
-**Canonical phrasing:** *Everyone in the company directory is a Person; driver, dispatcher, mechanic, HR, and similar functions are **roles** (`person_roles`)—not separate kinds of people or parallel directories.*
+**Canonical rule:** Golden Rule GR-6 — *driver is a role, not a person* ([GOLDEN_RULES.md](docs/architecture/GOLDEN_RULES.md)).
 
-Full rule, examples, and pointers: [`docs/people/MASTER.md`](docs/people/MASTER.md) §1.
+People tables and wording: [`docs/people/MASTER.md`](docs/people/MASTER.md) §1.
 
 ## STOP / REPORT / INVESTIGATE / WAIT
 **STOP before making a change** if the task requires, or unexpectedly causes, any of the following outside the approved module scope:
 - Changing an existing table, column, foreign key, relationship, constraint, enum, or migration owned by another module.
-- Changing shared People/Driver/Asset/Load models, tenant identity, authentication, permissions, or financial schemas.
+- Changing shared People/driver-role/Asset/Load models, tenant identity, authentication, permissions, or financial schemas.
 - Changing shared API routes, request/response schemas, event contracts, common services, framework/router registration behavior, or consumers of an existing interface.
 - Altering existing module behavior, financial calculations, reconciliation, posting, historical records, or previously locked rules.
 - Modifying another module's files, removing or weakening tests, or introducing a dependency that couples modules.

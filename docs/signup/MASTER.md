@@ -1,11 +1,12 @@
 # Signup — Master Product Rules and Future Work
 
-> **TruckERP constitutional compliance:** This MASTER is governed by the [Five Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../architecture/GOLDEN_RULES.md).
+
+> **TruckERP constitutional compliance:** This MASTER is governed by the [Six Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
 >
 > **Module-specific application:** Signup provisions tenant and initial company owner identity/access using canonical People and Auth boundaries; company profile/billing-platform exceptions need explicit ownership. Check idempotency, tenant database creation, seed role policy, initial Employee ID, rollback, and approval state. No duplicate Person/login sources.
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Module:** Signup / Workspace Intake  
 **Status:** Product decisions recorded; **owner-status UI and Platform Admin dependencies are future work**, not a shipped feature.  

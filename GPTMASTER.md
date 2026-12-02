@@ -3,7 +3,7 @@
 **Full bug-evidence archive (do not discard):** [docs/bugs/README.md](docs/bugs/README.md) links AGY original report and recovered ChatGPT/DeepSeek findings; [DB integrity MASTER](docs/reports/db-integrity/MASTER.md) is the tracking index. These documents are evidence and do not authorize implementation.
 
 
-## TRUCKERP CONSTITUTION — FIVE GOLDEN RULES (OWNER APPROVED)
+## TRUCKERP CONSTITUTION — SIX GOLDEN RULES (OWNER APPROVED)
 
 **These rules govern every module MASTER, API, database operation, job and integration. A module MASTER may explain its compliance but may not override them.** Read the detailed mandatory enforcement standard at [docs/architecture/GOLDEN_RULES.md](docs/architecture/GOLDEN_RULES.md). Architectural deviations require explicit owner approval; this is **design authority, not proof the current code complies**.
 
@@ -12,13 +12,13 @@
 3. **Centralized Authorization:** Enforce tenant isolation, effective RBAC permissions (person denials override grants), resource scope and action on the backend.
 4. **Workflow Eligibility:** Stored is not approved; approved does not mean usable by every downstream workflow. Source domain controls eligibility; consumer must check.
 5. **Immutable History:** Preserve signed/approved/finalized business evidence. Effective-date ongoing terms and trace later corrections/adjustments rather than silently rewriting history.
+6. **Driver Is a Role, Not a Person:** Everyone is a Person; driver is one role in `person_roles`. Hiring, compensation, deductions, payees, payroll, documents and access belong to the Person. Use "driver" only for driver-only things. See GR-6.
 
 **Current investigation (no fixes authorized):** [DB Integrity Master Register](docs/reports/db-integrity/MASTER.md) preserves DB-01–DB-22, investigation DB-23–DB-62, and AGY P1-01–P1-12. Its findings and proposed fixes must be confirmed before code or migration changes.
 
 ---
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 ## PLATFORM / TENANT ISOLATION — OWNER RULE (2026-11-15)
 
 Platform, Platform Admin and platform users are isolated in the **platform database**. Each tenant has its **own database, users, passwords and authentication**. **No tenant operational or user data is copied or synchronized to Platform.** The **only exception** is the tenant administrator's designated **billing and membership profile** held on Platform. Platform identities do not grant tenant access; tenant identities do not grant platform access.

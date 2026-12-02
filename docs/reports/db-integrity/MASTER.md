@@ -1,5 +1,7 @@
 # TruckERP — Consolidated Database Integrity Register (2026-11-28)
 
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../../architecture/GOLDEN_RULES.md).
+
 **Full historical evidence archive:** [ChatGPT/DeepSeek expanded investigation](../../bugs/CHAT_DEEPSEEK_DATABASE_AUDIT_RECOVERY_20261128.md) and [AGY's verbatim original 257-line report](../../bugs/AGY_PRIORITY_1_AUDIT_20261128.md), indexed under [docs/bugs](../../bugs/README.md). The concise entries below do not replace those source documents.
 
 

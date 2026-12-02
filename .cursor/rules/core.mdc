@@ -135,14 +135,13 @@ Tests on the dev host:
 
 | Item | Value |
 |---|---|
-| Review branch (default) | `gpt-review` → push to `origin/gpt-review`. The owner's task may name another branch; that wins. |
-| Integration branch | `main` — only after owner-approved merge |
-| EC2 review worktree | `/home/admin/trucking_erp-gpt-review` (primary `/home/admin/trucking_erp` stays on `main`) |
+| Branch | **`main` only — no branches (owner rule 2026-12-01).** Commit and push directly to `origin/main` when the task authorizes it. |
+| EC2 worktree | `/home/admin/trucking_erp` on `main` |
 
 After each logical change:
 1. Run the relevant tests; rebuild and prove live (§4).
 2. Commit only the changed files (no secrets, private PDFs, unrelated dirty work).
-3. Push to the review branch.
+3. Push to `main`.
 4. Report: full commit SHA, changed files, behaviour changed, tests passed/failed with counts, how it was proven live, known limitations, shared modules touched.
 5. **STOP.** Do not start the next checkpoint without owner approval.
 

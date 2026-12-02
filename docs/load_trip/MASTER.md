@@ -1,11 +1,12 @@
 # TruckERP Load / Trip Master Architecture
 
-> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../architecture/GOLDEN_RULES.md).
+
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Six Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
 >
 > **Module-specific compliance:** Dispatch/Loads/Trips own operational load, trip membership, custody, POD receipt/review and relevant operational release. Other modules may reference one authoritative POD/source document after necessary source eligibility and their own RBAC; do not duplicate underlying POD records. Distinguish view permission from downstream financial consumption. The intended POD approval/release gate must be verified rather than claimed built. This constitutional reference does not change this MASTER's sole authority over Load/Trip-specific workflows.
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** CANONICAL ARCHITECTURE LOCK — **SOLE** Load / Trip / TripLoad / Dispatch / Custody authority
 

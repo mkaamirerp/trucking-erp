@@ -1,11 +1,12 @@
 # TruckERP — Login / Authentication MASTER
 
-> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../architecture/GOLDEN_RULES.md).
+
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Six Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
 >
 > **Module-specific compliance:** Authentication owns tenant_users credentials, password hashing, sessions and login lifecycle; People owns business human identity. A Person may exist without a login, and employment status is distinct from login status. Do not assume Entra/Azure SSO is currently implemented. Verify tenant isolation, stable Person linkage, account/suspension controls and audit. AGY P1-11 flags single-column FK/uniqueness to investigate in physical tenant DB context.
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** Current code-aligned tenant Login reference and approved identity rules. **Reviewed:** 2026-11-15 on `people-slice-1`. This document is not a deployment certificate or a claim that all security remediation is complete.
 

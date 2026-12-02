@@ -1,11 +1,12 @@
 # RBAC / Access — MASTER
 
-> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Five Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../architecture/GOLDEN_RULES.md).
+
+> **TruckERP constitutional compliance (owner decision 2026-11-21):** The [Six Golden Rules](../architecture/GOLDEN_RULES.md) govern this MASTER. No module-specific text may override Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility or Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) contains investigation evidence, not authorization to fix.
 >
 > **Module-specific compliance:** RBAC centrally enforces tenant, effective role and per-person deny precedence, action, record/field scope at API/service/job level. A department name is not automatic authority; owner may explicitly grant Payroll user source correction capability, but corrections must invoke owning domain validation/audit. Workflow approval and authorization are separate gates. Audit route enforcement flags and bypasses against live code (do not assume catalog entries are active); see AGY P1-02 and database audit.
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** Foundation rules (owner decision 2026-11-16). Detailed policies are added as modules are built; this file is the only RBAC authority. Merged from the Casbin decisions (2026-10-15) and the owner's RBAC design discussions (2026-11-02 … 11-09). Older RBAC docs are deleted (git history only).
 

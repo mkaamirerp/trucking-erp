@@ -1,4 +1,4 @@
-# TruckERP — Five Golden Rules (owner architectural decision, 2026-11-21)
+# TruckERP — Six Golden Rules (owner architectural decision, 2026-11-21; GR-6 added 2026-12-01)
 
 **Authority:** This is the canonical, detailed, cross-module enforcement standard. The short constitutional summary lives in [GPTMASTER.md](../../GPTMASTER.md). Every module MASTER must reference these rules and document its actual domain-specific ownership, gates, and historical handling. A module cannot override them. **Approved design is not evidence that code already conforms.**
 
@@ -24,8 +24,16 @@ Enforce **tenant isolation + user identity + effective permission + action + rec
 ## GR-5 — Immutable History
 Approved application evidence, signed documents, historical employment/compensation versions and finalized money records must keep their original meaning and required audit trail. Subsequent HR changes use authorized effective-dated versions; finalized Payroll corrections use traceable later adjustments, not silent rewrites. A current-state projection may legitimately update without deleting history. Define exactly which fields lock at each workflow transition rather than forbidding all updates. Audit critical transitions atomically with business changes; prevent destructive cascades and untraceable in-place mutation.
 
+## GR-6 — Driver Is a Role, Not a Person (owner rule 2026-12-01)
+Everyone in TruckERP is a **Person** (`people`). Driver, dispatcher, mechanic, director, HR and the rest are **roles** (`person_roles`); a Person can hold several roles or none. Treating "driver" as the whole application is the root cause of repeated defects (e.g. every payee created as `PayeeType.DRIVER`, so non-driver staff cannot be paid — AGY P1 audit).
+- Hiring, applications, employment, compensation, deductions, payees, payroll, documents, login and access belong to the **Person**, never to "the driver".
+- Use "driver" only for things that exist **only** for the driver role: licence, hours of service, medical, road test, team-driver pairing, the driver assigned to a trip.
+- Never write "driver application", "driver approval", "driver compensation", "driver payee", "driver deduction" or "driver person". Say person; mention the role only as an attribute.
+- New code: never name a table, column, route, screen, enum value, file or rule `driver…` unless it is truly driver-only.
+- Existing names that break this rule: **report them** and add them to `docs/reports/ec2/RENAME_SHEET.md`; do not rename on your own.
+
 ## Mandatory per-module MASTER compliance
 Each module MASTER must list: (1) owned tables/facts and canonical keys; (2) all authoritative writers and foreign-domain readers; (3) RBAC/tenant/field gates; (4) source eligibility and handoff transitions; (5) current vs immutable records, audits, correction paths; (6) tests/evidence and unresolved deviations. **Module-specific text describes compliance; it cannot redefine these rules.**
 
 ## Exception, verification and release
-An exception requires explicit owner approval with rationale, scope, risk, audit and tests. Before implementation: inspect existing callers, contracts, ORM/Alembic and cross-module dependencies; reject unapproved bypasses. Tests must address tenant isolation, effective permissions, workflow status, competing writes, concurrency, rollback and historical preservation. Passing the five architectural checks is necessary but **does not alone prove software is safe**. **No code/schema change is authorized by this standard.**
+An exception requires explicit owner approval with rationale, scope, risk, audit and tests. Before implementation: inspect existing callers, contracts, ORM/Alembic and cross-module dependencies; reject unapproved bypasses. Tests must address tenant isolation, effective permissions, workflow status, competing writes, concurrency, rollback and historical preservation. Passing the six architectural checks is necessary but **does not alone prove software is safe**. **No code/schema change is authorized by this standard.**

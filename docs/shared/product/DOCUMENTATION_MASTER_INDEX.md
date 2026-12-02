@@ -2,14 +2,14 @@
 
 ## Cross-module governing rules and active DB audit
 
-- [GPTMASTER.md](../../../GPTMASTER.md) — **Five Golden Rules** (short, owner-approved constitutional rules).
+- [GPTMASTER.md](../../../GPTMASTER.md) — **Six Golden Rules** (short, owner-approved constitutional rules).
 - [Golden Rules detailed enforcement](../../architecture/GOLDEN_RULES.md) — one canonical definition of SSOT, domain ownership, authorization, workflow eligibility and immutable history; no module MASTER may override.
 - [DB Integrity MASTER](../../reports/db-integrity/MASTER.md) — consolidated DB-01–DB-62 audit/investigation scopes and AGY P1-01–P1-12, **not implementation approval**.
 
 ---
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../../architecture/GOLDEN_RULES.md).
 
 **Purpose:** Single navigation map for current design/operator truth. Always open the linked document for full detail.
 

@@ -1,11 +1,12 @@
 # Email Intake — MASTER
 
-> **TruckERP constitutional compliance:** This MASTER is governed by the [Five Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](../architecture/GOLDEN_RULES.md).
+
+> **TruckERP constitutional compliance:** This MASTER is governed by the [Six Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
 >
 > **Module-specific application:** Email Intake owns ingestion/staging/deduplication and mailbox events, not finalized Load, Fuel, Toll, Person or HR records. Promote validated source evidence via owning services, enforce tenant and document scope, and retain auditable original/revision history and idempotent imports.
 
 
-> **DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver, dispatcher, mechanic, HR and the rest are roles (`person_roles`). Never write "driver application", "driver approval", "driver compensation" or "driver person" for something every Person has: say person, and mention the role only as an attribute. (Owner rule; see `AGENTS.md` and `docs/people/MASTER.md` §1.)
 
 **Status:** Built module. Checked against code on `people-slice-1` (2026-11-16). Replaces every other doc in `docs/email_intake/` and the Cursor rule `gmail-delta-ingestion-architecture.mdc` (git history only). Parser behaviour: [`../load_parser/MASTER.md`](../load_parser/MASTER.md). Load rules: [`../load_trip/MASTER.md`](../load_trip/MASTER.md) §0.
 

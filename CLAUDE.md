@@ -2,7 +2,9 @@
 
 Read `AGENTS.md` first; it still applies.
 
-**DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person; driver is a role (`person_roles`). Never write "driver application", "driver approval" or "driver compensation" for something every Person has; say person, and mention the role only as an attribute.
+> **GR-6 — DRIVER IS A ROLE, NOT A PERSON.** Everyone is a Person (`people`); driver is only one role in `person_roles`. Hiring, applications, employment, compensation, deductions, payees, payroll, documents and access belong to the Person, never to "the driver". Use "driver" only for driver-only things (licence, hours of service, medical, trip assignment). Full rule: [GOLDEN_RULES.md GR-6](docs/architecture/GOLDEN_RULES.md).
+
+**No branches (owner rule 2026-12-01).** Commit and push straight to `main`. No feature or review branches.
 
 **Rename sheet:** the owner's 42-row rename list and its status are in `docs/reports/ec2/RENAME_SHEET.md`. Read it before any rename work and update the row's Status/Evidence in the same commit.
 
