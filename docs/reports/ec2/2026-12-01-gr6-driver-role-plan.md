@@ -253,6 +253,8 @@ Every proof runs on demo with the dev admin login and `TEST-` names, then cleans
 
 ## 5. Owner questions (not decided here)
 
+> **ANSWERED by the owner 2026-12-02** — all answers, plus the order of work, are in `docs/people/MASTER.md` §1A. Where this section or the slice plan differs, §1A wins: Q1 = (a) Employment record, owned by the single People & HR domain; Q2 = two kinds; Q3 = one payee per Person, Pay to Individual/Business; Q4 = names in §1A item 9; Q5 = tolls follow the truck by tag/plate; Q6 = fuel goes through the dated truck owner Person (no payee copy on truck history); Q7 = owner E300 at signup, pay set later in HR; Q8 = new revisions, squash before production. Slice order: build the Employment record together with the renames (do not rename duplicate columns first).
+
 **Q1 — One Employment record (where employment kind and dates live).**
 | Option | Trade-offs |
 |---|---|

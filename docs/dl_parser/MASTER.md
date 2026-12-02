@@ -4,7 +4,7 @@
 
 > **TruckERP constitutional compliance:** This MASTER is governed by the [Six Golden Rules](../architecture/GOLDEN_RULES.md): Single Source of Truth, Domain Ownership, Centralized Authorization, Workflow Eligibility, Immutable History. The [DB integrity register](../reports/db-integrity/MASTER.md) is investigation evidence, **not fix authorization**. No module-specific rules may override the constitution.
 >
-> **Module-specific application:** DL Parser extracts candidate credential data only; People/Onboarding & HR retain authoritative identity, qualification and approval decisions. Confirmed changes must use owning service with tenant and sensitive-field authorization, preserve submitted evidence and avoid independent credential copies.
+> **Module-specific application:** DL Parser extracts candidate credential data only; People/People & HR retain authoritative identity, qualification and approval decisions. Confirmed changes must use owning service with tenant and sensitive-field authorization, preserve submitted evidence and avoid independent credential copies.
 
 
 

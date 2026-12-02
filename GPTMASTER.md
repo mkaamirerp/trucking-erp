@@ -8,7 +8,7 @@
 **These rules govern every module MASTER, API, database operation, job and integration. A module MASTER may explain its compliance but may not override them.** Read the detailed mandatory enforcement standard at [docs/architecture/GOLDEN_RULES.md](docs/architecture/GOLDEN_RULES.md). Architectural deviations require explicit owner approval; this is **design authority, not proof the current code complies**.
 
 1. **Single Source of Truth:** One authoritative owner per business fact. Update once, reflect everywhere authorized; no independently editable duplicates.
-2. **Domain Ownership:** People owns identity; Authentication owns login; **Onboarding & HR are one function** owning employment/compensation; Dispatch owns operations; Fuel/Tolls own source charges; **Payroll is separate** and executes settlement using approved linked source data.
+2. **Domain Ownership:** **People & HR are one domain** (identity, onboarding, Employment record, compensation, deductions; split inside by RBAC); Authentication owns login; Dispatch owns operations; Fuel/Tolls own source charges; **Payroll is separate** and executes settlement using approved linked source data.
 3. **Centralized Authorization:** Enforce tenant isolation, effective RBAC permissions (person denials override grants), resource scope and action on the backend.
 4. **Workflow Eligibility:** Stored is not approved; approved does not mean usable by every downstream workflow. Source domain controls eligibility; consumer must check.
 5. **Immutable History:** Preserve signed/approved/finalized business evidence. Effective-date ongoing terms and trace later corrections/adjustments rather than silently rewriting history.
