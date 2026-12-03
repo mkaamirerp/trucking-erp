@@ -19,7 +19,7 @@ from app.schemas.load_document_parse_semantic import (
     SemanticExtractedFields,
     coerce_semantic_extracted,
 )
-from app.utils.load_commercial_money import parse_load_customer_rate, parse_load_rate
+from app.utils.load_commercial_money import parse_load_rate
 
 
 def map_semantic_extracted_to_product(
@@ -51,7 +51,7 @@ def map_semantic_extracted_to_product(
         estimated_weight=_opt_int(semantic.estimated_weight),
         temperature_requirement=_opt_str(semantic.temperature_requirement),
         rate=_opt_commercial_money(semantic.rate, parser=parse_load_rate),
-        customer_rate=_opt_commercial_money(semantic.customer_rate, parser=parse_load_customer_rate),
+        customer_rate=None,  # entered by a person, never read from the document
         miles=_opt_float(semantic.miles),
         customs_broker_name=_opt_str(semantic.customs_broker_name),
         references=_map_references(semantic.references),

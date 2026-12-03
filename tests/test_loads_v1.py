@@ -31,7 +31,7 @@ AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 class TestLoadSchemaValidation:
     def test_load_number_optional_for_draft(self) -> None:
         from app.schemas.load import LoadCreate
-        payload = LoadCreate(status="draft")
+        payload = LoadCreate(customer_rate=1, status="draft")
         assert payload.load_number is None
         assert payload.status == "draft"
 
@@ -89,7 +89,7 @@ class TestLoadCreateDraft:
     async def test_create_draft_load_no_broker(self, client, override_auth_tenant) -> None:
         resp = await client.post(
             "/api/v1/loads",
-            json={"status": "draft"},
+            json={"customer_rate": 1, "status": "draft"},
             headers=AUTH_HEADERS,
         )
         assert resp.status_code == 201
@@ -108,6 +108,7 @@ class TestLoadCreateDraft:
         resp = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "broker_name_snapshot": "TQL",
                 "broker_contact_name_snapshot": "Jane Agent",
                 "broker_contact_phone_snapshot": "+15551234567",
@@ -128,6 +129,7 @@ class TestLoadCreateDraft:
         resp = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "status": "draft",
                 "stops": [
                     {"stop_type": "PICKUP", "sequence": 0, "facility_name": "Shipper", "city": "Dallas", "state_or_province": "TX"},
@@ -148,7 +150,7 @@ class TestLoadCreateDraft:
     async def test_create_rejects_client_load_number(self, client, override_auth_tenant) -> None:
         resp = await client.post(
             "/api/v1/loads",
-            json={"status": "draft", "load_number": "CLIENT-NO"},
+            json={"customer_rate": 1, "status": "draft", "load_number": "CLIENT-NO"},
             headers=AUTH_HEADERS,
         )
         assert resp.status_code == 400
@@ -156,7 +158,7 @@ class TestLoadCreateDraft:
     async def test_list_loads_search_matches_load_number(self, client, override_auth_tenant) -> None:
         cr = await client.post(
             "/api/v1/loads",
-            json={"status": "draft"},
+            json={"customer_rate": 1, "status": "draft"},
             headers=AUTH_HEADERS,
         )
         assert cr.status_code == 201
@@ -175,6 +177,7 @@ class TestLoadUpdateReorderStops:
         cr = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "status": "draft",
                 "stops": [
                     {"stop_type": "PICKUP", "sequence": 0, "facility_name": "A"},
@@ -208,7 +211,7 @@ class TestLoadUpdateReorderStops:
     async def test_patch_stale_concurrency_version_returns_409(self, client, override_auth_tenant) -> None:
         cr = await client.post(
             "/api/v1/loads",
-            json={"status": "draft"},
+            json={"customer_rate": 1, "status": "draft"},
             headers=AUTH_HEADERS,
         )
         assert cr.status_code == 201
@@ -236,7 +239,7 @@ class TestDispatchExcludesDraft:
     async def test_draft_excluded_from_dispatch_board(self, client, override_auth_tenant) -> None:
         await client.post(
             "/api/v1/loads",
-            json={"status": "draft"},
+            json={"customer_rate": 1, "status": "draft"},
             headers=AUTH_HEADERS,
         )
         board = await client.get("/api/v1/dispatch/board", headers=AUTH_HEADERS)
@@ -252,7 +255,7 @@ class TestMarkReadyFlow:
     async def test_mark_ready_validates_minimum(self, client, override_auth_tenant) -> None:
         cr = await client.post(
             "/api/v1/loads",
-            json={"status": "draft"},
+            json={"customer_rate": 1, "status": "draft"},
             headers=AUTH_HEADERS,
         )
         load_id = cr.json()["id"]
@@ -269,6 +272,7 @@ class TestMarkReadyFlow:
         cr = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "broker_name_snapshot": "TQL",
                 "broker_load_reference": "PO-999",
                 "status": "draft",
@@ -297,6 +301,7 @@ class TestMarkReadyFlow:
         cr = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "broker_name_snapshot": "TQL",
                 "broker_load_reference": "PO-DLV-1",
                 "status": "draft",
@@ -325,6 +330,7 @@ class TestMarkReadyFlow:
         cr = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "broker_name_snapshot": "TQL",
                 "broker_load_reference": "PO-ND",
                 "status": "draft",
@@ -356,6 +362,7 @@ class TestMarkReadyFlow:
         cr = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "broker_name_snapshot": "TQL",
                 "broker_load_reference": "PO-PO",
                 "status": "draft",
@@ -385,6 +392,7 @@ class TestMarkReadyFlow:
         cr = await client.post(
             "/api/v1/loads",
             json={
+                "customer_rate": 1,
                 "broker_name_snapshot": "TQL",
                 "broker_load_reference": None,
                 "status": "draft",

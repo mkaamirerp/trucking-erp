@@ -77,6 +77,7 @@ import {
 } from "@/loadWorkspace/RateConfirmationPdfPanel";
 import { associatedTripNumber, cancelActorDisplayName } from "@/loadWorkspace/draftListPresentation";
 import {
+  customerRateFieldError,
   baselineSignatureFromLoad,
   buildLoadPersistPayload,
   buildWorkspaceDraftJson,
@@ -601,6 +602,7 @@ function LoadWorkspacePage() {
   const [palletCaseCount, setPalletCaseCount] = useState("");
   const [rate, setRate] = useState("");
   const [customerRate, setCustomerRate] = useState("");
+  const [customerRateError, setCustomerRateError] = useState<string | null>(null);
   const [miles, setMiles] = useState("");
   const [personId, setPersonId] = useState<number | null>(null);
   const [truckId, setTruckId] = useState<number | null>(null);
@@ -1313,6 +1315,7 @@ function LoadWorkspacePage() {
   );
   const setCustomerRateTracked = useCallback((v: string) => {
     markOperatorEditedParseScalar(parseHydrationRef.current, "customerRate");
+    setCustomerRateError(null);
     setParseManualOverrideKeys(new Set(parseHydrationRef.current.manualOverrideKeys));
     setCustomerRate(v);
   }, []);
@@ -2110,6 +2113,7 @@ function LoadWorkspacePage() {
           tone: "warning",
         });
       } else if (e instanceof Error) {
+        setCustomerRateError(customerRateFieldError(e));
         let duplicateCode: string | null = null;
         let duplicateCandidates: DuplicateLoadCandidate[] = [];
         try {
@@ -2470,6 +2474,7 @@ function LoadWorkspacePage() {
           tone: "warning",
         });
       } else {
+        setCustomerRateError(customerRateFieldError(e));
         setToolbarMessage({ text: formatApiErrorMessage(e, "Save failed"), tone: "error" });
       }
     } finally {
@@ -2531,6 +2536,7 @@ function LoadWorkspacePage() {
           tone: "warning",
         });
       } else {
+        setCustomerRateError(customerRateFieldError(e));
         setToolbarMessage({ text: formatApiErrorMessage(e, "Save failed"), tone: "error" });
       }
     } finally {
@@ -3528,6 +3534,7 @@ function LoadWorkspacePage() {
             setRate={setRateTracked}
             customerRate={customerRate}
             setCustomerRate={setCustomerRateTracked}
+            customerRateError={customerRateError}
             miles={miles}
             setMiles={setMilesTracked}
             personId={personId}

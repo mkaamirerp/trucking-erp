@@ -30,6 +30,7 @@ async def api_create_draft_load(
         headers=headers,
         json={
             "status": "draft",
+            "customer_rate": 1,
             **extra,
         },
     )

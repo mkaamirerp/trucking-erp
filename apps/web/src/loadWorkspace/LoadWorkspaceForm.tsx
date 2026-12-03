@@ -384,6 +384,7 @@ export type LoadWorkspaceFormProps = {
   setRate: (v: string) => void;
   customerRate: string;
   setCustomerRate: (v: string) => void;
+  customerRateError?: string | null;
   miles: string;
   setMiles: (v: string) => void;
   /** Trip movement assignment (UI state before Create load creates the Trip). */
@@ -702,10 +703,16 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
             <input
               className={I}
               inputMode="decimal"
-              value={p.customerRate.trim() === "" ? p.rate : p.customerRate}
+              value={p.customerRate}
+              aria-invalid={p.customerRateError ? true : undefined}
               onChange={(e) => p.setCustomerRate(e.target.value)}
-              title="Customer rate. The first parse copies the RC rate. Later parses do not change it."
+              title="Customer rate. Required. Enter it yourself; it is never copied from the rate confirmation."
             />
+            {p.customerRateError ? (
+              <p className="mt-0.5 text-xs text-red-600" role="alert">
+                {p.customerRateError}
+              </p>
+            ) : null}
           </ParseConfidenceField>
           <ParseConfidenceField
             label="Miles (loaded)"

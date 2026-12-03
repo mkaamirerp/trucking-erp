@@ -1198,6 +1198,19 @@ export type LoadPersistParams = {
   draftStops: DraftStop[];
 };
 
+/** The server's 422 message for the customer rate field, if the error carries one. */
+export function customerRateFieldError(err: unknown): string | null {
+  if (!(err instanceof Error)) return null;
+  try {
+    const detail = (JSON.parse(err.message) as { detail?: unknown }).detail;
+    if (!Array.isArray(detail)) return null;
+    const hit = detail.find((d) => Array.isArray(d?.loc) && d.loc.includes("customer_rate"));
+    return hit ? String(hit.msg) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Commercial Save body for PATCH. Never carries `status` or Load `person_id` / `truck_id` / `trailer_id`:
  * readiness moves only via Mark ready, and equipment / lifecycle belong to the Trip.
@@ -1207,7 +1220,7 @@ export function buildLoadPersistPayload(params: LoadPersistParams): LoadWritePay
   const stopsPayload = sorted.map((s, i) => stopToPayload(s, i));
   const estW = params.estimatedWeight.trim();
   const rateN = params.rate.trim();
-  const crN = params.customerRate.trim() || rateN;
+  const crN = params.customerRate.trim();
   const milesN = params.miles.trim();
 
   return {

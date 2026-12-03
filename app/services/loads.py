@@ -514,21 +514,12 @@ def _load_data_from_payload(payload: LoadCreate | LoadUpdate) -> dict:
     return data
 
 
-def _fill_customer_rate_from_rc(
-    data: dict,
-    *,
-    existing_rate: Decimal | None = None,
-    existing_customer_rate: Decimal | None = None,
-) -> None:
-    """Copy RC rate to a blank customer rate, preserving explicit amounts including zero."""
-    if "customer_rate" in data:
-        if data["customer_rate"] is None:
-            rate = data.get("rate", existing_rate)
-            if rate is not None:
-                data["customer_rate"] = rate
-        return
-    if "rate" in data and data["rate"] is not None and existing_customer_rate is None:
-        data["customer_rate"] = data["rate"]
+def _customer_rate_error(message: str) -> HTTPException:
+    """422 in FastAPI's field-error shape so the form can mark the field."""
+    return HTTPException(
+        status_code=422,
+        detail=[{"type": "value_error", "loc": ["body", "customer_rate"], "msg": message}],
+    )
 
 
 async def _insert_commercial_load_uncommitted(
@@ -546,6 +537,8 @@ async def _insert_commercial_load_uncommitted(
     when no stops were supplied).
     """
     _guard_create_payload(payload)
+    if payload.customer_rate is None:  # owner rule 2026-12-02: entered by a person, never copied from the RC rate
+        raise _customer_rate_error("customer rate is required")
     if payload.broker_id is not None and not await _get_broker(db, tenant_id, payload.broker_id):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Broker not found")
     if payload.broker_contact_id is not None:
@@ -564,7 +557,6 @@ async def _insert_commercial_load_uncommitted(
     await _ensure_unique_load_number(db, tenant_id, load_number)
 
     data = _load_data_from_payload(payload)
-    _fill_customer_rate_from_rc(data)
     data["load_number"] = load_number
     data["status"] = "ready" if insert_as_ready else "draft"
 
@@ -1347,9 +1339,8 @@ async def update_load(
     old_person_id = load.person_id
     old_customs_broker_id = load.customs_broker_id
     data = _load_data_from_payload(payload)
-    _fill_customer_rate_from_rc(
-        data, existing_rate=load.rate, existing_customer_rate=load.customer_rate
-    )
+    if "customer_rate" in data and data["customer_rate"] is None:
+        raise _customer_rate_error("customer rate cannot be cleared")
     before_snapshot: dict[str, object] = {str(k): getattr(load, k, None) for k in data.keys()}
 
     if "broker_id" in data:

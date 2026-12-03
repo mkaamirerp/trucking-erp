@@ -282,10 +282,10 @@ describe("RC and customer rate persistence defaults", () => {
     expect(json.parseManualOverrideKeys).toEqual(["customerRate"]);
   });
 
-  it("keeps mirrored customer rate blank in draft JSON but defaults on Load API payload", () => {
+  it("never copies the RC rate into a blank customer rate", () => {
     const params = minimalPersist({ rate: "2000", customerRate: "" });
     expect(buildWorkspaceDraftJson(params).customerRate).toBe("");
-    expect(buildLoadPersistPayload(params)).toMatchObject({ rate: 2000, customer_rate: 2000 });
+    expect(buildLoadPersistPayload(params)).toMatchObject({ rate: 2000, customer_rate: null });
   });
 
   it("preserves a separately entered customer rate", () => {

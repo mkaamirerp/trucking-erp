@@ -84,6 +84,7 @@ async def _assert_disposable(db: AsyncSession) -> None:
 
 def _ready_load(tag: str) -> LoadCreate:
     return LoadCreate(
+        customer_rate=1,
         status="draft",
         broker_load_reference=tag,
         stops=[

@@ -60,6 +60,7 @@ def _promotable_draft_json(**overrides: object) -> dict:
     base = {
         "loadNumber": "",
         "brokerNameSnapshot": "Promote Movement Test",
+        "customerRate": "1",
         "brokerLoadReference": f"PROMO-MV-{uuid.uuid4().hex[:8]}",
         "draftStops": [
             {"stopType": "PICKUP", "city": "Austin", "stateOrProvince": "TX"},

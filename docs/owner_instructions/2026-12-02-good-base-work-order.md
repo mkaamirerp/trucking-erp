@@ -32,6 +32,8 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 14 | Audit reads restrict finance_sensitive (RBAC); then record pay amounts in audit again — restore the compensation correction amounts and the People fuel-option discount values together | Owner 2026-12-03 (item 2) | OPEN |
 | 15 | Repair outdated tests (files listed under "Item 15" below); do not run them on demo until done | Owner 2026-12-03 | OPEN |
 | 16 | Two holes from the GPT code review (2026-12-03), verified by Claude: (a) compensation-setup save on an application does not lock the row (`_get_person_application_admin_or_404`) while approval does (`..._for_update_or_404`) — a save can land after approval; use the same lock + a concurrency test; (b) audit_events append-only trigger is FOR EACH ROW UPDATE/DELETE only, TRUNCATE bypasses it — add a BEFORE TRUNCATE statement trigger (new revision) + test. Do right after item 10. | GPT review, P1-04, P1-10 | DONE 2026-12-03 (73179c7b) |
+
+**Item 12 note:** Load Inbox draft-load path not covered by the customer-rate rule — revisit when the inbox is redesigned.
 ## Step 2 — Tables
 Employment record (E/O IDs, two kinds, dated periods) + payee "Pay to" + compensation versions; fixes P1-01, P1-02, P1-03, P1-05 and the names `company_driver`, `EMPLOYEE_DRIVER`, `PayeeType.DRIVER`, `driver_truck_*`.
 

@@ -92,6 +92,7 @@ async def test_patch_writes_actor_label_on_load_updated() -> None:
                 db,
                 tenant_id,
                 LoadCreate(
+                    customer_rate=1,
                     status="draft",
                     broker_name_snapshot="Audit Actor Broker",
                     broker_load_reference=f"ACTOR-{suffix}",
@@ -145,6 +146,7 @@ async def test_patch_unchanged_stops_writes_no_load_stops_changed() -> None:
                 db,
                 tenant_id,
                 LoadCreate(
+                    customer_rate=1,
                     status="draft",
                     broker_name_snapshot="Stop Guard Broker",
                     broker_load_reference=f"STOPS-{suffix}",
@@ -213,6 +215,7 @@ async def test_real_stop_change_writes_one_load_stops_changed() -> None:
                 db,
                 tenant_id,
                 LoadCreate(
+                    customer_rate=1,
                     status="draft",
                     broker_name_snapshot="Stop Change Broker",
                     broker_load_reference=f"STOPCHG-{suffix}",

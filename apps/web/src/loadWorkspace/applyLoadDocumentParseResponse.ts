@@ -17,7 +17,6 @@ import {
   applyScalarDraftValueToLoadPersist,
   brokerContactIdInContactList,
   createEmptyParseHydrationState,
-  effectiveParseCustomerRateString,
   type ParseContactFieldKey,
   type ParseHydrationState,
 } from "@/loadWorkspace/loadParseHydrationState";
@@ -219,13 +218,6 @@ export function applyEmptyWorkspaceFieldsFromParseResponse(
     ex.rate != null
   ) {
     cbs.setRate(String(ex.rate));
-  }
-  if (
-    !draftJsonDefinesField(draftJson, ["customerRate", "customer_rate"]) &&
-    workspaceFieldEmpty(fields.customerRate) &&
-    effectiveParseCustomerRateString(ex) != null
-  ) {
-    cbs.setCustomerRate(ex.rate != null ? String(ex.rate) : "");
   }
   if (
     !draftJsonDefinesField(draftJson, ["miles"]) &&
@@ -444,7 +436,7 @@ export function buildLoadPersistParamsFromParseResponse(
     temperatureRequirement: trimmedOrEmpty(ex.temperature_requirement),
     palletCaseCount: seed.palletCaseCount ?? "",
     rate: ex.rate != null ? String(ex.rate) : "",
-    customerRate: ex.customer_rate != null ? String(ex.customer_rate) : "",
+    customerRate: "",
     miles: ex.miles != null ? String(Math.round(ex.miles)) : "",
     customsBrokerId: seed.customsBrokerId ?? null,
     internalNotes,

@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -210,6 +211,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
                     tenant_id,
                     LoadCreate(
                         status="draft",
+                        customer_rate=1.00,
                         rate=800.00,
                         broker_name_snapshot="Issue26",
                         broker_load_reference=f"TEST-I26-REF-{suffix}",
@@ -285,6 +287,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
                     tenant_id,
                     LoadCreate(
                         status="draft",
+                        customer_rate=1.00,
                         rate=800.00,
                         broker_name_snapshot="Issue26",
                         broker_load_reference=f"TEST-I26-REF-{suffix}",
@@ -590,29 +593,23 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                 ).scalar_one()
                 assert after_count == before_count
 
-                # nullable customer_rate clear
-                await loads_service.update_load(
-                    db,
-                    tenant_id,
-                    lid,
-                    LoadUpdate(
-                        customer_rate=None,
-                        expected_concurrency_version=int(
-                            (
-                                await db.execute(
-                                    text("select concurrency_version from loads where id=:i"),
-                                    {"i": lid},
-                                )
-                            ).scalar_one()
-                        ),
-                    ),
-                    source="api",
-                )
-                cf = await audit_cf(db, lid)
-                assert cf["customer_rate"]["before"] == "50.25"
-                if cf["customer_rate"]["after"] is not None:
-                    await _cleanup_load(db, tenant_id, lid)
-                    pytest.xfail("owner rule 2026-12-02: customer rate required, no RC auto-fill — work-order item")
+                # customer_rate can be changed but never cleared
+                state = "select customer_rate, concurrency_version from loads where id=:i"
+                before = (await db.execute(text(state), {"i": lid})).one()
+                events = await audit_cf(db, lid)
+                with self.assertRaises(HTTPException) as refused:
+                    await loads_service.update_load(
+                        db,
+                        tenant_id,
+                        lid,
+                        LoadUpdate(customer_rate=None, expected_concurrency_version=int(before[1])),
+                        source="api",
+                    )
+                assert refused.exception.status_code == 422
+                assert refused.exception.detail[0]["msg"] == "customer rate cannot be cleared"
+                await db.rollback()
+                assert (await db.execute(text(state), {"i": lid})).one() == before
+                assert await audit_cf(db, lid) == events
 
                 await _cleanup_load(db, tenant_id, lid)
 
@@ -632,6 +629,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     tenant_id,
                     LoadCreate(
                         status="draft",
+                        customer_rate=1.00,
                         rate=500.00,
                         broker_name_snapshot="x",
                         broker_load_reference=f"TEST-I26-r-{suffix}",
@@ -694,6 +692,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                         tenant_id,
                         LoadCreate(
                             status="draft",
+                            customer_rate=1.00,
                             rate=10.00,
                             broker_name_snapshot="x",
                             broker_load_reference=f"TEST-I26-r-{suffix}",
@@ -734,6 +733,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     tenant_id,
                     LoadCreate(
                         status="draft",
+                        customer_rate=1.00,
                         rate=1.00,
                         broker_name_snapshot="x",
                         broker_load_reference=f"TEST-I26-a-{suffix}",
@@ -747,6 +747,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     tenant_id,
                     LoadCreate(
                         status="draft",
+                        customer_rate=1.00,
                         rate=2.00,
                         broker_name_snapshot="x",
                         broker_load_reference=f"TEST-I26-b-{suffix}",
@@ -796,6 +797,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     tenant_id,
                     LoadCreate(
                         status="draft",
+                        customer_rate=1.00,
                         broker_name_snapshot="x",
                         broker_load_reference=f"TEST-I26-r-{suffix}",
                         stops=[

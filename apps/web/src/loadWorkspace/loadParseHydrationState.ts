@@ -143,28 +143,6 @@ function trimmedNonEmpty(v: string | null | undefined): string | null {
   return t ? t : null;
 }
 
-/** Parser-owned customer rate: explicit customer_rate, else RC rate when present. */
-export function effectiveParseCustomerRateString(
-  ex: LoadDocumentParseResponse["extracted"],
-): string | null {
-  if (ex.customer_rate != null) return String(ex.customer_rate);
-  if (ex.rate != null) return String(ex.rate);
-  return null;
-}
-
-function applyCustomerRateFromParse(
-  ex: LoadDocumentParseResponse["extracted"],
-  cbs: ApplyLoadDocumentParseCallbacks,
-  state: ParseHydrationState,
-): string | null {
-  if (ex.rate == null) return null;
-  const fromRc = String(ex.rate);
-  cbs.setCustomerRate(fromRc);
-  state.lastAppliedKeys.add("customerRate");
-  state.lastAppliedValues.set("customerRate", fromRc);
-  return fromRc;
-}
-
 export function extractPresentParseScalarKeys(
   ex: LoadDocumentParseResponse["extracted"],
 ): Set<ParseScalarFieldKey> {
@@ -179,7 +157,6 @@ export function extractPresentParseScalarKeys(
   if (ex.estimated_weight != null) keys.add("estimatedWeight");
   if (trimmedNonEmpty(ex.temperature_requirement)) keys.add("temperatureRequirement");
   if (ex.rate != null) keys.add("rate");
-  if (effectiveParseCustomerRateString(ex) != null) keys.add("customerRate");
   if (ex.miles != null) keys.add("miles");
   return keys;
 }
@@ -297,9 +274,6 @@ function applyParseScalarField(
         return v;
       }
       return null;
-    }
-    case "customerRate": {
-      return applyCustomerRateFromParse(ex, cbs, state);
     }
     case "miles": {
       if (ex.miles != null) {
@@ -534,8 +508,6 @@ function scalarStringFromExtracted(
       return trimmedNonEmpty(ex.temperature_requirement);
     case "rate":
       return ex.rate != null ? String(ex.rate) : null;
-    case "customerRate":
-      return effectiveParseCustomerRateString(ex);
     case "miles":
       return ex.miles != null ? String(Math.round(ex.miles)) : null;
     default:
@@ -551,18 +523,8 @@ export function inferParseManualOverridesFromDraft(
 ): Set<ParseScalarFieldKey> {
   const overrides = new Set<ParseScalarFieldKey>();
   const norm = (v: string) => v.trim();
+  if (persistedManualOverrideKeys?.has("customerRate")) overrides.add("customerRate");
   for (const key of extractPresentParseScalarKeys(ex)) {
-    if (key === "customerRate") {
-      if (persistedManualOverrideKeys?.has("customerRate")) {
-        overrides.add(key);
-        continue;
-      }
-      const explicit = norm(fields.customerRate ?? "");
-      if (explicit === "") continue;
-      const parsed = effectiveParseCustomerRateString(ex);
-      if (parsed != null && explicit !== norm(parsed)) overrides.add(key);
-      continue;
-    }
     const parsed = scalarStringFromExtracted(key, ex);
     if (parsed == null) continue;
     const current = norm(scalarDraftValue(fields, key));

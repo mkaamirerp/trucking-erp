@@ -7,7 +7,7 @@ from typing import Any, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.utils.load_commercial_money import parse_load_customer_rate, parse_load_rate
+from app.utils.load_commercial_money import parse_load_rate
 
 
 class LoadParseDocumentMeta(BaseModel):
@@ -134,8 +134,8 @@ class LoadParseExtractedFields(BaseModel):
 
     @field_validator("customer_rate", mode="before")
     @classmethod
-    def _validate_customer_rate(cls, v: object) -> Decimal | None:
-        return parse_load_customer_rate(v)
+    def _validate_customer_rate(cls, v: object) -> None:
+        return None  # owner rule 2026-12-02: a person enters it; a parse result never carries one
 
 
 class LoadDocumentParseResponse(BaseModel):

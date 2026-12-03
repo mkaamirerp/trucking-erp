@@ -92,13 +92,13 @@ class TestCreateFreezeUnit:
     @pytest.mark.parametrize("legacy_status", ["assigned", "dispatched", "in_transit"])
     async def test_create_rejects_legacy_operational_status(self, legacy_status: str) -> None:
         with pytest.raises(HTTPException) as ei:
-            await loads_service.create_load(_UntouchableDb(), 1, LoadCreate(status=legacy_status))
+            await loads_service.create_load(_UntouchableDb(), 1, LoadCreate(customer_rate=1, status=legacy_status))
         assert ei.value.status_code == 409
         assert _code(ei.value) == LEGACY_LOAD_STATUS_DISPATCH_DEPRECATED
 
     async def test_create_rejects_ready(self) -> None:
         with pytest.raises(HTTPException) as ei:
-            await loads_service.create_load(_UntouchableDb(), 1, LoadCreate(status="ready"))
+            await loads_service.create_load(_UntouchableDb(), 1, LoadCreate(customer_rate=1, status="ready"))
         assert ei.value.status_code == 409
         assert _code(ei.value) == LOAD_CREATE_STATUS_MUST_BE_DRAFT
 
@@ -106,7 +106,7 @@ class TestCreateFreezeUnit:
     @pytest.mark.parametrize("value", [7, None])
     async def test_create_rejects_assignment_fields(self, field: str, value) -> None:
         with pytest.raises(HTTPException) as ei:
-            await loads_service.create_load(_UntouchableDb(), 1, LoadCreate(status="draft", **{field: value}))
+            await loads_service.create_load(_UntouchableDb(), 1, LoadCreate(customer_rate=1, status="draft", **{field: value}))
         assert ei.value.status_code == 409
         assert _code(ei.value) == LEGACY_LOAD_ASSIGNMENT_DEPRECATED
 
@@ -152,7 +152,7 @@ class TestSharedCommercialInsertionUnit:
     async def test_shared_insert_guards_status_before_db(self, legacy_status: str) -> None:
         with pytest.raises(HTTPException) as ei:
             await loads_service._insert_commercial_load_uncommitted(
-                _UntouchableDb(), 1, LoadCreate(status=legacy_status)
+                _UntouchableDb(), 1, LoadCreate(customer_rate=1, status=legacy_status)
             )
         assert ei.value.status_code == 409
 
@@ -160,7 +160,7 @@ class TestSharedCommercialInsertionUnit:
     async def test_shared_insert_guards_assignment_before_db(self, field: str) -> None:
         with pytest.raises(HTTPException) as ei:
             await loads_service._insert_commercial_load_uncommitted(
-                _UntouchableDb(), 1, LoadCreate(**{field: 7}), promotion_origin_workspace_draft_id=uuid.uuid4()
+                _UntouchableDb(), 1, LoadCreate(customer_rate=1, **{field: 7}), promotion_origin_workspace_draft_id=uuid.uuid4()
             )
         assert _code(ei.value) == LEGACY_LOAD_ASSIGNMENT_DEPRECATED
 
@@ -178,6 +178,7 @@ class TestSharedCommercialInsertionUnit:
         origin = uuid.uuid4()
         db = _StagingOnlyDb()
         payload = LoadCreate(
+            customer_rate=1,
             stops=[
                 {"stop_type": "PICKUP", "city": "Toronto"},
                 {"stop_type": "DELIVERY", "city": "Boston", "sequence": 5},
@@ -205,7 +206,7 @@ class TestSharedCommercialInsertionUnit:
 
         monkeypatch.setattr(loads_service, "mint_next_load_number", _fake_mint)
         load, stop_diff = await loads_service._insert_commercial_load_uncommitted(
-            _StagingOnlyDb(), 3, LoadCreate()
+            _StagingOnlyDb(), 3, LoadCreate(customer_rate=1)
         )
         assert load.load_number == "Oct-26-0099"
         assert load.promotion_origin_workspace_draft_id is None
@@ -423,7 +424,7 @@ async def _new_draft(client: AsyncClient, tag: str, **extra) -> dict:
     r = await client.post(
         "/api/v1/loads",
         headers=AUTH_HEADERS,
-        json={"status": "draft", **extra},
+        json={"customer_rate": 1, "status": "draft", **extra},
     )
     assert r.status_code == 201, r.text
     return r.json()
@@ -440,20 +441,20 @@ class TestLoadWriterFreezeHttp:
     @pytest.mark.parametrize("legacy_status", ["assigned", "dispatched", "in_transit"])
     async def test_post_legacy_status_creates_nothing(self, client, override_auth_tenant, legacy_status) -> None:
         ln = f"I0A-C-{uuid.uuid4().hex[:8]}"
-        r = await client.post("/api/v1/loads", headers=AUTH_HEADERS, json={"status": legacy_status})
+        r = await client.post("/api/v1/loads", headers=AUTH_HEADERS, json={"customer_rate": 1, "status": legacy_status})
         assert r.status_code == 409, r.text
         assert _detail_code(r.json()) == LEGACY_LOAD_STATUS_DISPATCH_DEPRECATED
 
     @pytest.mark.parametrize("field", ASSIGNMENT_FIELDS)
     async def test_post_assignment_rejected(self, client, override_auth_tenant, field) -> None:
         r = await client.post(
-            "/api/v1/loads", headers=AUTH_HEADERS, json={"status": "draft", field: 1}
+            "/api/v1/loads", headers=AUTH_HEADERS, json={"customer_rate": 1, "status": "draft", field: 1}
         )
         assert r.status_code == 409, r.text
         assert _detail_code(r.json()) == LEGACY_LOAD_ASSIGNMENT_DEPRECATED
 
     async def test_post_default_creates_draft(self, client, override_auth_tenant) -> None:
-        r = await client.post("/api/v1/loads", headers=AUTH_HEADERS, json={"status": "draft"})
+        r = await client.post("/api/v1/loads", headers=AUTH_HEADERS, json={"customer_rate": 1, "status": "draft"})
         assert r.status_code == 201, r.text
         assert r.json()["status"] == "draft"
         assert (r.json().get("load_number") or "").strip()

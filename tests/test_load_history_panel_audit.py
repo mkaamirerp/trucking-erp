@@ -100,6 +100,7 @@ async def test_by_entity_returns_actor_label(client, override_auth_tenant) -> No
         "/api/v1/loads",
         headers=AUTH_HEADERS,
         json={
+            "customer_rate": 1,
             "status": "draft",
             "broker_name_snapshot": "History Audit Broker",
             "broker_load_reference": f"HIST-{suffix}",

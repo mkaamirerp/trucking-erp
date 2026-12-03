@@ -249,7 +249,7 @@ def test_customer_rate_not_copied_to_rate() -> None:
     res = _base_response(extracted={"rate": None, "customer_rate": 900.0})
     out = apply_load_parser_mechanical_validation(res)
     assert out.extracted.rate is None
-    assert out.extracted.customer_rate == Decimal("900.00")
+    assert out.extracted.customer_rate is None  # a parse result never carries a customer rate
 
 
 # --- Load reference ---

@@ -57,6 +57,7 @@ SAMPLE_DRAFT_JSON = {
 def _promotable_draft_json(**overrides: object) -> dict:
     base = {
         **SAMPLE_DRAFT_JSON,
+        "customerRate": "1100.00",
         "brokerLoadReference": "PROMO-REF-001",
         "draftStops": [
             {"stopType": "PICKUP", "city": "Toronto", "stateOrProvince": "ON"},
@@ -342,6 +343,7 @@ async def test_promote_minimal_empty_draft_creates_ready_load_idempotent() -> No
                         "loadNumber": "",
                         "brokerNameSnapshot": "",
                         "brokerLoadReference": "",
+                        "customerRate": "1",
                         "draftStops": [],
                     },
                 ),

@@ -44,6 +44,7 @@ _PROMOTABLE_DRAFT_JSON = {
     "brokerNameSnapshot": "Acme Brokerage",
     "brokerLoadReference": "PROMO-ARMSTRONG",
     "rate": "1200.00",
+    "customerRate": "1100.00",
     "commodity": "General freight",
     "draftStops": [
         {"stopType": "PICKUP", "city": "Toronto", "stateOrProvince": "ON"},

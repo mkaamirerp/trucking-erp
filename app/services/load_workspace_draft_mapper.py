@@ -274,6 +274,4 @@ def draft_json_to_load_create(draft_json: dict[str, Any]) -> LoadCreate:
         references=_references(draft_json),
         stops=_stops(draft_json) or None,
     )
-    if load_create.customer_rate is None and load_create.rate is not None:
-        load_create = load_create.model_copy(update={"customer_rate": load_create.rate})
     return load_create

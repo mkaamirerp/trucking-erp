@@ -406,6 +406,7 @@ async def main() -> int:
                     estimated_weight=38_500,
                     miles=lane.miles,
                     rate=4200.0,
+                    customer_rate=4200.0,
                     stops=_stops_single_lane(lane, base_day, base_day + timedelta(days=2)),
                 )
             else:
@@ -426,6 +427,7 @@ async def main() -> int:
                     estimated_weight=42_000,
                     miles=lane.miles,
                     rate=5100.0,
+                    customer_rate=5100.0,
                     stops=_stops_single_lane(lane, base_day + timedelta(days=1), base_day + timedelta(days=3)),
                 )
             load = await loads_service.create_load(db, tenant_id, lc)
@@ -463,6 +465,7 @@ async def main() -> int:
                 estimated_weight=41_200,
                 miles=lane.miles,
                 rate=float(3800 + (lane.miles // 4)),
+                customer_rate=float(3800 + (lane.miles // 4)),
                 stops=stops,
             )
             load = await loads_service.create_load(db, tenant_id, lc)
@@ -495,6 +498,7 @@ async def main() -> int:
                 estimated_weight=45_000,
                 miles=lane.miles,
                 rate=6200.0,
+                customer_rate=6200.0,
                 stops=_stops_single_lane(lane, base_day + timedelta(days=j), base_day + timedelta(days=j + 4)),
             )
             load = await loads_service.create_load(db, tenant_id, lc)

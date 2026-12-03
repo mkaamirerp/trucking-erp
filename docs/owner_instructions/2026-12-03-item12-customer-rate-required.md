@@ -38,3 +38,13 @@ Mark item 12 DONE (or PARTIAL with owner questions) in the work order. You are a
 git push to main. Rebuild API and web, docker image prune -f, confirm containers have the new code.
 One short report, then stop.
 ```
+
+## Owner answer 2026-12-03 (verbatim)
+
+```
+Forget the Load Inbox for now: do not change POST /email-threads/{id}/create-draft-load or its page at all.
+Add a note under item 12 in the work order: "Load Inbox draft-load path not covered by the customer-rate
+rule — revisit when the inbox is redesigned". Apply the rule to the other paths (manual create, workspace
+promote, updates), fix the two extra copies you found (load_workspace_draft_mapper.py ~277 and the web parse
+code), force the parser's customer_rate to empty, then finish item 12.
+```
