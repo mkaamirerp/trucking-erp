@@ -88,7 +88,6 @@ from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
     assert_combined_application_onboarding_ready,
     get_person_compensation_setup,
-    upsert_person_compensation_setup,
 )
 from app.services.person_application_onboarding import (
     apply_rejection_setup_state,
@@ -3078,12 +3077,12 @@ def _require_combined_setup_open(app: PersonApplication) -> None:
     if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Driver setup can be edited only while the application is SUBMITTED; after approval use People.",
+            detail="Setup can be edited only while the application is SUBMITTED; after approval use People.",
         )
     if app.person_id is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="This application already has a person record; edit Driver setup in People.",
+            detail="This application already has a person record; edit it in People.",
         )
 
 
@@ -3307,49 +3306,21 @@ async def put_application_compensation_setup(
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
 ):
-    """Combined mode only: upsert payee + open compensation profile (tenant truth; not person_work_details)."""
+    """Save the pay terms on a SUBMITTED application (no Person yet). After approval, pay is changed in People."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Compensation setup")
-    if app.status not in (
-        ApplicationOnboardingStatus.SUBMITTED.value,
-        ApplicationOnboardingStatus.APPROVED.value,
-    ):
-        raise HTTPException(
-            status_code=409,
-            detail="Application must be submitted or approved to edit compensation setup",
-        )
-    if not app.person_id:
-        if app.status != ApplicationOnboardingStatus.SUBMITTED.value:
-            raise HTTPException(status_code=409, detail="Application must be submitted to edit compensation setup")
-        emp = read_setup_json(app, SETUP_EMPLOYMENT_KEY)
-        if emp is None:
-            raise HTTPException(status_code=400, detail=COMPENSATION_CONFLICT_DETAILS["employment_type_required"])
-        data = body.model_dump(mode="json")
-        write_setup_json(app, SETUP_COMPENSATION_KEY, data)
-        ensure_processing_lane_if_submitted_admin_engaged(app)
-        await _write_compensation_setup_audit(db, app, current_user, body)
-        await db.commit()
-        return PersonCompensationSetupOut(**{**data, "employment_relationship_type": emp.get("employment_relationship_type")})
-    try:
-        out = await upsert_person_compensation_setup(
-            db,
-            tenant_id=tenant_id,
-            person_id=int(app.person_id),
-            payload=body,
-            include_provisional=True,
-        )
-        await _write_compensation_setup_audit(db, app, current_user, body)
-        await db.commit()
-        return out
-    except ValueError as exc:
-        code = str(exc)
-        if code == "payee_not_found":
-            raise HTTPException(status_code=404, detail="Payee not found") from exc
-        if code in COMPENSATION_CONFLICT_DETAILS:
-            raise HTTPException(status_code=409, detail=COMPENSATION_CONFLICT_DETAILS[code]) from exc
-        raise HTTPException(status_code=400, detail=code) from exc
+    _require_combined_setup_open(app)
+    emp = read_setup_json(app, SETUP_EMPLOYMENT_KEY)
+    if emp is None:
+        raise HTTPException(status_code=400, detail=COMPENSATION_CONFLICT_DETAILS["employment_type_required"])
+    data = body.model_dump(mode="json")
+    write_setup_json(app, SETUP_COMPENSATION_KEY, data)
+    ensure_processing_lane_if_submitted_admin_engaged(app)
+    await _write_compensation_setup_audit(db, app, current_user, body)
+    await db.commit()
+    return PersonCompensationSetupOut(**{**data, "employment_relationship_type": emp.get("employment_relationship_type")})
 
 
 @router.post("/applications/{application_id}/complete-onboarding", response_model=ApplicantApplicationOut)
