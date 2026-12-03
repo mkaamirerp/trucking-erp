@@ -48,4 +48,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item10-fuel-owner-person-and-names.md | GR-6 A5-A7, C1, C5 | DONE 2026-12-03 (a162a2ee). |
 | 2026-12-03-item16-lock-and-truncate.md | P1-04, P1-10 | DONE 2026-12-03 (73179c7b). |
 | 2026-12-03-item12-customer-rate-required.md | Item 12; owner rule 2026-12-02 | DONE 2026-12-03 (ce735e57, 985919fd); Load Inbox path excluded by owner. |
-| 2026-12-03-item13-login-guard-audit.md | Item 13 | OPEN 2026-12-03: in progress. |
+| 2026-12-03-item13-login-guard-audit.md | Item 13 | DONE 2026-12-03 (1b9eac40). |
