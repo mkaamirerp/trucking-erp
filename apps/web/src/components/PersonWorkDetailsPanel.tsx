@@ -221,15 +221,20 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
   const personId = props.mode === "application" ? 0 : props.personId;
   const applicationId = props.mode === "application" ? props.applicationId : 0;
   const lockedEmployment = props.mode === "application" ? (props.lockedEmploymentType ?? null) : null;
-  const [loading, setLoading] = useState(editable);
+  // Onboarding mode with a Person is a read-only view of the saved row: it loads, and never shows defaults.
+  const showsSaved = props.mode === "onboarding" && !editable;
+  const reads = editable || showsSaved;
+  const [loading, setLoading] = useState(reads);
+  const [hasSavedRow, setHasSavedRow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState<PersonWorkDetailsWrite>(DEFAULT_FORM);
   const [clientError, setClientError] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    if (!editable) return;
+    if (!reads) return;
     setLoading(true);
+    setHasSavedRow(false);
     setServerError(null);
     setClientError(null);
     try {
@@ -237,6 +242,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
         props.mode === "application"
           ? await getApplicationSetupWorkDetails(applicationId)
           : await getPersonWorkspaceDriverRoleConfiguration(personId);
+      setHasSavedRow(Boolean(row));
       if (row) {
         const mapped = outToForm(row as PersonWorkDetailsOut);
         setForm(
@@ -253,10 +259,10 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     } finally {
       setLoading(false);
     }
-  }, [personId, applicationId, editable, props.mode]);
+  }, [personId, applicationId, reads, props.mode]);
 
   useEffect(() => {
-    if (!editable) {
+    if (!reads) {
       setLoading(false);
       setForm(DEFAULT_FORM);
       setClientError(null);
@@ -264,7 +270,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       return;
     }
     void load();
-  }, [editable, load]);
+  }, [reads, load]);
 
   useEffect(() => {
     if (!lockedEmployment) return;
@@ -276,7 +282,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
   }, [lockedEmployment, loading]);
 
   const disabled = !editable || saving;
-  const showForm = !loading || !editable;
+  const showForm = showsSaved ? !loading && hasSavedRow : !loading || !editable;
   const isCompanyDriver = form.employment_relationship_type.trim() === "company_driver";
 
   const setField = <K extends keyof PersonWorkDetailsWrite>(key: K, value: PersonWorkDetailsWrite[K]) => {
@@ -365,7 +371,16 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
         </div>
       )}
 
-      {!editable && (
+      {showsSaved && !loading && !hasSavedRow && (
+        <div style={{ fontSize: 13, color: serverError ? "var(--trk-danger)" : C.muted }}>
+          {serverError || "No driver setup"}
+        </div>
+      )}
+      {showsSaved && showForm && (
+        <div style={{ fontSize: 12, color: C.muted, marginBottom: 12 }}>Saved driver setup (read only).</div>
+      )}
+
+      {!reads && (
         <div
           style={{
             fontSize: 12,
@@ -450,7 +465,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
         </>
       )}
 
-      {loading && editable && <div style={{ fontSize: 13, color: C.muted2, marginBottom: 8 }}>Loading…</div>}
+      {loading && reads && <div style={{ fontSize: 13, color: C.muted2, marginBottom: 8 }}>Loading…</div>}
 
       {showForm && (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
