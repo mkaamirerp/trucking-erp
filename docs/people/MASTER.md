@@ -36,6 +36,44 @@ Source: `docs/owner_instructions/2026-12-02-gr6-plan-owner-answers.md`; plan: `d
 10. **Migrations:** new revisions on the clean tenant baseline, squashed into one baseline before production.
 11. **Order of work:** (1) good base: fix all AGY findings and GR-6 driver names; (2) tables (Employment, payees, compensation); (3) Payroll last, only after the bugs are gone.
 
+
+## 1B. What HR does and does not do (owner 2026-12-02, agreed in principle; final review pending)
+
+HR = the People & HR domain (§1A). ✅ = HR job. ❌ = not HR (owner of the action named). Basis for the HR role in Roles & Permissions.
+
+| # | Action | HR | If not HR |
+|---|---|---|---|
+| 1 | Send application link | ✅ | |
+| 2 | Review application | ✅ | |
+| 3 | Approve / reject hire | ✅ | |
+| 4 | Assign job role (Driver, Dispatcher…) | ✅ | |
+| 5 | Employment kind, E/O ID, hire date | ✅ | |
+| 6 | Compensation and deductions | ✅ | |
+| 7 | Payee (Pay to, bank, GST/HST) | ✅ | |
+| 8 | Tax forms (TD1) | ✅ | |
+| 9 | Signed agreement PDF | ✅ | |
+| 10 | Edit person details (address, phone, emergency contact) | ✅ | |
+| 11 | Change pay terms (new dated version) | ✅ | |
+| 12 | Switch kind (Company → Owner-Operator) | ✅ | |
+| 13 | Documents/compliance: licences, medicals, expiry alerts | ✅ | |
+| 14 | Time off / leave | ✅ (later) | |
+| 15 | Notes, warnings, reviews | ✅ (later) | |
+| 16 | Terminate, reason, rehire eligible | ✅ | |
+| 17 | Offboarding checklist (fuel card, keys, equipment back) | ✅ | |
+| 18 | Start final pay and ROE | ✅ starts | Payroll pays |
+| 19 | Create login account | ❌ | IT / Access admin |
+| 20 | Reset password | ❌ | IT / Access admin |
+| 21 | Unlock account | ❌ | IT / Access admin |
+| 22 | Change permissions | ❌ | IT / Access admin |
+| 23 | Block / disable access | ❌ | IT / Access admin |
+| 24 | Assign trips and loads | ❌ | Dispatch |
+| 25 | Assign fuel cards and trucks | ❌ | Fuel / Assets |
+| 26 | Calculate and pay | ❌ | Payroll |
+
+Link between them: HR terminate → system tells IT to block access (alert/task); HR approve → IT creates the login. HR never does the access action itself.
+
+Industry items agreed for HR from the start: tax setup, documents/compliance with expiry, offboarding. Later: time off, notes/reviews, self-service portal.
+
 ---
 
 ## 2. Tables (target and current state)

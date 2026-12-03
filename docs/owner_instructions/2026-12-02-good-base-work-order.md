@@ -32,4 +32,6 @@ Employment record (E/O IDs, two kinds, dated periods) + payee "Pay to" + compens
 ## Step 3 — Payroll (only after Steps 1-2)
 
 ## Owner question pending
+**Item 1 blocked (2026-12-02):** test runner stops: dev admin `claude.dev.admin@example.com` does not exist in `tenant_demo` (company id 1) after the 2026-11-21 reset. Agent finding (code reading): **no app path creates a login** except the owner at company setup; onboarding/approval creates a Person, never a login; `+ Add person` is frozen; `POST /auth/accept-invite` exists but nothing creates invites. Decide: how the dev admin is recreated, and when "create login" (§1B row 19, IT/Access admin) is built.
+
 P1-08 leftovers: old "complete onboarding" endpoint still reachable; driver's usual truck not set at hire.
