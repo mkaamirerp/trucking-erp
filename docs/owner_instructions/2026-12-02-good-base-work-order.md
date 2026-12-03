@@ -18,7 +18,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 1b | Flush the caller's changes before the audit savepoint; repair the stale Issue 26 tests | follow-up to item 1 | DONE 2026-12-03 (d235a4ac; code 859ca2b3): 22 pass, 1 xfail (customer rate, item 12) |
 | 2 | One audit trail: consolidate on `audit_events`, drop unused `audit_log`, stop dual writes to `tenant_audit_logs`, append-only, audit on hiring/compensation/work-detail writes | P1-10 | DONE 2026-12-03 (1e9ba658, f7276c03): au01 applied on demo |
 | 3 | Database safety: company ID in every link, one role per person once; model = database (defaults, constraints, timezones) — check first what the 2026-11-21 cleanup already fixed | P1-11, P1-12 | DONE 2026-12-03 (2780a4c5): pr01_person_role_once applied on demo; Q1-Q4 answered below |
-| 4 | Approved application's compensation cannot be edited | P1-04 | DONE 2026-12-03 (429c2eaa) |
+| 4 | Approved application's compensation cannot be edited | P1-04 | DONE 2026-12-03 (e60f24ee) |
 | 5 | No silent BIWEEKLY default anywhere | P1-06 | OPEN |
 | 6 | Hiring edge cases: phone-only duplicate check, no burned Employee ID / copied documents on failed approval, double assignment | P1-07 | OPEN |
 | 7 | Close the `PUT /person-work-details` back door (no role check, no audit) | P1-02 (part) | OPEN |
