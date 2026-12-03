@@ -34,3 +34,16 @@ Recorded as:
 6. Form and compensation follow the type.
 7. Staffing and Contractor gone for drivers; type 2 replaces Contractor.
 8. No sole-proprietor owner-operators for now.
+
+## Later the same evening — pay item list and fields by pay setup (verbatim)
+
+> yes and do not use lay over use overtime
+
+> fields are based on an application payroll does not need all that Fuel, tolls, insurance, ELD, plates, IFTA, parking, escrow so think based on types we discussed dont forget there are more people in the company other then drivers accountant mechanic and ...........so do it again which app will see what kind of fields
+
+> ok lets do it you have the mockup
+
+Recorded as:
+9. One pay item list for earnings and deductions; each person's agreement picks items (Payroll MASTER §3G).
+10. No layover; overtime is used instead.
+11. Compensation screen fields follow three pay setups: Employee (non-driver roles + Driver on payroll), Driver Inc./LLC, O/O Inc. — mockup rebuilt to match.

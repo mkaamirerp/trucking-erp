@@ -229,7 +229,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - **Week:** Monday–Sunday (same as §3D). **Hours source:** drivers from the ELD (on-duty and driving); other staff from timesheets (later).
 - **Formula (hourly):** overtime pay = (hours − threshold) × hourly rate × 1.5.
 - **Per-mile and salary employees:** overtime is still owed; how the regular rate is worked out is decided in the **Payroll module** (not this build).
-- **Accessorials** (detention, layover, stop pay — who gets them) are designed in the **Payroll module** (not this build).
+- **Detention and stop pay:** rates agreed at hire for drivers (all three driver types); calculation is designed in the **Payroll module**. **No layover — overtime is used instead** (owner 2026-12-02).
 
 ---
 
@@ -245,6 +245,8 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 ---
 
 ## 3G. Expense types — new expense lines without a migration (owner 2026-11-20; **NOT BUILT** — see TODO.md)
+
+- **One pay item list (owner 2026-12-02):** the list covers **earnings and deductions** (as in Odoo salary rules / Frappe salary components), not deductions only. Each item is marked earning or deduction; each person's agreement picks items from it. Earnings examples: base pay, overtime, vacation pay, stat holiday pay, bonus, detention, stop pay. Employee deductions: CPP, EI, income tax, garnishment. Employer share (CPP, EI) is kept separate and is not taken from pay. The rules below apply to the whole list.
 
 - **A new expense is data, never a new column.** Two tables, created **once**:
   1. **Expense types** (per company): name, **how it is charged**, active, locked (system types).

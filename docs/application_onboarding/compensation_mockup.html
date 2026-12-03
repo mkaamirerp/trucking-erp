@@ -104,6 +104,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .rules-all .formula{margin:8px 0;padding:10px 14px;border-left:3px solid var(--heading);background:var(--surf2);font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--text)}
 .rules-all table{width:auto;margin:6px 0}.rules-all td,.rules-all th{padding:5px 12px}
 .rules-all .open li{color:var(--heading)}.rules-all .small{font-size:12px}
+[hidden]{display:none!important}
+#escFields input{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:7px;padding:8px 10px 8px 22px;font:inherit}
 .mock{position:fixed;right:14px;bottom:12px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:5px 10px}
 </style>
 </head>
@@ -119,7 +121,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
 <div class="hdr"><div class="hdr-in">
   <span class="back">← Back</span><span class="logo">FLEETPRO</span><span class="vl"></span>
-  <span class="name">JOHN APPLICANT</span><span class="stat">SUBMITTED</span><span class="meta">DRIVER &nbsp; #3</span>
+  <span class="name">JOHN APPLICANT</span><span class="stat">SUBMITTED</span><span class="meta"><span class="js-roletxt">DRIVER</span> &nbsp; #3</span>
   <span class="sp"></span><span class="approve">APPROVE</span><span class="reject">REJECT</span>
 </div></div>
 
@@ -136,117 +138,124 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
    <div class="ph" onclick="this.parentElement.classList.toggle('open')"><span class="ic">💰</span><span class="t">Step 5 — Compensation<span class="new">NEW</span></span><span class="ch">▼</span></div>
    <div class="pb">
 
-      <!-- STEP 1 -->
-      <div class="step">
-        <div class="sh"><span class="num">1</span><span class="st">Kind of hire</span><span class="hint">Pick one</span></div>
-        <div class="chips" data-group="hire">
-          <span class="chip" data-v="company">Company</span>
-          <span class="chip" data-v="oo">Owner-operator</span>
+      <!-- 1 · PAY TYPE (owner 2026-12-02: three driver types; every other role = Employee) -->
+      <div class="step" id="s-type">
+        <div class="sh"><span class="num">1</span><span class="st">Pay type</span><span class="hint" id="typeHint">Applicant picked: <b id="appPick">—</b> · you can change it</span></div>
+        <div class="chips" data-group="hire" id="type-driver">
+          <span class="chip" data-v="payroll">Driver on payroll</span>
+          <span class="chip" data-v="inc">Driver incorporated / LLC</span>
+          <span class="chip" data-v="oo">Owner-operator incorporated</span>
         </div>
-        <div class="grid">
-          <div class="f"><label>Hire date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-hire"></div>
-          <div class="f"><label>Start date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-start" value="2026-11-23"></div>
-        </div>
+        <div id="type-emp" hidden><span class="chip on" style="cursor:default">Employee</span><span class="note" style="margin-left:10px">Every role other than Driver is paid as an employee.</span></div>
       </div>
 
-      <!-- STEP 2: COMPANY -->
-      <div class="step" id="s-company" hidden>
+      <!-- 2 · HOW IS HE PAID -->
+      <div class="step" id="s-pay" hidden>
         <div class="sh"><span class="num">2</span><span class="st">How is he paid</span></div>
-        <div class="chips" data-group="cpay">
+        <div class="chips" data-group="pay">
           <span class="chip" data-v="mile">Per mile</span>
           <span class="chip" data-v="hour">Hourly</span>
           <span class="chip" data-v="salary">Salary</span>
+          <span class="chip" data-v="comm">Company Commission (%)</span>
         </div>
-
-        <div id="c-mile" hidden>
+        <div id="p-mile" hidden>
           <div class="grid">
             <div class="f"><label>Rate per mile</label><div class="pre"><span>$</span><input placeholder="0.65"></div></div>
             <div class="f"><label>Empty miles</label>
               <select class="js-empty"><option value="">Choose…</option><option value="paid">Paid</option><option value="no">Not paid</option></select></div>
             <div class="f js-emptyrate" hidden><label>Empty mile rate</label><div class="pre"><span>$</span><input placeholder="same or different"></div></div>
-            <div class="f"><label>Miles counted by</label>
-              <input value="Google miles" disabled></div>
-            <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
+            <div class="f"><label>Miles counted by</label><input value="Google miles" disabled></div>
           </div>
-          <div class="js-paybox"></div>
         </div>
-
-        <div id="c-hour" hidden>
-          <div class="grid">
-            <div class="f"><label>Rate per hour</label><div class="pre"><span>$</span><input placeholder="25.00"></div></div>
-            <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
-          </div>
-          <div class="js-paybox"></div>
+        <div id="p-hour" hidden>
+          <div class="grid"><div class="f"><label>Rate per hour</label><div class="pre"><span>$</span><input placeholder="25.00"></div></div></div>
         </div>
-
-        <div id="c-salary" hidden>
+        <div id="p-salary" hidden>
+          <div class="grid"><div class="f"><label>Yearly salary</label><div class="pre"><span>$</span><input placeholder="60,000"></div></div></div>
+        </div>
+        <div id="p-comm" hidden>
+          <div class="grid"><div class="f"><label>Company Commission (%)</label><div class="suf"><input placeholder="10"><span>% of customer rate</span></div></div></div>
+          <div class="note">Gross = <b>customer rate</b> on the load, not the RC (broker) rate.</div>
+        </div>
+        <div id="p-acc" hidden>
           <div class="grid">
-            <div class="f"><label>Yearly salary</label><div class="pre"><span>$</span><input placeholder="60,000"></div></div>
-            <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
+            <div class="f"><label>Detention rate</label><div class="suf"><input placeholder="25.00"><span>$ per hour</span></div></div>
+            <div class="f"><label>Stop pay</label><div class="suf"><input placeholder="50.00"><span>$ per extra stop</span></div></div>
           </div>
-          <div class="js-paybox"></div>
+          <div class="note">Drivers only. Rates are agreed here; Payroll calculates them from the loads.</div>
         </div>
       </div>
 
+      <!-- 3 · PAY SCHEDULE (§3D) -->
+      <div class="step" id="s-sched" hidden>
+        <div class="sh"><span class="num">3</span><span class="st">Pay schedule</span><span class="hint">Payroll MASTER §3D</span></div>
+        <div class="grid">
+          <div class="f"><label>Hire date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-hire"></div>
+          <div class="f"><label>Start date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-start" value="2026-11-23"></div>
+          <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
+        </div>
+        <div class="js-paybox"></div>
+      </div>
 
-      <!-- STEP 3: COMPANY EMPLOYEE — overtime, vacation, source deductions (§3E) -->
+      <!-- 4 · EMPLOYEE PAY RULES (§3E) — employees only -->
       <div class="step" id="s-emp" hidden>
-        <div class="sh"><span class="num">3</span><span class="st">Employee pay rules</span><span class="hint">Company hires only · Payroll MASTER §3E</span></div>
+        <div class="sh"><span class="num">4</span><span class="st">Employee pay rules</span><span class="hint">Employees only · Payroll MASTER §3E</span></div>
         <div class="grid">
           <div class="f"><label>Overtime</label><select><option value="">Choose…</option><option>No overtime</option><option>After 40 h / week</option><option>After 44 h / week</option><option>After 50 h / week</option><option>After 60 h / week</option></select></div>
           <div class="f"><label>Overtime rate</label><input value="1.5 ×" disabled></div>
           <div class="f"><label>Province of employment</label><select><option value="">Choose…</option><option>Ontario</option><option>Federal (Canada Labour Code)</option><option>Other province…</option></select></div>
           <div class="f"><label>Vacation pay</label><div class="suf"><input placeholder="4"><span>% of wages</span></div></div>
+          <div class="f"><label>Vacation time</label><div class="suf"><input placeholder="2"><span>weeks per year</span></div></div>
           <div class="f"><label>Vacation pay method</label><select><option value="">Choose…</option><option>Accrue — pay when taken</option><option>Pay every pay</option></select></div>
-          <div class="f"></div>
           <div class="f"><label>TD1 federal claim</label><div class="pre"><span>$</span><input placeholder="basic or amount"></div></div>
           <div class="f"><label>TD1 provincial claim</label><div class="pre"><span>$</span><input placeholder="basic or amount"></div></div>
           <div class="f"><label>Extra tax per pay (optional)</label><div class="pre"><span>$</span><input placeholder="0"></div></div>
           <div class="f"><label>CPP</label><select><option>Deduct</option><option>Exempt</option></select></div>
           <div class="f"><label>EI</label><select><option>Deduct</option><option>Exempt</option></select></div>
+          <div class="f"></div>
+          <div class="f"><label>SIN</label><input placeholder="000 000 000"></div>
+          <div class="f"><label>Date of birth</label><input type="date"></div>
         </div>
-        <div class="grid" id="empEscrow">
-          <div class="f"><label>Escrow</label><select class="js-empesc"><option value="">Choose…</option><option value="no">No escrow</option><option value="yes">Escrow</option></select></div>
-          <div class="f js-empesc-f" hidden><label>Total to hold</label><div class="pre"><span>$</span><input placeholder="2,500"></div></div>
-          <div class="f js-empesc-f" hidden><label>Amount per month</label><div class="pre"><span>$</span><input placeholder="200"></div></div>
-        </div>
-        <div class="note">Legal minimums: overtime Ontario 44 h · local cartage 50 h · highway transport 60 h (hours responsible for the truck). Vacation Ontario 4% (6% from 5 years) · federal 4% / 6% after 5 years / 8% after 10 years. Lower % or later overtime than the law is refused.</div>
+        <div class="note">Legal minimums: overtime Ontario 44 h · local cartage 50 h · highway transport 60 h (hours responsible for the truck). Vacation Ontario 4% and 2 weeks (6% and 3 weeks from 5 years) · federal 4% / 6% after 5 years / 8% after 10 years. Lower % or later overtime than the law is refused.</div>
       </div>
 
-      <!-- STEP 2: OWNER-OPERATOR -->
-      <div class="step" id="s-oo" hidden>
-        <div class="sh"><span class="num">2</span><span class="st">How is he paid</span></div>
-        <div class="chips" data-group="opay">
-          <span class="chip" data-v="mile">Per mile</span>
-          <span class="chip" data-v="comm">Company Commission (%)</span>
+      <!-- 5 · PAY TO -->
+      <div class="step" id="s-payto" hidden>
+        <div class="sh"><span class="num">5</span><span class="st">Pay to</span><span class="hint" id="paytoHint"></span></div>
+        <div class="grid" id="corp" hidden>
+          <div class="f"><label>Corporation legal name</label><input placeholder="1234567 Ontario Inc."></div>
+          <div class="f"><label>Business number (BN)</label><input placeholder="123456789"></div>
+          <div class="f"><label>HST number (if registered)</label><input placeholder="123456789 RT0001"></div>
         </div>
-
-        <div id="o-mile" hidden>
-          <div class="grid">
-            <div class="f"><label>Rate per mile</label><div class="pre"><span>$</span><input placeholder="1.92"></div></div>
-            <div class="f"><label>Empty miles</label>
-              <select class="js-empty"><option value="">Choose…</option><option value="paid">Paid</option><option value="no">Not paid</option></select></div>
-            <div class="f js-emptyrate" hidden><label>Empty mile rate</label><div class="pre"><span>$</span><input placeholder="same or different"></div></div>
-            <div class="f"><label>Miles counted by</label>
-              <input value="Google miles" disabled></div>
-            <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
-          </div>
-          <div class="js-paybox"></div>
+        <div class="grid">
+          <div class="f"><label id="acctLbl">Account holder</label><input id="acctName" placeholder=""></div>
+          <div class="f"><label>Institution no.</label><input placeholder="004"></div>
+          <div class="f"><label>Transit no.</label><input placeholder="12345"></div>
+          <div class="f"><label>Account no.</label><input placeholder="1234567"></div>
         </div>
+        <div class="note" id="paytoNote"></div>
+      </div>
 
-        <div id="o-comm" hidden>
-          <div class="grid">
-            <div class="f"><label>Company Commission (%)</label><div class="suf"><input placeholder="10"><span>% of customer rate</span></div></div>
-            <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
+      <!-- 6 · ESCROW — any kind of driver (§3B row 11) -->
+      <div class="step" id="s-escrow" hidden>
+        <div class="sh"><span class="num">6</span><span class="st">Escrow</span><span class="hint">Drivers only · Payroll MASTER §3B row 11</span></div>
+        <div class="chips" data-group="esc">
+          <span class="chip" data-v="no">No escrow</span>
+          <span class="chip" data-v="yes">Escrow</span>
+        </div>
+        <div id="escFields" hidden>
+          <div style="display:flex;gap:8px;max-width:520px;margin-top:12px">
+            <div class="pre" style="width:150px"><span>$</span><input data-ef="total" placeholder="total to hold"></div>
+            <div class="pre" style="flex:1"><span>$</span><input data-ef="amt" placeholder="400"></div>
+            <select data-ef="per" style="width:140px;background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:7px;padding:8px 10px;font:inherit"><option value="">per…</option><option>per month</option><option>per quarter</option><option>per year</option></select>
           </div>
-          <div class="js-paybox"></div>
-          <div class="note">Gross = <b>customer rate</b> on the load, not the RC (broker) rate.</div>
+          <div id="escCalc"></div>
         </div>
       </div>
 
-      <!-- STEP 3: O/O AGREED DEDUCTION TERMS (per-mile or Company Commission) -->
+      <!-- 7 · OWNER-OPERATOR DEDUCTIONS (§3B, §3C) -->
       <div class="step" id="s-ded" hidden>
-        <div class="sh"><span class="num">3</span><span class="st">Deductions</span><span class="hint">Who pays each one</span></div>
+        <div class="sh"><span class="num">7</span><span class="st">Deductions</span><span class="hint">Owner-operator only · who pays each one</span></div>
         <table>
           <thead><tr><th style="width:18%">Item</th><th style="width:28%;white-space:nowrap">Who pays</th><th>Bill amount &nbsp;·&nbsp; per</th></tr></thead>
           <tbody id="dedrows"></tbody>
@@ -255,10 +264,10 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
         <div class="addbox" id="addbox" hidden>
           <div class="f"><label>Expense type</label><select id="addType"></select></div>
           <div class="f js-newtype" hidden><label>New type name</label><input id="newName" placeholder="e.g. Phone, Insurance – Cargo"></div>
-          <div class="f js-newtype" hidden><label>How it is charged</label><select id="newKind"><option value="">Choose…</option><option value="month">Monthly bill</option><option value="ins">Insurance rule</option><option value="escrow">Escrow</option><option value="actual">Actual charge</option></select></div>
+          <div class="f js-newtype" hidden><label>How it is charged</label><select id="newKind"><option value="">Choose…</option><option value="month">Monthly bill</option><option value="ins">Insurance rule</option><option value="actual">Actual charge</option></select></div>
           <div class="f" style="align-self:end"><span class="addbtn" id="addGo">ADD</span></div>
         </div>
-              </div>
+      </div>
 
       <div class="save" id="saveRow" hidden><span class="dim" style="margin-right:14px;align-self:center">On Approve: agreement PDF is generated and a signing link is sent to the hired person (§3F)</span><b>SAVE COMPENSATION</b></div>
     
@@ -270,8 +279,13 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>Application Status</h4>
   <div class="kv"><span class="stat">SUBMITTED</span></div>
   <div class="kv"><small>APPLICATION ID</small><b>#3</b></div>
-  <div class="kv"><small>APPLICATION TYPE</small><b>DRIVER</b></div>
-  <div class="kv"><small>REQUESTED ROLE</small><b>DRIVER</b></div>
+  <div class="kv"><small>APPLICATION TYPE</small><b class="js-roletxt">DRIVER</b></div>
+  <div class="kv"><small>REQUESTED ROLE</small><b class="js-roletxt">DRIVER</b></div>
+  <div class="kv" style="border:1px dashed var(--strong);border-radius:8px;padding:10px">
+    <small style="color:var(--heading)">MOCKUP ONLY — preview another application</small>
+    <div class="f" style="margin-top:6px"><label>Role</label><select id="mockRole"><option>DRIVER</option><option>DISPATCHER</option><option>MECHANIC</option><option>PAYROLL</option><option>HR</option><option>SAFETY</option><option>OFFICE_ADMIN</option><option>OTHER</option></select></div>
+    <div class="f" style="margin-top:8px" id="mockPickF"><label>Applicant picked</label><select id="mockPick"><option value="payroll">Driver on payroll</option><option value="inc">Driver incorporated / LLC</option><option value="oo">Owner-operator incorporated</option></select></div>
+  </div>
   <div class="kv"><small>SOURCE</small><b>invite_link</b></div>
   <div class="kv"><small>CREATED</small><b>Nov 18, 2026, 02:33 a.m.</b></div>
   <div class="kv"><small>SUBMITTED</small><b>Nov 18, 2026, 02:38 a.m.</b></div>
@@ -282,21 +296,37 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 <div class="rules-all">
   <h3>Onboarding agreement rules — no actual Payroll/settlement calculations here (details: Payroll MASTER §3A–§3G, Fuel MASTER §3.C)</h3>
 
-  <h4>1 · Kind of hire and pay method</h4>
+  <h4>1 · Pay type and pay method</h4>
   <ul>
-    <li><b>Company:</b> per mile (rate, empty miles paid or not + empty rate, miles counted by Google or hub miles), hourly (rate per hour) or salary (yearly amount).</li>
+    <li><b>Three pay setups (owner 2026-12-02).</b> <b>Employee</b> = every role other than Driver, plus <b>Driver on payroll</b>. <b>Driver incorporated / LLC</b> = no own truck, company truck, paid to his corporation. <b>Owner-operator incorporated</b> = own truck + corporation. Role stays Driver for all three driver types.</li>
+    <li><b>Pay type:</b> for a Driver application the <b>applicant picks</b> his type on the form; it is selected here and the admin can change it. Any other role: Employee, no choice.</li>
+    <li><b>Employee:</b> drivers — per mile (rate, empty miles paid or not + empty rate) or hourly; other roles — hourly or salary (yearly amount).</li>
+    <li><b>Driver incorporated / LLC:</b> per mile only. No CPP, EI, income tax, vacation or overtime; no owner-operator deductions.</li>
+    <li><b>Detention and stop pay (drivers only):</b> rates agreed at hire; Payroll calculates them from the loads. No layover — overtime is used instead (owner 2026-12-02).</li>
     <li><b>Miles: always Google miles.</b> How they are calculated is a backend setting, not on this screen: city to city (rate con), ZIP/postal to ZIP/postal (rate con pickup and drop), or full address to address.</li>
     <li><b>Owner-operator:</b> per mile or <b>Company Commission (%)</b>. The company keeps X% of the load's <b>customer rate</b>, not its RC/broker rate. This is the only commission/dispatch/company-fee term. The current code stores the % <i>paid</i>: company keeps 25% → stored 0.75. No separate fee.</li>
-    <li><b>Two hiring choices in this compensation package:</b> Company or Owner-operator. Flat per load and Hybrid are not available; the old code values do not add options to this screen.</li>
+    <li>Flat per load and Hybrid are not available; the old code values do not add options to this screen.</li>
     <li>No method, rate or option is preselected by role.</li>
     <li><b>Save vs Approve:</b> Save never blocks — save partial setup and come back to the application later. Only the green <b>Approve</b> checks that everything required is filled (hire date and start date included) and refuses with a list of what is missing.</li>
     <li><b>Hire date</b> = the day the hire is agreed. <b>Start date</b> = his first day of work; pay periods, the first payday and vacation-pay anniversaries count from the start date.</li>
   </ul>
 
+  <table>
+    <tr><th>Section shown</th><th>Employee</th><th>Driver Inc./LLC</th><th>O/O Inc.</th></tr>
+    <tr><td>How is he paid</td><td>Drivers: per mile / hourly · others: hourly / salary</td><td>Per mile</td><td>Per mile / Company Commission %</td></tr>
+    <tr><td>Detention, stop pay</td><td>Drivers only</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Pay schedule (hire/start date, frequency, payday, hold)</td><td>✓</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Employee pay rules (overtime, vacation % + weeks, province, TD1, CPP/EI, SIN, date of birth)</td><td>✓</td><td>—</td><td>—</td></tr>
+    <tr><td>Pay to</td><td>His bank · T4</td><td>Corporation name, BN, HST no. + corporation's bank · T4A</td><td>Same as Driver Inc.</td></tr>
+    <tr><td>Escrow</td><td>Drivers only</td><td>✓</td><td>✓</td></tr>
+    <tr><td>Owner-operator deductions + fuel option</td><td>—</td><td>—</td><td>✓</td></tr>
+  </table>
+  <div class="small">Sections that do not apply are hidden, not greyed out. Not on the hiring screen at all (Payroll items): stat holiday pay, CPP/EI/tax amounts, employer's CPP/EI share, bonus, garnishment.</div>
+
   <h4>2 · Pay frequency, payday and hold (§3D)</h4>
   <ul>
     <li>Pay frequency: Weekly, Biweekly, Semi-monthly or Monthly — chosen once, next to the pay method. Every pay and every deduction follows it.</li>
-    <li><b>Payday weekday (M T W T F S S):</b> company employees — one company setting for everyone (admin page, TODO), shown read-only here; owner-operators — admin picks per person at hiring or in People. The first payday is calculated.</li>
+    <li><b>Payday weekday (M T W T F S S):</b> employees — one company setting for everyone (admin page, TODO), shown read-only here; owner-operators — admin picks per person at hiring or in People. <b>Driver Inc./LLC: per person in this mockup — to be confirmed by the owner.</b> The first payday is calculated.</li>
     <li><b>Biweekly cycle:</b> target is one company cycle in the admin page (TODO); until then it starts from each person's start date.</li>
     <li><b>Start mid-week:</b> the first period starts on the Monday of that week; paid only for days worked.</li>
     <li><b>Holiday or weekend payday → the business day before</b> (Fri Dec 25 → Thu Dec 24).</li>
@@ -322,7 +352,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li>Recurring bills (parking, ELD): <b>bill amount + period — per month, per quarter or per year only</b>. No frequency per line — taken on his pay frequency.</li>
     <li><b>Quarterly / yearly bills:</b> whole amount once, on the first pay on or after the due date.</li>
     <li><b>First / last month:</b> only the parts whose pay dates fall inside the agreement (starts with one biweekly pay left → $750).</li>
-    <li><b>Escrow — any kind of driver</b> (owner-operators and company drivers; for company drivers it works like an insurance-deductible reserve): switch <b>No escrow / Escrow</b>, company decides. If Escrow: total to hold + amount per period; same split rule; stops when the total is reached; balance returned on the final settlement.</li>
+    <li><b>Escrow — any kind of driver</b> (all three driver types; for drivers on payroll it works like an insurance-deductible reserve): its own section on the screen (not a deduction line), switch <b>No escrow / Escrow</b>, company decides. If Escrow: total to hold + amount per period; same split rule; stops when the total is reached; balance returned on the final settlement.</li>
     <li><b>Tolls, plates, IFTA: only choose who pays — no amount at hiring.</b> Owner-Operator tolls: verified Toll-module charges flow to Payroll on his agreed pay cycle; Company tolls: no owner deduction or action here. Owner-paid plates and quarterly IFTA: Payroll handles actual charges when known; if Company pays, the company handles them, not the owner-operator.</li>
     <li>Fuel: one of four discount options — pump/retail (no discount passed), full provider discount, fixed $ per litre/gallon, or % of the provider discount.</li>
   </ul>
@@ -341,9 +371,10 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   </table>
   <div class="small">Rejected: spreading over all 26 pays ($692.31) and changing the amount by how many pays fall in the month ($750 / $500).</div>
 
-  <h4>4 · Company employees — overtime, vacation pay, source deductions (§3E)</h4>
+  <h4>4 · Employees — overtime, vacation pay, source deductions (§3E)</h4>
   <ul>
-    <li>Only for Company hires. Owner-Operators do not use employee overtime, vacation or tax-claim fields. This screen offers no other hiring categories.</li>
+    <li>Only for the Employee setup (every non-driver role and Driver on payroll). Driver Inc./LLC and Owner-operators do not use employee overtime, vacation or tax-claim fields.</li>
+    <li><b>Vacation time:</b> weeks per year (Ontario 2 weeks, 3 weeks from 5 years), next to the vacation pay %. <b>SIN and date of birth</b> are needed for CPP (age 18–70), T4 and ROE.</li>
     <li><b>Overtime:</b> No overtime / after 40, 44, 50 or 60 h per week; <b>1.5×</b>. Week Mon–Sun. Drivers' hours from the ELD. Admin may pick lower than the law, never higher.</li>
     <li><b>Vacation pay:</b> % of wages, never below the legal minimum (Ontario 4%, 6% from 5 yrs · federal 4/6/8%). Method: Accrue (pay when taken) or Pay every pay (needs written agreement). Unpaid vacation pay goes on the final pay.</li>
     <li><b>Source deductions:</b> CPP (+CPP2), EI, federal and provincial income tax; employer adds CPP match and EI × 1.4. Collected at hire: province, TD1 federal + provincial claims, CPP/EI exempt, extra tax.</li>
@@ -352,6 +383,12 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   Taxable pay = gross pay + overtime + vacation pay paid out this pay<br>
   CPP / EI / income tax = CRA T4127 formulas for the pay date's year and pay frequency (52 / 26 / 24 / 12 periods)<br>
   Rates and maximums come from a yearly rates table — never written into code</div>
+
+  <h4>4b · Pay to</h4>
+  <ul>
+    <li><b>Employee:</b> paid to the person's own bank account; T4 at year end.</li>
+    <li><b>Driver Inc./LLC and Owner-operator:</b> paid to the corporation — corporation legal name, business number (BN), HST number if registered, corporation's bank account. No CPP/EI/tax. HST is added on top of his pay, not taken from it. T4A box 048 at year end.</li>
+  </ul>
 
   <h4>5 · Signed compensation agreement (§3F, TODO.md)</h4>
   <ul>
@@ -399,13 +436,16 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>(2026-12-02) <b>Three driver types</b>, role stays Driver: (1) Driver on payroll — employee, T4, CPP/EI/tax; (2) Driver incorporated / LLC — no own truck, company truck, per mile to his corporation, no deductions, corporation name + business number + HST number, T4A box 048; (3) Owner-operator incorporated — own truck (owned/leased in his name) + corporation, O/O pay and deductions, T4A</td><td>People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) The <b>applicant picks</b> the type on the application form; the form asks only what that type needs; HR / hiring admin sees the pick at review and can change it</td><td>People MASTER §1A item 2 · Onboarding MASTER §1.9</td></tr>
     <tr><td>(2026-12-02) Not offered: Staffing; a separate Contractor kind for drivers (type 2 replaces it); sole-proprietor owner-operators (not for now)</td><td>People MASTER §1A item 2</td></tr>
-    <tr><td>(2026-12-02) Open: ID series and worker-type name for type 2; detailed form questions for types 2 and 3; screen not yet changed to three types</td><td>People MASTER §1A item 2</td></tr>
+    <tr><td>(2026-12-02) <b>One pay item list</b> for earnings and deductions (replaces the deductions-only expense-type list); each person's agreement picks items from it</td><td>Payroll MASTER §3G</td></tr>
+    <tr><td>(2026-12-02) No layover — overtime is used instead</td><td>Payroll MASTER §3E</td></tr>
+    <tr><td>(2026-12-02) Fields by pay setup (Employee / Driver Inc./LLC / O/O Inc.) as in the table in section 1; escrow is its own section for all drivers; screen changed to match</td><td>This mockup · People MASTER §1A item 2</td></tr>
+    <tr><td>(2026-12-02) Open: ID series and worker-type name for type 2; detailed application form questions for types 2 and 3; payday for Driver Inc./LLC (per person in this mockup)</td><td>People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) Change after hiring: HR picks the effective date, earliest the day after the last pay run (paid or processed); missed amounts as a one-time adjustment on the next pay; old terms kept as history; new agreement to sign</td><td>Payroll MASTER §3A · §3F</td></tr>
   </table>
 
   <h4>7 · Later — not in this build</h4>
   <ul class="open">
-    <li>Overtime for per-mile and salary employees; accessorials (detention, layover, stop pay) — Payroll module.</li>
+    <li>Overtime for per-mile and salary employees; detention and stop pay calculation (rates are set at hire) — Payroll module.</li>
     <li>Trailer rent terms — Fleet module.</li>
         <li>Company pay settings page (employee payday weekday, biweekly company cycle); employment kinds in code — TODO.md.</li>
   </ul>
@@ -418,7 +458,6 @@ const DED = [
   {k:"ins1",  n:"Insurance",    kind:"ins", per:"per month", mode:"once"},
   {k:"plates",n:"Plates",       kind:"actual", txt:"Actual yearly plate charge — deducted once, first pay after it is billed"},
   {k:"eld",   n:"ELD",          kind:"month"},
-  {k:"escrow",n:"Escrow",       kind:"escrow"},
   {k:"ifta",  n:"IFTA",         kind:"actual", txt:"Payer choice only at hire; Owner-Operator: Payroll handles actual filed quarterly IFTA; Company: no O/O deduction"},
   {k:"tolls", n:"Tolls",        kind:"actual", txt:"Payer choice only at hire; Owner-Operator: verified Tolls → Payroll on pay cycle; Company: no O/O deduction"},
   {k:"fuel",  n:"Fuel",         kind:"fuel"},
@@ -457,7 +496,7 @@ function insSchedule(d){
 /* Expense types — Payroll MASTER §3G (owner 2026-11-20): a new expense is DATA (a row in the company's
    expense-type list), never a new column. Each type = name + how it is charged, from a fixed list of
    behaviours already in code: monthly bill · insurance rule · escrow · actual charge. No migration per new type. */
-const KIND_LABEL = {month:"Monthly bill", ins:"Insurance rule", escrow:"Escrow", actual:"Actual charge"};
+const KIND_LABEL = {month:"Monthly bill", ins:"Insurance rule", actual:"Actual charge"};  // escrow has its own section (drivers)
 const TYPES = [
   {n:"Insurance – Cargo", kind:"ins"}, {n:"Insurance – Physical damage", kind:"ins"},
   {n:"Insurance – Bobtail / non-trucking liability", kind:"ins"}, {n:"Insurance – Occupational accident", kind:"ins"},
@@ -541,7 +580,6 @@ document.addEventListener("click", e=>{
     document.getElementById("addbox").hidden = true; document.getElementById("newName").value=""; renderDed();
   }
 });
-document.addEventListener("change", e=>{ if (e.target.classList.contains("js-empesc")) document.querySelectorAll(".js-empesc-f").forEach(x=>x.hidden = e.target.value!=="yes"); });
 document.addEventListener("change", e=>{ if (e.target.id==="addType") document.querySelectorAll(".js-newtype").forEach(x=>x.hidden = e.target.value!=="new"); });
 document.getElementById("dedrows").addEventListener("click", e=>{
   if (e.target.classList.contains("js-addins")){ const i = DED.findIndex(x=>x.k==="ins1"); const n = DED.filter(x=>x.kind==="ins").length+1;
@@ -563,31 +601,58 @@ function saveField(e){
   if (old) old.remove(); if (html) cell.insertAdjacentHTML("beforeend", html);
 }
 
-const state = {hire:"", cpay:"", opay:"", freq:""};
+const state = {role:"DRIVER", pick:"payroll", hire:"", pay:"", freq:"", esc:""};
+/* Three pay setups (owner 2026-12-02): emp = every non-driver role + Driver on payroll; inc = Driver incorporated/LLC; oo = Owner-operator incorporated */
+const isDriver = () => state.role==="DRIVER";
+const setup = () => !isDriver() ? "emp" : (state.hire==="payroll" ? "emp" : state.hire);
+const METHODS = () => { const u = setup();
+  if (u==="emp") return isDriver() ? ["mile","hour"] : ["hour","salary"];
+  if (u==="inc") return ["mile"]; if (u==="oo") return ["mile","comm"]; return []; };
 function show(id, on){ document.getElementById(id).hidden = !on; }
 function refresh(){
-  show("s-company", state.hire==="company");
-  show("c-mile", state.hire==="company" && state.cpay==="mile");
-  show("c-hour", state.hire==="company" && state.cpay==="hour");
-  show("c-salary", state.hire==="company" && state.cpay==="salary");
-  show("s-emp", state.hire==="company" && !!state.cpay);
-  show("s-oo", state.hire==="oo");
-  show("o-mile", state.hire==="oo" && state.opay==="mile");
-  show("o-comm", state.hire==="oo" && state.opay==="comm");
-  show("s-ded", state.hire==="oo" && !!state.opay);  // per mile and commission: same deductions
-  const paid = (state.hire==="company" && state.cpay) || (state.hire==="oo" && state.opay);
+  const u = setup(), m = METHODS();
+  document.querySelectorAll(".js-roletxt").forEach(x=>x.textContent = state.role);
+  show("type-driver", isDriver()); show("type-emp", !isDriver()); show("typeHint", isDriver()); show("mockPickF", isDriver());
+  document.getElementById("appPick").textContent = {payroll:"Driver on payroll", inc:"Driver incorporated / LLC", oo:"Owner-operator incorporated"}[state.pick];
+  document.querySelectorAll('[data-group="hire"] .chip').forEach(x=>x.classList.toggle("on", x.dataset.v===state.hire));
+  if (m.length===1) state.pay = m[0];                       // only one method: nothing to choose
+  if (state.pay && !m.includes(state.pay)) state.pay = "";
+  document.querySelectorAll('[data-group="pay"] .chip').forEach(x=>{ x.hidden = !m.includes(x.dataset.v); x.classList.toggle("on", x.dataset.v===state.pay); });
+  show("s-pay", !!u);
+  ["mile","hour","salary","comm"].forEach(k=>show("p-"+k, state.pay===k));
+  const paid = !!(u && state.pay);
+  show("p-acc", paid && isDriver());
+  show("s-sched", paid);
+  show("s-emp", paid && u==="emp");
+  show("s-payto", paid);
+  const corp = u==="inc" || u==="oo";
+  show("corp", corp);
+  document.getElementById("paytoHint").textContent = corp ? "Paid to his corporation · T4A at year end" : "Paid to him · T4 at year end";
+  document.getElementById("acctLbl").textContent = corp ? "Account holder (the corporation)" : "Account holder (the person)";
+  document.getElementById("acctName").placeholder = corp ? "1234567 Ontario Inc." : "John Applicant";
+  document.getElementById("paytoNote").innerHTML = corp ? "No CPP, EI or income tax deducted. If the corporation is HST-registered, HST is added on top of his pay, not taken from it. Fees reported on T4A box 048." : "CPP, EI and income tax are deducted (step 4).";
+  show("s-escrow", paid && isDriver());
+  show("s-ded", paid && u==="oo");
   show("saveRow", paid);
+  let n = 0; document.querySelectorAll(".pb > .step").forEach(st=>{ if (!st.hidden) st.querySelector(".num").textContent = ++n; });  // number only what is shown
+  const pb = document.querySelector("#s-sched .paybox"); if (pb){ const box = pb.parentElement; box.innerHTML = payboxHTML(state.freq); const nb = box.querySelector(".paybox"); if (nb) firstPayday(nb); }
 }
 document.querySelectorAll(".chips").forEach(g=>{
   g.addEventListener("click", e=>{
-    const c = e.target.closest(".chip"); if(!c) return;
-    g.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on", x===c));
+    const c = e.target.closest(".chip"); if(!c || !g.dataset.group) return;
+    if (g.dataset.group==="esc"){ state.esc = c.dataset.v; g.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on", x===c)); show("escFields", state.esc==="yes"); escCalc(); return; }
     state[g.dataset.group] = c.dataset.v;
-    if (g.dataset.group==="hire"){ state.cpay=""; state.opay="";
-      document.querySelectorAll('[data-group="cpay"] .chip,[data-group="opay"] .chip').forEach(x=>x.classList.remove("on")); }
+    if (g.dataset.group==="hire") state.pay = "";
     refresh();
   });
 });
+document.getElementById("mockRole").addEventListener("change", e=>{ state.role = e.target.value; state.hire = isDriver() ? state.pick : ""; state.pay = ""; refresh(); });
+document.getElementById("mockPick").addEventListener("change", e=>{ state.pick = e.target.value; state.hire = state.pick; state.pay = ""; refresh(); });
+/* Escrow — same split rule as recurring bills (§3C); stops when the total is reached */
+const ESC = {k:"escrow", kind:"escrow"};
+function escCalc(){ const out = document.getElementById("escCalc"); out.innerHTML = state.esc==="yes" ? schedule(ESC) : ""; }
+document.getElementById("escFields").addEventListener("input", e=>{ const f = e.target.dataset.ef; if (f){ ESC[f] = e.target.value; escCalc(); } });
+document.getElementById("escFields").addEventListener("change", e=>{ const f = e.target.dataset.ef; if (f){ ESC[f] = e.target.value; escCalc(); } });
 /* ===== Payroll MASTER §3D — pay schedule, payday and hold (owner decision 2026-11-20) =====
    Weekly: payday weekday | Biweekly: weekday + first payday | Semi-monthly: two dates | Monthly: one date
    Hold (pay in arrears): No hold / 1 week / 2 weeks — DEFAULT 1 week (the only default here).
@@ -601,7 +666,7 @@ function payboxHTML(freq){
   const hold = f("Hold (pay in arrears)", '<select class="js-hold"><option value="0">No hold</option><option value="1" selected>1 week</option><option value="2">2 weeks</option></select>');
   let html = "";
   if (freq==="Weekly" || freq==="Biweekly")
-    html += (state.hire==="company"
+    html += (setup()==="emp"
        ? f("Payday (company setting)", '<div class="days js-days ro">' + ["M","T","W","T","F","S","S"].map((d,i)=>`<b data-d="${i+1}" class="${i===4?"on":""}">${d}</b>`).join("") + '</div>')
        : f("Payday", '<div class="days js-days">' + ["M","T","W","T","F","S","S"].map((d,i)=>`<b data-d="${i+1}">${d}</b>`).join("") + '</div>')) + hold + f("First payday", '<div class="js-first calc" style="margin-top:9px"></div>');
   if (freq==="Semi-monthly") html += f("First payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + f("Second payday of month", `<select><option value="">Date…</option>${dates()}</select>`) + hold;
@@ -631,14 +696,14 @@ document.addEventListener("change", e=>{ const box=e.target.closest(".paybox"); 
 document.addEventListener("change", e=>{
   if (!e.target.classList.contains("js-payfreq")) return;
   state.freq = e.target.value;
-  const box = e.target.closest(".grid").parentElement.querySelector(".js-paybox");
-  if (box){ box.innerHTML = payboxHTML(state.freq); const pb = box.querySelector(".paybox"); if (pb) firstPayday(pb); }
-  renderDed();
+  const box = document.querySelector("#s-sched .js-paybox");
+  box.innerHTML = payboxHTML(state.freq); const pb = box.querySelector(".paybox"); if (pb) firstPayday(pb);
+  renderDed(); escCalc();
 });
 document.querySelectorAll(".js-empty").forEach(s=>s.addEventListener("change", ()=>{
   s.closest(".grid").querySelector(".js-emptyrate").hidden = s.value!=="paid";
 }));
-renderDed(); refresh();
+state.hire = state.pick; renderDed(); refresh();
 </script>
 </body>
 </html>
