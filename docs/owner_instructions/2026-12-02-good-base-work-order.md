@@ -22,7 +22,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 5 | No silent BIWEEKLY default anywhere | P1-06 | DONE 2026-12-03 (7015f0a7): pf01 applied on demo |
 | 6 | Hiring edge cases: phone-only duplicate check, no burned Employee ID / copied documents on failed approval, double assignment | P1-07 | DONE 2026-12-03 (50744d40) |
 | 7 | Close the `PUT /person-work-details` back door (no role check, no audit) | P1-02 (part) | DONE 2026-12-03 (20c72a02) |
-| 8a | Hiring (backend): no default Driver role; one approve check for every application type (Onboarding MASTER, "Approve check", owner 2026-12-02) | GR-6 A10, A11 | OPEN |
+| 8a | Hiring (backend): no default Driver role; one approve check for every application type (Onboarding MASTER, "Approve check", owner 2026-12-02) | GR-6 A10, A11 | PARTIAL 2026-12-03 (015ac5a3): built; owner questions below |
 | 8b | Hiring (screen): the Fix / Ignore / Request list and the Request email | GR-6 A11 | OPEN |
 | 9 | Truck owner must be an active owner-operator, not a Driver-role holder | GR-6 A13 | OPEN |
 | 10 | Fuel: approved names (`PERSON_DEDUCTION`, `NOT_APPLICABLE_EMPLOYEE`, `MISSING_PAYEE`, `MANUAL_ENTRY`, …); fix person-id-in-payee-slot; fuel finds owner via dated truck owner → payee | GR-6 A5-A7, C1, Q6 | OPEN |
@@ -82,3 +82,19 @@ Owner 2026-12-03: **until this item is done, do not run these files on demo.** C
 | `tests/test_people_lifecycle_status.py` | not run (skipped on demo) | Its database tests run under neither runner; imports a module removed by `f8341211` |
 
 The failures other than the eligibility file and the error were the same on the code from before item 3 (`263eb601`). At least one of these other files also leaves a load-number counter row on demo.
+
+## Item 8a — owner questions (2026-12-03)
+
+Not classified by the owner. Each still blocks approval as before (the check reports the first four as MUST_FIX).
+
+1. Driver Setup for the Driver form (`driver_setup_incomplete`): guards a Driver-form hire with no operating subtype, team or equipment answers.
+2. Licence images confirmed, front and back (`license_not_confirmed:*`): guards copying an unconfirmed licence scan into People. The Approve check section lists the licence under Ignore / Request; which applies?
+3. Rehire (`rehire_not_built`): guards creating a second Person for a former employee.
+4. Requested role is a workspace authority, e.g. Root Admin (`role_not_occupational`).
+5. An uploaded file that is gone or cannot be copied: refused during approval, not in the list.
+6. Compensation that cannot be stored (e.g. effective date in the past): refused during approval, not in the list.
+7. Onboarding MASTER says Approve requires hire date and start date; the code never checked them and 8a did not add it. Add, and at which level?
+8. "Optional details" is only the emergency contact (name and phone) so far. What else?
+9. "Missing documents" is only a requested document not yet uploaded (no required-documents list exists per role). Is that right?
+
+For 8b: the current screen cannot send ignored codes or set a role, and document requests work for the Driver form only.

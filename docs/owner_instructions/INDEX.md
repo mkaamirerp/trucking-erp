@@ -42,4 +42,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-test-marked-audit-rows.md | test safety on demo | DONE 2026-12-03: test_audit_one_trail.py rows are TEST-marked (5 pass). Standing rule: every audit row a test leaves on demo is visibly test-marked. |
 | 2026-12-03-item7-close-work-details-route.md | AGY P1-02 | DONE 2026-12-03 (20c72a02). |
 | 2026-12-03-item7-followup-readonly-panel.md | item 7 follow-up | DONE 2026-12-03. |
-| 2026-12-03-item8a-approve-check-backend.md | GR-6 A10, A11 | OPEN 2026-12-03: in progress. |
+| 2026-12-03-item8a-approve-check-backend.md | GR-6 A10, A11 | PARTIAL 2026-12-03 (015ac5a3): built and live; owner questions in the work order. |
