@@ -34,4 +34,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item3-answers.md | item 3 Q1-Q4 | DONE 2026-12-03 (2780a4c5). |
 | 2026-12-03-item3-accepted-repair-tests.md | work-order item 15 | DONE 2026-12-03: item 15 renamed and files listed; standing rules: do not run those files on demo until item 15 is done; basic tests only; never change demo data directly without asking. |
 | 2026-12-02-compensation-modes-and-effective-date.md | compensation, people/HR | DONE 2026-12-02 (docs only): items 1-3 in Payroll MASTER §3A, People MASTER, compensation mockup decision log. |
-| 2026-12-03-item4-approved-compensation.md | AGY P1-04 | OPEN 2026-12-03: in progress. |
+| 2026-12-03-item4-approved-compensation.md | AGY P1-04 | DONE 2026-12-03 (429c2eaa): route guarded; UI already hid Save after approval; two new tests pass. |
