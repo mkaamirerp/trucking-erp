@@ -44,3 +44,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item7-followup-readonly-panel.md | item 7 follow-up | DONE 2026-12-03. |
 | 2026-12-03-item8a-approve-check-backend.md | GR-6 A10, A11 | PARTIAL 2026-12-03 (015ac5a3): built and live; owner questions in the work order. |
 | 2026-12-03-item8a-compensation-must-fix.md | item 8a | DONE 2026-12-03 (b9c8f6e7). |
+| 2026-12-03-item9-truck-owner-is-owner-operator.md | GR-6 A13 | STOPPED 2026-12-03: no code changed. Waiting for owner: refused owner returns 422 today (form field error), the instruction says 400. |
