@@ -116,8 +116,6 @@ class CompensationProfile(Base):
     settlement_frequency: Mapped[SettlementFrequency] = mapped_column(
         SAEnum(SettlementFrequency, name="settlement_frequency", native_enum=True),
         nullable=False,
-        default=SettlementFrequency.BIWEEKLY,
-        server_default=SettlementFrequency.BIWEEKLY.value,
     )
     allow_negative_settlement: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
 

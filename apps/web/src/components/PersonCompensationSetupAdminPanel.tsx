@@ -61,7 +61,7 @@ function outToForm(row: PersonCompensationSetupOut): PersonCompensationSetupWrit
     hourly_rate: row.hourly_rate ?? null,
     salary_amount: row.salary_amount ?? null,
     flat_amount: row.flat_amount ?? null,
-    settlement_frequency: row.settlement_frequency || "BIWEEKLY",
+    settlement_frequency: row.settlement_frequency || "",
     participates_in_fuel_discount_program: row.participates_in_fuel_discount_program ?? false,
     dispatch_fee_enabled: row.dispatch_fee_enabled ?? false,
     dispatch_fee_rate: row.dispatch_fee_rate ?? "0",
@@ -94,6 +94,7 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [frequencyError, setFrequencyError] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [out, setOut] = useState<PersonCompensationSetupOut | null>(null);
   const [form, setForm] = useState<PersonCompensationSetupWrite | null>(null);
@@ -124,6 +125,10 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
 
   const save = async () => {
     if (!form) return;
+    if (!form.settlement_frequency) {
+      setFrequencyError(true);
+      return;
+    }
     setSaving(true);
     setNotice(null);
     setError(null);
@@ -300,15 +305,20 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
           <select
             disabled={!editable}
             value={form.settlement_frequency}
-            onChange={(e) => setForm((f) => (f ? { ...f, settlement_frequency: e.target.value } : f))}
+            onChange={(e) => {
+              setFrequencyError(false);
+              setForm((f) => (f ? { ...f, settlement_frequency: e.target.value } : f));
+            }}
             style={selectStyle}
           >
+            <option value="">Select pay frequency</option>
             {SETTLEMENT_FREQ.map((s) => (
               <option key={s} value={s}>
                 {s.replace("_", " ")}
               </option>
             ))}
           </select>
+          {frequencyError && <span style={{ color: C.red, fontSize: 12 }}>Select a pay frequency.</span>}
         </Field>
 
         <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: C.text, cursor: editable ? "pointer" : "default" }}>

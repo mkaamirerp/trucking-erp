@@ -62,7 +62,7 @@ class PersonCompensationSetupWrite(BaseModel):
     hourly_rate: Decimal | None = Field(default=None, decimal_places=4)
     salary_amount: Decimal | None = Field(default=None, decimal_places=2)
     flat_amount: Decimal | None = Field(default=None, decimal_places=2)
-    settlement_frequency: SettlementFrequency = SettlementFrequency.BIWEEKLY
+    settlement_frequency: SettlementFrequency
     participates_in_fuel_discount_program: bool = False
     dispatch_fee_enabled: bool = False
     dispatch_fee_rate: Decimal = Field(

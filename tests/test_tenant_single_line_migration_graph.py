@@ -17,7 +17,7 @@ from scripts.tenant_revision_plan import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "pr01_person_role_once"  # the head and the provisioning pin; a later Tenant migration moves both
+PIN = "pf01_pay_frequency_no_default"  # the head and the provisioning pin; a later Tenant migration moves both
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +74,6 @@ def test_demo_clone_default_revision_is_the_head(script: ScriptDirectory) -> Non
 
 
 def test_no_history_helper_modules_or_pending_directory_remain() -> None:
-    assert sorted(p.name for p in (ROOT / "alembic_tenant" / "versions").glob("*.py")) == ["au01_one_audit_trail.py", "pr01_person_role_once.py", "tenant_baseline.py"]
+    assert sorted(p.name for p in (ROOT / "alembic_tenant" / "versions").glob("*.py")) == ["au01_one_audit_trail.py", "pf01_pay_frequency_no_default.py", "pr01_person_role_once.py", "tenant_baseline.py"]
     assert not list((ROOT / "alembic_tenant").glob("*_ddl.py"))
     assert not (ROOT / "alembic_tenant" / "pending").exists()

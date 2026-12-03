@@ -69,7 +69,7 @@ async def test_compensation_setup_save_writes_one_audit_row_without_amounts(monk
     monkeypatch.setattr(onboarding, "_require_setup_cards_mode", AsyncMock())
     monkeypatch.setattr(onboarding, "ensure_processing_lane_if_submitted_admin_engaged", lambda a: None)
     admin = SimpleNamespace(role="TENANT_ADMIN", member_id=int(os.environ["TRUCKERP_TEST_ACTOR_MEMBER_ID"]))
-    body = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.75")
+    body = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.75", settlement_frequency="WEEKLY")
     try:
         async with Session() as db:
             await onboarding.put_application_compensation_setup(
@@ -87,7 +87,7 @@ async def test_compensation_setup_save_writes_one_audit_row_without_amounts(monk
             )
         assert [r.action for r in rows] == ["compensation_setup_saved"]
         assert rows[0].visibility == "finance_sensitive"
-        assert rows[0].context_json == {"fields_saved": ["gross_calc_type", "percent_rate"]}
+        assert rows[0].context_json == {"fields_saved": ["gross_calc_type", "percent_rate", "settlement_frequency"]}
         assert "0.75" not in str((rows[0].context_json, rows[0].changed_fields))
     finally:
         await engine.dispose()
@@ -141,7 +141,9 @@ async def test_final_approval_writes_approved_and_compensation_applied_rows(monk
                             "last_name": suffix,
                             "email": f"test-audit-{suffix}@example.com",
                             setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
-                            setup.SETUP_COMPENSATION_KEY: {"gross_calc_type": "PERCENT_REVENUE", "percent_rate": "0.75"},
+                            setup.SETUP_COMPENSATION_KEY: {
+                                "gross_calc_type": "PERCENT_REVENUE", "percent_rate": "0.75", "settlement_frequency": "WEEKLY",
+                            },
                         },
                     )
                     db.add(app)

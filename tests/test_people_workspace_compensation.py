@@ -335,7 +335,8 @@ class TestCompensationEffectiveDating:
 
         def body(rate: str, start: date | None = None) -> PersonCompensationSetupWrite:
             return PersonCompensationSetupWrite(
-                gross_calc_type="PERCENT_REVENUE", percent_rate=rate, effective_from=start
+                gross_calc_type="PERCENT_REVENUE", percent_rate=rate, effective_from=start,
+                settlement_frequency="BIWEEKLY",
             )
 
         async def save(rate: str, start: date | None = None):

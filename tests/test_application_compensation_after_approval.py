@@ -23,8 +23,8 @@ from app.routers import application_onboarding as onboarding
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
 from app.services import person_application_setup as setup
 
-PAY = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.75")
-NEW_PAY = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.50")
+PAY = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.75", settlement_frequency="WEEKLY")
+NEW_PAY = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.50", settlement_frequency="WEEKLY")
 
 
 @asynccontextmanager
