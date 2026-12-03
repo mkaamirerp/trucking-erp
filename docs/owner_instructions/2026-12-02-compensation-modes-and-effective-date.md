@@ -47,3 +47,10 @@ Recorded as:
 9. One pay item list for earnings and deductions; each person's agreement picks items (Payroll MASTER §3G).
 10. No layover; overtime is used instead.
 11. Compensation screen fields follow three pay setups: Employee (non-driver roles + Driver on payroll), Driver Inc./LLC, O/O Inc. — mockup rebuilt to match.
+
+## Later the same evening — no duplicate fields (verbatim)
+
+> there are some fields are prepopulted from application SIN comes from application its is required on Emloyee on payroll DOB comes from Application IN DL  Name come from Application and it is already there from DL for this if you check onboarding application then you will see the duplication
+
+Recorded as:
+12. Compensation screen does not re-enter name, DOB or SIN; they come from the application (SIN required for Employee on payroll). Corporation name / BN / HST number to be collected on the application and shown read-only.

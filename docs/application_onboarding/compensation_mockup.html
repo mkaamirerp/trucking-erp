@@ -212,10 +212,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <div class="f"><label>Extra tax per pay (optional)</label><div class="pre"><span>$</span><input placeholder="0"></div></div>
           <div class="f"><label>CPP</label><select><option>Deduct</option><option>Exempt</option></select></div>
           <div class="f"><label>EI</label><select><option>Deduct</option><option>Exempt</option></select></div>
-          <div class="f"></div>
-          <div class="f"><label>SIN</label><input placeholder="000 000 000"></div>
-          <div class="f"><label>Date of birth</label><input type="date"></div>
         </div>
+        <div class="note">SIN and date of birth come from the application (Personal Information and driver's licence) — not entered here.</div>
         <div class="note">Legal minimums: overtime Ontario 44 h · local cartage 50 h · highway transport 60 h (hours responsible for the truck). Vacation Ontario 4% and 2 weeks (6% and 3 weeks from 5 years) · federal 4% / 6% after 5 years / 8% after 10 years. Lower % or later overtime than the law is refused.</div>
       </div>
 
@@ -223,12 +221,12 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
       <div class="step" id="s-payto" hidden>
         <div class="sh"><span class="num">5</span><span class="st">Pay to</span><span class="hint" id="paytoHint"></span></div>
         <div class="grid" id="corp" hidden>
-          <div class="f"><label>Corporation legal name</label><input placeholder="1234567 Ontario Inc."></div>
-          <div class="f"><label>Business number (BN)</label><input placeholder="123456789"></div>
-          <div class="f"><label>HST number (if registered)</label><input placeholder="123456789 RT0001"></div>
+          <div class="f"><label>Corporation legal name · from application</label><input value="1234567 Ontario Inc." disabled></div>
+          <div class="f"><label>Business number (BN) · from application</label><input value="123456789" disabled></div>
+          <div class="f"><label>HST number · from application</label><input value="123456789 RT0001" disabled></div>
         </div>
         <div class="grid">
-          <div class="f"><label id="acctLbl">Account holder</label><input id="acctName" placeholder=""></div>
+          <div class="f"><label id="acctLbl">Account holder</label><input id="acctName" disabled></div>
           <div class="f"><label>Institution no.</label><input placeholder="004"></div>
           <div class="f"><label>Transit no.</label><input placeholder="12345"></div>
           <div class="f"><label>Account no.</label><input placeholder="1234567"></div>
@@ -316,8 +314,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>How is he paid</td><td>Drivers: per mile / hourly · others: hourly / salary</td><td>Per mile</td><td>Per mile / Company Commission %</td></tr>
     <tr><td>Detention, stop pay</td><td>Drivers only</td><td>✓</td><td>✓</td></tr>
     <tr><td>Pay schedule (hire/start date, frequency, payday, hold)</td><td>✓</td><td>✓</td><td>✓</td></tr>
-    <tr><td>Employee pay rules (overtime, vacation % + weeks, province, TD1, CPP/EI, SIN, date of birth)</td><td>✓</td><td>—</td><td>—</td></tr>
-    <tr><td>Pay to</td><td>His bank · T4</td><td>Corporation name, BN, HST no. + corporation's bank · T4A</td><td>Same as Driver Inc.</td></tr>
+    <tr><td>Employee pay rules (overtime, vacation % + weeks, province, TD1, CPP/EI)</td><td>✓</td><td>—</td><td>—</td></tr>
+    <tr><td>Pay to</td><td>His bank · T4</td><td>Corporation name, BN, HST no. (from application, read-only) + corporation's bank · T4A</td><td>Same as Driver Inc.</td></tr>
     <tr><td>Escrow</td><td>Drivers only</td><td>✓</td><td>✓</td></tr>
     <tr><td>Owner-operator deductions + fuel option</td><td>—</td><td>—</td><td>✓</td></tr>
   </table>
@@ -374,7 +372,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>4 · Employees — overtime, vacation pay, source deductions (§3E)</h4>
   <ul>
     <li>Only for the Employee setup (every non-driver role and Driver on payroll). Driver Inc./LLC and Owner-operators do not use employee overtime, vacation or tax-claim fields.</li>
-    <li><b>Vacation time:</b> weeks per year (Ontario 2 weeks, 3 weeks from 5 years), next to the vacation pay %. <b>SIN and date of birth</b> are needed for CPP (age 18–70), T4 and ROE.</li>
+    <li><b>Vacation time:</b> weeks per year (Ontario 2 weeks, 3 weeks from 5 years), next to the vacation pay %. <b>No duplicate entry:</b> name, date of birth (driver's licence) and SIN (Personal Information; required for Driver on payroll / employees — CPP age 18–70, T4, ROE) come from the application and are not typed again here.</li>
     <li><b>Overtime:</b> No overtime / after 40, 44, 50 or 60 h per week; <b>1.5×</b>. Week Mon–Sun. Drivers' hours from the ELD. Admin may pick lower than the law, never higher.</li>
     <li><b>Vacation pay:</b> % of wages, never below the legal minimum (Ontario 4%, 6% from 5 yrs · federal 4/6/8%). Method: Accrue (pay when taken) or Pay every pay (needs written agreement). Unpaid vacation pay goes on the final pay.</li>
     <li><b>Source deductions:</b> CPP (+CPP2), EI, federal and provincial income tax; employer adds CPP match and EI × 1.4. Collected at hire: province, TD1 federal + provincial claims, CPP/EI exempt, extra tax.</li>
@@ -387,7 +385,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <h4>4b · Pay to</h4>
   <ul>
     <li><b>Employee:</b> paid to the person's own bank account; T4 at year end.</li>
-    <li><b>Driver Inc./LLC and Owner-operator:</b> paid to the corporation — corporation legal name, business number (BN), HST number if registered, corporation's bank account. No CPP/EI/tax. HST is added on top of his pay, not taken from it. T4A box 048 at year end.</li>
+    <li>The account holder name is shown from the application, not typed again.</li>
+    <li><b>Driver Inc./LLC and Owner-operator:</b> paid to the corporation — corporation legal name, business number (BN), HST number if registered (<b>collected on the application</b>, shown read-only here; application form work comes later), corporation's bank account. No CPP/EI/tax. HST is added on top of his pay, not taken from it. T4A box 048 at year end.</li>
   </ul>
 
   <h4>5 · Signed compensation agreement (§3F, TODO.md)</h4>
@@ -439,6 +438,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>(2026-12-02) <b>One pay item list</b> for earnings and deductions (replaces the deductions-only expense-type list); each person's agreement picks items from it</td><td>Payroll MASTER §3G</td></tr>
     <tr><td>(2026-12-02) No layover — overtime is used instead</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>(2026-12-02) Fields by pay setup (Employee / Driver Inc./LLC / O/O Inc.) as in the table in section 1; escrow is its own section for all drivers; screen changed to match</td><td>This mockup · People MASTER §1A item 2</td></tr>
+    <tr><td>(2026-12-02) No duplicate entry on this screen: name, DOB and SIN come from the application; corporation name, BN and HST number will be collected on the application and shown read-only here</td><td>This mockup · Onboarding MASTER field map</td></tr>
     <tr><td>(2026-12-02) Open: ID series and worker-type name for type 2; detailed application form questions for types 2 and 3; payday for Driver Inc./LLC (per person in this mockup)</td><td>People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) Change after hiring: HR picks the effective date, earliest the day after the last pay run (paid or processed); missed amounts as a one-time adjustment on the next pay; old terms kept as history; new agreement to sign</td><td>Payroll MASTER §3A · §3F</td></tr>
   </table>
@@ -629,7 +629,7 @@ function refresh(){
   show("corp", corp);
   document.getElementById("paytoHint").textContent = corp ? "Paid to his corporation · T4A at year end" : "Paid to him · T4 at year end";
   document.getElementById("acctLbl").textContent = corp ? "Account holder (the corporation)" : "Account holder (the person)";
-  document.getElementById("acctName").placeholder = corp ? "1234567 Ontario Inc." : "John Applicant";
+  document.getElementById("acctName").value = corp ? "1234567 Ontario Inc." : "John Applicant";  // name comes from the application, not typed again
   document.getElementById("paytoNote").innerHTML = corp ? "No CPP, EI or income tax deducted. If the corporation is HST-registered, HST is added on top of his pay, not taken from it. Fees reported on T4A box 048." : "CPP, EI and income tax are deducted (step 4).";
   show("s-escrow", paid && isDriver());
   show("s-ded", paid && u==="oo");
