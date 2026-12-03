@@ -21,7 +21,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 4 | Approved application's compensation cannot be edited | P1-04 | DONE 2026-12-03 (e60f24ee) |
 | 5 | No silent BIWEEKLY default anywhere | P1-06 | DONE 2026-12-03 (7015f0a7): pf01 applied on demo |
 | 6 | Hiring edge cases: phone-only duplicate check, no burned Employee ID / copied documents on failed approval, double assignment | P1-07 | DONE 2026-12-03 (50744d40) |
-| 7 | Close the `PUT /person-work-details` back door (no role check, no audit) | P1-02 (part) | OPEN |
+| 7 | Close the `PUT /person-work-details` back door (no role check, no audit) | P1-02 (part) | DONE 2026-12-03 (20c72a02) |
 | 8 | Hiring: no default Driver role; approve-readiness for every hire — build it as the Fix / Ignore / Request approve check (Onboarding MASTER, "Approve check", owner 2026-12-02) | GR-6 A10, A11 | OPEN |
 | 9 | Truck owner must be an active owner-operator, not a Driver-role holder | GR-6 A13 | OPEN |
 | 10 | Fuel: approved names (`PERSON_DEDUCTION`, `NOT_APPLICABLE_EMPLOYEE`, `MISSING_PAYEE`, `MANUAL_ENTRY`, …); fix person-id-in-payee-slot; fuel finds owner via dated truck owner → payee | GR-6 A5-A7, C1, Q6 | OPEN |
