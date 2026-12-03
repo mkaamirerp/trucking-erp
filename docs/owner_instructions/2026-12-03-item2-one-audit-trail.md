@@ -58,3 +58,12 @@ Mark item 2 DONE with the hash in the work order. You are authorized to git comm
 Rebuild the API, docker image prune -f, confirm the container has the new code and demo is at the new head.
 One short report, then stop.
 ```
+
+## Owner answer 2026-12-03 (verbatim)
+
+```
+Yes to all (1-4) and to your Step 3 plan. For 3: add a new OPEN work-order item "Login guard: refused-login
+audit row is written then lost (no commit) — refused logins are never recorded", don't fix it in item 2.
+For 4: if the audit read endpoints don't restrict finance_sensitive, stop and report before writing amounts.
+Carry out the whole item.
+```

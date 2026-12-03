@@ -27,4 +27,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item1-audit-writer.md | AGY P1-09 | DONE 2026-12-03 (9df3e4fa): changes 1-2 and both new tests pass on demo. Issue 26 file: 1 updated test passes; the other updated one is NOT verified (9 tests in that file fail at create_load). |
 | 2026-12-03-item1b-audit-flush-issue26.md | AGY P1-09 follow-up | DONE 2026-12-03 (859ca2b3, d235a4ac): Parts A and B; 22 pass, 1 xfail per owner decision. |
 | 2026-12-03-item1b-customer-rate-decision.md | 1b, loads | DONE 2026-12-03 (d235a4ac): xfail added, 1b closed, work-order item 12 added (OPEN, app code not changed). |
-| 2026-12-03-item2-one-audit-trail.md | AGY P1-10 | OPEN 2026-12-03: Step 0 passed (both old tables 0 rows on demo). STOPPED before any code change: more audit_events deletes than listed; owner questions pending. |
+| 2026-12-03-item2-one-audit-trail.md | AGY P1-10 | PARTIAL 2026-12-03 (1e9ba658): owner answered 'yes to all'. Steps 0-3 DONE (no pay amounts stored: audit reads do not restrict finance_sensitive). Step 4 code DONE; migration passes up/down on throwaway but NOT applied on demo (preflight blocks). |
