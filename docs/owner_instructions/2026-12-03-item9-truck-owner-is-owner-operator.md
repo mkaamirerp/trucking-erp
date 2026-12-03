@@ -37,3 +37,9 @@ Mark item 9 DONE with the hash in the work order. You are authorized to git comm
 Rebuild the API (and web if changed), docker image prune -f, confirm the containers have the new code.
 One short report, then stop.
 ```
+
+Owner follow-up 2026-12-03, verbatim:
+
+```
+1: keep 422, change only the message. Finish the item.
+```
