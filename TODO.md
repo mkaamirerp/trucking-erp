@@ -1,5 +1,15 @@
 # TruckERP TODO
 
+# 🔴🔴 DESIGN PENDING — FUEL REPORTS + LINE-BY-LINE REASSIGNMENT (owner 2026-12-03) 🔴🔴
+
+> **Not built. Design in the design chat.** Raised by the owner in the bug-fix chat.
+
+- **Fuel reports:** any period (yearly, monthly, weekly, custom dates), filtered by **card, truck/unit, or person (operating driver)**, over **processed** transactions and **any parsed** transaction. No report design exists in Fuel MASTER yet.
+- **Change who a charge belongs to, line by line:** e.g. card assigned to unit 1104 but 1105 used/borrowed it, or the admin forgot to reassign the card from the old driver to the new one. Already decided as a rule: Fuel MASTER §G "Inline correction after Process" (audited, reason required, orange check) — not built.
+- Depends on good-base item 10 (fuel finds the owner through the truck's dated owner; correct payee ids).
+
+---
+
 # 🔴🔴 DESIGN PENDING — OWNER-OPERATOR FLEET: HIRED DRIVERS + O/O PORTAL (owner 2026-12-03) 🔴🔴
 
 > **Not decided, not built. Sort it out or scrap it.** Raised by the owner in the bug-fix chat; design decisions belong to the design chat.
