@@ -45,3 +45,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item8a-approve-check-backend.md | GR-6 A10, A11 | PARTIAL 2026-12-03 (015ac5a3): built and live; owner questions in the work order. |
 | 2026-12-03-item8a-compensation-must-fix.md | item 8a | DONE 2026-12-03 (b9c8f6e7). |
 | 2026-12-03-item9-truck-owner-is-owner-operator.md | GR-6 A13 | DONE 2026-12-03 (22f07ad3). Owner answered: keep 422, change only the message. |
+| 2026-12-03-item10-fuel-owner-person-and-names.md | GR-6 A5-A7, C1, C5 | OPEN 2026-12-03: in progress. |

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    BigInteger,
     DateTime,
     ForeignKeyConstraint,
     Index,
@@ -60,7 +61,7 @@ class TruckUnitNumberHistory(Base):
 
 
 class TruckOwnershipHistory(Base):
-    """Effective-dated truck ownership / O-O payee responsibility."""
+    """Effective-dated truck ownership: type and owner Person. Fuel finds the payee from the Person."""
 
     __tablename__ = "truck_ownership_history"
     __table_args__ = (
@@ -69,6 +70,12 @@ class TruckOwnershipHistory(Base):
             ["tenant_id", "truck_id"],
             ["trucks.tenant_id", "trucks.id"],
             name="fk_truck_ownership_history_truck_tenant",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "owner_person_id"],
+            ["people.tenant_id", "people.id"],
+            name="fk_truck_ownership_history_owner_person",
             ondelete="RESTRICT",
         ),
         Index("ix_truck_ownership_history_tenant_id", "tenant_id"),
@@ -85,7 +92,7 @@ class TruckOwnershipHistory(Base):
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
     truck_id: Mapped[int] = mapped_column(Integer, nullable=False)
     ownership_type: Mapped[str] = mapped_column(String(30), nullable=False)
-    owner_operator_payee_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    owner_person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     effective_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     effective_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reason: Mapped[str | None] = mapped_column(String(255), nullable=True)

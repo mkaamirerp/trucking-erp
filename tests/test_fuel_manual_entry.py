@@ -7,7 +7,7 @@ from decimal import Decimal
 import pytest
 
 from app.models.fuel import FuelSourceBatch
-from app.services.fuel_canonical import BATCH_STATUS_FINALIZED, SOURCE_TYPE_MANUAL_DRIVER
+from app.services.fuel_canonical import BATCH_STATUS_FINALIZED, SOURCE_TYPE_MANUAL_ENTRY
 from app.services.fuel_manual_canonical_projection import (
     build_manual_source_batch,
     project_manual_draft_to_transaction,
@@ -145,7 +145,7 @@ def test_process_projection_populates_canonical_transaction() -> None:
         reviewed_by="tester",
     )
     assert batch.provider_code == MANUAL_ENTRY_PROVIDER_CODE
-    assert batch.source_type == SOURCE_TYPE_MANUAL_DRIVER
+    assert batch.source_type == SOURCE_TYPE_MANUAL_ENTRY
 
     txn = project_manual_draft_to_transaction(
         tenant_id=1,
@@ -164,7 +164,7 @@ def test_processed_summary_includes_manual_entry_provider() -> None:
     batch = FuelSourceBatch(
         tenant_id=1,
         provider_code=MANUAL_ENTRY_PROVIDER_CODE,
-        source_type=SOURCE_TYPE_MANUAL_DRIVER,
+        source_type=SOURCE_TYPE_MANUAL_ENTRY,
         status=BATCH_STATUS_FINALIZED,
     )
     batch.id = 1

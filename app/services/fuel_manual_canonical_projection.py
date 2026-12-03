@@ -11,7 +11,7 @@ from app.models.fuel import FuelSourceBatch, FuelTransaction
 from app.services.fuel_canonical import (
     BATCH_STATUS_PROCESSING,
     PROVIDER_EVENT_PURCHASE,
-    SOURCE_TYPE_MANUAL_DRIVER,
+    SOURCE_TYPE_MANUAL_ENTRY,
     TZ_SOURCE_DATE_ONLY,
     classify_currency,
     interpret_provider_timestamp,
@@ -69,7 +69,7 @@ def build_manual_source_batch(
     return FuelSourceBatch(
         tenant_id=tenant_id,
         provider_code=MANUAL_ENTRY_PROVIDER_CODE,
-        source_type=SOURCE_TYPE_MANUAL_DRIVER,
+        source_type=SOURCE_TYPE_MANUAL_ENTRY,
         invoice_number=invoice_ref,
         invoice_date=_parse_date(str(draft.get("transaction_date") or "")),
         statement_start=_parse_date(str(draft.get("transaction_date") or "")),

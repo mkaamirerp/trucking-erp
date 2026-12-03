@@ -34,7 +34,7 @@ PRICING_MODES: Final[frozenset[str]] = frozenset(
 )
 
 STATUS_CALCULATED = "CALCULATED"
-STATUS_NOT_APPLICABLE_COMPANY_DRIVER = "NOT_APPLICABLE_COMPANY_DRIVER"
+STATUS_NOT_APPLICABLE_EMPLOYEE = "NOT_APPLICABLE_EMPLOYEE"
 STATUS_REVIEW_MISSING_RULE = "REVIEW_MISSING_RULE"
 STATUS_REVIEW_MULTIPLE_RULES = "REVIEW_MULTIPLE_RULES"
 STATUS_REVIEW_MISSING_INPUT = "REVIEW_MISSING_INPUT"
@@ -48,10 +48,10 @@ _COMPANY_RESPONSIBILITY = frozenset(
     {
         "company",
         "company_expense",
-        "company_driver",
+        "employee",
         "COMPANY",
         "COMPANY_EXPENSE",
-        "COMPANY_DRIVER",
+        "EMPLOYEE",
     }
 )
 
@@ -148,23 +148,23 @@ def _rule_covers_full_interval(
     return end >= interval_end
 
 
-def is_company_driver_charge_forbidden(
+def is_employee_charge_forbidden(
     *,
     ownership_type: str | None = None,
     financial_responsibility: str | None = None,
-    is_company_driver: bool | None = None,
+    is_employee: bool | None = None,
 ) -> bool:
-    if is_company_driver is True:
+    if is_employee is True:
         return True
     if ownership_type is not None and str(ownership_type).strip() in _COMPANY_OWNERSHIP:
-        # Company-owned truck with company-driver responsibility (or unspecified driver charge).
+        # Company-owned truck with employee responsibility (or unspecified charge).
         if financial_responsibility is None:
             return True
         if str(financial_responsibility).strip() in _COMPANY_RESPONSIBILITY:
             return True
     if financial_responsibility is not None and str(financial_responsibility).strip() in {
-        "company_driver",
-        "COMPANY_DRIVER",
+        "employee",
+        "EMPLOYEE",
     }:
         return True
     return False
@@ -407,7 +407,7 @@ def price_fuel_transaction_for_oo(
     owner_operator_payee_id: int | None,
     ownership_type: str | None,
     financial_responsibility: str | None,
-    is_company_driver: bool | None,
+    is_employee: bool | None,
     transaction_datetime: datetime | None,
     transaction_date: date | None,
     pump_unit_price: Any,
@@ -422,19 +422,19 @@ def price_fuel_transaction_for_oo(
     (``transaction_date`` without datetime) requires ``provider_timezone`` and
     unambiguous full-day coverage; never invents UTC midnight.
     """
-    if is_company_driver_charge_forbidden(
+    if is_employee_charge_forbidden(
         ownership_type=ownership_type,
         financial_responsibility=financial_responsibility,
-        is_company_driver=is_company_driver,
+        is_employee=is_employee,
     ):
         return OoFuelPricingResult(
-            status=STATUS_NOT_APPLICABLE_COMPANY_DRIVER,
+            status=STATUS_NOT_APPLICABLE_EMPLOYEE,
             owner_operator_charge_amount=None,
-            reason="COMPANY_DRIVER_NO_OO_CHARGE",
+            reason="EMPLOYEE_NO_OO_CHARGE",
             inputs={
                 "ownership_type": ownership_type,
                 "financial_responsibility": financial_responsibility,
-                "is_company_driver": is_company_driver,
+                "is_employee": is_employee,
             },
         )
 

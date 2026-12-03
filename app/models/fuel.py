@@ -119,7 +119,7 @@ class FuelSourceBatch(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "source_type IN ('PDF', 'STRUCTURED_FILE', 'SFTP_FILE', 'MANUAL_DRIVER', 'API')",
+            "source_type IN ('PDF', 'STRUCTURED_FILE', 'SFTP_FILE', 'MANUAL_ENTRY', 'API')",
             name="ck_fuel_source_batches_source_type",
         ),
         Index("ix_fuel_source_batches_tenant_id", "tenant_id"),

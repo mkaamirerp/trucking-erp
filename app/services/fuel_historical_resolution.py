@@ -279,7 +279,7 @@ def resolve_ownership_at(
     history_rows: Sequence[Mapping[str, Any]],
     current_ownership: Mapping[str, Any] | None = None,
 ) -> HistoricalResolution:
-    """truck_id + point-in-time -> ownership_type / owner_operator_payee_id.
+    """truck_id + point-in-time -> ownership_type / owner_person_id.
 
     Current trucks.ownership_type is ignored (no fallback).
     """
@@ -303,11 +303,7 @@ def resolve_ownership_at(
         value_builder=lambda r: {
             "truck_id": int(r["truck_id"]),
             "ownership_type": str(r["ownership_type"]),
-            "owner_operator_payee_id": (
-                None
-                if r.get("owner_operator_payee_id") is None
-                else int(r["owner_operator_payee_id"])
-            ),
+            "owner_person_id": None if r.get("owner_person_id") is None else int(r["owner_person_id"]),
             "history_id": int(r["id"]),
         },
     )

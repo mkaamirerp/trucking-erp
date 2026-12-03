@@ -118,7 +118,7 @@ def test_ownership_resolves_by_transaction_time_not_current() -> None:
             "id": 10,
             "truck_id": 100,
             "ownership_type": "company",
-            "owner_operator_payee_id": None,
+            "owner_person_id": None,
             "effective_from": _dt(2025, 1, 1),
             "effective_to": _dt(2026, 5, 1),
         },
@@ -126,7 +126,7 @@ def test_ownership_resolves_by_transaction_time_not_current() -> None:
             "id": 11,
             "truck_id": 100,
             "ownership_type": "owner_operator",
-            "owner_operator_payee_id": 77,
+            "owner_person_id": 77,
             "effective_from": _dt(2026, 5, 1),
             "effective_to": None,
         },
@@ -135,20 +135,20 @@ def test_ownership_resolves_by_transaction_time_not_current() -> None:
         truck_id=100,
         at=_dt(2026, 4, 30, 23),
         history_rows=history,
-        current_ownership={"ownership_type": "owner_operator", "owner_operator_payee_id": 77},
+        current_ownership={"ownership_type": "owner_operator", "owner_person_id": 77},
     )
     assert before.status == STATUS_RESOLVED
     assert before.value["ownership_type"] == "company"
-    assert before.value["owner_operator_payee_id"] is None
+    assert before.value["owner_person_id"] is None
     after = resolve_ownership_at(
         truck_id=100,
         at=_dt(2026, 5, 1, 0),
         history_rows=history,
-        current_ownership={"ownership_type": "company", "owner_operator_payee_id": None},
+        current_ownership={"ownership_type": "company", "owner_person_id": None},
     )
     assert after.status == STATUS_RESOLVED
     assert after.value["ownership_type"] == "owner_operator"
-    assert after.value["owner_operator_payee_id"] == 77
+    assert after.value["owner_person_id"] == 77
 
 
 def test_card_assignment_later_move_does_not_rewrite_history() -> None:
@@ -293,14 +293,14 @@ def test_open_ended_period_covers_future_points() -> None:
             "id": 1,
             "truck_id": 100,
             "ownership_type": "owner_operator",
-            "owner_operator_payee_id": 77,
+            "owner_person_id": 77,
             "effective_from": _dt(2026, 1, 1),
             "effective_to": None,
         }
     ]
     out = resolve_ownership_at(truck_id=100, at=_dt(2099, 1, 1), history_rows=history)
     assert out.status == STATUS_RESOLVED
-    assert out.value["owner_operator_payee_id"] == 77
+    assert out.value["owner_person_id"] == 77
 
 
 def test_overlap_write_validation_rejects_same_key_overlap_not_adjacent() -> None:

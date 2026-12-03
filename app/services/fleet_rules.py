@@ -83,6 +83,24 @@ async def record_unit_number(
     db.add(history_model(**{"tenant_id": tenant_id, history_fk: unit_id, "unit_number": unit_number, "effective_from": now, "reason": reason}))
 
 
+async def record_ownership(
+    db: AsyncSession, history_model, history_fk: str, tenant_id: int, unit_id: int, *,
+    ownership_type: str, owner_person_id: int | None, reason: str,
+) -> None:
+    """Dated ownership row, same open/close pattern as ``record_unit_number``."""
+    now = datetime.now(timezone.utc)
+    fk = getattr(history_model, history_fk)
+    await db.execute(
+        update(history_model)
+        .where(history_model.tenant_id == tenant_id, fk == unit_id, history_model.effective_to.is_(None))
+        .values(effective_to=now)
+    )
+    db.add(history_model(
+        tenant_id=tenant_id, **{history_fk: unit_id}, ownership_type=ownership_type,
+        owner_person_id=owner_person_id, effective_from=now, reason=reason,
+    ))
+
+
 def owner_candidate_stmt(tenant_id: int):
     """Active owner-operators: the only people who can be the owner of an owner-operator unit. Roles do not matter
     (GR-6): an owner-operator need not drive, and a company employee who drives does not own a unit."""

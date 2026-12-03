@@ -21,7 +21,7 @@ from app.services.fuel_charge_categories import (
 from app.services.fuel_classification_persistence import apply_classification_result
 from app.services.fuel_financial_responsibility import (
     RESPONSIBILITY_COMPANY_EXPENSE,
-    RESPONSIBILITY_DRIVER_DEDUCTION,
+    RESPONSIBILITY_PERSON_DEDUCTION,
     RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION,
     RESPONSIBILITY_REVIEW_REQUIRED,
 )
@@ -37,6 +37,17 @@ from app.services.fuel_oo_pricing import MODE_FIXED_DISCOUNT
 from app.services.fuel_transaction_classify import FuelTransactionClassificationResult
 
 TENANT = 990_003
+# person id -> payee id (owners 900/901, employee 501)
+PAYEES = {900: 900, 901: 901, 501: 7501, 88: 7088, 77: 7077}
+
+
+@pytest.fixture(autouse=True)
+def _payees():
+    with patch(
+        "app.services.fuel_financial_responsibility_refresh.load_payee_ids_by_person",
+        AsyncMock(return_value=PAYEES),
+    ):
+        yield
 
 
 def _dt(y: int, m: int, d: int) -> datetime:
@@ -49,7 +60,7 @@ def _company_hist(truck_id: int = 1104) -> list[dict]:
             "id": 1,
             "truck_id": truck_id,
             "ownership_type": "company",
-            "owner_operator_payee_id": None,
+            "owner_person_id": None,
             "effective_from": _dt(2020, 1, 1),
             "effective_to": None,
         }
@@ -62,7 +73,7 @@ def _oo_hist(truck_id: int = 1104, payee: int = 900) -> list[dict]:
             "id": 2,
             "truck_id": truck_id,
             "ownership_type": "owner_operator",
-            "owner_operator_payee_id": payee,
+            "owner_person_id": payee,
             "effective_from": _dt(2020, 1, 1),
             "effective_to": None,
         }
@@ -127,7 +138,7 @@ def test_legacy_transaction_candidate_null_until_evaluated() -> None:
 def test_company_fuel_candidate_false_column() -> None:
     txn = _txn(classification=CATEGORY_FUEL)
     result = compute_financial_responsibility_for_transaction(
-        txn, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
+        txn, payee_ids_by_person=PAYEES, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
     )
     apply_financial_responsibility_result(txn, result)
     assert txn.financial_responsibility == RESPONSIBILITY_COMPANY_EXPENSE
@@ -140,7 +151,7 @@ def test_company_fuel_candidate_false_column() -> None:
 def test_company_def_candidate_false() -> None:
     txn = _txn(classification=CATEGORY_DEF)
     result = compute_financial_responsibility_for_transaction(
-        txn, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
+        txn, payee_ids_by_person=PAYEES, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
     )
     apply_financial_responsibility_result(txn, result)
     assert txn.settlement_deduction_candidate is False
@@ -155,10 +166,10 @@ def test_company_cash_advance_candidate_true_without_oo_pricing_json() -> None:
         total_amount=Decimal("103.00"),
     )
     result = compute_financial_responsibility_for_transaction(
-        txn, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
+        txn, payee_ids_by_person=PAYEES, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
     )
     apply_financial_responsibility_result(txn, result)
-    assert txn.financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION
+    assert txn.financial_responsibility == RESPONSIBILITY_PERSON_DEDUCTION
     assert txn.settlement_deduction_candidate is True
     assert txn.owner_operator_charge_amount is None
     assert txn.principal_amount == Decimal("100.00")
@@ -171,7 +182,7 @@ def test_company_cash_advance_candidate_true_without_oo_pricing_json() -> None:
 def test_company_cash_advance_missing_driver_review_false_candidate() -> None:
     txn = _txn(classification=CATEGORY_CASH_ADVANCE, person_id=None)
     result = compute_financial_responsibility_for_transaction(
-        txn, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
+        txn, payee_ids_by_person=PAYEES, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
     )
     apply_financial_responsibility_result(txn, result)
     assert txn.financial_responsibility == RESPONSIBILITY_REVIEW_REQUIRED
@@ -182,7 +193,7 @@ def test_company_cash_advance_missing_driver_review_false_candidate() -> None:
 def test_oo_fuel_candidate_true_column() -> None:
     txn = _txn(classification=CATEGORY_FUEL)
     result = compute_financial_responsibility_for_transaction(
-        txn,
+        txn, payee_ids_by_person=PAYEES,
         ownership_history_rows=_oo_hist(),
         oo_pricing_rules=[_oo_rule()],
     )
@@ -203,7 +214,7 @@ def test_oo_cash_advance_candidate_true_and_basis_103() -> None:
         total_amount=Decimal("103.00"),
     )
     result = compute_financial_responsibility_for_transaction(
-        txn,
+        txn, payee_ids_by_person=PAYEES,
         ownership_history_rows=_oo_hist(),
         oo_pricing_rules=[],
     )
@@ -272,7 +283,7 @@ async def test_basis_amount_change_audited() -> None:
 def test_review_required_evaluated_false_candidate() -> None:
     txn = _txn(classification=CATEGORY_UNMAPPED)
     result = compute_financial_responsibility_for_transaction(
-        txn,
+        txn, payee_ids_by_person=PAYEES,
         ownership_history_rows=_company_hist(),
         oo_pricing_rules=[],
     )
@@ -328,7 +339,7 @@ async def test_reclassification_writes_second_event() -> None:
             await refresh_fuel_financial_responsibility_for_transaction_row(db, txn)
     events = _event_adds(db)
     assert len(events) == 2
-    assert events[1].new_financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION
+    assert events[1].new_financial_responsibility == RESPONSIBILITY_PERSON_DEDUCTION
     assert events[1].new_settlement_deduction_candidate is True
 
 
@@ -391,7 +402,7 @@ async def test_payee_change_audited_on_oo_fuel() -> None:
             AsyncMock(return_value=[_oo_rule()]),
         ):
             await refresh_fuel_financial_responsibility_for_transaction_row(db, txn)
-    hist[0]["owner_operator_payee_id"] = 901
+    hist[0]["owner_person_id"] = 901
     with patch(
         "app.services.fuel_financial_responsibility_refresh.load_ownership_history_rows",
         AsyncMock(return_value=hist),
@@ -410,7 +421,7 @@ def test_provider_fields_unchanged_on_refresh() -> None:
     txn = _txn()
     before = (txn.billed_amount, txn.tax_amount, txn.total_amount, txn.principal_amount)
     result = compute_financial_responsibility_for_transaction(
-        txn, ownership_history_rows=_oo_hist(), oo_pricing_rules=[_oo_rule()]
+        txn, payee_ids_by_person=PAYEES, ownership_history_rows=_oo_hist(), oo_pricing_rules=[_oo_rule()]
     )
     apply_financial_responsibility_result(txn, result)
     assert (txn.billed_amount, txn.tax_amount, txn.total_amount, txn.principal_amount) == before
@@ -420,10 +431,10 @@ def test_refresh_idempotent_apply() -> None:
     txn = _txn(classification=CATEGORY_FUEL)
     rules = [_oo_rule()]
     hist = _oo_hist()
-    r1 = compute_financial_responsibility_for_transaction(txn, ownership_history_rows=hist, oo_pricing_rules=rules)
+    r1 = compute_financial_responsibility_for_transaction(txn, payee_ids_by_person=PAYEES, ownership_history_rows=hist, oo_pricing_rules=rules)
     apply_financial_responsibility_result(txn, r1)
     snap = financial_state_snapshot(txn)
-    r2 = compute_financial_responsibility_for_transaction(txn, ownership_history_rows=hist, oo_pricing_rules=rules)
+    r2 = compute_financial_responsibility_for_transaction(txn, payee_ids_by_person=PAYEES, ownership_history_rows=hist, oo_pricing_rules=rules)
     assert apply_financial_responsibility_result(txn, r2) is False
     assert financial_state_snapshot(txn) == snap
 
@@ -451,7 +462,7 @@ async def test_manual_classification_recomputes_financial() -> None:
         ):
             changed = await apply_classification_result(db, txn=txn, result=result, actor_user_id="u1")
     assert changed is True
-    assert txn.financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION
+    assert txn.financial_responsibility == RESPONSIBILITY_PERSON_DEDUCTION
     assert txn.settlement_deduction_candidate is True
     assert txn.settlement_deduction_basis_amount == Decimal("103.0000")
 
@@ -464,7 +475,7 @@ def test_driver_deduction_uses_person_id_not_owner_operator_payee() -> None:
         provider_fee_amount=Decimal("3.00"),
     )
     result = compute_financial_responsibility_for_transaction(
-        txn, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
+        txn, payee_ids_by_person=PAYEES, ownership_history_rows=_company_hist(), oo_pricing_rules=[]
     )
     apply_financial_responsibility_result(txn, result)
     assert txn.owner_operator_payee_id is None

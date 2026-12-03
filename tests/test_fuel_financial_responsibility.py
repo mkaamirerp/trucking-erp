@@ -17,13 +17,13 @@ from app.services.fuel_charge_categories import (
 )
 from app.services.fuel_financial_responsibility import (
     RESPONSIBILITY_COMPANY_EXPENSE,
-    RESPONSIBILITY_DRIVER_DEDUCTION,
+    RESPONSIBILITY_PERSON_DEDUCTION,
     RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION,
     RESPONSIBILITY_REVIEW_REQUIRED,
     TAX_TREATMENT_FOR_SETTLEMENT,
     company_retained_provider_discount_per_unit,
     evaluate_oo_fuel_pricing_modes,
-    resolve_company_driver_responsibility,
+    resolve_employee_responsibility,
     resolve_fuel_financial_responsibility,
     resolve_owner_operator_responsibility,
 )
@@ -47,24 +47,24 @@ def _oo_rule(mode: str, **extra) -> dict:
 
 
 def test_company_fuel_company_expense() -> None:
-    r = resolve_company_driver_responsibility(CATEGORY_FUEL)
+    r = resolve_employee_responsibility(CATEGORY_FUEL)
     assert r.financial_responsibility == RESPONSIBILITY_COMPANY_EXPENSE
     assert r.settlement_deduction_candidate is False
 
 
 def test_company_def_company_expense() -> None:
-    r = resolve_company_driver_responsibility(CATEGORY_DEF)
+    r = resolve_employee_responsibility(CATEGORY_DEF)
     assert r.financial_responsibility == RESPONSIBILITY_COMPANY_EXPENSE
 
 
 def test_company_cash_advance_driver_deduction() -> None:
-    r = resolve_company_driver_responsibility(CATEGORY_CASH_ADVANCE)
-    assert r.financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION
+    r = resolve_employee_responsibility(CATEGORY_CASH_ADVANCE)
+    assert r.financial_responsibility == RESPONSIBILITY_PERSON_DEDUCTION
     assert r.settlement_deduction_candidate is True
 
 
 def test_company_operating_product_company_expense() -> None:
-    r = resolve_company_driver_responsibility(CATEGORY_PRODUCT_PURCHASE)
+    r = resolve_employee_responsibility(CATEGORY_PRODUCT_PURCHASE)
     assert r.financial_responsibility == RESPONSIBILITY_COMPANY_EXPENSE
 
 
@@ -76,7 +76,7 @@ def test_oo_cash_advance_owner_deduction() -> None:
     )
     assert r.financial_responsibility == RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION
     assert r.responsible_payee_id == 900
-    assert r.provenance.get("driver_not_payee") is True
+    assert r.provenance.get("person_not_payee") is True
 
 
 def test_oo_fuel_pricing_modes_and_golden_examples() -> None:
@@ -116,7 +116,7 @@ def test_another_driver_on_oo_truck_keeps_owner_payee() -> None:
             "id": 1,
             "truck_id": 1104,
             "ownership_type": "owner_operator",
-            "owner_operator_payee_id": 900,
+            "owner_person_id": 900,
             "effective_from": datetime(2020, 1, 1, tzinfo=timezone.utc),
             "effective_to": None,
         }
@@ -126,6 +126,7 @@ def test_another_driver_on_oo_truck_keeps_owner_payee() -> None:
         truck_id=1104,
         at=_dt(),
         ownership_history_rows=history,
+        payee_ids_by_person={900: 900},
         person_id_snapshot=999,
     )
     assert r.responsible_payee_id == 900
@@ -148,7 +149,7 @@ def test_missing_oo_agreement_review_required() -> None:
 
 def test_unmapped_review_required() -> None:
     assert (
-        resolve_company_driver_responsibility(CATEGORY_UNMAPPED).financial_responsibility
+        resolve_employee_responsibility(CATEGORY_UNMAPPED).financial_responsibility
         == RESPONSIBILITY_REVIEW_REQUIRED
     )
 
@@ -177,7 +178,7 @@ def test_provider_fields_not_in_responsibility_mutation() -> None:
         billed_amount=Decimal("2.75"),
     )
     before = txn.unit_price
-    resolve_company_driver_responsibility(CATEGORY_FUEL)
+    resolve_employee_responsibility(CATEGORY_FUEL)
     assert txn.unit_price == before
 
 

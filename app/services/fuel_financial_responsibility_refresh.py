@@ -15,10 +15,11 @@ from app.models.fuel import (
     FuelTransaction,
     FuelTransactionFinancialEvent,
 )
+from app.models.payee import Payee
 from app.models.truck_history import TruckOwnershipHistory
 from app.services.fuel_charge_categories import CATEGORY_CASH_ADVANCE
 from app.services.fuel_financial_responsibility import (
-    RESPONSIBILITY_DRIVER_DEDUCTION,
+    RESPONSIBILITY_PERSON_DEDUCTION,
     RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION,
     RESPONSIBILITY_REVIEW_REQUIRED,
     FuelFinancialResponsibilityResult,
@@ -73,7 +74,7 @@ def _ownership_row_dict(row: TruckOwnershipHistory) -> dict[str, Any]:
         "id": int(row.id),
         "truck_id": int(row.truck_id),
         "ownership_type": row.ownership_type,
-        "owner_operator_payee_id": row.owner_operator_payee_id,
+        "owner_person_id": row.owner_person_id,
         "effective_from": row.effective_from,
         "effective_to": row.effective_to,
     }
@@ -118,7 +119,7 @@ def settlement_deduction_basis_for_result(
     if not result.settlement_deduction_candidate:
         return None
     if result.financial_responsibility not in (
-        RESPONSIBILITY_DRIVER_DEDUCTION,
+        RESPONSIBILITY_PERSON_DEDUCTION,
         RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION,
     ):
         return None
@@ -255,7 +256,7 @@ def apply_financial_responsibility_result(
         txn.settlement_deduction_basis_amount = None
         txn.owner_operator_payee_id = result.responsible_payee_id
         _clear_oo_pricing_derived(txn)
-    elif result.financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION:
+    elif result.financial_responsibility == RESPONSIBILITY_PERSON_DEDUCTION:
         txn.owner_operator_payee_id = None
         _clear_oo_pricing_derived(txn)
         txn.settlement_deduction_basis_amount = settlement_deduction_basis_for_result(txn, result)
@@ -284,7 +285,7 @@ def apply_financial_responsibility_result(
     if result.financial_responsibility == RESPONSIBILITY_REVIEW_REQUIRED:
         pass  # basis already cleared
     elif result.financial_responsibility not in (
-        RESPONSIBILITY_DRIVER_DEDUCTION,
+        RESPONSIBILITY_PERSON_DEDUCTION,
         RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION,
     ):
         txn.settlement_deduction_basis_amount = None
@@ -311,6 +312,7 @@ def compute_financial_responsibility_for_transaction(
     *,
     ownership_history_rows: Sequence[Mapping[str, Any]],
     oo_pricing_rules: Sequence[Mapping[str, Any]],
+    payee_ids_by_person: Mapping[int, int],
 ) -> FuelFinancialResponsibilityResult:
     """Pure decision from current txn classification + historical ownership."""
     at = resolution_point_in_time(
@@ -323,8 +325,9 @@ def compute_financial_responsibility_for_transaction(
         truck_id=txn.truck_id,
         at=at,
         ownership_history_rows=ownership_history_rows,
+        payee_ids_by_person=payee_ids_by_person,
         person_id_snapshot=txn.person_id,
-        is_company_driver=None,
+        is_employee=None,
         pump_unit_price=txn.unit_price,
         quantity=txn.quantity,
         provider_discount_per_unit=provider_discount_per_unit_from_transaction(txn),
@@ -333,20 +336,22 @@ def compute_financial_responsibility_for_transaction(
         oo_pricing_rules=oo_pricing_rules,
     )
 
-    if result.financial_responsibility == RESPONSIBILITY_DRIVER_DEDUCTION:
-        if txn.person_id is None:
+    if result.financial_responsibility == RESPONSIBILITY_PERSON_DEDUCTION:
+        # The payee slot holds the person's payee id, never the person id.
+        payee_id = None if txn.person_id is None else payee_ids_by_person.get(int(txn.person_id))
+        if payee_id is None:
             return replace(
                 result,
                 financial_responsibility=RESPONSIBILITY_REVIEW_REQUIRED,
                 settlement_deduction_candidate=False,
                 responsible_payee_id=None,
-                reason="MISSING_DRIVER_PAYEE",
+                reason="MISSING_PAYEE",
             )
         return replace(
             result,
-            responsible_payee_id=int(txn.person_id),
+            responsible_payee_id=int(payee_id),
             settlement_deduction_candidate=True,
-            reason=result.reason or "COMPANY_DRIVER_CASH_ADVANCE",
+            reason=result.reason or "EMPLOYEE_CASH_ADVANCE",
         )
 
     return result
@@ -363,6 +368,15 @@ async def load_ownership_history_rows(
         )
     ).all()
     return [_ownership_row_dict(r) for r in rows]
+
+
+async def load_payee_ids_by_person(db: AsyncSession, *, tenant_id: int) -> dict[int, int]:
+    rows = (
+        await db.execute(
+            select(Payee.person_id, Payee.id).where(Payee.tenant_id == tenant_id, Payee.person_id.is_not(None))
+        )
+    ).all()
+    return {int(person_id): int(payee_id) for person_id, payee_id in rows}
 
 
 async def load_oo_pricing_rules(
@@ -384,6 +398,7 @@ async def refresh_fuel_financial_responsibility_for_transaction_row(
     *,
     ownership_history_rows: Sequence[Mapping[str, Any]] | None = None,
     oo_pricing_rules: Sequence[Mapping[str, Any]] | None = None,
+    payee_ids_by_person: Mapping[int, int] | None = None,
     actor_user_id: str | None = None,
 ) -> FuelFinancialResponsibilityResult:
     """Recompute and persist derived financial fields for one canonical transaction."""
@@ -393,10 +408,13 @@ async def refresh_fuel_financial_responsibility_for_transaction_row(
             ownership_history_rows = await load_ownership_history_rows(db, tenant_id=txn.tenant_id)
         if oo_pricing_rules is None:
             oo_pricing_rules = await load_oo_pricing_rules(db, tenant_id=txn.tenant_id)
+        if payee_ids_by_person is None:
+            payee_ids_by_person = await load_payee_ids_by_person(db, tenant_id=txn.tenant_id)
         result = compute_financial_responsibility_for_transaction(
             txn,
             ownership_history_rows=ownership_history_rows,
             oo_pricing_rules=oo_pricing_rules,
+            payee_ids_by_person=payee_ids_by_person,
         )
         changed = apply_financial_responsibility_result(txn, result)
         new_state = financial_state_snapshot(txn)

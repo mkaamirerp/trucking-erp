@@ -65,16 +65,19 @@ async def _ownership_rows(db, truck_id):
 async def test_truck_create_writes_one_starting_ownership_row(db, ownership) -> None:
     truck = await trucks_service.create_truck(db, T1, TruckCreate(**{**TRUCK_OK, "unit_number": "O1", "ownership_type": ownership}))
     (row,) = await _ownership_rows(db, truck.id)
-    assert (row.ownership_type, row.effective_to, row.reason, row.owner_operator_payee_id) == (ownership, None, "created", None)
+    assert (row.ownership_type, row.effective_to, row.reason, row.owner_person_id) == (ownership, None, "created", None)
     assert row.effective_from is not None
 
 
 @with_db
-async def test_nothing_is_written_to_ownership_history_on_edit(db) -> None:
+async def test_an_ownership_change_closes_the_row_and_opens_a_new_one(db) -> None:
     truck = await trucks_service.create_truck(db, T1, TruckCreate(**{**TRUCK_OK, "unit_number": "O2", "ownership_type": "rental"}))
-    await trucks_service.update_truck(db, T1, truck.id, TruckUpdate(ownership_type="company", notes="edit", unit_number="O3"))
-    (row,) = await _ownership_rows(db, truck.id)
-    assert row.ownership_type == "rental" and row.effective_to is None  # still the one starting row, untouched
+    await trucks_service.update_truck(db, T1, truck.id, TruckUpdate(notes="edit", unit_number="O3"))
+    assert len(await _ownership_rows(db, truck.id)) == 1  # not an ownership change
+    await trucks_service.update_truck(db, T1, truck.id, TruckUpdate(ownership_type="company"))
+    old, new = sorted(await _ownership_rows(db, truck.id), key=lambda r: r.id)
+    assert (old.ownership_type, new.ownership_type, new.effective_to) == ("rental", "company", None)
+    assert old.effective_to == new.effective_from
 
 
 @with_db

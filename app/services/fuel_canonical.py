@@ -16,7 +16,7 @@ from app.services.fuel_money import FuelFloatForbidden, to_decimal
 SOURCE_TYPE_PDF = "PDF"
 SOURCE_TYPE_STRUCTURED_FILE = "STRUCTURED_FILE"
 SOURCE_TYPE_SFTP_FILE = "SFTP_FILE"
-SOURCE_TYPE_MANUAL_DRIVER = "MANUAL_DRIVER"
+SOURCE_TYPE_MANUAL_ENTRY = "MANUAL_ENTRY"
 SOURCE_TYPE_API = "API"
 
 SOURCE_TYPES: Final[frozenset[str]] = frozenset(
@@ -24,7 +24,7 @@ SOURCE_TYPES: Final[frozenset[str]] = frozenset(
         SOURCE_TYPE_PDF,
         SOURCE_TYPE_STRUCTURED_FILE,
         SOURCE_TYPE_SFTP_FILE,
-        SOURCE_TYPE_MANUAL_DRIVER,
+        SOURCE_TYPE_MANUAL_ENTRY,
         SOURCE_TYPE_API,
     }
 )

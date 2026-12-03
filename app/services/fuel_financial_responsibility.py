@@ -34,7 +34,7 @@ from app.services.fuel_oo_pricing import (
 
 # Canonical responsibility outcomes (Fuel module).
 RESPONSIBILITY_COMPANY_EXPENSE = "COMPANY_EXPENSE"
-RESPONSIBILITY_DRIVER_DEDUCTION = "DRIVER_DEDUCTION"
+RESPONSIBILITY_PERSON_DEDUCTION = "PERSON_DEDUCTION"
 RESPONSIBILITY_OWNER_OPERATOR_DEDUCTION = "OWNER_OPERATOR_DEDUCTION"
 RESPONSIBILITY_REVIEW_REQUIRED = "REVIEW_REQUIRED"
 
@@ -93,7 +93,7 @@ def company_retained_provider_discount_per_unit(
     return quantize_unit_price(provider_discount_per_unit - oo_benefit_per_unit)
 
 
-def resolve_company_driver_responsibility(category: str) -> FuelFinancialResponsibilityResult:
+def resolve_employee_responsibility(category: str) -> FuelFinancialResponsibilityResult:
     cat = _norm_category(category)
     if cat == CATEGORY_UNMAPPED:
         return FuelFinancialResponsibilityResult(
@@ -103,17 +103,17 @@ def resolve_company_driver_responsibility(category: str) -> FuelFinancialRespons
             reason="UNMAPPED_CATEGORY",
             category=cat,
             ownership_type="company",
-            provenance={"policy": "company_driver"},
+            provenance={"policy": "employee"},
         )
     if cat == CATEGORY_CASH_ADVANCE:
         return FuelFinancialResponsibilityResult(
-            financial_responsibility=RESPONSIBILITY_DRIVER_DEDUCTION,
+            financial_responsibility=RESPONSIBILITY_PERSON_DEDUCTION,
             settlement_deduction_candidate=True,
             responsible_payee_id=None,
-            reason="COMPANY_DRIVER_CASH_ADVANCE",
+            reason="EMPLOYEE_CASH_ADVANCE",
             category=cat,
             ownership_type="company",
-            provenance={"policy": "company_driver"},
+            provenance={"policy": "employee"},
         )
     if cat in {
         CATEGORY_FUEL,
@@ -128,7 +128,7 @@ def resolve_company_driver_responsibility(category: str) -> FuelFinancialRespons
             reason="COMPANY_OPERATING_EXPENSE",
             category=cat,
             ownership_type="company",
-            provenance={"policy": "company_driver"},
+            provenance={"policy": "employee"},
         )
     if cat in {CATEGORY_TOLL, CATEGORY_LUMPER, CATEGORY_SCALE, CATEGORY_PARKING, CATEGORY_OTHER}:
         return FuelFinancialResponsibilityResult(
@@ -138,7 +138,7 @@ def resolve_company_driver_responsibility(category: str) -> FuelFinancialRespons
             reason="CROSS_MODULE_POLICY_NOT_LOCKED",
             category=cat,
             ownership_type="company",
-            provenance={"policy": "company_driver", "note": "preserve classification; responsibility TBD"},
+            provenance={"policy": "employee", "note": "preserve classification; responsibility TBD"},
         )
     return FuelFinancialResponsibilityResult(
         financial_responsibility=RESPONSIBILITY_REVIEW_REQUIRED,
@@ -147,7 +147,7 @@ def resolve_company_driver_responsibility(category: str) -> FuelFinancialRespons
         reason="UNKNOWN_CATEGORY",
         category=cat,
         ownership_type="company",
-        provenance={"policy": "company_driver"},
+        provenance={"policy": "employee"},
     )
 
 
@@ -170,11 +170,11 @@ def resolve_owner_operator_responsibility(
             financial_responsibility=RESPONSIBILITY_REVIEW_REQUIRED,
             settlement_deduction_candidate=False,
             responsible_payee_id=None,
-            reason="MISSING_OWNER_OPERATOR_PAYEE",
+            reason="MISSING_PAYEE",
             category=cat,
             ownership_type="owner_operator",
             person_id_snapshot=person_id_snapshot,
-            provenance={"policy": "owner_operator", "driver_not_payee": True},
+            provenance={"policy": "owner_operator", "person_not_payee": True},
         )
     if cat == CATEGORY_UNMAPPED:
         return FuelFinancialResponsibilityResult(
@@ -196,7 +196,7 @@ def resolve_owner_operator_responsibility(
             category=cat,
             ownership_type="owner_operator",
             person_id_snapshot=person_id_snapshot,
-            provenance={"policy": "owner_operator", "driver_not_payee": True},
+            provenance={"policy": "owner_operator", "person_not_payee": True},
         )
     if cat in {CATEGORY_TOLL, CATEGORY_LUMPER, CATEGORY_SCALE, CATEGORY_PARKING}:
         return FuelFinancialResponsibilityResult(
@@ -225,7 +225,7 @@ def resolve_owner_operator_responsibility(
             owner_operator_payee_id=owner_operator_payee_id,
             ownership_type="owner_operator",
             financial_responsibility=None,
-            is_company_driver=False,
+            is_employee=False,
             transaction_datetime=transaction_datetime,
             transaction_date=transaction_date,
             pump_unit_price=pump_unit_price,
@@ -283,8 +283,9 @@ def resolve_fuel_financial_responsibility(
     truck_id: int | None,
     at: datetime | None,
     ownership_history_rows: Sequence[Mapping[str, Any]] = (),
+    payee_ids_by_person: Mapping[int, int],
     person_id_snapshot: int | None = None,
-    is_company_driver: bool | None = None,
+    is_employee: bool | None = None,
     pump_unit_price: Any = None,
     quantity: Any = None,
     provider_discount_per_unit: Any = None,
@@ -297,8 +298,8 @@ def resolve_fuel_financial_responsibility(
     Driver snapshot does not override owner/payee for O/O units.
     """
     cat = _norm_category(category)
-    if is_company_driver is True:
-        return resolve_company_driver_responsibility(cat)
+    if is_employee is True:
+        return resolve_employee_responsibility(cat)
 
     ownership: HistoricalResolution = resolve_ownership_at(
         truck_id=truck_id,
@@ -317,11 +318,12 @@ def resolve_fuel_financial_responsibility(
         )
 
     ownership_type = str(ownership.value.get("ownership_type") or "")
-    payee_id = ownership.value.get("owner_operator_payee_id")
-    payee_int = None if payee_id is None else int(payee_id)
+    # The unit's owner Person on that date, then that Person's payee. Whoever drove does not matter.
+    owner_person_id = ownership.value.get("owner_person_id")
+    payee_int = None if owner_person_id is None else payee_ids_by_person.get(int(owner_person_id))
 
     if _is_company_ownership(ownership_type):
-        return resolve_company_driver_responsibility(cat)
+        return resolve_employee_responsibility(cat)
 
     if _is_oo_ownership(ownership_type):
         return resolve_owner_operator_responsibility(

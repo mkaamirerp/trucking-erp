@@ -6,10 +6,9 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from datetime import datetime, timezone
 
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
-from app.services.fleet_rules import VIN_TAKEN, _field_error, check_owner_person, check_unit_number_free, check_vin_free, record_unit_number
+from app.services.fleet_rules import VIN_TAKEN, _field_error, check_owner_person, check_unit_number_free, check_vin_free, record_ownership, record_unit_number
 
 HIST = {"history_model": TruckUnitNumberHistory, "history_fk": "truck_id"}
 from app.models.truck import Truck
@@ -31,10 +30,10 @@ async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -
     try:
         await db.flush()
         await record_unit_number(db, TruckUnitNumberHistory, "truck_id", tenant_id, truck.id, truck.unit_number, "created")
-        db.add(TruckOwnershipHistory(
-            tenant_id=tenant_id, truck_id=truck.id, ownership_type=truck.ownership_type,
-            effective_from=datetime.now(timezone.utc), reason="created",
-        ))
+        await record_ownership(
+            db, TruckOwnershipHistory, "truck_id", tenant_id, truck.id,
+            ownership_type=truck.ownership_type, owner_person_id=truck.owner_person_id, reason="created",
+        )
         await db.commit()
         await db.refresh(truck)
         return truck
@@ -112,8 +111,14 @@ async def update_truck(
         renamed_from = truck.unit_number
     if data.get("vin") and data["vin"] != truck.vin:
         await check_vin_free(db, tenant_id, Truck, data["vin"], exclude_id=truck.id)
+    ownership_before = (truck.ownership_type, truck.owner_person_id)
     for key, value in data.items():
         setattr(truck, key, value)
+    if (truck.ownership_type, truck.owner_person_id) != ownership_before:
+        await record_ownership(
+            db, TruckOwnershipHistory, "truck_id", tenant_id, truck.id,
+            ownership_type=truck.ownership_type, owner_person_id=truck.owner_person_id, reason="ownership changed",
+        )
     if renamed_from is not None:
         await record_unit_number(db, TruckUnitNumberHistory, "truck_id", tenant_id, truck.id, truck.unit_number, f"renamed from {renamed_from}")
 
