@@ -6,6 +6,7 @@
 
 - **Fuel reports:** any period (yearly, monthly, weekly, custom dates), filtered by **card, truck/unit, or person (operating driver)**, over **processed** transactions and **any parsed** transaction. No report design exists in Fuel MASTER yet.
 - **Change who a charge belongs to, line by line:** e.g. card assigned to unit 1104 but 1105 used/borrowed it, or the admin forgot to reassign the card from the old driver to the new one. Already decided as a rule: Fuel MASTER §G "Inline correction after Process" (audited, reason required, orange check) — not built.
+- **Card last 4 on the processed transaction DETAIL page too** (owner 2026-12-03), not only beside Unit in the processed list (Fuel MASTER §G, decided 2026-11-18). Data exists: `fuel_transactions.card_or_account_id` and `card_number` on the provider source rows (BVD, Nationwide). Show last 4 only; never the full number.
 - Depends on good-base item 10 (fuel finds the owner through the truck's dated owner; correct payee ids).
 
 ---
