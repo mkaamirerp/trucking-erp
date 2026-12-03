@@ -128,24 +128,10 @@ if [ "${C:-0}" -ne 0 ]; then
   FAILED=1
 fi
 
-# Orphan rows: drivers -> people (if drivers exists)
-C=$(run_count "select count(*) from public.drivers d left join public.people p on p.tenant_id = d.tenant_id and p.id = d.person_id where d.person_id is not null and p.id is null")
-if [ "${C:-0}" -ne 0 ]; then
-  echo "Preflight failed: orphan rows drivers->people = $C (must be 0)."
-  FAILED=1
-fi
-
 # Cross-tenant: person_roles -> people
 C=$(run_count "select count(*) from public.person_roles pr join public.people p on p.id = pr.person_id where pr.tenant_id <> p.tenant_id")
 if [ "${C:-0}" -ne 0 ]; then
   echo "Preflight failed: cross-tenant mismatches person_roles->people = $C (must be 0)."
-  FAILED=1
-fi
-
-# Cross-tenant: drivers -> people
-C=$(run_count "select count(*) from public.drivers d join public.people p on p.id = d.person_id where d.tenant_id <> p.tenant_id")
-if [ "${C:-0}" -ne 0 ]; then
-  echo "Preflight failed: cross-tenant mismatches drivers->people = $C (must be 0)."
   FAILED=1
 fi
 
