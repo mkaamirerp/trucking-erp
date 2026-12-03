@@ -6,7 +6,7 @@ from sqlalchemy import and_, func, or_, select
 
 from app.models.person import Person
 
-# Columns searched on both trucks and trailers; the owner driver's name is added separately.
+# Columns searched on both trucks and trailers; the owner person's name is added separately.
 SEARCH_COLUMNS = ("unit_number", "vin", "plate_number", "make", "model", "registered_owner_name", "plate_owner_name")
 
 

@@ -227,7 +227,7 @@ async def owner_candidates(
     _user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Drivers who can be picked as owner of an owner-operator truck or trailer (person ids)."""
+    """Active owner-operators who can be picked as owner of an owner-operator truck or trailer (person ids)."""
     rows = await list_owner_candidates(db, tenant_id)
     return [{"person_id": p.id, "first_name": p.first_name, "last_name": p.last_name} for p in rows]
 
