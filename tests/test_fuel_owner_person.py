@@ -98,7 +98,7 @@ async def test_owner_operator_truck_resolves_the_owners_payee_and_manual_entry_i
         txn, result = await _charge(db, tenant_id, truck.id, "FUEL", on=TODAY + timedelta(days=1), person_id=driver_id)
         assert (result.financial_responsibility, result.responsible_payee_id) == ("OWNER_OPERATOR_DEDUCTION", payee_id)
         assert txn.owner_operator_payee_id == payee_id
-        batch = await db.get(FuelSourceBatch, txn.source_batch_id)
+        batch = await db.get(FuelSourceBatch, txn.batch_id)
         await db.refresh(batch)
         assert batch.source_type == "MANUAL_ENTRY"
 
