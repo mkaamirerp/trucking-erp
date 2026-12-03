@@ -67,7 +67,7 @@ def set_rejected_lane(app: PersonApplication) -> None:
 def is_driver_driver_person_application(app: PersonApplication) -> bool:
     """DRIVER workflow and DRIVER role — combined-mode driver blocks apply here only."""
     wf = (app.application_type or "DRIVER").strip().upper()
-    rc = (app.requested_role_code or "DRIVER").strip().upper()
+    rc = (app.requested_role_code or "").strip().upper()
     return wf == "DRIVER" and rc == "DRIVER"
 
 

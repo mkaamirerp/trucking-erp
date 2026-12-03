@@ -99,9 +99,9 @@ class ApplicantApplicationOut(BaseModel):
         default="DRIVER",
         description="Workflow key: which applicant form/steps run (e.g. DRIVER vs DISPATCHER).",
     )
-    requested_role_code: str = Field(
-        default="DRIVER",
-        description="Role assigned on admin approval (MVP default often matches application_type; distinct column).",
+    requested_role_code: Optional[str] = Field(
+        default=None,
+        description="Role assigned on admin approval (distinct from application_type). None until someone chooses it.",
     )
     reviewed_at: Optional[datetime] = None
     reviewed_by_user_id: Optional[int] = None
@@ -212,7 +212,7 @@ class PersonApplicationListItem(BaseModel):
         description="Admin queue bucket key: submitted | processing | hr_payroll | complete | rejected.",
     )
     application_type: str = Field(default="DRIVER", description="Applicant workflow (form) key.")
-    requested_role_code: str = Field(default="DRIVER", description="Role to assign when approved.")
+    requested_role_code: Optional[str] = Field(default=None, description="Role to assign when approved.")
     person_id: Optional[int] = Field(
         default=None,
         description="Linked workforce Person when materialized before approve.",
@@ -234,6 +234,26 @@ class PersonApplicationListItem(BaseModel):
     )
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ApproveCheckItem(BaseModel):
+    code: str
+    field: str
+    level: str  # MUST_FIX | IGNORABLE | REQUESTABLE
+    message: str
+
+
+class ApproveCheckOut(BaseModel):
+    ready: bool
+    items: list[ApproveCheckItem] = Field(default_factory=list)
+
+
+class PersonApplicationApproveRequest(BaseModel):
+    """Codes from the approve check that the approver chooses to approve without."""
+
+    ignored_codes: list[str] = Field(default_factory=list)
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class PersonApplicationRejectRequest(BaseModel):

@@ -31,10 +31,12 @@ def normalize_occupational_role_code(
     *,
     allowed: frozenset[str] | None = None,
 ) -> str:
-    """Return an allowed occupational role_code or OTHER. Raises ValueError for forbidden workspace roles."""
+    """Return an allowed occupational role_code or OTHER. Raises ValueError for no role or a workspace role."""
     from app.models.person_application import JOB_ROLE_CODES
 
-    code = (raw or "DRIVER").strip().upper()
+    code = (raw or "").strip().upper()
+    if not code:
+        raise ValueError("role_required")
     if code in FORBIDDEN_OCCUPATIONAL_ROLE_CODES:
         raise ValueError(f"role_code_not_occupational:{code}")
     catalog = allowed if allowed is not None else JOB_ROLE_CODES

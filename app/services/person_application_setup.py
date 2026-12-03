@@ -7,6 +7,8 @@ the two keys below and is applied to the Person inside the approval transaction.
 
 from __future__ import annotations
 
+from pydantic import ValidationError
+
 from typing import Any
 
 from sqlalchemy import select
@@ -119,7 +121,10 @@ async def apply_setup_to_person(
                 setattr(row, k, v)
     await db.flush()
 
-    comp = parse_compensation(app)
+    try:
+        comp = parse_compensation(app)
+    except ValidationError:
+        comp = None  # incomplete: reachable only when the approver ignored it in the approve check
     if comp is None:
         return
     from app.services.person_compensation_setup import compensation_storage_available, upsert_person_compensation_setup

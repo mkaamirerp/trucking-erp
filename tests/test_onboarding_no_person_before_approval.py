@@ -77,7 +77,8 @@ async def test_approve_is_refused_without_a_role(monkeypatch: pytest.MonkeyPatch
         await mod.approve_person_application(
             3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
         )
-    assert exc.value.status_code == 409 and exc.value.detail["code"] == "role_required"
+    assert exc.value.status_code == 409 and exc.value.detail["code"] == "approve_check_failed"
+    assert "role_required" in {i["code"] for i in exc.value.detail["items"]}
     ensure.assert_not_awaited()
 
 
@@ -278,25 +279,32 @@ async def test_hr_approve_requires_employment_and_driver_setup_then_creates_the_
     app = _app(current_workflow_lane="hr_payroll")
     ensure = _segmented(monkeypatch, app)
     monkeypatch.setattr(
-        "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=False)
+        "app.services.approve_check.compensation_storage_available", AsyncMock(return_value=False)
     )
+    who = {
+        "first_name": "TEST-Hr", "last_name": "Approve", "email": "test-hr@example.com",
+        "emergency_contact_name": "TEST-Contact", "emergency_contact_phone": "+15555550100",
+    }
+    app.intake_payload = dict(who)
 
     async def hr():
+        db = AsyncMock()
+        db.scalar = AsyncMock(return_value=None)  # nobody else uses the email
         return await mod.hr_approve_person_application(
-            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=AsyncMock(), platform_db=AsyncMock()
+            3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=db, platform_db=AsyncMock()
         )
 
     with pytest.raises(HTTPException) as exc:  # employment type not picked yet
         await hr()
     assert exc.value.status_code == 409 and "employment type" in str(exc.value.detail).lower()
 
-    app.intake_payload = {setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT}
+    app.intake_payload = {**who, setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT}
     with pytest.raises(HTTPException) as exc:  # the Driver form still needs Driver Setup
         await hr()
     assert exc.value.status_code == 409
     ensure.assert_not_awaited()
 
-    app.intake_payload = {setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS}
+    app.intake_payload = {**who, setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS}
     with pytest.raises(RuntimeError, match="person would be created here"):  # the final step reached the Person
         await hr()
     ensure.assert_awaited_once()

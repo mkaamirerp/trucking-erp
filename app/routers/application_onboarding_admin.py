@@ -366,7 +366,8 @@ async def create_invite_link(
     tenant_region = (company.address_region if company else None) or None
 
     application_type = body.application_type
-    requested_role_code = application_type
+    # The picked type is the picked role. Nothing picked: no role (the form still has its own default).
+    requested_role_code = application_type if "application_type" in body.model_fields_set else None
 
     invite_intake: dict[str, object] = {
         "step": "dl_upload" if application_type == "DRIVER" else "common",

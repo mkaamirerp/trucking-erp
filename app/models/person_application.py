@@ -56,9 +56,8 @@ class PersonApplication(Base):
     person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
     application_type: Mapped[str] = mapped_column(String(50), nullable=False, server_default="DRIVER")
-    requested_role_code: Mapped[str] = mapped_column(
-        String(50), nullable=False, server_default="DRIVER",
-    )
+    # No default: a person chooses the role. None until then; approval requires it.
+    requested_role_code: Mapped[str | None] = mapped_column(String(50), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, server_default="DRAFT")
     source: Mapped[str | None] = mapped_column(String(30), nullable=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

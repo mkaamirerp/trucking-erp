@@ -41,6 +41,9 @@ from app.models.platform import PlatformTenant
 from app.models.person import Person, PersonRole
 from app.models.person_application import APPLICATION_TYPES, PersonApplication
 from app.schemas.application_onboarding import (
+    ApproveCheckItem,
+    ApproveCheckOut,
+    PersonApplicationApproveRequest,
     ApplicantApplicationOut,
     ApplicantIntakeRequest,
     ApplicantApplicationUpdate,
@@ -75,6 +78,7 @@ from app.constants.person_onboarding import (
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.schemas.person_employment_setup import PersonEmploymentSetup
 from app.schemas.person_work_details import PersonWorkDetailsWrite
+from app.services.approve_check import open_items, run_approve_check
 from app.services.person_application_setup import (
     SETUP_COMPENSATION_KEY,
     SETUP_EMPLOYMENT_KEY,
@@ -1278,7 +1282,7 @@ def _person_application_to_out(
         status=app.status,
         source=app.source,
         application_type=app.application_type or "DRIVER",
-        requested_role_code=app.requested_role_code or "DRIVER",
+        requested_role_code=app.requested_role_code,
         reviewed_at=app.reviewed_at,
         reviewed_by_user_id=app.reviewed_by_user_id,
         approved_at=app.approved_at,
@@ -2340,7 +2344,7 @@ async def list_person_applications(
                 setup_status=getattr(app, "setup_status", None) or "pending",
                 current_workflow_lane=normalize_workflow_lane(getattr(app, "current_workflow_lane", None)),
                 application_type=app.application_type or "DRIVER",
-                requested_role_code=app.requested_role_code or "DRIVER",
+                requested_role_code=app.requested_role_code,
                 person_id=int(app.person_id) if app.person_id is not None else None,
                 first_name=contact["first_name"],
                 last_name=contact["last_name"],
@@ -2789,6 +2793,40 @@ async def get_combined_approve_readiness(
     return CombinedDriverApproveReadinessOut(applies=True, ready=True)
 
 
+def _unconfirmed_license_sides(app: PersonApplication) -> list[str]:
+    if not _is_driver_workflow_application(app):
+        return []
+    intake = dict(app.intake_payload or {})
+    return [side for side in ("CDL_FRONT", "CDL_BACK") if _confirmed_dl_key(intake, side) is None]
+
+
+async def _approve_check_items(db: AsyncSession, tenant_id: int, app: PersonApplication) -> list[ApproveCheckItem]:
+    return await run_approve_check(
+        db,
+        tenant_id=tenant_id,
+        app=app,
+        unconfirmed_license_sides=_unconfirmed_license_sides(app),
+        is_rehire=_rehire_person_id(app) is not None,
+    )
+
+
+@router.get("/applications/{application_id}/approve-check", response_model=ApproveCheckOut)
+async def get_approve_check(
+    application_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Admin: every problem that stands between this application and approval (any type, both modes)."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    if app.status == ApplicationOnboardingStatus.APPROVED.value:
+        return ApproveCheckOut(ready=True)
+    items = await _approve_check_items(db, tenant_id, app)
+    return ApproveCheckOut(ready=not items and app.status == ApplicationOnboardingStatus.SUBMITTED.value, items=items)
+
+
 APPROVAL_STAGE_HIRING = "hiring"  # the hiring admin's Approve (Onboarding page)
 APPROVAL_STAGE_HR = "hr"  # HR's final Approve (People -> New hire), Segmented mode only
 
@@ -2809,6 +2847,7 @@ async def approve_person_application(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
+    body: PersonApplicationApproveRequest | None = None,
 ):
     """Hiring admin's Approve (Onboarding page).
 
@@ -2817,7 +2856,8 @@ async def approve_person_application(
     Owner hard rule 2026-11-20 (Onboarding MASTER section 1.0).
     """
     return await _approve_person_application_impl(
-        application_id, tenant_id, tenant_slug, current_user, db, platform_db, APPROVAL_STAGE_HIRING
+        application_id, tenant_id, tenant_slug, current_user, db, platform_db, APPROVAL_STAGE_HIRING,
+        ignored_codes=set(body.ignored_codes) if body else set(),
     )
 
 
@@ -2829,10 +2869,12 @@ async def hr_approve_person_application(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
     platform_db: AsyncSession = Depends(get_db),
+    body: PersonApplicationApproveRequest | None = None,
 ):
     """HR's final Approve from People -> New hire (Segmented mode). Creates the Person ACTIVE with the assigned role."""
     return await _approve_person_application_impl(
-        application_id, tenant_id, tenant_slug, current_user, db, platform_db, APPROVAL_STAGE_HR
+        application_id, tenant_id, tenant_slug, current_user, db, platform_db, APPROVAL_STAGE_HR,
+        ignored_codes=set(body.ignored_codes) if body else set(),
     )
 
 
@@ -2864,6 +2906,8 @@ async def _approve_person_application_impl(
     db: AsyncSession,
     platform_db: AsyncSession,
     stage: str,
+    *,
+    ignored_codes: set[str],
 ):
     """Shared approval body. Approving DRIVER materializes the operational driver role; the application itself is
     never the dispatch roster."""
@@ -2887,15 +2931,6 @@ async def _approve_person_application_impl(
         await db.refresh(app)
         return _person_application_to_out(app, include_review_meta=True)
 
-    if not (app.requested_role_code or "").strip():
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "role_required",
-                "message": "Assign a role before approving. The role can be changed in review until you approve.",
-            },
-        )
-
     now = _utcnow()
     ui_mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
     if stage == APPROVAL_STAGE_HR:
@@ -2912,20 +2947,29 @@ async def _approve_person_application_impl(
             detail={"code": "waiting_for_hr", "message": "Already approved by the hiring admin. HR gives the final approval in People."},
         )
     final_stage = ui_mode == PERSON_SETUP_UI_COMBINED or stage == APPROVAL_STAGE_HR
+    ignored: list[str] = []
     if final_stage:
-        try:
-            await assert_combined_application_onboarding_ready(db, tenant_id=tenant_id, app=app)
-        except ValueError as exc:
+        # Every problem at once, before any Person, Employee ID or document copy.
+        items = await _approve_check_items(db, tenant_id, app)
+        blocking = open_items(items, ignored_codes)
+        if blocking:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=_combined_approve_guard_http_detail(str(exc)),
-            ) from exc
-
-    if _is_driver_workflow_application(app):
-        incomplete = [
-            side for side in ("CDL_FRONT", "CDL_BACK")
-            if _confirmed_dl_key(dict(app.intake_payload or {}), side) is None
-        ]
+                detail={
+                    "code": "approve_check_failed",
+                    "message": "Cannot approve: " + " ".join(i.message for i in blocking),
+                    "items": [i.model_dump() for i in items],
+                },
+            )
+        ignored = sorted(i.code for i in items)
+    else:
+        # Screening (Segmented hiring admin): unchanged, a role and confirmed licence images.
+        if not (app.requested_role_code or "").strip():
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "role_required", "message": "Assign a role before approving."},
+            )
+        incomplete = _unconfirmed_license_sides(app)
         if incomplete:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -3045,7 +3089,7 @@ async def _approve_person_application_impl(
             current_user,
             action="application_approved",
             changed_fields={"status": {"before": status_before_approval, "after": app.status}},
-            context_json={"person_id": int(person.id), "approval_stage": stage},
+            context_json={"person_id": int(person.id), "approval_stage": stage, "ignored_codes": ignored},
         )
         staging_cleanup: list[tuple[str, str, str | None]] = []
         if "promo" in locals():

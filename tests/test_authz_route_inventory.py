@@ -156,6 +156,7 @@ _ACCOUNTED_UNMAPPED_OTHER = frozenset((
     ('GET', '/api/v1/application-onboarding/applicant/dl-capture/{token}/file'),
     ('GET', '/api/v1/application-onboarding/applications'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}'),
+    ('GET', '/api/v1/application-onboarding/applications/{application_id}/approve-check'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/combined-approve-readiness'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/file'),
