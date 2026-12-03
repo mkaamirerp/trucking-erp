@@ -47,3 +47,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item9-truck-owner-is-owner-operator.md | GR-6 A13 | DONE 2026-12-03 (22f07ad3). Owner answered: keep 422, change only the message. |
 | 2026-12-03-item10-fuel-owner-person-and-names.md | GR-6 A5-A7, C1, C5 | DONE 2026-12-03 (a162a2ee). |
 | 2026-12-03-item16-lock-and-truncate.md | P1-04, P1-10 | DONE 2026-12-03 (73179c7b). |
+| 2026-12-03-item12-customer-rate-required.md | Item 12; owner rule 2026-12-02 | OPEN 2026-12-03: asked owner about the Load Inbox "create draft load" path; no code changed yet. |

@@ -1,0 +1,40 @@
+# Owner instruction 2026-12-03 — Good-base item 12
+
+Verbatim:
+
+```
+TASK: Good-base item 12: customer rate required, entered by a person. Basic test only.
+Read first: CLAUDE.md, docs/owner_instructions/INDEX.md, docs/owner_instructions/2026-12-02-good-base-work-order.md
+(item 12), docs/load_trip/MASTER.md (rates: owner rule 2026-12-02). Save this instruction verbatim in
+docs/owner_instructions/ with an INDEX row BEFORE starting. No assumptions: stop and ask if anything differs.
+Read every test file before running it on demo.
+
+OWNER RULE: on the first parse of a rate confirmation customer_rate is EMPTY — never filled by the parser or
+from the RC rate. The person processing the load must enter it; creating a load without it is an error.
+Later it can be changed but never cleared.
+
+CHANGES
+1. app/services/loads.py: delete _fill_customer_rate_from_rc and both calls (~567 create, ~1350 update).
+2. Create load (every path that creates a Load: manual create, parser/workspace promote, any other — list them):
+   customer_rate missing -> 422 with a field error on customer_rate.
+3. Update load: customer_rate sent as null/empty -> 422 ("customer rate cannot be cleared"); a new value is fine.
+4. Parser output (app/schemas/load_document_parse.py and the parser itself): customer_rate is never filled from
+   the document; check the parser code does not set it, fix if it does.
+5. Workspace drafts (before a load exists): may a draft be saved without customer rate? Do NOT decide —
+   keep today's draft behaviour and list it as an owner question in the report.
+6. Zero: the schema allows 0 (ge=0). Keep it; list "is 0 a valid customer rate?" as an owner question.
+7. Frontend: the load create/edit form must show customer rate empty on a fresh parse (no prefill from
+   rate) and show the field error. Small change only; otherwise report.
+8. tests/test_load_money_audit_atomicity_issue26.py: rewrite the xfail customer_rate part to the new rule
+   (clearing -> 422, nothing changed) and remove the xfail.
+
+BASIC TEST (rolled-back transactions on demo or --throwaway where rows are deleted; no item 15 files)
+(1) create without customer rate -> 422; (2) create with it -> saved, not equal to rate unless typed so;
+(3) update to a new value -> saved; (4) update to null -> 422, unchanged; (5) parser result has no customer
+rate. Web build must succeed.
+
+DONE
+Mark item 12 DONE (or PARTIAL with owner questions) in the work order. You are authorized to git commit and
+git push to main. Rebuild API and web, docker image prune -f, confirm containers have the new code.
+One short report, then stop.
+```
