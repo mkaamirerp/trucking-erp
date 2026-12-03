@@ -14,7 +14,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 
 | # | Item | Source | Status |
 |---|---|---|---|
-| 1 | Audit write must never undo the business change (savepoint for best-effort writes; no rollback of the caller's work; delete unused `app/utils/audit.py`) | P1-09 | OPEN |
+| 1 | Audit write must never undo the business change (savepoint for best-effort writes; no rollback of the caller's work; delete unused `app/utils/audit.py`) | P1-09 | DONE 2026-12-03 (9df3e4fa) |
 | 2 | One audit trail: consolidate on `audit_events`, drop unused `audit_log`, stop dual writes to `tenant_audit_logs`, append-only, audit on hiring/compensation/work-detail writes | P1-10 | OPEN |
 | 3 | Database safety: company ID in every link, one role per person once; model = database (defaults, constraints, timezones) — check first what the 2026-11-21 cleanup already fixed | P1-11, P1-12 | OPEN |
 | 4 | Approved application's compensation cannot be edited | P1-04 | OPEN |
@@ -32,6 +32,6 @@ Employment record (E/O IDs, two kinds, dated periods) + payee "Pay to" + compens
 ## Step 3 — Payroll (only after Steps 1-2)
 
 ## Owner question pending
-**Item 1 blocked (2026-12-02):** test runner stops: dev admin `claude.dev.admin@example.com` does not exist in `tenant_demo` (company id 1) after the 2026-11-21 reset. Agent finding (code reading): **no app path creates a login** except the owner at company setup; onboarding/approval creates a Person, never a login; `+ Add person` is frozen; `POST /auth/accept-invite` exists but nothing creates invites. Decide: how the dev admin is recreated, and when "create login" (§1B row 19, IT/Access admin) is built.
+**Item 1 unblocked (2026-12-03):** the owner approved recreating the tests-only dev admin (`tools/create_dev_admin.py`). Still open: when "create login" (§1B row 19, IT/Access admin) is built. Also found: 9 tests in `tests/test_load_money_audit_atomicity_issue26.py` fail because they set `load_number`, which create_load now rejects (not fixed, outside item 1).
 
 P1-08 leftovers: old "complete onboarding" endpoint still reachable; driver's usual truck not set at hire.
