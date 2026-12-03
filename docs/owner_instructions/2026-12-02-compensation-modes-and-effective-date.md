@@ -66,3 +66,22 @@ Recorded as:
 14. Application: bank fields optional.
 15. After final approval, new-hire forms go out (web page or PDF): TD1 federal + provincial, bank, agreement to sign; HR finishes when back. Admin does not type TD1 claims or bank.
 Open: A (terms before Approve, person's forms after) or B (compensation form only after HR approves). Mockup screen not yet updated.
+
+## Later the same evening — hiring stages (verbatim)
+
+> B
+
+> remeber this is a first approve application is still in draft final one comes after comensation
+
+> before we do that we need to refer to to our three apps on git see how they handel it
+
+> which one you like the best or we cherry pick
+
+> yes   (to the cherry-picked flow)
+
+> yes   (save and update the mockup)
+
+Recorded as:
+16. B: compensation opens only after HR approves the application; the application is still a draft (no Person); final approval comes after compensation.
+17. Hiring stages (Frappe HR + Odoo cherry-pick): Screened → HR approved (draft) → Send offer (agreement + TD1 + bank form) → Signed (required) → Final (creates Person). TD1/bank not required for final. Warning if start date passes before final. Combined goes through the same stages (replaces one click). "Deductions before signature" superseded.
+Open: conflict with "Approve check" (ignore rates/deductions at final) — owner to decide.

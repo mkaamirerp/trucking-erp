@@ -213,7 +213,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - **Employer cost every pay:** CPP employer contribution (equal to the employee's) and EI employer premium (1.4 × the employee's).
 - **Formula source:** CRA *Payroll Deductions Formulas* (T4127) for the **year of the pay date** and the **pay frequency** (weekly 52, biweekly 26, semi-monthly 24, monthly 12 periods).
 - **Rates are data, never code:** yearly table per year (and province) holding CPP/CPP2/EI rates and maximums, tax brackets and basic personal amounts; updated when CRA publishes (January, and mid-year if CRA reissues).
-- **Collected at hire (compensation step, employees only):** province of employment; CPP-exempt and EI-exempt flags (with reason). SIN comes from the application. **TD1 federal and provincial claim amounts (basic personal amount, dependants) and any extra tax per pay come from the person's own TD1 forms, sent out after the final approval as a web page or PDF — not typed by the admin** (owner 2026-12-02; Onboarding MASTER §1.0).
+- **Collected at hire (compensation step, employees only):** province of employment; CPP-exempt and EI-exempt flags (with reason). SIN comes from the application. **TD1 federal and provincial claim amounts (basic personal amount, dependants) and any extra tax per pay come from the person's own TD1 forms, sent with the offer (hiring stage 3) as a web page or PDF; no TD1 returned = basic personal amount — not typed by the admin** (owner 2026-12-02; Onboarding MASTER §1.0).
 - **Taxable pay** = gross pay including overtime and any vacation pay paid out in that pay.
 - Every amount is a separate line on the pay statement. CRA remittance (PD7A), T4 slips and year-end are **Payroll module** work.
 
@@ -235,11 +235,11 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ## 3F. Signed compensation agreement (owner 2026-11-20; **NOT BUILT** — see TODO.md)
 
-- At final approval TruckERP generates a **PDF of the approved compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
-- A **link is sent to the hired person to sign digitally**. The signed PDF is stored on the Person (People documents) and with the locked application snapshot.
+- When HR clicks **Send offer** (hiring stage 3, Onboarding MASTER §1.0) TruckERP generates a **PDF of the compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
+- A **link is sent to the person to sign digitally**, together with the TD1 and bank forms. **The signature is required before the final approval** (owner 2026-12-02). The signed PDF is stored with the application and, at final approval, on the Person (People documents).
 - **Cash advances are not part of this agreement** (owner 2026-11-20): the driver takes them on the fuel card (e.g. at the Love's pump), they arrive as fuel-card transactions, and Payroll deducts them — handled by **Fuel and Payroll** (Fuel MASTER; §2).
 - This signed PDF is the **written authorization** the law requires before deductions from an employee's wages, and the written lease/agreement for an owner-operator.
-- **Deductions start right away** from the first pay, even before the person signs (owner 2026-11-20).
+- ~~Deductions start right away, even before the person signs (owner 2026-11-20).~~ **Superseded 2026-12-02:** the agreement is signed before the final approval, so deductions always have a signed authorization.
 - **Terms change later** (in People): a **new PDF** is generated and sent to sign; earlier signed versions stay in history.
 
 ---

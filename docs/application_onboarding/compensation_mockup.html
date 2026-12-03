@@ -34,7 +34,8 @@ body{margin:0;color:var(--text);font:14px/1.45 -apple-system,BlinkMacSystemFont,
 .stat:before{content:"● ";font-size:10px}
 .meta{color:var(--strong);font-size:13px}
 .sp{flex:1}
-.approve{background:var(--green);color:#06140f;font-family:'Bebas Neue',sans-serif;letter-spacing:2px;font-size:18px;width:158px;text-align:center;padding:12px 0;border-radius:6px}
+.approve.off{background:var(--strong);color:var(--muted)}
+.approve{background:var(--green);color:#06140f;font-family:'Bebas Neue',sans-serif;letter-spacing:2px;font-size:18px;min-width:158px;padding-left:12px;padding-right:12px;text-align:center;padding:12px 0;border-radius:6px}
 .reject{color:var(--red);font-family:'Bebas Neue',sans-serif;letter-spacing:2px;font-size:18px;width:170px;text-align:center}
 
 /* layout */
@@ -91,7 +92,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .sub td{background:rgba(96,165,250,.05)}
 .add{margin-top:10px;display:inline-block;color:var(--accent);font-weight:600;cursor:pointer;font-size:12px}
 .save{margin-top:14px;display:flex;justify-content:flex-end}
-.save b{background:var(--heading);color:#111;padding:9px 18px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;font-size:16px}
+.save b{white-space:nowrap;background:var(--heading);color:#111;padding:9px 18px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;font-size:16px}
 .paybox{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
 .days{display:flex;gap:4px}.days b{width:30px;height:36px;display:grid;place-items:center;border:1px solid var(--strong);border-radius:7px;cursor:pointer;color:var(--muted);background:var(--surface)}.days.ro b{cursor:default;opacity:.8}.days b.on{border-color:var(--heading);background:rgba(245,158,11,.18);color:#fff}
 .addbox{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;margin-top:10px;padding:12px;border:1px dashed var(--strong);border-radius:8px}.addbox[hidden]{display:none}.addbtn{display:inline-block;background:var(--heading);color:#111;padding:8px 16px;border-radius:7px;font-family:'Bebas Neue',sans-serif;letter-spacing:.12em;cursor:pointer}
@@ -106,6 +107,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 .rules-all .open li{color:var(--heading)}.rules-all .small{font-size:12px}
 [hidden]{display:none!important}
 #escFields input{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:7px;padding:8px 10px 8px 22px;font:inherit}
+.stages{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}.stages span{font-size:11px;font-weight:700;letter-spacing:.5px;padding:5px 10px;border-radius:999px;border:1px solid var(--strong);color:var(--muted)}.stages span.done{color:var(--green);border-color:var(--green)}.stages span.now{color:#111;background:var(--heading);border-color:var(--heading)}
 .mock{position:fixed;right:14px;bottom:12px;font-size:11px;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:5px 10px}
 </style>
 </head>
@@ -121,8 +123,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
 <div class="hdr"><div class="hdr-in">
   <span class="back">← Back</span><span class="logo">FLEETPRO</span><span class="vl"></span>
-  <span class="name">JOHN APPLICANT</span><span class="stat">SUBMITTED</span><span class="meta"><span class="js-roletxt">DRIVER</span> &nbsp; #3</span>
-  <span class="sp"></span><span class="approve">APPROVE</span><span class="reject">REJECT</span>
+  <span class="name">JOHN APPLICANT</span><span class="stat" id="stageTxt">HR APPROVED — DRAFT</span><span class="meta"><span class="js-roletxt">DRIVER</span> &nbsp; #3</span>
+  <span class="sp"></span><span class="approve" id="mainBtn">FINAL APPROVE</span><span class="reject">REJECT</span>
 </div></div>
 
 <div class="page">
@@ -137,6 +139,9 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
   <div class="panel live open">
    <div class="ph" onclick="this.parentElement.classList.toggle('open')"><span class="ic">💰</span><span class="t">Step 5 — Compensation<span class="new">NEW</span></span><span class="ch">▼</span></div>
    <div class="pb">
+      <div class="stages" id="stages"></div>
+      <div class="todo" id="locked" hidden>Compensation opens when HR approves the application (hiring stage 2). The application is still a draft — no Person exists until the final approval.</div>
+      <div id="compBody">
 
       <!-- 1 · PAY TYPE (owner 2026-12-02: three driver types; every other role = Employee) -->
       <div class="step" id="s-type">
@@ -190,8 +195,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
       <div class="step" id="s-sched" hidden>
         <div class="sh"><span class="num">3</span><span class="st">Pay schedule</span><span class="hint">Payroll MASTER §3D</span></div>
         <div class="grid">
-          <div class="f"><label>Hire date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-hire"></div>
-          <div class="f"><label>Start date <span style="color:var(--heading)">· required at Approve</span></label><input type="date" class="js-start" value="2026-11-23"></div>
+          <div class="f"><label>Hire date <span style="color:var(--heading)">· required at final approval</span></label><input type="date" class="js-hire"></div>
+          <div class="f"><label>Start date <span style="color:var(--heading)">· required at final approval</span></label><input type="date" class="js-start" value="2026-11-23"></div>
           <div class="f"><label>Pay frequency</label><select class="js-payfreq"><option value="">Choose…</option><option>Weekly</option><option>Biweekly</option><option>Semi-monthly</option><option>Monthly</option></select></div>
         </div>
         <div class="js-paybox"></div>
@@ -207,13 +212,10 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <div class="f"><label>Vacation pay</label><div class="suf"><input placeholder="4"><span>% of wages</span></div></div>
           <div class="f"><label>Vacation time</label><div class="suf"><input placeholder="2"><span>weeks per year</span></div></div>
           <div class="f"><label>Vacation pay method</label><select><option value="">Choose…</option><option>Accrue — pay when taken</option><option>Pay every pay</option></select></div>
-          <div class="f"><label>TD1 federal claim</label><div class="pre"><span>$</span><input placeholder="basic or amount"></div></div>
-          <div class="f"><label>TD1 provincial claim</label><div class="pre"><span>$</span><input placeholder="basic or amount"></div></div>
-          <div class="f"><label>Extra tax per pay (optional)</label><div class="pre"><span>$</span><input placeholder="0"></div></div>
           <div class="f"><label>CPP</label><select><option>Deduct</option><option>Exempt</option></select></div>
           <div class="f"><label>EI</label><select><option>Deduct</option><option>Exempt</option></select></div>
         </div>
-        <div class="note">SIN and date of birth come from the application (Personal Information and driver's licence) — not entered here.</div>
+        <div class="note">SIN and date of birth come from the application (Personal Information and driver's licence). TD1 claims (basic, dependants, extra tax) come from the person's own TD1 forms sent with the offer — not typed here; none returned = basic personal amount.</div>
         <div class="note">Legal minimums: overtime Ontario 44 h · local cartage 50 h · highway transport 60 h (hours responsible for the truck). Vacation Ontario 4% and 2 weeks (6% and 3 weeks from 5 years) · federal 4% / 6% after 5 years / 8% after 10 years. Lower % or later overtime than the law is refused.</div>
       </div>
 
@@ -225,12 +227,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
           <div class="f"><label>Business number (BN) · from application</label><input value="123456789" disabled></div>
           <div class="f"><label>HST number · from application</label><input value="123456789 RT0001" disabled></div>
         </div>
-        <div class="grid">
-          <div class="f"><label id="acctLbl">Account holder</label><input id="acctName" disabled></div>
-          <div class="f"><label>Institution no.</label><input placeholder="004"></div>
-          <div class="f"><label>Transit no.</label><input placeholder="12345"></div>
-          <div class="f"><label>Account no.</label><input placeholder="1234567"></div>
-        </div>
+        <div class="note"><b id="acctLbl">Bank</b>: filled in by the person on the offer page (optional — no bank = paid by cheque). Account holder: <span id="acctName"></span>.</div>
         <div class="note" id="paytoNote"></div>
       </div>
 
@@ -267,7 +264,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
         </div>
       </div>
 
-      <div class="save" id="saveRow" hidden><span class="dim" style="margin-right:14px;align-self:center">On Approve: agreement PDF is generated and a signing link is sent to the hired person (§3F)</span><b>SAVE COMPENSATION</b></div>
+      </div>
+      <div class="save" id="saveRow" hidden><span class="dim" style="margin-right:14px;align-self:center" id="offerNote">Send offer: one web page goes to the person — agreement to sign (required), TD1 forms and bank form (optional) (§3F)</span><b style="background:var(--surface);color:var(--text);border:1px solid var(--strong);margin-right:8px">SAVE</b><b id="sendBtn">SEND OFFER</b></div>
     
    </div>
   </div>
@@ -275,19 +273,20 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
  <div class="side">
   <h4>Application Status</h4>
-  <div class="kv"><span class="stat">SUBMITTED</span></div>
+  <div class="kv"><span class="stat" id="stageTxt2">HR APPROVED — DRAFT</span></div>
   <div class="kv"><small>APPLICATION ID</small><b>#3</b></div>
   <div class="kv"><small>APPLICATION TYPE</small><b class="js-roletxt">DRIVER</b></div>
   <div class="kv"><small>REQUESTED ROLE</small><b class="js-roletxt">DRIVER</b></div>
   <div class="kv" style="border:1px dashed var(--strong);border-radius:8px;padding:10px">
     <small style="color:var(--heading)">MOCKUP ONLY — preview another application</small>
     <div class="f" style="margin-top:6px"><label>Role</label><select id="mockRole"><option>DRIVER</option><option>DISPATCHER</option><option>MECHANIC</option><option>PAYROLL</option><option>HR</option><option>SAFETY</option><option>OFFICE_ADMIN</option><option>OTHER</option></select></div>
+    <div class="f" style="margin-top:8px"><label>Hiring stage</label><select id="mockStage"><option value="1">1 · Screened (suggestion)</option><option value="2" selected>2 · HR approved — draft</option><option value="3">3 · Offer sent</option><option value="4">4 · Signed</option></select></div>
     <div class="f" style="margin-top:8px" id="mockPickF"><label>Applicant picked</label><select id="mockPick"><option value="payroll">Driver on payroll</option><option value="inc">Driver incorporated / LLC</option><option value="oo">Owner-operator incorporated</option></select></div>
   </div>
   <div class="kv"><small>SOURCE</small><b>invite_link</b></div>
   <div class="kv"><small>CREATED</small><b>Nov 18, 2026, 02:33 a.m.</b></div>
   <div class="kv"><small>SUBMITTED</small><b>Nov 18, 2026, 02:38 a.m.</b></div>
-  <div class="kv"><small>SETUP STATUS</small><b>pending</b></div>
+  <div class="kv"><small>OFFER</small><b id="offerTxt">Draft</b></div>
  </div>
 </div>
 
@@ -305,7 +304,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li><b>Owner-operator:</b> per mile or <b>Company Commission (%)</b>. The company keeps X% of the load's <b>customer rate</b>, not its RC/broker rate. This is the only commission/dispatch/company-fee term. The current code stores the % <i>paid</i>: company keeps 25% → stored 0.75. No separate fee.</li>
     <li>Flat per load and Hybrid are not available; the old code values do not add options to this screen.</li>
     <li>No method, rate or option is preselected by role.</li>
-    <li><b>Save vs Approve:</b> Save never blocks — save partial setup and come back to the application later. Only the green <b>Approve</b> checks that everything required is filled (hire date and start date included) and refuses with a list of what is missing.</li>
+    <li><b>Hiring stages (owner 2026-12-02, Onboarding MASTER §1.0):</b> 1 Screening — hiring admin's approval is a suggestion · 2 HR approves the application — still a draft, no Person; <b>this opens compensation</b> · 3 HR fills compensation and clicks <b>Send offer</b> — one web page to the person: agreement to sign, TD1 forms, bank form · 4 the person <b>signs (required)</b>; TD1 and bank optional · 5 <b>Final approval</b> only after the signature (and any items the company marked required) — creates the Person. Warning if the start date arrives before final. Same stages in Combined and Segmented.</li>
+    <li><b>Save vs Send offer:</b> Save never blocks — save partial setup and come back later. After Send offer the terms are locked; changing them means sending a new offer.</li>
     <li><b>Hire date</b> = the day the hire is agreed. <b>Start date</b> = his first day of work; pay periods, the first payday and vacation-pay anniversaries count from the start date.</li>
   </ul>
 
@@ -375,7 +375,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <li><b>Vacation time:</b> weeks per year (Ontario 2 weeks, 3 weeks from 5 years), next to the vacation pay %. <b>No duplicate entry:</b> name, date of birth (driver's licence) and SIN (Personal Information; required for Driver on payroll / employees — CPP age 18–70, T4, ROE) come from the application and are not typed again here.</li>
     <li><b>Overtime:</b> No overtime / after 40, 44, 50 or 60 h per week; <b>1.5×</b>. Week Mon–Sun. Drivers' hours from the ELD. Admin may pick lower than the law, never higher.</li>
     <li><b>Vacation pay:</b> % of wages, never below the legal minimum (Ontario 4%, 6% from 5 yrs · federal 4/6/8%). Method: Accrue (pay when taken) or Pay every pay (needs written agreement). Unpaid vacation pay goes on the final pay.</li>
-    <li><b>Source deductions:</b> CPP (+CPP2), EI, federal and provincial income tax; employer adds CPP match and EI × 1.4. Collected at hire: province, TD1 federal + provincial claims, CPP/EI exempt, extra tax.</li>
+    <li><b>Source deductions:</b> CPP (+CPP2), EI, federal and provincial income tax; employer adds CPP match and EI × 1.4. Set by HR: province, CPP/EI exempt. <b>TD1 claims and extra tax come from the person's TD1 forms</b> sent with the offer; none returned = basic personal amount.</li>
   </ul>
   <div class="formula">Overtime pay (hourly) = (hours in the week − threshold) × hourly rate × 1.5<br>
   Taxable pay = gross pay + overtime + vacation pay paid out this pay<br>
@@ -391,9 +391,9 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
   <h4>5 · Signed compensation agreement (§3F, TODO.md)</h4>
   <ul>
-    <li>On final approval: a PDF of everything on this screen for that job is generated.</li>
-    <li>Deductions start right away, even before he signs. Terms changed later → new PDF to sign; old ones kept.</li>
-    <li>A link is sent to the hired person to <b>sign digitally</b>; the signed PDF is kept on the Person and with the locked application.</li>
+    <li>On <b>Send offer</b>: a PDF of everything on this screen for that job is generated and a link is sent to the person to <b>sign digitally</b>, with the TD1 and bank forms.</li>
+    <li><b>Signed before final approval</b> — so deductions always have his written authorization (replaces "deductions start before he signs"). Terms changed later → new PDF to sign; old ones kept.</li>
+    <li>The signed PDF is kept with the application and, at final approval, on the Person.</li>
     <li>It is the written authorization for deductions (employees) and the written agreement (owner-operators).</li>
     <li><b>Cash advances are not in the agreement:</b> the driver takes them on the fuel card, they arrive as fuel-card transactions and Payroll deducts them (Fuel + Payroll).</li>
   </ul>
@@ -418,7 +418,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Payday weekday: company setting for employees, per person for owner-operators; biweekly company cycle later</td><td>Payroll MASTER §3D · TODO.md</td></tr>
     <tr><td>Hold list (none/1/2 weeks) for every frequency</td><td>Payroll MASTER §3D</td></tr>
     <tr><td>Bills per month/quarter/year only; quarterly/yearly once on due date; part months only parts inside</td><td>Payroll MASTER §3C</td></tr>
-    <tr><td>Deductions start before signature; changed terms → new PDF to sign</td><td>Payroll MASTER §3F</td></tr>
+    <tr><td><s>Deductions start before signature</s> — replaced 2026-12-02: signed before final approval; changed terms → new PDF to sign</td><td>Payroll MASTER §3F</td></tr>
     <tr><td><s>Only two compensation hiring choices: Company / Owner-Operator</s> — replaced 2026-12-02 for drivers by three driver types (see below); no Flat per Load or Hybrid</td><td>Onboarding MASTER §1.9 · Payroll MASTER §3A</td></tr>
     <tr><td>Tolls, plates, IFTA: payer only at hiring; actual charges (tolls each pay, plates yearly, IFTA quarterly)</td><td>Payroll MASTER §3B rows 3, 7, 8</td></tr>
     <tr><td>IFTA: actual amount each quarter, deducted once after filing (confirmed)</td><td>Payroll MASTER §3B row 8</td></tr>
@@ -439,8 +439,10 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>(2026-12-02) No layover — overtime is used instead</td><td>Payroll MASTER §3E</td></tr>
     <tr><td>(2026-12-02) Fields by pay setup (Employee / Driver Inc./LLC / O/O Inc.) as in the table in section 1; escrow is its own section for all drivers; screen changed to match</td><td>This mockup · People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) No duplicate entry on this screen: name, DOB and SIN come from the application; corporation name, BN and HST number will be collected on the application and shown read-only here</td><td>This mockup · Onboarding MASTER field map</td></tr>
-    <tr><td>(2026-12-02) Screening approval is a suggestion; HR (second eye) gives the final approval. Application: bank fields optional. After final approval the new-hire forms go out (web page or PDF): TD1 federal + provincial (basic, dependants), bank for direct deposit, agreement to sign; HR finishes when they come back. Admin does not type TD1 claims or bank — <b>screen not yet updated</b></td><td>Onboarding MASTER §1.0 · Payroll MASTER §3E</td></tr>
-    <tr><td>(2026-12-02) Open: A — HR fills pay terms before Approve and only the person's forms go out after; or B — compensation form opens only after HR approves</td><td>Onboarding MASTER §1.0</td></tr>
+    <tr><td>(2026-12-02) Screening approval is a suggestion; HR (second eye) gives the final approval. Application: bank fields optional. After final approval the new-hire forms go out (web page or PDF): TD1 federal + provincial (basic, dependants), bank for direct deposit, agreement to sign; HR finishes when they come back. Admin does not type TD1 claims or bank — screen updated</td><td>Onboarding MASTER §1.0 · Payroll MASTER §3E</td></tr>
+    <tr><td>(2026-12-02) <b>B</b>: compensation opens only after HR approves the application (still a draft, no Person); final approval comes after compensation</td><td>Onboarding MASTER §1.0</td></tr>
+    <tr><td>(2026-12-02) Hiring stages, cherry-picked from Frappe HR (offer with status, new hire fills his own forms, company decides what is required before final) and Odoo (signed contract = hired): Screened → HR approved (draft) → Send offer → Signed → Final. Combined takes the same stages (no longer one click). TD1 / bank not required for final (basic amount / cheque); warning if start date passes before final</td><td>Onboarding MASTER §1.0 · Payroll MASTER §3F</td></tr>
+    <tr><td>(2026-12-02) Open: conflict — signed agreement required before final vs Approve check allowing rates/deductions to be ignored</td><td>Onboarding MASTER "Approve check"</td></tr>
     <tr><td>(2026-12-02) Open: ID series and worker-type name for type 2; detailed application form questions for types 2 and 3; payday for Driver Inc./LLC (per person in this mockup)</td><td>People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) Change after hiring: HR picks the effective date, earliest the day after the last pay run (paid or processed); missed amounts as a one-time adjustment on the next pay; old terms kept as history; new agreement to sign</td><td>Payroll MASTER §3A · §3F</td></tr>
   </table>
@@ -630,13 +632,14 @@ function refresh(){
   const corp = u==="inc" || u==="oo";
   show("corp", corp);
   document.getElementById("paytoHint").textContent = corp ? "Paid to his corporation · T4A at year end" : "Paid to him · T4 at year end";
-  document.getElementById("acctLbl").textContent = corp ? "Account holder (the corporation)" : "Account holder (the person)";
-  document.getElementById("acctName").value = corp ? "1234567 Ontario Inc." : "John Applicant";  // name comes from the application, not typed again
-  document.getElementById("paytoNote").innerHTML = corp ? "No CPP, EI or income tax deducted. If the corporation is HST-registered, HST is added on top of his pay, not taken from it. Fees reported on T4A box 048." : "CPP, EI and income tax are deducted (step 4).";
+  document.getElementById("acctLbl").textContent = corp ? "Corporation's bank" : "His bank";
+  document.getElementById("acctName").textContent = corp ? "1234567 Ontario Inc. (from application)" : "John Applicant (from application)";
+  document.getElementById("paytoNote").innerHTML = corp ? "No CPP, EI or income tax deducted. If the corporation is HST-registered, HST is added on top of his pay, not taken from it. Fees reported on T4A box 048." : "CPP, EI and income tax are deducted (employee pay rules).";
   show("s-escrow", paid && isDriver());
   show("s-ded", paid && u==="oo");
   show("saveRow", paid);
-  let n = 0; document.querySelectorAll(".pb > .step").forEach(st=>{ if (!st.hidden) st.querySelector(".num").textContent = ++n; });  // number only what is shown
+  stages();
+  let n = 0; document.querySelectorAll("#compBody > .step").forEach(st=>{ if (!st.hidden) st.querySelector(".num").textContent = ++n; });  // number only what is shown
   const pb = document.querySelector("#s-sched .paybox"); if (pb){ const box = pb.parentElement; box.innerHTML = payboxHTML(state.freq); const nb = box.querySelector(".paybox"); if (nb) firstPayday(nb); }
 }
 document.querySelectorAll(".chips").forEach(g=>{
@@ -648,6 +651,29 @@ document.querySelectorAll(".chips").forEach(g=>{
     refresh();
   });
 });
+/* Hiring stages (Onboarding MASTER §1.0, owner 2026-12-02): 1 screening = suggestion · 2 HR approves application (draft, compensation opens)
+   · 3 Send offer (agreement + TD1 + bank form) · 4 signed · 5 final approval creates the Person. Final only after signature. */
+state.stage = 2;
+const STAGES = ["Screened","HR approved — draft","Offer sent","Signed","Final"];
+function stages(){
+  document.getElementById("stages").innerHTML = STAGES.map((t,i)=>`<span class="${i+1<state.stage?'done':(i+1===state.stage?'now':'')}">${i+1} · ${t}</span>`).join("");
+  document.getElementById("stageTxt").textContent = ["SCREENED — SUGGESTION","HR APPROVED — DRAFT","OFFER SENT","SIGNED"][state.stage-1];
+  document.getElementById("stageTxt2").textContent = document.getElementById("stageTxt").textContent;
+  document.getElementById("offerTxt").textContent = ["—","Draft","Sent — waiting for signature","Signed"][state.stage-1];
+  const btn = document.getElementById("mainBtn");
+  btn.textContent = state.stage===1 ? "APPROVE APPLICATION" : "FINAL APPROVE";
+  btn.classList.toggle("off", state.stage===2 || state.stage===3);
+  btn.title = state.stage<4 && state.stage>1 ? "Allowed after the agreement is signed" : "";
+  show("locked", state.stage===1); show("compBody", state.stage>1);
+  const ro = state.stage>=3;  // offer sent: terms locked (changing them = new offer)
+  document.querySelectorAll("#compBody input,#compBody select").forEach(x=>{ if(!x.dataset.ro0) x.dataset.ro0 = x.disabled?"1":"0"; x.disabled = ro || x.dataset.ro0==="1"; });
+  document.getElementById("compBody").style.pointerEvents = ro ? "none" : "";
+  document.getElementById("sendBtn").textContent = ro ? "OFFER SENT" : "SEND OFFER";
+  document.getElementById("offerNote").textContent = ro ? (state.stage===3 ? "Waiting for his signature. TD1 and bank are optional. Changing terms = send a new offer." : "Signed. Final approval is allowed.") : "Send offer: one web page goes to the person — agreement to sign (required), TD1 forms and bank form (optional) (§3F)";
+  if (state.stage===1) show("saveRow", false);
+}
+document.getElementById("mockStage").addEventListener("change", e=>{ state.stage = +e.target.value; refresh(); });
+document.getElementById("sendBtn").addEventListener("click", ()=>{ if (state.stage===2){ state.stage = 3; document.getElementById("mockStage").value = "3"; refresh(); } });
 document.getElementById("mockRole").addEventListener("change", e=>{ state.role = e.target.value; state.hire = isDriver() ? state.pick : ""; state.pay = ""; refresh(); });
 document.getElementById("mockPick").addEventListener("change", e=>{ state.pick = e.target.value; state.hire = state.pick; state.pay = ""; refresh(); });
 /* Escrow — same split rule as recurring bills (§3C); stops when the total is reached */
