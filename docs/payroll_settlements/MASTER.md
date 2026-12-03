@@ -28,7 +28,7 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 - **Finalized means closed:** a finalized pay run / settlement is never silently changed; corrections are new, traceable entries. Finalizing and paying are separate steps.
 - Who may edit pay-related values comes later via RBAC ([`../rbac/MASTER.md`](../rbac/MASTER.md)).
 
-**Open (owner):** blank customer rate — copy the broker rate on save (today's code) or leave empty meaning "same as broker" (load_trip MASTER §18).
+**Decided (owner 2026-12-02):** customer rate is required and entered by a person; it is never copied from the broker/RC rate (load_trip MASTER, rates).
 
 ---
 

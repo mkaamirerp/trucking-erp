@@ -76,7 +76,7 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 
 - **Broker rate (`rate`)** = what **we bill the broker**. It comes from the rate con and **cannot be changed without a new rate con** (Upload Revised RC, §0.6), because the invoice goes to the broker or factoring company with the POD and the RC.
 - **Customer rate (`customer_rate`)** = what **we pay the owner-operator, or sell the load for to another company**. This is the settlement / resale rate; there is no separate settlement-rate field. The difference between the two is company profit.
-- Today: if `customer_rate` is blank on Create/Save while `rate` is set, the RC rate is stored in both; an explicit value (including 0) is kept.
+- **Owner rule (2026-12-02): customer rate is required and entered by a person.** On the first parse of a rate confirmation `customer_rate` is **empty**; the parser and the RC rate never fill it. The person processing the load must enter it; saving without it is an **error**. Later it can be changed but never cleared. Code today still copies the RC rate into a blank `customer_rate` (`_fill_customer_rate_from_rc`); removing that is an open work-order item (`docs/owner_instructions/2026-12-02-good-base-work-order.md`).
 
 ### 0.6 Rate-con PDFs and revisions
 
@@ -1544,7 +1544,7 @@ If a retained parser or payroll doc conflicts with this master on Load/Trip sema
 5. Shared LTL Trip cost allocation formula.
 6. True one-Load concurrent quantity split (future).
 7. Assign & Send product home (Trip-only vs Load shortcut).
-8. **Blank customer rate:** copy the broker rate into `customer_rate` on save (today's code) **or** leave it empty meaning "same as broker rate" (older payroll note)? Same money either way; pick one before Payroll.
+8. **Blank customer rate: DECIDED 2026-12-02** — neither option: customer rate is required and entered by a person (§ rates above).
 
 ---
 
