@@ -25,3 +25,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-02-gr6-plan-owner-answers.md | people/HR, GR-6 | DECIDED 2026-12-02: answers to GR-6 plan Q1-Q8 recorded in docs/people/MASTER.md §1A and GR-2. Implementation NOT started (order: AGY fixes + GR-6 names, then tables, then Payroll). |
 | 2026-12-02-good-base-work-order.md | AGY P1 + GR-6 | OPEN 2026-12-02: 11-item Step 1 list, one item at a time, basic tests only; status per item inside the file. |
 | 2026-12-03-item1-audit-writer.md | AGY P1-09 | DONE 2026-12-03 (9df3e4fa): changes 1-2 and both new tests pass on demo. Issue 26 file: 1 updated test passes; the other updated one is NOT verified (9 tests in that file fail at create_load). |
+| 2026-12-03-item1b-audit-flush-issue26.md | AGY P1-09 follow-up | PARTIAL 2026-12-03 (859ca2b3): Part A DONE; Part B DONE (all tests run past create_load); basic test NOT all passing (22/23: cleared customer_rate is refilled from rate). |

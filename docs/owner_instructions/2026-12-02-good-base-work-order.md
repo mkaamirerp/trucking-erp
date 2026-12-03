@@ -15,6 +15,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | # | Item | Source | Status |
 |---|---|---|---|
 | 1 | Audit write must never undo the business change (savepoint for best-effort writes; no rollback of the caller's work; delete unused `app/utils/audit.py`) | P1-09 | DONE 2026-12-03 (9df3e4fa) |
+| 1b | Flush the caller's changes before the audit savepoint; repair the stale Issue 26 tests | follow-up to item 1 | PARTIAL 2026-12-03 (859ca2b3): code and repairs done; 22 of 23 tests pass; owner decision on test_audit_accuracy_matrix |
 | 2 | One audit trail: consolidate on `audit_events`, drop unused `audit_log`, stop dual writes to `tenant_audit_logs`, append-only, audit on hiring/compensation/work-detail writes | P1-10 | OPEN |
 | 3 | Database safety: company ID in every link, one role per person once; model = database (defaults, constraints, timezones) — check first what the 2026-11-21 cleanup already fixed | P1-11, P1-12 | OPEN |
 | 4 | Approved application's compensation cannot be edited | P1-04 | OPEN |
