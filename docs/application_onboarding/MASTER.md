@@ -21,14 +21,29 @@
    - **A role must be assigned.** Without an assigned role the application cannot be approved or move to the next step.
    - **Combined mode:** the hiring admin does everything in Onboarding, going through the **hiring stages below** (at least two clicks: approve the application, then final approval after the signed offer). The final approval moves the person to People as **ACTIVE** with the assigned role.
    - **Segmented mode:** the hiring admin only checks the application and clicks **Approve**. **Nothing goes to People on that click** and no Person exists. The application moves to HR. On the People page (which is the HR page for now) it is **not** listed under All users: it appears under a **New hire** menu with a card "waiting for HR". A different HR admin finishes the work there through the **hiring stages below**: approves the application (draft), compensation, Send offer, and what is **assigned** (ELD, truck, trailer, computer, or any other device; assets are still being worked on). When the HR admin gives the **final approval**, the person becomes part of People as **ACTIVE** with the assigned role and disappears from New hire. The application stays in Onboarding as **history** (locked).
-   - **Hiring stages (owner 2026-12-02; cherry-picked from Frappe HR job offer / employee onboarding and Odoo "Contract Signed" = hired). Same stages in Combined and Segmented; replaces "one click, final".**
-     1. **Screening:** the hiring admin approves — a **suggestion, not an approval**.
-     2. **HR approves the application** — HR is the second eye. The application is still a **draft**: no Person. This approval **opens the compensation form** (owner choice B).
-     3. **HR fills compensation and clicks Send offer.** One web page goes to the person: the **compensation agreement to sign**, the **TD1 forms** (federal and provincial: basic personal amount, dependants) and the **bank form** for direct deposit. Offer status: Draft → Sent → Signed.
-     4. **The person signs the agreement (required)** and fills TD1 and bank (**not required**: no TD1 = basic personal amount is used; no bank = paid by cheque). HR does not type TD1 claims or bank.
-     5. **Final approval** is allowed once the agreement is **signed** and any items the company marked as **required before final** are done. Only this creates the Person.
-     6. **Warning** when the start date arrives and the hire is not final yet (he cannot be dispatched or paid before).
-     - The application form asks only the basics; bank fields exist there but are optional.
+   - **Hiring stages (owner 2026-12-02, names refined 2026-12-03 from the GPT review the owner agreed; cherry-picked from Frappe HR job offer / employee onboarding and Odoo "Contract Signed" = hired). Same workflow in Combined and Segmented — only the responsible admin changes (replaces "one click, final").**
+     1. **Application received** — the applicant submits the role-specific application.
+     2. **Screening completed** — the hiring admin **recommends** the applicant (a suggestion, not an approval).
+     3. **Application approved** — HR (the second eye) approves and authorizes compensation preparation. Still a **draft**: no Person. This **opens the compensation form** (owner choice B).
+     4. **Offer prepared** — HR fills employment terms, rates, deductions and conditions.
+     5. **Offer sent** — one web page goes to the person with **three separate documents**: the **employment or service agreement** (to sign), the **tax forms** (TD1 federal and provincial), the **direct deposit form**.
+     6. **Offer accepted** — the person **signs** the agreement (required). TD1 and bank are **not required** (no TD1 = basic personal amount; no bank = cheque).
+     7. **Final approval — Hired** — only after the signature and any items the company marked required before final. Creates the Person, the employment record, the Employee ID and the approved compensation.
+   - **Offer statuses:** Draft, Sent, Accepted, Declined, Withdrawn, Expired, Superseded. HR can **withdraw** a sent offer, revise the terms and send a **new** offer (the old one becomes Superseded) — e.g. the driver asks for $0.65 instead of $0.60. **A declined offer does not reject the application.**
+   - **Each stage checks only what it needs to move on:**
+
+     | Information | Application approved | Offer sent | Final — Hired |
+     |---|---|---|---|
+     | Identity | Required | — | Verified |
+     | Occupational role, pay type (driver type / employee) | Required | — | — |
+     | Rates, pay frequency, deductions, start date | — | Required | Signed / confirmed |
+     | Signed agreement | — | — | Required |
+     | Bank | Optional | Optional | Optional |
+     | TD1 | — | Requested | Basic amount if not returned |
+     | Equipment, training, safety clearance | — | — | Separate operational process |
+
+   - **Hired is not ready to work.** After final approval the person is **Hired**; then **Awaiting start** (start date not reached), **Not ready for work** (operational requirements missing: equipment, training, safety clearance, computer, login) or **Ready for work** (start date reached and requirements met). Hiring, system access and operational eligibility stay separate (see item 6). Dispatch assigns loads only to Ready for work.
+   - The application form asks only the basics; bank fields exist there but are optional.
    - **Known bug (owner 2026-11-20):** the small compensation that exists is not shown anywhere, neither in Onboarding nor in People.
 
 1. **One onboarding for all 8 roles** (`DRIVER`, `DISPATCHER`, `HR`, `MECHANIC`, `PAYROLL`, `SAFETY`, `OFFICE_ADMIN`, `OTHER`). Every rule in this file applies to every role; no role shapes the workflow. Owner-operator is **not** a role (it is `employment_relationship_type` on `people`).

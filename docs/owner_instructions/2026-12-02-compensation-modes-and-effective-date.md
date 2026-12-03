@@ -85,3 +85,13 @@ Recorded as:
 16. B: compensation opens only after HR approves the application; the application is still a draft (no Person); final approval comes after compensation.
 17. Hiring stages (Frappe HR + Odoo cherry-pick): Screened → HR approved (draft) → Send offer (agreement + TD1 + bank form) → Signed (required) → Final (creates Person). TD1/bank not required for final. Warning if start date passes before final. Combined goes through the same stages (replaces one click). "Deductions before signature" superseded.
 Open: conflict with "Approve check" (ignore rates/deductions at final) — owner to decide.
+
+## 2026-12-03 — GPT review of the hiring design (verbatim owner reply)
+
+> I agree what we discuss is correct gpt is not aware of it but what you like you can update it he had some good sugestions agreed
+
+(The owner pasted a GPT review; the owner's agreement covers the points Claude recommended taking.)
+
+Recorded as:
+18. Taken: 7 stage names; offer statuses (Draft, Sent, Accepted, Declined, Withdrawn, Expired, Superseded) with withdraw/revise, declined ≠ rejected; checks per stage; Hired vs Awaiting start / Not ready / Ready for work; three separate documents (bank change needs no new agreement, rate change does); current/upcoming/previous agreements on the Person; fields driven by independent factors in code.
+19. Not taken (kept as decided): new Employee ID when the employment type changes; Driver Inc./LLC stays a type; one corporation with several people/trucks deferred with Payroll MASTER §3B row 12.
