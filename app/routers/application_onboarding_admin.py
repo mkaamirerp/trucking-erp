@@ -8,7 +8,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, field_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,18 +43,8 @@ router = APIRouter(
 )
 
 
-def _phone_digits(raw: str | None) -> str:
-    d = "".join(ch for ch in (raw or "") if ch.isdigit())
-    return d[-10:] if len(d) >= 10 else ""
-
-
-def _sql_phone_last10(col):
-    return func.right(func.regexp_replace(col, "[^0-9]", "", "g"), 10)
-
-
 class InviteCheckRequest(BaseModel):
     email: str | None = None
-    phone: str | None = None
 
 
 class InviteCheckPerson(BaseModel):
@@ -144,97 +134,77 @@ async def _similar_email(db: AsyncSession, tenant_id: int, em: str) -> InviteChe
     return None
 
 
-async def _invite_lookup(
-    db: AsyncSession, tenant_id: int, email: str | None, phone: str | None
-) -> InviteCheckResponse:
+async def _invite_lookup(db: AsyncSession, tenant_id: int, email: str | None) -> InviteCheckResponse:
+    """Who or what already uses this email. Phone is a contact field only and never identifies a duplicate."""
     em = normalize_auth_email(email) if (email or "").strip() else None
-    ph = _phone_digits(phone)
-    if not em and not ph:
+    if not em:
         return InviteCheckResponse(result="clear")
 
-    person_match: list = []
-    if em:
-        person_match.append(func.lower(func.trim(Person.email)) == em)
-    if ph:
-        for col in (Person.phone, Person.mobile_phone, Person.home_phone, Person.work_phone):
-            person_match.append(_sql_phone_last10(col) == ph)
-    if person_match:
-        person = await db.scalar(
-            select(Person)
-            .where(Person.tenant_id == tenant_id, or_(*person_match))
-            .order_by(Person.id.asc())
-            .limit(1)
+    person = await db.scalar(
+        select(Person)
+        .where(Person.tenant_id == tenant_id, func.lower(func.trim(Person.email)) == em)
+        .order_by(Person.id.asc())
+        .limit(1)
+    )
+    if person is not None:
+        st = str(person.status)
+        p = InviteCheckPerson(
+            id=int(person.id),
+            name=f"{person.first_name or ''} {person.last_name or ''}".strip(),
+            employee_number=person.employee_number,
+            status=st,
+            termination_date=person.termination_date.isoformat() if person.termination_date else None,
         )
-        if person is not None:
-            st = str(person.status)
-            p = InviteCheckPerson(
-                id=int(person.id),
-                name=f"{person.first_name or ''} {person.last_name or ''}".strip(),
-                employee_number=person.employee_number,
-                status=st,
-                termination_date=person.termination_date.isoformat() if person.termination_date else None,
+        if st in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED):
+            # Also report the person's own open application, so the warning is not hiding it.
+            own_app_match = [PersonApplication.person_id == int(person.id)]
+            own_app_match.append(func.lower(func.trim(PersonApplication.intake_payload["email"].astext)) == em)
+            person_open_app = await db.scalar(
+                select(PersonApplication)
+                .where(
+                    PersonApplication.tenant_id == tenant_id,
+                    PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
+                    or_(*own_app_match),
+                )
+                .order_by(PersonApplication.id.desc())
+                .limit(1)
             )
-            if st in (PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED):
-                # Also report the person's own open application, so the warning is not hiding it.
-                own_app_match = [PersonApplication.person_id == int(person.id)]
-                if em:
-                    own_app_match.append(
-                        func.lower(func.trim(PersonApplication.intake_payload["email"].astext)) == em
-                    )
-                if ph:
-                    own_app_match.append(_sql_phone_last10(PersonApplication.intake_payload["phone"].astext) == ph)
-                person_open_app = await db.scalar(
-                    select(PersonApplication)
-                    .where(
-                        PersonApplication.tenant_id == tenant_id,
-                        PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
-                        or_(*own_app_match),
-                    )
-                    .order_by(PersonApplication.id.desc())
-                    .limit(1)
+            return InviteCheckResponse(
+                result="active_person",
+                person=p,
+                application=_app_brief(person_open_app) if person_open_app is not None else None,
+            )
+        if st == PEOPLE_STATUS_DISABLED:
+            open_rehire = await db.scalar(
+                select(PersonApplication)
+                .where(
+                    PersonApplication.tenant_id == tenant_id,
+                    PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
+                    PersonApplication.intake_payload["rehire_person_id"].astext == str(person.id),
                 )
+                .order_by(PersonApplication.id.desc())
+                .limit(1)
+            )
+            if open_rehire is not None:
                 return InviteCheckResponse(
-                    result="active_person",
-                    person=p,
-                    application=_app_brief(person_open_app) if person_open_app is not None else None,
+                    result="open_application", person=p, application=_app_brief(open_rehire)
                 )
-            if st == PEOPLE_STATUS_DISABLED:
-                open_rehire = await db.scalar(
-                    select(PersonApplication)
-                    .where(
-                        PersonApplication.tenant_id == tenant_id,
-                        PersonApplication.status.in_(("DRAFT", "SUBMITTED")),
-                        PersonApplication.intake_payload["rehire_person_id"].astext == str(person.id),
-                    )
-                    .order_by(PersonApplication.id.desc())
-                    .limit(1)
-                )
-                if open_rehire is not None:
-                    return InviteCheckResponse(
-                        result="open_application", person=p, application=_app_brief(open_rehire)
-                    )
-                return InviteCheckResponse(result="former_person", person=p)
+            return InviteCheckResponse(result="former_person", person=p)
 
-    if em:
-        # A login account whose email differs from the person's own email (every login belongs to a person).
-        login_person = await db.scalar(
-            select(Person)
-            .join(TenantUser, TenantUser.person_id == Person.id)
-            .where(TenantUser.tenant_id == tenant_id, TenantUser.email_norm == em)
-            .limit(1)
-        )
-        if login_person is not None:
-            return InviteCheckResponse(result="login_exists", person=_person_brief(login_person))
+    # A login account whose email differs from the person's own email (every login belongs to a person).
+    login_person = await db.scalar(
+        select(Person)
+        .join(TenantUser, TenantUser.person_id == Person.id)
+        .where(TenantUser.tenant_id == tenant_id, TenantUser.email_norm == em)
+        .limit(1)
+    )
+    if login_person is not None:
+        return InviteCheckResponse(result="login_exists", person=_person_brief(login_person))
 
-    app_match: list = []
-    if em:
-        app_match.append(func.lower(func.trim(PersonApplication.intake_payload["email"].astext)) == em)
-    if ph:
-        app_match.append(_sql_phone_last10(PersonApplication.intake_payload["phone"].astext) == ph)
-    if not app_match:
-        return InviteCheckResponse(result="clear")
-
-    base = select(PersonApplication).where(PersonApplication.tenant_id == tenant_id, or_(*app_match))
+    base = select(PersonApplication).where(
+        PersonApplication.tenant_id == tenant_id,
+        func.lower(func.trim(PersonApplication.intake_payload["email"].astext)) == em,
+    )
 
     open_app = await db.scalar(
         base.where(PersonApplication.status.in_(("DRAFT", "SUBMITTED")))
@@ -252,7 +222,7 @@ async def _invite_lookup(
     if rejected is not None:
         return InviteCheckResponse(result="rejected_application", application=_app_brief(rejected))
 
-    return InviteCheckResponse(result="clear", suggestion=await _similar_email(db, tenant_id, em) if em else None)
+    return InviteCheckResponse(result="clear", suggestion=await _similar_email(db, tenant_id, em))
 
 
 @router.post("/invite-check", response_model=InviteCheckResponse)
@@ -264,20 +234,22 @@ async def invite_check(
 ):
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
-    return await _invite_lookup(db, tenant_id, body.email, body.phone)
+    return await _invite_lookup(db, tenant_id, body.email)
 
 
 class InviteLinkRequest(BaseModel):
-    """At least one of email or phone required. application_type required (controls form/workflow)."""
-    email: str | None = None
+    """Invites go by email only; phone is optional and stored as contact. application_type controls form/workflow."""
+    email: str
     phone: str | None = None
     application_type: str = "DRIVER"
 
-    @model_validator(mode="after")
-    def require_email_or_phone(self):
-        if not (self.email or self.phone):
-            raise ValueError("Provide at least one of email or phone.")
-        return self
+    @field_validator("email")
+    @classmethod
+    def validate_email_present(cls, v: str) -> str:
+        v = (v or "").strip()
+        if not v:
+            raise ValueError("Email is required: invites are sent by email only.")
+        return v
 
     @field_validator("application_type")
     @classmethod
@@ -379,7 +351,7 @@ async def create_invite_link(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
 
-    found = await _invite_lookup(db, tenant_id, body.email, body.phone)
+    found = await _invite_lookup(db, tenant_id, body.email)
     if found.result in ("active_person", "login_exists", "open_application", "rejected_application"):
         raise HTTPException(status_code=409, detail=found.model_dump())
     rehire_person_id = found.person.id if found.result == "former_person" and found.person else None

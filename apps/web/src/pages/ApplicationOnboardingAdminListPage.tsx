@@ -382,8 +382,7 @@ export default function ApplicationOnboardingAdminListPage() {
   useEffect(() => {
     if (!inviteModalOpen || inviteLink) return;
     const email = inviteEmail.trim();
-    const phone = invitePhone.trim();
-    if (!email && !phone) {
+    if (!email) {
       setInviteCheckResult(null);
       setInviteCheckLoading(false);
       return;
@@ -393,7 +392,7 @@ export default function ApplicationOnboardingAdminListPage() {
       void (async () => {
         setInviteCheckLoading(true);
         try {
-          const r = await inviteCheck({ email: email || null, phone: phone || null });
+          const r = await inviteCheck({ email });
           if (!cancelled) {
             setInviteCheckResult(r);
             setInviteError(null);
@@ -413,7 +412,7 @@ export default function ApplicationOnboardingAdminListPage() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [inviteEmail, invitePhone, inviteModalOpen, inviteLink]);
+  }, [inviteEmail, inviteModalOpen, inviteLink]);
 
   useEffect(() => {
     if (!pageToast) return;
@@ -422,7 +421,7 @@ export default function ApplicationOnboardingAdminListPage() {
   }, [pageToast]);
 
   const canGenerateInvite =
-    (!!inviteEmail.trim() || !!invitePhone.trim()) &&
+    !!inviteEmail.trim() &&
     (!inviteCheckResult || inviteCheckResult.result === "clear" || inviteCheckResult.result === "former_person");
 
   const generateButtonLabel =
@@ -431,8 +430,8 @@ export default function ApplicationOnboardingAdminListPage() {
   const handleGenerateLink = async () => {
     const email = inviteEmail.trim() || null;
     const phone = invitePhone.trim() || null;
-    if (!email && !phone) {
-      setInviteError("Enter an email or phone number to send the link to.");
+    if (!email) {
+      setInviteError("Enter the email address to send the link to.");
       return;
     }
     if (!inviteApplicationType || !APPLICATION_TYPES.includes(inviteApplicationType as (typeof APPLICATION_TYPES)[number])) {
@@ -701,7 +700,7 @@ export default function ApplicationOnboardingAdminListPage() {
             <div className="w-full max-w-md rounded-2xl border border-[#242840] bg-[var(--trk-surface)] shadow-2xl">
               <div className="border-b border-[var(--trk-border)] px-5 py-4">
                 <h3 className="font-['Barlow_Condensed'] text-2xl font-bold tracking-wide text-[var(--trk-text)]">Generate invite link</h3>
-                <p className="text-sm text-[var(--trk-text-muted)]">Enter email or phone to send the link to.</p>
+                <p className="text-sm text-[var(--trk-text-muted)]">Enter the email to send the link to. Phone is optional contact information.</p>
               </div>
               <div className="space-y-4 px-5 py-5">
               <div>

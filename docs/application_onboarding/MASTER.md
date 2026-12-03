@@ -38,6 +38,10 @@
 
 ---
 
+### Owner rules 2026-12-03 (hiring edge cases)
+- **Invites are sent by email only.** No phone/SMS invites (cost and spam). Phone may be collected as a contact field, never as the way to invite or to identify a duplicate.
+- **Employee ID gaps are acceptable only when approval fails at the final save**, never because of a validation failure.
+
 ## 2. Built flow (code today)
 
 Routes: `app/routers/application_onboarding.py` (`/api/v1/application-onboarding`) and `app/routers/application_onboarding_admin.py` (`/api/v1/admin/onboarding`). Every admin route needs tenant admin (`require_tenant_admin`).

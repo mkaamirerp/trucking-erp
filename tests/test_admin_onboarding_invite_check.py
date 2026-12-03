@@ -17,21 +17,13 @@ from app.routers.application_onboarding_admin import (
     InviteLinkRequest,
     RejectAgainRequest,
     _invite_lookup,
-    _phone_digits,
 )
-
-
-def test_phone_digits_last_ten() -> None:
-    assert _phone_digits("(519) 555-0142") == "5195550142"
-    assert _phone_digits("+1 519 555 0142") == "5195550142"
-    assert _phone_digits("5550142") == ""
-    assert _phone_digits(None) == ""
 
 
 @pytest.mark.asyncio
 async def test_invite_lookup_clear_empty() -> None:
     db = AsyncMock()
-    r = await _invite_lookup(db, 1, None, None)
+    r = await _invite_lookup(db, 1, None)
     assert r.result == "clear"
     db.scalar.assert_not_called()
 
@@ -48,7 +40,7 @@ async def test_invite_lookup_active_person_blocks_apps() -> None:
     )
     db = AsyncMock()
     db.scalar = AsyncMock(side_effect=[person, None])  # person, then the person's open application (none)
-    r = await _invite_lookup(db, 1, "ada@example.com", None)
+    r = await _invite_lookup(db, 1, "ada@example.com")
     assert r.result == "active_person"
     assert r.person is not None
     assert r.person.id == 7
@@ -68,7 +60,7 @@ async def test_invite_lookup_former_person() -> None:
     )
     db = AsyncMock()
     db.scalar = AsyncMock(side_effect=[person, None])
-    r = await _invite_lookup(db, 1, "bob@example.com", None)
+    r = await _invite_lookup(db, 1, "bob@example.com")
     assert r.result == "former_person"
     assert r.person is not None
     assert r.person.termination_date == "2024-06-01"
@@ -94,7 +86,7 @@ async def test_invite_lookup_disabled_with_open_rehire_application() -> None:
     )
     db = AsyncMock()
     db.scalar = AsyncMock(side_effect=[person, open_rehire])
-    r = await _invite_lookup(db, 1, "bob@example.com", None)
+    r = await _invite_lookup(db, 1, "bob@example.com")
     assert r.result == "open_application"
     assert r.person is not None
     assert r.person.id == 3
@@ -159,7 +151,7 @@ async def test_invite_lookup_open_application() -> None:
 
     db = AsyncMock()
     db.scalar = AsyncMock(side_effect=_scalar)
-    r = await _invite_lookup(db, 1, "new@example.com", None)
+    r = await _invite_lookup(db, 1, "new@example.com")
     assert r.result == "open_application"
     assert r.application is not None
     assert r.application.id == 55
@@ -178,7 +170,7 @@ async def test_invite_lookup_person_precedence_over_application() -> None:
     )
     db = AsyncMock()
     db.scalar = AsyncMock(side_effect=[person, None])
-    r = await _invite_lookup(db, 1, "pat@example.com", "5195550142")
+    r = await _invite_lookup(db, 1, "pat@example.com")
     assert r.result == "active_person"
     assert db.scalar.await_count == 2
 
@@ -207,7 +199,7 @@ async def test_active_person_also_reports_their_open_application() -> None:
     open_app = SimpleNamespace(id=3, status="SUBMITTED", rejection_reason=None, reviewed_at=None, submitted_at=None)
     db = AsyncMock()
     db.scalar = AsyncMock(side_effect=[_person(), open_app])
-    r = await _invite_lookup(db, 1, "attiaaamir@gmail.com", None)
+    r = await _invite_lookup(db, 1, "attiaaamir@gmail.com")
     assert r.result == "active_person"
     assert r.person is not None and r.person.employee_number is None
     assert r.application is not None and r.application.id == 3 and r.application.status == "SUBMITTED"
@@ -218,7 +210,7 @@ async def test_login_email_different_from_person_email_is_caught() -> None:
     db = AsyncMock()
     # no person by email/phone, then the login join finds the person
     db.scalar = AsyncMock(side_effect=[None, _person(id=9, employee_number=12)])
-    r = await _invite_lookup(db, 1, "login.only@example.com", None)
+    r = await _invite_lookup(db, 1, "login.only@example.com")
     assert r.result == "login_exists"
     assert r.person is not None and r.person.id == 9 and r.person.employee_number == 12
 
@@ -260,7 +252,7 @@ async def test_clear_result_suggests_a_one_typo_neighbour() -> None:
     db = AsyncMock()
     db.scalar = AsyncMock(return_value=None)  # no person, no login, no application
     db.execute = AsyncMock(side_effect=[_rows("elena@example.com"), _rows(), _rows("attiaaamir@gmail.com")])
-    r = await _invite_lookup(db, 1, "attiaamir@gmail.com", None)
+    r = await _invite_lookup(db, 1, "attiaamir@gmail.com")
     assert r.result == "clear"
     assert r.suggestion is not None
     assert r.suggestion.email == "attiaaamir@gmail.com" and r.suggestion.source == "application"
@@ -273,5 +265,5 @@ async def test_clear_result_without_neighbour_has_no_suggestion() -> None:
     db = AsyncMock()
     db.scalar = AsyncMock(return_value=None)
     db.execute = AsyncMock(return_value=res)
-    r = await _invite_lookup(db, 1, "brand.new@example.com", None)
+    r = await _invite_lookup(db, 1, "brand.new@example.com")
     assert r.result == "clear" and r.suggestion is None

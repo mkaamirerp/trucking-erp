@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import logging
 from datetime import date, datetime, timezone
 from typing import Any
 from sqlalchemy import select
@@ -13,6 +14,9 @@ from app.models.person_application import PersonApplication
 from app.schemas.people_directory import LinkedPersonApplicationSummary
 from app.services.people_directory.approval import OnboardingDocumentPromotionError, _INTAKE_TAX_SECRET_KEYS, _coerce_optional_date, intake_payload_scalar, workflow_intake_dict
 from app.services.people_directory.audit import write_people_patch_audit
+
+
+logger = logging.getLogger(__name__)
 
 
 def _file_meta_matches(meta: dict, file_id: str) -> bool:
@@ -186,15 +190,20 @@ async def promote_people_documents_from_application(
     person: Person,
     app: PersonApplication,
     actor_user_id: int,
+    written: list[tuple[str, str, str]] | None = None,
 ) -> dict[str, Any]:
     """Copy intake document slots and licence scans onto ``people_documents`` (first approve only).
 
     If any required storage object is missing or copy fails, raises ``OnboardingDocumentPromotionError``.
+    Every durable file this call creates is appended to ``written`` as (key, module, tenant_slug), so the caller can
+    delete them if the approval does not commit.
     """
+    written = [] if written is None else written
     from app.core.storage import (
         StorageKeyError,
         applicant_blob_exists,
         copy_storage_blob_to_person_document,
+        get_durable_storage,
         promote_applicant_blob_to_durable,
     )
 
@@ -281,6 +290,7 @@ async def promote_people_documents_from_application(
         if not storage_key:
             continue
         filename_hint = str(slot.get("original_filename") or f"{doc_type}.pdf")
+        existed = get_durable_storage().exists(storage_key, source_module, tenant_slug)
         try:
             durable_app = await promote_applicant_blob_to_durable(
                 storage_key=storage_key,
@@ -303,6 +313,8 @@ async def promote_people_documents_from_application(
                 ]
             ) from exc
 
+        if not existed:  # never delete a file that was there before this approval
+            written.append((durable_app.storage_key, source_module, tenant_slug))
         application_storage_by_doc_type[f"{doc_type}:{storage_key}"] = {
             "storage_key": durable_app.storage_key,
             "storage_module": source_module,
@@ -347,7 +359,7 @@ async def promote_people_documents_from_application(
                 }
             continue
 
-        from app.models.people_document import REVIEW_STATUS_ACCEPTED
+        from app.models.people_document import REVIEW_STATUS_ACCEPTED, REVIEW_STATUS_UPLOADED
 
         review_status, reviewed_at, reviewed_by = _review_status_from_intake_slot(slot)
         if review_status == REVIEW_STATUS_ACCEPTED:
@@ -410,6 +422,7 @@ async def promote_people_documents_from_application(
                 ]
             ) from exc
 
+        written.append((stored.storage_key, "people_docs", tenant_slug))
         db.add(
             PeopleDocumentFile(
                 tenant_id=tenant_id,
@@ -450,6 +463,17 @@ async def promote_people_documents_from_application(
         "application_storage_by_doc_type": application_storage_by_doc_type,
         "staging_cleanup": staging_cleanup,
     }
+
+
+def delete_written_durable_files(written: list[tuple[str, str, str]]) -> None:
+    """Remove the files an approval created when it did not commit. A delete failure must not hide the real error."""
+    from app.core.storage import get_durable_storage
+
+    for storage_key, module, tenant_slug in written:
+        try:
+            get_durable_storage().delete(storage_key, module, tenant_slug)
+        except Exception:
+            logger.exception("approval_file_cleanup_failed module=%s key=%s", module, storage_key)
 
 
 def _apply_people_storage_to_intake_snapshot(

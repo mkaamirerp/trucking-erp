@@ -35,7 +35,7 @@ from app.core.storage import (
 
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant, require_tenant_slug
-from app.deps.tenant_db import get_tenant_db
+from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.platform import PlatformTenant
 from app.models.person import Person, PersonRole
@@ -96,16 +96,14 @@ from app.services.person_application_onboarding import (
     get_person_setup_ui_mode,
     is_driver_driver_person_application,
     reconcile_person_application_lanes_for_tenant_ui_mode,
-    set_lane_after_manager_approve,
     set_rejected_lane,
     set_submitted_lane_on_applicant_submit,
-    setup_status_after_approval,
 )
 from app.services.person_credentials import apply_credentials_from_intake
 from app.services.people_directory.approval import OnboardingDocumentPromotionError, assign_employee_number_on_first_approve, intake_for_directory_promotion, intake_payload_scalar, normalize_occupational_role_code, APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE, assert_applicant_intake_email_available_for_application, promote_person_directory_from_application, person_already_linked_before_materialization, resolve_person_for_application_materialization, should_promote_intake_from_application_on_approve, workflow_intake_dict
 from app.services.audit_events import write_audit_event
 from app.services.people_directory.audit import write_people_patch_audit
-from app.services.people_directory.documents import build_people_hire_packet_json, insert_people_hire_packet_on_approve, promote_people_documents_from_application
+from app.services.people_directory.documents import build_people_hire_packet_json, delete_written_durable_files, insert_people_hire_packet_on_approve, promote_people_documents_from_application
 from app.services.people_directory.read_models import set_person_status
 from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
 
@@ -410,6 +408,12 @@ def _coerce_optional_date(value) -> date | None:
         except ValueError:
             return None
     return None
+
+
+def _require_email_to_submit(app: PersonApplication) -> None:
+    """Drafts may be saved without an email; a submitted application must have one (prefilled from the invite)."""
+    if not intake_payload_scalar(workflow_intake_dict(app), "email"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is required to submit the application.")
 
 
 def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
@@ -1417,6 +1421,7 @@ async def update_applicant_application(
     await _guard_applicant_intake_email(db, app, intake)
     app.intake_payload = _finalize_intake_payload(app, intake)
     if submit:
+        _require_email_to_submit(app)
         from app.services.person_application_tax_pii import (
             assert_application_has_stored_tax_for_submit,
             freeze_intake_submitted_snapshot,
@@ -1455,6 +1460,7 @@ async def save_applicant_intake(
         await _guard_applicant_intake_email(db, app, merged)
         app.intake_payload = _finalize_intake_payload(app, merged)
         if payload.submit:
+            _require_email_to_submit(app)
             from app.services.person_application_tax_pii import (
                 assert_application_has_stored_tax_for_submit,
                 freeze_intake_submitted_snapshot,
@@ -2830,6 +2836,26 @@ async def hr_approve_person_application(
     )
 
 
+async def _approval_may_have_committed(tenant_id: int, application_id: int) -> bool:
+    """After a failed commit: True when the application is APPROVED with its Person in the database, read on a new
+    connection. Also True when that cannot be checked, so files that may be in use are never deleted."""
+    try:
+        async for fresh in open_tenant_session_by_id(tenant_id):
+            found = await fresh.scalar(
+                select(Person.id)
+                .join(PersonApplication, PersonApplication.person_id == Person.id)
+                .where(
+                    PersonApplication.tenant_id == tenant_id,
+                    PersonApplication.id == application_id,
+                    PersonApplication.status == ApplicationOnboardingStatus.APPROVED.value,
+                )
+            )
+            return found is not None
+    except Exception:
+        logger.exception("approval_commit_check_failed tenant_id=%s application_id=%s", tenant_id, application_id)
+    return True
+
+
 async def _approve_person_application_impl(
     application_id: int,
     tenant_id: int,
@@ -2926,100 +2952,111 @@ async def _approve_person_application_impl(
         await db.refresh(app)
         return _person_application_to_out(app, include_review_meta=True)
 
-    copy_work_details_into_intake(app)  # saved Driver Setup feeds the people fields and the Employee ID rule
-    person = await _ensure_person_entities_for_application(
-        db,
-        app,
-        activate=True,
-        actor_user_id=current_user.member_id,
-        tenant_slug=tenant_slug,
-        promote_intake_on_approve=False,
-    )
-    app.person_id = person.id
+    # Document files are written before the commit (their keys and hashes are part of the committed rows, and a copy
+    # after the commit could not be retried). If the approval does not commit, the files written here are deleted.
+    written_files: list[tuple[str, str, str]] = []
+    commit_started = False
     try:
-        await apply_setup_to_person(db, app, person, actor=str(current_user.member_id))
-    except ValueError as exc:
-        await db.rollback()
-        code = str(exc)
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=COMPENSATION_CONFLICT_DETAILS.get(code, code),
-        ) from exc
-
-    people_fields = _payload_to_people_fields(_person_application_canonical_data(app))
-    if should_promote_intake_from_application_on_approve(app, activate=True):
-        promote_person_directory_from_application(
-            person,
-            app,
-            people_fields_base=people_fields,
-        )
-        await assign_employee_number_on_first_approve(
+        copy_work_details_into_intake(app)  # saved Driver Setup feeds the people fields and the Employee ID rule
+        person = await _ensure_person_entities_for_application(
             db,
-            tenant_id=int(app.tenant_id),
-            person=person,
-            app=app,
+            app,
+            activate=True,
             actor_user_id=current_user.member_id,
+            tenant_slug=tenant_slug,
+            promote_intake_on_approve=False,
         )
+        app.person_id = person.id
         try:
-            promo = await promote_people_documents_from_application(
+            await apply_setup_to_person(db, app, person, actor=str(current_user.member_id))
+        except ValueError as exc:
+            await db.rollback()
+            code = str(exc)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=COMPENSATION_CONFLICT_DETAILS.get(code, code),
+            ) from exc
+
+        people_fields = _payload_to_people_fields(_person_application_canonical_data(app))
+        if should_promote_intake_from_application_on_approve(app, activate=True):
+            promote_person_directory_from_application(
+                person,
+                app,
+                people_fields_base=people_fields,
+            )
+            try:
+                promo = await promote_people_documents_from_application(
+                    db,
+                    tenant_id=int(app.tenant_id),
+                    tenant_slug=tenant_slug,
+                    person=person,
+                    app=app,
+                    actor_user_id=current_user.member_id,
+                    written=written_files,
+                )
+            except OnboardingDocumentPromotionError as exc:
+                await db.rollback()
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "approval_document_copy_failed",
+                        "files": exc.failures,
+                    },
+                ) from exc
+            # After every check and document copy, so a failed validation never uses up an Employee ID.
+            await assign_employee_number_on_first_approve(
                 db,
                 tenant_id=int(app.tenant_id),
-                tenant_slug=tenant_slug,
                 person=person,
                 app=app,
                 actor_user_id=current_user.member_id,
             )
-        except OnboardingDocumentPromotionError as exc:
-            await db.rollback()
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": "approval_document_copy_failed",
-                    "files": exc.failures,
-                },
-            ) from exc
-        storage_map = promo.get("people_storage_by_doc_type") or {}
-        packet_json = build_people_hire_packet_json(app, person, people_storage_by_doc_type=storage_map)
-        await insert_people_hire_packet_on_approve(
-            db,
-            tenant_id=int(app.tenant_id),
-            person=person,
-            app=app,
-            packet=packet_json,
-            approved_at=now,
-            approved_by_user_id=current_user.member_id,
-        )
+            storage_map = promo.get("people_storage_by_doc_type") or {}
+            packet_json = build_people_hire_packet_json(app, person, people_storage_by_doc_type=storage_map)
+            await insert_people_hire_packet_on_approve(
+                db,
+                tenant_id=int(app.tenant_id),
+                person=person,
+                app=app,
+                packet=packet_json,
+                approved_at=now,
+                approved_by_user_id=current_user.member_id,
+            )
 
-    app.reviewed_at = now
-    app.reviewed_by_user_id = current_user.member_id
-    app.approved_at = now
-    app.approved_by_user_id = current_user.member_id
-    app.setup_status = setup_status_after_approval(ui_mode)
-    set_lane_after_manager_approve(app, person_setup_ui_mode=ui_mode)
-    if final_stage:
+        app.reviewed_at = now
+        app.reviewed_by_user_id = current_user.member_id
+        app.approved_at = now
+        app.approved_by_user_id = current_user.member_id
         # Owner rule 2026-11-20 (Onboarding MASTER §1.0): Combined Approve and HR's Approve are final. No second click.
+        # (Screening returned above, so this is always the final stage.)
         app.onboarded_at = now
         app.onboarded_by_user_id = current_user.member_id
         app.setup_status = SETUP_STATUS_COMPLETE
         app.current_workflow_lane = WORKFLOW_LANE_COMPLETE
 
-    status_before_approval = app.status
-    app.status = ApplicationOnboardingStatus.APPROVED.value
-    app.rejection_reason = None
+        status_before_approval = app.status
+        app.status = ApplicationOnboardingStatus.APPROVED.value
+        app.rejection_reason = None
 
-    await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
-    await _write_application_audit(
-        db,
-        app,
-        current_user,
-        action="application_approved",
-        changed_fields={"status": {"before": status_before_approval, "after": app.status}},
-        context_json={"person_id": int(person.id), "approval_stage": stage},
-    )
-    staging_cleanup: list[tuple[str, str, str | None]] = []
-    if "promo" in locals():
-        staging_cleanup = list(promo.get("staging_cleanup") or [])
-    await db.commit()
+        await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
+        await _write_application_audit(
+            db,
+            app,
+            current_user,
+            action="application_approved",
+            changed_fields={"status": {"before": status_before_approval, "after": app.status}},
+            context_json={"person_id": int(person.id), "approval_stage": stage},
+        )
+        staging_cleanup: list[tuple[str, str, str | None]] = []
+        if "promo" in locals():
+            staging_cleanup = list(promo.get("staging_cleanup") or [])
+        commit_started = True
+        await db.commit()
+    except BaseException:
+        # A commit that raised may still have committed (lost connection): look before deleting.
+        if written_files and not (commit_started and await _approval_may_have_committed(tenant_id, application_id)):
+            delete_written_durable_files(written_files)
+        raise
     if staging_cleanup:
         from app.core.storage import delete_applicant_staging_blobs
 

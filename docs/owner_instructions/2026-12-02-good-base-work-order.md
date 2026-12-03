@@ -77,6 +77,7 @@ Owner 2026-12-03: **until this item is done, do not run these files on demo.** C
 | `tests/test_load_trip_visibility_read_model.py` | 1 failed | not investigated |
 | `tests/test_load_workspace_draft_api.py` | 1 failed | not investigated |
 | `tests/test_load_pod_evidence.py` | 1 error | not investigated; did not recur when the failing files were rerun |
+| `tests/test_onboarding_phase1_workflow_gating.py` | passed, but not safe | Added 2026-12-03 (item 6): approves a real person on demo, commits, then deletes the rows directly; used up Employee ID 302 and left audit rows |
 | `tests/test_people_lifecycle_status.py` | not run (skipped on demo) | Its database tests run under neither runner; imports a module removed by `f8341211` |
 
 The failures other than the eligibility file and the error were the same on the code from before item 3 (`263eb601`). At least one of these other files also leaves a load-number counter row on demo.
