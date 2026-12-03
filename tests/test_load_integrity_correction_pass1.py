@@ -60,10 +60,6 @@ SKIP_HTTP = _PLACEHOLDER_PLATFORM_DB or not _integration_db_configured()
 
 async def _cleanup_load_rows(db: AsyncSession, tenant_id: int, load_id: int) -> None:
     await assert_mutating_integration_allowed(tenant_id=tenant_id, context="cp1_cleanup_load")
-    await db.execute(
-        text("delete from audit_events where tenant_id=:t and entity_type='load' and entity_id=:e"),
-        {"t": tenant_id, "e": str(load_id)},
-    )
     await db.execute(text("delete from load_stops where tenant_id=:t and load_id=:i"), {"t": tenant_id, "i": load_id})
     await db.execute(text("delete from load_notes where tenant_id=:t and load_id=:i"), {"t": tenant_id, "i": load_id})
     await db.execute(text("delete from loads where tenant_id=:t and id=:i"), {"t": tenant_id, "i": load_id})

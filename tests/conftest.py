@@ -110,7 +110,7 @@ def _install_demo_sql_guard() -> None:
             raise IntegrationIsolationError(f"demo mode refuses UPDATE without WHERE: {statement[:80]!r}")
 
 
-_DEMO_APPEND_ONLY_TABLES = frozenset({"audit_events", "tenant_audit_logs"})
+_DEMO_APPEND_ONLY_TABLES = frozenset({"audit_events"})
 _demo_counts_before: dict[str, int] | None = None
 _demo_leaks: dict[str, tuple[int, int]] = {}
 

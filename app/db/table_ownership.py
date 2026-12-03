@@ -76,7 +76,6 @@ PLATFORM_RETIRED = frozenset({
 TENANT_CREATED = frozenset({
     "application_access_tokens",
     "audit_events",
-    "audit_log",
     "broker_aliases",
     "broker_contacts",
     "broker_domains",
@@ -147,7 +146,6 @@ TENANT_CREATED = frozenset({
     "rbac_member_policies",
     "rbac_policies",
     "rbac_policy_cells",
-    "tenant_audit_logs",
     "tenant_dispatch_numbering",
     "tenant_email_accounts",
     "tenant_email_mailboxes",

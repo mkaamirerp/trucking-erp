@@ -104,6 +104,7 @@ from app.services.person_application_onboarding import (
 )
 from app.services.person_credentials import apply_credentials_from_intake
 from app.services.people_directory.approval import OnboardingDocumentPromotionError, assign_employee_number_on_first_approve, intake_for_directory_promotion, intake_payload_scalar, normalize_occupational_role_code, APPLICANT_INTAKE_EMAIL_IN_USE_MESSAGE, assert_applicant_intake_email_available_for_application, promote_person_directory_from_application, person_already_linked_before_materialization, resolve_person_for_application_materialization, should_promote_intake_from_application_on_approve, workflow_intake_dict
+from app.services.audit_events import write_audit_event
 from app.services.people_directory.audit import write_people_patch_audit
 from app.services.people_directory.documents import build_people_hire_packet_json, insert_people_hire_packet_on_approve, promote_people_documents_from_application
 from app.services.people_directory.read_models import set_person_status
@@ -3003,10 +3004,19 @@ async def _approve_person_application_impl(
         app.setup_status = SETUP_STATUS_COMPLETE
         app.current_workflow_lane = WORKFLOW_LANE_COMPLETE
 
+    status_before_approval = app.status
     app.status = ApplicationOnboardingStatus.APPROVED.value
     app.rejection_reason = None
 
     await _revoke_active_access_tokens_for_application(db, tenant_id, int(app.id))
+    await _write_application_audit(
+        db,
+        app,
+        current_user,
+        action="application_approved",
+        changed_fields={"status": {"before": status_before_approval, "after": app.status}},
+        context_json={"person_id": int(person.id), "approval_stage": stage},
+    )
     staging_cleanup: list[tuple[str, str, str | None]] = []
     if "promo" in locals():
         staging_cleanup = list(promo.get("staging_cleanup") or [])
@@ -3077,6 +3087,47 @@ def _require_combined_setup_open(app: PersonApplication) -> None:
         )
 
 
+async def _write_application_audit(
+    db: AsyncSession,
+    app: PersonApplication,
+    current_user: CurrentUser,
+    *,
+    action: str,
+    changed_fields: dict | None = None,
+    context_json: dict | None = None,
+    visibility: str = "normal",
+) -> None:
+    """Required audit row for a hiring write, in the caller's transaction (GR-5)."""
+    await write_audit_event(
+        db,
+        tenant_id=int(app.tenant_id),
+        module="onboarding",
+        entity_type="person_application",
+        entity_id=int(app.id),
+        action=action,
+        source="ui",
+        actor_user_id=current_user.member_id,
+        changed_fields=changed_fields,
+        context_json=context_json,
+        visibility=visibility,
+        best_effort=False,
+    )
+
+
+async def _write_compensation_setup_audit(
+    db: AsyncSession, app: PersonApplication, current_user: CurrentUser, body: PersonCompensationSetupWrite
+) -> None:
+    # Field names only: no pay amounts until audit reads restrict finance_sensitive.
+    await _write_application_audit(
+        db,
+        app,
+        current_user,
+        action="compensation_setup_saved",
+        context_json={"fields_saved": sorted(body.model_dump(exclude_none=True, exclude_unset=True))},
+        visibility="finance_sensitive",
+    )
+
+
 async def _require_setup_cards_mode(
     platform_db: AsyncSession, tenant_id: int, app: PersonApplication, what: str
 ) -> None:
@@ -3132,8 +3183,22 @@ async def put_application_setup_employment(
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Employment setup")
     _require_combined_setup_open(app)
+    before = read_setup_json(app, SETUP_EMPLOYMENT_KEY) or {}
     write_setup_json(app, SETUP_EMPLOYMENT_KEY, body.model_dump(mode="json"))
     ensure_processing_lane_if_submitted_admin_engaged(app)
+    # Employment type only: the fuel option is a pay term and its values are not stored in audit rows.
+    await _write_application_audit(
+        db,
+        app,
+        current_user,
+        action="application_setup_employment_saved",
+        changed_fields={
+            "employment_relationship_type": {
+                "before": before.get("employment_relationship_type"),
+                "after": body.model_dump(mode="json").get("employment_relationship_type"),
+            }
+        },
+    )
     await db.commit()
     return body
 
@@ -3180,8 +3245,16 @@ async def put_application_setup_work_details(
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver setup")
     _require_driver_workflow(app)
     _require_combined_setup_open(app)
+    before = read_setup_json(app, SETUP_WORK_DETAILS_KEY)
     write_setup_json(app, SETUP_WORK_DETAILS_KEY, body.model_dump(mode="json"))
     ensure_processing_lane_if_submitted_admin_engaged(app)
+    await _write_application_audit(
+        db,
+        app,
+        current_user,
+        action="application_setup_work_details_saved",
+        changed_fields={"setup_work_details": {"before": before, "after": body.model_dump(mode="json")}},
+    )
     await db.commit()
     return body
 
@@ -3256,6 +3329,7 @@ async def put_application_compensation_setup(
         data = body.model_dump(mode="json")
         write_setup_json(app, SETUP_COMPENSATION_KEY, data)
         ensure_processing_lane_if_submitted_admin_engaged(app)
+        await _write_compensation_setup_audit(db, app, current_user, body)
         await db.commit()
         return PersonCompensationSetupOut(**{**data, "employment_relationship_type": emp.get("employment_relationship_type")})
     try:
@@ -3266,6 +3340,7 @@ async def put_application_compensation_setup(
             payload=body,
             include_provisional=True,
         )
+        await _write_compensation_setup_audit(db, app, current_user, body)
         await db.commit()
         return out
     except ValueError as exc:

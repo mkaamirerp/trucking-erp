@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     tenant_db_app_password: str | None = None
     # New company databases are created at the single Tenant head (alembic_tenant/, root tenant_baseline).
     # Move this pin together with every new Tenant migration (tests/test_tenant_single_line_migration_graph.py enforces it).
-    tenant_alembic_target_rev: str = "tenant_baseline"
+    tenant_alembic_target_rev: str = "au01_one_audit_trail"
     # Auth. No hardcoded JWT default — production/staging fail closed in enforce_jwt_secret_policy().
     jwt_secret: str | None = None
     jwt_algorithm: str = "HS256"

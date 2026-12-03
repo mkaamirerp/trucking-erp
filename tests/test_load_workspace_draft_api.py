@@ -849,10 +849,6 @@ async def test_concurrent_promote_competing_idempotency_keys_one_load() -> None:
     finally:
         async with factory() as db:
             if load_id is not None:
-                await db.execute(
-                    text("DELETE FROM audit_events WHERE tenant_id = :t AND module = 'loads' AND entity_id = :e"),
-                    {"t": tenant_id, "e": str(load_id)},
-                )
                 await db.commit()
         await _delete_promoted_load_and_draft(factory, load_id, draft_id)
         await engine.dispose()
@@ -1119,10 +1115,6 @@ async def test_promote_writes_one_load_created_audit_and_replay_adds_none() -> N
     finally:
         async with factory() as db:
             if load_id is not None:
-                await db.execute(
-                    text("DELETE FROM audit_events WHERE tenant_id = :t AND module = 'loads' AND entity_id = :e"),
-                    {"t": tenant_id, "e": str(load_id)},
-                )
                 await db.commit()
         await _delete_promoted_load_and_draft(factory, load_id, draft_id)
         await engine.dispose()

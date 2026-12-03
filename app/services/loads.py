@@ -113,41 +113,35 @@ async def _write_load_audit(
 ) -> None:
     """Write tenant audit_events for Loads.
 
-    Default best-effort (never raises). Issue 26 money PATCH uses best_effort=False so
+    The writer decides what best_effort means; there is no catch here.
+    Default best-effort. Issue 26 money PATCH uses best_effort=False so
     a failed required audit rolls back with the Load mutation in the same transaction.
     """
-    try:
-        from app.services.audit_events import write_audit_event
+    from app.services.audit_events import write_audit_event
 
-        ctx = context_json
-        if ctx is None and changed_fields is None:
-            # Writer requires at least one payload surface; use minimal context for checkpoint events.
-            ctx = {"checkpoint": True}
+    ctx = context_json
+    if ctx is None and changed_fields is None:
+        # Writer requires at least one payload surface; use minimal context for checkpoint events.
+        ctx = {"checkpoint": True}
 
-        await write_audit_event(
-            db,
-            tenant_id=int(tenant_id),
-            module="loads",
-            entity_type="load",
-            entity_id=str(int(load.id)),
-            entity_label=(str(load.load_number) if getattr(load, "load_number", None) else None),
-            action=action,
-            source=source,
-            actor_user_id=actor_user_id,
-            actor_label=actor_label,
-            request_id=request_id,
-            correlation_id=correlation_id,
-            changed_fields=changed_fields,
-            context_json=ctx,
-            reason_note=reason_note,
-            best_effort=best_effort,
-        )
-    except Exception:
-        if best_effort:
-            # Avoid failing core load mutations; audit is additive during rollout.
-            pass
-        else:
-            raise
+    await write_audit_event(
+        db,
+        tenant_id=int(tenant_id),
+        module="loads",
+        entity_type="load",
+        entity_id=str(int(load.id)),
+        entity_label=(str(load.load_number) if getattr(load, "load_number", None) else None),
+        action=action,
+        source=source,
+        actor_user_id=actor_user_id,
+        actor_label=actor_label,
+        request_id=request_id,
+        correlation_id=correlation_id,
+        changed_fields=changed_fields,
+        context_json=ctx,
+        reason_note=reason_note,
+        best_effort=best_effort,
+    )
 
 
 async def _get_broker(db: AsyncSession, tenant_id: int, broker_id: int) -> Broker | None:

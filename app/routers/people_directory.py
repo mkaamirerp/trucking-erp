@@ -96,7 +96,7 @@ async def _commit_people_maintenance(
     request: Request | None,
     action: str,
 ) -> None:
-    """Required ``tenant_audit_logs`` when ``changed`` is non-empty; rollback entire transaction on failure."""
+    """Required ``audit_events`` row when ``changed`` is non-empty; rollback entire transaction on failure."""
     ip = request.client.host if request and request.client else None
     ua = request.headers.get("user-agent") if request else None
     req_id = getattr(request.state, "request_id", None) if request else None
@@ -617,7 +617,7 @@ async def _apply_lifecycle_status(
     reason: str | None,
     action: str,
 ) -> PeoplePatchResultOut:
-    """Status change + mandatory tenant_audit_logs write in one transaction."""
+    """Status change + mandatory audit_events write in one transaction."""
     changed = await set_person_status(
         db, person=person, new_status=new_status, reason=reason
     )

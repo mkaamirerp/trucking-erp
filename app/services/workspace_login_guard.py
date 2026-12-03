@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import logging
-
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,8 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.deps.admin import has_full_access
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser
 from app.services.audit_events import write_audit_event
-
-logger = logging.getLogger(__name__)
 
 GUARD_ACTIONS = frozenset({"suspend", "remove", "demote_access"})
 
@@ -56,27 +52,24 @@ async def assert_last_signing_admin_guard_tenant(
         "Cannot change this workspace login: they are the last admin who can sign in. "
         "Promote another member to Admin access first."
     )
-    try:
-        await write_audit_event(
-            tenant_db,
-            tenant_id=int(tenant_id),
-            module="people",
-            entity_type="person",
-            entity_id=person_id if person_id is not None else str(target_tenant_user_id),
-            action="workspace_login_guard_blocked",
-            source="api",
-            actor_type="user",
-            actor_user_id=actor_user_id,
-            context_json={
-                "guard_action": action,
-                "target_tenant_user_id": int(target_tenant_user_id),
-                "person_id": person_id,
-            },
-            reason_code="last_signing_admin",
-            reason_note=detail,
-            visibility="admin_sensitive",
-        )
-    except Exception:
-        logger.exception("workspace_login_guard audit write failed")
+    await write_audit_event(
+        tenant_db,
+        tenant_id=int(tenant_id),
+        module="people",
+        entity_type="person",
+        entity_id=person_id if person_id is not None else str(target_tenant_user_id),
+        action="workspace_login_guard_blocked",
+        source="api",
+        actor_type="user",
+        actor_user_id=actor_user_id,
+        context_json={
+            "guard_action": action,
+            "target_tenant_user_id": int(target_tenant_user_id),
+            "person_id": person_id,
+        },
+        reason_code="last_signing_admin",
+        reason_note=detail,
+        visibility="admin_sensitive",
+    )
 
     raise HTTPException(status_code=400, detail=detail)

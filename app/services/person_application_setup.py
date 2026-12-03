@@ -18,6 +18,7 @@ from app.models.person_work_details import PersonWorkDetails
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
 from app.schemas.person_employment_setup import PersonEmploymentSetup
 from app.schemas.person_work_details import PersonWorkDetailsWrite
+from app.services.audit_events import write_audit_event
 
 SETUP_EMPLOYMENT_KEY = "setup_employment"
 SETUP_WORK_DETAILS_KEY = "setup_work_details"
@@ -128,6 +129,7 @@ async def apply_setup_to_person(
     if not await compensation_storage_available(db):
         return
     await upsert_person_compensation_setup(db, tenant_id=int(app.tenant_id), person_id=int(person.id), payload=comp)
+    fields_applied = sorted(comp.model_dump(exclude_none=True, exclude_unset=True))
 
     if emp is not None and emp.oo_fuel_pricing is not None:
         from app.services.person_compensation_setup import get_payee_id_for_person
@@ -139,3 +141,23 @@ async def apply_setup_to_person(
                 await set_oo_fuel_pricing(
                     db, tenant_id=int(app.tenant_id), payee_id=payee_id, choice=emp.oo_fuel_pricing, actor=actor
                 )
+
+    # Required, in the approval transaction (GR-5). Field names only: no pay amounts until audit reads
+    # restrict finance_sensitive.
+    await write_audit_event(
+        db,
+        tenant_id=int(app.tenant_id),
+        module="onboarding",
+        entity_type="person",
+        entity_id=int(person.id),
+        action="compensation_applied_on_approval",
+        source="ui",
+        actor_user_id=int(actor) if actor else None,
+        context_json={
+            "person_application_id": int(app.id),
+            "fields_applied": fields_applied,
+            "fuel_option_in_setup": bool(emp is not None and emp.oo_fuel_pricing is not None),
+        },
+        visibility="finance_sensitive",
+        best_effort=False,
+    )

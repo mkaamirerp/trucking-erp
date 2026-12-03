@@ -1,4 +1,4 @@
-"""People workspace GET audit-log (tenant_audit_logs subset)."""
+"""People workspace GET audit-log (audit_events subset)."""
 
 from __future__ import annotations
 

@@ -26,7 +26,7 @@ from app.models.person import (
     PEOPLE_STATUS_SUSPENDED,
     Person,
 )
-from app.models.tenant_audit import TenantAuditLog
+from app.models.tenant_audit_event import AuditEvent
 from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
@@ -259,10 +259,11 @@ class TestPeopleLifecycleThreeState:
 
             audit_s = list(
                 await tenant_session.scalars(
-                    select(TenantAuditLog).where(
-                        TenantAuditLog.tenant_id == demo_tenant_id,
-                        TenantAuditLog.object_id == str(pid),
-                        TenantAuditLog.action == "people_suspend",
+                    select(AuditEvent).where(
+                        AuditEvent.tenant_id == demo_tenant_id,
+                        AuditEvent.entity_type == "person",
+                        AuditEvent.entity_id == str(pid),
+                        AuditEvent.action == "people_suspend",
                     )
                 )
             )
@@ -292,12 +293,6 @@ class TestPeopleLifecycleThreeState:
             assert re2.status_code == 200, re2.text
             assert re2.json()["person"]["status"] == PEOPLE_STATUS_ACTIVE
         finally:
-            await tenant_session.execute(
-                delete(TenantAuditLog).where(
-                    TenantAuditLog.tenant_id == demo_tenant_id,
-                    TenantAuditLog.object_id == str(pid),
-                )
-            )
             await tenant_session.execute(
                 delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id)
             )

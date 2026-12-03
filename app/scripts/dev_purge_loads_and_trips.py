@@ -153,9 +153,6 @@ async def _purge(db: AsyncSession, tenant_id: int) -> None:
         ),
         # Drafts before loads: promoted_load_id FK on load_workspace_drafts → loads.
         "DELETE FROM load_workspace_drafts WHERE tenant_id = :t",
-        (
-            "DELETE FROM audit_events WHERE tenant_id = :t AND entity_type IN ('load', 'trip')"
-        ),
         "DELETE FROM loads WHERE tenant_id = :t",
         "UPDATE tenant_dispatch_numbering SET next_numeric = :next_n WHERE tenant_id = :t",
     ]

@@ -124,7 +124,6 @@ async def test_patch_writes_actor_label_on_load_updated() -> None:
     finally:
         if load_id is not None:
             async with Session() as db:
-                await db.execute(text("delete from audit_events where entity_id = :eid"), {"eid": str(load_id)})
                 await db.execute(text("delete from load_stops where load_id = :lid"), {"lid": load_id})
                 await db.execute(text("delete from loads where id = :lid and tenant_id = :tid"), {"lid": load_id, "tid": tenant_id})
                 await db.commit()
@@ -161,7 +160,6 @@ async def test_patch_unchanged_stops_writes_no_load_stops_changed() -> None:
             assert hydrated is not None
             stops = sorted(hydrated.stops or [], key=lambda s: s.sequence)
             cv = int(hydrated.concurrency_version)
-            await db.execute(text("delete from audit_events where entity_id = :eid"), {"eid": str(load_id)})
             await db.commit()
             await loads_service.update_load(
                 db,
@@ -194,7 +192,6 @@ async def test_patch_unchanged_stops_writes_no_load_stops_changed() -> None:
     finally:
         if load_id is not None:
             async with Session() as db:
-                await db.execute(text("delete from audit_events where entity_id = :eid"), {"eid": str(load_id)})
                 await db.execute(text("delete from load_stops where load_id = :lid"), {"lid": load_id})
                 await db.execute(text("delete from loads where id = :lid and tenant_id = :tid"), {"lid": load_id, "tid": tenant_id})
                 await db.commit()
@@ -231,7 +228,6 @@ async def test_real_stop_change_writes_one_load_stops_changed() -> None:
             assert hydrated is not None
             stops = sorted(hydrated.stops or [], key=lambda s: s.sequence)
             cv = int(hydrated.concurrency_version)
-            await db.execute(text("delete from audit_events where entity_id = :eid"), {"eid": str(load_id)})
             await db.commit()
             await loads_service.update_load(
                 db,
@@ -263,7 +259,6 @@ async def test_real_stop_change_writes_one_load_stops_changed() -> None:
     finally:
         if load_id is not None:
             async with Session() as db:
-                await db.execute(text("delete from audit_events where entity_id = :eid"), {"eid": str(load_id)})
                 await db.execute(text("delete from load_stops where load_id = :lid"), {"lid": load_id})
                 await db.execute(text("delete from loads where id = :lid and tenant_id = :tid"), {"lid": load_id, "tid": tenant_id})
                 await db.commit()
