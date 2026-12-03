@@ -7,7 +7,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from app.core.db_url import to_async_pg_url
@@ -44,7 +44,11 @@ async def test_required_on_create_changeable_never_cleared():
 
                     with pytest.raises(HTTPException) as missing:
                         await loads_service.create_load(db, tenant_id, LoadCreate(rate=1500, broker_load_reference=ref))
-                    _refused(missing.value, "customer rate is required")
+                    _refused(missing.value, "Customer rate is required")
+                    with pytest.raises(HTTPException) as zero:
+                        await loads_service.create_load(
+                            db, tenant_id, LoadCreate(rate=1500, customer_rate=0, broker_load_reference=ref))
+                    _refused(zero.value, "Customer rate must be greater than 0")
                     assert await db.scalar(select(Load.id).where(Load.broker_load_reference == ref)) is None
 
                     load = await loads_service.create_load(
@@ -63,6 +67,22 @@ async def test_required_on_create_changeable_never_cleared():
                                 customer_rate=cleared, expected_concurrency_version=version))
                         _refused(refused.value, "customer rate cannot be cleared")
                         await db.rollback()
+                    with pytest.raises(HTTPException) as zero:
+                        await loads_service.update_load(db, tenant_id, load_id, LoadUpdate(
+                            customer_rate=0, expected_concurrency_version=version))
+                    _refused(zero.value, "Customer rate must be greater than 0")
+                    await db.rollback()
+
+                    # a load that never had one (Load Inbox path): saving without it says "required"
+                    await db.execute(update(Load).where(Load.id == load_id).values(customer_rate=None))
+                    await db.commit()
+                    with pytest.raises(HTTPException) as never_set:
+                        await loads_service.update_load(db, tenant_id, load_id, LoadUpdate(
+                            customer_rate=None, expected_concurrency_version=version))
+                    _refused(never_set.value, "Customer rate is required")
+                    await db.rollback()
+                    await db.execute(update(Load).where(Load.id == load_id).values(customer_rate=Decimal("1300")))
+                    await db.commit()
                     row = (await db.execute(select(Load.customer_rate, Load.concurrency_version)
                                             .where(Load.id == load_id))).one()
                     assert tuple(row) == (Decimal("1300.00"), version)

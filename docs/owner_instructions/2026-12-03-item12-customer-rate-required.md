@@ -48,3 +48,13 @@ rule — revisit when the inbox is redesigned". Apply the rule to the other path
 promote, updates), fix the two extra copies you found (load_workspace_draft_mapper.py ~277 and the web parse
 code), force the parser's customer_rate to empty, then finish item 12.
 ```
+
+## Owner answer to Q1/Q2, 2026-12-03 (verbatim)
+
+```
+Q2: 0 is NOT valid — customer rate must be > 0 (422 otherwise), on create and update. Docs updated (e83490a).
+Q1: drafts may be saved without customer rate; the error stays at Create load.
+Fix the message: when a load with no customer rate is saved without one, say "Customer rate is required"
+(not "cannot be cleared"). Add the 79 failures + 10 errors in the old load/trip tests to item 15 (file list).
+Test, commit, push, rebuild, prune, mark 12 DONE, short report, stop. Then start item 13.
+```

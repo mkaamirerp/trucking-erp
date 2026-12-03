@@ -522,6 +522,11 @@ def _customer_rate_error(message: str) -> HTTPException:
     )
 
 
+def _require_positive_customer_rate(value: Decimal) -> None:
+    if value <= 0:
+        raise _customer_rate_error("Customer rate must be greater than 0")
+
+
 async def _insert_commercial_load_uncommitted(
     db: AsyncSession,
     tenant_id: int,
@@ -537,8 +542,10 @@ async def _insert_commercial_load_uncommitted(
     when no stops were supplied).
     """
     _guard_create_payload(payload)
-    if payload.customer_rate is None:  # owner rule 2026-12-02: entered by a person, never copied from the RC rate
-        raise _customer_rate_error("customer rate is required")
+    # owner rule 2026-12-02/03: entered by a person (never copied from the RC rate) and greater than 0
+    if payload.customer_rate is None:
+        raise _customer_rate_error("Customer rate is required")
+    _require_positive_customer_rate(payload.customer_rate)
     if payload.broker_id is not None and not await _get_broker(db, tenant_id, payload.broker_id):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Broker not found")
     if payload.broker_contact_id is not None:
@@ -1339,8 +1346,12 @@ async def update_load(
     old_person_id = load.person_id
     old_customs_broker_id = load.customs_broker_id
     data = _load_data_from_payload(payload)
-    if "customer_rate" in data and data["customer_rate"] is None:
-        raise _customer_rate_error("customer rate cannot be cleared")
+    if "customer_rate" in data:
+        if data["customer_rate"] is None:
+            raise _customer_rate_error(
+                "Customer rate is required" if load.customer_rate is None else "customer rate cannot be cleared"
+            )
+        _require_positive_customer_rate(data["customer_rate"])
     before_snapshot: dict[str, object] = {str(k): getattr(load, k, None) for k in data.keys()}
 
     if "broker_id" in data:
