@@ -7,7 +7,7 @@ from datetime import date
 
 import pytest
 from sqlalchemy import delete, func, select
-from sqlalchemy.exc import DBAPIError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.db_url import to_async_pg_url
@@ -261,3 +261,36 @@ async def test_best_effort_audit_failure_keeps_business_change():
 @pytest.mark.asyncio
 async def test_strict_audit_failure_raises_and_leaves_session_usable():
     await _audit_failure_at_database(best_effort=False)
+
+
+@pytest.mark.asyncio
+async def test_best_effort_does_not_swallow_callers_pending_error():
+    engine = create_async_engine(to_async_pg_url(os.environ["TENANT_DATABASE_URL"]))
+    Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    marker = f"TEST-AUDIT-{uuid.uuid4().hex[:8]}"
+    tenant_id = await demo_company_id(Session)
+    try:
+        async with Session() as db:
+            db.add(Terminal(tenant_id=tenant_id, name=None))  # pending; Postgres rejects the NULL name
+            with pytest.raises(IntegrityError, match="terminals"):
+                await write_audit_event(
+                    db,
+                    tenant_id=tenant_id,
+                    module="test",
+                    entity_type="terminal",
+                    entity_id=marker,
+                    action="created",
+                    source="api",
+                    context_json={"marker": marker},
+                    best_effort=True,
+                )
+
+        async with Session() as db:
+            audited = await db.scalar(
+                select(func.count())
+                .select_from(AuditEvent)
+                .where(AuditEvent.tenant_id == tenant_id, AuditEvent.entity_id == marker)
+            )
+            assert audited == 0
+    finally:
+        await engine.dispose()

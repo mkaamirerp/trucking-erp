@@ -153,6 +153,15 @@ async def write_audit_event(
             snapshot_after=red_after,
             context_json=context_json,
         )
+    except Exception:
+        if best_effort:
+            logger.exception("audit_events write failed (best effort); business change kept")
+            return None
+        raise
+
+    # The caller's pending changes, flushed outside the best-effort handler: their errors raise as themselves.
+    await db.flush()
+    try:
         async with db.begin_nested():
             db.add(row)
             await db.flush()

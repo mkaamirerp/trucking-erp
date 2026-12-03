@@ -9,11 +9,15 @@ from decimal import Decimal
 from contextlib import contextmanager
 from unittest.mock import patch
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.database import engine as platform_engine
 from app.core.db_url import to_async_pg_url
+from app.models.load import Load
 from app.models.tenant import AuditEvent
+from app.models.tenant_load_number_period import TenantLoadNumberPeriod
 from app.schemas.load import LoadCreate, LoadUpdate, LoadStopCreate
 from app.services import audit_events as audit_events_service
 from app.services import loads as loads_service
@@ -25,6 +29,55 @@ def _tenant_async_engine():
     if not url:
         raise RuntimeError("ALEMBIC_TENANT_DATABASE_URL is required for this runtime test")
     return create_async_engine(to_async_pg_url(url), pool_pre_ping=True)
+
+
+async def _numbering_periods(remove_not_in: set | None = None) -> set:
+    """The company's load-number period rows; optionally delete the ones a test added."""
+    engine = _tenant_async_engine()
+    Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    tenant_id = await demo_company_id(Session)
+    async with Session() as db:
+        periods = set(
+            await db.scalars(
+                select(TenantLoadNumberPeriod.period).where(TenantLoadNumberPeriod.tenant_id == tenant_id)
+            )
+        )
+        if remove_not_in is not None and periods - remove_not_in:
+            await db.execute(
+                delete(TenantLoadNumberPeriod).where(
+                    TenantLoadNumberPeriod.tenant_id == tenant_id,
+                    TenantLoadNumberPeriod.period.in_(periods - remove_not_in),
+                )
+            )
+            await db.commit()
+    await engine.dispose()
+    return periods
+
+
+async def _remove_marked_loads() -> None:
+    """Remove this file's loads (TEST-I26- mark), including any a failed test left behind."""
+    engine = _tenant_async_engine()
+    Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    tenant_id = await demo_company_id(Session)
+    async with Session() as db:
+        ids = await db.scalars(
+            select(Load.id).where(Load.tenant_id == tenant_id, Load.broker_load_reference.like("TEST-I26-%"))
+        )
+        for load_id in list(ids):
+            await _cleanup_load(db, tenant_id, load_id)
+    await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_each_test():
+    # Each test runs its own event loop: drop the app's pooled platform connections from the previous one.
+    platform_engine.sync_engine.dispose(close=False)
+    asyncio.run(_remove_marked_loads())
+    before = asyncio.run(_numbering_periods())
+    yield
+    asyncio.run(_remove_marked_loads())
+    # create_load adds the month's counter row; remove it if this test made it.
+    asyncio.run(_numbering_periods(remove_not_in=before))
 
 
 @contextmanager
@@ -68,19 +121,17 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
             tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
-            load_number = f"I26OK-{suffix}"
 
             async with Session() as db:
                 created = await loads_service.create_load(
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=load_number,
                         status="draft",
                         rate=1000.00,
                         customer_rate=1100.00,
                         broker_name_snapshot="Issue26",
-                        broker_load_reference=f"REF-{suffix}",
+                        broker_load_reference=f"TEST-I26-REF-{suffix}",
                         stops=[
                             LoadStopCreate(
                                 sequence=0,
@@ -152,18 +203,16 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
             tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
-            load_number = f"I26RB-{suffix}"
 
             async with Session() as db:
                 created = await loads_service.create_load(
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=load_number,
                         status="draft",
                         rate=800.00,
                         broker_name_snapshot="Issue26",
-                        broker_load_reference=f"REF-{suffix}",
+                        broker_load_reference=f"TEST-I26-REF-{suffix}",
                         stops=[],
                     ),
                 )
@@ -229,18 +278,16 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
             tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
-            load_number = f"I26FL-{suffix}"
 
             async with Session() as db:
                 created = await loads_service.create_load(
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=load_number,
                         status="draft",
                         rate=800.00,
                         broker_name_snapshot="Issue26",
-                        broker_load_reference=f"REF-{suffix}",
+                        broker_load_reference=f"TEST-I26-REF-{suffix}",
                         stops=[],
                     ),
                 )
@@ -354,18 +401,16 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
             tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
-            load_number = f"I26CR-{suffix}"
 
             async with Session() as db:
                 created = await loads_service.create_load(
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=load_number,
                         status="draft",
                         customer_rate=100.00,
                         broker_name_snapshot="Issue26",
-                        broker_load_reference=f"REF-{suffix}",
+                        broker_load_reference=f"TEST-I26-REF-{suffix}",
                         stops=[],
                     ),
                 )
@@ -441,12 +486,11 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=f"RG-{suffix}",
                         status="draft",
                         rate=1000.00,
                         customer_rate=2000.00,
                         broker_name_snapshot="BeforeName",
-                        broker_load_reference=f"REF-{suffix}",
+                        broker_load_reference=f"TEST-I26-REF-{suffix}",
                         stops=[],
                     ),
                 )
@@ -585,11 +629,10 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=f"RG-CV-{suffix}",
                         status="draft",
                         rate=500.00,
                         broker_name_snapshot="x",
-                        broker_load_reference=f"r-{suffix}",
+                        broker_load_reference=f"TEST-I26-r-{suffix}",
                         stops=[],
                     ),
                 )
@@ -648,11 +691,10 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                         db,
                         tenant_id,
                         LoadCreate(
-                            load_number=f"RG-CM-{suffix}",
                             status="draft",
                             rate=10.00,
                             broker_name_snapshot="x",
-                            broker_load_reference=f"r-{suffix}",
+                            broker_load_reference=f"TEST-I26-r-{suffix}",
                             stops=[],
                         ),
                     )
@@ -689,34 +731,27 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=f"RG-A-{suffix}",
                         status="draft",
                         rate=1.00,
                         broker_name_snapshot="x",
-                        broker_load_reference=f"a-{suffix}",
+                        broker_load_reference=f"TEST-I26-a-{suffix}",
                         stops=[],
                     ),
                 )
                 aid = int(a.id)
                 a_cv = int(a.concurrency_version)
-                await loads_service.create_load(
+                b = await loads_service.create_load(
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=f"RG-B-{suffix}",
                         status="draft",
                         rate=2.00,
                         broker_name_snapshot="x",
-                        broker_load_reference=f"b-{suffix}",
+                        broker_load_reference=f"TEST-I26-b-{suffix}",
                         stops=[],
                     ),
                 )
-                bid = (
-                    await db.execute(
-                        text("select id from loads where tenant_id=:t and load_number=:n"),
-                        {"t": tenant_id, "n": f"RG-B-{suffix}"},
-                    )
-                ).scalar_one()
+                bid = int(b.id)
                 b_rate_before = Decimal("2.00")
 
                 with patch.object(loads_service, "_write_load_audit", _audit_bomb):
@@ -758,10 +793,9 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
                     db,
                     tenant_id,
                     LoadCreate(
-                        load_number=f"RG-ST-{suffix}",
                         status="draft",
                         broker_name_snapshot="x",
-                        broker_load_reference=f"r-{suffix}",
+                        broker_load_reference=f"TEST-I26-r-{suffix}",
                         stops=[
                             {"stop_type": "PICKUP", "sequence": 0, "city": "A", "state_or_province": "TX"},
                             {"stop_type": "DROP", "sequence": 1, "city": "B", "state_or_province": "TX"},
