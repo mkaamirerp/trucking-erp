@@ -32,3 +32,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item2-fuel-option-audit.md | AGY P1-10 | DONE 2026-12-03 (dca55d90): discount values not recorded; item 14 scope extended; item 15 added. |
 | 2026-12-03-item3-database-safety.md | AGY P1-11, P1-12 | DONE 2026-12-03 (2780a4c5): Parts A-D and basic tests; applied on demo. 19 failures + 1 error in the wider demo run are in files this item did not change. |
 | 2026-12-03-item3-answers.md | item 3 Q1-Q4 | DONE 2026-12-03 (2780a4c5). |
+| 2026-12-03-item3-accepted-repair-tests.md | work-order item 15 | DONE 2026-12-03: item 15 renamed and files listed; standing rules: do not run those files on demo until item 15 is done; basic tests only; never change demo data directly without asking. |
