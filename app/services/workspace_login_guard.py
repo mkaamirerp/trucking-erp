@@ -23,7 +23,8 @@ async def assert_last_signing_admin_guard_tenant(
     person_id: int | None = None,
 ) -> None:
     """Block suspend / remove / demote when the target is the sole active full-access admin (counted from
-    ``tenant_users`` in the company database). Writes an audit row on block (best-effort)."""
+    ``tenant_users`` in the company database). Writes and commits an audit row on
+    block (best-effort). Call it before changing anything in ``tenant_db``."""
     if action not in GUARD_ACTIONS:
         return
     target = await tenant_db.scalar(
@@ -71,5 +72,8 @@ async def assert_last_signing_admin_guard_tenant(
         reason_note=detail,
         visibility="admin_sensitive",
     )
+    # The refusal below ends the request, which would drop an uncommitted row. Every caller runs this guard before
+    # changing anything, so the audit row is all this commits.
+    await tenant_db.commit()
 
     raise HTTPException(status_code=400, detail=detail)
