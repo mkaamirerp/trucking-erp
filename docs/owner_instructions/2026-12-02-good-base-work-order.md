@@ -25,7 +25,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 8a | Hiring (backend): no default Driver role; one approve check for every application type (Onboarding MASTER, "Approve check", owner 2026-12-02) | GR-6 A10, A11 | PARTIAL 2026-12-03 (015ac5a3): built; owner questions below |
 | 8b | Hiring (screen): the Fix / Ignore / Request list and the Request email | GR-6 A11 | OPEN |
 | 9 | Truck owner must be an active owner-operator, not a Driver-role holder | GR-6 A13 | DONE 2026-12-03 (22f07ad3) |
-| 10 | Fuel: approved names (`PERSON_DEDUCTION`, `NOT_APPLICABLE_EMPLOYEE`, `MISSING_PAYEE`, `MANUAL_ENTRY`, …); fix person-id-in-payee-slot; fuel finds owner via dated truck owner → payee | GR-6 A5-A7, C1, Q6 | OPEN |
+| 10 | Fuel: approved names (`PERSON_DEDUCTION`, `NOT_APPLICABLE_EMPLOYEE`, `MISSING_PAYEE`, `MANUAL_ENTRY`, …); fix person-id-in-payee-slot; fuel finds owner via dated truck owner → payee | GR-6 A5-A7, C1, Q6 | DONE 2026-12-03 (a162a2ee) |
 | 11 | Cleanup: split `schemas/driver.py`, driver labels on screens/emails/RBAC matrix | GR-6 A8, A14, A18-A20 | OPEN |
 | 12 | Loads: customer rate required (rule: empty on first parse of a rate confirmation, never filled from the RC rate or by the parser; the person processing the load must enter it; saving without it is an error; may be changed later, never cleared); remove `_fill_customer_rate_from_rc` | Owner rule 2026-12-02 | OPEN |
 | 13 | Login guard: refused-login audit row is written then lost (no commit) — refused logins are never recorded | Owner 2026-12-03 (item 2) | OPEN |\n
