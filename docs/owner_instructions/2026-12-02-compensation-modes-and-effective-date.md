@@ -54,3 +54,15 @@ Recorded as:
 
 Recorded as:
 12. Compensation screen does not re-enter name, DOB or SIN; they come from the application (SIN required for Employee on payroll). Corporation name / BN / HST number to be collected on the application and shown read-only.
+
+## Later the same evening — screening vs HR final approval, new-hire forms (verbatim)
+
+> there has to be distiction application came in as approved to HR either hiring ADMIN in HR did it and in comensation page all check but HR is a second Eye we do not ask for many things on Application phase like bank info it there but user does not have to provide it Basic dedution or dependent form need to go out either webpage to fill or PDF that is required when HR is processing it Approved application on screening is a sugestion not an aproval HR has a final aproval once HR approves it then it shows all the comensation form you can check this stepp with other apps as well
+
+> ok lets save them
+
+Recorded as:
+13. Screening approval = suggestion; HR = second eye, final approval.
+14. Application: bank fields optional.
+15. After final approval, new-hire forms go out (web page or PDF): TD1 federal + provincial, bank, agreement to sign; HR finishes when back. Admin does not type TD1 claims or bank.
+Open: A (terms before Approve, person's forms after) or B (compensation form only after HR approves). Mockup screen not yet updated.

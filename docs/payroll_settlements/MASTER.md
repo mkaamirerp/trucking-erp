@@ -213,7 +213,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 - **Employer cost every pay:** CPP employer contribution (equal to the employee's) and EI employer premium (1.4 × the employee's).
 - **Formula source:** CRA *Payroll Deductions Formulas* (T4127) for the **year of the pay date** and the **pay frequency** (weekly 52, biweekly 26, semi-monthly 24, monthly 12 periods).
 - **Rates are data, never code:** yearly table per year (and province) holding CPP/CPP2/EI rates and maximums, tax brackets and basic personal amounts; updated when CRA publishes (January, and mid-year if CRA reissues).
-- **Collected at hire (compensation step, employees only):** province of employment; TD1 federal and provincial claim amounts (or "basic personal amount"); CPP-exempt and EI-exempt flags (with reason); optional extra tax per pay the employee requests. SIN comes from the application.
+- **Collected at hire (compensation step, employees only):** province of employment; CPP-exempt and EI-exempt flags (with reason). SIN comes from the application. **TD1 federal and provincial claim amounts (basic personal amount, dependants) and any extra tax per pay come from the person's own TD1 forms, sent out after the final approval as a web page or PDF — not typed by the admin** (owner 2026-12-02; Onboarding MASTER §1.0).
 - **Taxable pay** = gross pay including overtime and any vacation pay paid out in that pay.
 - Every amount is a separate line on the pay statement. CRA remittance (PD7A), T4 slips and year-end are **Payroll module** work.
 
