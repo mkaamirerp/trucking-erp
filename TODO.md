@@ -1,5 +1,22 @@
 # TruckERP TODO
 
+# 🔴🔴 DESIGN PENDING — OWNER-OPERATOR FLEET: HIRED DRIVERS + O/O PORTAL (owner 2026-12-03) 🔴🔴
+
+> **Not decided, not built. Sort it out or scrap it.** Raised by the owner in the bug-fix chat; design decisions belong to the design chat.
+
+**Owner's idea:**
+- An owner-operator (e.g. `11036696 Canada Inc.`) can be a one-man show or a small fleet with **his own drivers**. The company never provides drivers to an O/O.
+- His driver still goes through **our application process** (role DRIVER, most likely a Driver Inc. type) and is **attached to that O/O** with dates ("drives for 11036696 Canada Inc. since …").
+- **Switch per O/O — who pays the hired driver:** (a) **Company pays** the driver and deducts the same amount from the O/O's settlement, or (b) **O/O pays** his driver himself.
+- Either way **our payroll calculates in the background** and shows it in an **O/O portal** (mini company under our authority).
+- Fuel and tolls still follow the truck to the O/O, whoever drives (People MASTER §1A items 7-8).
+
+**Must be answered before building (CRA risk):** who is the hired driver's **employer**? He works for the O/O's corporation, so his T4/T4A, CPP, EI and tax belong to the O/O. Under "Company pays" we would only pay **on the O/O's behalf**; if that is not designed carefully, CRA could treat **us** as his employer (same trap as Driver Inc.). Confirm with the accountant.
+
+Related: GPTMASTER durable decision 9 (2026-11-18: hired-driver pay is the O/O's cost; future O/O portal).
+
+---
+
 ## Delete when payroll is designed — legacy `pay_profiles` (second compensation model)
 
 Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` §3A, `GPTMASTER.md` decision 8). The old driver-keyed `pay_profiles` table (`app/models/payroll.py` `PayProfile`, CRUD at `/payroll/pay-profiles` in `app/routers/payroll.py`, schemas `PayProfile*` in `app/schemas/payroll.py`, migration `b6f6bba0c1d3`, 0 rows, no web UI) is a second compensation logic. It stays untouched for now, but it must **not survive into the payroll work**.
