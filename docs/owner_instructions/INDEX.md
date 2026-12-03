@@ -38,3 +38,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item5-no-default-pay-frequency.md | AGY P1-06 | DONE 2026-12-03 (7015f0a7): changes 1-5, new tests and migration test pass; pf01 on demo. test_people_workspace_compensation.py updated but not run. |
 | 2026-12-03-item6-hiring-edge-cases.md | AGY P1-07 | DONE 2026-12-03 (50744d40): Parts A-C, owner rules in Onboarding MASTER; see answers row. |
 | 2026-12-03-item6-answers.md | item 6; test safety on demo | DONE 2026-12-03 (50744d40). Standing rule: read a test file before running it on demo; if it commits and deletes real rows, ask. |
+| 2026-12-03-item6-accepted-test-rows.md | test safety on demo | DONE 2026-12-03: test_audit_one_trail.py passed. Standing rule: test-marked audit rows on demo are fine; deletes or lasting real data need the owner first. |
