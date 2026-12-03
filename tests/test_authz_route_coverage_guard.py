@@ -27,7 +27,6 @@ DENIED_PREFIXES = (
     "/api/v1/tools/",
     "/api/v1/platform/",
     "/api/v1/person-phones",
-    "/api/v1/person-work-details/",
 )
 DENIED_EXACT = frozenset(
     {

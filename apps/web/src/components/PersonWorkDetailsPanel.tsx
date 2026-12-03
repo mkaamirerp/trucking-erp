@@ -3,10 +3,8 @@ import type { CSSProperties } from "react";
 import {
   getApplicationSetupWorkDetails,
   putApplicationSetupWorkDetails,
-  getPersonWorkDetails,
   getPersonWorkspaceDriverRoleConfiguration,
   patchPersonWorkspaceDriverRoleConfiguration,
-  putPersonWorkDetails,
   type PersonWorkDetailsOut,
   type PersonWorkDetailsWrite,
 } from "../api";
@@ -238,9 +236,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       const row =
         props.mode === "application"
           ? await getApplicationSetupWorkDetails(applicationId)
-          : props.mode === "onboarding"
-            ? await getPersonWorkDetails(personId)
-            : await getPersonWorkspaceDriverRoleConfiguration(personId);
+          : await getPersonWorkspaceDriverRoleConfiguration(personId);
       if (row) {
         const mapped = outToForm(row as PersonWorkDetailsOut);
         setForm(
@@ -336,9 +332,6 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       if (props.mode === "application") {
         const row = await putApplicationSetupWorkDetails(applicationId, payload);
         setForm(outToForm(row as PersonWorkDetailsOut));
-      } else if (props.mode === "onboarding") {
-        const row = await putPersonWorkDetails(personId, payload);
-        setForm(outToForm(row));
       } else {
         await patchPersonWorkspaceDriverRoleConfiguration(personId, payload);
         await load();

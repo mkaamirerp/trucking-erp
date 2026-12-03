@@ -119,7 +119,6 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('PUT', '/api/v1/admin/email-config/primary'),
     ('PUT', '/api/v1/application-onboarding/applicant/application'),
     ('PUT', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
-    ('PUT', '/api/v1/person-work-details/{person_id}'),
     ('PUT', '/api/v1/terminals/{terminal_id}'),
 ))
 
@@ -160,7 +159,6 @@ _ACCOUNTED_UNMAPPED_OTHER = frozenset((
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/combined-approve-readiness'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/file'),
-    ('GET', '/api/v1/person-work-details/{person_id}'),
     ('GET', '/api/v1/person-phones'),
     ('GET', '/api/v1/email-threads'),
     ('GET', '/api/v1/email-threads/{thread_id}'),

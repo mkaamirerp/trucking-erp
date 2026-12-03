@@ -3548,38 +3548,6 @@ export async function putApplicationSetupWorkDetails(
   return handle<PersonWorkDetailsWrite>(res);
 }
 
-/** Returns null when no extension row exists (person must exist). */
-export async function getPersonWorkDetails(personId: number): Promise<PersonWorkDetailsOut | null> {
-  const res = await fetchWithTenant(`${API_BASE}/person-work-details/${personId}`);
-  if (res.status === 404) {
-    const text = await res.text();
-    let detail = "";
-    try {
-      detail = String((JSON.parse(text) as { detail?: unknown }).detail ?? "");
-    } catch {
-      /* ignore */
-    }
-    if (detail === "Person not found") {
-      throw new Error("Person not found for driver configuration.");
-    }
-    if (detail === "Work details not found") return null;
-    throw new Error(text || "Not found");
-  }
-  return handle<PersonWorkDetailsOut>(res);
-}
-
-export async function putPersonWorkDetails(
-  personId: number,
-  payload: PersonWorkDetailsWrite,
-): Promise<PersonWorkDetailsOut> {
-  const res = await fetchWithTenant(`${API_BASE}/person-work-details/${personId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-  return handle<PersonWorkDetailsOut>(res);
-}
-
 /**
  * People workspace: role-attached driver configuration (`person_work_details`).
  * Returns null when no row exists yet (person must exist).

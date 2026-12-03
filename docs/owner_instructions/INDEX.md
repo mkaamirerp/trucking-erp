@@ -40,3 +40,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item6-answers.md | item 6; test safety on demo | DONE 2026-12-03 (50744d40). Standing rule: read a test file before running it on demo; if it commits and deletes real rows, ask. |
 | 2026-12-03-item6-accepted-test-rows.md | test safety on demo | DONE 2026-12-03: test_audit_one_trail.py passed. Standing rule: test-marked audit rows on demo are fine; deletes or lasting real data need the owner first. |
 | 2026-12-03-test-marked-audit-rows.md | test safety on demo | DONE 2026-12-03: test_audit_one_trail.py rows are TEST-marked (5 pass). Standing rule: every audit row a test leaves on demo is visibly test-marked. |
+| 2026-12-03-item7-close-work-details-route.md | AGY P1-02 | OPEN 2026-12-03: in progress. |

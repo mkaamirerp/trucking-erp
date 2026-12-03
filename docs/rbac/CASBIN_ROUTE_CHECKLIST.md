@@ -101,7 +101,7 @@ These are source registration **units** seen in `app/main.py`, not 49 routes. A 
 - [ ] **R08** — `app/routers/platform_diagnostics.py` · `router` · `app/main.py:171`
 - [ ] **R09** — `app/routers/platform_testing.py` · `router` · `app/main.py:172`
 - [ ] **R10** — `app/routers/people_roster.py` · `router` · include prefix `/api/v1` · `app/main.py`
-- [ ] **R11** — `app/routers/person_work_details.py` · `router` · include prefix `/api/v1` · `app/main.py:174`
+- [ ] **R11** — `app/routers/person_work_details.py` · `router` · include prefix `/api/v1` · `app/main.py:174` — **REMOVED 2026-12-03** (use `/people/{person_id}/driver-role-configuration`)
 - [ ] **R12** — `app/routers/people_account.py` · `router` · `app/main.py:175`
 - [ ] **R13** — `app/routers/people_directory.py` · `router` · `app/main.py:176`
 - [ ] **R14** — `app/routers/fleet.py` · `router` · include prefix `/api/v1` · `app/main.py:179` · **REMOVED** in commit `70721a2` (registration and source file deleted)
@@ -206,8 +206,8 @@ Also determine whether `/openapi.json`, `/docs`, `/redoc`, `/docs/oauth2-redirec
 - [ ] **POST** `/api/v1/platform/testing/unlock-login` — `app/routers/platform_testing.py:60` · `testing_unlock_login` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
 - [ ] **POST** `/api/v1/platform/testing/unlock-platform-admin` — `app/routers/platform_testing.py:138` · `testing_unlock_platform_admin` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: BACK-06
 - [ ] **GET** `/api/v1/people-roster` — `app/routers/people_roster.py` · `list_drivers` · Casbin people.driver_roster view (row 1: replaces GET /api/v1/drivers; the other /drivers routes were removed)
-- [ ] **GET** `/api/v1/person-work-details/{person_id}` — `app/routers/person_work_details.py:25` · `get_person_work_details` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
-- [ ] **PUT** `/api/v1/person-work-details/{person_id}` — `app/routers/person_work_details.py:52` · `upsert_person_work_details` · HTTP **UNREVIEWED** · Casbin **UNMAPPED**
+- [ ] **GET** `/api/v1/person-work-details/{person_id}` — `app/routers/person_work_details.py:25` · `get_person_work_details` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** — **REMOVED 2026-12-03** (use `/people/{person_id}/driver-role-configuration`)
+- [ ] **PUT** `/api/v1/person-work-details/{person_id}` — `app/routers/person_work_details.py:52` · `upsert_person_work_details` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** — **REMOVED 2026-12-03** (use `/people/{person_id}/driver-role-configuration`)
 - [ ] **GET** `/api/v1/people/resolve-login-user/{platform_user_id}` — `app/routers/people_account.py:105` · `resolve_login_user` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-07
 - [ ] **GET** `/api/v1/people/{person_id}/account` — `app/routers/people_account.py:119` · `get_person_account` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-05
 - [ ] **GET** `/api/v1/people/{person_id}/account/sign-in-security` — `app/routers/people_account.py:130` · `get_person_sign_in_security` · HTTP **UNREVIEWED** · Casbin **UNMAPPED** · Issues: SEC-06
