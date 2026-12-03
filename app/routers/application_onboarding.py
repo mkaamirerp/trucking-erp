@@ -78,7 +78,7 @@ from app.constants.person_onboarding import (
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.schemas.person_employment_setup import PersonEmploymentSetup
 from app.schemas.person_work_details import PersonWorkDetailsWrite
-from app.services.approve_check import open_items, run_approve_check
+from app.services.approve_check import auto_ignored_pre_8b, open_items, run_approve_check
 from app.services.person_application_setup import (
     SETUP_COMPENSATION_KEY,
     SETUP_EMPLOYMENT_KEY,
@@ -2948,6 +2948,7 @@ async def _approve_person_application_impl(
         )
     final_stage = ui_mode == PERSON_SETUP_UI_COMBINED or stage == APPROVAL_STAGE_HR
     ignored: list[str] = []
+    auto_ignored: list[str] = []
     if final_stage:
         # Every problem at once, before any Person, Employee ID or document copy.
         items = await _approve_check_items(db, tenant_id, app)
@@ -2961,7 +2962,8 @@ async def _approve_person_application_impl(
                     "items": [i.model_dump() for i in items],
                 },
             )
-        ignored = sorted(i.code for i in items)
+        ignored = sorted(i.code for i in items if i.code in ignored_codes)
+        auto_ignored = sorted(i.code for i in items if i.code not in ignored_codes and auto_ignored_pre_8b(i))
     else:
         # Screening (Segmented hiring admin): unchanged, a role and confirmed licence images.
         if not (app.requested_role_code or "").strip():
@@ -3089,7 +3091,7 @@ async def _approve_person_application_impl(
             current_user,
             action="application_approved",
             changed_fields={"status": {"before": status_before_approval, "after": app.status}},
-            context_json={"person_id": int(person.id), "approval_stage": stage, "ignored_codes": ignored},
+            context_json={"person_id": int(person.id), "approval_stage": stage, "ignored_codes": ignored, "auto_ignored_pre_8b": auto_ignored},
         )
         staging_cleanup: list[tuple[str, str, str | None]] = []
         if "promo" in locals():

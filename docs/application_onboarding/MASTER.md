@@ -130,10 +130,10 @@ After approval:
 
 When HR clicks **Approve**, the app checks everything **first** (before any Employee ID is taken or any document copied) and shows **one list** of what is missing. Approval must be relaxed but proactive: a hire is never halted for a small thing.
 
-> **Conflict to decide (owner, 2026-12-02):** the hiring stages in §1.0 require a **signed agreement** before the final approval; this list still allows **ignoring** pay frequency, rates and deductions at the final approval. Both cannot hold — owner to decide.
+> **Decided (owner, 2026-12-03):** the hiring stages in §1.0 require complete compensation before the final approval, so compensation (pay frequency, rates, deductions) is **must fix**. Until the 8b screen exists, a missing emergency contact or a requested document not uploaded does not refuse approval; the audit row records it as auto-ignored "pre-8b".
 
-- **Must fix** — HR must fill it on the spot; it cannot be ignored or requested from the applicant: job role, employment kind (drivers: one of the three driver types, People MASTER §1A item 2; others: Company), first and last name, email, possible duplicate person.
-- **Ignore allowed** — approve anyway; the gap is recorded (audit) and the Person shows **incomplete** in People: pay frequency, rates, deductions (the person is hired but **cannot be paid** until HR completes them), optional details (e.g. emergency contact).
+- **Must fix** — HR must fill it on the spot; it cannot be ignored or requested from the applicant: job role, employment kind (drivers: one of the three driver types, People MASTER §1A item 2; others: Company), first and last name, email, possible duplicate person, compensation (pay frequency, rates, deductions).
+- **Ignore allowed** — approve anyway; the gap is recorded (audit) and the Person shows **incomplete** in People: optional details (e.g. emergency contact).
 - **Ignore or Request** — documents (licence, SIN form…): request sends the applicant an email for the missing item; shown as missing on the Person.
 
 The list on screen offers per line: **Fix** (fill the field there), **Ignore**, **Request** (where allowed). Approval completes once every must-fix line is filled.

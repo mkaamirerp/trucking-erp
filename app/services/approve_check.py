@@ -82,7 +82,8 @@ async def run_approve_check(
                            "This is a rehire of a former employee. Rehire approval is not built yet."))
 
     if await compensation_storage_available(db) and _parsed(parse_compensation, app) is None:
-        items.append(_item("compensation_incomplete", "compensation", IGNORABLE,
+        # Hiring stages (Onboarding MASTER §1.0): compensation is complete before the final approval.
+        items.append(_item("compensation_incomplete", "compensation", MUST_FIX,
                            "Compensation is not set up (pay model, rates, pay frequency, deductions)."))
     if not all((intake_payload_scalar(intake, f) or "").strip()
                for f in ("emergency_contact_name", "emergency_contact_phone")):
@@ -97,6 +98,14 @@ async def run_approve_check(
     return items
 
 
+def auto_ignored_pre_8b(item: ApproveCheckItem) -> bool:
+    """Until the 8b screen can send ignored codes, these two never refuse; the audit row records them."""
+    return item.code == "emergency_contact_missing" or item.code.startswith("document_missing:")
+
+
 def open_items(items: list[ApproveCheckItem], ignored_codes: set[str]) -> list[ApproveCheckItem]:
     """The items that still refuse approval."""
-    return [i for i in items if i.level == MUST_FIX or i.code not in ignored_codes]
+    return [
+        i for i in items
+        if i.level == MUST_FIX or not (i.code in ignored_codes or auto_ignored_pre_8b(i))
+    ]
