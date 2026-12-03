@@ -86,6 +86,8 @@ async def test_setup_cards_are_saved_in_the_application_json(monkeypatch: pytest
     app = _app()
     monkeypatch.setattr(mod, "_require_setup_cards_mode", AsyncMock())
     monkeypatch.setattr(mod, "_get_person_application_admin_for_update_or_404", AsyncMock(return_value=app))
+    audit = AsyncMock()
+    monkeypatch.setattr(mod, "write_audit_event", audit)
     db = AsyncMock()
     body = PersonWorkDetailsWrite(**WORK_DETAILS)
     await mod.put_application_setup_work_details(
@@ -94,6 +96,8 @@ async def test_setup_cards_are_saved_in_the_application_json(monkeypatch: pytest
     assert app.intake_payload[setup.SETUP_WORK_DETAILS_KEY]["driver_operating_subtype"] == "long_haul"
     assert app.person_id is None  # still no Person
     db.add.assert_not_called()
+    assert audit.await_args.kwargs["action"] == "application_setup_work_details_saved"
+    assert audit.await_args.kwargs["best_effort"] is False
 
 
 @pytest.mark.asyncio
