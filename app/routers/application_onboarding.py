@@ -3392,7 +3392,7 @@ async def put_application_compensation_setup(
     """Save the pay terms on a SUBMITTED application (no Person yet). After approval, pay is changed in People."""
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
-    app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Compensation setup")
     _require_combined_setup_open(app)
     emp = read_setup_json(app, SETUP_EMPLOYMENT_KEY)

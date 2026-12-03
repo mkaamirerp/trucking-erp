@@ -46,3 +46,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item8a-compensation-must-fix.md | item 8a | DONE 2026-12-03 (b9c8f6e7). |
 | 2026-12-03-item9-truck-owner-is-owner-operator.md | GR-6 A13 | DONE 2026-12-03 (22f07ad3). Owner answered: keep 422, change only the message. |
 | 2026-12-03-item10-fuel-owner-person-and-names.md | GR-6 A5-A7, C1, C5 | DONE 2026-12-03 (a162a2ee). |
+| 2026-12-03-item16-lock-and-truncate.md | P1-04, P1-10 | OPEN 2026-12-03: in progress. |
