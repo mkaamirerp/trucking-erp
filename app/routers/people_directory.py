@@ -52,6 +52,7 @@ from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
     apply_people_workspace_compensation_correction,
     compensation_setup_audit_diff,
+    fuel_option_audit_value,
     get_person_compensation_setup as read_person_compensation_setup,
 )
 from app.schemas.person_employment_setup import OoFuelPricingChoice
@@ -246,7 +247,7 @@ async def put_person_oo_fuel_pricing(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     changed: dict[str, Any] = {}
     if changed_now:
-        changed = {"oo_fuel_pricing": {"before": before[0].model_dump(mode="json") if before else None, "after": body.model_dump(mode="json")}}
+        changed = {"oo_fuel_pricing": {"before": fuel_option_audit_value(before[0] if before else None), "after": fuel_option_audit_value(body)}}
     await _commit_people_maintenance(
         db,
         tenant_id=tenant_id,

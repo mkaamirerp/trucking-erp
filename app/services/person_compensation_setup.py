@@ -372,6 +372,16 @@ _PAY_AMOUNT_AUDIT_FIELDS = frozenset(
 )
 
 
+def fuel_option_audit_value(choice: Any | None) -> dict[str, Any] | None:
+    """Fuel option for tenant audit: the mode is kept, discount values are never stored (as for pay amounts)."""
+    if choice is None:
+        return None
+    return {
+        k: ("not recorded" if k != "pricing_mode" and v is not None else v)
+        for k, v in choice.model_dump(mode="json").items()
+    }
+
+
 def compensation_setup_audit_diff(
     before: PersonCompensationSetupOut,
     after: PersonCompensationSetupOut,

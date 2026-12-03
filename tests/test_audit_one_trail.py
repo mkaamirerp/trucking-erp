@@ -19,10 +19,11 @@ from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.models.tenant import AuditEvent
 from app.routers import application_onboarding as onboarding
+from app.schemas.person_employment_setup import OoFuelPricingChoice
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.services import person_application_setup as setup
 from app.services.audit_events import write_audit_event
-from app.services.person_compensation_setup import compensation_setup_audit_diff
+from app.services.person_compensation_setup import compensation_setup_audit_diff, fuel_option_audit_value
 from tests.support.demo_company import demo_company_id
 
 
@@ -99,6 +100,16 @@ def test_compensation_correction_diff_stores_no_pay_amounts():
     hidden = {"before": "not recorded", "after": "not recorded"}
     assert changed["percent_rate"] == hidden and changed["salary_amount"] == hidden
     assert changed["settlement_frequency"] == {"before": "WEEKLY", "after": "BIWEEKLY"}
+
+
+def test_fuel_option_audit_stores_no_discount_values():
+    out = fuel_option_audit_value(OoFuelPricingChoice(pricing_mode="FIXED_DISCOUNT", fixed_discount_per_unit="0.05"))
+    assert out == {
+        "pricing_mode": "FIXED_DISCOUNT",
+        "fixed_discount_per_unit": "not recorded",
+        "percent_of_provider_discount": None,
+    }
+    assert fuel_option_audit_value(None) is None
 
 
 @pytest.mark.asyncio
