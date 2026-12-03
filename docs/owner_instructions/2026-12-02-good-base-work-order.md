@@ -27,7 +27,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 9 | Truck owner must be an active owner-operator, not a Driver-role holder | GR-6 A13 | DONE 2026-12-03 (22f07ad3) |
 | 10 | Fuel: approved names (`PERSON_DEDUCTION`, `NOT_APPLICABLE_EMPLOYEE`, `MISSING_PAYEE`, `MANUAL_ENTRY`, …); fix person-id-in-payee-slot; fuel finds owner via dated truck owner → payee | GR-6 A5-A7, C1, Q6 | DONE 2026-12-03 (a162a2ee) |
 | 11 | Cleanup: split `schemas/driver.py`, driver labels on screens/emails/RBAC matrix | GR-6 A8, A14, A18-A20 | OPEN |
-| 12 | Loads: customer rate required (rule: empty on first parse of a rate confirmation, never filled from the RC rate or by the parser; the person processing the load must enter it; saving without it is an error; may be changed later, never cleared); remove `_fill_customer_rate_from_rc` | Owner rule 2026-12-02 | PARTIAL 2026-12-03 (ce735e57): done; owner questions open (draft without customer rate; is 0 valid) |
+| 12 | Loads: customer rate required (rule: empty on first parse of a rate confirmation, never filled from the RC rate or by the parser; the person processing the load must enter it; saving without it is an error; may be changed later, never cleared); remove `_fill_customer_rate_from_rc` | Owner rule 2026-12-02 | DONE 2026-12-03 (ce735e57, 985919fd): > 0; drafts may be saved without it |
 | 13 | Login guard: refused-login audit row is written then lost (no commit) — refused logins are never recorded | Owner 2026-12-03 (item 2) | OPEN |\n
 | 14 | Audit reads restrict finance_sensitive (RBAC); then record pay amounts in audit again — restore the compensation correction amounts and the People fuel-option discount values together | Owner 2026-12-03 (item 2) | OPEN |
 | 15 | Repair outdated tests (files listed under "Item 15" below); do not run them on demo until done | Owner 2026-12-03 | OPEN |
@@ -85,6 +85,33 @@ Owner 2026-12-03: **until this item is done, do not run these files on demo.** C
 | `tests/test_people_lifecycle_status.py` | not run (skipped on demo) | Its database tests run under neither runner; imports a module removed by `f8341211` |
 
 The failures other than the eligibility file and the error were the same on the code from before item 3 (`263eb601`). At least one of these other files also leaves a load-number counter row on demo.
+
+Added 2026-12-03 (owner, after item 12): old load/trip tests that fail on a throwaway database both before and after item 12 (79 failures, 10 errors; causes not investigated unless noted). The same rule applies: do not run them on demo.
+
+| File | Failures | Errors |
+|---|---|---|
+| `tests/test_load_audit_events_unittest.py` | 1 | |
+| `tests/test_load_cancel_issue5.py` | 15 | |
+| `tests/test_load_document_parse_openai.py` | 1 | |
+| `tests/test_load_document_parse_orchestrator.py` | 1 | |
+| `tests/test_load_history_actor_stops_audit.py` | 2 | |
+| `tests/test_load_integrity_correction_pass1.py` | 11 | |
+| `tests/test_load_mark_ready_gate_issue3.py` | 7 | |
+| `tests/test_load_money_audit_atomicity_issue26.py` | | 10 (only because the throwaway database has no test actor; all 10 pass there when given one) |
+| `tests/test_load_open_planned_trip_issue13.py` | 1 | |
+| `tests/test_load_operational_references.py` | 1 | |
+| `tests/test_load_parser_digital_ai_handoff.py` | 1 | |
+| `tests/test_load_physical_delete_guard_issue5.py` | 6 | |
+| `tests/test_load_stop_execution.py` | 4 | |
+| `tests/test_load_stop_sync_issue2.py` | 7 | |
+| `tests/test_load_workspace_draft_api.py` | 1 | |
+| `tests/test_load_workspace_draft_promote_movement.py` | 4 | |
+| `tests/test_load_workspace_draft_promote_movement_unit.py` | 2 | |
+| `tests/test_load_workspace_draft_schema_dw1.py` | 1 | |
+| `tests/test_reparse_baseline_contract.py` | 1 | |
+| `tests/test_reparse_replacement.py` | 2 | |
+| `tests/test_trip_load_membership_planned_with_active_slice.py` | 1 | |
+| `tests/test_trip_load_readiness_gate_issue12.py` | 9 | |
 
 ## Item 8a — owner questions (2026-12-03)
 
