@@ -85,6 +85,8 @@ The failures other than the eligibility file and the error were the same on the 
 
 ## Item 8a — owner questions (2026-12-03)
 
+Owner 2026-12-03 (b9c8f6e7): compensation is MUST_FIX; emergency contact and requested documents are auto-ignored "pre-8b". Questions 1-9 go to the design discussion; today's behaviour stays until answered.
+
 Not classified by the owner. Each still blocks approval as before (the check reports the first four as MUST_FIX).
 
 1. Driver Setup for the Driver form (`driver_setup_incomplete`): guards a Driver-form hire with no operating subtype, team or equipment answers.
