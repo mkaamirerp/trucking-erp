@@ -30,5 +30,5 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item2-one-audit-trail.md | AGY P1-10 | DONE 2026-12-03 (1e9ba658, f7276c03): au01 applied on demo; see follow-up row. |
 | 2026-12-03-item2-follow-up.md | AGY P1-10 | DONE 2026-12-03 (f7276c03): (1) preflight fixed, au01 applied, refused test passes; (2) amounts no longer stored by the compensation correction, work-order item 14 added; (a) cause reported (f8341211, not this item); (b) approval test added. |
 | 2026-12-03-item2-fuel-option-audit.md | AGY P1-10 | DONE 2026-12-03 (dca55d90): discount values not recorded; item 14 scope extended; item 15 added. |
-| 2026-12-03-item3-database-safety.md | AGY P1-11, P1-12 | OPEN 2026-12-03: stopped on Part D test 2, owner answered Q1-Q4 (see item3-answers row); finishing. |
-| 2026-12-03-item3-answers.md | item 3 Q1-Q4 | OPEN 2026-12-03: finishing item 3. |
+| 2026-12-03-item3-database-safety.md | AGY P1-11, P1-12 | DONE 2026-12-03 (2780a4c5): Parts A-D and basic tests; applied on demo. 19 failures + 1 error in the wider demo run are in files this item did not change. |
+| 2026-12-03-item3-answers.md | item 3 Q1-Q4 | DONE 2026-12-03 (2780a4c5). |
