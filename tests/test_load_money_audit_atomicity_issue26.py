@@ -17,6 +17,7 @@ from app.models.tenant import AuditEvent
 from app.schemas.load import LoadCreate, LoadUpdate, LoadStopCreate
 from app.services import audit_events as audit_events_service
 from app.services import loads as loads_service
+from tests.support.demo_company import demo_company_id
 
 
 def _tenant_async_engine():
@@ -65,7 +66,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
         async def run():
             engine = _tenant_async_engine()
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
             load_number = f"I26OK-{suffix}"
 
@@ -149,7 +150,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
         async def run():
             engine = _tenant_async_engine()
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
             load_number = f"I26RB-{suffix}"
 
@@ -226,7 +227,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
         async def run():
             engine = _tenant_async_engine()
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
             load_number = f"I26FL-{suffix}"
 
@@ -258,6 +259,8 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
                             source="api",
                         )
                 self.assertIn("issue26 injected required audit flush failure", str(ctx.exception))
+                # The writer never rolls back; the caller owns the transaction.
+                await db.rollback()
 
                 row = (
                     await db.execute(
@@ -284,7 +287,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
                 ).scalar_one()
                 assert audit_count == 0
 
-                # Session remains usable after write_audit_event rollback (best_effort=False).
+                # Session remains usable after the caller's rollback.
                 ping = (await db.execute(text("select 1"))).scalar_one()
                 assert ping == 1
 
@@ -294,11 +297,11 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
 
         asyncio.run(run())
 
-    def test_write_audit_event_rollback_only_when_best_effort_false(self):
+    def test_write_audit_event_never_rolls_back_callers_session(self):
         async def run():
             engine = _tenant_async_engine()
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             rollback_calls: list[int] = []
             real_rollback = AsyncSession.rollback
 
@@ -338,7 +341,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
                                 changed_fields={"rate": {"before": "1.00", "after": "2.00"}},
                                 best_effort=False,
                             )
-                        assert rollback_calls == [1]
+                        assert rollback_calls == []
                         assert (await db.execute(text("select 1"))).scalar_one() == 1
 
             await engine.dispose()
@@ -349,7 +352,7 @@ class TestLoadMoneyAuditAtomicityIssue26(unittest.TestCase):
         async def run():
             engine = _tenant_async_engine()
             Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
             load_number = f"I26CR-{suffix}"
 
@@ -414,7 +417,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
     def test_audit_accuracy_matrix(self):
         async def run():
             engine, Session = self._session()
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
 
             async def audit_cf(db, load_id: int):
@@ -574,7 +577,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
     def test_stale_concurrency_no_money_or_audit_change(self):
         async def run():
             engine, Session = self._session()
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
 
             async with Session() as db:
@@ -628,7 +631,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
     def test_single_commit_per_successful_patch(self):
         async def run():
             engine, Session = self._session()
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
             commits = 0
             real_commit = AsyncSession.commit
@@ -672,7 +675,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
     def test_other_load_unchanged_when_audit_fails(self):
         async def run():
             engine, Session = self._session()
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
             real_audit = loads_service._write_load_audit
 
@@ -747,7 +750,7 @@ class TestLoadMoneyAuditReviewGate(unittest.TestCase):
 
         async def run():
             engine, Session = self._session()
-            tenant_id = 53
+            tenant_id = await demo_company_id(Session)
             suffix = uuid.uuid4().hex[:8]
 
             async with Session() as db:

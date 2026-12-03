@@ -1,9 +1,18 @@
 from __future__ import annotations
 
+import os
+import uuid
+from contextlib import asynccontextmanager
 from datetime import date
 
 import pytest
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.core.db_url import to_async_pg_url
+from app.models.tenant import AuditEvent
+from app.models.terminal import Terminal
 from app.services.audit_events import write_audit_event
 from app.utils.audit_redaction import (
     classify_visibility,
@@ -11,6 +20,7 @@ from app.utils.audit_redaction import (
     redact_snapshot,
     sanitize_jsonb_payload,
 )
+from tests.support.demo_company import demo_company_id
 
 
 class FakeAsyncSession:
@@ -26,6 +36,10 @@ class FakeAsyncSession:
 
     async def flush(self):
         self.flushed = True
+
+    @asynccontextmanager
+    async def begin_nested(self):
+        yield
 
 
 def test_redact_changed_fields_redacts_sensitive_keys():
@@ -190,3 +204,60 @@ async def test_write_audit_event_strict_raises_db_failure():
             best_effort=False,
         )
 
+
+
+async def _audit_failure_at_database(*, best_effort: bool) -> None:
+    """Business change, then an audit insert Postgres rejects (NUL byte in a text column), then commit."""
+    engine = create_async_engine(to_async_pg_url(os.environ["TENANT_DATABASE_URL"]))
+    Session = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    marker = f"TEST-AUDIT-{uuid.uuid4().hex[:8]}"
+    tenant_id = await demo_company_id(Session)
+    try:
+        async with Session() as db:
+            terminal = Terminal(tenant_id=tenant_id, name=marker)
+            db.add(terminal)
+            await db.flush()
+            kwargs = dict(
+                tenant_id=tenant_id,
+                module="test",
+                entity_type="terminal",
+                entity_id=marker,
+                action="created",
+                source="api",
+                changed_fields={"name": {"before": None, "after": marker}},
+                reason_note="bad\x00byte",
+                best_effort=best_effort,
+            )
+            if best_effort:
+                assert await write_audit_event(db, **kwargs) is None
+            else:
+                with pytest.raises(DBAPIError):
+                    await write_audit_event(db, **kwargs)
+            await db.commit()
+
+        async with Session() as db:
+            saved = await db.scalar(
+                select(func.count()).select_from(Terminal).where(Terminal.tenant_id == tenant_id, Terminal.name == marker)
+            )
+            audited = await db.scalar(
+                select(func.count())
+                .select_from(AuditEvent)
+                .where(AuditEvent.tenant_id == tenant_id, AuditEvent.entity_id == marker)
+            )
+            assert saved == 1
+            assert audited == 0
+    finally:
+        async with Session() as db:
+            await db.execute(delete(Terminal).where(Terminal.tenant_id == tenant_id, Terminal.name == marker))
+            await db.commit()
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_best_effort_audit_failure_keeps_business_change():
+    await _audit_failure_at_database(best_effort=True)
+
+
+@pytest.mark.asyncio
+async def test_strict_audit_failure_raises_and_leaves_session_usable():
+    await _audit_failure_at_database(best_effort=False)

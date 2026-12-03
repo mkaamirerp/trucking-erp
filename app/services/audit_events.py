@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
@@ -13,6 +14,7 @@ from app.utils.audit_redaction import (
     sanitize_jsonb_payload,
 )
 
+logger = logging.getLogger(__name__)
 
 ALLOWED_ACTOR_TYPES = {"user", "system", "api", "webhook", "job", "import"}
 ALLOWED_SOURCES = {"ui", "api", "background_job", "webhook", "import", "system_rule"}
@@ -151,12 +153,13 @@ async def write_audit_event(
             snapshot_after=red_after,
             context_json=context_json,
         )
-        db.add(row)
-        await db.flush()
+        async with db.begin_nested():
+            db.add(row)
+            await db.flush()
         return row
     except Exception:
         if best_effort:
+            logger.exception("audit_events write failed (best effort); business change kept")
             return None
-        await db.rollback()
         raise
 
