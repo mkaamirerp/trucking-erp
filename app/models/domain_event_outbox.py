@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, DateTime, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -15,6 +16,10 @@ from app.models.base import Base
 
 class DomainEventOutbox(Base):
     __tablename__ = "domain_event_outbox"
+    __table_args__ = (
+        _sa.Index("ix_domain_event_outbox_pending", "published_at", "id", postgresql_where=_sa.text("(published_at IS NULL)")),
+        _sa.Index("ix_domain_event_outbox_tenant_aggregate_id", "tenant_id", "aggregate_type", "aggregate_id", "id"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     event_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, unique=True)

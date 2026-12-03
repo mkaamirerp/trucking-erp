@@ -11,6 +11,7 @@ from app.models.people_document_file import PeopleDocumentFile
 from app.models.person import Person, PersonRole
 from app.models.company_profile import CompanyProfile
 from app.models.person_credential import PersonCredential
+from app.models.people_document_upload_token import PeopleDocumentUploadToken  # noqa: F401
 from app.models.person_work_details import PersonWorkDetails
 from app.models.tenant_auth import TenantUser, TenantUserInvite
 from app.models.payee import (

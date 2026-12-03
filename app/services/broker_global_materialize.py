@@ -58,6 +58,7 @@ async def ensure_tenant_broker_from_global(
         auto_create_origin="global_reference_match",
         auto_create_needs_review=needs_review,
         platform_global_broker_id=global_broker_id,
+        is_active=True,
     )
     tenant_db.add(row)
     await tenant_db.flush()

@@ -24,7 +24,7 @@ class LoadDispatchInstruction(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
     load_id: Mapped[int] = mapped_column(Integer, nullable=False)
     inbound_trip_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("trips.id", ondelete="SET NULL"), nullable=True

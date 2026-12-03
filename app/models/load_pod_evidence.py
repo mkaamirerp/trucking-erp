@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, DateTime, ForeignKeyConstraint, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -19,6 +20,7 @@ class LoadPodEvidence(Base):
             name="fk_load_pod_evidence_load_tenant",
             ondelete="RESTRICT",
         ),
+        _sa.Index("ix_load_pod_evidence_tenant_load", "tenant_id", "load_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

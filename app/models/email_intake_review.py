@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import JSON, BigInteger, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,13 +18,13 @@ class EmailIntakeReview(Base):
     __tablename__ = "email_intake_reviews"
     __table_args__ = (
         UniqueConstraint("tenant_id", "email_thread_id", name="uq_email_intake_reviews_tenant_thread"),
+        _sa.Index("ix_email_intake_reviews_tenant_status", "tenant_id", "status"),
+        _sa.Index("ix_email_intake_reviews_thread", "tenant_id", "email_thread_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    email_thread_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("email_threads.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    email_thread_id: Mapped[int] = mapped_column(Integer, ForeignKey("email_threads.id", ondelete="CASCADE"), nullable=False)
     #: Stable machine code (first segment of ``routing_reason`` today); not a sentence.
     primary_code: Mapped[str] = mapped_column(String(128), nullable=False)
     #: Parsed ``|k=v`` tails, ``routing_reason_full``, etc.
@@ -47,12 +48,14 @@ class EmailIntakeReviewEvent(Base):
     """Append-only audit trail for intake review workflow."""
 
     __tablename__ = "email_intake_review_events"
+    __table_args__ = (
+        _sa.Index("ix_email_intake_review_events_review_id", "email_intake_review_id"),
+        _sa.Index("ix_email_intake_review_events_tenant_created", "tenant_id", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    email_intake_review_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("email_intake_reviews.id", ondelete="CASCADE"), nullable=False, index=True
-    )
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    email_intake_review_id: Mapped[int] = mapped_column(Integer, ForeignKey("email_intake_reviews.id", ondelete="CASCADE"), nullable=False)
     event_type: Mapped[str] = mapped_column(String(64), nullable=False)
     #: system | tenant_user | platform_user
     actor_kind: Mapped[str] = mapped_column(String(24), nullable=False, server_default="system")

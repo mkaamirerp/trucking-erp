@@ -61,3 +61,5 @@ Stopped because Part D test 2 failed: company A's refresh token, sent to company
 **Q4. Two old middleware tests** in `tests/test_tenant_middleware_isolation_hardening.py` fail: `test_jwt_tenant_a_host_tenant_b_forbidden_before_membership` and `test_tenant_auth_mode_requires_workspace_member`. They expect the middleware to do the host/token and membership checks; `get_current_user` does them now.
 - **Update them (recommended):** the tests check where the checks happen now.
 - **Leave them:** they stay failing.
+
+**Answers (owner, 2026-12-03):** Q1 yes (refuse; main domain unchanged). Q2 true (migration in this item's revision). Q3 set `is_active` explicitly in the code; no database default; one basic test. Q4 update the two tests.

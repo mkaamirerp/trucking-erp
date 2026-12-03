@@ -49,16 +49,12 @@ class Trip(Base):
     job_type: Mapped[str] = mapped_column(String(32), nullable=False)
     trailer_move_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     legacy_dispatch_trip_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("dispatch_trips.id", ondelete="RESTRICT"), nullable=True, index=True
+        Integer, ForeignKey("dispatch_trips.id", ondelete="RESTRICT"), nullable=True
     )
     #: The assigned Person (has the driver role); references people, tenant-scoped.
-    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
-    truck_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("trucks.id", ondelete="SET NULL"), nullable=True, index=True
-    )
-    trailer_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("trailers.id", ondelete="SET NULL"), nullable=True, index=True
-    )
+    person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    truck_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("trucks.id", ondelete="SET NULL"), nullable=True)
+    trailer_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("trailers.id", ondelete="SET NULL"), nullable=True)
     assigned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -124,11 +120,9 @@ class TripLoad(Base):
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    trip_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("trips.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    load_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    trip_id: Mapped[int] = mapped_column(Integer, ForeignKey("trips.id", ondelete="CASCADE"), nullable=False)
+    load_id: Mapped[int] = mapped_column(Integer, nullable=False)
     status_within_trip: Mapped[str] = mapped_column(String(32), nullable=False, server_default="active")
     sequence_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
     added_at: Mapped[datetime] = mapped_column(

@@ -30,7 +30,7 @@ class EmailIntakeQrExtraction(Base):
             ["tenant_id", "workspace_draft_id"],
             ["load_workspace_drafts.tenant_id", "load_workspace_drafts.id"],
             name="fk_email_intake_qr_extractions_workspace_draft_tenant",
-            ondelete="SET NULL",
+            ondelete="SET NULL (workspace_draft_id)",
         ),
         Index("ix_email_intake_qr_extractions_tenant_id", "tenant_id"),
         Index("ix_email_intake_qr_extractions_thread_id", "thread_id"),

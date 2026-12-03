@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, DateTime, ForeignKeyConstraint, Integer, String, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -26,11 +27,12 @@ class PeopleHirePacket(Base):
             "source_application_id",
             name="uq_people_hire_packets_tenant_source_application",
         ),
+        _sa.Index("ix_people_hire_packets_tenant_person", "tenant_id", "person_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     source_application_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     application_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     requested_role_code: Mapped[str | None] = mapped_column(String(50), nullable=True)

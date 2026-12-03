@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     DateTime,
@@ -66,6 +67,7 @@ class RbacMemberPolicy(Base):
             "policy_id",
             name="uq_rbac_member_policies_member_policy",
         ),
+        _sa.Index("ix_rbac_member_policies_member", "tenant_id", "member_source", "member_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -79,6 +81,9 @@ class RbacMemberPolicy(Base):
 
 class RbacMemberLimit(Base):
     __tablename__ = "rbac_member_limits"
+    __table_args__ = (
+        _sa.Index("ix_rbac_member_limits_member", "tenant_id", "member_source", "member_id"),
+    )
 
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     member_source: Mapped[str] = mapped_column(String(16), primary_key=True)

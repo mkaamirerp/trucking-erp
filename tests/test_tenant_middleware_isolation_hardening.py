@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 from starlette.requests import Request
 
+from app.deps.auth import get_current_user, load_tenant_mode_current_user
 from app.middleware.tenant_context import TenantContextMiddleware
 
 
@@ -75,81 +76,45 @@ def test_jwt_tenant_a_host_tenant_a_allowed(middleware: TenantContextMiddleware)
     asyncio.run(run())
 
 
-def test_jwt_tenant_a_host_tenant_b_forbidden_before_membership(
-    middleware: TenantContextMiddleware,
-) -> None:
-    """JWT Tenant A + Host Tenant B → 403 before membership / tenant-DB open."""
-    row = SimpleNamespace(
-        id=20,
-        slug="beta",
-        status="ACTIVE",
-        db_status="READY",
-        tenant_auth_mode="platform",
-    )
-    request = _make_request(host="beta.truckerp.me", user_id="user-a")
+def test_jwt_tenant_a_host_tenant_b_forbidden_before_membership() -> None:
+    """JWT Tenant A + Host Tenant B → 403 in get_current_user, before any lookup or tenant-DB open."""
+    request = _make_request(host="beta.truckerp.me", user_id="42")
+    request.state.tenant_id = 20  # set by the middleware from the Host
+    platform_db = AsyncMock()
     open_tenant = AsyncMock()
-    session = _platform_session(row)
 
     async def run() -> None:
         with (
-            patch("app.middleware.tenant_context.AsyncSessionLocal", return_value=session),
-            patch(
-                "app.middleware.tenant_context.open_tenant_session_by_id",
-                open_tenant,
-            ),
+            patch("app.deps.auth.get_token_from_request", return_value=("t", "access")),
+            patch("app.deps.auth.decode_token", return_value={"sub": "42", "tenant_id": 10, "sv": 1}),
+            patch("app.deps.auth.open_tenant_session_by_id", open_tenant),
         ):
             with pytest.raises(HTTPException) as ei:
-                await middleware._resolve_tenant_from_request(
-                    request, "/api/v1/drivers", jwt_tenant_id=10
-                )
+                await get_current_user(request, platform_db)
             assert ei.value.status_code == 403
-            detail = str(ei.value.detail).lower()
-            assert "host" in detail or "workspace" in detail
-            # Membership query never reached (only tenant registry lookup).
-            assert session.scalar.await_count == 1
+            assert "host" in str(ei.value.detail).lower()
+            platform_db.scalar.assert_not_called()
             open_tenant.assert_not_called()
 
     asyncio.run(run())
 
 
-def test_tenant_auth_mode_requires_workspace_member(
-    middleware: TenantContextMiddleware,
-) -> None:
-    """tenant_auth_mode=tenant: no active workspace on tenant_users → 403 (no bypass)."""
-    row = SimpleNamespace(
-        id=10,
-        slug="alpha",
-        status="ACTIVE",
-        db_status="READY",
-        tenant_auth_mode="tenant",
-    )
-    request = _make_request(host="alpha.truckerp.me", user_id="42")
-
+def test_tenant_auth_mode_requires_workspace_member() -> None:
+    """No active workspace on tenant_users → 403 when the signed-in user is loaded."""
     tenant_session = AsyncMock()
-    # TenantUser ACTIVE, then no workspace member
     tenant_session.scalar = AsyncMock(
-        side_effect=[
-            SimpleNamespace(id=42, tenant_id=10, status="ACTIVE"),
-            None,
-        ]
+        return_value=SimpleNamespace(
+            id=42, tenant_id=10, status="ACTIVE", session_version=1, workspace_status="removed", workspace_role=None
+        )
     )
 
     async def fake_open(_tenant_id: int):
         yield tenant_session
 
     async def run() -> None:
-        with (
-            patch("app.middleware.tenant_context.AsyncSessionLocal") as session_factory,
-            patch(
-                "app.middleware.tenant_context.open_tenant_session_by_id",
-                side_effect=fake_open,
-            ),
-        ):
-            session_factory.return_value = _platform_session(row)
+        with patch("app.deps.auth.open_tenant_session_by_id", side_effect=fake_open):
             with pytest.raises(HTTPException) as ei:
-                await middleware._resolve_tenant_from_request(
-                    request, "/api/v1/drivers", jwt_tenant_id=10
-                )
+                await load_tenant_mode_current_user(SimpleNamespace(id=10), "42", 1, None)
             assert ei.value.status_code == 403
             assert "access" in str(ei.value.detail).lower()
 

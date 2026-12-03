@@ -107,6 +107,14 @@ async def refresh(request: Request, response: Response, db=Depends(get_db)):
     roles = payload.get("roles") or []
     if not user_id or not tenant_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")
+    # The host names a company: the token must be that company's (same rule as get_current_user). On the main
+    # domain the middleware takes the company from the token itself.
+    host_tenant_id = getattr(request.state, "tenant_id", None)
+    if host_tenant_id is not None and int(host_tenant_id) != int(tenant_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Session workspace does not match this host; open the app from your workspace URL.",
+        )
     sv = extract_sv(payload)
     if sv is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid refresh token")

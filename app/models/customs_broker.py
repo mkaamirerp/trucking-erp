@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import Boolean, DateTime, ForeignKeyConstraint, Integer, PrimaryKeyConstraint, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -12,7 +13,8 @@ from app.models.base import Base
 
 class CustomsBroker(Base):
     __tablename__ = "customs_brokers"
-    __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_customs_brokers_tenant_id_id"),)
+    __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_customs_brokers_tenant_id_id"),
+        _sa.Index("ix_customs_brokers_tenant_legal_name", "tenant_id", "legal_name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
@@ -52,11 +54,12 @@ class CustomsBrokerContact(Base):
             ondelete="CASCADE",
             name="fk_customs_broker_contacts_broker_tenant",
         ),
+        _sa.Index("ix_customs_broker_contacts_tenant_broker", "tenant_id", "customs_broker_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    customs_broker_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    customs_broker_id: Mapped[int] = mapped_column(Integer, nullable=False)
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     role_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(50), nullable=True)

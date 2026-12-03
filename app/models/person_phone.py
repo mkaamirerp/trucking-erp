@@ -1,3 +1,4 @@
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKeyConstraint, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.models.base import Base
@@ -27,15 +28,15 @@ class PersonPhone(Base):
     phone: Mapped[str] = mapped_column(String(30), nullable=False)
     extension: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
-    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_primary: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=_sa.text("false"))
+    is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default=_sa.text("false"))
 
     notes: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     created_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[DateTime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, server_default=_sa.text("true"))
     deactivated_at: Mapped[DateTime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deactivated_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
 

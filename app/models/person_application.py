@@ -55,9 +55,7 @@ class PersonApplication(Base):
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     person_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
 
-    application_type: Mapped[str] = mapped_column(
-        String(50), nullable=False, server_default="DRIVER", index=True
-    )
+    application_type: Mapped[str] = mapped_column(String(50), nullable=False, server_default="DRIVER")
     requested_role_code: Mapped[str] = mapped_column(
         String(50), nullable=False, server_default="DRIVER",
     )

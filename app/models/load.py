@@ -7,6 +7,7 @@ from decimal import Decimal
 from datetime import date, datetime
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Integer, Numeric, String, Text, UniqueConstraint, BigInteger, func, text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -35,6 +36,12 @@ class Load(Base):
             name="fk_loads_promotion_origin_workspace_draft_tenant",
             ondelete="RESTRICT",
         ),
+        _sa.Index("ix_loads_status", "status"),
+        _sa.Index("ix_loads_tenant_custody_owner", "tenant_id", "custody_owner"),
+        _sa.Index("ix_loads_tenant_id_active_trip_id", "tenant_id", "active_trip_id"),
+        _sa.UniqueConstraint("tenant_id", "load_number", name="uq_loads_tenant_load_number"),
+        _sa.Index("uq_loads_tenant_promotion_origin_draft", "tenant_id", "promotion_origin_workspace_draft_id", unique=True, postgresql_where=_sa.text("(promotion_origin_workspace_draft_id IS NOT NULL)")),
+        _sa.ForeignKeyConstraint(["active_dispatch_trip_id"], ["dispatch_trips.id"], name="fk_loads_active_dispatch_trip", ondelete="SET NULL"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -87,9 +94,7 @@ class Load(Base):
     broker_match_confidence_tier: Mapped[str | None] = mapped_column(String(8), nullable=True)
     broker_match_explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     review_required: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
-    is_duplicate_of_load_id: Mapped[int | None] = mapped_column(
-        Integer, ForeignKey("loads.id", ondelete="SET NULL"), nullable=True, index=True
-    )
+    is_duplicate_of_load_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("loads.id", ondelete="SET NULL"), nullable=True)
 
     mode: Mapped[str | None] = mapped_column(String(50), nullable=True)
     equipment_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -157,7 +162,7 @@ class Load(Base):
     )
     truck = relationship("Truck", backref="loads")
     trailer = relationship("Trailer", foreign_keys=[trailer_id], backref="loads")
-    dispatch_trips = relationship("DispatchTrip", back_populates="load")
+    dispatch_trips = relationship("DispatchTrip", back_populates="load", foreign_keys="DispatchTrip.load_id")
     active_trip = relationship("Trip", foreign_keys=[active_trip_id], viewonly=True)
     custody_trip = relationship("Trip", foreign_keys=[custody_trip_id], viewonly=True)
     custody_trailer = relationship("Trailer", foreign_keys=[custody_trailer_id], viewonly=True)
@@ -233,6 +238,9 @@ class LoadStopAction(Base):
 
 class LoadNote(Base):
     __tablename__ = "load_notes"
+    __table_args__ = (
+        _sa.Index("ix_load_notes_created_at", "load_id", "created_at"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)

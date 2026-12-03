@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -54,6 +55,8 @@ class PersonCredential(Base):
             name="ck_person_credentials_credential_type",
         ),
         Index("ix_person_credentials_tenant_person", "tenant_id", "person_id"),
+        _sa.Index("uq_person_credentials_no_dup_current", "tenant_id", "credential_type", _sa.text("upper(btrim(number::text))"), _sa.text("upper(btrim(COALESCE(region, ''::character varying)::text))"), _sa.text("upper(btrim(COALESCE(country, ''::character varying)::text))"), unique=True, postgresql_where=_sa.text("(is_current AND (number IS NOT NULL))")),
+        _sa.Index("uq_person_credentials_one_current_cdl", "tenant_id", "person_id", unique=True, postgresql_where=_sa.text("(((credential_type)::text = 'CDL'::text) AND is_current)")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

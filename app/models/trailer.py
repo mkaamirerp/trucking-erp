@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     Date,
@@ -38,7 +39,12 @@ class Trailer(Base):
         Index("ix_trailers_ownership_type", "ownership_type"),
         Index("ix_trailers_unit_number", "tenant_id", "unit_number"),
         Index("ix_trailers_plate_number", "plate_number"),
-        # Partial unique on vin: uq_trailers_tenant_vin created in migration (WHERE vin IS NOT NULL)
+        # Partial unique on vin: uq_trailers_tenant_vin created in migration (WHERE vin IS NOT NULL),
+        _sa.Index("ix_trailers_tenant_placement_terminal", "tenant_id", "placement_terminal_id"),
+        _sa.Index("uq_trailers_tenant_vin", "tenant_id", "vin", unique=True, postgresql_where=_sa.text("(vin IS NOT NULL)")),
+        _sa.ForeignKeyConstraint(["placement_terminal_id"], ["terminals.id"], name="fk_trailers_placement_terminal_id", ondelete="SET NULL"),
+        _sa.CheckConstraint("((((placement_confidence)::text = 'unknown'::text) AND (placement_terminal_id IS NULL) AND (placement_confirmed_at IS NULL)) OR (((placement_confidence)::text = 'confirmed_at_terminal'::text) AND (placement_terminal_id IS NOT NULL) AND (placement_confirmed_at IS NOT NULL)))", name="ck_trailers_placement_snapshot_consistency"),
+        _sa.CheckConstraint("((placement_confidence)::text = ANY (ARRAY[('unknown'::character varying)::text, ('confirmed_at_terminal'::character varying)::text]))", name="ck_trailers_placement_confidence"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     DateTime,
@@ -24,7 +25,7 @@ from app.models.base import Base
 class FutureMovementPlan(Base):
     __tablename__ = "future_movement_plans"
     __table_args__ = (
-        Index("uq_fmp_tenant_id", "tenant_id", "id", unique=True),
+        
         ForeignKeyConstraint(["tenant_id", "person_id"], ["people.tenant_id", "people.id"], name="fk_fmp_tenant_person_to_people", ondelete="RESTRICT"),
         Index("ix_fmp_tenant_status", "tenant_id", "status"),
         Index(
@@ -34,6 +35,8 @@ class FutureMovementPlan(Base):
             unique=True,
             postgresql_where=text("conversion_idempotency_key IS NOT NULL"),
         ),
+        _sa.Index("ix_fmp_person_id", "person_id"),
+        _sa.UniqueConstraint("tenant_id", "id", name="uq_fmp_tenant_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -101,11 +104,11 @@ class FutureMovementPlanLoad(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
     plan_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("future_movement_plans.id", ondelete="CASCADE"), nullable=False
     )
-    load_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    load_id: Mapped[int] = mapped_column(Integer, nullable=False)
     sequence_hint: Mapped[int | None] = mapped_column(Integer, nullable=True)
     inbound_trip_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("trips.id", ondelete="SET NULL"), nullable=True

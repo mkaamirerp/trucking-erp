@@ -6,6 +6,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
@@ -59,7 +60,7 @@ class LoadWorkspaceDraft(Base):
             ["tenant_id", "email_thread_id"],
             ["email_threads.tenant_id", "email_threads.id"],
             name="fk_load_workspace_drafts_email_thread_tenant",
-            ondelete="SET NULL",
+            ondelete="SET NULL (email_thread_id)",
         ),
         CheckConstraint(
             "status in ('draft', 'promoted', 'discarded', 'expired')",
@@ -95,7 +96,7 @@ class LoadWorkspaceDraft(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    concurrency_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    concurrency_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=_sa.text("1"))
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="draft")
     draft_schema_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     draft_json: Mapped[dict[str, Any]] = mapped_column(

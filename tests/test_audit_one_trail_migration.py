@@ -57,4 +57,4 @@ def test_au01_upgrade_downgrade_upgrade(scratch_db):  # noqa: F811
     assert {t: sorted(c, key=str) for t, c in down_columns.items()} == {t: sorted(c, key=str) for t, c in columns.items()}
 
     run("upgrade", "head")
-    assert _version(url) == "au01_one_audit_trail" and _shape(url)[2] == 1
+    assert _shape(url)[2] == 1

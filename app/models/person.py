@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -51,17 +52,17 @@ class Person(Base):
             name="ck_people_status_lifecycle",
         ),
         Index("ix_people_tenant_id", "tenant_id"),
-        Index("ix_people_tenant_id_email", "tenant_id", "email"),
+        
         Index("ix_people_tenant_status", "tenant_id", "status"),
+        _sa.Index("uq_people_tenant_email_norm", "tenant_id", _sa.text("lower(btrim(email::text))"), unique=True, postgresql_where=_sa.text("(COALESCE(btrim((email)::text), ''::text) <> ''::text)")),
+        _sa.Index("uq_people_tenant_employee_number", "tenant_id", "employee_number", unique=True, postgresql_where=_sa.text("(employee_number IS NOT NULL)")),
+        _sa.Index("uq_people_tenant_platform_user_id", "tenant_id", "platform_user_id", unique=True, postgresql_where=_sa.text("(platform_user_id IS NOT NULL)")),
+        _sa.Index("uq_people_tenant_user_id", "tenant_id", "user_id", unique=True),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    user_id: Mapped[str] = mapped_column(
-        String(24),
-        nullable=False,
-        server_default=text("left(replace(gen_random_uuid()::text, '-', ''), 24)"),
-    )
+    user_id: Mapped[str] = mapped_column(String(24), nullable=False, server_default=_sa.text("\"left\"(replace((gen_random_uuid())::text, '-'::text, ''::text), 24)"))
     employee_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     platform_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     status: Mapped[str] = mapped_column(
@@ -165,6 +166,7 @@ class PersonRole(Base):
         ),
         Index("ix_person_roles_tenant_id", "tenant_id"),
         Index("ix_person_roles_person_id", "person_id"),
+        _sa.UniqueConstraint("tenant_id", "person_id", "role_code", name="uq_person_roles_tenant_person_role"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

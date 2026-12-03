@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import Boolean, DateTime, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -12,6 +13,10 @@ from app.models.base import Base
 
 class Terminal(Base):
     __tablename__ = "terminals"
+    __table_args__ = (
+        _sa.Index("ix_terminals_tenant_id_is_active", "tenant_id", "is_active"),
+        _sa.Index("uq_terminals_tenant_id_name", "tenant_id", "name", unique=True),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -31,6 +32,7 @@ class EmailMessageAttachment(Base):
         ),
         Index("ix_email_message_attachments_tenant_id", "tenant_id"),
         Index("ix_email_message_attachments_message_id", "message_id"),
+        _sa.Index("ix_email_message_attachments_tenant_content_sha256", "tenant_id", "content_sha256"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, DateTime, ForeignKeyConstraint, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -22,11 +23,12 @@ class ApplicationAccessToken(Base):
         Index("ix_application_access_tokens_tenant_application_id", "tenant_id", "application_id"),
         Index("ix_application_access_tokens_token", "token", unique=True),
         Index("ix_application_access_tokens_token_hash", "token_hash", unique=True),
+        _sa.UniqueConstraint("tenant_id", "id", name="uq_application_access_tokens_tenant_id_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    application_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    application_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
     token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

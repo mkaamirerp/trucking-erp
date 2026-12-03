@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     DateTime,
@@ -28,6 +29,10 @@ class LoadCustodyEvent(Base):
             name="fk_load_custody_events_load_tenant",
             ondelete="CASCADE",
         ),
+        _sa.Index("ix_load_custody_events_tenant_load_corrects", "tenant_id", "load_id", "corrects_event_id"),
+        _sa.Index("ix_load_custody_events_tenant_load_occurred", "tenant_id", "load_id", "occurred_at"),
+        _sa.Index("ix_load_custody_events_tenant_trip_occurred", "tenant_id", "trip_id", "occurred_at"),
+        _sa.Index("uq_load_custody_events_idempotency", "tenant_id", "load_id", "idempotency_key", unique=True, postgresql_where=_sa.text("(idempotency_key IS NOT NULL)")),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

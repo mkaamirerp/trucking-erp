@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, Boolean, DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,6 +14,9 @@ from app.models.base import Base
 class TenantEmailMailbox(Base):
     """Primary mailbox config per tenant. credential_ref links to platform encrypted secret."""
     __tablename__ = "tenant_email_mailboxes"
+    __table_args__ = (
+        _sa.Index("ix_tenant_email_mailboxes_tenant_primary", "tenant_id", "is_primary"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)

@@ -15,6 +15,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -77,7 +78,7 @@ class FuelProviderConnection(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
 
     credential_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    config_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    config_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=_sa.text("'{}'::jsonb"))
 
     auto_sync_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     sync_frequency: Mapped[str | None] = mapped_column(String(40), nullable=True)
@@ -242,6 +243,7 @@ class FuelTransaction(Base):
             "account_reference",
             "provider_transaction_identity",
         ),
+        _sa.ForeignKeyConstraint(["classification_mapping_id"], ["fuel_provider_category_mapping.id"], name="fk_fuel_transactions_classification_mapping", ondelete="SET NULL"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -307,7 +309,7 @@ class FuelTransaction(Base):
     provider_reference_raw: Mapped[str | None] = mapped_column(String(255), nullable=True)
     provider_reason_raw: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
-    provider_raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    provider_raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=_sa.text("'{}'::jsonb"))
 
     # --- TruckERP resolution / derived pricing / posting (NOT provider source truth) ---
     # Parser/source hydration must not populate these. owner_operator_charge_amount is
@@ -650,7 +652,7 @@ class FuelSourceControl(Base):
     discount_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
     pre_tax_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 4), nullable=True)
 
-    provider_raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    provider_raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=_sa.text("'{}'::jsonb"))
 
     requires_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     review_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -697,6 +699,7 @@ class FuelExtractionCorrection(Base):
             "entity_type",
             "entity_id",
         ),
+        _sa.CheckConstraint("(char_length(btrim(reason)) > 0)", name="ck_fuel_extraction_corrections_reason_nonempty"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -916,8 +919,8 @@ class FuelBvdImportStage(Base):
 
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    provider_code: Mapped[str] = mapped_column(Text, nullable=False, default="BVD")
-    status: Mapped[str] = mapped_column(Text, nullable=False, default="ACTIVE")
+    provider_code: Mapped[str] = mapped_column(Text, nullable=False, default="BVD", server_default=_sa.text("'BVD'::text"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="ACTIVE", server_default=_sa.text("'ACTIVE'::text"))
     source_file_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_file_sha256: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_storage_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -1022,9 +1025,7 @@ class FuelBvdStageFieldCorrection(Base):
     extracted_value: Mapped[str] = mapped_column(Text, nullable=False)
     reviewed_value: Mapped[str] = mapped_column(Text, nullable=False)
     reviewed_by: Mapped[str] = mapped_column(Text, nullable=False)
-    reviewed_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
-    )
+    reviewed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     correction_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
@@ -1134,8 +1135,8 @@ class FuelNationwideImportStage(Base):
 
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    provider_code: Mapped[str] = mapped_column(Text, nullable=False, default="NATIONWIDE")
-    status: Mapped[str] = mapped_column(Text, nullable=False, default="ACTIVE")
+    provider_code: Mapped[str] = mapped_column(Text, nullable=False, default="NATIONWIDE", server_default=_sa.text("'NATIONWIDE'::text"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="ACTIVE", server_default=_sa.text("'ACTIVE'::text"))
     source_file_name: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_file_sha256: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_storage_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -1237,10 +1238,10 @@ class FuelManualEntryStage(Base):
 
     stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     tenant_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    provider_code: Mapped[str] = mapped_column(Text, nullable=False, default="MANUAL_ENTRY")
-    status: Mapped[str] = mapped_column(Text, nullable=False, default="ACTIVE")
-    entry_method: Mapped[str] = mapped_column(Text, nullable=False, default="DIRECT")
-    draft_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    provider_code: Mapped[str] = mapped_column(Text, nullable=False, default="MANUAL_ENTRY", server_default=_sa.text("'MANUAL_ENTRY'::text"))
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="ACTIVE", server_default=_sa.text("'ACTIVE'::text"))
+    entry_method: Mapped[str] = mapped_column(Text, nullable=False, default="DIRECT", server_default=_sa.text("'DIRECT'::text"))
+    draft_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=_sa.text("'{}'::jsonb"))
     extraction_raw: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     validation_snapshot: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     requires_review: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")

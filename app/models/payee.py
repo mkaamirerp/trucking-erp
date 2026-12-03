@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -48,6 +49,7 @@ class Payee(Base):
             unique=True,
             postgresql_where=text("person_id IS NOT NULL"),
         ),
+        _sa.UniqueConstraint("tenant_id", "id", name="uq_payees_tenant_id_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -74,11 +76,21 @@ class Payee(Base):
 
 class CompensationProfile(Base):
     __tablename__ = "compensation_profiles"
+    __table_args__ = (
+        _sa.Index("uq_compensation_profiles_one_open_version", "tenant_id", "payee_id", unique=True, postgresql_where=_sa.text("(effective_to IS NULL)")),
+        _sa.UniqueConstraint("tenant_id", "payee_id", "effective_from", name="uq_compensation_profiles_payee_effective_from"),
+        _sa.ForeignKeyConstraint(["tenant_id", "payee_id"], ["payees.tenant_id", "payees.id"], name="fk_compensation_profiles_tenant_payee", ondelete="RESTRICT"),
+        _sa.CheckConstraint("((dispatch_fee_rate >= (0)::numeric) AND (dispatch_fee_rate <= (1)::numeric))", name="ck_compensation_profiles_dispatch_fee_rate_fraction"),
+        _sa.CheckConstraint("((cpm_loaded IS NULL) OR (cpm_loaded > (0)::numeric))", name="ck_compensation_profiles_cpm_loaded_positive"),
+        _sa.CheckConstraint("((effective_to IS NULL) OR (effective_to >= effective_from))", name="ck_compensation_profiles_effective_range"),
+        _sa.CheckConstraint("((percent_rate IS NULL) OR ((percent_rate > (0)::numeric) AND (percent_rate <= (1)::numeric)))", name="ck_compensation_profiles_percent_rate_fraction"),
+        _sa.CheckConstraint("((cpm_empty IS NULL) OR (cpm_empty >= (0)::numeric))", name="ck_compensation_profiles_cpm_empty_nonnegative"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     payee_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("payees.id", ondelete="CASCADE"), nullable=False, index=True
+        Integer, nullable=False, index=True
     )
 
     effective_from: Mapped[date] = mapped_column(Date, nullable=False)

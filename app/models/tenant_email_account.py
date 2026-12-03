@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import Boolean, DateTime, Integer, LargeBinary, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +18,10 @@ class TenantEmailAccount(Base):
     """One row per tenant/provider. Gmail only for V1; one primary per tenant."""
 
     __tablename__ = "tenant_email_accounts"
+    __table_args__ = (
+        _sa.Index("ix_tenant_email_accounts_tenant_provider_primary", "tenant_id", "provider", "is_primary"),
+        _sa.UniqueConstraint("tenant_id", "provider", name="uq_tenant_email_accounts_tenant_provider_primary"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)

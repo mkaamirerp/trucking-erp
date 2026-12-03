@@ -90,4 +90,4 @@ class DispatchTrip(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
 
-    load = relationship("Load", back_populates="dispatch_trips")
+    load = relationship("Load", back_populates="dispatch_trips", foreign_keys=[load_id])

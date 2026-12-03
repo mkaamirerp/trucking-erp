@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     BigInteger,
     DateTime,
@@ -33,6 +34,7 @@ class TenantUser(Base):
         UniqueConstraint("person_id", name="uq_tenant_users_person_id"),
         Index("ix_tenant_users_tenant_id", "tenant_id"),
         Index("ix_tenant_users_tenant_workspace_status", "tenant_id", "workspace_status"),
+        _sa.Index("ix_tenant_users_tenant_id_email", "tenant_id", "email_norm"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -67,7 +69,8 @@ class TenantUserInvite(Base):
     __tablename__ = "tenant_user_invites"
     __table_args__ = (
         UniqueConstraint("token_hash", name="uq_tenant_user_invites_token_hash"),
-        Index("ix_tenant_user_invites_tenant_user", "tenant_id", "tenant_user_id"),
+        
+        _sa.Index("ix_tenant_user_invites_tu", "tenant_id", "tenant_user_id"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

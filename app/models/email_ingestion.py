@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -40,9 +41,12 @@ class EmailThread(Base):
             ["tenant_id", "workspace_draft_id"],
             ["load_workspace_drafts.tenant_id", "load_workspace_drafts.id"],
             name="fk_email_threads_workspace_draft_tenant",
-            ondelete="SET NULL",
+            ondelete="SET NULL (workspace_draft_id)",
         ),
         Index("ix_email_threads_tenant_id", "tenant_id"),
+        _sa.Index("ix_email_threads_intake_bucket", "intake_bucket"),
+        _sa.Index("ix_email_threads_tenant_workspace_draft", "tenant_id", "workspace_draft_id", postgresql_where=_sa.text("(workspace_draft_id IS NOT NULL)")),
+        _sa.CheckConstraint("((intake_bucket)::text = ANY (ARRAY[('new_load'::character varying)::text, ('needs_review'::character varying)::text, ('linked'::character varying)::text, ('disregarded'::character varying)::text, ('background'::character varying)::text]))", name="ck_email_threads_intake_bucket_allowed"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)

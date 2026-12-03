@@ -13,6 +13,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Final
 
+import sqlalchemy as _sa
 from sqlalchemy import (
     CheckConstraint,
     Date,
@@ -617,7 +618,7 @@ class TollTransaction(Base):
 
     dispute_status: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
-    provider_raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    provider_raw: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=_sa.text("'{}'::jsonb"))
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False

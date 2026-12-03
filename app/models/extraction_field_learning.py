@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import sqlalchemy as _sa
 from sqlalchemy import BigInteger, DateTime, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -28,17 +29,24 @@ class ExtractionFieldLearningEvent(Base):
     """
 
     __tablename__ = "extraction_field_learning_events"
+    __table_args__ = (
+        _sa.Index("ix_efl_created", "created_at"),
+        _sa.Index("ix_efl_event_kind", "event_kind"),
+        _sa.Index("ix_efl_field_path", "field_path"),
+        _sa.Index("ix_efl_origin", "origin_type", "origin_id"),
+        _sa.Index("ix_efl_tenant", "tenant_id"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    origin_type: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
-    origin_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
+    origin_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    origin_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
-    field_path: Mapped[str] = mapped_column(String(512), nullable=False, index=True)
-    event_kind: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    field_path: Mapped[str] = mapped_column(String(512), nullable=False)
+    event_kind: Mapped[str] = mapped_column(String(32), nullable=False)
     """ai_proposed | operator_override | operator_clear | operator_confirm | ..."""
 
     proposed_value_json: Mapped[Any | None] = mapped_column(JSONB, nullable=True)
