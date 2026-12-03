@@ -28,7 +28,8 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 11 | Cleanup: split `schemas/driver.py`, driver labels on screens/emails/RBAC matrix | GR-6 A8, A14, A18-A20 | OPEN |
 | 12 | Loads: customer rate required (rule: empty on first parse of a rate confirmation, never filled from the RC rate or by the parser; the person processing the load must enter it; saving without it is an error; may be changed later, never cleared); remove `_fill_customer_rate_from_rc` | Owner rule 2026-12-02 | OPEN |
 | 13 | Login guard: refused-login audit row is written then lost (no commit) — refused logins are never recorded | Owner 2026-12-03 (item 2) | OPEN |\n
-| 14 | Audit reads restrict finance_sensitive (RBAC); then record pay amounts in audit again | Owner 2026-12-03 (item 2) | OPEN |
+| 14 | Audit reads restrict finance_sensitive (RBAC); then record pay amounts in audit again — restore the compensation correction amounts and the People fuel-option discount values together | Owner 2026-12-03 (item 2) | OPEN |
+| 15 | Repair `test_people_lifecycle_status.py` — its database tests run under neither runner and it imports a module removed by f8341211 | Owner 2026-12-03 | OPEN |
 ## Step 2 — Tables
 Employment record (E/O IDs, two kinds, dated periods) + payee "Pay to" + compensation versions; fixes P1-01, P1-02, P1-03, P1-05 and the names `company_driver`, `EMPLOYEE_DRIVER`, `PayeeType.DRIVER`, `driver_truck_*`.
 
