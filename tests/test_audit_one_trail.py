@@ -42,7 +42,7 @@ async def test_database_refuses_update_and_delete_on_audit_events():
         async with Session() as db:
             await write_audit_event(
                 db, tenant_id=tenant_id, module="test", entity_type="test", entity_id=marker,
-                action="created", source="api", context_json={"marker": marker}, best_effort=False,
+                action="created", source="api", entity_label=marker, context_json={"marker": marker}, best_effort=False,
             )
             await db.commit()
         for statement in (update(AuditEvent).where(*where).values(action="changed"), delete(AuditEvent).where(*where)):
@@ -69,6 +69,13 @@ async def test_compensation_setup_save_writes_one_audit_row_without_amounts(monk
     monkeypatch.setattr(onboarding, "_require_setup_cards_mode", AsyncMock())
     monkeypatch.setattr(onboarding, "ensure_processing_lane_if_submitted_admin_engaged", lambda a: None)
     admin = SimpleNamespace(role="TENANT_ADMIN", member_id=int(os.environ["TRUCKERP_TEST_ACTOR_MEMBER_ID"]))
+    marker = f"TEST-AUDIT-{uuid.uuid4().hex[:8]}"
+    real_write = onboarding.write_audit_event
+
+    async def marked_write(db, **kwargs):  # the row stays on demo, so it must say it is a test row
+        return await real_write(db, **{**kwargs, "entity_label": marker})
+
+    monkeypatch.setattr(onboarding, "write_audit_event", marked_write)
     body = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.75", settlement_frequency="WEEKLY")
     try:
         async with Session() as db:
@@ -87,6 +94,7 @@ async def test_compensation_setup_save_writes_one_audit_row_without_amounts(monk
             )
         assert [r.action for r in rows] == ["compensation_setup_saved"]
         assert rows[0].visibility == "finance_sensitive"
+        assert rows[0].entity_label == marker
         assert rows[0].context_json == {"fields_saved": ["gross_calc_type", "percent_rate", "settlement_frequency"]}
         assert "0.75" not in str((rows[0].context_json, rows[0].changed_fields))
     finally:
