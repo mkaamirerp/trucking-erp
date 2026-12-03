@@ -15,11 +15,14 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.db_url import to_async_pg_url
+from app.models.person import Person
+from app.models.person_application import PersonApplication
 from app.models.tenant import AuditEvent
 from app.routers import application_onboarding as onboarding
-from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
+from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.services import person_application_setup as setup
 from app.services.audit_events import write_audit_event
+from app.services.person_compensation_setup import compensation_setup_audit_diff
 from tests.support.demo_company import demo_company_id
 
 
@@ -85,5 +88,76 @@ async def test_compensation_setup_save_writes_one_audit_row_without_amounts(monk
         assert rows[0].visibility == "finance_sensitive"
         assert rows[0].context_json == {"fields_saved": ["gross_calc_type", "percent_rate"]}
         assert "0.75" not in str((rows[0].context_json, rows[0].changed_fields))
+    finally:
+        await engine.dispose()
+
+
+def test_compensation_correction_diff_stores_no_pay_amounts():
+    before = PersonCompensationSetupOut(percent_rate="0.70", salary_amount="1000.00", settlement_frequency="WEEKLY")
+    after = PersonCompensationSetupOut(percent_rate="0.75", salary_amount="2000.00", settlement_frequency="BIWEEKLY")
+    changed = compensation_setup_audit_diff(before, after)
+    hidden = {"before": "not recorded", "after": "not recorded"}
+    assert changed["percent_rate"] == hidden and changed["salary_amount"] == hidden
+    assert changed["settlement_frequency"] == {"before": "WEEKLY", "after": "BIWEEKLY"}
+
+
+@pytest.mark.asyncio
+async def test_final_approval_writes_approved_and_compensation_applied_rows(monkeypatch: pytest.MonkeyPatch):
+    """A real Combined approval inside an outer transaction that is rolled back: nothing stays on demo.
+
+    The Employee ID mint is stubbed because a sequence value would not roll back.
+    """
+    engine, Session = _sessions()
+    tenant_id = await demo_company_id(Session)
+    suffix = uuid.uuid4().hex[:8]
+    monkeypatch.setattr(onboarding, "get_person_setup_ui_mode", AsyncMock(return_value="combined"))
+    monkeypatch.setattr(onboarding, "assign_employee_number_on_first_approve", AsyncMock())
+    admin = SimpleNamespace(role="TENANT_ADMIN", member_id=int(os.environ["TRUCKERP_TEST_ACTOR_MEMBER_ID"]))
+    try:
+        async with engine.connect() as conn:
+            outer = await conn.begin()
+            try:
+                async with AsyncSession(
+                    bind=conn, expire_on_commit=False, join_transaction_mode="create_savepoint"
+                ) as db:
+                    app = PersonApplication(
+                        tenant_id=tenant_id,
+                        status="SUBMITTED",
+                        application_type="OFFICE",
+                        requested_role_code="DISPATCHER",
+                        intake_payload={
+                            "first_name": "TEST-Audit",
+                            "last_name": suffix,
+                            "email": f"test-audit-{suffix}@example.com",
+                            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+                            setup.SETUP_COMPENSATION_KEY: {"gross_calc_type": "PERCENT_REVENUE", "percent_rate": "0.75"},
+                        },
+                    )
+                    db.add(app)
+                    await db.commit()
+                    await onboarding.approve_person_application(
+                        int(app.id), tenant_id=tenant_id, tenant_slug="demo", current_user=admin,
+                        db=db, platform_db=AsyncMock(),
+                    )
+                    rows = {
+                        (r.action, r.entity_type, r.entity_id): r
+                        for r in await db.scalars(
+                            select(AuditEvent).where(
+                                AuditEvent.tenant_id == tenant_id,
+                                AuditEvent.action.in_(("application_approved", "compensation_applied_on_approval")),
+                            )
+                        )
+                    }
+                    person_id = int(app.person_id)
+                    assert ("application_approved", "person_application", str(app.id)) in rows
+                    applied = rows[("compensation_applied_on_approval", "person", str(person_id))]
+                    assert applied.visibility == "finance_sensitive"
+                    assert "0.75" not in str(applied.context_json)
+            finally:
+                await outer.rollback()
+        async with Session() as db:
+            assert await db.scalar(
+                select(Person.id).where(Person.tenant_id == tenant_id, Person.last_name == suffix)
+            ) is None
     finally:
         await engine.dispose()

@@ -367,11 +367,17 @@ async def apply_people_workspace_compensation_correction(
     await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
 
 
+_PAY_AMOUNT_AUDIT_FIELDS = frozenset(
+    {"percent_rate", "cpm_loaded", "cpm_empty", "hourly_rate", "salary_amount", "flat_amount", "dispatch_fee_rate"}
+)
+
+
 def compensation_setup_audit_diff(
     before: PersonCompensationSetupOut,
     after: PersonCompensationSetupOut,
 ) -> dict[str, dict[str, Any]]:
-    """Field-level before/after for tenant audit (JSON-serializable)."""
+    """Which fields changed, for tenant audit (JSON-serializable). Pay amounts are never stored: audit reads do not
+    restrict finance_sensitive yet."""
     keys = (
         "payee_id",
         "worker_type",
@@ -395,7 +401,10 @@ def compensation_setup_audit_diff(
     changed: dict[str, dict[str, Any]] = {}
     for k in keys:
         if bd.get(k) != ad.get(k):
-            changed[k] = {"before": bd.get(k), "after": ad.get(k)}
+            if k in _PAY_AMOUNT_AUDIT_FIELDS:
+                changed[k] = {"before": "not recorded", "after": "not recorded"}
+            else:
+                changed[k] = {"before": bd.get(k), "after": ad.get(k)}
     return changed
 
 
