@@ -14,3 +14,23 @@ Recorded as:
 1. Combined/Segmented stays as it is; compensation is one section, filled in wherever the final approver works.
 2. After hiring, the same section on the Person's profile is used for changes.
 3. HR picks the effective date; earliest = day after the last pay run (paid or processed); missed amounts = one-time adjustment on the next pay; old terms kept; new agreement to sign.
+
+## Later the same evening — three driver types (verbatim)
+
+> 3
+
+> I like this you checked it real quick on application Link we pick one of the roles like DRiver dispatcher so we send a link or form based the application Driver stays but we need to make few changes to our Application Just as you sugested on top Application goes as a driver then he checks he is an owner operator or corporation for driver payroll we will have a seprate roll Driver/Payroll
+
+> Driver/Payroll it not a role basically admin will decide what kind of application i need to send basically role is still a driver
+
+> and anser to you other question HR picks OO or company which is fine in big company hiring admin may talk to a person on the phone and say i am interested in this roll But HR has no clue which roles they are hiring for so lets applicant pick the rolle Driver OO company with Corporation
+> to make things simple for you there are only three types driver on a payroll Driver incorporated/LLC and Owner Operator Incorporatted we need to desing our application and comensation based on that
+
+> (sole-proprietor owner-operator) no right now
+
+Recorded as:
+4. Role stays Driver; applicant picks one of three types: Driver on payroll, Driver incorporated/LLC, Owner-operator incorporated.
+5. HR / hiring admin sees the pick at review and can change it.
+6. Form and compensation follow the type.
+7. Staffing and Contractor gone for drivers; type 2 replaces Contractor.
+8. No sole-proprietor owner-operators for now.
