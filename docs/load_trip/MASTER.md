@@ -76,7 +76,7 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 
 - **Broker rate (`rate`)** = what **we bill the broker**. It comes from the rate con and **cannot be changed without a new rate con** (Upload Revised RC, §0.6), because the invoice goes to the broker or factoring company with the POD and the RC.
 - **Customer rate (`customer_rate`)** = what **we pay the owner-operator, or sell the load for to another company**. This is the settlement / resale rate; there is no separate settlement-rate field. The difference between the two is company profit.
-- **Owner rule (2026-12-02): customer rate is required and entered by a person.** On the first parse of a rate confirmation `customer_rate` is **empty**; the parser and the RC rate never fill it. The person processing the load must enter it; saving without it is an **error**. Later it can be changed but never cleared. Code today still copies the RC rate into a blank `customer_rate` (`_fill_customer_rate_from_rc`); removing that is an open work-order item (`docs/owner_instructions/2026-12-02-good-base-work-order.md`).
+- **Owner rule (2026-12-02): customer rate is required and entered by a person.** On the first parse of a rate confirmation `customer_rate` is **empty**; the parser and the RC rate never fill it. The person processing the load must enter it; saving without it is an **error**. Later it can be changed but never cleared. Enforced since 2026-12-03 (ce735e57) for manual create, workspace promote and updates. The Load Inbox draft-load path is not covered yet (revisit when the inbox is redesigned).
 
 ### 0.6 Rate-con PDFs and revisions
 
