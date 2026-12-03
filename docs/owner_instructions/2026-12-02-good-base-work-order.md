@@ -16,7 +16,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 |---|---|---|---|
 | 1 | Audit write must never undo the business change (savepoint for best-effort writes; no rollback of the caller's work; delete unused `app/utils/audit.py`) | P1-09 | DONE 2026-12-03 (9df3e4fa) |
 | 1b | Flush the caller's changes before the audit savepoint; repair the stale Issue 26 tests | follow-up to item 1 | DONE 2026-12-03 (d235a4ac; code 859ca2b3): 22 pass, 1 xfail (customer rate, item 12) |
-| 2 | One audit trail: consolidate on `audit_events`, drop unused `audit_log`, stop dual writes to `tenant_audit_logs`, append-only, audit on hiring/compensation/work-detail writes | P1-10 | PARTIAL 2026-12-03 (1e9ba658): code deployed; migration au01 NOT applied on demo (tenant_migrate_preflight.sh queries retired `drivers`; owner approval needed to fix it) |
+| 2 | One audit trail: consolidate on `audit_events`, drop unused `audit_log`, stop dual writes to `tenant_audit_logs`, append-only, audit on hiring/compensation/work-detail writes | P1-10 | DONE 2026-12-03 (1e9ba658, f7276c03): au01 applied on demo |
 | 3 | Database safety: company ID in every link, one role per person once; model = database (defaults, constraints, timezones) — check first what the 2026-11-21 cleanup already fixed | P1-11, P1-12 | OPEN |
 | 4 | Approved application's compensation cannot be edited | P1-04 | OPEN |
 | 5 | No silent BIWEEKLY default anywhere | P1-06 | OPEN |
@@ -28,6 +28,7 @@ Sources: `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (P1-01..P1-12), `docs/repo
 | 11 | Cleanup: split `schemas/driver.py`, driver labels on screens/emails/RBAC matrix | GR-6 A8, A14, A18-A20 | OPEN |
 | 12 | Loads: customer rate required (rule: empty on first parse of a rate confirmation, never filled from the RC rate or by the parser; the person processing the load must enter it; saving without it is an error; may be changed later, never cleared); remove `_fill_customer_rate_from_rc` | Owner rule 2026-12-02 | OPEN |
 | 13 | Login guard: refused-login audit row is written then lost (no commit) — refused logins are never recorded | Owner 2026-12-03 (item 2) | OPEN |\n
+| 14 | Audit reads restrict finance_sensitive (RBAC); then record pay amounts in audit again | Owner 2026-12-03 (item 2) | OPEN |
 ## Step 2 — Tables
 Employment record (E/O IDs, two kinds, dated periods) + payee "Pay to" + compensation versions; fixes P1-01, P1-02, P1-03, P1-05 and the names `company_driver`, `EMPLOYEE_DRIVER`, `PayeeType.DRIVER`, `driver_truck_*`.
 
