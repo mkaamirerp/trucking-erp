@@ -660,6 +660,14 @@ Primary detail: Appendix H; §12 / §13A / §13C.
 
 ## 10. Driver / truck / trailer
 
+### Highway and city drivers' trucks — owner rule 2026-12-04
+
+[Owner's words](../owner_instructions/2026-12-04-highway-and-city-driver-trucks.md).
+
+- **Highway driver:** has a permanent truck by default, all the time, until someone deliberately assigns a different one (for example, theirs is in the shop).
+- **City driver (hourly, daily):** has no regular truck. They report to dispatch, or are already scheduled to start (e.g. 5 am). Dispatch logs them in, starts their clock, assigns a truck and hands over its key.
+- **Code today:** there is no screen or route to set a permanent truck (`set_driver_equipment_default` has no caller), and there is no dispatch sign-in or clock.
+
 ### Universal equipment-association intent — OWNER-APPROVED 2026-10-25
 
 The one equipment policy is shared by all Load/Parser, Dispatch, Trip, Driver, and Fleet surfaces. **Default truck**, **current driver↔truck association**, **current physical trailer hook/drop**, and **driver duty/availability** are separate facts. Delivery and Trip completion do not imply an equipment release. Off-duty alone does not imply attachment or release. Suggestions must come from confirmed current equipment-state evidence; historical Trips and asset ownership are insufficient to prove a physical hook. Driver-first and truck-first selection should resolve the other uniquely confirmed links, with no guessing and a review/override step. Future planned Trip assignment does not update physical hook state.
