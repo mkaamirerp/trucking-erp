@@ -4,7 +4,7 @@
 - **Plan:** [`docs/reports/ec2/2026-12-04-agy-dispatch-investigation-plan.md`](./2026-12-04-agy-dispatch-investigation-plan.md)
 - **Report:** [`docs/reports/ec2/2026-12-04-agy-dispatch-ecosystem-investigation.md`](./2026-12-04-agy-dispatch-ecosystem-investigation.md)
 - **Reference Baseline:** `main` = `545b9090b108a0aa3623a6249de326c79d5ea920`
-- **Overall Status:** **SETUP COMPLETE — PAUSED FOR OWNER PLAN REVIEW** (no investigation phases executed yet)
+- **Overall Status:** **PHASE 1 COMPLETE (Batch 1A + Batch 1B DONE) — PAUSED FOR OWNER REVIEW** (Baseline `545b9090` preserved; current docs HEAD before Phase 1 commit `c164759a`)
 
 ---
 
@@ -20,10 +20,13 @@
 
 ## Current Pointer
 
-- **Completed:** Initial documentation setup (verbatim instruction saved, `INDEX.md` updated, plan created, progress/handover file created, incremental report skeleton initialized).
-- **Exact Next Task (after owner approves plan):** **Phase 1 — Batch 1A (Instruction §4 -> Report §2)** and **Batch 1B (Instruction §§3, 26 -> Report §§3, 25)**:
-  1. Inspect `alembic_platform/versions/`, `alembic_tenant/versions/`, `scripts/tenant_migrate_preflight.sh`, `tools/check_migration_boundary.py`, `app/main.py`, `apps/web/` routes/nav, `.env.example` / Casbin switch config, and `git log --all` for `v30` mockup.
-  2. Read all primary MASTERs (`GPTMASTER.md`, `GOLDEN_RULES.md`, `docs/load_trip/MASTER.md`, `docs/reports/db-integrity/MASTER.md`, `TODO.md`) and §3.2/§3.3 docs completely.
+- **Completed:**
+  - Initial documentation setup (`9dc7414d`).
+  - **Phase 1 — Batch 1A (Instruction §4 -> Report §2):** Repository & environment baseline verified and written to Report §2.
+  - **Phase 1 — Batch 1B (Instruction §§3, 26 -> Report §3, §25 seed):** All §3.1, §3.2, §3.3 docs, additional domain docs, key owner instructions, `Dispatch_Mockup_v31.html`, and git history (`v30` missing check, `6ac480d8^` pre-consolidation rules) read completely; Rule Provenance Matrix and initial 12-row Documentation Contradiction Register (`DOC-CON-01`..`DOC-CON-12`) written to Report §3 and §25.
+- **Exact Next Task (after owner approves Phase 2):** **Phase 2 — Batch 2A (Instruction §5 -> Report §§4, 5)** and **Batch 2B (Instruction §6 -> Report §6)**:
+  1. Map all 22+ Dispatch ecosystem participants across `app/models/`, `app/routers/`, `app/services/`, `apps/web/src/`, and produce Mermaid Relationship Diagram (Report §4) and Data-Flow Diagram (Report §5).
+  2. Inspect every SQLAlchemy model and Alembic migration (`tenant_baseline.py` through `au02_audit_no_truncate` + `platform_baseline_0050.py`) touched directly/indirectly by Dispatch and produce the full Source-of-Truth Table Inventory & DB integrity analysis (Report §6).
 
 ---
 
@@ -31,9 +34,9 @@
 
 | Phase / Batch | Instruction Sections | Target Report Sections | Status | Evidence / Commit |
 |---|---|---|---|---|
-| **Setup** | Pre-start items 1–6 | Initial report skeleton | `DONE` | Initial setup commit (this turn) |
-| **Phase 1 — Batch 1A** | §4 (Environment & repo baseline) | §2 | `PENDING` | — |
-| **Phase 1 — Batch 1B** | §§3, 26 (Docs, authority, contradictions seed) | §3, §25 (seed) | `PENDING` | — |
+| **Setup** | Pre-start items 1–6 | Initial report skeleton | `DONE` | `9dc7414d` |
+| **Phase 1 — Batch 1A** | §4 (Environment & repo baseline) | §2 | `DONE` | Phase 1 commit (this turn) |
+| **Phase 1 — Batch 1B** | §§3, 26 (Docs, authority, contradictions seed) | §3, §25 (seed) | `DONE` | Phase 1 commit (this turn) |
 | **Phase 2 — Batch 2A** | §5 (Ecosystem map & diagrams) | §4, §5 | `PENDING` | — |
 | **Phase 2 — Batch 2B** | §6 (Database & SSOT audit) | §6 | `PENDING` | — |
 | **Phase 3 — Batch 3A** | §7 (Load Parser & Load creation) | §7 | `PENDING` | — |
@@ -53,8 +56,8 @@
 |---|---|---|---|
 | 1 | Owner instruction and purpose | `IN SCOPE` | §1, §3 |
 | 2 | Strict restrictions | `ENFORCED` | §30 |
-| 3 | Mandatory documentation reading | `PENDING` | §3 |
-| 4 | Environment and repository baseline | `PENDING` | §2 |
+| 3 | Mandatory documentation reading | `DONE` | §3 |
+| 4 | Environment and repository baseline | `DONE` | §2 |
 | 5 | Complete Dispatch ecosystem map | `PENDING` | §4, §5 |
 | 6 | Database and source-of-truth investigation | `PENDING` | §6 |
 | 7 | Load Parser and Load creation | `PENDING` | §7 |
@@ -76,7 +79,7 @@
 | 23 | Historical and legacy investigation | `PENDING` | §22 |
 | 24 | End-to-end operational scenarios | `PENDING` | §23 |
 | 25 | Existing tests and verification coverage | `PENDING` | §24 |
-| 26 | Documentation contradictions | `PENDING` | §25 |
+| 26 | Documentation contradictions | `IN_PROGRESS` (12 seeded in Batch 1B) | §25 |
 | 27 | Finding classification and evidence | `PENDING` | §26 |
 | 28 | Final deliverable (30-section report) | `INITIALIZED` | §§1–30 |
 | 29 | Important final instruction | `ENFORCED` | §28–§30 |

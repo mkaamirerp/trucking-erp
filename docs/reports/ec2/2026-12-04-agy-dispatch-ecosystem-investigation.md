@@ -13,8 +13,8 @@
 ## Table of Contents (30 Required Sections)
 
 1. Executive summary *(pending Batch 6B)*
-2. Repository and environment baseline *(pending Batch 1A)*
-3. Documentation and authority inventory *(pending Batch 1B)*
+2. [Repository and environment baseline](#2-repository-and-environment-baseline) *(completed Batch 1A)*
+3. [Documentation and authority inventory](#3-documentation-and-authority-inventory) *(completed Batch 1B)*
 4. Complete ecosystem relationship diagram *(pending Batch 2A)*
 5. Data-flow diagram *(pending Batch 2A)*
 6. Database and source-of-truth inventory *(pending Batch 2B)*
@@ -36,9 +36,186 @@
 22. Legacy and duplication inventory *(pending Batch 5B)*
 23. Operational scenario matrix *(pending Batch 6A)*
 24. Test coverage and verification gaps *(pending Batch 6A)*
-25. Documentation contradiction register *(pending Batch 1B / 6B)*
+25. [Documentation contradiction register](#25-documentation-contradiction-register) *(seeded Batch 1B; finalized Batch 6B)*
 26. Consolidated finding register (`DISP-INV-*`) *(pending Batch 6B)*
 27. Existing versus missing functionality *(pending Batch 6B)*
 28. Owner decisions required *(pending Batch 6B)*
 29. Dependency-aware proposed remediation order *(pending Batch 6B)*
 30. Investigation completeness and limitations *(pending Batch 6B)*
+
+---
+
+## 2. Repository and environment baseline
+
+*(Batch 1A — verified from working tree, git metadata, Alembic metadata, and read-only config inspection; no live containers or DBs queried.)*
+
+### 2.1 Git branch, commit baseline, and post-baseline diffs
+
+| Item | Observed state | Evidence |
+|---|---|---|
+| **Repository** | `mkaamirerp/trucking-erp` | Remote `origin` on `main` |
+| **Branch** | `main` (`## main...origin/main`) | `git status -sb` |
+| **Application investigation baseline SHA** | `545b9090b108a0aa3623a6249de326c79d5ea920` | Confirmed as original code baseline |
+| **Current `main` HEAD during Phase 1** | `c164759a532785d23d971b9e14884d749dc5930f` | `git rev-parse HEAD` |
+| **Files changed between `545b9090` and `c164759a`** | Documentation files only (0 app/schema/test/UI/config changes): `docs/owner_instructions/2026-12-04-agy-dispatch-ecosystem-investigation.md`, `docs/owner_instructions/INDEX.md`, `docs/reports/agy/2026-12-03-dispatch-implementation-plan.md`, `docs/reports/ec2/2026-12-04-agy-dispatch-ecosystem-investigation.md`, `docs/reports/ec2/2026-12-04-agy-dispatch-investigation-plan.md`, `docs/reports/ec2/2026-12-04-agy-dispatch-investigation-progress.md` | `git diff --name-only 545b9090..HEAD` |
+
+> **Baseline discipline:** All application code, schema, migration, UI, and test evidence in this investigation reflects the `545b9090` application baseline. Subsequent commits on `main` (`9dc7414d`, `c164759a`, and investigation checkpoints) are documentation-only.
+
+### 2.2 Application and Alembic migration versions
+
+- **FastAPI application:** `app/main.py:97` defines `app = FastAPI(title=settings.app_name, version="0.1.0")` (`settings.app_name = "Trucking ERP API"`, `app/core/config.py:33`).
+- **Platform Alembic (`alembic_platform.ini`):** Single head **`platform_baseline_0050`** (`alembic_platform/versions/platform_baseline_0050.py` — consolidated Platform baseline as of former revision `0050_platform_admin_login_tables`).
+- **Tenant Alembic (`alembic_tenant.ini`):** Single linear chain of 7 revisions ending at head **`au02_audit_no_truncate`**:
+  - `tenant_baseline` → `au01_one_audit_trail` → `pr01_person_role_once` → `pf01_pay_frequency_no_default` → `rr01_no_default_role` → `fo01_fuel_owner_person` → **`au02_audit_no_truncate` (head)**.
+  - `app/core/config.py:69` pins `tenant_alembic_target_rev: str = "au02_audit_no_truncate"`.
+- **Static migration boundary check (`python3 tools/check_migration_boundary.py`, read-only, no DB):** **FAILED** at `545b9090` with 8 errors:
+  - `alembic_tenant/versions/au01_one_audit_trail.py:29-30` and `tenant_baseline.py:167,2939` touch `audit_log` / `tenant_audit_logs` (unclassified in `app/db/table_ownership.py`).
+  - `au01_one_audit_trail.py:20` contains a `DO` block (`cannot be analyzed`).
+  - `fo01_fuel_owner_person.py:36,49,50` executes non-literal SQL strings (`f-string, variable or expression`).
+
+### 2.3 Backend and frontend entry points
+
+- **Backend (`app/main.py`):**
+  - Middleware: `TenantContextMiddleware` (`app/main.py:155-158`).
+  - Global route gate: `attach_route_gate(app)` (`app/main.py:246-248`, `app/authz/route_gate.py:61-73`), wrapping every `APIRoute` with `route_capability_gate`.
+  - Registered Dispatch-ecosystem routers (`app/main.py:161-206`):
+    - `/api/v1`: `loads` (`loads.py`), `load_workspace_drafts` (`load_workspace_drafts.py`), `trips` (`trips.py`), `future_movement_plans` (`future_movement_plans.py`), `dispatch` (`dispatch.py`), `trucks` (`trucks.py`), `trailers` (`trailers.py`), `terminals` (`terminals.py`), `brokers` (`brokers.py`), `customs_brokers` (`customs_brokers.py`), `people_roster` (`people_roster.py`), `person_assignment_hints` (`person_assignment_hints.py`), `person_phones` (`person_phones.py`), `people_documents` (`people_documents.py`), `audit_events` (`audit_events.py`), `dashboard` (`dashboard.py`), `fuel` (`fuel.py`), `tolls` (`tolls.py`), `email_threads` (`email_threads.py`), `gmail_pubsub` (`gmail_pubsub.py`), `microsoft_graph_webhook` (`microsoft_graph_webhook.py`).
+    - Root-prefixed (router defines prefix internally): `people_account` (`people_account.py`), `people_directory` (`people_directory.py`), `application_onboarding_admin`, `application_onboarding`, `auth`, `me`, `meta`, `tenant_admin`, `rbac_admin`, `dispatch_numbering_admin`, `admin_email_config`, `platform_*`.
+    - Dev-only (`settings.allows_tenant_resolution_shortcuts()`, omitted unless `ALLOW_TENANT_RESOLUTION_SHORTCUTS=true` AND `ENVIRONMENT` in `{"test","testing","ci"}`): `dev_tools`, `dev_tools_db`.
+  - Static legacy HTML dashboard: `GET /dashboard` serves `app/static/dashboard/index.html` (`app/main.py:215-220`; `app/static/dashboard/{index.html,app.js,style.css}` present). (Note: SPA nginx routing vs FastAPI `/dashboard` runtime precedence is `UNVERIFIED` without running nginx.)
+- **Frontend (`apps/web/src/App.tsx` & `apps/web/src/routes.ts` & `apps/web/src/components/TopNav.tsx`):**
+  - Primary Dispatch-ecosystem React routes:
+    - `/dashboard` → `DashboardPage` (Dispatch home dashboard)
+    - `/dispatch` → `DeprecatedDispatchPage` (no TopNav link)
+    - `/trips/container` → `TripContainerPage` (TopNav **Dispatch → "Dispatch"** AND **Dispatch → "Trip Container"** both point to `OPS.TRIP_CONTAINER`, `TopNav.tsx:12-13`; `?dispatch_v31=1` switches shell inside `TripContainerPage`)
+    - `/trips` → `TripsListPage` (TopNav **Dispatch → "Trips"**)
+    - `/trips/:id` → `TripWorkspacePage`
+    - `/dispatch/future-plans`, `/dispatch/future-plans/:planId` → `FutureMovementPlansPage` (no TopNav link)
+    - `/loads` → `LoadsListPage` (TopNav **Dispatch → "Loads"**)
+    - `/loads/new`, `/loads/draft/:draftId`, `/loads/:id` → `LoadWorkspacePageRoute`
+    - `/inbox` (TopNav **Dispatch → "Email"**) and `/intake` (TopNav **Dispatch → "Intake"**) → both mount `LoadInboxPage` (`App.tsx:190-203`)
+    - `/fleet` → `FleetPage`, `/brokers` → `BrokersPage`, `/brokers/:id` → `BrokerDetailPage`
+    - `/operations/people/*` → `PeopleWorkspacePage`, `/operations/application-onboarding-review*` → `ApplicationOnboardingAdmin*Page`
+    - `/fuel*` → `Fuel*`, `/tolls*` → `Tolls*`
+    - `/admin/roles` (`AccessPoliciesPage`), `/admin/dispatch-numbering` (`AdminDispatchNumberingPage`), `/admin/broker-intake` (`AdminBrokerIntakePage`), `/admin/integrations/eld`, `/admin/settings/email`, `/admin/company-profile`, `/admin/documents`, `/admin/onboarding`.
+
+### 2.4 Runtime topology, Casbin switch, database & browser verification boundary
+
+| Aspect | Code / Repo definition | Live / Runtime status | Verification state |
+|---|---|---|---|
+| **Container topology** | `docker-compose.yml` defines 4 services: `truckerp-postgres` (`postgres:15.7-alpine`), `truckerp-api` (runs `/app/scripts/start_api_with_ssm.sh` with `SSM_ENV=prod`), `truckerp-nginx` (ports 80/443), `certbot`. | `/var/run/docker.sock` inaccessible inside sandbox (`Cannot connect to the Docker daemon`). | **`UNVERIFIED`** |
+| **Installed running code vs `545b9090`** | Repo at `545b9090` (code) / `c164759a` (docs). | Running container image / `TRUCKERP_APP_GIT_SHA` cannot be inspected without container/API access. | **`UNVERIFIED`** |
+| **Database environments** | Dual-DB architecture (`trucking_erp` platform + per-tenant DBs such as `tenant_demo`). `.env.example` documents `DATABASE_URL` / `TENANT_DATABASE_URL`. | `psql` not in `$PATH`; live PostgreSQL host `truckerp-postgres` / live schemas / row counts not queried. | **`UNVERIFIED`** |
+| **Casbin enforcement switch (`casbin_enforcement`)** | `app/core/config.py:163` defaults `casbin_enforcement: bool = False`. Local `.env` has no `CASBIN*` or `ENVIRONMENT` override lines (`grep` confirmed). `app/authz/route_gate.py:33` and `app/authz/enforce.py:39-44` no-op when `False`. | In `SSM_ENV=prod` (`docker-compose.yml:44`), `/run/secrets/truckerp.env` from AWS SSM supplies runtime env vars; live `CASBIN_ENFORCEMENT` value in running `truckerp-api` is not readable here. | **Code default: `False`; Runtime SSM value: `UNVERIFIED`** |
+| **Real browser inspection** | React SPA in `apps/web/src/`. | `playwright` not in `$PATH`; no browser session or authenticated demo login executed. | **`UNVERIFIED`** |
+
+### 2.5 Evidence Epistemic Separation (Section 4 Requirement)
+
+Throughout this report, every claim is tagged by its evidence class:
+- **In GitHub / Working Tree (`545b9090`):** Directly inspected in repository files, Alembic migrations, and git history.
+- **Installed / Running Environment:** `UNVERIFIED` in this session (Docker socket and SSM secrets inaccessible; no live DB/browser access).
+- **Supported by Tests:** Inspected statically from test files/fixtures and cross-referenced against previously reported results; **no tests executed** per Sections 4 and 25.
+- **Observed in Real Operator Workflow:** `UNVERIFIED` in this session (no live browser/demo workflow execution).
+
+
+---
+
+## 3. Documentation and authority inventory
+
+*(Batch 1B — all §3.1, §3.2, §3.3 documents, additional domain docs, owner instructions, `Dispatch_Mockup_v31.html`, and git history read completely.)*
+
+### 3.1 Primary architectural authorities (§3.1)
+
+| Document | Lines | Declared authority / role | Notes on currency & scope |
+|---|---|---|---|
+| `GPTMASTER.md` | 100 | Constitution (Six Golden Rules), Platform/Tenant Isolation rule, Active Work Plan, 11 Durable Architecture Decisions | Active work plan still references Nov 2026 checkpoints (`f03_custody_event_corrections_x5`, `0045`); repo has moved to `platform_baseline_0050` and `au02_audit_no_truncate`. |
+| `docs/architecture/GOLDEN_RULES.md` | 38 | Canonical detailed standard for GR-1 through GR-6 (`GR-6` added 2026-12-01, `5796dd2d`) | Binding across all modules; explicitly notes *"Approved design is not evidence that code already conforms."* |
+| `docs/load_trip/MASTER.md` | 1,873 | **Sole** canonical Load / Trip / TripLoad / Dispatch / Custody / Work-Order authority | §0 consolidates deleted `.cursor/rules/owner-product-rules.mdc`, `LOAD_NUMBERING_OWNER_DECISION_2026-10-24.md`, `DRAFT_WORKSPACE_SPEC.md`, and OME locks (`6ac480d8`), plus Nov/Dec 2026 §0.4/§0.5 updates (`623752dd`, `321e33ad`, `a72b21a2`, `e83490ad`). |
+| `docs/reports/db-integrity/MASTER.md` | 80 | Consolidated DB-01–DB-62 audit scopes & AGY P1-01–P1-12 preservation | Explicitly marked *"INVESTIGATE / NO FIXES AUTHORIZED."* |
+| `TODO.md` | 599 | Active repo backlog & unbuilt/open rules across Fuel, O/O Fleet, Payroll, Fleet, Onboarding, People, RBAC, Auth, Load Parser, Dispatch | Contains several owner rules not yet folded into module MASTERs (e.g., Fuel reports, O/O hired drivers, Fleet dynamic forms/status/unit reuse). |
+
+### 3.2 Related module and discovered domain documentation (§3.2)
+
+| Domain / Topic | Actual document(s) found | Lines | Status & Dispatch relevance |
+|---|---|---|---|
+| **Documentation Index** | `docs/shared/product/DOCUMENTATION_MASTER_INDEX.md` | 64 | Navigation map; updated in `6ac480d8` to point to `load_trip/MASTER.md`, `load_parser/MASTER.md`, `email_intake/MASTER.md`, `payroll_settlements/MASTER.md`, `people/MASTER.md`. |
+| **Load Parser** | `docs/load_parser/MASTER.md` | 93 | One pipeline (`parse_pdf_bytes_to_load_document_response`), duplicate precheck (SHA-256) + broker load # gate, `accepted_parse_json`, parked reparse, Load Lab retirement. |
+| **Email Intake** | `docs/email_intake/MASTER.md` | 67 | Gmail/M365/IMAP ingestion, broker resolution (`broker_intake_unified.py`), QR extraction, review queue (`create-draft-load` creates `draft`, not `ready`). |
+| **People / Directory** | `docs/people/MASTER.md` | 216 | **Marked `DRAFT for owner review (2026-11-16)`**, updated with §1A/§1B (2026-12-02 owner GR-6 answers: 3 driver types, 1 HR domain, effective-dated Employment target). §4–§5 still contain stale text describing `drivers` table. |
+| **Onboarding & HR** | `docs/application_onboarding/MASTER.md` | 154 | Locked §1.0 hard rule (Person only at final approval; 7 hiring stages; *"Hired is not ready to work"* → Dispatch assigns only `Ready for work`), Combined vs Segmented, Approve Check (`8a`/`8b`). |
+| **DL / Driver Licence** | `docs/dl_parser/MASTER.md` | 109 | Component of Onboarding; OpenCV + PDF417 → `person_credentials` on final approval; legacy `/onboarding/driver-license/*` flagged. |
+| **Fleet / Assets (Trucks, Trailers, Equipment, Maintenance)** | `docs/assets_fleet/README.md` (17 lines scaffold only); rules live in `TODO.md:138-172` and `docs/load_trip/MASTER.md` §10 / §12E | 17 | **No `docs/assets_fleet/MASTER.md` exists.** Fleet classification (`company`, `owner_operator`, `leased`, `rental`), status (`active`, `out_of_service`, `in_shop`, `retired`), unit-number never-reuse, Claude permit reader, trailer location via Dispatch EQ01/EQ02. |
+| **RBAC / Access** | `docs/rbac/MASTER.md` (218 lines) + `CASBIN_ISSUE_REGISTER.md` (126), `CASBIN_PEOPLE_LOADS_TRIPS_FINDINGS.md` (91), `ROUTE_CLASSIFICATION_REPORT_2026-11-19.md` (427), `RBAC_ASSESSMENT_CLAUDE_REVIEW_2026-11-19.md` (94), `CASBIN_ROUTE_CHECKLIST.md`, `ROLES.md`, `casbin.md`, `TODO.md` | — | Casbin sole engine (`casbin_enforcement` switch); documents `stored_policy_decision()` admin bypass vs personal-deny rule and 189 unbound prod routes (`ROUTE_CLASSIFICATION_REPORT`). |
+| **Auth / Login** | `docs/auth/MASTER.md` | 96 | Tenant-local `tenant_users` (`person_id` NOT NULL + UNIQUE + FK RESTRICT to `people`); platform admin login separate; `tenant_auth_events` not built. |
+| **Messaging** | `docs/messaging/MASTER.md` | 721 | **Design — NOT BUILT** (no WhatsApp/SMS/Twilio code); Meta Cloud API target; WhatsApp/button actions must call backend domain services; Dispatch shows placeholder only. |
+| **Payroll / Settlements** | `docs/payroll_settlements/MASTER.md` | 272 | Payroll product **NOT BUILT**; §3A ONE model, §3B–§3G deductions/schedule/CA source deductions/signed PDF/expense types; §4 still describes old `pay_periods`/`pay_entries`/`pay_runs`/`driver_id` scaffolding. |
+| **Fuel** | `docs/fuel/MASTER.md` | 149 | Code-reconciled; BVD/Nationwide/Manual; card → truck → dated Fleet owner (`fo01_fuel_owner_person`); §3.G processed-row checks not built. |
+| **Tolls** | `docs/tolls/MASTER.md` | 115 | PDF (WVPA)/CSV raw/Manual; `truck_id` & `unit_number_snapshot` currently written `None` (`toll_process.py`); no Tolls→Payroll handoff built. |
+| **Finance / Accounting** | `docs/finance_accounting/MASTER.md` | 24 | AR/AP/invoicing/factoring **NOT DESIGNED**; only `company_contact.py` document-readiness rule built. |
+| **Database Architecture** | `docs/db/DATABASE_ARCHITECTURE.md` | 33 | Dual-DB rules, `app/db/table_ownership.py`, preflight & boundary commands. |
+| **Integrations / ELD / Telematics** | `docs/integrations/README.md` (14) + `docs/integrations/vendors/LOADSTOP_INTEGRATIONS_REFERENCE.md` (134) | 148 | **Market catalog only** (ELDs, Asset Tracking, Load Boards, Mileage, Visibility, Maintenance); **no dedicated ELD/telematics, Locations/Terminals, Yard Management, Trip Stops, Documents/POD, or Brokers MASTER exists.** |
+| **Mockups** | `docs/mockups/Dispatch_Mockup_v31.html` (74 lines) | 74 | Interactive design-only HTML extension referencing `Dispatch v30`. **`Dispatch_Mockup_v30` does NOT exist in the working tree or anywhere in git history (`git log --all --full-history -- "*v30*"` returned 0 commits).** |
+
+> **Subject coverage audit (§3.2):** No standalone MASTER files exist for **Trucks/Trailers**, **Equipment Associations**, **Fleet Maintenance/Availability**, **Driver Qualifications/Safety**, **Locations/Addresses/Facilities/Terminals**, **Yard Management**, **Trip Stops**, **ELD/Telematics**, **Documents/POD**, or **Brokers/Customers**. Rules for those subjects are distributed across `docs/load_trip/MASTER.md`, `docs/people/MASTER.md`, `docs/application_onboarding/MASTER.md`, `docs/assets_fleet/README.md`, `docs/load_parser/MASTER.md`, `docs/email_intake/MASTER.md`, `docs/integrations/vendors/LOADSTOP_INTEGRATIONS_REFERENCE.md`, and `TODO.md`.
+
+### 3.3 Previous investigations and owner instructions reviewed (§3.3)
+
+- `docs/reports/ec2/2026-12-04-dispatch-investigation.md` (294 lines, baseline `ac0238c7`, Claude): cross-referenced only; all claims scheduled for independent code verification in Phases 2–6.
+- `docs/reports/ec2/RENAME_SHEET.md` (71 lines): 42-row GR-6 rename tracker (19 DONE, 3 PARTIAL, 8 OPEN, 16 KEEP) + 10 report-only Dispatch `driver` naming items (`D1`–`D10`).
+- `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md` (265 lines): preserved verbatim AGY audit (`P1-01`–`P1-12`).
+- `docs/owner_instructions/INDEX.md` (54 rows) + key linked instructions read verbatim: `2026-11-18-rows19-20-fail-closed-gate.md`, `2026-11-20-rbac-wiring-pod-hire-audit.md`, `2026-12-01-driver-is-a-role-and-no-branches.md`, `2026-12-02-gr6-plan-owner-answers.md`, `2026-12-02-good-base-work-order.md`, `2026-12-03-item1b-customer-rate-decision.md`, `2026-12-03-item12-customer-rate-required.md`, `2026-12-04-dispatch-investigation.md`, `2026-12-04-dispatch-investigation-part2.md`, `2026-12-04-agy-dispatch-ecosystem-investigation.md`.
+- `docs/reports/ec2/2026-12-01-gr6-driver-role-plan.md`, `2026-11-18-0623-row5-module1-trips-loads.md`, `2026-11-18-0807-row5-module2-equipment.md`, `2026-11-18-0900-row29-assignment-hints.md`, `2026-11-19-0332-row1-drivers-table-retired.md`, `2026-11-19-0900-row1-drivers-router.md`, `2026-11-19-1740-rows19-20-fail-closed-gate.md`.
+- `docs/reports/DOCUMENTATION_CONTRADICTIONS_AND_DUPLICATIONS_AUDIT_2026-11-16.md` (265 lines).
+- Git history recovered: `6ac480d8^:.cursor/rules/owner-product-rules.mdc`, `6ac480d8^:docs/load_trip/LOAD_NUMBERING_OWNER_DECISION_2026-10-24.md`, `623752dd`, `321e33ad`, `a72b21a2`, `e83490ad`.
+- Reference material only (per owner clarification): `docs/reports/agy/2026-12-03-dispatch-implementation-plan.md`.
+
+### 3.4 Rule Provenance Classification (§3.3 Requirement)
+
+Every rule relevant to the Dispatch ecosystem is classified below as **(1) Explicitly owner-approved** (with verbatim quotes where preserved), **(2) Interpretation of an owner instruction**, **(3) Proposed design**, **(4) Description of current implementation**, **(5) Historical or superseded decision**, or **(6) Unresolved conflict**.
+
+| Rule / Topic | Classification | Provenance & verbatim owner words (where available) |
+|---|---|---|
+| **GR-6: Driver is a role, not a person; no branches** | **(1) Explicitly owner-approved** | `docs/owner_instructions/2026-12-01-driver-is-a-role-and-no-branches.md:5-6` — *"there is no person is called a driver driver is a role only if we fix this and AI agent stop treating driver is the whole application and DB and internet then we can solve lots of problem"* and *"no more brances at all we work we push to main"*. |
+| **Six Golden Rules (GR-1–GR-6)** | **(1) Explicitly owner-approved** | `docs/architecture/GOLDEN_RULES.md` (2026-11-21; GR-6 2026-12-01). Detailed enforcement clauses (`Mandatory per-module MASTER compliance`) are **(2) Architectural interpretation/standardization** reviewed by owner. |
+| **Customer rate required, > 0, never auto-filled from RC** | **(1) Explicitly owner-approved** | `2026-12-03-item12-customer-rate-required.md:12-14,45-56` — *"on the first parse of a rate confirmation customer_rate is EMPTY — never filled by the parser or from the RC rate. The person processing the load must enter it; creating a load without it is an error. Later it can be changed but never cleared."* / *"Q2: 0 is NOT valid — customer rate must be > 0 (422 otherwise), on create and update."* / *"Q1: drafts may be saved without customer rate; the error stays at Create load."* / *"Forget the Load Inbox for now: do not change POST /email-threads/{id}/create-draft-load or its page at all."* |
+| **Broker rate (`rate`) locked to RC vs Customer rate** | **(1) Owner rule + (6) Conflict w/ code** | `load_trip/MASTER.md` §0.5 (`321e33ad`, 2026-11-16); `TODO.md:480-485` notes code still allows editing `loads.rate` without Revised RC. |
+| **Dashboard view-only vs Dispatch screen** | **(1) Owner rule + (6) Conflict w/ code** | `load_trip/MASTER.md` §0.4 (`623752dd`, 2026-11-16): Dashboard view-only; all dispatch work on Dispatch screen. **Superseded (5):** `6ac480d8^:.cursor/rules/owner-product-rules.mdc` previously named `/dashboard` as Dispatch home. Code still has assign row on `/dashboard` (`TODO.md:472-476`). |
+| **Four Truths (`Load`, `Trip`, `TripLoad`, `Custody`), Trip = assignment authority, Trip completion ≠ Load delivery** | **(1) Explicitly owner-approved (consolidated)** | `load_trip/MASTER.md` §§1–4, §11–13D, §15A, Appendices A–F (locked multi-session architecture; verbatim original files deleted in `6ac480d8` / DOC-1). |
+| **Follow-up Movement / Onward Dispatch (§9A)** | **(1) Explicitly owner-approved (2026-10-21) + (4) Implementation notes** | `load_trip/MASTER.md` §9A (`Boston → Toronto yard → Markham` example). Persistence as `future_movement_plans` vs `trips` is **(4) implementation** documented in §9A notes. |
+| **Parser-screen manual driver assignment vs parser auto-assignment** | **(6) Unresolved conflict** | `load_trip/MASTER.md` §8 & §14 forbid Load Workspace / parser from owning assignment (`Must not own new operational: driver/truck/trailer assignment`). Yet `owner_instructions/2026-12-04-dispatch-investigation.md:18-19` says *"Three ways to assign, all creating the Trip the same way: (1) at the Parser screen when the RC is parsed..."* (`2026-12-04-dispatch-investigation.md` Q2 awaits owner decision). |
+| **Parser duplicate gate & Re-parse rules** | **(1) Explicitly owner-approved + (4) Parked UI** | `6ac480d8^:.cursor/rules/owner-product-rules.mdc:90-113` (`RE-PARSE` rules 2026-10-28); `load_trip/MASTER.md` §0.6 (`REPARSE_UI_ENABLED = false`), §14 (Pre-AI SHA-256 duplicate gate 2026-10-25). |
+| **Dispatcher verification acknowledgement wording** | **(1) Explicitly owner-approved (TODO — not built)** | `TODO.md:214` verbatim: *"I confirm that I have reviewed the Rate Confirmation and verified the Load information. I understand that AI-extracted information may contain errors, and I approve the final values being saved."* |
+| **Load numbering `<Mon>-<YY>-<NNNN>`** | **(1) Explicitly owner-approved** | `6ac480d8^:docs/load_trip/LOAD_NUMBERING_OWNER_DECISION_2026-10-24.md` → absorbed into `load_trip/MASTER.md` §0.3. |
+| **Equipment association policy (EQ01/EQ02) & Dispatcher override (Decision 10 / OME)** | **(1) Explicitly owner-approved + (2) Service interpretations** | `load_trip/MASTER.md` §§0.7–0.8, §10, §12E (2026-10-25, 2026-11-01, 2026-11-02). Supervisor override UX & Decision 10 warn-vs-block remain **(6) open (§18.2)**. |
+| **Small-carrier load flow (promote→`ready`, manual required fields, no "workspace"/"Ready" UI copy)** | **(1) Explicitly owner-approved** | `6ac480d8^:.cursor/rules/owner-product-rules.mdc` → `load_trip/MASTER.md` §§0.1–0.2. |
+| **Unassigned Load definition (proposal in current discussion)** | **(3) Proposed design** | Instruction §9 explicitly notes: *"an initially dispatchable Load should have no open Trip membership, no applicable outstanding reservation, no valid freight pickup, no final delivery and no commercial cancellation. This is a proposal under owner discussion, not a newly approved MASTER rule."* |
+| **Owner 2026-12-04 Dispatch screen target & Load-less Trips (Penske)** | **(3) Proposed target for comparison (do not build)** | `2026-12-04-dispatch-investigation.md:15-22` (*"OWNER TARGET (for comparison only — do not build)"* — drivers left, unassigned middle default, assigned/moving/at dock/delivered buttons, drag-and-drop, load-less form with stops). |
+| **People/HR one domain, 3 driver types, effective-dated Employment** | **(1) Explicitly owner-approved (target design, not built)** | `2026-12-02-gr6-plan-owner-answers.md` (verbatim owner quotes) → `docs/people/MASTER.md` §1A. |
+| **Hiring stages + "Hired is not ready to work"** | **(1) Explicitly owner-approved + (2) Synthesis from Frappe/Odoo** | `docs/application_onboarding/MASTER.md` §1.0 (2026-11-20 hard rule; 2026-12-02/03 7 stages; *"Dispatch assigns loads only to Ready for work"*). Conflicts with current `load_trip/MASTER.md` §10 (`person_assignment_block_reason`) — **(6) Conflict**. |
+| **Fleet 4 classifications, status (`out_of_service`), unit never-reuse, Claude permit reader** | **(1) Explicitly owner-approved** | `TODO.md:138-172` and `docs/assets_fleet/README.md` (2026-11-14/15/18/21). |
+| **Fuel & Tolls truck-ownership & payer rules** | **(1) Explicitly owner-approved** | `2026-12-02-gr6-plan-owner-answers.md:10-11`, `docs/fuel/MASTER.md` §3.C, `docs/tolls/MASTER.md` §2. |
+| **Casbin sole RBAC engine, per-person deny wins, GM configurable** | **(1) Explicitly owner-approved + (6) Conflict w/ code** | `docs/rbac/MASTER.md` §§1–3 (2026-11-16/17/19). `stored_policy_decision()` admin bypass documented as code/design mismatch (`MASTER.md:100,123,140`). |
+| **Messaging (WhatsApp/SMS) & Driver Dispatch Package (Appendix I)** | **(3) Proposed / Draft (NOT BUILT / NOT LOCKED)** | `docs/messaging/MASTER.md` (design only); `load_trip/MASTER.md` Appendix I (*"DRAFT / NOT LOCKED"*), §18.1. |
+| **Previously absorbed `customer_rate` rules (auto-copy RC rate / legacy hidden)** | **(5) Historical / Superseded** | `6ac480d8^:.cursor/rules/owner-product-rules.mdc:61,106` superseded by 2026-11-16 (`321e33ad`), 2026-12-02 (`a72b21a2`), 2026-12-03 (`e83490ad`). |
+| **Old `Load.status` operational ladder (`assigned`/`dispatched`/`in_transit`/`delivered`) & `dispatch_trips` authority** | **(5) Historical / Superseded** | `load_trip/MASTER.md` §6, §17. |
+
+---
+
+## 25. Documentation contradiction register
+
+*(Seeded in Batch 1B from mandatory documentation reading; will be cross-checked against code and expanded in Phases 2–6.)*
+
+| ID | Document A and section | Document B and section | Exact conflicting wording | Operational consequence | Owner decision required |
+|---|---|---|---|---|---|
+| **DOC-CON-01** | `docs/load_trip/MASTER.md` §8 (`LoadWorkspacePage` / Workspace authority) & §14 (`Load parser / intake boundary`) | `docs/owner_instructions/2026-12-04-dispatch-investigation.md` ("OWNER TARGET") & `docs/load_trip/MASTER.md` §0.1/§0.4 | **Doc A (§8):** *"Load Workspace ... Must not own new operational: driver assignment, truck assignment, trailer assignment"*; **Doc A (§14):** *"Parser / intake must not automatically: create Trip execution, assign driver / truck / trailer"*. **Doc B (2026-12-04 target):** *"Three ways to assign, all creating the Trip the same way: (1) at the Parser screen when the RC is parsed..."* | Unclear whether **manual human selection** of driver/truck/trailer on the parser/draft screen (calling Dispatch service on Promote) is an approved permanent workflow or an unintended legacy bypass; currently exists in UI/promote without conflict override modal or assignment audit on driver-only create. | Decide **Q2** from prior report (`2026-12-04-dispatch-investigation.md:276`): keep parser-screen manual assignment (and update §8 wording + add override/audit) OR remove it from parser screen. |
+| **DOC-CON-02** | `docs/load_trip/MASTER.md` §0.4 (`Two screens`, 2026-11-16) | `docs/reports/ec2/RENAME_SHEET.md` row 30 & `TODO.md` ("Dispatch vs Dashboard", 2026-11-16) | **Doc A (§0.4):** *"the Dispatch screen is where all dispatch work happens... The Dashboard (/dashboard) is view only — ... no assign or other actions on it."* **Doc B (`RENAME_SHEET` row 30):** *"DispatchHomeDashboard.tsx on /dashboard — Keep as is."* (And `TODO.md` tracks the code conflict that assign row lives on `/dashboard` while TopNav Dispatch opens `/trips/container`.) | Dispatchers must use `/dashboard` to assign ready loads and `/trips/container` to manage trips, directly contradicting the locked Dashboard = view-only rule while `RENAME_SHEET` marks the component `KEEP`. | Confirm timing and scope of moving unassigned-load assignment onto the unified Dispatch screen and making `/dashboard` strictly view-only (`TODO.md:472-476`, Work Order Item 17 currently PAUSED). |
+| **DOC-CON-03** | `docs/load_trip/MASTER.md` §10 (`Row 5 module 1`) | `docs/people/MASTER.md` §4 (`Dispatch eligibility (current code)`) & `docs/application_onboarding/MASTER.md` §1.0 (`Hired is not ready to work`) | **MASTER §10:** *"ACTIVE, active DRIVER role, not terminated, approved DRIVER application if any (`person_assignment_block_reason`)."* **People §4:** *"needs: `drivers.is_active`... linked Person active, and an `APPROVED` driver application or no driver application at all"* (citing retired `drivers` table!). **Onboarding §1.0:** *"Hired is not ready to work... Not ready for work (operational requirements missing: equipment, training, safety clearance...)... Dispatch assigns loads only to Ready for work."* | Three incompatible definitions of who Dispatch may assign: (1) legacy `drivers.is_active` doc text (`drivers` table retired on demo), (2) current code (`ACTIVE` + `DRIVER` role + `termination_date`, without verifying final approval vs screened-only), and (3) target `Ready for work` readiness gate (unbuilt). | Confirm canonical Dispatch eligibility rule against `people`, `person_roles`, final hiring approval, `start_date`, and safety/credential/equipment readiness. |
+| **DOC-CON-04** | `docs/load_trip/MASTER.md` §0.5 (`Money fields`, 2026-12-03) | `docs/load_trip/MASTER.md` §0.1.5 (`POST /api/v1/loads` & email intake) & `2026-12-03-item12-customer-rate-required.md:45-49` | **Doc A (§0.5):** *"customer rate is required and entered by a person... > 0... Enforced since 2026-12-03 for manual create, workspace promote and updates."* **Doc B:** *"The Load Inbox draft-load path is not covered yet (revisit when the inbox is redesigned)"* and *"Forget the Load Inbox for now: do not change POST /email-threads/{id}/create-draft-load or its page at all."* | Email-created `draft` loads bypass `customer_rate > 0` at creation; must verify in Phase 3 whether `mark_load_ready()` enforces `customer_rate > 0` when an inbox draft becomes `ready`. | Confirm whether `mark_load_ready()` must require `customer_rate > 0` now or wait for Load Inbox redesign. |
+| **DOC-CON-05** | `docs/load_trip/MASTER.md` §0.5 (`Broker rate`) | `TODO.md:480-485` (`Broker rate locked to the rate con`) | **MASTER §0.5:** *"Broker rate (`rate`) = what we bill the broker. It comes from the rate con and cannot be changed without a new rate con (Upload Revised RC, §0.6)"*. **`TODO.md`:** *"`loads.rate` can be edited on the load today without attaching a revised RC"*. | Commercial billing rate (`loads.rate`) can be altered without revised RC evidence, breaking RC-to-invoice auditability. | Confirm enforcement timing and whether manual-created loads (with no RC PDF) are exempt from the Revised RC requirement on `rate` edits. |
+| **DOC-CON-06** | `docs/people/MASTER.md` §1A item 2 (2026-12-02) | `docs/application_onboarding/MASTER.md` §1.9 & `docs/payroll_settlements/MASTER.md` §3A (2026-11-21) | **People §1A:** *"Three driver types... (1) Driver on payroll (2) Driver incorporated / LLC (3) Owner-operator incorporated."* **Onboarding §1.9 & Payroll §3A:** *"Onboarding compensation choices (owner 2026-11-21): Company and Owner-Operator only"* (`company_driver` / `owner_operator`). | Current code/schemas reject any third classification (`driver_classification_unknown`), while Dispatch/People/Payroll docs disagree on 2 vs 3 driver classifications and ID series (`E`/`O` vs contractor ID). | Confirm final classification codes/IDs for `Driver incorporated / LLC` before employment-table migration (already tracked as open in `People MASTER §1A`). |
+| **DOC-CON-07** | `docs/payroll_settlements/MASTER.md` §4 (`Code today`) & `docs/people/MASTER.md` §5 | `docs/reports/ec2/2026-12-01-gr6-driver-role-plan.md` §0.3 & `alembic_tenant/versions/tenant_baseline.py` | **Payroll §4:** *"`pay_periods`, `pay_entries`, `pay_runs` / `pay_run_items`... Pay tables still key on `driver_id` (legacy `drivers`) until the People Payroll checkpoint."* **GR-6 Plan §0.3:** *"The tenant baseline has only `payees` and `compensation_profiles` (no `pay_profiles`, `pay_entries`, `pay_run_items`; payroll removal is done)."* | Payroll MASTER §4 describes tables removed during the Nov 21 tenant baseline rebuild, misleading readers about what downstream Payroll schema actually exists in `545b9090`. | Verify in Batch 2B (`app/models/` vs `tenant_baseline.py`) and flag Payroll MASTER §4 for doc update in later cleanup. |
+| **DOC-CON-08** | `docs/rbac/MASTER.md` §3 (`Basic policy rules` #4 & 2026-11-19 decisions) | `docs/rbac/MASTER.md` (lines 100, 123, 140) & `docs/rbac/RBAC_ASSESSMENT_CLAUDE_REVIEW_2026-11-19.md` §6 | **Rule:** *"Per-person 'taken away' list always wins... Deny beats allow"* and *"GM / Company Admin is configurable and individually restrictable"*. **Implementation note:** *"`stored_policy_decision()` currently gives qualifying tenant admin roles immediate full matrix access and `resolver.py` ignores limits for those roles."* | Even if `casbin_enforcement` is turned ON, personal deny overrides do not restrict admin-flagged users in `stored_policy_decision()`. | Owner decision required on admin-bypass vs universal personal-deny precedence before enabling `casbin_enforcement` (`RBAC_ASSESSMENT` §6). |
+| **DOC-CON-09** | `docs/load_trip/MASTER.md` §9 (`Load planning queue`) | `docs/owner_instructions/2026-12-04-agy-dispatch-ecosystem-investigation.md` §9 & `docs/reports/ec2/2026-12-04-dispatch-investigation.md` finding 1 | **MASTER §9:** *"Based on `loads.status = ready` and no open trip membership."* **Instruction §9 proposal:** *"an initially dispatchable Load should have no open Trip membership, no applicable outstanding reservation, no valid freight pickup, no final delivery and no commercial cancellation. This is a proposal under owner discussion, not a newly approved MASTER rule."* | Under MASTER §9's literal wording (`ready` + no open trip membership), a Load that was **finally delivered** (where `Load.status` stays `ready` and membership closed) falls back into the Unassigned queue. | Owner decision needed to lock the canonical **Unassigned** / dispatchable predicate (and reconcile `ready` vs custody final delivery). |
+| **DOC-CON-10** | `docs/load_trip/MASTER.md` §0.4 / §18.4 / Appendix J (`DeprecatedDispatchPage`) | `docs/load_trip/MASTER.md` §13C ("legacy dispatch board visual salvage", 2026-10-21) | **§18.4:** *"When `/dispatch` is physically removed vs renamed"* (still open); **Appendix J:** *"compatibility / read-only during retirement"*; **§0.4:** *"Legacy `/dispatch` = visual salvage only"*. | Four overlapping UI surfaces exist (`/dashboard`, `/dispatch`, `/trips/container` classic, `/trips/container?dispatch_v31=1`), with inconsistent status sources and missing owner-target controls. | Owner decisions on §18.4 (`/dispatch` retirement) and target Dispatch screen consolidation (mockup v30 missing; v31 unapproved). |
+| **DOC-CON-11** | `docs/load_trip/MASTER.md` §13D (`City Pickup`), §12E (`known gaps`), Appendix E (`yard/terminal custody`) | `docs/owner_instructions/2026-12-04-dispatch-investigation.md` §6 / §16 & `docs/mockups/Dispatch_Mockup_v31.html` | **MASTER §13D/§12E:** Load-less operational work (empty moves, Penske truck swap, breakdown repower) is listed as *"known gaps"* / not built as load-like stop forms, while **v31 mockup** & **2026-12-04 owner target** propose `+ New trip` load-less trips with pickup/drop stops, and `NewOperationalTripDialog` only accepts free-text `movement_origin`/`movement_destination` with 1 truck. | System cannot represent a two-truck exchange (e.g., drop truck A at Penske, collect truck B) in one Trip, nor structured stops on load-less Trips, nor bobtail trailer-less equipment confirmation in UI. | Owner decisions on Q5 (`At dock` meaning), Q6 (Penske swap: 1 Trip vs 2 Trips vs equipment action), and load-less Trip stops. |
+| **DOC-CON-12** | `docs/people/MASTER.md` §2 (`people.phone` legacy) & `docs/messaging/MASTER.md` ("Where messaging touches the app today") | `TODO.md:104-114` (`Phone numbers — E.164 everywhere`) | **`TODO.md`:** *"every phone number in TruckERP is stored as E.164... One shared normaliser"*. **`Messaging MASTER` & `TODO 2b`:** WhatsApp phone kind still writes to legacy `people.phone` column; non-owner People phones still unnormalized. | Dispatch / future Messaging recipient resolution risks reading unnormalized `people.phone` vs `mobile_phone`/`work_phone` or `person_phones`. | Owner decision (`TODO` Phone item 2b): migrate `people.phone` into `mobile_phone`/`work_phone` and drop vs keep. |
