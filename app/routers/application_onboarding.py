@@ -1419,7 +1419,7 @@ async def update_applicant_application(
         if data.get("license_region") is not None:
             intake["license_region"] = data["license_region"]
         if data.get("license_expiry") is not None:
-            intake["license_expiry"] = data["license_expiry"]
+            intake["license_expiry"] = data["license_expiry"].isoformat()  # JSONB: a date object is a 500
     if data.get("zip_code") is not None:
         intake["zip_code"] = data["zip_code"]
     await _guard_applicant_intake_email(db, app, intake)
