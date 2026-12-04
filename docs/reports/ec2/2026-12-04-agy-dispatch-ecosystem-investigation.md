@@ -954,7 +954,7 @@ Legitimate driver-only wording (trip assignment, licence, roster) is allowed by 
 | Parser-screen assignment | conflicts between docs (`DOC-CON-01`) | promote (§7) | Load, Trip, membership | F | no override; no audit if driver only | **yes** |
 | Save and assign later | allowed | create then queue | `ready` Load | F | — | no |
 | Assign from Dispatch screen | Dispatch is the control center | none on classic screen | — | – | not built | no |
-| Driver-only future planning | partial assignment allowed (§0.7) | `PUT` / promote | Trip `planned` | F | movement dialog requires truck | confirm |
+| Driver-only future planning | no written rule found (corrected 2026-12-04; §0.7 does not cover it) | `PUT` / promote | Trip `planned` | F | movement dialog requires truck | confirm |
 | Pickup and delivery | stop events then final delivery | custody + stop routes | events, `delivered` | F | no check-in / loading; routes unbound | no |
 | Several Loads, one Trip | allowed | add Load | several rows | P | — | no |
 | Team-driver Load | team pay is not solo pay | none | — | – | not representable | **yes** |
