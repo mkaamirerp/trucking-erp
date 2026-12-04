@@ -6,13 +6,13 @@
 - **Prior Report (kept unchanged for independent cross-reference):** [`docs/reports/ec2/2026-12-04-dispatch-investigation.md`](./2026-12-04-dispatch-investigation.md)
 - **Repository / Branch / Reference Baseline:** `mkaamirerp/trucking-erp` · `main` · `545b9090b108a0aa3623a6249de326c79d5ea920`
 - **Authorization:** **REPORT ONLY — NO IMPLEMENTATION.** No test execution, no test repairs, no code/schema/migration/data/UI/RBAC/MASTER/config changes.
-- **Status:** Phase 1 complete (AGY, `713be943`; checked and corrected by Claude, 2026-12-04, see §2.6). Paused for owner review. Phases 2–6 not started.
+- **Status:** **All 30 sections written (2026-12-04).** Phase 1 by AGY (`713be943`), checked by Claude (§2.6); Phases 2–6 by Claude. Static investigation; limits in §30. Awaiting owner discussion.
 
 ---
 
 ## Table of Contents (30 Required Sections)
 
-1. Executive summary *(pending Batch 6B)*
+1. Executive summary (completed 6B)
 2. [Repository and environment baseline](#2-repository-and-environment-baseline) *(completed Batch 1A)*
 3. [Documentation and authority inventory](#3-documentation-and-authority-inventory) *(completed Batch 1B)*
 4. Complete ecosystem relationship diagram (completed 2A)
@@ -36,12 +36,32 @@
 22. Legacy and duplication inventory (completed 5B)
 23. Operational scenario matrix (completed 6A)
 24. Test coverage and verification gaps (completed 6A)
-25. [Documentation contradiction register](#25-documentation-contradiction-register) *(seeded Batch 1B; finalized Batch 6B)*
-26. Consolidated finding register (`DISP-INV-*`) *(pending Batch 6B)*
-27. Existing versus missing functionality *(pending Batch 6B)*
-28. Owner decisions required *(pending Batch 6B)*
-29. Dependency-aware proposed remediation order *(pending Batch 6B)*
-30. Investigation completeness and limitations *(pending Batch 6B)*
+25. [Documentation contradiction register](#25-documentation-contradiction-register) (completed 6B)
+26. Consolidated finding register (`DISP-INV-*`) (completed 6B)
+27. Existing versus missing functionality (completed 6B)
+28. Owner decisions required (completed 6B)
+29. Dependency-aware proposed remediation order (completed 6B)
+30. Investigation completeness and limitations (completed 6B)
+
+---
+
+## 1. Executive summary
+
+*(Batch 6B. Static investigation at `545b9090`; nothing executed, nothing changed. Details and evidence: §26.)*
+
+**The foundation is sound:** assignment is stored on the Trip, drivers are People with a role, equipment suggestions do not alter physical records, custody has its own event history, and each company has its own database.
+
+**The consistency was lost between the screens and rules around it.** Most important:
+
+1. **Freight can be lost from view.** Removing a Load or cancelling a Trip ignores custody (`DISP-INV-001`).
+2. **Delivered and yard freight come back as Unassigned**, and a delivered Load can be put on a new Trip (`002`, `003`).
+3. **Assignment paths do not follow the same rules** for conflicts, override, audit and permission (`006`–`008`).
+4. **The permission switch cannot safely be turned on:** 81 of the 153 dispatch-related routes have no capability (`009`, `010`).
+5. **Bobtail Trips cannot be started**; trailer-less work cannot record delivery (`004`, `005`).
+6. **Not built:** Dispatch-screen queue and views, breakdown recovery, equipment exchange, teams, rejection, driver messaging (`013`, `017`–`019`).
+7. **Tests do not currently prove the critical journeys** (`020`).
+
+None of this was reproduced by running it. Owner decisions are in §28; a proposed order, for discussion only, is in §29.
 
 ---
 
@@ -1037,7 +1057,7 @@ Prior report §8 (2026-12-04, disposable database): backend 186 passed, 79 faile
 
 ## 25. Documentation contradiction register
 
-*(Seeded in Batch 1B from mandatory documentation reading; will be cross-checked against code and expanded in Phases 2–6.)*
+*(Seeded in Batch 1B; finalized in Batch 6B.)*
 
 | ID | Document A and section | Document B and section | Exact conflicting wording | Operational consequence | Owner decision required |
 |---|---|---|---|---|---|
@@ -1056,4 +1076,216 @@ Prior report §8 (2026-12-04, disposable database): backend 186 passed, 79 faile
 | **DOC-CON-13** | `docs/load_trip/MASTER.md` §0.7 (2026-11-02) | Appendix G (about lines 1660–1675), §10 (line 725), §18.2 | **§0.7:** override-eligible conflicts, including schedule/resource overlap, show **Cancel / Proceed anyway**. **Appendix G:** *"Supervisor override UX ⚠ until product locks warn-vs-block"* and *"⬜ overlap guard on assignment"*. **§18.2** still lists warn-vs-block as open. **§12E:** the overlap guard *"is shipped"*. | A reader cannot tell whether override behaviour is decided or the guard is built. | Is §18.2 closed by §0.7, except for who counts as an authorized dispatcher or supervisor? |
 | **DOC-CON-14** | `docs/load_trip/MASTER.md` Appendix (former Decision 6) and Appendix H | §0.4 and §18.7 | **Appendix:** *"Trip Workspace owns assignment"*. **§0.4:** all dispatch work is on the **Dispatch screen**. **§18.7:** *"Assign & Send product home (Trip-only vs Load shortcut)"* is still open. | Three different answers for where assigning (and later sending) lives. | Where assignment and Assign & Send live. |
 
-**§26 topics not yet entered:** Unassigned is `DOC-CON-09`; parser-screen assignment `01`; Dashboard/Dispatch `02`; eligibility `03`; At Dock and Penske `11` and open questions. Equipment suggestions vs physical association, Trip completion vs final delivery, custody and cancellation, driver package, financial visibility and legacy status mapping have **no documentary contradiction recorded yet**; they need the code tracing of Phases 2–5 before an entry or a "none found".
+### 25.1 Remaining instruction §26 topics (finalized, Batch 6B)
+
+| Topic | Result |
+|---|---|
+| Unassigned definition | `DOC-CON-09` |
+| Parser-screen assignment; Trip-only assignment authority | `DOC-CON-01`, `14` |
+| Dashboard versus Dispatch | `DOC-CON-02` |
+| Driver eligibility, application history | `DOC-CON-03` |
+| Equipment suggestions versus physical association | no documentary contradiction found in what was read; code matches (§11) |
+| Warnings versus hard restrictions | `DOC-CON-13` |
+| At Dock meaning | **not a contradiction: undefined.** The owner target names an "at dock" view with "details later"; no rule or code defines it |
+| Penske, equipment exchange | `DOC-CON-11`; shape undecided |
+| Trip completion versus final delivery | no contradiction found: MASTER keeps them separate and allows completion after explicit handoff |
+| Onward Dispatch | no contradiction found (§9A); gaps are in the implementation (§14) |
+| Legacy status mapping | open, MASTER §18.3 |
+| Assign & Send; driver package | `DOC-CON-14`; package unlocked (§18.1) and unbuilt |
+| Financial visibility | no documentary contradiction found; the intended per-person restriction is not implemented (§19) |
+| Custody and cancellation | no contradiction between documents; **code contradicts** the MASTER Appendix (`DISP-INV-001`) |
+| Open MASTER §18 | 18.1–18.7 open; 18.8 decided |
+
+### 25.2 Did meaning change between owner words and implementation?
+
+Only the 2026-12-04 owner target was compared, because it is the only owner wording on these points saved verbatim. Earlier owner statements made in chat are **not available** and were not reconstructed.
+
+| Owner wording | Documented interpretation | Implementation | Tests | Change in meaning |
+|---|---|---|---|---|
+| "Dispatch screen = drivers on the left, unassigned loads in the middle by default" | §0.4 one Dispatch screen | queue is on the Dashboard; classic screen has none | queue tests blocked | **moved** to another screen |
+| "buttons to switch the middle to assigned / moving / at dock / delivered" | no definitions | derived labels without at dock / at yard | none | not built |
+| "Three ways to assign, all creating the Trip the same way" | §8 forbids Load page ownership | paths differ in checks, audit, capability | partial | **not the same way** |
+| "Drag and drop creates the Trip and its number immediately" | none | no drag and drop | none | not built |
+| "Trips WITHOUT a load … (pickup / drop stops) … Penske" | §12E known gap | origin/destination text, one truck | partial | **narrowed** |
+
+No implementation instruction for these five points was traced; that link is `UNVERIFIED`.
+
+## 26. Consolidated finding register
+
+*(Batch 6B; instruction §27.)* **No finding was independently reproduced: all come from static reading of code at `545b9090`, plus read-only database and route-table inspection where stated.** "Root cause" is given only where the code shows it. None is claimed to be a regression. Paths are under `app/` unless shown.
+
+Severity: **Critical** = can lose track of freight or block a whole workflow; **High** = wrong operational result or control gap; **Medium**; **Low**.
+
+### 26.1 Root causes
+
+| Root | Description | Findings |
+|---|---|---|
+| R1 | Operational state of a Load is derived separately by each reader and gate; delivery and custody are not part of the membership/queue rule | 001–003 |
+| R2 | Several assignment entry points assemble their own checks | 006–008, 015 |
+| R3 | Authorization bindings were not completed for later routes | 009, 010 |
+| R4 | Trip status ladder assumes every Trip has a trailer | 004, 005 |
+
+### 26.2 Findings
+
+**DISP-INV-001 · Remove or cancel can orphan freight in custody** — Critical · Confirmed defect
+- Scenario: cancel or remove after pickup. Rule: Loads MASTER Appendix, "Trip must not close with undelivered freight unless custody/handoff accounts for it".
+- Actual: `remove_load_from_trip` (`services/trips.py:881`) and `cancel_trip_manual` (`:2103`) make no custody or in-progress check; `complete_trip_container` (`:2151`) then allows completion.
+- Data: `trip_loads`, `loads.custody_*`. API: `POST /trips/{id}/loads/{load_id}/remove`, `/cancel`, `/complete`; UI Trip page and trip panel.
+- Impact: freight appears as new; later billing and pay evidence wrong. Method/evidence: code reading (§13.1). Reproduced: no. Root: R1. Uncertainty: whether UI hides the buttons in every state. Owner decision: the recovery path.
+
+**DISP-INV-002 · Delivered or yard freight returns to the Unassigned queue** — High · Confirmed defect
+- Scenario: after delivery or yard drop. Rule: `DOC-CON-09` (definition not approved).
+- Actual: `list_dispatch_unassigned_loads` (`services/loads.py:971`) ignores custody and completed memberships; `operatorLoadStatus.ts:36-75` shows "Delivered" for the same Load.
+- Data: `loads`, `trip_loads`. API: `GET` dispatch unassigned list; Dashboard. Impact: could be dispatched twice. Evidence: §9.3. Reproduced: no (demo has no trips). Root: R1. Uncertainty: for yard freight, listing may be wanted if labelled. Decision: **yes**.
+
+**DISP-INV-003 · A delivered Load can be put on a new Trip** — High · Confirmed defect
+- Rule: none written explicitly; GR-4.
+- Actual: `_insert_trip_load_row` (`services/trips.py:659`) requires only `status = ready` and free memberships. API: `POST /trips`, `POST /trips/{id}/loads`. Impact: duplicate service and billing. Evidence: §8.0. Reproduced: no. Root: R1. Uncertainty: whether a later custody step would refuse it (delivery custody is not `unknown` or `terminal`, so accept or take should). Decision: redelivery rule.
+
+**DISP-INV-004 · Bobtail reposition without trailer can never start or complete** — High · Confirmed defect
+- Scenario: bobtail movement. Rule: job type `truck_reposition` accepts no trailer.
+- Actual: `update_trip_assignment` (`services/trips.py:1803`, status rule about `:1908-1921`) sets `assigned` only with person, truck and trailer; execution start requires `assigned`. UI: `NewOperationalTripDialog`. Data: `trips.status`. Impact: the Trip can only be cancelled; no pay evidence. Evidence: §15. Reproduced: no. Root: R4. Uncertainty: low. Decision: no.
+
+**DISP-INV-005 · No trailer means no custody and no delivery record** — Medium · Missing implementation
+- Actual: `_require_trip_eligible_for_custody` (`services/load_custody_transitions.py:181`). Scenario: straight truck, power only. Impact: delivery cannot be recorded. Reproduced: no. Root: R4. Uncertainty: whether such work exists for this business. Decision: **yes**.
+
+**DISP-INV-006 · Plan conversion skips two conflict checks and writes no audit** — High · Architecture violation
+- Rule: §0.7 conflicts; GR-5. Actual: `services/future_movement_plans.py:504` onwards. API `POST /future-movement-plans/{id}/convert`; Future plans page, follow-up dialog. Data: `trips`. Evidence: §8.1. Reproduced: no. Root: R2. Decision: no.
+
+**DISP-INV-007 · Parser promote creates and assigns with only Load capability, without override or full audit** — High · Security issue
+- Actual: `services/load_workspace_draft_promotion.py:133-160,364-372`; route bound to `loads.records`. Related: `DOC-CON-01`. Impact: a person denied Trip rights can still assign. Reproduced: no; live switch `UNVERIFIED`. Root: R2. Decision: keep parser assignment?
+
+**DISP-INV-008 · Membership, cancel, freight Trip creation and conversion leave no audit** — High · Architecture violation (GR-5)
+- Actual: `services/trips.py:779,867,881,2103`. Data: `audit_events` absent rows. Impact: disputes cannot be reconstructed. Evidence: §19, §21. Reproduced: no. Root: R2. Relates to `AGY P1-10` (that item consolidated the audit trail; it did not cover these actions).
+
+**DISP-INV-009 · Dispatch journey routes have no capability binding** — Critical when switched on · Security / blocking defect
+- Rule: RBAC fail-closed gate; GR-3. Actual: 81 of 153 ecosystem routes unbound (`authz/routes.py`, `authz/route_gate.py`), including drafts, email intake, final delivery, stop events, terminals. Impact: with the switch on they are refused for everyone. Method: application route table read in an isolated container. Reproduced: no request sent. Root: R3. Uncertainty: live switch value. Relates to rename rows 19–20 (PARTIAL).
+
+**DISP-INV-010 · Plan and yard-drop routes refused for everyone when switched on** — High · Confirmed defect (conditional)
+- Actual: `require_pilot_capability("trips.…")` (`authz/enforce.py:126-135`) on `routers/future_movement_plans.py:29-134` and yard drop. Evidence: §19. Reproduced: no. Root: R3.
+
+**DISP-INV-011 · Equipment status is not enforced** — High · Confirmed defect
+- Actual: `_validate_assignment_targets` (`services/trips.py:574`) checks existence only; several screens list inactive units (§11). Data: `trucks.status`, `trailers.status`. Reproduced: no. Root: missing rule. Decision: hard stop or warning.
+
+**DISP-INV-012 · Eligibility ignores start date and credentials and is not re-checked** — High · Missing implementation
+- Rule: Onboarding §1.0 "Ready for work" (target); `DOC-CON-03`. Actual: `person_assignment_block_reason` (`services/trips.py:553`). Data: `people`, `person_roles`, `person_credentials`. Reproduced: no. Decision: **yes**.
+
+**DISP-INV-013 · No recovery path for breakdown or reassignment in progress** — High · Missing implementation
+- Actual: error `TRIP_ASSIGNMENT_LOCKED_IN_PROGRESS` (`services/trips.py` about `:1832-1845`) points to a path that does not exist. Known MASTER §12E gap. Decision: **yes**.
+
+**DISP-INV-014 · Final delivery requires no arrival, unloading or POD** — Medium · Open business decision
+- Actual: `final_delivery_load_custody` (`services/load_custody_transitions.py:668`). Not a defect unless a rule requires evidence; none found.
+
+**DISP-INV-015 · Assignment takes two requests and can leave numbered empty Trips; no idempotency key** — Medium · Architecture concern
+- UI `DispatchUnassignedLoadAssignRow.tsx` about `:150-190`, movement dialog. API `POST /trips` then `PUT …/assignment`. Root: R2.
+
+**DISP-INV-016 · Schedule overlap check usually cannot fire** — Medium · Confirmed defect
+- Actual: `_validate_decision10_schedule_overlap` (`services/trips.py:1740`) returns when no planned start, which freight paths never set; compares only with in-progress Trips. Relates to `DOC-CON-13`. Decision: no.
+
+**DISP-INV-017 · Dispatch screen lacks unassigned loads, plans and the owner target views** — High · Missing implementation. §17, §25.2. Work order item 17 (PAUSED).
+
+**DISP-INV-018 · No driver instructions, messaging or driver reporting** — Medium · Missing implementation. §18.
+
+**DISP-INV-019 · No rejected or partial delivery; no team representation; no equipment exchange** — Medium · Missing implementation. §13, §15, §16.
+
+**DISP-INV-020 · Critical journeys have no passing test** — High · Test deficiency. Final delivery, eligibility, lock, overlap, assign row, queue, override (§24). Relates to work order item 15.
+
+**DISP-INV-021 · Legacy and duplicate code remains** — Low · Legacy concern. §22. Rename rows 26, 28.
+
+**DISP-INV-022 · Rates returned to anyone who can read a Load** — Medium · Missing implementation
+- Rule: RBAC MASTER per-person financial restriction. Actual: no field-level filter found by search of `app/`. Uncertainty: search-based. §19.
+
+**DISP-INV-023 · Single-column links between dispatch tables** — Low · Accepted. Already decided in the good-base work order (`AGY P1-11`); listed for completeness, no action.
+
+**DISP-INV-024 · Manual-load required fields only in the browser; mark-ready check cannot fail** — Low · Confirmed defect for the mark-ready check (`services/loads.py:375-385,480-488`); the browser-only rule is unverified suspicion that the server should enforce it (MASTER §0.1).
+
+Unverified suspicions: custody history cascades if a Load row is deleted (deletion is refused by the API, `loads.py:1804`); pointer/snapshot drift on live data; nginx exposure of the old static dashboard.
+
+## 27. Existing versus missing functionality
+
+*"Exists" means code is present, not that it was shown to work.*
+
+| Area | Exists | Partial | Missing |
+|---|---|---|---|
+| Load intake | parser, review, create, duplicate gates, revised RC | email path rules | — |
+| Assignment | Trip-based assignment, conflict checks, override, suggestions | consistency across screens | single path, drag and drop |
+| Queues | unassigned (Dashboard), derived labels | assigned / moving | at dock, at yard, Dispatch-screen queue |
+| Trips | numbering, membership, start, complete, cancel | load-less Trips | Trip stops, bobtail execution, equipment exchange |
+| Custody | accept, handoff, take, deliver, correct | correction (no screen) | rejection, partial, recovery |
+| Onward | plans, convert, yard instruction | screens | on the Dispatch screen |
+| Equipment | pairing store, suggestions, confirm/drop/release | UI actions | defaults entry, rental, maintenance block |
+| People | role-based eligibility | roster | readiness, availability, teams |
+| Locations | load stops, arrive/depart/unload | terminals (API only) | tracking, ETA |
+| Communication | — | notes | package, messages, driver input |
+| Control | route gate, tenant databases, audit table | bindings, audit coverage | record scope, rate visibility |
+| Downstream | identities and events | — | any consumer |
+
+## 28. Owner decisions required
+
+Nothing below has been decided by this report. Questions 2–6 and 10–16 of the prior report (§11 there) remain open and are **not renumbered or duplicated**: parser-screen assignment (2), drag with no equipment (3), conflict on drop (4), meaning of "at dock" (5), Penske shape (6), driver package (10), warn or block (11), status mapping (12), old board (13), LTL cost sharing (14), split quantity (15), Assign & Send home (16).
+
+New questions from this investigation:
+
+| ID | Question | Choices | Findings |
+|---|---|---|---|
+| N1 | Which loads count as Unassigned, and where does yard freight appear? | (a) never picked up only (b) also yard freight, labelled (c) other | 002, 003 |
+| N2 | What may remove or cancel do once freight is picked up? | (a) refuse until handoff or delivery (b) allow with forced transfer (c) other | 001 |
+| N3 | Truck breakdown with freight: what should be recorded? | (a) change truck on the same Trip with history (b) new Trip with roadside transfer (c) other | 013 |
+| N4 | Must inactive or in-shop equipment be blocked? | (a) block (b) warn | 011 |
+| N5 | What must be true before someone can be assigned? | start date; licence; medical; "ready for work" | 012 |
+| N6 | What is required to record delivery? | nothing; arrival and departure; POD | 014 |
+| N7 | Do you run work with no trailer (bobtail with freight, straight truck, power only)? | yes / no | 005 |
+| N8 | How is a team run recorded? | two people on one Trip; other | 019 |
+| N9 | Which roles may be restricted individually? | `DOC-CON-08` | — |
+| N10 | Is anyone other than the dispatcher allowed to see rates? | list roles | 022 |
+
+Also open: `DOC-CON-04`, `05`, `06`, `12`.
+
+## 29. Dependency-aware proposed remediation order
+
+**For discussion only. Not authorization to implement.**
+
+| Order | Work | Depends on | Findings |
+|---|---|---|---|
+| 1 | Protect freight: custody checks on remove, cancel, complete; delivered cannot be re-added | N2 (a refusal-only version needs less) | 001, 003 |
+| 2 | One definition of Load operational state used by queue, labels and gates | N1 | 002 |
+| 3 | One assignment command used by every entry point (checks, override, audit, capability, idempotency) | prior Q2, Q11 | 006–008, 015, 016 |
+| 4 | Complete route bindings; fix plan-route double gate; keep switch off until proven | 3 for capability names | 009, 010 |
+| 5 | Trip status ladder for trailer-less work | N7 | 004, 005 |
+| 6 | Eligibility and equipment rules | N4, N5 | 011, 012 |
+| 7 | Repair tests (work order item 15) for each rule as it is touched; needs authorization to run | 1–6 | 020 |
+| 8 | Dispatch screen: queue, views, plans (work order item 17) | 2, 3, prior Q3–Q5 | 017 |
+| 9 | Recovery, rejection, equipment exchange, teams | N3, N8, prior Q6 | 013, 019 |
+| 10 | Package and messaging | prior Q10, Q16 | 018 |
+| 11 | Legacy removal | 3, 8, prior Q12, Q13 | 021 |
+
+## 30. Investigation completeness and limitations
+
+**Overall:** all 30 report sections are written. This is a static investigation: **no test, browser session or business workflow was executed.** Phase 1 reading was done by AGY and spot-checked, not fully re-read, by Claude (§2.6).
+
+| Instr. § | Status | Investigated | Unverified, why, and what is needed |
+|---|---|---|---|
+| 1 | Complete | purpose followed | — |
+| 2 | Complete | report-only limits kept | — |
+| 3 | Complete with limit | listed documents (§3) | Claude did not re-read every document; mockup v30 absent: owner would need to supply it |
+| 4 | Partial | repository, containers, demo read-only | live `casbin_enforcement` (reading it was refused to this agent), production: owner or authorized operator |
+| 5 | Complete | map and flows | static |
+| 6 | Partial | models, demo schema | live-data integrity: demo has no trips; needs populated data |
+| 7 | Complete, static | parser to Load | parsing not exercised |
+| 8–10 | Complete, static | relationships, statuses, entry points | concurrency not exercised |
+| 11–13 | Complete, static | people, equipment, locations | no operational data |
+| 14–17 | Complete, static | custody, onward, load-less, team | defects not reproduced |
+| 18 | Partial | source of screens, step counts | on-screen behaviour: needs a browser login (owner: none for now) |
+| 19 | Complete, static | messaging absence | external services not inspected |
+| 20 | Partial | gate, bindings | no requests sent; POD per-route rules and every field not examined; no penetration test |
+| 21 | Complete, static | downstream links | no downstream module to run |
+| 22 | Complete, judgement | six rules | — |
+| 23 | Partial | legacy inventory by search | history of each component not traced in git |
+| 24 | Partial | scenario tracing | no scenario executed: needs authorization and test data |
+| 25 | Partial | historical results, classification | owner-rule validity not checked test by test; execution needs authorization |
+| 26 | Partial | register and meaning table | earlier chat-only owner statements unavailable |
+| 27 | Complete | finding register | none reproduced |
+| 28 | Complete | this report | — |
+| 29 | Complete | stop after report | — |
+
+Other limits: "no caller" and "not found" statements rest on text search; line numbers refer to `545b9090`. The prior report is unchanged. GitHub reported dependency vulnerabilities on push; not part of this investigation.
