@@ -77,3 +77,5 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-scenario-01-samples-approved.md | foundation scenario (samples) | OPEN 2026-12-04. |
 | 2026-12-04-scenario-01-deployment-approved.md | foundation scenario (deploy + items 1-7) | OPEN 2026-12-04. |
 | 2026-12-04-scenario-01-standing-deploy-and-pay-basis.md | foundation scenario (standing deploy approval, pay basis) | PARTIAL 2026-12-04: deployed, four Trips, PODs, sample fuel and tolls done; mileage and Payroll await schema approval (FOUNDATION_SCENARIO_01.md on the branch). |
+| 2026-12-04-scenario-01-schema-approved.md | foundation scenario (migrations approved: miles, hours, POD review, pay runs) | PARTIAL 2026-12-04: built, deployed (branch 1729c551), draft pay run 1 on Demo; open: actual pay terms, currency, toll payer, company-payment record. |
+| 2026-12-04-scenario-01-realistic-records-and-demo-user.md | foundation scenario (fill all fields, realistic values; run as the named Demo user) | PARTIAL 2026-12-04: new miles, hours, POD review entered as that user, kept marked as Demo samples; earlier sample fuel/toll rows with blank fields not changed. |
