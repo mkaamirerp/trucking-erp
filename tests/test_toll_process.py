@@ -353,6 +353,8 @@ async def test_15_manual_needs_review_can_process() -> None:
     assert db.batches[-1].provider_code is None
     assert db.batches[-1].csv_parser_name is None
     assert db.batches[-1].source_import_ref == f"manual-stage-{stage.id}"
+    # Setting these to None would store JSON null and break the table CHECK (SQL NULL or array only).
+    assert not {"csv_raw_header_names", "csv_column_keys"} & set(db.batches[-1].__dict__)
     snapshot = db.transactions[0].accepted_effective_json
     assert snapshot["trip_charge"] == "7.35"
     assert snapshot["event_date"] == "2026-03-01"

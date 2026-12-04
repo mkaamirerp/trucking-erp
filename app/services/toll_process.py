@@ -312,8 +312,8 @@ async def process_toll_manual_stage(
                 statement_end=None,
                 invoice_number=None,
                 invoice_date=None,
-                csv_raw_header_names=None,
-                csv_column_keys=None,
+                # csv_raw_header_names / csv_column_keys stay unset: None on JSONB stores JSON null,
+                # which ck_toll_source_batches_csv_column_keys_array rejects.
                 csv_parsed_row_count=None,
                 csv_skipped_blank_row_count=None,
                 csv_parser_name=None,
