@@ -852,6 +852,17 @@ Primary detail: multi-Trip rules in §13A; custody in §12 / Decision 12.
 
 
 **Implementation state:** 🟠 I14 operator custody path is code-reviewed on `main` through `f2c9762` (yard handoff, per-Load final delivery, separate Trip completion). Not production-deployed. Stop arrival/departure are code-reviewed on `main` at `4560245` but not deployed; unloading V1 is code-reviewed at `41dde673` but not deployed; POD remains open.
+**Freight after pickup — owner decision 2026-12-04** ([owner's words](../owner_instructions/2026-12-04-freight-after-pickup.md)):
+
+1. Before pickup, Dispatch may remove the driver and the Load returns to Unassigned.
+2. After pickup, the driver cannot simply be removed or the Trip cancelled without accounting for the freight. In a breakdown Dispatch must know where the freight is, which trailer holds it and who is responsible.
+3. Freight dropped at a yard or terminal: the Load stays active and needs onward transportation.
+4. Another driver taking over: responsibility is transferred and the original movement history is kept.
+5. A Load on hold stays visible to Dispatch with its location and custody.
+6. Cancelling a Trip does not cancel the Load. A broker cancel after pickup still requires the freight to be accounted for.
+
+Freight never disappears from the operational chain. Keep the first version simple. **Open:** whether freight awaiting another driver shows under Unassigned (clearly marked) or in a separate Onward Dispatch view. **Code today:** remove and Trip cancel make no custody check.
+
 **Lock:**
 
 - Custody is **separate** from commercial Load state and Trip header lifecycle.
