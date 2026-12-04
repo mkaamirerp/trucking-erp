@@ -71,3 +71,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-pod-and-downstream.md | loads, dispatch, downstream (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §11. Code NOT changed. |
 | 2026-12-04-foundation-scenario-01.md | foundation scenario: onboarding to payroll | OPEN 2026-12-04: work on branch `foundation/scenario-01` (not merged to main without owner approval). Progress: docs/load_trip/FOUNDATION_SCENARIO_01.md on that branch. |
 | 2026-12-04-payroll-validates-scenario-01.md | foundation scenario (acceptance rule) | OPEN 2026-12-04: recorded in FOUNDATION_SCENARIO_01.md on branch `foundation/scenario-01`. |
+| 2026-12-04-scenario-01-real-end-to-end.md | foundation scenario (how it must be run) | OPEN 2026-12-04: see FOUNDATION_SCENARIO_01.md on branch `foundation/scenario-01`. |
