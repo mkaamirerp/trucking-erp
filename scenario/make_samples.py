@@ -55,6 +55,14 @@ def main():
         ("TEST Albany Shipper", "400 Specimen Drive", "Albany, NY 12205, USA", "2026-12-09", "08:00", "PU-1002"),
         ("TEST Markham Receiver", "500 Fixture Parkway", "Markham, ON L3R 9Z7, Canada", "2026-12-10", "09:00", "DEL-1002"),
         "Paper rolls", "40000"))
+    for n, load, place, day in (("1001", "Dec-26-0004", "TEST Boston Receiver, Boston, MA", "2026-12-04"),
+                                ("1002", "Dec-26-0005", "TEST Markham Receiver, Markham, ON", "2026-12-04")):
+        pdf(OUT / f"POD_TEST_RC_{n}.pdf", [[
+            "*** SAMPLE - TEST DOCUMENT - NOT A REAL DELIVERY ***", "", "PROOF OF DELIVERY", "",
+            f"Load: {load}    Broker reference: TEST-RC-{n}", f"Received at: {place}", f"Date: {day}",
+            "Pallets received: 22    Exceptions: none", "", "Receiver signature: TEST RECEIVER (sample)", "",
+            "*** SAMPLE - TEST DOCUMENT - NOT A REAL DELIVERY ***",
+        ]])
     print(sorted(p.name for p in OUT.iterdir()))
 
 

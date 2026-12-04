@@ -14,6 +14,10 @@ with Screen() as s:
     selects = p.locator("select:visible")
     for i, value in enumerate((driver, truck, trailer)):
         selects.nth(i).select_option(label=value)
+        p.wait_for_timeout(2500)
+    print("selected", [s_.evaluate("e=>e.options[e.selectedIndex].text+' of '+[...e.options].map(o=>o.text+(o.disabled?'(off)':'')).join(',')") for s_ in selects.all()][:3])
+    for _ in ():
+        pass
     s.errors.clear()
     p.get_by_role("button", name="Assign & Create Trip", exact=True).click()
     p.wait_for_timeout(7000)
