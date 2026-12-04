@@ -434,6 +434,19 @@ AND removed_at IS NULL
 - Unchanged: one **active** membership per Load; a later leg never activates by itself and takes the freight only through an explicit handoff.
 - **Code today:** allows one planned Trip per Load, stores no per-leg pickup/drop for a Load, and warns "Trailer is already on trip …" (override allowed) when the same trailer is on both legs without non-overlapping planned times.
 
+#### Add leg — owner approved 2026-12-04
+
+[Record](../owner_instructions/2026-12-04-each-leg-is-a-trip.md). Dispatch can **add a leg** to a Load, as it adds a stop. **Each leg is a Trip with its own Trip number** (city and highway have their own); no separate leg record exists beside Trips. Pay is by Trip number (reading of the owner's words).
+
+Rules proposed by Claude and accepted with that answer:
+- Legs connect: each starts where the previous one ends; the first at the broker's pickup, the last at the broker's delivery. The meeting point is entered once.
+- Stops are what the broker asked for; legs are how we cover it. Adding a leg never changes the Load.
+- A leg with no driver yet waits unassigned and gets its Trip number when assigned (as in §9A).
+- The next leg takes the freight only after the previous leg hands it over.
+- A leg can be edited or removed until its driver has the freight; after that it is history.
+- The Load shows where the freight is and who has the next leg.
+- A roadside breakdown uses the same step: the next leg starts where the truck stopped (§13A).
+
 Completing A does **NOT** automatically activate B.
 
 ### V1 cardinality per Trip
