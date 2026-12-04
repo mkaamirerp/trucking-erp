@@ -211,6 +211,19 @@ Demo (release `b8e20ee4` = branch commit `7504ed61` after rebasing onto `9a0a87f
 
 Tests: 145 backend tests in the first run plus 53 after fixes (throwaway not needed: no database rows written by them); web build passed. `FuelRecentActivityInvoiceRow` test fails with and without these changes. Not proven: the mixed BVD file; a Fuel classification group with two currencies on Demo.
 
+## BVD invoices into Payroll, mini payroll, inline Fleet edit (owner 2026-12-04)
+
+Release `dfbabeb6` (rollback images `rollback-before-minipay`, no migration). Owner: BVD issues one invoice per currency (finding 20 closed, no mixed-file work).
+
+- Trucks renamed on Fleet: `TEST-201` to `201`, `TEST-101` to `101` (history kept).
+- Samples 990101 (USD) and 990102 (CAD) regenerated so the text reads line by line like a real invoice; values unchanged except city "Niagara on the Lake" to "Niagara". Both processed (6 rows).
+- Pay: BVD fuel codes TA, TF, DF; pump price is retail x quantity; a unit number counts if one truck held it that day.
+- `/payroll` shows Trip numbers, miles, hours, POD PDFs, fuel with invoice PDF, tolls, and a Print button (printing itself not tested).
+- Fleet: opening a row shows the full edit form inline.
+- Draft run 3, 2026-12-03 to 12-07. Blair deductions USD 2172.29, CAD 524.43.
+
+Open: earlier manual fuel samples (55, 57, 58) are deducted alongside the invoice lines; CAD line 2026-12-03 (401.32) matches no truck because Demo's truck record starts 12-04; scale charge 14.75 is shown, not deducted.
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.
