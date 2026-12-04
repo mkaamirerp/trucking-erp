@@ -417,16 +417,24 @@ AND removed_at IS NULL
 ### V1 cardinality per Load
 
 - maximum **one** open **active** membership
-- maximum **one** open **planned** membership
+- **any number** of open **planned** memberships, in leg order (owner 2026-12-04; was: maximum one)
 - unlimited completed / removed history
 
 **Valid:** active Trip A + planned Trip B.
 
-**Invalid:** two open active memberships; two open planned memberships.
+**Invalid:** two open active memberships.
+
+### Planning ahead and Trip legs — owner decision 2026-12-04
+
+[Owner's words](../owner_instructions/2026-12-04-planning-ahead-unlock-and-trip-legs.md). Dispatch is the authority and may plan days or weeks ahead.
+
+- One Load may have several planned movements, e.g. city pickup (Toronto → yard), then highway (yard → Boston), booked before the pickup happens.
+- Each Trip carries **its own leg** (pickup and drop) for that Load. A leg ending at a yard is **not** a conflict with the Load's destination, which stays the broker's (Toronto → Boston) and is not rewritten.
+- The same trailer number may be on both legs: the highway leg picks up at the yard what the city leg dropped there. This sequence is not a double booking.
+- Unchanged: one **active** membership per Load; a later leg never activates by itself and takes the freight only through an explicit handoff.
+- **Code today:** allows one planned Trip per Load and stores no per-leg pickup/drop for a Load.
 
 Completing A does **NOT** automatically activate B.
-
-**Open conflict (2026-12-04):** the owner's [Friday scenario](../owner_instructions/2026-12-04-friday-city-pickup-then-highway.md) has a city pickup and a highway haul of the same Load on one day, with the highway driver scheduled before pickup. That needs two planned movements, which this section does not allow. The rule is unchanged until the owner approves a change.
 
 ### V1 cardinality per Trip
 
@@ -643,7 +651,7 @@ Primary detail: Appendix H; §12 / §13A / §13C.
 ### Preconditions / safeguards
 
 1. Tenant-scoped, authorized Dispatch action; use the **existing Load ID**, original commercial data and the structured yard identity.
-2. Enforce at most one open **planned** and one open **active** TripLoad membership per Load under §4; prevent duplicate future reservations/concurrent dispatcher races.
+2. Enforce at most one open **active** TripLoad membership per Load under §4 (planned legs are not limited, owner 2026-12-04); prevent duplicate future reservations/concurrent dispatcher races.
 3. Unassigned plans must be distinguishable from operational Trips so the planner can save them without pretending a driver, equipment, or Trip execution exists.
 4. Onward activation requires an actual eligibility/handoff decision; never silently set an active membership, trailer or custodian from a planned record.
 5. Preserve append-only change/assignment/transfer history and the prior inbound Trip's execution evidence.
