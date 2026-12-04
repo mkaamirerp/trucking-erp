@@ -34,8 +34,8 @@
 20. Downstream module dependencies (completed 5B)
 21. Golden Rules compliance (completed 5B)
 22. Legacy and duplication inventory (completed 5B)
-23. Operational scenario matrix *(pending Batch 6A)*
-24. Test coverage and verification gaps *(pending Batch 6A)*
+23. Operational scenario matrix (completed 6A)
+24. Test coverage and verification gaps (completed 6A)
 25. [Documentation contradiction register](#25-documentation-contradiction-register) *(seeded Batch 1B; finalized Batch 6B)*
 26. Consolidated finding register (`DISP-INV-*`) *(pending Batch 6B)*
 27. Existing versus missing functionality *(pending Batch 6B)*
@@ -917,6 +917,121 @@ Legitimate driver-only wording (trip assignment, licence, roster) is allowed by 
 | Duplicate "create then assign" (3), assignment forms (3+), open-membership clauses in two modules | — | in use | — | yes | consolidation needed |
 | Docs describing removed things | `drivers` (People §4), pay tables (Payroll §4), old checkpoints (GPTMASTER) | — | — | — | misleading |
 | Stale tests | see §24 | — | — | — | hide regressions |
+
+---
+
+## 23. End-to-end operational scenario matrix
+
+*(Batch 6A; instruction §24. **No scenario was executed in this investigation, so none is marked passed.** "Evidence" names the earlier historical run (prior report §8): P = some related tests passed, F = related tests failed before reaching the rule, – = no test identified. "§n" points to the detail.)*
+
+### Normal operations
+
+| Scenario | Documented expectation | Code path | Expected records | Evidence | Gap | Owner decision |
+|---|---|---|---|---|---|---|
+| One driver, truck, trailer, Load | assign, Trip carries it | `POST /trips` + `PUT assignment` | Trip `assigned`, membership planned | F | two requests | no |
+| Parser-screen assignment | conflicts between docs (`DOC-CON-01`) | promote (§7) | Load, Trip, membership | F | no override; no audit if driver only | **yes** |
+| Save and assign later | allowed | create then queue | `ready` Load | F | — | no |
+| Assign from Dispatch screen | Dispatch is the control center | none on classic screen | — | – | not built | no |
+| Driver-only future planning | partial assignment allowed (§0.7) | `PUT` / promote | Trip `planned` | F | movement dialog requires truck | confirm |
+| Pickup and delivery | stop events then final delivery | custody + stop routes | events, `delivered` | F | no check-in / loading; routes unbound | no |
+| Several Loads, one Trip | allowed | add Load | several rows | P | — | no |
+| Team-driver Load | team pay is not solo pay | none | — | – | not representable | **yes** |
+
+### Equipment
+
+| Scenario | Documented expectation | Code path | Expected records | Evidence | Gap | Owner decision |
+|---|---|---|---|---|---|---|
+| Driver changes trucks | confirm actual pairing | release + confirm | attachment | P (service) | buttons only on a matching Trip | no |
+| Truck changes trailers | drop / hook | equipment-state | attachment | P (service) | only drop offered in UI | no |
+| Empty trailer move | Trip without Load | movement dialog | Trip | P in part | no stops | no |
+| Bobtail | Trip without trailer | `truck_reposition` | Trip | – | **cannot start** | no |
+| Penske exchange | one movement or two: not stated | none | — | – | not representable | **yes** |
+| Breakdown, replacement truck | "approved recovery path" | none | — | – | not built | **yes** |
+| Inactive equipment | not usable | assignment | refusal expected | – | **accepted** | confirm hard stop or warning |
+| Equipment already reserved | conflict warning with override | conflict checks | override audit | F | overlap needs a planned start | no |
+| Attached elsewhere | mismatch warning | `PUT` only | — | F | skipped on plan convert | no |
+
+### Freight
+
+| Scenario | Documented expectation | Code path | Expected records | Evidence | Gap | Owner decision |
+|---|---|---|---|---|---|---|
+| Remove before pickup | allowed | remove | membership `removed` | P in part | no audit | no |
+| Cancel Trip before pickup | allowed | cancel | `cancelled` | – | no audit | no |
+| Cancel Trip after pickup | freight must stay accounted for | cancel | custody transfer expected | – | **allowed, custody orphaned** | what recovery |
+| Commercial cancel | blocked while dispatched | load cancel | `cancelled` | – | — | no |
+| Yard drop | instruction, then handoff | FMP instruction, handoff | event | F | no screen for instruction; no terminal in demo | no |
+| Terminal handoff | custody to terminal | yard-handoff, take-custody | events | F | shows "Unassigned" | label |
+| City then long haul | two Trips | same | two memberships | – | no named action | no |
+| Plan onward before arrival | §9A | FMP | plan, no number | P in part | refused if switch on | no |
+| Rejected delivery | not defined | none | — | – | no state | **yes** |
+| Return freight to yard | handoff | yard-handoff | event | – | possible only before final delivery | no |
+| LTL consolidated | allowed | add Loads | rows | P in part | no stop order across Loads | no |
+| LTL separated | handoff per Load | per-Load custody | events | – | shared trailer split not verified (§9A safeguard 6) | no |
+| Final delivery, then complete | both required | final-delivery, complete | `delivered`, `completed` | F | no POD or arrival required | **confirm** |
+
+### Integrity and authorization
+
+| Scenario | Documented expectation | Code path | Expected records | Evidence | Gap | Owner decision |
+|---|---|---|---|---|---|---|
+| Duplicate PDF | warn | draft/parser (§7) | no duplicate Load | – | see §7 | per §7 |
+| Duplicate broker reference | warn | readiness / intake | — | – | see §7 | per §7 |
+| Duplicate Trip | prevented | unique index | one membership | P in part | load-less Trips can duplicate | no |
+| Assignment conflict | warn, override | `PUT` | audit | F | differs by entry point | no |
+| Concurrent dispatchers | one wins | row locks, indexes | one membership | – | not exercised | no |
+| Stale screen data | server decides | server checks | refusal | – | no version check on assignment: last write wins | confirm |
+| Terminated Person | refused | eligibility | 4xx | F | existing assignments kept | what to do |
+| Missing role | refused | eligibility | 4xx | F | — | no |
+| Missing permission | 403 | gate | — | F | live switch `UNVERIFIED`; admins skip limits | no |
+| Cross-tenant reference | impossible | one database per company | 404 | – | not penetration-tested | no |
+| Failed transaction | rollback | one session | nothing partial | P (audit tests, other modules) | not exercised for dispatch | no |
+| Retry after partial failure | no duplicates | assign row recovery | same Trip | P (frontend mocked) | server has no idempotency key on create | no |
+| Missing required document | not defined for dispatch | none | — | – | POD not required | **yes** |
+| Historical correction | append-only | custody correct | correction row | P in part (8/2) | no screen; no correction for stops or assignment | no |
+
+## 24. Existing tests and acceptance coverage
+
+*(Batch 6A; instruction §25. **No test was run in this investigation.**)*
+
+### 24.1 Historical result and whether it still applies
+
+Prior report §8 (2026-12-04, disposable database): backend 186 passed, 79 failed, 3 errors, 54 skipped in 42 files; frontend 120 passed. Application code is unchanged between that run and baseline `545b9090` (documentation commits only), so it is current **for that environment**, not for demo or production. The per-file table is in the prior report and is not repeated.
+
+### 24.2 Classification
+
+| Class | Tests | Note |
+|---|---|---|
+| Valid business-rule coverage | load writer freeze (69), equipment policy/state (37), parts of status guard, POD, membership, corrections | equipment tests largely mocked; some read source text |
+| Stale contract | 37 `/api/v1/drivers`, 14 `load_number`, 6 `customer_rate`, 2 `driverId` | refused before reaching the rule |
+| Stale fixture | 10 `trips.driver_id`, 2 `drivers` table | — |
+| Environment failure / needs data | 54 skips | prove nothing in that run |
+| Confirmed application failure | **none** | no failure was proven to be an application bug |
+| Unproven cause | 2 draft FK cleanup, 3 setup 400/422, 1 error-code drift, 1 oversize id, 1 legacy, 3 future-plan errors | need investigation |
+| Missing coverage | final delivery, eligibility, in-progress lock, overlap, assign row, queue, override (all blocked today), plus every row marked "–" in §23 | — |
+
+- **Authorization bypass:** most HTTP test files replace authentication and tenant dependencies (`dependency_overrides`), so they do not show that permissions work.
+- **Source inspection:** `load_writer_freeze_issue0a` (part), `equipment_live_hints`, `equipment_state_service`, `trip_complete_slice`, `trip_mirror_tenant_joins_issue0d` read source text.
+- **Frontend:** helper and mocked tests; none calls a real API.
+- **Owner rules versus implementation:** which tests encode owner-approved rules was **not** established test by test.
+
+### 24.3 Proposed acceptance matrix (proposal only, to be fixed after owner decisions)
+
+| ID | Given / When | Then | Needs decision |
+|---|---|---|---|
+| A01 | ready Load / assign driver, truck, trailer from each entry point | same records, conflicts, capability and audit | which entry points stay |
+| A02 | driver only | Trip planned, listed as assigned, cannot start | — |
+| A03 | no trailer on a reposition Trip | can start and complete | — |
+| A04 | delivered Load | not in the queue, cannot join a new Trip | definition of Unassigned |
+| A05 | freight in custody / remove or cancel | refused or custody transferred | recovery path |
+| A06 | yard handoff | shown as at yard, needs onward dispatch | label |
+| A07 | plan onward then convert | one number, same checks as direct assignment | — |
+| A08 | inactive equipment | refused or overridden | hard or soft |
+| A09 | terminated, role-less, pre-start person | refused | start date, credentials |
+| A10 | two dispatchers assign one Load | one succeeds, no orphan Trip | — |
+| A11 | switch on, dispatcher role | every journey action allowed or refused by a named capability | capabilities |
+| A12 | each change | one audit event | — |
+| A13 | final delivery | required evidence present | POD / arrival |
+| A14 | rejected delivery | recorded without losing custody | the rule |
+| A15 | truck breakdown with freight | recorded truthfully | the rule |
 
 ---
 
