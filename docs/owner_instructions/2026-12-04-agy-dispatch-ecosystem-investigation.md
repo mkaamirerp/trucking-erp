@@ -1632,3 +1632,29 @@ The investigation plan is already approved. Begin Phase 1 without requesting ano
 ```
 you need to do all of them one by one and write a reports in docs do not ask for permission again its just report no code chande so do all 29 report everone in the docs do not stop till finished
 ```
+
+### Clarification 5 — sent while Claude was working (2026-12-04, verbatim)
+
+```
+Complete all 29 investigation sections and all 30 report sections.
+
+
+
+Save findings and evidence incrementally in the existing documentation.
+
+
+
+Update the progress and handover file after each batch.
+
+
+
+Commit and push documentation checkpoints to Git.
+
+
+
+Record unanswered business questions without making decisions on your behalf.
+
+
+
+No code changes, test execution, test repairs or database modifications.
+```

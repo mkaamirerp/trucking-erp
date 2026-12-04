@@ -18,7 +18,7 @@
 4. Complete ecosystem relationship diagram (completed 2A)
 5. Data-flow diagram (completed 2A)
 6. Database and source-of-truth inventory (completed 2B)
-7. Complete Load Parser to Dispatch journey *(pending Batch 3A)*
+7. Complete Load Parser to Dispatch journey (completed 3A)
 8. Assignment entry-point matrix *(pending Batch 3B)*
 9. Status and queue analysis *(pending Batch 3B)*
 10. People and Driver eligibility analysis *(pending Batch 4A)*
@@ -384,6 +384,62 @@ Delete rules: deleting a Load would **cascade** to stops, trip memberships and c
 ### 6.5 Orphans and live data
 
 Demo holds 3 loads and no trips, equipment or plans, so orphan, duplicate-membership and stale-pointer checks **could not be tested against real data**. `UNVERIFIED` for any other database.
+
+---
+
+## 7. Complete Load Parser to Dispatch journey
+
+*(Batch 3A. Traced from code; not executed.)*
+
+### 7.1 Entry points that create a Load or draft
+
+| Entry point | Route | Result | Gates in code |
+|---|---|---|---|
+| New load, with or without PDF | `POST /load-workspace-drafts`, `…/{id}/parse-document`, `…/{id}/promote` | draft row, then Load **`ready`** | customer rate required and > 0; duplicate broker-reference gate; draft version; promotion idempotency key |
+| Manual "New load" screen | same draft routes | same | UI-only required fields (below) |
+| API create | `POST /loads` (`create_load`, `loads.py`) | Load `draft` | customer rate; no `load_number`, legacy status or assignment fields |
+| Email Intake | `POST /email-threads/{id}/create-draft-load` | Load `draft`, **built directly** (`email_threads.py:217`), not through the shared insert | thread eligibility. **No customer rate** (owner excluded this path) |
+| Mark ready | `POST /loads/{id}/mark-ready` | `draft` → `ready` | broker or name, reference, pickup, delivery. **No customer rate check** |
+| Revised RC | `POST /loads/{id}/rate-confirmation-revised-attachment` | second evidence file; changes no fields | requires original evidence; audited |
+| Reparse | `…/rate-confirmation-reparse` and `/save` | proposal, then save | UI switched off (`REPARSE_UI_ENABLED = false`); **both routes remain callable** |
+| Load deletion | `DELETE /loads/{id}` | always refused (`loads.py:1804`) | — |
+
+### 7.2 Checks requested by instruction §7
+
+| Question | Finding | Evidence |
+|---|---|---|
+| One parsing pipeline? | Yes: one product function `parse_pdf_bytes_to_load_document_response`, used by the workspace and email intake | `load_document_product_parser.py`, `email_engine/intake_service.py:434` |
+| Parser only proposes? | Yes: output is stored on the draft; no Trip, assignment or custody calls in parser services | `load_document_parse_*` |
+| Where does review happen? | Load page in draft mode | `LoadWorkspacePage.tsx` |
+| Where is the Load created? | `_insert_commercial_load_uncommitted` (create and promote); **separately** in email intake | `loads.py:530`, `email_threads.py:217` |
+| Duplicate PDF | Exact SHA-256 pre-check before AI, against stored evidence | `load_parser_duplicate_precheck.py:27-80` |
+| Duplicate broker reference | Hard/soft gate at promote with an advisory lock | `load_rate_confirmation_duplicate.py:237-285` |
+| Consistent across paths? | **Not established for `POST /loads` and email create**: the promote-time reference gate is only called from promotion | grep of callers |
+| Original PDF kept? | Yes, `load_commercial_evidence` (one per load and kind) | unique index |
+| Revised RC keeps earlier evidence? | Yes, appended as a separate artifact | `loads.py:1124` |
+| One load-number allocator? | Yes, `mint_next_load_number`, used by both paths | `load_numbering.py:57` |
+| Broker reference separate from load number? | Yes (`broker_load_reference` vs `load_number`) | schema |
+| Customer rate manual, required, > 0? | Yes on create, promote and update; **not** on email draft or mark-ready | `loads.py:525-550,1354` |
+| Broker rate vs customer rate separate? | Yes, two columns; `rate` is editable without a revised RC (`DOC-CON-05`) | `loads.py` update |
+
+### 7.3 Required fields
+
+MASTER §0.1 states: promote has **no** completeness gate; a parsed PDF is never blocked for missing optional fields; a **manual** load requires pickup and delivery city, province and date/time.
+
+- Promote with no gate: **matches** the code.
+- Manual required fields: enforced **only in the browser** (`listManualCreateHardMissing`, `LoadWorkspacePage.tsx:1804-1813`). The promote API does not check them.
+- Mark-ready's "Load # / PO #" check can never fail, because every Load already has a system `load_number`, which satisfies it (`loads.py:375-385,480-488`).
+- `validate_load_ready_prerequisites_from_create` has **no application caller** (only its unit test).
+
+### 7.4 Parser-screen assignment: three different things
+
+| Action | Happens? | Evidence |
+|---|---|---|
+| 1. Parser chooses a driver by itself | **No** | no assignment output in parser schema or services |
+| 2. Dispatcher picks driver / truck / trailer on the draft screen | **Yes** | `LoadWorkspaceForm.tsx:737-840`; the form says choosing a driver creates a trip |
+| 3. Dispatch service creates the Trip after that pick | **Yes** | `load_workspace_draft_promotion.py:133-160,364-372` calls `create_planned_trip` then `update_trip_assignment`, in the promotion transaction |
+
+Documented conflict: `DOC-CON-01`. Gaps of path 3: no override dialog on this screen; no assignment audit when only a driver is chosen; the route needs only `loads.records/create` (§8, §19).
 
 ---
 
