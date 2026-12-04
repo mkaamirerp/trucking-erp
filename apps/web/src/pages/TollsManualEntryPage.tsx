@@ -8,6 +8,7 @@ import {
   validateTollManualStage,
   type TollManualStage,
 } from "../api";
+import { formatCurrencyTotals } from "../utils/currencyTotals";
 import EmptyState from "../components/EmptyState";
 import { Table } from "../components/Table";
 import TollsModuleNav from "./TollsModuleNav";
@@ -17,6 +18,7 @@ type Draft = {
   event_time: string;
   agency_raw: string;
   trip_charge: string;
+  currency: string;
   transponder_number: string;
   plate_number: string;
   plate_state: string;
@@ -31,6 +33,7 @@ const EMPTY_DRAFT: Draft = {
   event_time: "",
   agency_raw: "",
   trip_charge: "",
+  currency: "",
   transponder_number: "",
   plate_number: "",
   plate_state: "",
@@ -65,6 +68,7 @@ function stageToDraft(stage: TollManualStage): Draft {
     event_time: stage.event_time ?? "",
     agency_raw: stage.agency_raw ?? "",
     trip_charge: stage.trip_charge ?? "",
+    currency: stage.currency ?? "",
     transponder_number: stage.transponder_number ?? "",
     plate_number: stage.plate_number ?? "",
     plate_state: stage.plate_state ?? "",
@@ -81,6 +85,7 @@ function draftPayload(draft: Draft) {
     event_time: draft.event_time || null,
     agency_raw: draft.agency_raw || null,
     trip_charge: draft.trip_charge || null,
+    currency: draft.currency || null,
     transponder_number: draft.transponder_number || null,
     plate_number: draft.plate_number || null,
     plate_state: draft.plate_state || null,
@@ -202,7 +207,7 @@ export default function TollsManualEntryPage() {
       const result = await processTollManualStage(stageId);
       setStatus(result.process_status);
       setNote(
-        `Processed ${result.processed_transaction_count} TollTransaction totaling ${result.processed_total}.`,
+        `Processed ${result.processed_transaction_count} TollTransaction totaling ${formatCurrencyTotals(result.processed_totals)}.`,
       );
       await loadList();
     } catch (err) {
@@ -274,6 +279,20 @@ export default function TollsManualEntryPage() {
               onChange={(ev) => setDraft({ ...draft, trip_charge: ev.target.value })}
               className="mt-1 w-full rounded-md border border-[var(--trk-border)] bg-[var(--trk-surface)] px-3 py-2 text-sm disabled:opacity-60"
             />
+          </label>
+          <label className="text-sm font-medium text-[var(--trk-text)]">
+            Currency
+            <select
+              required
+              value={draft.currency}
+              disabled={readOnly}
+              onChange={(ev) => setDraft({ ...draft, currency: ev.target.value })}
+              className="mt-1 w-full rounded-md border border-[var(--trk-border)] bg-[var(--trk-surface)] px-3 py-2 text-sm disabled:opacity-60"
+            >
+              <option value="">Select currency</option>
+              <option value="CAD">CAD</option>
+              <option value="USD">USD</option>
+            </select>
           </label>
           <label className="text-sm font-medium text-[var(--trk-text)]">
             Transponder
@@ -414,7 +433,7 @@ export default function TollsManualEntryPage() {
                 </td>
                 <td className="px-4 py-2 text-sm text-[var(--trk-text-muted)]">{item.event_date || "—"}</td>
                 <td className="px-4 py-2 text-sm text-[var(--trk-text)]">{item.agency_raw || "—"}</td>
-                <td className="px-4 py-2 text-sm text-[var(--trk-text)]">{item.trip_charge || "—"}</td>
+                <td className="px-4 py-2 text-sm text-[var(--trk-text)]">{item.trip_charge ? `${item.currency ?? "currency not recorded"} ${item.trip_charge}` : "—"}</td>
                 <td className="px-4 py-2 text-sm text-[var(--trk-text-muted)]">{item.status}</td>
               </tr>
             ))}

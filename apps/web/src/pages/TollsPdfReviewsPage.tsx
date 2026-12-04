@@ -13,6 +13,7 @@ import {
   type TollProviderCatalog,
   type TollUploadProvider,
 } from "../api";
+import { formatCurrencyTotals } from "../utils/currencyTotals";
 import EmptyState from "../components/EmptyState";
 import { Table } from "../components/Table";
 import TollsModuleNav from "./TollsModuleNav";
@@ -442,7 +443,7 @@ function PdfReviewRows({
       const result = await processTollPdfReview(detail.batch_id);
       await onRefresh();
       setNote(
-        `Processed ${result.processed_transaction_count} TollTransaction rows totaling ${result.processed_total}.`,
+        `Processed ${result.processed_transaction_count} TollTransaction rows totaling ${formatCurrencyTotals(result.processed_totals)}.`,
       );
     } catch (err) {
       setNote(apiErrorMessage(err));

@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.money_totals import totals_per_currency
 from app.models.fuel import FuelSourceBatch, FuelTransaction, FuelTransactionClassificationEvent
 from app.services.fuel_charge_categories import CATEGORY_UNMAPPED, CLASSIFICATION_STATUS_UNMAPPED
 from app.services.fuel_classification_persistence import (
@@ -75,7 +76,6 @@ def build_unresolved_reason_groups(
     for (provider, section, norm_key, sample_raw), txns in sorted(
         buckets.items(), key=lambda x: (x[0][0], x[0][1], x[0][2])
     ):
-        total = sum((t.total_amount or Decimal("0") for t in txns), Decimal("0"))
         groups.append(
             {
                 "provider_code": provider,
@@ -83,7 +83,7 @@ def build_unresolved_reason_groups(
                 "provider_reason_raw": sample_raw,
                 "normalized_reason_key": norm_key,
                 "transaction_count": len(txns),
-                "total_amount": format(total, "f"),
+                "totals": totals_per_currency((t.currency, t.total_amount) for t in txns),
                 "transaction_ids": [t.id for t in txns],
                 "classification": txns[0].classification or CATEGORY_UNMAPPED,
             }

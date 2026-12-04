@@ -1081,13 +1081,18 @@ class FuelClassificationSummaryOut(BaseModel):
     total: int
 
 
+class FuelCurrencyAmountOut(BaseModel):
+    currency: str | None = None
+    amount: str
+
+
 class FuelUnresolvedReasonGroupOut(BaseModel):
     provider_code: str
     provider_section_raw: str
     provider_reason_raw: str
     normalized_reason_key: str
     transaction_count: int
-    total_amount: str
+    totals: list[FuelCurrencyAmountOut]
     transaction_ids: list[int]
     classification: str | None = None
 

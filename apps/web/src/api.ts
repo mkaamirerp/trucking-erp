@@ -5797,7 +5797,7 @@ export type FuelUnresolvedReasonGroup = {
   provider_reason_raw: string;
   normalized_reason_key: string;
   transaction_count: number;
-  total_amount: string;
+  totals: { currency: string | null; amount: string }[];
   transaction_ids: number[];
   classification?: string | null;
 };
@@ -6231,7 +6231,7 @@ export type TollPdfRowCorrectionPatch = {
 export type TollProcessResult = {
   source_id: string;
   processed_transaction_count: number;
-  processed_total: string;
+  processed_totals: { currency: string | null; amount: string }[];
   reconciliation: Record<string, unknown>;
   process_status: string;
   idempotent_replay?: boolean;

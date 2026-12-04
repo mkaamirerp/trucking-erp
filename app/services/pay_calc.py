@@ -189,7 +189,7 @@ def build_statement(
                          money(f.amount), f.currency, None)
                 )
         for t in tolls:
-            out.blockers.append(f"{t.description} {money(t.amount)}: who pays tolls was not recorded at hiring; not deducted.")
+            out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded at hiring; not deducted.")
     elif terms.worker_type == EMPLOYEE:
         out.blockers.append("Employee source deductions (CPP, EI, tax) and vacation pay are not calculated.")
 
