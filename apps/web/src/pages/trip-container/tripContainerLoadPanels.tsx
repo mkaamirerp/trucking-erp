@@ -125,7 +125,7 @@ function applySecondaryFilters(
   return out;
 }
 
-function docsIndicator(load: Load | null): { label: string; warn: boolean } {
+export function docsIndicator(load: Load | null): { label: string; warn: boolean } {
   if (!load) return { label: "Docs ···", warn: false };
   if (load.review_required) return { label: "Review ⚠", warn: true };
   if (load.document_snapshot_confirmed_at) return { label: "Docs ✓", warn: false };

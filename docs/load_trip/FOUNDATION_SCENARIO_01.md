@@ -29,6 +29,32 @@ Done through the real screens by `scenario/ui_*.py` driving a headless browser. 
 
 Findings: invite link is `http://`; People page shows fuel card and E-ZPass "Not assigned · not available yet"; "+ Add person" frozen (invite works from Review).
 
+## Deployment 1 (owner approved 2026-12-04)
+
+- Deployed commit `5a93665ede730e5db189c11d01314c4e6504c965`; `truckerp-api` and `truckerp-nginx` recreated. No schema change (platform migration step at start-up had nothing new). Not merged into `main`.
+- Rollback images: `trucking_erp-truckerp-api:rollback-20261204` (5a6cc1e933b1), `trucking_erp-truckerp-nginx:rollback-20261204` (be4b19bc3ce2). Rollback: tag each as `:latest`, then `docker compose up -d --no-deps --no-build truckerp-api truckerp-nginx` in `/home/admin/trucking_erp`.
+- Existing Fleet type errors (present on `main`, left alone): `FleetPage.tsx(155,3)` `onLoadHistory` not on the prop type; `FleetPage.tsx(195,11)` `{}` not a ReactNode.
+- Checked after: API healthy, site 200, Demo login. Isolated f01 containers stopped (kept, with volumes and `~/f01`).
+
+## Run on Demo after deployment 1
+
+| Step | Result | Evidence in `~/f01/demo_evidence/` |
+|---|---|---|
+| Load 1 from saved draft | `Dec-26-0004`, countries not hand-corrected; customer rate typed $2,700 **placeholder** (required by rule) | `draft_created.png` |
+| Load 2 parse + create | `Dec-26-0005`, Albany → Markham; customer rate $2,000 **placeholder** | `created_RC_TEST_Albany_Markham.png` |
+| Yard | TEST Toronto Yard added on Fleet | `yard.png` |
+| Trip 1 | `DM10023`: Alex, TEST-101, TEST-T01; started; pickup custody accepted | `trip23_*.png` |
+
+### Problems found
+
+| # | Problem | Root cause | State |
+|---|---|---|---|
+| 1 | Create load = server error 500 | parser writes `Canada`/`USA`; stop holds 2 letters; error not handled | fixed, deployed |
+| 2 | No way to create a yard | no screen | fixed, deployed |
+| 3 | Dispatch screen crashes when a Load is expanded (`docsIndicator is not defined`) | `TripContainerLegacyView.tsx` uses it without import | fixed on branch, **not deployed** |
+| 4 | Arrived/Departed only on Dispatch screen; Trip screen lets custody be accepted first | design gap | open |
+| 5 | Other names undefined in `tripContainerLoadPanels.tsx` (unused-looking code) | — | recorded, not changed |
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.
