@@ -786,6 +786,19 @@ Primary detail: Appendix C / E; §11.
 
 ---
 
+### Stop events and At Dock — owner decision 2026-12-04
+
+[Owner's words](../owner_instructions/2026-12-04-arrived-departed-at-dock.md).
+
+- First version: **Arrived** and **Departed** are enough, at pickup and delivery. No separate check-in, waiting, loading or unloading events are needed.
+- **At Dock** (a view, not a status value) = between arrival and departure at the shipper or receiver.
+- **Picked Up** and **Delivered** stay distinct: they change the Load's operational state and freight custody.
+- The driver tells Dispatch; **Dispatch records**. Driver app, automated messaging and GPS come later.
+- Dispatch records the **actual event time**, not only the time of the button press.
+- Principle: solid foundation first; do not overcomplicate the initial design.
+
+**Code today:** arrive/depart and unloading actions exist (unloading is not required by this rule); the actual-time entry was not verified.
+
 ## 11A. Operational continuity — partial delivery / rejection / yard return
 
 Do **not** reintroduce an obsolete Load operational status ladder. These are continuity rules only.
