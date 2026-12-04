@@ -20,6 +20,9 @@ with Screen() as s:
     print("by Create button:", body[i:i + 250].replace("\n", " | "))
     print("errors", s.errors)
     if "--create" in sys.argv:
+        rate = sys.argv[sys.argv.index("--create") + 1]  # customer rate, typed by the person (PLACEHOLDER)
+        p.get_by_text("Customer rate").first.locator("xpath=following::input[1]").fill(rate)
+        s.errors.clear()
         p.get_by_role("button", name="Create load").click()
         p.wait_for_timeout(8000)
         s.shot("created_" + pdf.stem)
