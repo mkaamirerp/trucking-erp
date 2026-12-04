@@ -1,0 +1,236 @@
+# Foundation Scenario 01 (owner, 2026-12-04)
+
+Owner's own line, verbatim:
+
+> use your admin cred for this make it as real as posible
+
+Pasted instruction, verbatim:
+
+````markdown
+# TruckERP — Foundation Scenario 01: Complete Operational Chain
+
+We are changing our approach.
+
+Instead of trying to solve every possible Dispatch scenario at once, we will establish one complete, working, realistic trucking business scenario from Onboarding through Payroll.
+
+## Original owner instruction
+
+> i have an idea make it very simple add two truck two trailers two drivers one company one OO we set the rules on real onboarding for those two drivers and the we we parse a load and make sure it lands on dispatch screen disoatch assign a load to both driver one goes pickup from toronto to yard and OO takes it to boston then boston driver picks up a load in Albany NY and brings it to yard in the orning city driver delivers the load POD is envolved it it
+> and on the way OO fills the tank with company fuel card so as company driver get some fuel we also parse Tolls on 1 90 and bridge crossing once all is done then we run a very basic payrun our system assumes it did a mile calculation based on google miles it lands at payroll payroll runs it and we see the statment how this was done once this is esatblised i think we have our foundation he can creat a UI on didpatch side which ever way it thinks fit this is the foundation and chain then we can build on it like driver breakdown how we split how we ad a second loasd then keep going one senerio from our book one at a time for this we can have a seprate branch reason i am asking second branch because we have so much logic already in dispatch we dont want to loose that
+
+## 1. Preserve existing TruckERP
+
+Create a separate Git branch for this work.
+
+Suggested branch:
+
+`foundation/scenario-01`
+
+Record the exact starting commit.
+
+Do not overwrite, delete or replace the existing Dispatch implementation unnecessarily.
+
+Read and reuse existing working services, tables, relationships, business rules and UI components wherever possible.
+
+The objective is integration and a working foundation, not another rewrite.
+
+Do not merge this branch into main without owner approval.
+
+Use an isolated development database and environment. Do not modify production data or interfere with the existing running application.
+
+## 2. Read the business definition and existing investigation
+
+Read:
+
+- `docs/load_trip/Loaddefination.md`
+- `docs/load_trip/MASTER.md`
+- `docs/reports/ec2/2026-12-04-agy-dispatch-ecosystem-investigation.md`
+- The relevant People, Onboarding, Fleet, Load Parser, Fuel, Tolls, Payroll and RBAC documentation.
+- The Six Golden Rules.
+
+The investigation findings remain valuable. Do not discard them, but do not attempt to remediate every finding in this scenario.
+
+## 3. Create realistic company resources
+
+Create two drivers:
+
+- Driver A: company employee and city driver.
+- Driver B: incorporated owner-operator and long-haul driver.
+
+Create:
+
+- Two trucks: one company-owned and one owner-operator-owned.
+- Two trailers.
+- Company fuel card arrangements for the applicable drivers.
+
+Use the actual onboarding workflow to establish both drivers, their employment arrangements, compensation terms, applicable deductions and final approval.
+
+Do not bypass onboarding by inserting artificial payroll profiles or hard-coded driver rates.
+
+The owner will establish the actual compensation terms. Do not invent binding compensation or deduction policies.
+
+## 4. Outbound Load — Toronto to Boston
+
+1. Receive a rate confirmation.
+2. Parse it through the actual Load Parser.
+3. Review and create the Load.
+4. Confirm that it appears on the Dispatch screen.
+5. Assign Driver A to pick up the freight in Toronto.
+6. Driver A picks up the freight and brings it to the company yard.
+7. Driver A drops the loaded trailer at the yard.
+8. Driver A completes his operational work.
+9. Dispatch assigns Driver B to transport the freight to Boston.
+10. Driver B collects the freight from the yard.
+11. Driver B transports the freight to Boston.
+12. Driver B delivers the freight.
+13. Receive, attach and review the POD.
+
+Throughout the journey, there is one original commercial Load.
+
+Preserve the operational history and responsibility of each driver.
+
+## 5. Return Load — Albany, NY to Toronto
+
+1. Receive and parse the return rate confirmation.
+2. Create the second commercial Load.
+3. Dispatch assigns Driver B.
+4. Account for Driver B's movement from Boston to Albany.
+5. Driver B picks up the return freight in Albany.
+6. Driver B transports it to the Toronto company yard.
+7. Driver B drops the loaded trailer and completes his work.
+8. The following morning, Dispatch assigns Driver A.
+9. Driver A collects the freight from the yard.
+10. Driver A completes the final delivery.
+11. Receive, attach and review the second POD.
+
+The commercial Load identity must remain unchanged through both operational movements.
+
+## 6. Dispatch UI
+
+You may create or adapt a simple Dispatch UI that supports this complete scenario.
+
+The owner is giving flexibility over the UI arrangement for this foundation exercise.
+
+Do not spend excessive time on visual design or implementing every future Dispatch feature.
+
+Dispatch must be able to:
+
+- See the Loads.
+- Assign drivers and applicable equipment.
+- Record arrival, pickup and departure.
+- Track freight movement.
+- Record yard handoffs.
+- Assign onward transportation.
+- Record final delivery.
+- Attach and review PODs.
+
+Keep the workflow simple.
+
+Arrived and Departed are sufficient for the initial facility monitoring workflow.
+
+## 7. Mileage
+
+Establish mileage for the operational work performed by each driver.
+
+Use Google route mileage as the intended source for this scenario.
+
+If the integration is unavailable, clearly identify any demonstration mileage as simulated or manually supplied. Never represent fabricated mileage as actual Google API results.
+
+Distinguish loaded and applicable empty movements.
+
+Mileage must be traceable to operational records and available to Payroll.
+
+## 8. Fuel
+
+During this scenario:
+
+- The owner-operator purchases fuel using a company-issued fuel card.
+- The company driver also purchases fuel.
+
+Use the actual Fuel module and its existing ingestion or parsing workflow.
+
+Establish how each fuel transaction is associated with the correct truck, applicable owner and operational context.
+
+Payroll must consume eligible approved transactions according to the applicable compensation and deduction terms.
+
+Do not automatically deduct company fuel from the company driver's compensation.
+
+Do not duplicate Fuel records in Payroll.
+
+## 9. Tolls and bridge crossings
+
+Include realistic toll transactions for Interstate 90 and applicable international bridge crossings.
+
+Use the existing Toll module and parsing workflow.
+
+Preserve original transaction information, applicable equipment associations and approval records.
+
+Any Payroll deductions must follow the approved terms.
+
+Do not create hard-coded toll deduction rules simply to make the demonstration succeed.
+
+## 10. Basic Payroll run
+
+Once the operational work and applicable approvals are complete, run one basic pay run in the isolated environment.
+
+Produce:
+
+- A company-driver pay statement.
+- An owner-operator settlement statement.
+
+Show how every amount was calculated.
+
+The statements must trace applicable compensation, mileage, fuel, tolls, deductions and adjustments to their authoritative source records.
+
+Payroll executes the approved compensation arrangements. It does not invent employment terms or operational data.
+
+No actual payment or external financial transaction is authorized.
+
+## 11. Foundation acceptance
+
+This scenario is successful when we can follow the entire business chain:
+
+Onboarding → People → Fleet → Load Parser → Dispatch → Trips → Freight custody → Yard handoff → Onward transportation → Delivery → POD → Mileage → Fuel and Tolls → Payroll → Pay statements.
+
+We must be able to inspect both original Loads and understand their complete operational history.
+
+We must be able to inspect each driver's statement and understand exactly how it was produced.
+
+The workflow must be demonstrated through the application, not merely declared working because code exists.
+
+Save evidence, screenshots where available, calculations and identified limitations.
+
+## 12. Scope control
+
+Do not attempt to solve every trucking scenario now.
+
+Leave the following for subsequent foundation scenarios:
+
+- Truck breakdown.
+- Driver replacement during transportation.
+- Complex freight splitting.
+- Multiple Loads on one Trip.
+- Team-driver compensation.
+- Rejected deliveries.
+- Advanced Dispatch features.
+
+Once Scenario 01 works, we will introduce one additional real trucking scenario at a time and build on the established foundation.
+
+Each new scenario must preserve the functionality established by previous scenarios.
+
+## 13. Documentation and progress
+
+Create a scenario document:
+
+`docs/load_trip/FOUNDATION_SCENARIO_01.md`
+
+Preserve the owner's original instruction, the scenario, business participants, dependencies, approved compensation terms, required implementation work, actual results and outstanding limitations.
+
+Maintain progress in Git so another agent can continue if necessary.
+
+Keep the existing investigation report unchanged.
+
+First establish the branch, isolated environment, existing functionality and missing dependencies. Present the initial scenario setup and implementation scope before making broad application changes.
+
+The goal is a working trucking business chain, not another enormous collection of theoretical rules.
+````
