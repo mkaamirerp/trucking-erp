@@ -447,6 +447,10 @@ Rules proposed by Claude and accepted with that answer:
 - The Load shows where the freight is and who has the next leg.
 - A roadside breakdown uses the same step: the next leg starts where the truck stopped (§13A).
 
+#### Empty miles — owner decision 2026-12-04
+
+[Record](../owner_instructions/2026-12-04-empty-miles-on-next-trip.md). Example: Trip 1101 Toronto → Boston, then Trip 1105 Worcester, MA → Toronto. The empty miles Boston → Worcester **belong to Trip 1105**. Payroll must **show the empty miles** (separately from loaded). Going to Boston and back is **two Trips only**: no separate Trip for the empty drive between them. **Code today:** no empty or loaded miles are stored per Trip.
+
 Completing A does **NOT** automatically activate B.
 
 ### V1 cardinality per Trip

@@ -59,4 +59,5 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-friday-city-pickup-then-highway.md | dispatch (business scenario) | RECORDED 2026-12-04 (docs only): noted in Loads MASTER §4. The §4 rule itself is NOT changed; awaiting owner approval. |
 | 2026-12-04-planning-ahead-unlock-and-trip-legs.md | dispatch (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §4 unlocked and Trip legs rule added. Code NOT changed (still allows one planned Trip). |
 | 2026-12-04-each-leg-is-a-trip.md | dispatch (business rule) | DONE 2026-12-04 (docs only): Add-leg rules in Loads MASTER §4. Code NOT changed. |
-| 2026-12-04-empty-miles-example.md | dispatch, payroll (business example) | OPEN 2026-12-04: recorded; owner to say which Trip carries the empty miles. |
+| 2026-12-04-empty-miles-example.md | dispatch, payroll (business example) | DONE 2026-12-04: answered, see next row. |
+| 2026-12-04-empty-miles-on-next-trip.md | dispatch, payroll (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §4. Code NOT changed. |
