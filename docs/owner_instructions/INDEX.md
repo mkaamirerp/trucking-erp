@@ -70,3 +70,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-basic-load-chain.md | loads, dispatch (business foundation) | DONE 2026-12-04 (docs only): Loads MASTER §1. UI questions parked (Unassigned/Onward display). Code NOT changed. |
 | 2026-12-04-pod-and-downstream.md | loads, dispatch, downstream (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §11. Code NOT changed. |
 | 2026-12-04-foundation-scenario-01.md | foundation scenario: onboarding to payroll | OPEN 2026-12-04: work on branch `foundation/scenario-01` (not merged to main without owner approval). Progress: docs/load_trip/FOUNDATION_SCENARIO_01.md on that branch. |
+| 2026-12-04-payroll-validates-scenario-01.md | foundation scenario (acceptance rule) | OPEN 2026-12-04: recorded in FOUNDATION_SCENARIO_01.md on branch `foundation/scenario-01`. |
