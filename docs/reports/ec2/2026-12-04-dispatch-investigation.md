@@ -199,7 +199,7 @@ Run on 2026-12-04 with `tools/run_tests.sh --throwaway` (empty disposable databa
 | 2 | Test uses the dropped `drivers` table | Stale test |
 | 2 | Unit tests send `driverId` / `driver_id`; the code reads `personId` | Stale test |
 | 2 | Promote tests: cleanup hits a foreign key from `loads` to the draft | Looks like test cleanup; not proven |
-| 3 | Setup call returns 400 or 422 instead of 201 (2 in trip numbers or legacy, 1 movement trip) | Most likely the same load rules; not proven |
+| 3 | Setup call returns 400 or 422 instead of 201 (2 in trip numbers, 1 movement trip) | Most likely the same load rules; not proven |
 | 1 | Expects `DUPLICATE_TRIP_LOAD_MEMBERSHIP`, gets `LOAD_PLANNED_ON_OTHER_TRIP` | Test or rule has drifted; needs a look |
 | 1 | The "unknown trip" test uses an id too large for the column | Test bug; the API would also error on such an id |
 | 1 | Legacy dispatch: setup load create returns 400 (sends `load_number`) | Stale test |
