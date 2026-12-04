@@ -94,6 +94,8 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - Freight custody is independent of equipment/trip changes; use normal custody transitions or append-only corrections (§12E).
 - Hard stops stay hard (invalid IDs, tenant/auth/RBAC, stale writes, contradictory immutable history, invalid lifecycle, DB integrity) — shown as a clear alert with **no** "Proceed anyway".
 
+- **Owner 2026-12-04 ([record](../owner_instructions/2026-12-04-dispatch-sorts-out-and-overrides.md)):** anything missing is sorted out between driver and dispatch. Dispatch has authority to override ("some authority"): they run the operation and face the driver. This confirms the rules above; the hard stops stay as listed.
+
 ### 0.8 Equipment suggestions (2026-10-25)
 
 - One backend equipment-association policy for every screen (`app/services/equipment_assignment_policy.py`); no per-screen guesses.
