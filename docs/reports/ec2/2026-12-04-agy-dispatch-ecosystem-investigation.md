@@ -24,10 +24,10 @@
 10. People and Driver eligibility analysis (completed 4A)
 11. Truck and trailer analysis (completed 4A)
 12. Location, terminal and yard analysis (completed 4A)
-13. Custody and operational continuity analysis *(pending Batch 4B)*
-14. Onward Dispatch analysis *(pending Batch 4B)*
-15. Operational Trips without Loads *(pending Batch 4B)*
-16. Team-driver and multi-driver analysis *(pending Batch 4B)*
+13. Custody and operational continuity analysis (completed 4B)
+14. Onward Dispatch analysis (completed 4B)
+15. Operational Trips without Loads (completed 4B)
+16. Team-driver and multi-driver analysis (completed 4B)
 17. UI and dispatcher workflow inventory *(pending Batch 5A)*
 18. Dispatch package and Messaging analysis *(pending Batch 5A)*
 19. RBAC and tenant-isolation findings *(pending Batch 5A)*
@@ -645,6 +645,114 @@ Three driver arrangements (payroll, incorporated, owner-operator): Dispatch reco
 | Current, estimated, reported or confirmed? | Only "recorded by a dispatcher"; no estimate or source field |
 
 Events (§13): **Arrived** and **Departed** exist; **Unloading started/completed** exist; **Checked in, At dock, Loading** do not. Arrived is not treated as At dock by any code. Geocoding, mileage routing and stop time zones: none found for Dispatch (`loads.miles` is a typed number; appointment time is text).
+
+---
+
+## 13. Custody and operational continuity analysis
+
+*(Batch 4B; instruction §14. `load_custody_transitions.py`.)*
+
+| Question | Answer |
+|---|---|
+| When does custody start? | `accept-custody` on a planned membership, from owner `unknown` |
+| Who holds it? | `trip`, `terminal`, `delivered`, `unknown`; with trailer and placement. Never a Person directly |
+| Preconditions | Trip `assigned` or `in_progress` with a **trailer**; load active nowhere else |
+| Transfer | `yard-handoff` (Trip → terminal), then `take-custody` (terminal → next Trip). **No direct Trip → Trip transfer** |
+| Confirmation of a handoff | a dispatcher action with placement `on_trailer` or `staged`; a terminal record must exist and be active |
+| Dropped trailer | handoff placement; the equipment attachment is **not** changed by it |
+| Correction | append-only `custody-events/{id}/correct`; **no web screen** |
+| Rejected delivery | **no state or action** |
+| Partial delivery | **not supported** (known gap) |
+| Final delivery | Trip `in_progress`, active membership, custody on this Trip. **No arrival, unloading or POD required** |
+| What stops freight disappearing? | Trip cannot complete with open memberships; commercial cancel is blocked while custody is held |
+
+### 13.1 Paths that can end operational responsibility while freight is unresolved
+
+| Action | Custody check? | Result |
+|---|---|---|
+| **Remove Load** from an active membership | **none** | custody still `trip`; membership gone; Load returns to the queue |
+| **Cancel Trip** (even `in_progress`) | **none** | same, for every Load on it |
+| Remove all, then **Complete Trip** | open-membership check only | completed Trip still holds custody on record |
+| Reassign driver / truck / trailer on active Trip | blocked (`TRIP_ASSIGNMENT_LOCKED_IN_PROGRESS`) | — |
+| Reassign on an `assigned` Trip that already accepted custody | allowed | custody trailer may differ from the Trip |
+| Yard handoff, final delivery | full gates | correct |
+| Put a delivered Load on a new Trip | no check | possible (§8.0) |
+
+MASTER Appendix: *"Trip must not close with undelivered freight unless custody/handoff accounts for it."* Rows 1–3 contradict it. All from code; **not reproduced**.
+
+- **Breakdown on the road:** assignment is locked in progress; the error says "use the approved recovery path", and **no recovery path exists**. Handoff needs a registered company terminal, so a roadside truck swap cannot be recorded truthfully.
+- **No trailer** (straight truck, power only, container on chassis not entered): custody cannot be accepted, so delivery cannot be recorded.
+- Instruction versus evidence: the yard-drop instruction (`load_dispatch_instructions`) does not move custody. Correct. No web screen calls it.
+- Planning never writes custody. Correct.
+
+## 14. Onward Dispatch analysis
+
+*(Batch 4B; instruction §15. Owner-approved architecture: MASTER §9A.)*
+
+| State | Representation |
+|---|---|
+| Unassigned commercial Load | `ready`, no membership or plan |
+| Freight waiting at a yard | custody `terminal`; **shows as Unassigned** (§9.3) |
+| Unassigned future movement | `future_movement_plans` status `unassigned`, **no Trip number** |
+| Assigned future Trip | planned membership on a second Trip |
+| Active Trip | active membership |
+| Actual transfer | handoff then take-custody events |
+
+**Owner scenario (Driver A → Toronto yard → Driver B):**
+
+| §15 check | Finding (code, not executed) |
+|---|---|
+| Original Load unchanged | yes |
+| No duplicate commercial Load | yes |
+| Save without Trip number | yes |
+| Number allocated | at convert |
+| Planned and active coexist | yes, one each (unique indexes) |
+| Inbound Trip closes safely | after handoff yes; the unsafe routes in §13.1 also exist |
+| Freight visible between movements | only as "Unassigned", or hidden by the open plan; `terminal-pool-loads` endpoint exists with **no screen** |
+| Future assignment changes custody | no |
+| Appears on the Dispatch screen | **no**: plans are listed on the Dashboard, v31 and the unlinked plans page, not the classic Dispatch screen |
+
+Other gaps: convert makes the Trip `assigned` only with all three resources, skips two conflict checks and writes no audit (§8); with the permission switch on, plan routes are refused for everyone (§19); the drop needs a terminal and demo has none; MASTER leaves unattended drop auto-completion open.
+
+## 15. Operational Trips without Loads
+
+*(Batch 4B; instruction §16.)*
+
+Supported: `empty_trailer`, `yard_move`, `truck_reposition` (origin and destination text, planned start, driver, truck; trailer required except reposition), and an "empty freight trip" shell. No stops, no appointments, one truck, one person.
+
+**Defect:** a Trip becomes `assigned` only with a trailer, and only `assigned` Trips can start (§8.0). A **bobtail reposition created without a trailer can never be started or completed.**
+
+| Scenario | Can it be recorded accurately? |
+|---|---|
+| Empty trailer movement | Partly: origin and destination text only |
+| Truck repositioning with trailer | Partly |
+| Bobtail | **No** (cannot start) |
+| Yard movement | Partly |
+| Equipment exchange / Penske | **No**: one truck per Trip |
+| Return rental / collect replacement | No rental concept; only free text |
+| Recovery / repower with freight | **No** (§13) |
+| Maintenance movement | No job type |
+
+**Penske today** — Trip number: one per movement entered. Driver: on each Trip. Old and new truck: one per Trip, so two Trips, or one Trip naming one truck. Trailer: required unless reposition. Stops: none. Physical associations: unchanged unless the dispatcher presses release and confirm (needs a trailer). Custody: none. History: Trip rows plus equipment audit. Pay evidence: no miles or stops.
+
+**Breakdown with freight, same driver, new truck:** `in_progress` assignment cannot change; the Trip would have to be cancelled (which skips custody) or the freight handed to a terminal and taken by a new Trip. Neither describes what happened.
+
+One Trip or two is **not decided** (owner question).
+
+## 16. Team-driver and multi-driver analysis
+
+*(Batch 4B; instruction §17.)*
+
+| Case | Today |
+|---|---|
+| Two drivers, one truck | **not representable**: `trips.person_id` is single; physical attachment allows one person per truck |
+| Team flags | `people.is_team_driver`, `team_role_type` (`primary`, `co_driver`) and the same in `person_work_details`; **not read by Dispatch**; no pairing between two people |
+| City driver then long haul | two Trips with yard handoff; no "Send City Driver" action (§13D) |
+| Relay | same mechanism; needs a terminal |
+| Replacement during a Trip | blocked in progress |
+| Several Loads, one driver | yes |
+| Several drivers, one Load | successive Trips only |
+| Team pay | nothing computes any pay; the §17 "team is not solo pay" decision is recorded in the instruction, **not found** in Payroll, People or Load/Trip MASTER |
 
 ---
 
