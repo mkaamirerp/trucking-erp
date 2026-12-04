@@ -1206,6 +1206,10 @@ Unverified suspicions: custody history cascades if a Load row is deleted (deleti
 **DISP-INV-025 · No way to attach a first rate confirmation to a hand-entered Load** — Medium · Missing implementation
 - Scenario: freight moves before the paperwork is ready (owner 2026-12-04). Actual: `attach_revised_rate_confirmation_pdf` (`services/loads.py:1124`) returns 422 when the Load has no rate confirmation evidence; no other attach route was found. API `POST /loads/{id}/rate-confirmation-revised-attachment`; data `load_commercial_evidence`. Method: code reading; not reproduced. Impact: invoice package has no RC. Uncertainty: search-based.
 
+**DISP-INV-026 · City pickup and the following haul cannot both be scheduled before pickup** — High · Missing implementation
+- Scenario (owner 2026-12-04): a highway driver is scheduled for Friday to Boston while a city driver has still to pick up the Load. Rule: owner words in `docs/owner_instructions/2026-12-04-trailer-assigned-later.md`; Loads MASTER §4 allows one open planned and one open active membership.
+- Actual: `assert_load_reservation_clear` (`services/trips.py:195`) and `_insert_trip_load_row` (`:659`) refuse a second planned membership (`LOAD_PLANNED_ON_OTHER_TRIP`), and an open future plan and a planned membership exclude each other. The second move can be recorded only after the first has accepted custody. Data `trip_loads`, `future_movement_plan_loads`. Method: code reading; not reproduced. Whether the example means the same Load for both drivers is an AI interpretation, to be confirmed by the owner.
+
 ## 27. Existing versus missing functionality
 
 *"Exists" means code is present, not that it was shown to work.*
