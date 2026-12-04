@@ -61,3 +61,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-each-leg-is-a-trip.md | dispatch (business rule) | DONE 2026-12-04 (docs only): Add-leg rules in Loads MASTER §4. Code NOT changed. |
 | 2026-12-04-empty-miles-example.md | dispatch, payroll (business example) | DONE 2026-12-04: answered, see next row. |
 | 2026-12-04-empty-miles-on-next-trip.md | dispatch, payroll (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §4. Code NOT changed. |
+| 2026-12-04-dispatch-clock-eld-for-audit.md | dispatch, payroll (business rule) | DONE 2026-12-04 (docs only): Payroll MASTER hours source and Loads MASTER §10. Code NOT changed. |

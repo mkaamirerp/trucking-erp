@@ -228,7 +228,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 ### Overtime
 - **Admin picks at hire:** No overtime / after **40**, **44**, **50** or **60** hours per week. **Rate: 1.5×** the regular rate.
 - **Legal reminders shown next to the choice:** Ontario general 44 h; local cartage drivers 50 h; highway transport drivers 60 h, counting only hours directly responsible for the truck; federally regulated highway drivers 60 h. The admin may pick a **lower** threshold (more generous); a higher one than the law allows is refused.
-- **Week:** Monday–Sunday (same as §3D). **Hours source:** drivers from the ELD (on-duty and driving); other staff from timesheets (later).
+- **Week:** Monday–Sunday (same as §3D). **Hours source (owner 2026-12-04, [record](../owner_instructions/2026-12-04-dispatch-clock-eld-for-audit.md); replaces "drivers from the ELD"):** a city driver's hours come from the **clock dispatch starts** at check-in (dispatch has the authority; the ELD may be broken). The **ELD is used for audit**. Other staff from timesheets (later).
 - **Formula (hourly):** overtime pay = (hours − threshold) × hourly rate × 1.5.
 - **Per-mile and salary employees:** overtime is still owed; how the regular rate is worked out is decided in the **Payroll module** (not this build).
 - **Detention and stop pay:** rates agreed at hire for drivers (all three driver types); calculation is designed in the **Payroll module**. **No layover — overtime is used instead** (owner 2026-12-02).
