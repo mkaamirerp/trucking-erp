@@ -1472,3 +1472,155 @@ All other restrictions remain unchanged.
 
 Present the saved investigation plan and initial documentation commit for review before beginning the investigation.
 ```
+
+---
+
+### Clarification 3 — Takeover by Claude (2026-12-04, verbatim)
+
+````markdown
+# TruckERP — Take over AGY Dispatch Ecosystem Investigation
+
+AGY has exhausted its quota. You are taking over its existing investigation, not starting a new investigation or creating another plan.
+
+## 1. Repository
+
+- Repository: `mkaamirerp/trucking-erp`
+- Branch: `main`
+- Original application investigation baseline: `545b9090b108a0aa3623a6249de326c79d5ea920`
+- Documentation setup commit: `9dc7414d358e1c79284ae2c90e8ab08d7ef52fee`
+- Last known remote HEAD: `c164759a532785d23d971b9e14884d749dc5930f`
+
+Verify the current repository and working-tree status before proceeding.
+
+## 2. Mandatory reading
+
+Read these files completely:
+
+1. `docs/owner_instructions/2026-12-04-agy-dispatch-ecosystem-investigation.md`
+
+   Contains the complete 29-section investigation instruction and subsequent clarifications.
+
+2. `docs/reports/ec2/2026-12-04-agy-dispatch-investigation-plan.md`
+
+   Contains the reviewed and approved investigation plan: six phases and twelve batches.
+
+3. `docs/reports/ec2/2026-12-04-agy-dispatch-investigation-progress.md`
+
+   Contains the progress tracker, handover protocol and exact next task.
+
+4. `docs/reports/ec2/2026-12-04-agy-dispatch-ecosystem-investigation.md`
+
+   The existing investigation report. Continue writing into this file.
+
+5. `docs/owner_instructions/INDEX.md`
+
+   Contains the existing investigation instruction entry.
+
+The separate plan under `docs/reports/agy/2026-12-03-dispatch-implementation-plan.md` is reference material only.
+
+Do not create another plan, another report or another source of architectural authority.
+
+## 3. Purpose
+
+Dispatch is not an isolated module.
+
+The investigation must cover the complete operational ecosystem, including Loads, Trips, Load Parser, People, drivers, trucks, trailers, locations, equipment associations, yards, terminals, stops, custody, documents and related modules.
+
+We previously investigated and repaired these areas repeatedly, but fundamental operational problems remain.
+
+Your job is to recover the approved business rules, trace the actual implementation, identify contradictions and establish reliable evidence.
+
+Do not redesign the system.
+
+## 4. Owner instructions and interpretation
+
+Distinguish clearly between:
+
+- The owner's original words.
+- Owner-approved business rules.
+- Previous AI interpretations.
+- Proposed designs.
+- Existing implementation.
+- Historical or superseded decisions.
+- Unresolved contradictions.
+
+Do not attribute an AI-generated interpretation to the owner.
+
+Do not silently resolve ambiguous requirements.
+
+## 5. Restrictions
+
+This is strictly REPORT ONLY.
+
+- No application code changes.
+- No schema or migration changes.
+- No business data changes.
+- No UI changes.
+- No test execution or test repairs.
+- No configuration changes.
+- No RBAC changes.
+- No password changes.
+- No deployment or rebuilding.
+- No canonical MASTER document changes.
+- No legacy removal or renaming.
+
+Read-only inspection of accessible environments is authorized.
+
+AGY reported Docker, database and browser access limitations. Verify your own available access rather than assuming your environment has the same limitations.
+
+Do not bypass access restrictions or expose credentials or sensitive personal information.
+
+## 6. Documentation persistence
+
+Continue using the existing report and progress file.
+
+Save findings incrementally throughout each batch.
+
+Include evidence, file paths, line numbers, original business rules, contradictions and verification limitations.
+
+Documentation-only commits and pushes to `main` are authorized for the existing investigation files.
+
+Do not include unrelated working-tree changes.
+
+Preserve the original application investigation baseline. If application code has changed since that baseline, report the difference rather than silently changing the scope of the investigation.
+
+## 7. Authorized work now
+
+Begin:
+
+**Phase 1 — Batch 1A and Batch 1B only.**
+
+Follow the existing approved plan exactly.
+
+Complete:
+
+- Repository and environment baseline.
+- Mandatory documentation reading.
+- Architecture authority and provenance inventory.
+- Initial documentation contradiction register.
+- Relevant historical owner decisions.
+- Missing documentation and access limitations.
+
+Save your findings, update the progress file, commit and push.
+
+Then stop and present the Phase 1 report for review.
+
+Do not proceed to Phase 2 without owner authorization.
+
+## 8. Context and quota management
+
+If you approach your context or quota limit:
+
+- Save all findings completed so far.
+- Update the progress file.
+- Identify the exact next task.
+- Commit and push.
+- Mark incomplete sections accurately.
+- Stop.
+
+Another agent must be able to continue without repeating your work.
+
+**Read. Trace. Compare. Verify. Report. Stop.**
+
+The investigation plan is already approved. Begin Phase 1 without requesting another plan approval.
+````
