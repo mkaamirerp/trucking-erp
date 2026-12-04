@@ -51,9 +51,69 @@ Findings: invite link is `http://`; People page shows fuel card and E-ZPass "Not
 |---|---|---|---|
 | 1 | Create load = server error 500 | parser writes `Canada`/`USA`; stop holds 2 letters; error not handled | fixed, deployed |
 | 2 | No way to create a yard | no screen | fixed, deployed |
-| 3 | Dispatch screen crashes when a Load is expanded (`docsIndicator is not defined`) | `TripContainerLegacyView.tsx` uses it without import | fixed on branch, **not deployed** |
+| 3 | Dispatch screen crashes when a Load is expanded (`docsIndicator is not defined`) | `TripContainerLegacyView.tsx` uses it without import | fixed, deployed (deployment 2) |
 | 4 | Arrived/Departed only on Dispatch screen; Trip screen lets custody be accepted first | design gap | open |
 | 5 | Other names undefined in `tripContainerLoadPanels.tsx` (unused-looking code) | — | recorded, not changed |
+
+## Run on Demo, 2026-12-04 (second session): Trips, PODs, fuel, tolls
+
+Owner instruction: [standing deploy approval and pay basis](../owner_instructions/2026-12-04-scenario-01-standing-deploy-and-pay-basis.md) (saved on `main`). Customer rates $2,700 (L1) and $2,000 (L2) are **scenario test values**. All through the screens; evidence in `~/f01/demo_evidence/`.
+
+| Step | Result |
+|---|---|
+| Trip 1 `DM10023` Alex, TEST-101 + T01 | arrive/depart Toronto, handoff to TEST Toronto Yard (on trailer), trailer dropped, driver released, completed |
+| Trip 2 `DM10024` Blair, TEST-201 + T01 | took custody at yard, Boston arrive/unload/depart, final delivery, completed |
+| POD L1 `Dec-26-0004` | `POD_TEST_RC_1001.pdf` attached on Load Workspace; download is byte-identical |
+| Trip 3 `DM10025` Blair | Albany pickup, handoff to yard, completed (the empty Boston to Albany run has **no record** of miles) |
+| Trip 4 `DM10026` Alex | from yard, Markham arrive/unload/depart, final delivery, completed |
+| POD L2 `Dec-26-0005` | `POD_TEST_RC_1002.pdf` attached and verified |
+| Fuel (SAMPLE, manual entry) | 2026-12-04 TEST-201 Diesel USD 600.00; TEST-101 Diesel CAD 200.00; processed |
+| Tolls (SAMPLE, manual entry) | 2026-12-04 plate TEST201: NYS Thruway I-90 40.00; Peace Bridge 30.00; processed |
+
+Stop events carry the time the button was pressed (4 Dec), not the Load's appointment dates, and are minutes apart. They cannot be used as worked hours.
+
+### Deployments (rollback: tag the rollback image as `:latest`, then `docker compose up -d --no-deps --no-build <service>` in `/home/admin/trucking_erp`)
+
+| # | Commit | Service | Rollback image | Health after |
+|---|---|---|---|---|
+| 1 | `5a93665e` | api + nginx | `*:rollback-20261204` | OK |
+| 2 | `6de698fb` | nginx | `trucking_erp-truckerp-nginx:rollback-foundation-5a93665e` | OK, login OK, Load expands |
+| 3 | `3c13abe5` | nginx | `trucking_erp-truckerp-nginx:rollback-foundation-6de698fb` | OK |
+| 4 | `72588d3f` | api | `trucking_erp-truckerp-api:rollback-foundation-5a93665e` | healthy, login OK |
+
+No migration or schema change. No Demo data reset or deleted. `main` has no application code from this branch.
+
+### Problems found (continues the table above)
+
+| # | Problem | Root cause | State |
+|---|---|---|---|
+| 3 | Dispatch crash on Load expand | missing import | **fixed, deployed** (2) |
+| 6 | No screen to attach a POD after final delivery | POD panel only in the Dispatch member panel, which empties on delivery | **fixed, deployed** (3): panel on Load Workspace |
+| 7 | Manual toll Process = server error 500 | `None` written to JSONB columns as JSON null, refused by `ck_toll_source_batches_csv_column_keys_array` | **fixed, deployed** (4); 43 toll tests pass |
+| 8 | Pickup: Arrive appears only after custody is accepted | stop events need an active membership | open |
+| 9 | "Drop trailer" says "Current trailer differs" when equipment was never confirmed | wrong wording | open |
+| 10 | Delivered Loads stay in Dashboard "Unassigned" and can be assigned again (`DISP-INV-002`); a Load waiting at the yard looks the same | known | open |
+| 11 | Loads list shows no Trip or driver for delivered Loads | only the active Trip is shown | open |
+| 12 | POD has no review/approval: nothing records that it was cleared | no columns | open, **schema** |
+| 13 | Fuel and toll rows have no truck, Person or payee (`truck_id` empty) although unit/plate were typed | manual entry does not resolve equipment | open |
+| 14 | Manual toll has no currency (stored empty) | no field on the form | open |
+| 15 | Owner-operator toll payer was never captured at onboarding | deduction agreement (Payroll MASTER 3B) not built | owner decision |
+| 16 | **Payroll does not exist**: no pay run or statement tables, routes or screens (only `payees`, `compensation_profiles`) | removed/not built; Payroll MASTER section 4 is out of date | **schema** |
+| 17 | No record of loaded/empty miles per Trip; no Google integration | not built | **schema** + key |
+| 18 | No record of worked hours (dispatch clock) for Alex's hourly pay | not built | **schema** |
+
+### Terms recorded at onboarding (read back from Demo)
+
+Alex (Person 130): hourly 25.00, weekly. Blair (Person 131): per mile 1.50 loaded / 1.20 empty, weekly, pump price. Effective 2026-12-04. No currency is stored. These values were typed by the agent as placeholders; **owner to confirm**.
+
+### Proposed schema (NOT applied; needs owner approval)
+
+1. Trip miles: trip, load (empty runs allowed), loaded/empty, miles, from, to, source (Google or manual), who and when.
+2. Work hours: person, trip, start, end, source (dispatch clock), who.
+3. POD review: status, reviewed by, reviewed at.
+4. Pay run, pay statement, statement line (kind, source module and record id, quantity, rate, amount, currency); one source record can be applied only once; finalized statements are not edited.
+
+Plus application code only: link fuel and toll rows to truck and responsible payee; miles and hours entry; pay run screen and statement.
 
 ## 1. Isolated environment
 
