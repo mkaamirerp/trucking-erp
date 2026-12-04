@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Foundation Scenario 01 isolated environment (this branch only). Never touches the running app's containers or databases.
+#   tools/foundation_env.sh up      database (named volume), schema, API on 127.0.0.1:8100 from THIS working tree
+#   tools/foundation_env.sh down    stop and remove the two containers (data volume is kept)
+# Generated secrets live in $F01_DIR (default ~/f01, mode 700), never in Git.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+F01_DIR="${F01_DIR:-$HOME/f01}"; ENVF="$F01_DIR/env"; IMG=trucking_erp-truckerp-api:latest
+if [ "${1:-}" = down ]; then docker rm -f f01-api f01-db >/dev/null; exit 0; fi
+[ "${1:-}" = up ] || { echo "usage: $0 up|down" >&2; exit 2; }
+mkdir -p "$F01_DIR/data"; chmod 700 "$F01_DIR"
+[ -f "$ENVF" ] || python3 - "$ENVF" <<'PY'
+import base64, os, secrets, sys
+pw = secrets.token_hex(16); h = "truckerp-test-db"
+key = lambda: base64.urlsafe_b64encode(os.urandom(32)).decode()
+v = {"POSTGRES_PASSWORD": pw,
+     "DATABASE_URL": f"postgresql+asyncpg://postgres:{pw}@{h}:5432/platform_test",
+     "POSTGRES_ADMIN_URL": f"postgresql://postgres:{pw}@{h}:5432/postgres",
+     "TENANT_DATABASE_URL": f"postgresql+asyncpg://postgres:{pw}@{h}:5432/tenant_pytest",
+     "ALEMBIC_TENANT_DATABASE_URL": f"postgresql+asyncpg://postgres:{pw}@{h}:5432/tenant_pytest",
+     "JWT_SECRET": secrets.token_urlsafe(32), "LOGIN_TRUST_COOKIE_SECRET": secrets.token_urlsafe(32),
+     "INTEGRATION_SECRET_ENCRYPTION_KEY": key(), "PII_ENCRYPTION_KEY": key(),
+     "ENVIRONMENT": "test", "TRUCKERP_TEST_ISOLATED": "1", "PYTHONDONTWRITEBYTECODE": "1",
+     "STORAGE_PROVIDER": "local", "LOCAL_STORAGE_DIR": "/data"}
+fd = os.open(sys.argv[1], os.O_WRONLY | os.O_CREAT, 0o600)
+os.write(fd, "".join(f"{k}={x}\n" for k, x in v.items()).encode())
+PY
+docker network inspect f01-net >/dev/null 2>&1 || docker network create f01-net >/dev/null
+docker inspect f01-db >/dev/null 2>&1 || docker run -d --name f01-db --network f01-net --network-alias truckerp-test-db \
+  --memory 256m --restart unless-stopped -v f01-pgdata:/var/lib/postgresql/data \
+  -e POSTGRES_PASSWORD="$(grep '^POSTGRES_PASSWORD=' "$ENVF" | cut -d= -f2)" postgres:15.7-alpine >/dev/null
+docker start f01-db >/dev/null
+until docker exec f01-db pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; do sleep 1; done
+docker exec f01-db psql -U postgres -Atc "select 1 from pg_database where datname='platform_test'" | grep -q 1 \
+  || docker exec f01-db psql -U postgres -qc "CREATE DATABASE platform_test"
+docker run --rm --network f01-net --memory 400m --env-file "$ENVF" -v "$PWD":/app:ro -w /app --entrypoint python "$IMG" tools/seed_test_env.py
+docker rm -f f01-api >/dev/null 2>&1 || true
+docker run -d --name f01-api --network f01-net --memory 400m --restart unless-stopped --env-file "$ENVF" \
+  -p 127.0.0.1:8100:8000 -v "$PWD":/app:ro -v "$F01_DIR/data":/data -w /app "$IMG" >/dev/null
+echo "API: http://127.0.0.1:8100 (company 'pytest')"
