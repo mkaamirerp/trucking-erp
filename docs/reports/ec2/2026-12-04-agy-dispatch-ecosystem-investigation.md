@@ -31,9 +31,9 @@
 17. UI and dispatcher workflow inventory (completed 5A)
 18. Dispatch package and Messaging analysis (completed 5A)
 19. RBAC and tenant-isolation findings (completed 5A)
-20. Downstream module dependencies *(pending Batch 5B)*
-21. Golden Rules compliance *(pending Batch 5B)*
-22. Legacy and duplication inventory *(pending Batch 5B)*
+20. Downstream module dependencies (completed 5B)
+21. Golden Rules compliance (completed 5B)
+22. Legacy and duplication inventory (completed 5B)
 23. Operational scenario matrix *(pending Batch 6A)*
 24. Test coverage and verification gaps *(pending Batch 6A)*
 25. [Documentation contradiction register](#25-documentation-contradiction-register) *(seeded Batch 1B; finalized Batch 6B)*
@@ -359,7 +359,7 @@ Absent:
 - **No database rule that a person, truck or trailer is on only one in-progress Trip.** Enforced only in code with row locks (`trips.py:1383-1396`).
 - No rule linking `loads.custody_*` to the last custody event, or `loads.active_trip_id` to an active membership.
 - **No triggers protect `load_custody_events`**; "append-only" is a code convention. (Compare `audit_events`.)
-- Many foreign keys are **single-column** (`trips.truck_id`, `trips.trailer_id`, `trip_loads.trip_id`, `load_stops.load_id`, plan truck/trailer, custody references), so the database does not stop a cross-tenant reference. With one database per company this is a defence-in-depth gap, not a live cross-company path.
+- Many foreign keys are **single-column** (`trips.truck_id`, `trips.trailer_id`, `trip_loads.trip_id`, `load_stops.load_id`, plan truck/trailer, custody references), so the database does not stop a cross-tenant reference. With one database per company this is a defence-in-depth gap, not a live cross-company path. **Already decided:** the good-base work order records that these links are not to be changed (each company has its own database; relates to `AGY P1-11`).
 
 Delete rules: deleting a Load would **cascade** to stops, trip memberships and custody history. `trips.truck_id/trailer_id` and custody references are **set null** on equipment or trip deletion, which would erase history facts. I found no app route that deletes a Load, Trip, truck or trailer other than the dev purge script (route-level delete check: §19).
 
@@ -856,6 +856,67 @@ Separately, future-plan routes and yard-drop instruction pass the gate but are t
 - **One screen bypassing another:** yes — parser promote creates and assigns a Trip without trip capabilities; Trip page assigns without the override dialog the Dashboard has (server still refuses).
 - **Warning versus hard stop:** overrides apply to operational conflict codes only; tenant, lifecycle and integrity errors cannot be overridden: matches §0.7.
 - **Audit:** assignment override is strict; ordinary assignment best-effort; membership add/remove, cancel, freight Trip creation and plan convert write **none**.
+
+---
+
+## 20. Downstream module dependencies
+
+*(Batch 5B; instruction §21.)*
+
+| Needed downstream | Available from Dispatch | Consumed today? |
+|---|---|---|
+| Load identity | `loads.id`, `load_number` | no downstream consumer |
+| Trip identity | `trips.id`, `trip_number` | **no**: fuel and toll tables have no `trip_id` or `load_id` |
+| Driver identity | `person_id` | fuel carries `person_id` from card and entry, not from Trips; payees by `person_id` |
+| Truck / trailer | Trip assignment (not history of physical use) | fuel resolves truck → dated owner (`truck_ownership_history`); toll processing writes `truck_id` and unit number as **empty** |
+| Actual movement dates | stop arrival/departure, custody events; **no Trip started/completed history beyond header timestamps** | no |
+| Mileage | typed `loads.miles` only; no Trip miles | no |
+| Operational completion | Trip `completed`, custody `delivered` | no |
+| Compensation agreement | `compensation_profiles` | not linked to movements |
+| POD | `load_pod_evidence` | no |
+| Broker / customer rate | `loads.rate`, `customer_rate` | no billing module |
+
+Pitfalls for later: (a) completed Trips do not record which equipment was **actually** used; `trips.truck_id` can be changed until start and is set null if the unit is deleted; (b) a reassigned Trip keeps no history except audit rows, and several actions write none (§19); (c) delivery evidence does not require POD; (d) `Load.status` does not change on delivery, so anything keyed on it will be wrong; (e) fuel follows today's card and dated truck ownership, which is correct per owner rule and independent of Dispatch.
+
+No payroll calculation exists in Dispatch. Payroll, settlements and finance are not built.
+
+## 21. Golden Rules compliance
+
+*(Batch 5B; instruction §22. Judgements from code reading.)*
+
+| Rule | Compliant | Confirmed violations | Suspected | Missing evidence | Cross-module effect |
+|---|---|---|---|---|---|
+| GR-1 Single source of truth | assignment writes only on Trip; one queue endpoint; one suggestion policy | "delivered" read from several signals, queue and label disagree; legacy Load assignment/status columns still readable | pointer/snapshot drift (unguarded) | live data | wrong queue, future billing |
+| GR-2 Domain ownership | equipment written only by `equipment_state`; custody only by custody services | email intake builds Loads itself; trip numbering lives in legacy `dispatch_trips`; Load page and parser start Trips | — | — | duplicated rules |
+| GR-3 Central authorization | one gate, one switch | 81 ecosystem routes unbound; plan routes double-gated and refused; equipment keeps its own role check; admin bypass | — | live switch | switch cannot be enabled safely |
+| GR-4 Workflow eligibility | person eligibility; membership gate | equipment status unchecked; start date unchecked; delivered Load reusable; eligibility not re-checked at start | — | — | wrong assignments |
+| GR-5 Immutable history | audit table protected by triggers; custody append-only by code | membership, cancel, freight create, convert unaudited; custody history unprotected and cascades with Load | — | — | disputes cannot be reconstructed |
+| GR-6 Driver is a role | identity is `person_id`; roster by role | legacy static dashboard calls `/drivers`; team flags on `people` | names in `RENAME_SHEET` D1–D10 | — | wording confusion |
+
+Legitimate driver-only wording (trip assignment, licence, roster) is allowed by GR-6; D1–D10 were **not** renamed or individually judged.
+
+## 22. Legacy and duplication inventory
+
+*(Batch 5B; instruction §23. "No caller found" means a text search of `app/` and `apps/web/src`; it is not proof of death.)*
+
+| Candidate | Original purpose / replacement | Callers now | Data / history | Reachable | Removal risk |
+|---|---|---|---|---|---|
+| `dispatch_trips` table and freight writers | old trip authority → `trips` | only numbering functions are used | `trips.legacy_dispatch_trip_id`, `loads.active_dispatch_trip_id`; 0 demo rows | no route for freight writers | trip minter must move first (rename row 28 KEEP/OPEN) |
+| `trip_mirror_catchup` | back-fill mirrors | none in app | mirror rows | no | low |
+| `loads.person_id/truck_id/trailer_id`, `trip_number` | assignment on Load → Trip | read models | historical rows elsewhere | read only | drop needs data check |
+| Legacy load statuses | board ladder → derived labels | filters, board, labels, intake KPI | old rows | yes | needs approved mapping (§18.3) |
+| `/dispatch`, `DeprecatedDispatchPage` | old board → Trip Container | URL only | none | yes | low (rename row 26 OPEN) |
+| `app/static/dashboard/*` served at `GET /dashboard` | old static dashboard | calls retired `/drivers` | none | route exists; whether nginx reaches it `UNVERIFIED` | low |
+| `/dashboard/summary` + `useDashboard.ts` | old KPIs | no importer of the hook | legacy statuses | route yes | low |
+| Closed `activate` / `complete` membership routes | → custody transitions | none | none | return refusal | low |
+| Schedule and movement-plan routes, yard-drop instruction, suggested-trailer | built ahead of UI | no screen | rows possible | yes by API | would lose planned features |
+| `set_driver_equipment_default`, `confirm_trailer_terminal_placement` | EQ01 | none | tables exist | no | features unbuilt, not dead design |
+| Reparse routes and UI | revised RC parsing | UI off | revised evidence | routes yes | parked by owner (§0.6) |
+| `validate_load_ready_prerequisites_from_create` | old promote gate | tests only | none | no | low |
+| `?dispatch_v31=1` shell | design trial | URL | none | yes | two screens to maintain |
+| Duplicate "create then assign" (3), assignment forms (3+), open-membership clauses in two modules | — | in use | — | yes | consolidation needed |
+| Docs describing removed things | `drivers` (People §4), pay tables (Payroll §4), old checkpoints (GPTMASTER) | — | — | — | misleading |
+| Stale tests | see §24 | — | — | — | hide regressions |
 
 ---
 
