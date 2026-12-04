@@ -73,3 +73,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-payroll-validates-scenario-01.md | foundation scenario (acceptance rule) | OPEN 2026-12-04: recorded in FOUNDATION_SCENARIO_01.md on branch `foundation/scenario-01`. |
 | 2026-12-04-scenario-01-real-end-to-end.md | foundation scenario (how it must be run) | OPEN 2026-12-04: see FOUNDATION_SCENARIO_01.md on branch `foundation/scenario-01`. |
 | 2026-12-04-scenario-01-on-demo.md | foundation scenario (where it runs) | OPEN 2026-12-04: waiting for the demo admin login. |
+| 2026-12-04-demo-is-the-scenario-account.md | foundation scenario (demo rules) | OPEN 2026-12-04: waiting for the demo admin login in ~/f01/demo_admin.json. |
