@@ -64,3 +64,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-dispatch-clock-eld-for-audit.md | dispatch, payroll (business rule) | DONE 2026-12-04 (docs only): Payroll MASTER hours source and Loads MASTER §10. Code NOT changed. |
 | 2026-12-04-dispatch-sorts-out-and-overrides.md | dispatch (business rule) | DONE 2026-12-04 (docs only): added to Loads MASTER §0.7. Code NOT changed. |
 | 2026-12-04-arrived-departed-at-dock.md | dispatch (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §11. Code NOT changed (owner: no code changes yet). |
+| 2026-12-04-pod-and-pay.md | payroll (business rule) | DONE 2026-12-04 (docs only): Payroll MASTER. Code NOT changed (Payroll not built). |
