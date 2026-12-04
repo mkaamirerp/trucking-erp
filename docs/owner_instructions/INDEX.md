@@ -76,4 +76,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-demo-is-the-scenario-account.md | foundation scenario (demo rules) | OPEN 2026-12-04: waiting for the demo admin login in ~/f01/demo_admin.json. |
 | 2026-12-04-scenario-01-samples-approved.md | foundation scenario (samples) | OPEN 2026-12-04. |
 | 2026-12-04-scenario-01-deployment-approved.md | foundation scenario (deploy + items 1-7) | OPEN 2026-12-04. |
-| 2026-12-04-scenario-01-standing-deploy-and-pay-basis.md | foundation scenario (standing deploy approval, pay basis) | OPEN 2026-12-04. |
+| 2026-12-04-scenario-01-standing-deploy-and-pay-basis.md | foundation scenario (standing deploy approval, pay basis) | PARTIAL 2026-12-04: deployed, four Trips, PODs, sample fuel and tolls done; mileage and Payroll await schema approval (FOUNDATION_SCENARIO_01.md on the branch). |
