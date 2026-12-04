@@ -432,7 +432,7 @@ AND removed_at IS NULL
 - Each Trip carries **its own leg** (pickup and drop) for that Load. A leg ending at a yard is **not** a conflict with the Load's destination, which stays the broker's (Toronto → Boston) and is not rewritten.
 - The same trailer number may be on both legs: the highway leg picks up at the yard what the city leg dropped there. This sequence is not a double booking.
 - Unchanged: one **active** membership per Load; a later leg never activates by itself and takes the freight only through an explicit handoff.
-- **Code today:** allows one planned Trip per Load and stores no per-leg pickup/drop for a Load.
+- **Code today:** allows one planned Trip per Load, stores no per-leg pickup/drop for a Load, and warns "Trailer is already on trip …" (override allowed) when the same trailer is on both legs without non-overlapping planned times.
 
 Completing A does **NOT** automatically activate B.
 
