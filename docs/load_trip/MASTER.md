@@ -797,7 +797,7 @@ Primary detail: Appendix C / E; §11.
 - Dispatch records the **actual event time**, not only the time of the button press.
 - Principle: solid foundation first; do not overcomplicate the initial design.
 
-**Code today:** arrive/depart and unloading actions exist (unloading is not required by this rule); the actual-time entry was not verified.
+**Code today:** arrive/depart and unloading actions exist (unloading is not required by this rule). The server accepts an actual event time (`occurred_at`), but no screen sends it, and a recorded arrival or departure cannot be corrected (a second entry is ignored).
 
 ## 11A. Operational continuity — partial delivery / rejection / yard return
 
