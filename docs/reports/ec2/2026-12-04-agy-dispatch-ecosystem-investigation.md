@@ -19,8 +19,8 @@
 5. Data-flow diagram (completed 2A)
 6. Database and source-of-truth inventory (completed 2B)
 7. Complete Load Parser to Dispatch journey (completed 3A)
-8. Assignment entry-point matrix *(pending Batch 3B)*
-9. Status and queue analysis *(pending Batch 3B)*
+8. Assignment entry-point matrix (completed 3B)
+9. Status and queue analysis (completed 3B)
 10. People and Driver eligibility analysis *(pending Batch 4A)*
 11. Truck and trailer analysis *(pending Batch 4A)*
 12. Location, terminal and yard analysis *(pending Batch 4A)*
@@ -440,6 +440,123 @@ MASTER §0.1 states: promote has **no** completeness gate; a parsed PDF is never
 | 3. Dispatch service creates the Trip after that pick | **Yes** | `load_workspace_draft_promotion.py:133-160,364-372` calls `create_planned_trip` then `update_trip_assignment`, in the promotion transaction |
 
 Documented conflict: `DOC-CON-01`. Gaps of path 3: no override dialog on this screen; no assignment audit when only a driver is chosen; the route needs only `loads.records/create` (§8, §19).
+
+---
+
+## 8. Assignment entry-point matrix
+
+*(Batch 3B; instruction §§8, 10. From code, not executed. Re-checked at `545b9090`.)*
+
+### 8.0 Load, Trip and membership: how each case is represented (instruction §8)
+
+| Case | Representation | Note |
+|---|---|---|
+| One Load, one Trip | one `trip_loads` row | — |
+| Several Loads, one Trip | several rows, `sequence_hint` | allowed |
+| One Load, successive Trips | one open **planned** plus one open **active** membership at most | unique indexes |
+| Trip without a Load | job type `empty_trailer`, `yard_move`, `truck_reposition`, or an empty freight shell | numbered at once |
+| Future Trip while another is under way | planned membership on a second Trip, or a future movement plan | — |
+| Load removed before pickup | membership `removed`; history kept | same call also removes an **active** membership |
+| Cancelled Trip | Trip `cancelled`, open memberships `removed` | number kept |
+| Completed Trip, freight left at a yard | yard handoff completes membership; custody `terminal` | — |
+| Completed delivery | membership `completed`, custody `delivered`; `Load.status` stays `ready` | **the same Load can be put on a new Trip**: the membership gate checks only `status = ready` (`trips.py:668-752`) |
+
+- Load number: minted when the `loads` row is created. Trip number: at `POST /trips` or plan conversion, before any assignment.
+- A numbered Trip without a driver: yes. Without a Load: yes.
+- `loads.active_trip_id` is rewritten from the open active membership (`trips.py:637-657`).
+- Status ladder condition: a Trip becomes `assigned` **only when person, truck and trailer are all set** (`trips.py:1908-1921`); otherwise it stays `planned`, and only `assigned` can start (`trips.py:2280-2335`).
+
+### 8.1 Entry-point matrix
+
+| Entry point | API | Writes | Eligibility | Conflicts | Capability in code | Audit | Transaction |
+|---|---|---|---|---|---|---|---|
+| Parser / draft "Create load" | `…/promote` | Load, Trip, TripLoad, assignment | yes | all four, hard stop, no override UI | `loads.records/create` only | none when only a driver is chosen | one |
+| Dashboard assign row | `POST /trips` then `PUT /trips/{id}/assignment` | same | yes | all four, override dialog | `trips.records/create`, `trips.assignment/manage` | on change; override strict | **two** |
+| Movement dialog (Trip Container, v31) | same two calls | Trip, assignment | yes | yes, **no override dialog** | same | movement plan audit + assignment | **two** |
+| Trip page / trip panel | `PUT …/assignment` | assignment | on person change | yes, no override dialog | `trips.assignment/manage` | on change | one |
+| Load page "Create Planned Trip"; Container / v31 "empty freight trip" | `POST /trips` | Trip with no one | — | none | `trips.records/create` | none for freight | one |
+| Follow-up dialog / Future plans page | `POST /future-movement-plans`, `…/convert` | plan, then Trip | yes | convert: overlap only; **trailer-peer and physical-mismatch checks skipped** | `require_pilot_capability("trips.records",…)` | none | one each |
+| Add / remove Load | `…/loads`, `…/remove` | membership | — | membership rules; **no custody check on remove** | gate binding only | none | one |
+| Cancel Trip | `…/cancel` | Trip, memberships | — | **no custody or in-progress check** | gate binding only | none | one |
+| Start / complete | `…/execution-signal`, `…/complete` | status | — | in-progress exclusivity; no open memberships | gate binding only | best-effort | one |
+| Legacy board `/dispatch` | read only | none found | — | — | `dispatch.board/view` | — | — |
+| Legacy `dispatch_trips` writers | none (no app caller) | — | — | — | — | — | — |
+| Jobs / integrations | none found that assign or create Trips | — | — | — | — | — | — |
+
+Do all paths follow the same rules? **No.** They share eligibility and membership rules, but differ in conflict checks, override, audit and capability.
+
+### 8.2 Failure and concurrency cases
+
+| Case | What happens | Evidence level |
+|---|---|---|
+| Assignment fails after Trip creation (two-call screens) | Numbered, unassigned Trip remains; row and dialog offer retry | code |
+| Dispatcher cancels the conflict dialog | same: the Trip from step 1 remains | code (`DispatchUnassignedLoadAssignRow.tsx:157-175`) |
+| Double click / retry with a Load | second membership refused (unique index); first Trip's number kept | code + index |
+| Double click on load-less "New trip" | can create two Trips; no idempotency key | code |
+| Two dispatchers, same Load | load row lock plus unique index: one wins | code + index; **not executed** |
+| Only the driver known | parser path and `PUT` accept it; Trip stays `planned`. Movement dialog requires a truck | code |
+| No truck / trailer suggested | fields left blank; nothing blocks | code |
+| Equipment committed elsewhere | refused or override on `PUT`; skipped partly on convert | code |
+| Equipment inactive or out of service | **accepted**: only existence is checked (`trips.py:574-620`) | code |
+
+Alternatives for an incomplete assignment (not decided here): (a) create the Trip with what is known, as the parser path does; (b) require truck first, as the movement dialog does; (c) save a future movement plan with no Trip number.
+
+## 9. Status and queue analysis
+
+*(Batch 3B; instruction §9.)*
+
+### 9.1 Stored statuses
+
+| Object | Values | Writer | Event | Read by | Current? |
+|---|---|---|---|---|---|
+| `loads.status` | `draft`, `ready`, `cancelled` (new writes); legacy eight readable | `loads`, promotion, email | create, mark ready, cancel | all screens, queue, membership gate | current + legacy |
+| `trips.status` | `planned`, `assigned`, `in_progress`, `completed`, `cancelled` | `trips`, plan convert | create, assignment, signal, complete, cancel | Trip screens | current (`active` only in dead mirror code) |
+| `trip_loads.status_within_trip` | `planned`, `active`, `completed`, `removed` | `trips` | add, custody accept/take, handoff/delivery, remove | queue, screens | current |
+| Custody owner / placement | `unknown`, `trip`, `terminal`, `delivered` / `on_trailer`, `staged`, `unknown` | custody services | custody events | operator label | current |
+| Custody reconciliation | `applied`, `review_required` | correction | correction | — | current |
+| Stop evidence | timestamps `arrived_at`, `departed_at`; actions `unloading_started`, `unloading_completed` | `load_stop_execution` | button | Trip panel | current; no "checked in", "at dock" or "loading" |
+| Future plan | `unassigned`, `converting`, `converted`, `cancelled` (`draft` defined) | `future_movement_plans` | save, convert, cancel | plans page, Dashboard | current |
+| Equipment | current attachment row; trailer placement `unknown` / `confirmed_at_terminal` | `equipment_state` | confirm, drop, release | suggestions | current |
+| POD | pending, then reviewed | `load_pod_evidence` | upload, review | Trip panel | current |
+| Draft | `draft`, `promoted`, `discarded`, `expired` | draft services | — | drafts list | current |
+
+### 9.2 Derived operator label (`loads/operatorLoadStatus.ts`)
+
+Order: cancelled → draft → **delivered** (legacy status or custody `delivered`) → **in transit** (legacy status, or any `active_trip_id`) → **assigned** (open planned trip, open plan, or legacy) → **unassigned** (`ready`).
+
+- "Assigned" is shown for a planned Trip with **no driver**.
+- "In transit" is shown for any active membership, including freight accepted but not moving.
+- No label exists for **At dock** or **At yard / Needs onward dispatch**.
+- Used by the Load page, Loads list and v31. The classic Trip Container and Trip pages show raw Trip status.
+
+### 9.3 "Unassigned": the queue against the label
+
+Queue (`loads.py:971-1020`): stored `ready` or `unassigned`, no `active_trip_id`, no open planned membership, no open plan reservation. It does **not** look at custody or completed memberships.
+
+| Load situation | In Dashboard queue | Label | Observation |
+|---|---|---|---|
+| New | yes | Unassigned | — |
+| Assigned then removed before pickup | yes | Unassigned | history does not block |
+| Trip cancelled before pickup | yes | Unassigned | — |
+| On a driver-only planned Trip | no | Assigned | — |
+| Picked up, on an active Trip | no | In transit | — |
+| Removed or Trip cancelled **after** pickup | **yes** | Unassigned | custody still says `trip` |
+| At yard after handoff | **yes** | Unassigned | indistinguishable from a new Load |
+| Rejected delivery | no rejection state exists | stays In transit | — |
+| **Delivered** | **yes** | **Delivered** | queue and label disagree |
+| Commercially cancelled | no | Cancelled | — |
+
+The §9 instruction proposal (no pickup, no final delivery) is **not** an approved rule; see `DOC-CON-09`.
+
+### 9.4 Cross-screen differences
+
+| Screen | Classifies by |
+|---|---|
+| Dashboard | the queue above (membership, reservation) |
+| Loads list / Load page / v31 | derived label (custody, pointer, open trip, status) |
+| Classic Trip Container, Trips list | Trip status only |
+| `/dispatch` | legacy `Load.status` buckets: every new Load sits in `ready` |
+| Intake KPIs | stored `ready`/`unassigned`, and `dispatched` (always 0 for new Loads) |
 
 ---
 
