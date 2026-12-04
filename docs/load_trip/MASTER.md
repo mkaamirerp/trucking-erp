@@ -667,6 +667,7 @@ Primary detail: Appendix H; §12 / §13A / §13C.
 - **Highway driver:** has a permanent truck by default, all the time, until someone deliberately assigns a different one (for example, theirs is in the shop).
 - **City driver (hourly, daily):** has no regular truck. They report to dispatch, or are already scheduled to start (e.g. 5 am). Dispatch logs them in, starts their clock, assigns a truck and hands over its key.
 - **Owner rule 2026-12-04 ([words](../owner_instructions/2026-12-04-truck-at-onboarding-and-city-check-out.md)):** a truck **may** be assigned at onboarding (optional). City drivers **check in and check out**; **on check-out the truck is released**. Highway drivers have **no** check-in or check-out. This is the explicit exception to "going off duty releases nothing" below, for the city driver's truck; it says nothing about trailers, which still need an explicit drop.
+- **Owner rule 2026-12-04 ([words](../owner_instructions/2026-12-04-trailer-assigned-later.md)):** the **trailer can be assigned at any time**. A driver may be scheduled days ahead (e.g. Friday to Boston) before it is known which trailer the city driver will use for the pickup; dispatch adds it later. The driver does not leave on that haul without a trailer.
 - **Code today:** there is no screen or route to set a permanent truck (`set_driver_equipment_default` has no caller), and there is no dispatch sign-in or clock.
 
 ### Universal equipment-association intent — OWNER-APPROVED 2026-10-25

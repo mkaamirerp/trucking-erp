@@ -55,3 +55,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-load-entry-and-rate-decisions.md | loads (business discussion) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §0.5, TODO and the dispatch ecosystem report. Code NOT changed. |
 | 2026-12-04-highway-and-city-driver-trucks.md | dispatch, equipment (business rule) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §10. Code NOT changed. |
 | 2026-12-04-truck-at-onboarding-and-city-check-out.md | dispatch, equipment, onboarding (business rule) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §10. Code NOT changed. |
+| 2026-12-04-trailer-assigned-later.md | dispatch (business rule) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §10. Code NOT changed. |
