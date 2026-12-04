@@ -1,0 +1,72 @@
+import { API_BASE, fetchWithTenant } from "@/api";
+
+export type TripWork = {
+  trip_id: number;
+  trip_number: string;
+  loads: { id: number; load_number: string }[];
+  miles: {
+    id: number;
+    load_id: number | null;
+    movement: "loaded" | "empty";
+    miles: string;
+    origin: string;
+    destination: string;
+    is_sample: boolean;
+    provenance: string;
+  }[];
+  hours: { id: number; started_at: string; ended_at: string; is_sample: boolean; provenance: string }[];
+};
+
+export type PodReview = { id: number; pod_evidence_id: number; decision: "cleared" | "rejected"; reviewed_at: string };
+
+export type PayRunSummary = { id: number; period_start: string; period_end: string; voided: boolean };
+
+export type PayStatement = {
+  id: number;
+  person_id: number;
+  name: string;
+  terms: Record<string, string | null>;
+  blockers: string[];
+  settlement_status: "blocked" | "not_evaluated";
+  settlement_reason: string;
+  lines: {
+    kind: "earning" | "deduction";
+    source_module: string;
+    source_id: number;
+    description: string;
+    quantity: string | null;
+    rate: string | null;
+    amount: string;
+    currency: string | null;
+    is_sample: boolean | null;
+  }[];
+  totals: { currency: string | null; earnings: string; deductions: string }[];
+};
+
+export type PayRun = PayRunSummary & { status: "draft"; statements: PayStatement[] };
+
+async function call<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
+  const res = await fetchWithTenant(`${API_BASE}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+  return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
+}
+
+export const getTripWork = (tripId: number) => call<TripWork>(`/trips/${tripId}/work`);
+export const addTripMiles = (tripId: number, body: unknown) => call<TripWork>(`/trips/${tripId}/miles`, body);
+export const addTripHours = (tripId: number, body: unknown) => call<TripWork>(`/trips/${tripId}/hours`, body);
+export const voidTripMiles = (id: number) => call<void>(`/trip-miles/${id}/void`, undefined, "POST");
+export const voidWorkHours = (id: number) => call<void>(`/work-hours/${id}/void`, undefined, "POST");
+
+export const getPodReviews = (loadId: number) => call<{ items: PodReview[] }>(`/loads/${loadId}/pod-reviews`);
+export const addPodReview = (loadId: number, podId: number, decision: "cleared" | "rejected") =>
+  call<{ items: PodReview[] }>(`/loads/${loadId}/pod/${podId}/review`, { decision });
+
+export const listPayRuns = () => call<{ items: PayRunSummary[] }>("/pay-runs");
+export const getPayRun = (id: number) => call<PayRun>(`/pay-runs/${id}`);
+export const createPayRun = (period_start: string, period_end: string) =>
+  call<PayRun>("/pay-runs", { period_start, period_end });
+export const voidPayRun = (id: number) => call<PayRun>(`/pay-runs/${id}/void`, undefined, "POST");

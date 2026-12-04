@@ -198,6 +198,18 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("GET", f"{_API}/loads/{{load_id}}/pod/{{pod_id}}/file", "loads", "loads.pod", "view", "read", None),
             _bind("POST", f"{_API}/loads/{{load_id}}/pod", "loads", "loads.pod", "add", "write", None),
             _bind("GET", f"{_API}/loads/{{load_id}}/rate-confirmation-pdf", "loads", "loads.documents", "view", "read", None),
+            # Pay routes (app/routers/pay.py) reuse existing capabilities; the router also requires tenant admin.
+            _bind("GET", f"{_API}/loads/{{load_id}}/pod-reviews", "loads", "loads.pod", "view", "read", None),
+            _bind("POST", f"{_API}/loads/{{load_id}}/pod/{{pod_id}}/review", "loads", "loads.pod", "add", "write", None),
+            _bind("GET", f"{_API}/trips/{{trip_id}}/work", "dispatch", "trips.records", "view", "read", None),
+            _bind("POST", f"{_API}/trips/{{trip_id}}/miles", "dispatch", "trips.execution", "signal", "write", None),
+            _bind("POST", f"{_API}/trips/{{trip_id}}/hours", "dispatch", "trips.execution", "signal", "write", None),
+            _bind("POST", f"{_API}/trip-miles/{{row_id}}/void", "dispatch", "trips.execution", "signal", "write", None),
+            _bind("POST", f"{_API}/work-hours/{{row_id}}/void", "dispatch", "trips.execution", "signal", "write", None),
+            _bind("GET", f"{_API}/pay-runs", "payroll", "payroll.runs", "view", "read", "admin_sensitive"),
+            _bind("GET", f"{_API}/pay-runs/{{run_id}}", "payroll", "payroll.runs", "view", "read", "admin_sensitive"),
+            _bind("POST", f"{_API}/pay-runs", "payroll", "payroll.runs", "manage", "admin", "admin_sensitive"),
+            _bind("POST", f"{_API}/pay-runs/{{run_id}}/void", "payroll", "payroll.runs", "manage", "admin", "admin_sensitive"),
             _bind(
                 "GET",
                 f"{_API}/audit-events/by-entity",

@@ -26,6 +26,7 @@ import {
 } from "@/api";
 import { OPS } from "@/routes";
 import { ConfirmEquipmentAction } from "@/components/equipment/ConfirmEquipmentAction";
+import TripWorkPanel from "@/components/pay/TripWorkPanel";
 import { TripWorkspaceExecutionSection } from "@/tripWorkspace/TripWorkspaceExecutionSection";
 
 function formatMoney(n: number | null | undefined): string {
@@ -741,6 +742,8 @@ export default function TripWorkspacePage() {
                 </div>
               ) : null}
             </section>
+
+            {trip ? <TripWorkPanel tripId={tripId} /> : null}
 
             <section className="rounded-xl border border-[var(--trk-border)] bg-[var(--trk-surface)] p-5">
               <h2 className="text-sm font-semibold text-[var(--trk-text)]">Member loads</h2>

@@ -1,0 +1,373 @@
+"""Record miles, hours and POD reviews; build draft pay runs from source records. No payments are made."""
+
+from __future__ import annotations
+
+from datetime import date, datetime, time, timezone
+from decimal import Decimal
+
+from fastapi import HTTPException
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models.fuel import FuelTransaction
+from app.models.load import Load
+from app.models.load_pod_evidence import LoadPodEvidence
+from app.models.pay import LoadPodReview, PayRun, PayStatement, PayStatementLine, TripMiles, WorkHours
+from app.models.payee import CompensationProfile, Payee
+from app.models.person import Person
+from app.models.toll import TollTransaction
+from app.models.trip import Trip, TripLoad
+from app.models.truck import Truck
+from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
+from app.services import pay_calc
+from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing
+
+
+def _refuse(status: int, code: str, message: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"detail": message, "code": code})
+
+
+def _utc_date(value: datetime) -> date:
+    return value.astimezone(timezone.utc).date()
+
+
+def _value(v) -> str:
+    return str(getattr(v, "value", v))
+
+
+async def _trip(db: AsyncSession, tenant_id: int, trip_id: int) -> Trip:
+    trip = await db.scalar(select(Trip).where(Trip.tenant_id == tenant_id, Trip.id == trip_id))
+    if trip is None:
+        raise _refuse(404, "TRIP_NOT_FOUND", "Trip not found")
+    return trip
+
+
+async def trip_work(db: AsyncSession, tenant_id: int, trip_id: int) -> dict:
+    trip = await _trip(db, tenant_id, trip_id)
+    miles = (await db.scalars(
+        select(TripMiles).where(TripMiles.tenant_id == tenant_id, TripMiles.trip_id == trip_id, TripMiles.voided_at.is_(None))
+        .order_by(TripMiles.id))).all()
+    hours = (await db.scalars(
+        select(WorkHours).where(WorkHours.tenant_id == tenant_id, WorkHours.trip_id == trip_id, WorkHours.voided_at.is_(None))
+        .order_by(WorkHours.id))).all()
+    loads = (await db.execute(
+        select(Load.id, Load.load_number).join(TripLoad, (TripLoad.load_id == Load.id) & (TripLoad.tenant_id == Load.tenant_id))
+        .where(TripLoad.tenant_id == tenant_id, TripLoad.trip_id == trip_id).distinct().order_by(Load.id))).all()
+    return {
+        "trip_id": trip.id,
+        "trip_number": trip.trip_number,
+        "loads": [{"id": i, "load_number": n} for i, n in loads],
+        "miles": [
+            {"id": m.id, "load_id": m.load_id, "movement": m.movement, "miles": m.miles, "origin": m.origin,
+             "destination": m.destination, "source": m.source, "is_sample": m.is_sample, "provenance": m.provenance}
+            for m in miles
+        ],
+        "hours": [
+            {"id": h.id, "started_at": h.started_at, "ended_at": h.ended_at, "source": h.source,
+             "is_sample": h.is_sample, "provenance": h.provenance}
+            for h in hours
+        ],
+    }
+
+
+async def add_miles(db: AsyncSession, tenant_id: int, trip_id: int, *, load_id: int | None, movement: str,
+                    miles: Decimal, origin: str, destination: str, is_sample: bool, provenance: str,
+                    actor: int | None) -> None:
+    await _trip(db, tenant_id, trip_id)
+    if movement == "loaded" and load_id is None:
+        raise _refuse(422, "LOAD_REQUIRED", "Loaded miles need the Load")
+    if load_id is not None:
+        member = await db.scalar(select(TripLoad.id).where(
+            TripLoad.tenant_id == tenant_id, TripLoad.trip_id == trip_id, TripLoad.load_id == load_id).limit(1))
+        if member is None:
+            raise _refuse(422, "LOAD_NOT_ON_TRIP", "That Load was never on this Trip")
+    db.add(TripMiles(
+        tenant_id=tenant_id, trip_id=trip_id, load_id=load_id, movement=movement, miles=miles, origin=origin,
+        destination=destination, source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor))
+    await db.flush()
+
+
+async def add_hours(db: AsyncSession, tenant_id: int, trip_id: int, *, started_at: datetime, ended_at: datetime,
+                    is_sample: bool, provenance: str, actor: int | None) -> None:
+    trip = await _trip(db, tenant_id, trip_id)
+    if trip.person_id is None:
+        raise _refuse(422, "TRIP_HAS_NO_PERSON", "Nobody is assigned to this Trip")
+    if ended_at <= started_at:
+        raise _refuse(422, "BAD_TIME_RANGE", "End must be after start")
+    overlap = await db.scalar(select(WorkHours.id).where(
+        WorkHours.tenant_id == tenant_id, WorkHours.person_id == trip.person_id, WorkHours.voided_at.is_(None),
+        WorkHours.started_at < ended_at, WorkHours.ended_at > started_at).limit(1))
+    if overlap is not None:
+        raise _refuse(409, "HOURS_OVERLAP", "These hours overlap hours already recorded for this Person")
+    db.add(WorkHours(
+        tenant_id=tenant_id, person_id=trip.person_id, trip_id=trip_id, started_at=started_at, ended_at=ended_at,
+        source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor))
+    await db.flush()
+
+
+async def void_work(db: AsyncSession, tenant_id: int, model: type[TripMiles] | type[WorkHours], row_id: int) -> None:
+    """Take a wrong miles/hours entry out of use. Refused while a statement uses it."""
+    row = await db.scalar(select(model).where(model.tenant_id == tenant_id, model.id == row_id))
+    if row is None:
+        raise _refuse(404, "RECORD_NOT_FOUND", "Record not found")
+    module = "trip_miles" if model is TripMiles else "work_hours"
+    used = await db.scalar(select(PayStatementLine.id).where(
+        PayStatementLine.tenant_id == tenant_id, PayStatementLine.source_module == module,
+        PayStatementLine.source_id == row_id, PayStatementLine.voided_at.is_(None)).limit(1))
+    if used is not None:
+        raise _refuse(409, "RECORD_ON_STATEMENT", "A pay statement uses this record; void the pay run first")
+    row.voided_at = datetime.now(timezone.utc)
+    await db.flush()
+
+
+async def pod_reviews(db: AsyncSession, tenant_id: int, load_id: int) -> list[dict]:
+    rows = (await db.scalars(select(LoadPodReview).where(
+        LoadPodReview.tenant_id == tenant_id, LoadPodReview.load_id == load_id).order_by(LoadPodReview.id))).all()
+    return [{"id": r.id, "pod_evidence_id": r.pod_evidence_id, "decision": r.decision, "note": r.note,
+             "reviewed_at": r.reviewed_at} for r in rows]
+
+
+async def add_pod_review(db: AsyncSession, tenant_id: int, load_id: int, pod_id: int, *, decision: str,
+                         note: str | None, actor: int | None) -> None:
+    evidence = await db.scalar(select(LoadPodEvidence.id).where(
+        LoadPodEvidence.tenant_id == tenant_id, LoadPodEvidence.load_id == load_id, LoadPodEvidence.id == pod_id))
+    if evidence is None:
+        raise _refuse(404, "POD_NOT_FOUND", "POD evidence not found")
+    db.add(LoadPodReview(
+        tenant_id=tenant_id, load_id=load_id, pod_evidence_id=pod_id, decision=decision, note=note, reviewed_by=actor))
+    await db.flush()
+
+
+async def _pod_cleared_loads(db: AsyncSession, tenant_id: int) -> set[int]:
+    """A Load is cleared when the latest decision on any of its POD files is 'cleared'."""
+    rows = (await db.execute(select(LoadPodReview.load_id, LoadPodReview.pod_evidence_id, LoadPodReview.decision)
+                             .where(LoadPodReview.tenant_id == tenant_id).order_by(LoadPodReview.id))).all()
+    latest = {(load_id, pod_id): decision for load_id, pod_id, decision in rows}
+    return {load_id for (load_id, _), decision in latest.items() if decision == "cleared"}
+
+
+def _covers(row, at: datetime) -> bool:
+    return row.effective_from <= at and (row.effective_to is None or at < row.effective_to)
+
+
+async def _owned_truck_matcher(db: AsyncSession, tenant_id: int, person_id: int):
+    """Resolve a source row's unit or plate to a truck this Person owned on that date (Fleet history only)."""
+    units = (await db.scalars(select(TruckUnitNumberHistory).where(TruckUnitNumberHistory.tenant_id == tenant_id))).all()
+    owners = (await db.scalars(select(TruckOwnershipHistory).where(TruckOwnershipHistory.tenant_id == tenant_id))).all()
+    trucks = (await db.scalars(select(Truck).where(Truck.tenant_id == tenant_id))).all()
+
+    def owned(truck_id: int, on: date) -> bool:
+        at = datetime.combine(on, time.max, tzinfo=timezone.utc)
+        return any(o.truck_id == truck_id and o.owner_person_id == person_id and _covers(o, at) for o in owners)
+
+    def by_unit(unit: str | None, on: date) -> bool:
+        at = datetime.combine(on, time.max, tzinfo=timezone.utc)
+        wanted = (unit or "").strip().upper()
+        return any(u.unit_number.strip().upper() == wanted and _covers(u, at) and owned(u.truck_id, on) for u in units)
+
+    def by_plate(truck_id: int | None, plate: str | None, on: date) -> bool:
+        if truck_id is not None:
+            return owned(truck_id, on)
+        wanted = (plate or "").strip().upper()
+        return bool(wanted) and any((t.plate_number or "").strip().upper() == wanted and owned(t.id, on) for t in trucks)
+
+    return by_unit, by_plate
+
+
+async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date, period_end: date,
+                         actor: int | None) -> int:
+    if period_end < period_start:
+        raise _refuse(422, "BAD_PERIOD", "Period end is before period start")
+    first = datetime.combine(period_start, time.min, tzinfo=timezone.utc)
+    last = datetime.combine(period_end, time.max, tzinfo=timezone.utc)
+
+    trips = (await db.scalars(select(Trip).where(
+        Trip.tenant_id == tenant_id, func.lower(Trip.status) == "completed", Trip.person_id.is_not(None),
+        Trip.completed_at >= first, Trip.completed_at <= last).order_by(Trip.id))).all()
+    if not trips:
+        raise _refuse(422, "NOTHING_TO_PAY", "No completed Trips in this period")
+
+    applied = set((await db.execute(select(PayStatementLine.source_module, PayStatementLine.source_id).where(
+        PayStatementLine.tenant_id == tenant_id, PayStatementLine.voided_at.is_(None)))).all())
+    cleared = await _pod_cleared_loads(db, tenant_id)
+    load_numbers = dict((await db.execute(select(Load.id, Load.load_number).where(Load.tenant_id == tenant_id))).all())
+
+    run = PayRun(tenant_id=tenant_id, period_start=period_start, period_end=period_end, created_by=actor)
+    db.add(run)
+    await db.flush()
+    names = {
+        i: f"{first_name} {last_name}" for i, first_name, last_name in (await db.execute(
+            select(Person.id, Person.first_name, Person.last_name).where(Person.tenant_id == tenant_id))).all()
+    }
+
+    # A refusal below raises, so the request's transaction keeps no partial run.
+    for person_id in sorted({t.person_id for t in trips}):
+        who = f"{names.get(person_id, 'Person')} (Person {person_id})"
+        mine = [t for t in trips if t.person_id == person_id]
+        payee = await db.scalar(select(Payee).where(Payee.tenant_id == tenant_id, Payee.person_id == person_id))
+        versions = [] if payee is None else (await db.scalars(select(CompensationProfile).where(
+            CompensationProfile.tenant_id == tenant_id, CompensationProfile.payee_id == payee.id))).all()
+        if not versions:
+            raise _refuse(422, "NO_AGREEMENT", f"No draft: {who} completed a Trip but has no pay agreement")
+        number = {t.id: t.trip_number for t in mine}
+
+        miles_rows = (await db.scalars(select(TripMiles).where(
+            TripMiles.tenant_id == tenant_id, TripMiles.trip_id.in_(number), TripMiles.voided_at.is_(None))
+            .order_by(TripMiles.id))).all()
+        hours_rows = (await db.scalars(select(WorkHours).where(
+            WorkHours.tenant_id == tenant_id, WorkHours.person_id == person_id, WorkHours.voided_at.is_(None),
+            WorkHours.ended_at >= first, WorkHours.ended_at <= last).order_by(WorkHours.started_at))).all()
+
+        # Work dates (UTC). Miles carry no date of their own, so their Trip's assignment and completion bound them.
+        work: list[tuple[str, date]] = []
+        for t in mine:
+            if t.assigned_at is None:
+                raise _refuse(422, "WORK_DATE_UNKNOWN", f"No draft: {who}, Trip {t.trip_number} has no assignment time")
+            work += [(f"Trip {t.trip_number}", _utc_date(at)) for at in (t.assigned_at, t.completed_at)]
+        for h in hours_rows:
+            work += [(f"work hours #{h.id}", _utc_date(at)) for at in (h.started_at, h.ended_at)]
+        try:
+            agreement = pay_calc.agreement_for_work_dates(
+                [pay_calc.Agreement(v.id, v.effective_from, v.effective_to) for v in versions], work)
+        except ValueError as exc:
+            raise _refuse(422, "AGREEMENT_NOT_APPLICABLE", f"No draft: {who}, {exc}") from exc
+        profile = next(v for v in versions if v.id == agreement.id)
+        worker_type, method = _value(profile.worker_type_snapshot), _value(profile.gross_calc_type)
+        terms = pay_calc.Terms(
+            worker_type=worker_type, method=method, cpm_loaded=profile.cpm_loaded, cpm_empty=profile.cpm_empty,
+            hourly_rate=profile.hourly_rate)
+
+        fuel: list[pay_calc.Charge] = []
+        tolls: list[pay_calc.Charge] = []
+        unlinked: list[str] = []
+        if worker_type == pay_calc.OWNER_OPERATOR:
+            by_unit, by_plate = await _owned_truck_matcher(db, tenant_id, person_id)
+            # Today's Fleet record is only used to report a row that dated history does not link; it never deducts.
+            current = (await db.scalars(select(Truck).where(
+                Truck.tenant_id == tenant_id, Truck.owner_person_id == person_id))).all()
+            units = {(t.unit_number or "").strip().upper() for t in current}
+            plates = {(t.plate_number or "").strip().upper() for t in current} - {""}
+            for f in (await db.scalars(select(FuelTransaction).where(
+                    FuelTransaction.tenant_id == tenant_id, FuelTransaction.parsed_row_role == "TRANSACTION",
+                    FuelTransaction.review_status == "CONFIRMED", FuelTransaction.transaction_date >= period_start,
+                    FuelTransaction.transaction_date <= period_end).order_by(FuelTransaction.id))).all():
+                product = (f.product or "").upper()
+                if f.total_amount is None or not ("DIESEL" in product or "DEF" in product):
+                    continue
+                if ("fuel_transaction", f.id) in applied:
+                    continue
+                if by_unit(f.unit_number_snapshot, f.transaction_date):
+                    pricing = await get_current_oo_fuel_pricing(
+                        db, tenant_id=tenant_id, payee_id=payee.id,
+                        at=datetime.combine(f.transaction_date, time.max, tzinfo=timezone.utc))
+                    fuel.append(pay_calc.Charge(
+                        f.id, f"{f.product} {f.transaction_date} unit {f.unit_number_snapshot}", f.total_amount, f.currency,
+                        pricing[0].pricing_mode if pricing else None))
+                elif (f.unit_number_snapshot or "").strip().upper() in units:
+                    unlinked.append(f"Fuel record #{f.id}: Fleet history does not show ownership on that date; not deducted.")
+            for t in (await db.scalars(select(TollTransaction).where(
+                    TollTransaction.tenant_id == tenant_id, TollTransaction.transaction_date >= period_start,
+                    TollTransaction.transaction_date <= period_end).order_by(TollTransaction.id))).all():
+                if by_plate(t.truck_id, t.plate_number, t.transaction_date):
+                    tolls.append(pay_calc.Charge(
+                        t.id, f"Toll {t.transaction_date} {t.toll_agency_name or t.toll_agency_code or ''}".strip(),
+                        t.amount, t.currency))
+                elif (t.plate_number or "").strip().upper() in plates:
+                    unlinked.append(f"Toll record #{t.id}: Fleet history does not show ownership on that date; not deducted.")
+
+        result = pay_calc.build_statement(
+            terms,
+            trip_numbers=[t.trip_number for t in mine],
+            miles=[
+                pay_calc.Miles(m.id, number[m.trip_id], load_numbers.get(m.load_id), m.movement, m.miles,
+                               m.is_sample, m.load_id in cleared)
+                for m in miles_rows
+            ],
+            hours=[
+                pay_calc.Hours(h.id, number.get(h.trip_id), h.started_at, h.ended_at, h.is_sample)
+                for h in hours_rows
+            ],
+            fuel=fuel,
+            tolls=tolls,
+        )
+        statement = PayStatement(
+            tenant_id=tenant_id, pay_run_id=run.id, person_id=person_id, payee_id=payee.id,
+            compensation_profile_id=profile.id,
+            terms={
+                "worker_type": worker_type, "method": method, "effective_from": profile.effective_from.isoformat(),
+                "cpm_loaded": None if profile.cpm_loaded is None else str(profile.cpm_loaded),
+                "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),
+                "hourly_rate": None if profile.hourly_rate is None else str(profile.hourly_rate),
+                "effective_to": None if profile.effective_to is None else profile.effective_to.isoformat(),
+            },
+            blockers=result.blockers + unlinked,
+            settlement_status=result.settlement_status,
+            settlement_reason=result.settlement_reason,
+        )
+        db.add(statement)
+        await db.flush()
+        for line in result.lines:
+            if (line.source_module, line.source_id) in applied:
+                continue  # already on another run that was not voided
+            db.add(PayStatementLine(tenant_id=tenant_id, statement_id=statement.id, **vars(line)))
+        await db.flush()
+
+    return run.id
+
+
+async def list_pay_runs(db: AsyncSession, tenant_id: int) -> list[dict]:
+    runs = (await db.scalars(select(PayRun).where(PayRun.tenant_id == tenant_id).order_by(PayRun.id.desc()))).all()
+    return [{"id": r.id, "period_start": r.period_start, "period_end": r.period_end, "voided": r.voided_at is not None}
+            for r in runs]
+
+
+async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
+    run = await db.scalar(select(PayRun).where(PayRun.tenant_id == tenant_id, PayRun.id == run_id))
+    if run is None:
+        raise _refuse(404, "PAY_RUN_NOT_FOUND", "Pay run not found")
+    rows = (await db.execute(
+        select(PayStatement, Person.first_name, Person.last_name)
+        .join(Person, (Person.id == PayStatement.person_id) & (Person.tenant_id == PayStatement.tenant_id))
+        .where(PayStatement.tenant_id == tenant_id, PayStatement.pay_run_id == run_id).order_by(PayStatement.id))).all()
+    statements = []
+    for statement, first_name, last_name in rows:
+        lines = (await db.scalars(select(PayStatementLine).where(
+            PayStatementLine.tenant_id == tenant_id, PayStatementLine.statement_id == statement.id)
+            .order_by(PayStatementLine.kind.desc(), PayStatementLine.id))).all()
+        statements.append({
+            "id": statement.id,
+            "person_id": statement.person_id,
+            "name": f"{first_name} {last_name}",
+            "terms": statement.terms,
+            "settlement_status": statement.settlement_status,
+            "settlement_reason": statement.settlement_reason,
+            "blockers": statement.blockers,
+            "lines": [
+                {"kind": x.kind, "source_module": x.source_module, "source_id": x.source_id,
+                 "description": x.description, "quantity": x.quantity, "rate": x.rate, "amount": x.amount,
+                 "currency": x.currency, "is_sample": x.is_sample}
+                for x in lines
+            ],
+            "totals": pay_calc.totals_by_currency([(x.kind, x.currency, x.amount) for x in lines]),
+        })
+    return {"id": run.id, "period_start": run.period_start, "period_end": run.period_end,
+            "voided": run.voided_at is not None, "status": "draft", "statements": statements}
+
+
+async def void_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> None:
+    """Keep the run and its lines as history; release the source records for a new run."""
+    run = await db.scalar(select(PayRun).where(PayRun.tenant_id == tenant_id, PayRun.id == run_id).with_for_update())
+    if run is None:
+        raise _refuse(404, "PAY_RUN_NOT_FOUND", "Pay run not found")
+    if run.voided_at is not None:
+        return
+    now = datetime.now(timezone.utc)
+    run.voided_at = now
+    lines = (await db.scalars(
+        select(PayStatementLine).join(
+            PayStatement, (PayStatement.id == PayStatementLine.statement_id)
+            & (PayStatement.tenant_id == PayStatementLine.tenant_id))
+        .where(PayStatement.tenant_id == tenant_id, PayStatement.pay_run_id == run_id))).all()
+    for line in lines:
+        line.voided_at = now
+    await db.flush()

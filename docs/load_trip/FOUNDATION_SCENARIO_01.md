@@ -115,6 +115,75 @@ Alex (Person 130): hourly 25.00, weekly. Blair (Person 131): per mile 1.50 loade
 
 Plus application code only: link fuel and toll rows to truck and responsible payee; miles and hours entry; pay run screen and statement.
 
+## Miles, hours, POD review and draft pay runs: written 2026-12-04
+
+Verified before commit (2026-12-04): pay, migration-graph, authz and toll tests passed except `test_authz_route_inventory.py::test_unmapped_routes_are_explicit_and_new_writes_fail`, which also fails without these changes; throwaway migration tests passed; 201 web tests and the web build passed; `tsc` errors exist but none in files changed here.
+
+Owner approved the additive migrations (instruction file `2026-12-04-scenario-01-schema-approved.md`, uncommitted on `main`). The proposals above are superseded where this section differs.
+
+**Built:** migration `py01_scenario_pay` (six new tables, nothing existing changed); `app/models/pay.py`; `app/services/pay_calc.py` and `pay_runs.py`; `app/routers/pay.py` (tenant admin only); route bindings; migration pins; `tests/test_pay_calc.py`; web: miles/hours on the Trip screen, POD review on the Load Workspace, `/payroll` draft runs.
+
+**Rules the pay run applies** (Payroll MASTER; a missing term is reported on the statement, never defaulted):
+
+- Pays only by the agreement's method (per mile or hourly). Customer rate is not used for either.
+- Source of a line: `trip_miles`, `work_hours` or `fuel_transaction` id. One source can be on only one run that is not voided.
+- Owner-operator loaded and Load-linked empty miles wait for a cleared POD.
+- Fuel is deducted only from the owner-operator, only with the Pump price option, only when dated Fleet history links unit to owner. Fuel rows are read, not changed.
+- Tolls are listed as open items and not deducted (payer never recorded).
+- Currencies are never netted; pay currency is not recorded.
+- Every statement is a draft marked not for payment. There is no finalize and no payment.
+- The agreement is chosen by work date (UTC): each Trip's assignment and completion dates and each hours entry's start and end dates. Miles have no date of their own, so the Trip's dates bound them. If a date has no agreement, the dates fall under more than one, a Trip has no assignment time, or a Person has no agreement, **the whole draft run is refused** with the reason. Splitting pay across agreements is not built.
+- The fuel option is the one in force on each fuel transaction's date (end of day, UTC).
+- Settlement: every owner-operator statement is stored `blocked`; a cleared POD does not change it, and nothing can lift it until an authoritative company-payment record is built. Employee drafts are `not_evaluated`. There is no `eligible` value and no simulated broker payment. Totals are calculated, not payable.
+
+**Not built:** finalize; commission (%) method; overtime, source deductions, vacation; toll deduction; Google miles; dispatch clock; broker-payment record. Fuel/toll rows still carry no `truck_id`; the link is resolved at pay time.
+
+**Demo sample inputs to type after deployment** (tick "Demo sample"; provenance `Scenario 01 synthetic value, not measured`):
+
+| Trip | Entry | Sample |
+|---|---|---|
+| DM10023 | hours | 2026-12-04 08:00 to 11:00 |
+| DM10024 | loaded miles, Dec-26-0004, Toronto Yard to Boston | 550 |
+| DM10025 | empty miles, Dec-26-0005, Boston to Albany | 170 |
+| DM10025 | loaded miles, Dec-26-0005, Albany to Toronto Yard | 290 |
+| DM10026 | hours | 2026-12-04 12:00 to 14:00 |
+
+Then clear both PODs and create a run for 2026-12-04 to 2026-12-04. The $25 / $1.50 / $1.20 rates on file are placeholders, **not approved pay terms**.
+
+### Review, test, release (from `/home/admin/trucking_erp_foundation`)
+
+```bash
+git status && git diff
+tools/run_tests.sh tests/test_pay_calc.py tests/test_tenant_single_line_migration_graph.py tests/test_authz_route_coverage_guard.py tests/test_authz_route_inventory.py tests/test_authz_route_gate.py tests/test_authz_matrix.py tests/test_toll_process.py -q
+tools/run_tests.sh --throwaway tests/test_audit_no_truncate_migration.py -q   # builds the schema from empty, includes py01
+ln -s /home/admin/trucking_erp/apps/web/node_modules apps/web/node_modules
+(cd apps/web && npx tsc --noEmit -p . && npx vitest run TopNav LoadWorkspace LoadPodEvidence TripWorkspace && npm run build)
+rm apps/web/node_modules
+```
+
+Not covered by any test yet: `pay_runs.py` database queries, the routes, the three screens, and migration downgrade.
+
+Release only after the above passes and the changes are committed:
+
+```bash
+SHA=$(git rev-parse --short=8 HEAD); df -h /
+docker exec truckerp-postgres pg_dump -U postgres -Fc tenant_demo > ~/f01/tenant_demo_before_py01.dump
+docker tag trucking_erp-truckerp-api:latest trucking_erp-truckerp-api:rollback-before-py01
+docker tag trucking_erp-truckerp-nginx:latest trucking_erp-truckerp-nginx:rollback-before-py01
+docker build --target prod --build-arg TRUCKERP_APP_GIT_SHA=$SHA -t trucking_erp-truckerp-api:foundation-$SHA .
+docker build -f infra/nginx/Dockerfile -t trucking_erp-truckerp-nginx:foundation-$SHA .   # needs apps/web/dist from the build above
+docker tag trucking_erp-truckerp-api:foundation-$SHA trucking_erp-truckerp-api:latest
+docker tag trucking_erp-truckerp-nginx:foundation-$SHA trucking_erp-truckerp-nginx:latest
+(cd /home/admin/trucking_erp && docker compose up -d --no-deps --no-build truckerp-api truckerp-nginx)
+# confirm the URL is tenant_demo (database name only), then migrate
+docker exec truckerp-api bash -c 'set -a; . /run/secrets/truckerp.env; set +a; echo "${ALEMBIC_TENANT_DATABASE_URL##*/}"'
+docker exec truckerp-api bash -c 'set -a; . /run/secrets/truckerp.env; set +a; cd /app && bash scripts/tenant_upgrade_revision.sh py01_scenario_pay'
+docker image prune -f
+curl -sk --resolve demo.truckerp.me:443:127.0.0.1 https://demo.truckerp.me/api/v1/health
+```
+
+Rollback: tag the `rollback-before-py01` images as `:latest` and run the same `docker compose up`. Leave the new tables in place (the old code ignores them); a downgrade drops data and needs the owner.
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.

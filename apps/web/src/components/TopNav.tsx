@@ -27,6 +27,7 @@ const fleetLinks = [
 export const financeLinks = [
   { label: "Fuel", to: OPS.FUEL },
   { label: "Tolls", to: OPS.TOLLS },
+  { label: "Pay runs", to: "/payroll" },
 ];
 
 export const settingsGroups = [
@@ -80,6 +81,7 @@ function usePageLabel(): string {
   if (pathname === OPS.FUEL || pathname === `${OPS.FUEL}/`) return "Fuel";
   if (pathname.startsWith("/fuel")) return "Fuel";
   if (pathname.startsWith("/tolls")) return "Tolls";
+  if (pathname.startsWith("/payroll")) return "Pay runs";
   if (pathname.startsWith("/admin/onboarding")) return "Onboarding Settings";
   if (pathname.startsWith("/admin/documents")) return "Document Rules";
   if (pathname.startsWith("/profile")) return "My Profile";

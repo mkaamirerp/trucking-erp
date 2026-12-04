@@ -10,6 +10,7 @@ import Button from "@/components/Button";
 import OperatorLoadStatusChip from "@/components/OperatorLoadStatusChip";
 import FollowUpDispatchDialog from "@/components/FollowUpDispatchDialog";
 import LoadPodEvidencePanel from "@/pages/trip-container/LoadPodEvidencePanel";
+import PodReviewPanel from "@/components/pay/PodReviewPanel";
 import {
   addLoadNote,
   confirmLoadDocumentSnapshot,
@@ -3571,6 +3572,9 @@ function LoadWorkspacePage() {
           {workspaceMode === "detail" && load ? (
             <section className="mt-2.5">
               <LoadPodEvidencePanel loadId={load.id} />
+              <div className="mt-1">
+                <PodReviewPanel loadId={load.id} />
+              </div>
             </section>
           ) : null}
 
