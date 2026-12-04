@@ -16,3 +16,16 @@ def licence(side: str, name: str, number: str) -> bytes:
     buf = io.BytesIO()
     page.save(buf, "JPEG", quality=92)
     return buf.getvalue()
+
+
+def specimen(title: str, lines: list[str], fmt: str = "PDF") -> bytes:
+    """A plain one-page SPECIMEN document with real text drawn on it."""
+    page = Image.new("RGB", (1240, 1754), (255, 255, 255))
+    d = ImageDraw.Draw(page)
+    d.text((80, 60), "SPECIMEN - TEST ONLY", fill=(180, 0, 0), font=ImageFont.load_default(size=40))
+    d.text((80, 130), title, fill=(0, 0, 0), font=ImageFont.load_default(size=44))
+    for i, line in enumerate(lines):
+        d.text((80, 230 + i * 48), line, fill=(0, 0, 0), font=ImageFont.load_default(size=30))
+    buf = io.BytesIO()
+    page.save(buf, fmt, resolution=150)
+    return buf.getvalue()

@@ -3,7 +3,7 @@ import json, os, urllib.request, uuid
 from http.cookiejar import CookieJar
 
 BASE = "http://127.0.0.1:8100"
-HOST = "pytest.truckerp.me"
+HOST = "pytest.localhost"
 
 
 class Client:

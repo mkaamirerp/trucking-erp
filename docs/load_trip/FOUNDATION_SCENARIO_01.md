@@ -16,6 +16,19 @@ Owner's instruction (verbatim copy at the end). **State 2026-12-04: phase 0 done
 - Inputs that come from outside services (parser output, Google miles) are captured once, labelled, and replayed, so a rerun gives the same result.
 - `CLAUDE.md` says tests run on the demo company; this one runs only in the isolated environment, as the scenario instruction requires.
 
+## Progress on Demo (owner 2026-12-04: the scenario runs on demo.truckerp.me; replaces section 1)
+
+Done through the real screens by `scenario/ui_*.py` driving a headless browser. Demo runs the `main` build; nothing from this branch is deployed. Database rows not checked directly (screens only).
+
+| Stage | Result |
+|---|---|
+| Driver A TEST-Alex CityDriver | application 128, approved, person 130, company driver, city/local, hourly $25 **placeholder**, weekly |
+| Driver B TEST-Blair OwnerOperator | application 129, approved, person 131, owner operator, long haul, truck only, pump price and $1.50 / $1.20 per mile **placeholders**, weekly |
+| Trucks / trailers | TEST-101 (company), TEST-201 (owner: Driver B); TEST-T01, TEST-T02 |
+| Yard | **blocked**: no screen creates a terminal |
+
+Findings: invite link is `http://`; People page shows fuel card and E-ZPass "Not assigned · not available yet"; "+ Add person" frozen (invite works from Review).
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.
