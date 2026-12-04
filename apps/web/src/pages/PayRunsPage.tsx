@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import StatementRecords from "@/components/pay/StatementRecords";
 import { createPayRun, getPayRun, listPayRuns, voidPayRun, type PayRun, type PayRunSummary } from "@/payApi";
 
 const input = "rounded border border-[var(--trk-border)] bg-[var(--trk-surface)] px-2 py-1 text-sm text-[var(--trk-text)]";
@@ -61,6 +62,7 @@ export default function PayRunsPage() {
             <h2 className="text-sm font-semibold text-[var(--trk-text)]">
               Run {run.id} · {run.voided ? "VOIDED" : "DRAFT, NOT FOR PAYMENT"}
             </h2>
+            <button type="button" className={button} onClick={() => window.print()}>Print / save PDF</button>
             {run.voided ? null : (
               <button type="button" className={button} disabled={busy} onClick={() => void act(() => voidPayRun(run.id))}>Void run</button>
             )}
@@ -102,6 +104,7 @@ export default function PayRunsPage() {
                   {t.currency ?? "Currency not recorded"}: earnings {t.earnings}, deductions {t.deductions}
                 </p>
               ))}
+              <StatementRecords records={s.records} onError={setError} />
               <ul className="mt-2 list-disc pl-5 text-xs text-[var(--trk-danger)]">
                 {s.blockers.map((b) => <li key={b}>{b}</li>)}
               </ul>

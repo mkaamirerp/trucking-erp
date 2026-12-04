@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.fuel import FuelTransaction
+from app.models.fuel import FuelSourceBatch, FuelTransaction
 from app.models.load import Load
 from app.models.load_pod_evidence import LoadPodEvidence
 from app.models.pay import LoadPodReview, PayRun, PayStatement, PayStatementLine, TripMiles, WorkHours
@@ -150,6 +150,17 @@ def _covers(row, at: datetime) -> bool:
     return row.effective_from <= at and (row.effective_to is None or at < row.effective_to)
 
 
+def _trucks_with_unit(units, unit: str | None, on: date) -> set[int]:
+    start = datetime.combine(on, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(on, time.max, tzinfo=timezone.utc)
+    wanted = (unit or "").strip().upper()
+    return {
+        u.truck_id for u in units
+        if u.unit_number.strip().upper() == wanted and u.effective_from <= end
+        and (u.effective_to is None or u.effective_to > start)
+    }
+
+
 async def _owned_truck_matcher(db: AsyncSession, tenant_id: int, person_id: int):
     """Resolve a source row's unit or plate to a truck this Person owned on that date (Fleet history only)."""
     units = (await db.scalars(select(TruckUnitNumberHistory).where(TruckUnitNumberHistory.tenant_id == tenant_id))).all()
@@ -161,9 +172,8 @@ async def _owned_truck_matcher(db: AsyncSession, tenant_id: int, person_id: int)
         return any(o.truck_id == truck_id and o.owner_person_id == person_id and _covers(o, at) for o in owners)
 
     def by_unit(unit: str | None, on: date) -> bool:
-        at = datetime.combine(on, time.max, tzinfo=timezone.utc)
-        wanted = (unit or "").strip().upper()
-        return any(u.unit_number.strip().upper() == wanted and _covers(u, at) and owned(u.truck_id, on) for u in units)
+        held = _trucks_with_unit(units, unit, on)
+        return len(held) == 1 and owned(next(iter(held)), on)
 
     def by_plate(truck_id: int | None, plate: str | None, on: date) -> bool:
         if truck_id is not None:
@@ -251,8 +261,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                     FuelTransaction.tenant_id == tenant_id, FuelTransaction.parsed_row_role == "TRANSACTION",
                     FuelTransaction.review_status == "CONFIRMED", FuelTransaction.transaction_date >= period_start,
                     FuelTransaction.transaction_date <= period_end).order_by(FuelTransaction.id))).all():
-                product = (f.product or "").upper()
-                if f.total_amount is None or not ("DIESEL" in product or "DEF" in product):
+                if f.total_amount is None or not pay_calc.is_fuel_product(f.source_vendor, f.product):
                     continue
                 if ("fuel_transaction", f.id) in applied:
                     continue
@@ -260,8 +269,9 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                     pricing = await get_current_oo_fuel_pricing(
                         db, tenant_id=tenant_id, payee_id=payee.id,
                         at=datetime.combine(f.transaction_date, time.max, tzinfo=timezone.utc))
+                    amount, basis = pay_calc.pump_amount(f.total_amount, f.retail_amount, f.quantity)
                     fuel.append(pay_calc.Charge(
-                        f.id, f"{f.product} {f.transaction_date} unit {f.unit_number_snapshot}", f.total_amount, f.currency,
+                        f.id, f"{f.product} {f.transaction_date} unit {f.unit_number_snapshot} ({basis})", amount, f.currency,
                         pricing[0].pricing_mode if pricing else None))
                 elif (f.unit_number_snapshot or "").strip().upper() in units:
                     unlinked.append(f"Fuel record #{f.id}: Fleet history does not show ownership on that date; not deducted.")
@@ -315,6 +325,63 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
     return run.id
 
 
+async def _person_records(db: AsyncSession, tenant_id: int, person_id: int, run: PayRun) -> dict:
+    """Trips, fuel and tolls of one Person in the run's period, including what the company pays."""
+    first = datetime.combine(run.period_start, time.min, tzinfo=timezone.utc)
+    last = datetime.combine(run.period_end, time.max, tzinfo=timezone.utc)
+    trips = (await db.scalars(select(Trip).where(
+        Trip.tenant_id == tenant_id, Trip.person_id == person_id, func.lower(Trip.status) == "completed",
+        Trip.completed_at >= first, Trip.completed_at <= last).order_by(Trip.id))).all()
+    trip_rows = []
+    for t in trips:
+        work = await trip_work(db, tenant_id, t.id)
+        pods = (await db.scalars(select(LoadPodEvidence).where(
+            LoadPodEvidence.tenant_id == tenant_id,
+            LoadPodEvidence.load_id.in_([x["id"] for x in work["loads"]])).order_by(LoadPodEvidence.id))).all()
+        trip_rows.append({
+            "trip_number": t.trip_number,
+            "loads": [x["load_number"] for x in work["loads"]],
+            "loaded_miles": sum((m["miles"] for m in work["miles"] if m["movement"] == "loaded"), Decimal("0")),
+            "empty_miles": sum((m["miles"] for m in work["miles"] if m["movement"] == "empty"), Decimal("0")),
+            "hours": pay_calc.money(sum(
+                (Decimal(int((h["ended_at"] - h["started_at"]).total_seconds())) / 3600 for h in work["hours"]),
+                Decimal("0"))),
+            "pods": [{"load_id": p.load_id, "pod_id": p.id, "name": p.original_filename} for p in pods],
+        })
+
+    units = (await db.scalars(select(TruckUnitNumberHistory).where(TruckUnitNumberHistory.tenant_id == tenant_id))).all()
+    trucks = (await db.scalars(select(Truck).where(Truck.tenant_id == tenant_id))).all()
+    mine = {t.truck_id for t in trips if t.truck_id} | {t.id for t in trucks if t.owner_person_id == person_id}
+    plates = {(t.plate_number or "").strip().upper() for t in trucks if t.id in mine} - {""}
+
+    fuel = []
+    for f, batch_ref, vendor in (await db.execute(
+            select(FuelTransaction, FuelSourceBatch.source_import_ref, FuelSourceBatch.provider_code)
+            .join(FuelSourceBatch, (FuelSourceBatch.id == FuelTransaction.batch_id)
+                  & (FuelSourceBatch.tenant_id == FuelTransaction.tenant_id))
+            .where(FuelTransaction.tenant_id == tenant_id, FuelTransaction.parsed_row_role == "TRANSACTION",
+                   FuelTransaction.transaction_date >= run.period_start,
+                   FuelTransaction.transaction_date <= run.period_end)
+            .order_by(FuelTransaction.transaction_date, FuelTransaction.id))).all():
+        if not (_trucks_with_unit(units, f.unit_number_snapshot, f.transaction_date) & mine):
+            continue
+        fuel.append({
+            "id": f.id, "date": f.transaction_date, "unit": f.unit_number_snapshot, "product": f.product,
+            "site": f.site_name, "quantity": f.quantity, "amount": f.total_amount, "currency": f.currency,
+            "bvd_import_id": batch_ref if vendor == "BVD" else None,
+        })
+    tolls = [
+        {"id": t.id, "date": t.transaction_date, "agency": t.toll_agency_name or t.toll_agency_code,
+         "plate": t.plate_number, "amount": t.amount, "currency": t.currency}
+        for t in (await db.scalars(select(TollTransaction).where(
+            TollTransaction.tenant_id == tenant_id, TollTransaction.transaction_date >= run.period_start,
+            TollTransaction.transaction_date <= run.period_end)
+            .order_by(TollTransaction.transaction_date, TollTransaction.id))).all()
+        if (t.plate_number or "").strip().upper() in plates
+    ]
+    return {"trips": trip_rows, "fuel": fuel, "tolls": tolls}
+
+
 async def list_pay_runs(db: AsyncSession, tenant_id: int) -> list[dict]:
     runs = (await db.scalars(select(PayRun).where(PayRun.tenant_id == tenant_id).order_by(PayRun.id.desc()))).all()
     return [{"id": r.id, "period_start": r.period_start, "period_end": r.period_end, "voided": r.voided_at is not None}
@@ -348,6 +415,7 @@ async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
                  "currency": x.currency, "is_sample": x.is_sample}
                 for x in lines
             ],
+            "records": await _person_records(db, tenant_id, statement.person_id, run),
             "totals": pay_calc.totals_by_currency([(x.kind, x.currency, x.amount) for x in lines]),
         })
     return {"id": run.id, "period_start": run.period_start, "period_end": run.period_end,

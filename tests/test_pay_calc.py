@@ -121,3 +121,12 @@ def test_fuel_option_is_applied_per_transaction() -> None:
         Charge(6, "Diesel B", D("10"), "USD", None),
     ])
     assert [x.source_id for x in out.lines if x.source_module == "fuel_transaction"] == [5]
+
+
+def test_bvd_fuel_codes_and_pump_price() -> None:
+    from app.services.pay_calc import is_fuel_product, pump_amount
+
+    assert [c for c in ("TA", "TF", "DF", "S", "C", "O") if is_fuel_product("BVD", c)] == ["TA", "TF", "DF"]
+    assert is_fuel_product("MANUAL_ENTRY", "Diesel") and not is_fuel_product("MANUAL_ENTRY", "TA")
+    assert pump_amount(Decimal("554.24"), Decimal("4.1490"), Decimal("158.40"))[0] == Decimal("657.20")
+    assert pump_amount(Decimal("600"), None, None) == (Decimal("600.00"), "pump price")

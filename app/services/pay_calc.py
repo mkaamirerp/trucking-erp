@@ -123,6 +123,24 @@ class Result:
     blockers: list[str] = field(default_factory=list)
 
 
+#: BVD product codes for fuel (tractor, trailer, DEF). Scale, cash, oil and the rest are not fuel.
+BVD_FUEL_CODES = ("TA", "TF", "DF")
+
+
+def is_fuel_product(vendor: str | None, product: str | None) -> bool:
+    name = (product or "").strip().upper()
+    if (vendor or "").upper() == "BVD":
+        return name in BVD_FUEL_CODES
+    return "DIESEL" in name or "DEF" in name
+
+
+def pump_amount(total: Decimal, retail: Decimal | None, quantity: Decimal | None) -> tuple[Decimal, str]:
+    """Pump price is retail x quantity. A source with no retail price (manual entry) has only its total."""
+    if retail is None or quantity is None:
+        return money(total), "pump price"
+    return money(retail * quantity), f"pump price {retail:.4f} x {quantity:.2f}"
+
+
 def build_statement(
     terms: Terms,
     *,
@@ -185,7 +203,7 @@ def build_statement(
                 )
             else:
                 out.lines.append(
-                    Line("deduction", "fuel_transaction", f.id, f.description + " (pump price)", None, None,
+                    Line("deduction", "fuel_transaction", f.id, f.description, None, None,
                          money(f.amount), f.currency, None)
                 )
         for t in tolls:

@@ -35,6 +35,15 @@ def line_amounts(l, cur):
     return dict(qty=qty, pre=pre, rate=rate, disc=disc, hst=D("0.00"), final=pre)
 
 
+def line_out(c, y, cells):
+    """One text object per printed line, so text extraction reads a row as a line (as the real invoice does)."""
+    t = c.beginText()
+    for x, value, font, colour in cells:
+        t.setFont(font, 7 if font.startswith("Helvetica") else 10); t.setFillColor(colour)
+        t.setTextOrigin(x, y); t.textOut(f"{value} ")
+    c.drawText(t)
+
+
 class Doc:
     def __init__(self, path, inv, cur):
         self.c = canvas.Canvas(path, pagesize=(W, H)); self.inv = inv; self.cur = cur
@@ -46,8 +55,8 @@ class Doc:
         c.setFillColor(YEL); c.rect(34, H - 92, 470, 36, fill=1, stroke=0)
         c.setFillColor(white); c.setFont("Helvetica-Bold", 8)
         c.drawString(38, H - 66, "Invoice")
-        for t, x in [("Number", 38), ("Invoice Date", 115), ("Start Date", 205), ("End Date", 295), ("Due Date", 385)]:
-            c.drawString(x, H - 84, t)
+        line_out(c, H - 84, [(x, t, "Helvetica-Bold", white) for t, x in
+                             [("Number", 38), ("Invoice Date", 115), ("Start Date", 205), ("End Date", 295), ("Due Date", 385)]])
         c.setFillColor(TXT); c.setFont("Helvetica-Bold", 8); c.drawString(38, H - 106, inv["number"])
         c.setFont("Helvetica", 8)
         for (d, t), x in zip(inv["dates"], [115, 205, 295, 385]):
@@ -73,8 +82,7 @@ class Doc:
     def col_header(self):
         c = self.c; c.setFillColor(BLUE); c.rect(34, self.y - 14, W - 68, 14, fill=1, stroke=0)
         c.setFillColor(white); c.setFont("Helvetica-Bold", 7)
-        for t, x in COLS:
-            c.drawString(x + 2, self.y - 10, t)
+        line_out(c, self.y - 10, [(x + 2, t, "Helvetica-Bold", white) for t, x in COLS])
         self.y -= 14
 
     def row(self, vals, shade=False, bold_box=None):
@@ -83,13 +91,14 @@ class Doc:
             c.setFillColor(GREY); c.rect(34, self.y - 14, W - 68, 14, fill=1, stroke=0)
         if bold_box:
             c.setFillColor(BLUE); c.rect(X["Site Name"], self.y - 14, X["QTY"] - X["Site Name"], 14, fill=1, stroke=0)
-        for k, v in vals.items():
-            if v is None:
+        cells = []
+        for k, v in sorted(vals.items(), key=lambda kv: X[kv[0]]):
+            if v is None or v == "":
                 continue
             in_box = bold_box and k in ("Site Name", "Prov/ST")
-            c.setFillColor(white if in_box else TXT)
-            c.setFont("Helvetica-Bold" if (in_box or k == "Site Name" and v == "SUBTOTAL") else "Helvetica", 7)
-            c.drawString(X[k] + 2, self.y - 10, str(v))
+            font = "Helvetica-Bold" if (in_box or k == "Site Name" and v == "SUBTOTAL") else "Helvetica"
+            cells.append((X[k] + 2, v, font, white if in_box else TXT))
+        line_out(c, self.y - 10, cells)
         self.y -= 14
 
     def card(self, card_no, lines):
@@ -98,7 +107,7 @@ class Doc:
         c = self.c
         c.setFillColor(BLUE); c.rect(34, self.y - 16, 290, 16, fill=1, stroke=0)
         c.setFillColor(white); c.setFont("Helvetica", 10)
-        c.drawString(38, self.y - 12, "Transactions for card"); c.drawString(190, self.y - 12, card_no)
+        t = c.beginText(38, self.y - 12); t.textOut(f"Transactions for card {card_no}"); c.drawText(t)
         self.y -= 18; self.col_header()
         sums = {}
         for grp in lines:  # one purchase = list of product lines sharing an auth code
@@ -151,8 +160,7 @@ class Doc:
               ("QST", 660), ("DISC RATE", 740), ("DISC AMT", 890), ("FINAL AMOUNT", 1030), ("CUR", 1230)]
         c.setFillColor(BLUE); c.rect(34, self.y - 14, W - 68, 14, fill=1, stroke=0)
         c.setFillColor(white); c.setFont("Helvetica-Bold", 7)
-        for t, x in gx:
-            c.drawString(x + 2, self.y - 10, t)
+        line_out(c, self.y - 10, [(x + 2, t, "Helvetica-Bold", white) for t, x in gx])
         self.y -= 14
         z = dict(qty=D(0), pre=D(0), hst=D(0), disc=D(0), final=D(0))
         tot = dict(z)
@@ -160,8 +168,6 @@ class Doc:
             s = {k: sum((cs.get(p, z)[k] for cs in all_sums), D(0)) for k in z}
             c.setFillColor(BLUE); c.rect(34, self.y - 14, 162, 14, fill=1, stroke=0)
             c.setFillColor(GREY if i % 2 == 0 else white); c.rect(196, self.y - 14, W - 230, 14, fill=1, stroke=0)
-            c.setFillColor(white); c.setFont("Helvetica", 7); c.drawString(36, self.y - 10, p)
-            c.setFillColor(TXT)
             if p in ("TA", "TF", "DF"):
                 vals = [f2(s["qty"]), f2(s["pre"]), f2(s["hst"]), "0.00", "0.00", "0.00",
                         f2(s["disc"] / s["qty"]) if s["qty"] else "0.00", f2(s["disc"]), f2(s["final"]), cur]
@@ -170,17 +176,15 @@ class Doc:
             else:
                 vals = [None] * 8 + [f2(s["final"]), cur]
             tot["final"] += s["final"]
-            for (t, x), v in zip(gx[1:], vals):
-                if v is not None:
-                    c.drawString(x + 2, self.y - 10, v)
+            line_out(c, self.y - 10, [(36, p, "Helvetica", white)] + [
+                (x + 2, v, "Helvetica", TXT) for (_, x), v in zip(gx[1:], vals) if v is not None])
             self.y -= 14
         c.setFont("Helvetica-Bold", 7)
         vals = [f2(tot["qty"]), f2(tot["pre"]), f2(tot["hst"]), "0.00", "0.00", "0.00",
                 f2(tot["disc"] / tot["qty"]) if tot["qty"] else "0.00", f2(tot["disc"]), f2(tot["final"]), cur]
         c.setFillColor(GREY); c.rect(34, self.y - 14, W - 68, 14, fill=1, stroke=0); c.setFillColor(TXT)
-        c.drawString(36, self.y - 10, "Grand Total")
-        for (t, x), v in zip(gx[1:], vals):
-            c.drawString(x + 2, self.y - 10, v)
+        line_out(c, self.y - 10, [(36, "Grand Total", "Helvetica-Bold", TXT)] + [
+            (x + 2, v, "Helvetica-Bold", TXT) for (_, x), v in zip(gx[1:], vals)])
         self.y -= 50
         c.setFont("Helvetica-Bold", 7); c.drawString(34, self.y, "HST# 000000000RT0001"); c.drawString(34, self.y - 10, "QST# 0000000000TQ0001")
         c.setFont("Helvetica", 18); c.setFillColor(BLUE); c.drawString(880, self.y - 30, "Legend")
@@ -189,8 +193,8 @@ class Doc:
                                           ("S", "Scale"), ("C", "Cash"), ("AD", "Additive"), ("O", "Oil"), ("L", "Lubricant")]):
             c.setFillColor(BLUE); c.rect(880, ly - 14, 118, 14, fill=1, stroke=0)
             c.setFillColor(GREY if i % 2 else white); c.rect(998, ly - 14, 336, 14, fill=1, stroke=0)
-            c.setFillColor(white); c.setFont("Helvetica-Bold" if i == 0 else "Helvetica", 7); c.drawString(882, ly - 10, code)
-            c.setFillColor(TXT); c.drawString(1000, ly - 10, name); ly -= 14
+            font = "Helvetica-Bold" if i == 0 else "Helvetica"
+            line_out(c, ly - 10, [(882, code, font, white), (1000, name, font, TXT)]); ly -= 14
         return tot
 
     def finish(self, path):
@@ -233,7 +237,7 @@ US_CARDS = [("4237201", [
 
 CN_CARDS = [("4237101", [
     [P("A204811730", "TA", "ALEX", "101", "2026-12-03 06:15:44", "54228", "BOWMANVILLE", "BOWMANVILLE", "ON", "182.50", "2.1990", "2.1990")],
-    [P("A205390218", "TA", "ALEX", "101", "2026-12-07 05:40:10", "58073", "BVD NIAGARA", "Niagara on the Lake", "ON", "210.30", "2.2490", "2.2490")],
+    [P("A205390218", "TA", "ALEX", "101", "2026-12-07 05:40:10", "58073", "BVD NIAGARA", "Niagara", "ON", "210.30", "2.2490", "2.2490")],
 ])]
 
 if __name__ == "__main__":

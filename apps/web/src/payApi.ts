@@ -41,9 +41,43 @@ export type PayStatement = {
     is_sample: boolean | null;
   }[];
   totals: { currency: string | null; earnings: string; deductions: string }[];
+  records: {
+    trips: {
+      trip_number: string;
+      loads: string[];
+      loaded_miles: string;
+      empty_miles: string;
+      hours: string;
+      pods: { load_id: number; pod_id: number; name: string | null }[];
+    }[];
+    fuel: {
+      id: number;
+      date: string;
+      unit: string | null;
+      product: string | null;
+      site: string | null;
+      quantity: string | null;
+      amount: string | null;
+      currency: string | null;
+      bvd_import_id: string | null;
+    }[];
+    tolls: { id: number; date: string; agency: string | null; plate: string | null; amount: string; currency: string | null }[];
+  };
 };
 
 export type PayRun = PayRunSummary & { status: "draft"; statements: PayStatement[] };
+
+/** Open a source PDF (BVD invoice or POD) in a new tab. */
+export async function openSourcePdf(path: string) {
+  const tab = window.open("", "_blank");
+  const res = await fetchWithTenant(`${API_BASE}${path}`);
+  if (!res.ok) {
+    tab?.close();
+    throw new Error((await res.text()) || res.statusText);
+  }
+  const url = URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: "application/pdf" }));
+  if (tab) tab.location.href = url;
+}
 
 async function call<T>(path: string, body?: unknown, method = body === undefined ? "GET" : "POST"): Promise<T> {
   const res = await fetchWithTenant(`${API_BASE}${path}`, {
