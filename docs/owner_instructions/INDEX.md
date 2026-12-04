@@ -68,3 +68,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-pay-rules-and-dispatch-focus.md | payroll (business rule); discussion scope | DONE 2026-12-04 (docs only): Payroll MASTER. Current subject: Dispatch (freight movement, logic, custody), not compensation or HR. |
 | 2026-12-04-freight-after-pickup.md | dispatch, custody (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §12. Open: where freight awaiting another driver appears. Code NOT changed. |
 | 2026-12-04-basic-load-chain.md | loads, dispatch (business foundation) | DONE 2026-12-04 (docs only): Loads MASTER §1. UI questions parked (Unassigned/Onward display). Code NOT changed. |
+| 2026-12-04-pod-and-downstream.md | loads, dispatch, downstream (business rule) | DONE 2026-12-04 (docs only): Loads MASTER §11. Code NOT changed. |

@@ -807,6 +807,14 @@ Primary detail: Appendix C / E; §11.
 
 **Code today:** arrive/depart and unloading actions exist (unloading is not required by this rule). The server accepts an actual event time (`occurred_at`), but no screen sends it, and a recorded arrival or departure cannot be corrected (a second entry is ignored).
 
+### POD and what follows — owner 2026-12-04
+
+[Owner's words](../owner_instructions/2026-12-04-pod-and-downstream.md).
+
+1. Freight delivered. 2. POD received, by any channel (WhatsApp, email, photo, scan, paper at the office; no mandatory method). 3. Attached to the original Load. 4. **Dispatch reviews and approves it.** 5. The approved POD is available to authorized downstream departments.
+
+The Load then continues into two separate processes: **Payroll** (paying for the transportation work) and **Billing and Accounting** (collecting from the broker, direct customer or factoring company). Both refer to the same Load and operational records. **One POD, one authoritative source**, no copies per department; access follows permissions. Pay timing rules are in Payroll MASTER (company drivers do not wait for the POD).
+
 ## 11A. Operational continuity — partial delivery / rejection / yard return
 
 Do **not** reintroduce an obsolete Load operational status ladder. These are continuity rules only.
