@@ -276,6 +276,14 @@ These are **separate but reconcilable** truths.
 
 ---
 
+### Basic Load chain — owner 2026-12-04
+
+[Owner's words](../owner_instructions/2026-12-04-basic-load-chain.md). Broker gives Boston → Markham; Dispatch assigns Driver A, who picks up in Boston and drops the trailer at the Toronto yard (his work is complete); Dispatch assigns Driver B, who takes the trailer from the yard and delivers in Markham.
+
+One commercial Load; two drivers; the freight stays the company's responsibility throughout; Dispatch controls and tracks the whole movement; the Load's commercial pickup and delivery never change; **the commitment is fulfilled when the freight is delivered in Markham.** Settle the business chain, participants and responsibilities before screens, filters or buttons.
+
+---
+
 ## 2. Load ownership
 
 
