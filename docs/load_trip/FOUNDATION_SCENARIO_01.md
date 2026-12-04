@@ -192,6 +192,25 @@ Entered through the screens as the Demo owner login: 3 miles rows, 2 hours entri
 
 Seen: the DM10026 sample hours (12:00 to 14:00) are earlier than that Trip's recorded assignment (20:07 UTC); the hours form accepts this. The earlier sample fuel rows 55 and 56 have no quantity, unit price or site. The POD review screen has no note field.
 
+## Currency per currency (owner 2026-12-04, [words](../owner_instructions/2026-12-04-scenario-01-currency-per-currency.md))
+
+| # | Problem | State |
+|---|---|---|
+| 14 | Manual toll stored no currency: the draft had a column, Process did not copy it, the form had no field | **fixed, deployed**: CAD/USD required to validate and Process; stored on the transaction. Rows 1 and 2 (earlier samples) still have none |
+| 19 | Classification group totals, toll processed total and the processed-statement fallback total added currencies together | **fixed, deployed**: totals per currency |
+| 20 | BVD file holding USD and CAD is refused (`CURRENCY_MULTIPLE_WITHOUT_SPLIT`); Grand Total checks are single-currency | **open, needs a real file**: 972201 is all CN, 838710 all US; each has one Grand Total row with a CUR column, so neither shows how a mixed file prints totals |
+| 21 | Owner-operator fixed discount has no currency and no unit | reported below, **not changed** (owner decides) |
+| 22 | Toll PDF statements store no currency on transactions | open |
+| 23 | `fuel_reconciliation.sum_transaction_totals` adds all currencies when a provider control declares none | open |
+
+Manual fuel already required and stored a currency; no change. Draft pay-run toll notes now show the currency.
+
+Finding 21: with `FIXED_DISCOUNT` 0.05, the same number is subtracted per CAD litre and per USD gallon. CAD: 310.50 L at 1.689 charges 1.639/L = 508.9095 (pump 524.43). USD: 92.40 gal at 4.199 charges 4.149/gal = 383.3676 (pump 387.99). 0.05 per litre is about 0.19 per US gallon, so per volume the USD fill gets roughly a quarter of the discount, in a different currency. The draft pay run does not use it: it deducts pump price and refuses other options.
+
+Demo (release `b8e20ee4`, rollback images `rollback-before-currency`, no migration): sample fuel 57 (USD 387.99) and 58 (CAD 524.43) on TEST-201; tolls 3 (USD 18.75) and 4 (CAD 42.60) on TEST201; draft run 1 voided and a new draft created. Blair: fuel deductions USD 987.99 and CAD 524.43, not netted; four tolls listed, not deducted.
+
+Tests: 145 backend tests in the first run plus 53 after fixes (throwaway not needed: no database rows written by them); web build passed. `FuelRecentActivityInvoiceRow` test fails with and without these changes. Not proven: the mixed BVD file; a Fuel classification group with two currencies on Demo.
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.
