@@ -56,3 +56,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-highway-and-city-driver-trucks.md | dispatch, equipment (business rule) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §10. Code NOT changed. |
 | 2026-12-04-truck-at-onboarding-and-city-check-out.md | dispatch, equipment, onboarding (business rule) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §10. Code NOT changed. |
 | 2026-12-04-trailer-assigned-later.md | dispatch (business rule) | DONE 2026-12-04 (docs only): recorded in Loads MASTER §10. Code NOT changed. |
+| 2026-12-04-friday-city-pickup-then-highway.md | dispatch (business scenario) | RECORDED 2026-12-04 (docs only): noted in Loads MASTER §4. The §4 rule itself is NOT changed; awaiting owner approval. |

@@ -426,6 +426,8 @@ AND removed_at IS NULL
 
 Completing A does **NOT** automatically activate B.
 
+**Open conflict (2026-12-04):** the owner's [Friday scenario](../owner_instructions/2026-12-04-friday-city-pickup-then-highway.md) has a city pickup and a highway haul of the same Load on one day, with the highway driver scheduled before pickup. That needs two planned movements, which this section does not allow. The rule is unchanged until the owner approves a change.
+
 ### V1 cardinality per Trip
 
 A Trip **may** simultaneously have **many** ACTIVE TripLoad memberships (many Loads on one movement). This is required for LTL consolidation (see §13C).
