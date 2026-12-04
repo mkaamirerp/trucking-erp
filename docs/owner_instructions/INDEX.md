@@ -51,3 +51,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item13-login-guard-audit.md | Item 13 | DONE 2026-12-03 (1b9eac40). |
 | 2026-12-04-dispatch-investigation.md | dispatch (report only) | PARTIAL 2026-12-04: sections 1-7 reported; screenshots NOT DONE (owner: none for now); rest in part2. |
 | 2026-12-04-dispatch-investigation-part2.md | dispatch (report only) | DONE 2026-12-04: sections 8-10 and rename-sheet rows (docs/reports/ec2/2026-12-04-dispatch-investigation.md). Q2-Q6 await owner; Q7 on hold. |
+| 2026-12-04-agy-dispatch-ecosystem-investigation.md | dispatch ecosystem (report only) | IN PROGRESS 2026-12-04 (AGY): 29-section ecosystem investigation saved verbatim; plan & progress files initialized; awaiting plan review before Phase 1. |
