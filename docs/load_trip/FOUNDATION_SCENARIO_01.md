@@ -3,6 +3,19 @@
 Branch `foundation/scenario-01`, folder `/home/admin/trucking_erp_foundation`. Start commit `cfd92bb460e25ef1393c0cdf72a23d2bdeb6071a`. **Not to be merged into `main` without owner approval.**
 Owner's instruction (verbatim copy at the end). **State 2026-12-04: phase 0 done (branch, isolated environment, gap check). No application code changed. Waiting for owner go-ahead and inputs.**
 
+## 0. Acceptance principle (owner 2026-12-04, [words](../owner_instructions/2026-12-04-payroll-validates-scenario-01.md))
+
+- **Payroll is the end-to-end financial validation point.** The scenario passes only if both statements (company driver, owner-operator) are **correct** and **every amount traces to its authoritative source**.
+- Later scenarios come one at a time, **extend** this foundation (no redesign) and must keep everything already working.
+- **Scenario 01 becomes a permanent regression acceptance test.**
+
+**What this requires of the build (proposal):**
+- The scenario is a script that runs the whole chain through the application's own interfaces, from an empty database in the isolated environment, and can be run again at any time. No rows inserted behind the application's back.
+- Expected statement amounts are worked out by hand from the owner's rates and approved by the owner; the test compares against them to the cent.
+- Each statement line names its source record (Trip and miles or hours, fuel transaction, toll transaction, agreed term).
+- Inputs that come from outside services (parser output, Google miles) are captured once, labelled, and replayed, so a rerun gives the same result.
+- `CLAUDE.md` says tests run on the demo company; this one runs only in the isolated environment, as the scenario instruction requires.
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.
