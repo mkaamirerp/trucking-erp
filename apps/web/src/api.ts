@@ -1395,6 +1395,24 @@ export type TerminalOption = {
   is_active: boolean;
 };
 
+export type TerminalCreateInput = {
+  name: string;
+  street?: string;
+  city?: string;
+  state_or_province?: string;
+  postal_code?: string;
+  country?: string;
+};
+
+export async function createTerminal(input: TerminalCreateInput): Promise<TerminalOption> {
+  const res = await fetchWithTenant(`${API_BASE}/terminals`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  return handle<TerminalOption>(res);
+}
+
 /** Trip Workspace execution UI alias for terminal picker rows. */
 export type TerminalRow = TerminalOption;
 

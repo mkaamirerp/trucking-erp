@@ -153,6 +153,23 @@ def _parse_stop_id(raw: Any, field: str) -> int | None:
     return _parse_optional_id(raw, field)
 
 
+_COUNTRY_CODES = {
+    "canada": "CA", "usa": "US", "u.s.a.": "US", "u.s.": "US", "united states": "US",
+    "united states of america": "US", "mexico": "MX",
+}
+
+
+def _country_code(raw: Any, field: str) -> str | None:
+    """The parser reads country names off rate confirmations; the stop stores a 2-letter code."""
+    text = _text(raw)
+    if not text:
+        return None
+    code = _COUNTRY_CODES.get(text.lower(), text.upper() if len(text) == 2 else None)
+    if code is None:
+        raise DraftJsonMappingError(field, "must be a 2-letter country code (CA, US, MX)")
+    return code
+
+
 def _stops(draft_json: dict[str, Any]) -> list[LoadStopCreate]:
     if "draftStops" not in draft_json and "stops" not in draft_json:
         return []
@@ -192,7 +209,7 @@ def _stops(draft_json: dict[str, Any]) -> list[LoadStopCreate]:
                 state_or_province=_text(entry.get("state_or_province") or entry.get("stateOrProvince"))
                 or None,
                 postal_code=_text(entry.get("postal_code") or entry.get("postalCode")) or None,
-                country=_text(entry.get("country")) or None,
+                country=_country_code(entry.get("country"), f"{prefix}.country"),
                 reference_number=_text(entry.get("reference_number") or entry.get("referenceNumber")) or None,
                 appointment_type=_text(entry.get("appointment_type") or entry.get("appointmentType")) or None,
                 appointment_date=appt_date,

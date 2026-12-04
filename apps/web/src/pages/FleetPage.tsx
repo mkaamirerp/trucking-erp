@@ -28,6 +28,7 @@ import RegistrationNotice from "../components/fleet/RegistrationNotice";
 import FormField, { FORM_INPUT_CLS, FORM_LABEL_CLS } from "../components/fleet/FormField";
 import LessorFields from "../components/fleet/LessorFields";
 import AssetTypeInput from "../components/fleet/AssetTypeInput";
+import YardsPanel from "../components/fleet/YardsPanel";
 import FleetSearchBox from "../components/fleet/FleetSearchBox";
 import RegistrationFileLink from "../components/fleet/RegistrationFileLink";
 import { AxleConfigSelect, TrailerSizeSelect } from "../components/fleet/TrailerSpecFields";
@@ -340,6 +341,8 @@ export default function FleetPage() {
           </p>
         </div>
       </div>
+
+      <YardsPanel />
 
       <div className="flex flex-wrap items-center gap-3">
         <FleetSearchBox onSearch={setSearch} />
