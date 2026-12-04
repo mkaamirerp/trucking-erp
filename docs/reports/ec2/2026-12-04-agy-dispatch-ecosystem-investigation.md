@@ -21,9 +21,9 @@
 7. Complete Load Parser to Dispatch journey (completed 3A)
 8. Assignment entry-point matrix (completed 3B)
 9. Status and queue analysis (completed 3B)
-10. People and Driver eligibility analysis *(pending Batch 4A)*
-11. Truck and trailer analysis *(pending Batch 4A)*
-12. Location, terminal and yard analysis *(pending Batch 4A)*
+10. People and Driver eligibility analysis (completed 4A)
+11. Truck and trailer analysis (completed 4A)
+12. Location, terminal and yard analysis (completed 4A)
 13. Custody and operational continuity analysis *(pending Batch 4B)*
 14. Onward Dispatch analysis *(pending Batch 4B)*
 15. Operational Trips without Loads *(pending Batch 4B)*
@@ -343,7 +343,7 @@ Two paths that are **not** connected: confirming physical equipment never change
 | `equipment_current_attachments` | Physical truck ↔ person ↔ trailer now | (tenant, truck) | person, truck, trailer (restrict) | `equipment_state` | suggestions, conflict check | versioned current state | Current projection; history in `audit_events` |
 | `driver_equipment_defaults` | Usual truck | (tenant, person) | person, truck (restrict) | `equipment_state` (**no caller sets it**) | suggestions | — | Built, unused |
 | `trucks`, `trailers` | Assets | id | owner person (set null); trailer placement terminal | `trucks`, `trailers` services; placement by `equipment_state` | trips, fuel | status field | Current |
-| `truck_ownership_history`, `truck_/trailer_unit_number_history` | Dated history | id | restrict | **no writer found in `app/`** | fuel responsibility, fleet read | dated | To confirm (§11) |
+| `truck_ownership_history`, `truck_/trailer_unit_number_history` | Dated history | id | restrict | `fleet_rules` (`record_ownership`, `record_unit_number`), called by trucks and trailers | fuel responsibility, fleet read | dated | Current |
 | `terminals` | Company yards | id | — | `load_custody` | custody, plans, placement | active flag | Current |
 | `people`, `person_roles`, `person_work_details` | Identity, roles | id | roles and details cascade with person | approval, provisioning, onboarding | roster, eligibility | status | Current |
 | `tenant_dispatch_numbering` | Trip prefix and counter | tenant_id | — | `dispatch_trips` | — | locked prefix | Current (inside legacy module) |
@@ -557,6 +557,94 @@ The §9 instruction proposal (no pickup, no final delivery) is **not** an approv
 | Classic Trip Container, Trips list | Trip status only |
 | `/dispatch` | legacy `Load.status` buckets: every new Load sits in `ready` |
 | Intake KPIs | stored `ready`/`unassigned`, and `dispatched` (always 0 for new Loads) |
+
+---
+
+## 10. People and Driver eligibility analysis
+
+*(Batch 4A; instruction §11. From code.)*
+
+**Rule in code** (`trips.py:553-571`), applied only when the person on a Trip or plan **changes**: Person `status` ACTIVE, an active `DRIVER` role in `person_roles`, and no `termination_date` on or before today.
+
+| Fact | Used by Dispatch? | Note |
+|---|---|---|
+| Person identity (`people.id`) | yes | `trips.person_id` |
+| DRIVER role | yes | granted at approval or provisioning |
+| RBAC access | no (separate) | correct separation |
+| Final hiring approval | **indirectly only**, through the role | MASTER §10 also names "approved DRIVER application if any": not checked here (`DOC-CON-03`) |
+| `hire_date` (start date) | **no** | a person can be assigned before starting |
+| `termination_date` | yes, if today or earlier | the **roster** hides anyone with any termination date, even a future one (`read_models.py:53`) |
+| Licence, medical, expiry (`person_credentials`) | **no** | roster shows licence state; assignment ignores it |
+| Safety clearance, "Ready for work" | not built | Onboarding §1.0 target |
+| Availability (off duty, vacation) | not built | policy supports "off duty" but nothing supplies it |
+| Compensation arrangement / payee | no | correct per §11 |
+| Truck ownership | no | — |
+
+| Question from §11 | Answer |
+|---|---|
+| Reads authoritative People data? | Yes |
+| Depends on retired `drivers` table or routes? | Application code: no caller found. Tests and `test_equipment_*` fixtures still do (§24). Docs still describe it (People §4) |
+| Treats all People as drivers? | No: roster and eligibility require the role |
+| Relies on application history? | No |
+| Can assign terminated or inactive People? | Not on a new assignment. **Existing** assignments are kept |
+| Before start date? | **Yes** |
+| Eligibility changes after assignment? | **Not re-checked**: start (`execution-signal`) and custody do not call the eligibility check |
+| Existing Person gaining DRIVER later? | A role row is enough; the approval path creates roles |
+| Rehire without duplicate identity? | Approval **refuses** a terminated person ("Rehire is a separate workflow", `application_onboarding.py:486-500`); that workflow was not found |
+
+Three driver arrangements (payroll, incorporated, owner-operator): Dispatch records none of them and needs none; the open classification question is `DOC-CON-06`. Demo has one role row, and no active DRIVER role.
+
+## 11. Truck and trailer analysis
+
+*(Batch 4A; instruction §12.)*
+
+| Fact | Store | Changed by | Used at assignment? |
+|---|---|---|---|
+| 1. Who owns it | `ownership_type`, `owner_person_id`, `truck_ownership_history` | fleet services (`fleet_rules`) | no |
+| 2. Who normally runs it | `driver_equipment_defaults` | **nothing** (`set_driver_equipment_default` has no caller) | suggestion only |
+| 3. Who is running it now | `equipment_current_attachments.person_id` | `confirm-current`, `equipment-state` | suggestion, mismatch check |
+| 4. Hooked trailer | same table, `trailer_id` | same | same |
+| 5. Where it is | trailers only: `placement_terminal_id` | `confirm_trailer_terminal_placement` (**no caller**) | no |
+| 6. Future reservation | `trips`, `future_movement_plans` | dispatch | overlap check |
+| 7. Is it available | `status` on truck/trailer | fleet screens | **not checked by the server** |
+
+- **Status:** parser screen, Dashboard and legacy board list only `active` equipment; **Trip page, Trip Container panel, future plans page and the movement dialog list all equipment**, and the server accepts any (`trips.py:574-620`).
+- **Ownership kinds** (company, owner-operator, leased, rental) do not affect assignment. No rental start/return concept exists.
+- **Maintenance / shop flag:** §0.7 lists a "shop flag" conflict; I found no such check in assignment.
+- **Suggestion policy** (`equipment_assignment_policy.py`): confirmed current truck and hooked trailer; else default truck alone with a warning. Used by parser screen, Dashboard row, Trip page, trip panel. **Not used** by the movement dialog, future plans page or follow-up dialog.
+- **Planning never changes physical state:** confirmed. Assignment writes only `trips`; physical writes go only through `equipment_state`.
+- **Completing a Trip changes nothing physical:** confirmed.
+- **Confirming current equipment** needs a trailer (`ConfirmCurrentEquipmentBody`), so bobtail cannot be confirmed from the UI; the buttons need the Trip to carry the same person.
+- Demo: no trucks, trailers or attachments.
+
+## 12. Location, terminal and yard analysis
+
+*(Batch 4A; instruction §13.)*
+
+| Location fact | Stored as | Source |
+|---|---|---|
+| Pickup / delivery address | `load_stops` (facility, street, city, province, postal, country) | commercial |
+| Broker appointment | `appointment_type`, `appointment_date`, `appointment_time_text`, `scheduled_at` | commercial; time is free text |
+| Actual arrival / departure | `load_stops.arrived_at`, `departed_at` | dispatcher button |
+| Unloading started / completed | `load_stop_actions` | dispatcher button |
+| Trip origin / destination | free text, load-less trips only | dialog |
+| Company yard / terminal | `terminals` (name and address) | API; **no web screen creates one**; demo has none |
+| Customer yard | only as a stop address | — |
+| Equipment location | trailer placement only | not connected |
+| Freight custody location | `loads.custody_terminal_id` or the Trip/trailer | custody events |
+| Driver location, GPS/ELD, ETA | **none** | not built |
+| Intermediate operational stops | **none** (no Trip stop table) | — |
+
+| Can TruckERP answer…? | Answer |
+|---|---|
+| Where is the driver? | No |
+| Where is the truck? | No |
+| Where is the trailer? | Only if confirmed at a terminal; nothing records it today |
+| Where is the freight? | Custody holder only (a Trip, a terminal, delivered, unknown) |
+| Next pickup / delivery? | From Load stops; no cross-Load sequence |
+| Current, estimated, reported or confirmed? | Only "recorded by a dispatcher"; no estimate or source field |
+
+Events (§13): **Arrived** and **Departed** exist; **Unloading started/completed** exist; **Checked in, At dock, Loading** do not. Arrived is not treated as At dock by any code. Geocoding, mileage routing and stop time zones: none found for Dispatch (`loads.miles` is a typed number; appointment time is text).
 
 ---
 
