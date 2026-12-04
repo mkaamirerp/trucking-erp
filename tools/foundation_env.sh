@@ -7,7 +7,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 F01_DIR="${F01_DIR:-$HOME/f01}"; ENVF="$F01_DIR/env"; IMG=trucking_erp-truckerp-api:latest
 if [ "${1:-}" = down ]; then docker rm -f f01-api f01-db >/dev/null; exit 0; fi
-[ "${1:-}" = up ] || { echo "usage: $0 up|down" >&2; exit 2; }
+if [ "${1:-}" = reset ]; then  # empty the ISOLATED data only, then rebuild with a fresh login
+  docker rm -f f01-api f01-db >/dev/null 2>&1 || true; docker volume rm f01-pgdata >/dev/null
+  docker run --rm -v "$F01_DIR/data":/data --entrypoint sh "$IMG" -c 'rm -rf /data/* ' ; "$0" up
+  docker run --rm --network f01-net --env-file "$ENVF" --env-file "$F01_DIR/admin.env" -v "$PWD":/app:ro -w /app --entrypoint python "$IMG" tools/foundation_admin.py
+  exit 0
+fi
+[ "${1:-}" = up ] || { echo "usage: $0 up|down|reset" >&2; exit 2; }
 mkdir -p "$F01_DIR/data"; chmod 700 "$F01_DIR"
 [ -f "$ENVF" ] || python3 - "$ENVF" <<'PY'
 import base64, os, secrets, sys
@@ -37,4 +43,5 @@ docker run --rm --network f01-net --memory 400m --env-file "$ENVF" -v "$PWD":/ap
 docker rm -f f01-api >/dev/null 2>&1 || true
 docker run -d --name f01-api --network f01-net --memory 400m --restart unless-stopped --env-file "$ENVF" \
   -p 127.0.0.1:8100:8000 -v "$PWD":/app:ro -v "$F01_DIR/data":/data -w /app "$IMG" >/dev/null
+for _ in $(seq 1 60); do curl -s -m 3 -o /dev/null -H "Host: pytest.truckerp.me" http://127.0.0.1:8100/openapi.json && break; sleep 1; done
 echo "API: http://127.0.0.1:8100 (company 'pytest')"
