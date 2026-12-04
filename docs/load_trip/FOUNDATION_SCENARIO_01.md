@@ -207,7 +207,7 @@ Manual fuel already required and stored a currency; no change. Draft pay-run tol
 
 Finding 21: with `FIXED_DISCOUNT` 0.05, the same number is subtracted per CAD litre and per USD gallon. CAD: 310.50 L at 1.689 charges 1.639/L = 508.9095 (pump 524.43). USD: 92.40 gal at 4.199 charges 4.149/gal = 383.3676 (pump 387.99). 0.05 per litre is about 0.19 per US gallon, so per volume the USD fill gets roughly a quarter of the discount, in a different currency. The draft pay run does not use it: it deducts pump price and refuses other options.
 
-Demo (release `b8e20ee4`, rollback images `rollback-before-currency`, no migration): sample fuel 57 (USD 387.99) and 58 (CAD 524.43) on TEST-201; tolls 3 (USD 18.75) and 4 (CAD 42.60) on TEST201; draft run 1 voided and a new draft created. Blair: fuel deductions USD 987.99 and CAD 524.43, not netted; four tolls listed, not deducted.
+Demo (release `b8e20ee4` = branch commit `7504ed61` after rebasing onto `9a0a87fe`, same app code; rollback images `rollback-before-currency`, no migration): sample fuel 57 (USD 387.99) and 58 (CAD 524.43) on TEST-201; tolls 3 (USD 18.75) and 4 (CAD 42.60) on TEST201; draft run 1 voided and a new draft created. Blair: fuel deductions USD 987.99 and CAD 524.43, not netted; four tolls listed, not deducted.
 
 Tests: 145 backend tests in the first run plus 53 after fixes (throwaway not needed: no database rows written by them); web build passed. `FuelRecentActivityInvoiceRow` test fails with and without these changes. Not proven: the mixed BVD file; a Fuel classification group with two currencies on Demo.
 
