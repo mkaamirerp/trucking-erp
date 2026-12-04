@@ -28,9 +28,9 @@
 14. Onward Dispatch analysis (completed 4B)
 15. Operational Trips without Loads (completed 4B)
 16. Team-driver and multi-driver analysis (completed 4B)
-17. UI and dispatcher workflow inventory *(pending Batch 5A)*
-18. Dispatch package and Messaging analysis *(pending Batch 5A)*
-19. RBAC and tenant-isolation findings *(pending Batch 5A)*
+17. UI and dispatcher workflow inventory (completed 5A)
+18. Dispatch package and Messaging analysis (completed 5A)
+19. RBAC and tenant-isolation findings (completed 5A)
 20. Downstream module dependencies *(pending Batch 5B)*
 21. Golden Rules compliance *(pending Batch 5B)*
 22. Legacy and duplication inventory *(pending Batch 5B)*
@@ -753,6 +753,109 @@ One Trip or two is **not decided** (owner question).
 | Several Loads, one driver | yes |
 | Several drivers, one Load | successive Trips only |
 | Team pay | nothing computes any pay; the §17 "team is not solo pay" decision is recorded in the instruction, **not found** in Payroll, People or Load/Trip MASTER |
+
+---
+
+## 17. UI and dispatcher workflow inventory
+
+*(Batch 5A; instruction §18. Source reading only; no browser.)*
+
+| Screen / dialog | Purpose and actions | Data and API | Duplicates | Missing or wrong |
+|---|---|---|---|---|
+| Dashboard `/dashboard` | drivers, inbound, unassigned queue with **assign**, planned trips and plans | roster, trips, plans, queue, trucks, trailers; `POST /trips`, `PUT assignment` | assignment | should be view only (§0.4); POD and messages placeholders |
+| Classic Dispatch `/trips/container` | trip tabs, focused trip, custody, stops, POD, equipment, movement dialog | `/trips*`, `/loads/{id}`, roster | v31, Trip page | **no unassigned loads, no plans**; driver cards show unknown type/terminal/location |
+| v31 `?dispatch_v31=1` | three-column design: drivers, loads with filters, load-less trips | legacy statuses, trips, plans | classic | hidden flag; yard trailers placeholder |
+| Trip page `/trips/:id` | assignment, membership, cancel, start, equipment, custody | trip API | panel in classic | no override dialog; lists inactive equipment |
+| Loads list / Load page | commercial data; "Create Planned Trip", follow-up | loads, trips, plans | trip creation | creation without driver |
+| Parser (draft) | review, **assign**, create load | drafts, hints, promote | assignment | no override dialog |
+| Movement dialog | load-less trip | trips | — | no suggestions, no stops, no override |
+| Future plans `/dispatch/future-plans` | edit, convert, cancel | plans | follow-up dialog | not in menu |
+| Follow-up dialog | plan next movement | plans | plans page | — |
+| Driver cards | filter by person | roster | — | named "driver" id `DRV-` |
+| Equipment selectors | pick truck / trailer | hints | in 6 places | different active filtering (§11) |
+| Legacy `/dispatch` | read-only board by legacy status | board | classic | not in menu |
+
+Menu: "Dispatch" and "Trip Container" open the same URL. Terminology: "Trip Container / Dispatch Control Center"; "driver" used for the person.
+
+Against screen roles: Dashboard is **not** watch-only; the Dispatch screen is **not** yet the control center for assignment; Load detail is commercial but starts trips; Trip detail executes; Parser also assigns (`DOC-CON-01`).
+
+Mockup v31 versus code: see the prior report §6 (re-used, not re-verified screen by screen). **v30: missing** (not in tree or history).
+
+### 17.1 Operator actions for the normal journey
+
+| Step | Parser path | Assign-later path |
+|---|---|---|
+| 1 Receive RC | email or file | same |
+| 2 Parse and review | Loads → New load → Upload → choose file → review, type customer rate (5) | same (5) |
+| 3 Create load | Create load (1) | Create load (1) |
+| 4 Assign driver | choose driver (1) | Dashboard, find row, choose driver (2) |
+| 5 Equipment | confirm/choose truck and trailer (0–2); physical confirm is a **separate** screen and button | choose (0–2) + Assign (1), then Trip page opens |
+| 6 Send instructions | **no feature** | **no feature** |
+| 7 Monitor pickup | go to Dispatch/Trip; confirm accept custody, Start, arrive, depart (4+) | same |
+| 8 Monitor delivery | arrive, unload start, unload done, depart, final delivery (5) | same |
+| 9 Record POD | upload, review (2) | same |
+| 10 Complete | Complete trip (1) | same |
+
+Counts are from code and assume no warnings. Dispatchers change screens because: assignment is on Dashboard and parser, execution on Dispatch/Trip, plans on Dashboard/plans page, yard trailers and messages nowhere. Redundant: two ways to create an empty Trip, three assignment forms, Trip page opening after Dashboard assign.
+
+## 18. Dispatch package and Messaging analysis
+
+*(Batch 5A; instruction §19.)*
+
+| Item | State |
+|---|---|
+| Driver dispatch package (Appendix I) | **proposed, not locked, not built** |
+| Manual instructions | free-text notes only; yard-drop instruction record with no screen |
+| Email to drivers | not built (email code is intake) |
+| WhatsApp / SMS | **design only** (`docs/messaging/MASTER.md`); no code |
+| Driver app / portal | not built |
+| ELD, ETA | not built |
+| Acknowledgement, driver-reported arrival, pickup, delivery | not built; dispatcher presses buttons |
+| POD from driver | dispatcher uploads |
+| Duplicate messages, recipient identification | not applicable; phone data is not normalised (`DOC-CON-12`) |
+| Financial visibility to drivers | no driver-facing surface exists |
+| Screens showing messages | placeholders ("design preview") |
+
+Assignment is not treated as execution, and nothing sends a package or changes custody: **consistent with the rules**.
+
+## 19. RBAC and tenant-isolation findings
+
+*(Batch 5A; instruction §20. Route table read by importing the app in an isolated container with no network, secrets or database. **Live switch value: `UNVERIFIED`.** Code default is off; MASTER records it was switched off again on 2026-11-19.)*
+
+**All routes:** 179 bound, **187 unbound**, 35 public, 3 self-service, 1 without a pair. **Dispatch-ecosystem routes: 71 bound, 81 unbound.**
+
+When `CASBIN_ENFORCEMENT` is on, an **unbound route is refused for every user, administrators included** (`route_gate.py`). From code, switching it on today would block:
+
+- the whole parser draft flow except promote and draft parse (`/load-workspace-drafts` create, read, save, discard, PDF);
+- all Email Intake routes;
+- final delivery and the four stop-event routes;
+- movement-plan update, truck equipment-state read;
+- all terminal routes; brokers and customs brokers routes; dashboard summary.
+
+Separately, future-plan routes and yard-drop instruction pass the gate but are then refused by `require_pilot_capability` (`enforce.py:135`), which only allows `loads.records`.
+
+| Action | Auth | Tenant | Capability (bound) | Notes |
+|---|---|---|---|---|
+| Load view / create / update | yes | yes | `loads.records` | pilot |
+| Create Trip | yes | yes | `trips.records/create` | also reached through promote with only `loads.records/create` |
+| Assign / reassign | yes | yes | `trips.assignment/manage` | same bypass |
+| Membership | yes | yes | `trips.membership/manage` | — |
+| Equipment confirm / release | yes | yes | `assets.trucks/manage` **and** a full-access role check | — |
+| Future plans | yes | yes | `trips.records` | refused when on |
+| Custody transitions | yes | yes | `trips.custody/transition` | — |
+| Final delivery, stop events | yes | yes | **none** | — |
+| Complete / cancel | yes | yes | `trips.records/complete`, `cancel` | — |
+| POD upload / review | yes | yes | not examined per route | — |
+| Conflict override | yes | yes | same as assignment | no supervisor capability |
+| Package sending | — | — | does not exist | — |
+| Rate visibility | yes | yes | **no field-level restriction found**: anyone who can read a Load gets `rate` and `customer_rate` | RBAC MASTER intends per-person removal |
+
+- **Person-specific limits:** stored policies apply, except owner/admin roles, which skip them (`DOC-CON-08`).
+- **Record scope:** none (no per-terminal or per-dispatcher scope).
+- **Tenant isolation:** one database per company, tenant from the request context, services filter `tenant_id`. Single-column foreign keys are a defence gap (§6.2). No cross-tenant path was found; **not penetration-tested**.
+- **One screen bypassing another:** yes — parser promote creates and assigns a Trip without trip capabilities; Trip page assigns without the override dialog the Dashboard has (server still refuses).
+- **Warning versus hard stop:** overrides apply to operational conflict codes only; tenant, lifecycle and integrity errors cannot be overridden: matches §0.7.
+- **Audit:** assignment override is strict; ordinary assignment best-effort; membership add/remove, cancel, freight Trip creation and plan convert write **none**.
 
 ---
 
