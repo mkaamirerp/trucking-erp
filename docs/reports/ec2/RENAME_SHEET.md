@@ -52,3 +52,20 @@ Not in the table (owner has not picked them): `people.phone` / `zip_code` / `pla
 | 40 | Keep | Fleet / Platform | workspace_intake (router, page, service) | Keep as is | **KEEP** |  |
 | 41 | Keep | Fleet / Platform | Routers under /api/v1/admin/* | Keep as is | **KEEP** |  |
 | 42 | Keep | Fleet / Platform | audit_events next to tenant_audit_logs | Keep as is | **KEEP** |  |
+
+## Dispatch "driver" names (report only, added 2026-12-04)
+
+Not part of the 42 rows or their counts. **No renames decided.** Some may be correct under GR-6 (trip assignment is a driver-only matter); each needs a check first.
+
+| # | Current name | Where | Status |
+|---|---|---|---|
+| D1 | `DRIVER_NOT_ASSIGNABLE` error code | `app/services/trips.py:550` | REPORT ONLY |
+| D2 | Conflict resource value `"driver"` | `app/services/trips.py` conflict checks | REPORT ONLY |
+| D3 | `getDriverAssignmentHints` | `apps/web/src/api.ts` | REPORT ONLY |
+| D4 | `driver_source` | assignment hints response | REPORT ONLY |
+| D5 | `DriverCockpitPanel`, `driverRosterCode` ("DRV-") | trip-container screens | REPORT ONLY |
+| D6 | `driver_equipment_defaults`, `set_driver_equipment_default` | equipment model and service | REPORT ONLY |
+| D7 | `operational_driver_display.py` | `app/services/` | REPORT ONLY |
+| D8 | `TripDetail.operational_driver_id` (name in Loads MASTER §10) | doc and trip detail | REPORT ONLY |
+| D9 | Type `Driver` used for roster people | `apps/web/src/api.ts` | REPORT ONLY |
+| D10 | `driver_name` fields on load enrichment | load read model | REPORT ONLY |

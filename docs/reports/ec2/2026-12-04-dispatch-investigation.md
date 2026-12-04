@@ -3,10 +3,10 @@
 Instruction: `docs/owner_instructions/2026-12-04-dispatch-investigation.md`. Code at `main` = `ac0238c7`. No code, schema, data or UI changed.
 
 **Method and limits**
-- Findings come from reading the code. **Nothing was executed**: no tests, no write calls. "From code" below means exactly that.
+- Findings come from reading the code. Sections 1–7 and 9 were not executed; section 8 ran tests on a disposable database only. No write calls to any real database. "From code" below means exactly that.
 - **Not verified:** whether the permission switch (`casbin_enforcement`) is on in the running API. Reading the live environment was blocked and not retried.
-- **No screenshots:** the dev admin account has no password (recorded 2026-12-03), so I could not sign in.
-- **Section 8 not done:** the instruction text ends at "Tests: which dispatch".
+- **No screenshots:** the dev admin account has no password (recorded 2026-12-03), so I could not sign in. Owner: no password and no screenshots for now.
+- Sections 8–10 added from the second instruction (`2026-12-04-dispatch-investigation-part2.md`).
 - Demo today: 3 ready loads, 0 trips, **0 trucks, 0 trailers, 0 people with an active DRIVER role**. No assignment can be tried on demo as it stands.
 
 ## Most important findings
@@ -182,16 +182,113 @@ A bobtail swap (no trailer) cannot be recorded in the UI: `confirm-current` requ
 
 ## 8. Tests
 
-Not done: the instruction stops mid-sentence.
+Run on 2026-12-04 with `tools/run_tests.sh --throwaway` (empty disposable database) and `vitest`. Nothing ran on demo.
 
-## Owner questions
+**Result**
+- Backend, 42 dispatch files: **186 passed, 79 failed, 3 errors, 54 skipped.**
+- Frontend, 24 dispatch test files: **120 of 120 passed.**
 
-1. What was the rest of section 8, and anything after it?
-2. Should assigning at the parser screen stay, given §8 says the Load page owns no assignment?
-3. Drag and drop creates the trip at once: what if truck or trailer cannot be suggested? Create with the person only, or ask?
-4. And if there is an operational conflict at that moment: show Cancel / Proceed anyway, or create the trip unassigned?
-5. "At dock": which recorded event means this (stop arrival, unloading started, yard custody)?
-6. Truck swap such as Penske: one trip, two trips, or a separate equipment action? Should completing it update the current truck?
-7. Where is mockup v30, if you still want it compared?
-8. Should I add the GR-6 names above to the rename sheet?
-9. May I get screenshots: set a password for the dev admin, or will you take them?
+**Why the backend tests fail**
+
+| Failures | Cause | Reading |
+|---|---|---|
+| 37 | Test setup posts to `/api/v1/drivers`, which was retired | Stale test |
+| 14 | Test sends `load_number`, now refused | Stale test |
+| 10 | Test cleanup writes `trips.driver_id`, renamed to `person_id` (all of `test_driver_assignment_eligibility`) | Stale test |
+| 6 | Test sends no `customer_rate`, now required | Stale test |
+| 2 | Test uses the dropped `drivers` table | Stale test |
+| 2 | Unit tests send `driverId` / `driver_id`; the code reads `personId` | Stale test |
+| 2 | Promote tests: cleanup hits a foreign key from `loads` to the draft | Looks like test cleanup; not proven |
+| 3 | Setup call returns 400 or 422 instead of 201 (2 in trip numbers or legacy, 1 movement trip) | Most likely the same load rules; not proven |
+| 1 | Expects `DUPLICATE_TRIP_LOAD_MEMBERSHIP`, gets `LOAD_PLANNED_ON_OTHER_TRIP` | Test or rule has drifted; needs a look |
+| 1 | The "unknown trip" test uses an id too large for the column | Test bug; the API would also error on such an id |
+| 1 | Legacy dispatch: setup load create returns 400 (sends `load_number`) | Stale test |
+| 3 errors | Future-plan test cleanup cannot delete loads (foreign key). One plan test also fails because no trip prefix is locked | Test setup |
+
+Because a test stops at its first error, a stale setup can hide a real bug behind it.
+
+**Why 54 are skipped:** the empty database has no loads, drivers, trucks or trailers for them to pick up, or they require the demo database. They prove nothing in this run.
+
+**Per file** (passed / failed / skipped / errors)
+
+| File (`tests/test_…`) | Result | What it can prove today |
+|---|---|---|
+| `load_writer_freeze_issue0a` | 69/0/0/0 | Loads cannot be written with assignment fields or legacy statuses. Part is source inspection |
+| `equipment_assignment_policy`, `_context`, `_attachment_schema`, `_state_service`, `_live_hints` | 37/0/0/0 | Suggestion rules and attachment commands, mostly with mocks or no database; some read source text |
+| `trip_create_status_guard` | 10/0/2/0 | A trip cannot be created in a wrong status |
+| `custody_f03_corrections_slice1` | 8/2/0/0 | Parts of custody correction |
+| `future_movement_plan_integration` | 9/3/0/3 | Parts of future plans |
+| `load_pod_evidence` | 6/0/1/0 | POD evidence rules |
+| `trip_foundation`, `trip_read_detail` | 11/1/0/0 | Trip tables and read shape |
+| `trip_load_membership_planned_with_active_slice` | 5/1/0/0 | Planned-with-active membership rules |
+| `dispatch_trip_numbers` | 5/7/0/0 | Only part of numbering |
+| `dispatch_cp3_empty_movement_trip` | 3/3/0/0 | Part of movement trips |
+| `trip_phase3d_planned_actions`, `trip_schedule_bounds_slice4a` | 6/0/3/0 | Planned actions and some date bounds |
+| `custody_foundation_slice1`, `custody_operational_slice2` | 2/0/24/0 | Almost nothing |
+| `trip_complete_slice`, `trip_execution_signal_slice7`, `trip_assignment_slice14a`, `trip_load_membership_transitions_slice` | 5/0/22/0 | Almost nothing about start, complete or assignment |
+| `trip_final_delivery_slice`, `trip_final_delivery_idempotency`, `custody_final_delivery` | 0/19/0/0 | **Nothing: final delivery is untested** |
+| `driver_assignment_eligibility` | 0/10/0/0 | **Nothing: eligibility is untested** |
+| `trip_assignment_issue15_issue16` | 0/5/0/0 | **Nothing: in-progress lock and overlap are untested** |
+| `load_stop_execution` | 0/4/0/0 | Nothing |
+| `dispatch_home_assign_trip`, `dispatch_unassigned_loads_list`, `dispatcher_operational_override` | 0/8/1/0 | **Nothing about the assign row, the queue or override** |
+| `trip_load_readiness_gate_issue12` | 1/9/0/0 | Almost nothing |
+| `load_workspace_draft_promote_movement` + `_unit` | 2/6/0/0 | Parser-time assignment is barely covered |
+| `dispatch_cp4_operational_trip_execution` | 0/0/1/0 | Nothing (demo only) |
+| `legacy_dispatch_slice1`, `trip_mirror_tenant_joins_issue0d`, `load_open_planned_trip_issue13`, `load_trip_directory_display`, `load_trip_visibility_read_model`, `trips_stop_route_summary` | 7/1/0/0 | Small read-model and legacy checks |
+
+The 120 frontend tests check helper logic, filters, payload building and a few mocked components. None calls a real API, and none shows that assignment works end to end.
+
+## 9. Dispatcher steps today: parse RC → create load → assign
+
+From the code (`LoadsListPage.tsx`, `LoadWorkspacePage.tsx`, `LoadWorkspaceForm.tsx`).
+
+**Path A — assign on the parser screen**
+1. Menu: Dispatch → Loads.
+2. Click **+ New load**.
+3. Click **Upload & parse PDF**.
+4. Choose the RC file; parsing starts.
+5. Review the parsed fields and type the customer rate (required).
+6. Choose **Driver**. Truck and trailer are filled in if equipment records allow.
+7. Choose or correct **Truck**.
+8. Choose or correct **Trailer**.
+9. Click **Create load**. The load, the Trip and its number are created together, and the screen goes to the **Dashboard**.
+
+Nine steps; seven when truck and trailer fill in by themselves. Extra steps appear for a duplicate warning or missing fields. A locked trip number prefix is needed. A scheduling conflict stops the whole create, and I found no override on this screen.
+
+**Path B — create first, assign later**
+1–5 as above, then:
+6. Click **Create load** without a driver (lands on the Dashboard).
+7. Find the load in Unassigned loads.
+8. Choose driver.
+9. Choose or confirm truck.
+10. Choose or confirm trailer.
+11. Click the assign button; the **Trip page** opens.
+
+Eleven steps; nine when equipment fills in.
+
+## 10. Owner questions
+
+Q2–Q6 are waiting for your answers; Q7 is on hold.
+
+| # | Question | Choices | What each changes |
+|---|---|---|---|
+| 1 | *(answered: rest of the brief received)* | | |
+| 2 | Keep assigning on the parser screen? §8 says the Load page owns no assignment | **a)** Keep **b)** Remove | a: it is your way 1; §8 wording changes and the screen needs the override dialog and audit. b: only ways 2 and 3 remain |
+| 3 | Drag and drop with no truck or trailer to suggest | **a)** Create with the person only **b)** Ask first | a: instant, Trip stays incomplete until equipment is added. b: one extra step, no incomplete Trips |
+| 4 | Conflict at the moment of drop | **a)** Cancel / Proceed anyway **b)** Create unassigned | a: same as the Dashboard today, reason recorded. b: a numbered Trip with nobody on it to clean up |
+| 5 | What means "at dock"? | **a)** Stop arrival **b)** Unloading started **c)** Arrival at pickup or delivery until departure | a: counts as soon as the truck arrives. b: only receivers, only once work starts. c: covers both ends |
+| 6 | Truck swap such as Penske | **a)** One Trip **b)** Two Trips **c)** A separate equipment action | a: a Trip must hold two trucks, a data change. b: works with today's Trip, two numbers. c: no Trip number for the swap. Also: should completing it update the person's current truck? |
+| 7 | *(on hold)* Where is mockup v30? | | |
+| 8–9 | *(answered: names added to rename sheet; no password or screenshots)* | | |
+
+**Still open from Loads MASTER §18** (item 8, blank customer rate, is decided)
+
+| # | Question | Choices | What each changes |
+|---|---|---|---|
+| 10 | §18.1 Lock the driver package design (Decision 8 / Appendix I)? | **a)** Approve **b)** Revise **c)** Later | a: package can be built. b, c: Assign never sends a package |
+| 11 | §18.2 Conflicts: warn or block? Who may override? Code today warns and lets anyone with assignment permission override with a reason | **a)** Keep **b)** Supervisor only **c)** Block | a: no change. b: needs a new permission. c: remove override |
+| 12 | §18.3 Approve the old-status mapping before migration (0B)? | **a)** Approve a mapping **b)** Wait | a: old statuses and their screen code can go. b: they stay |
+| 13 | §18.4 The old `/dispatch` board | **a)** Remove **b)** Rename and keep **c)** Wait | a: less dead code. b: maintain two boards. c: unchanged |
+| 14 | §18.5 Sharing one Trip's cost across several LTL loads | **a)** By miles **b)** By revenue **c)** By weight or space **d)** Later | Decides per-load profit; nothing computes it today |
+| 15 | §18.6 Can one load's freight be split across trucks at the same time? | **a)** Never **b)** Later **c)** Now | a, b: no change. c: Trip, load and custody records must change |
+| 16 | §18.7 Where does "Assign & Send" live? | **a)** Trip only **b)** Also a shortcut on the Load | a: matches §8. b: a second place to assign from |

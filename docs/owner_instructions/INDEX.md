@@ -49,4 +49,5 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-03-item16-lock-and-truncate.md | P1-04, P1-10 | DONE 2026-12-03 (73179c7b). |
 | 2026-12-03-item12-customer-rate-required.md | Item 12; owner rule 2026-12-02 | DONE 2026-12-03 (ce735e57, 985919fd); Load Inbox path excluded by owner. |
 | 2026-12-03-item13-login-guard-audit.md | Item 13 | DONE 2026-12-03 (1b9eac40). |
-| 2026-12-04-dispatch-investigation.md | dispatch (report only) | PARTIAL 2026-12-04: sections 1-7 DONE (docs/reports/ec2/2026-12-04-dispatch-investigation.md); screenshots NOT DONE (no password); section 8 NOT DONE (text cut off). |
+| 2026-12-04-dispatch-investigation.md | dispatch (report only) | PARTIAL 2026-12-04: sections 1-7 reported; screenshots NOT DONE (owner: none for now); rest in part2. |
+| 2026-12-04-dispatch-investigation-part2.md | dispatch (report only) | DONE 2026-12-04: sections 8-10 and rename-sheet rows (docs/reports/ec2/2026-12-04-dispatch-investigation.md). Q2-Q6 await owner; Q7 on hold. |
