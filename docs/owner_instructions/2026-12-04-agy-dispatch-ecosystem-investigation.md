@@ -1624,3 +1624,11 @@ Another agent must be able to continue without repeating your work.
 
 The investigation plan is already approved. Begin Phase 1 without requesting another plan approval.
 ````
+
+---
+
+### Clarification 4 — Run all remaining phases (2026-12-04, verbatim, to Claude)
+
+```
+you need to do all of them one by one and write a reports in docs do not ask for permission again its just report no code chande so do all 29 report everone in the docs do not stop till finished
+```

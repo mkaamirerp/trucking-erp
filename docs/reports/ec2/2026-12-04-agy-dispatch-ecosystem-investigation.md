@@ -15,9 +15,9 @@
 1. Executive summary *(pending Batch 6B)*
 2. [Repository and environment baseline](#2-repository-and-environment-baseline) *(completed Batch 1A)*
 3. [Documentation and authority inventory](#3-documentation-and-authority-inventory) *(completed Batch 1B)*
-4. Complete ecosystem relationship diagram *(pending Batch 2A)*
-5. Data-flow diagram *(pending Batch 2A)*
-6. Database and source-of-truth inventory *(pending Batch 2B)*
+4. Complete ecosystem relationship diagram (completed 2A)
+5. Data-flow diagram (completed 2A)
+6. Database and source-of-truth inventory (completed 2B)
 7. Complete Load Parser to Dispatch journey *(pending Batch 3A)*
 8. Assignment entry-point matrix *(pending Batch 3B)*
 9. Status and queue analysis *(pending Batch 3B)*
@@ -221,6 +221,169 @@ Every rule relevant to the Dispatch ecosystem is classified below as **(1) Expli
 | **Messaging (WhatsApp/SMS) & Driver Dispatch Package (Appendix I)** | **(3) Proposed / Draft (NOT BUILT / NOT LOCKED)** | `docs/messaging/MASTER.md` (design only); `load_trip/MASTER.md` Appendix I (*"DRAFT / NOT LOCKED"*), §18.1. |
 | **Previously absorbed `customer_rate` rules (auto-copy RC rate / legacy hidden)** | **(5) Historical / Superseded** | `6ac480d8^:.cursor/rules/owner-product-rules.mdc:61,106` superseded by 2026-11-16 (`321e33ad`), 2026-12-02 (`a72b21a2`), 2026-12-03 (`e83490ad`). |
 | **Old `Load.status` operational ladder (`assigned`/`dispatched`/`in_transit`/`delivered`) & `dispatch_trips` authority** | **(5) Historical / Superseded** | `load_trip/MASTER.md` §6, §17. |
+
+---
+
+## 4. Complete ecosystem relationship diagram
+
+*(Batch 2A. Lines are foreign keys or code relationships present at `545b9090`; dotted lines are logical links with no foreign key.)*
+
+```mermaid
+erDiagram
+  people ||--o{ person_roles : "has role (DRIVER)"
+  people ||--o| person_work_details : has
+  people ||--o{ trips : "person_id"
+  people ||--o| equipment_current_attachments : "is with a truck now"
+  people ||--o| driver_equipment_defaults : "usual truck"
+  trucks ||--o| equipment_current_attachments : "current state"
+  trailers ||--o| equipment_current_attachments : "hooked"
+  trucks ||--o{ trips : "truck_id"
+  trailers ||--o{ trips : "trailer_id"
+  terminals ||--o{ trailers : "confirmed placement"
+  brokers ||--o{ loads : broker_id
+  load_workspace_drafts ||--o| loads : promotes
+  loads ||--o{ load_stops : has
+  load_stops ||--o{ load_stop_actions : "execution events"
+  loads ||--o{ trip_loads : "membership"
+  trips ||--o{ trip_loads : "membership"
+  loads }o--o| trips : "active_trip_id (pointer)"
+  loads ||--o{ load_custody_events : history
+  loads ||--o{ load_pod_evidence : POD
+  loads ||--o{ load_commercial_evidence : "rate confirmation"
+  loads ||--o{ future_movement_plan_loads : reservation
+  future_movement_plans ||--o{ future_movement_plan_loads : lines
+  future_movement_plans |o--o| trips : "converted_trip_id"
+  loads ||--o{ load_dispatch_instructions : "yard-drop instruction"
+  loads ||--o{ dispatch_trips : "legacy"
+  trips |o--o| dispatch_trips : "legacy_dispatch_trip_id"
+  trucks ||..o{ fuel_transactions : "fuel follows truck"
+  trucks ||..o{ toll_transactions : "tolls follow truck"
+```
+
+### 4.1 Participants
+
+| Participant | Responsibility | Authoritative records (stable id) | Writer (service) | Used by Dispatch for | Main gap seen so far |
+|---|---|---|---|---|---|
+| Email Intake | Receive mail and documents | `email_threads`, `email_messages`, `email_intake_reviews` | `email_engine/persistence`, `email_intake_review_service`; `email_threads` can create a `loads` row | Source of draft loads | Creates a Load outside the promote path (§7) |
+| Load Parser | Propose commercial facts | no table of its own; output kept on `load_workspace_drafts` | `load_document_parse_orchestrator` | Draft fields | §7 |
+| Brokers / customers | Commercial relationship | `brokers`, `broker_contacts`, `customs_brokers` (id) | `brokers`, `customs_brokers` | Load card, duplicate gate | No broker MASTER |
+| Loads | Commercial order | `loads`, `load_stops` (id, `load_number`) | `loads`; promotion uses the same insert | Queue, membership, custody | §9 queue rule |
+| Trips | Operational movement and assignment | `trips` (id, `trip_number`) | `trips`, `future_movement_plans` (convert) | Everything | §8 |
+| TripLoad | Load on a Trip | `trip_loads` | `trips`; custody transitions through `trips` helpers | Membership | §13 |
+| People | Human identity | `people` (id) | `people_directory/approval`, `tenant_provisioning` | `person_id` on Trip | §10 |
+| Onboarding / HR | Hiring, employment | `person_applications`, `person_work_details`, `people.status` | onboarding services | Eligibility input | §10 |
+| Driver (role) | Occupational role | `person_roles.role_code='DRIVER'`, `person_credentials` | `r/application_onboarding`, provisioning; `person_credentials` | Roster, eligibility | Credentials not read at assignment |
+| Fleet | Trucks, trailers, ownership | `trucks`, `trailers`, `*_history` (id, unit number) | `r/trucks`, `r/trailers` services | `truck_id`, `trailer_id` | Status not checked (§11) |
+| Equipment associations | What is physically together | `equipment_current_attachments`, `driver_equipment_defaults` | `equipment_state` only | Suggestions, conflict check | §11 |
+| Locations | Yards, addresses | `terminals`; addresses as text on `load_stops` and `trips` | `load_custody` (terminals) | Handoff, placement | §12 |
+| Trip stops | Pickup / delivery events | `load_stops` (no Trip stop table), `load_stop_actions` | `loads`, `load_stop_execution` | Execution evidence | Load-less Trips have none |
+| Custody | Who holds the freight | `load_custody_events`; snapshot columns on `loads` | `load_custody_transitions`, `load_custody` | Delivery, handoff | §13 |
+| Onward Dispatch | Next movement | `future_movement_plans`, `_loads`, `load_dispatch_instructions` | `future_movement_plans` | Reservation | §14 |
+| Documents / POD | Evidence | `load_commercial_evidence`, `load_pod_evidence` | promotion, `load_pod_evidence` | Delivery proof | §17 |
+| Messaging | Instructions to drivers | **none** | — | Placeholder | Not built (§18) |
+| RBAC | Authorization | `rbac_policies*`, role CSV | `app/authz` | Route gates | §19 |
+| Payroll | Settlement | `compensation_profiles`, `payees` | `person_compensation_setup` | No Dispatch link yet | §20 |
+| Fuel / Tolls | Source costs | `fuel_transactions`, `toll_transactions` | fuel and toll services | No `trip_id` | §20 |
+| Finance | Billing | **none** | — | — | Not designed |
+| Numbering / company | Numbers and profile | `tenant_dispatch_numbering`, `tenant_load_number_periods`, `company_profile` | `dispatch_trips` (trip mint), `load_numbering` | Numbers | Trip minter lives in the legacy service |
+
+Per-participant API, screen, eligibility and audit detail is in §§7–19 so it is not repeated here. Write permission by route is in §19.
+
+## 5. Data-flow diagram
+
+```mermaid
+flowchart TD
+  RC[Rate confirmation: upload or email] --> P[Load Parser: proposal only]
+  P --> D[load_workspace_drafts]
+  D -->|dispatcher reviews, Create load| L[(loads: ready)]
+  EM[Email create-draft-load] --> LD[(loads: draft)] -->|mark ready| L
+  M[Manual create] --> D
+  D -->|driver picked on draft| T
+  L -->|Dashboard assign row| T[(trips + trip_loads: planned)]
+  L -->|Load page: Create Planned Trip| T
+  L -->|Follow-up dispatch| F[(future_movement_plans)] -->|convert| T
+  EQ[(equipment attachments and defaults)] -.suggests.-> T
+  PE[(people + person_roles)] -.eligibility.-> T
+  T -->|assignment| TA[Trip assigned]
+  TA -->|execution signal| TI[Trip in progress]
+  TI -->|accept / take custody| C[(load_custody_events)]
+  TI --> SA[(load_stop_actions)]
+  C -->|yard handoff| L
+  C -->|final delivery| FD[membership completed; Load.status stays ready]
+  FD --> POD[(load_pod_evidence)]
+  TI -->|complete, no open membership| TC[Trip completed]
+  FD -.queue does not check custody.-> L
+```
+
+Two paths that are **not** connected: confirming physical equipment never changes a Trip, and completing a Trip never changes equipment.
+
+## 6. Database and source-of-truth inventory
+
+*(Batch 2B. Keys read from the live `tenant_demo` schema at `au02_audit_no_truncate`; writers found by searching ORM inserts, updates and deletes and literal SQL in `app/`. A writer that only mutates a loaded object may not be listed. "dev purge" = `app/scripts/dev_purge_loads_and_trips.py`, which can delete from most of these.)*
+
+### 6.1 Table inventory
+
+| Table | Purpose | PK | Key foreign keys (delete rule) | Writer | Main readers | Lifecycle | State |
+|---|---|---|---|---|---|---|---|
+| `loads` | Commercial order, custody snapshot | id | broker (restrict), person (restrict), truck/trailer (set null), `active_trip_id`, `active_dispatch_trip_id` | `loads`, `email_threads`, `trip_mirror_catchup` | trips, custody, plans, parser gates | draft → ready → cancelled | Current; carries legacy assignment and mirror columns |
+| `load_stops` | Pickups, deliveries | id | load (cascade), single-column | `loads` | stop execution, trips, dashboard | with load | Current |
+| `load_stop_actions` | Arrival, departure, unloading events | id | stop (cascade) | `load_stop_execution` | `loads` | append | Current |
+| `load_notes` | Notes | id | load (cascade) | `loads` | — | — | Current |
+| `load_custody_events` | Custody history | id | load (**cascade**), trip/trailer/terminal (set null), `corrects_event_id` (restrict) | `load_custody_transitions`, `load_custody` | via custody services | append-only by code | Current |
+| `load_pod_evidence` | POD files and review | id | load (restrict) | `load_pod_evidence` | same | pending → reviewed | Current |
+| `load_commercial_evidence` | Original and revised RC | id | load, draft (restrict) | promotion (and revised-RC attach in `loads` path) | parser duplicate gate | permanent | Current |
+| `load_workspace_drafts` | Pre-Load draft | id | thread (set null), promoted load (restrict) | draft services | promotion | draft → promoted / discarded / expired | Current |
+| `load_dispatch_instructions` | Planned yard-drop | id | load (cascade), trip/terminal (set null) | `future_movement_plans` | — | — | Current; no UI caller |
+| `load_customs_snapshots` | Customs broker snapshot | load_id | — | `loads` | — | snapshot | Legitimate snapshot |
+| `trips` | Movement and assignment | id | person (restrict), truck/trailer (set null), legacy dispatch trip (restrict) | `trips`, `future_movement_plans`; legacy `dispatch_trips`, `trip_mirror_catchup` | 19 services | planned → assigned → in_progress → completed / cancelled | Current |
+| `trip_loads` | Membership | id | load (**cascade**), trip (cascade, single-column) | `trips`; legacy mirror code | 12 services | planned → active → completed / removed | Current |
+| `dispatch_trips` | Old trip authority | id | load (restrict) | `dispatch_trips` (no app caller for freight writers) | mirror catch-up | active / cancelled | **Legacy**; 0 rows on demo |
+| `future_movement_plans` | Planned next movement | id | person (restrict), truck/trailer (set null), terminal, converted trip | `future_movement_plans` | loads, trips queue | open → converted / cancelled | Current |
+| `future_movement_plan_loads` | Load reservation | id | plan (cascade), load (restrict) | same | loads, trips | released / converted | Current |
+| `equipment_current_attachments` | Physical truck ↔ person ↔ trailer now | (tenant, truck) | person, truck, trailer (restrict) | `equipment_state` | suggestions, conflict check | versioned current state | Current projection; history in `audit_events` |
+| `driver_equipment_defaults` | Usual truck | (tenant, person) | person, truck (restrict) | `equipment_state` (**no caller sets it**) | suggestions | — | Built, unused |
+| `trucks`, `trailers` | Assets | id | owner person (set null); trailer placement terminal | `trucks`, `trailers` services; placement by `equipment_state` | trips, fuel | status field | Current |
+| `truck_ownership_history`, `truck_/trailer_unit_number_history` | Dated history | id | restrict | **no writer found in `app/`** | fuel responsibility, fleet read | dated | To confirm (§11) |
+| `terminals` | Company yards | id | — | `load_custody` | custody, plans, placement | active flag | Current |
+| `people`, `person_roles`, `person_work_details` | Identity, roles | id | roles and details cascade with person | approval, provisioning, onboarding | roster, eligibility | status | Current |
+| `tenant_dispatch_numbering` | Trip prefix and counter | tenant_id | — | `dispatch_trips` | — | locked prefix | Current (inside legacy module) |
+| `tenant_load_number_periods` | Load number counter | (tenant, period) | — | `load_numbering` | — | monthly | Current |
+| `audit_events` | Audit | id | — | `audit_events` | history screens | append-only (2 triggers: no update/delete, no truncate) | Current |
+
+### 6.2 Database-enforced integrity
+
+Present (unique indexes): one `load_number` per tenant; one `trip_number` per tenant; **one open planned and one open active membership per Load**; one open membership per (trip, load); one open plan reservation per Load; one current truck per person and per trailer; one promoted Load per draft and per promotion key; custody idempotency key per Load.
+
+Absent:
+- **No CHECK on `loads.status`, `trips.status`, `trips.job_type`, `trip_loads.status_within_trip` or plan status.** Only code limits them.
+- **No database rule that a person, truck or trailer is on only one in-progress Trip.** Enforced only in code with row locks (`trips.py:1383-1396`).
+- No rule linking `loads.custody_*` to the last custody event, or `loads.active_trip_id` to an active membership.
+- **No triggers protect `load_custody_events`**; "append-only" is a code convention. (Compare `audit_events`.)
+- Many foreign keys are **single-column** (`trips.truck_id`, `trips.trailer_id`, `trip_loads.trip_id`, `load_stops.load_id`, plan truck/trailer, custody references), so the database does not stop a cross-tenant reference. With one database per company this is a defence-in-depth gap, not a live cross-company path.
+
+Delete rules: deleting a Load would **cascade** to stops, trip memberships and custody history. `trips.truck_id/trailer_id` and custody references are **set null** on equipment or trip deletion, which would erase history facts. I found no app route that deletes a Load, Trip, truck or trailer other than the dev purge script (route-level delete check: §19).
+
+### 6.3 Duplication versus legitimate copies
+
+| Fact | Where it lives | Judgement |
+|---|---|---|
+| Who is assigned | `trips`; `future_movement_plans`; legacy `loads.person_id/truck_id/trailer_id` | Plans are planning records. The `loads` columns are a **legacy duplicate** that writers now refuse but readers still return |
+| Is the Load on a Trip | `trip_loads`; `loads.active_trip_id`; legacy `loads.active_dispatch_trip_id`, `trip_number` | Pointer and legacy mirror |
+| Custody | `load_custody_events`; `loads.custody_*` snapshot | Legitimate projection, unguarded by the database |
+| Usual / current equipment | defaults; current attachments; trip assignment | Three different facts, not duplicates |
+| Delivered | custody owner `delivered`; membership `completed`; stop actions; legacy `Load.status` | Several signals; screens read different ones (§9) |
+| Pay-to name | `payees` snapshot; `people` | Snapshot |
+
+### 6.4 Concurrency, idempotency, transactions
+
+- Routers commit once per request (`app/routers/trips.py`), so each call is one transaction.
+- Row locks: trip numbering, load numbering, trip assignment targets, plan convert, custody, stop execution, draft promotion, equipment state.
+- Idempotency keys: custody transitions, stop actions, draft promotion, plan convert. **`POST /trips` and `PUT …/assignment` have none**; a double click on a load is stopped by the membership unique index, but a double click on a load-less "New trip" can create two Trips.
+- "Create then assign" is two requests and two transactions (§8).
+
+### 6.5 Orphans and live data
+
+Demo holds 3 loads and no trips, equipment or plans, so orphan, duplicate-membership and stale-pointer checks **could not be tested against real data**. `UNVERIFIED` for any other database.
 
 ---
 
