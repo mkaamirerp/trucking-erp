@@ -6,9 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 F01_DIR="${F01_DIR:-$HOME/f01}"; ENVF="$F01_DIR/env"; IMG=trucking_erp-truckerp-api:latest
-if [ "${1:-}" = down ]; then docker rm -f f01-api f01-db >/dev/null; exit 0; fi
+if [ "${1:-}" = down ]; then docker rm -f f01-web f01-api f01-db >/dev/null 2>&1 || true; exit 0; fi
 if [ "${1:-}" = reset ]; then  # empty the ISOLATED data only, then rebuild with a fresh login
-  docker rm -f f01-api f01-db >/dev/null 2>&1 || true; docker volume rm f01-pgdata >/dev/null
+  docker rm -f f01-web f01-api f01-db >/dev/null 2>&1 || true; docker volume rm f01-pgdata >/dev/null
   docker run --rm -v "$F01_DIR/data":/data --entrypoint sh "$IMG" -c 'rm -rf /data/* ' ; "$0" up
   docker run --rm --network f01-net --env-file "$ENVF" --env-file "$F01_DIR/admin.env" -v "$PWD":/app:ro -w /app --entrypoint python "$IMG" tools/foundation_admin.py
   exit 0
@@ -41,7 +41,16 @@ docker exec f01-db psql -U postgres -Atc "select 1 from pg_database where datnam
   || docker exec f01-db psql -U postgres -qc "CREATE DATABASE platform_test"
 docker run --rm --network f01-net --memory 400m --env-file "$ENVF" -v "$PWD":/app:ro -w /app --entrypoint python "$IMG" tools/seed_test_env.py
 docker rm -f f01-api >/dev/null 2>&1 || true
-docker run -d --name f01-api --network f01-net --memory 400m --restart unless-stopped --env-file "$ENVF" \
-  -p 127.0.0.1:8100:8000 -v "$PWD":/app:ro -v "$F01_DIR/data":/data -w /app "$IMG" >/dev/null
-for _ in $(seq 1 60); do curl -s -m 3 -o /dev/null -H "Host: pytest.truckerp.me" http://127.0.0.1:8100/openapi.json && break; sleep 1; done
-echo "API: http://127.0.0.1:8100 (company 'pytest')"
+docker run -d --name f01-api --network f01-net --memory 400m --restart unless-stopped --env-file "$ENVF" -e BASE_DOMAIN=localhost -e PUBLIC_APP_PORT=8443 \
+  -p 127.0.0.1:8100:8000 -v "$PWD":/app:ro -v "$F01_DIR/data":/data -w /app "$IMG" python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' >/dev/null
+for _ in $(seq 1 60); do curl -s -m 3 -o /dev/null -H "Host: pytest.localhost" http://127.0.0.1:8100/openapi.json && break; sleep 1; done
+# Frontend: this branch's build, own nginx, HTTPS on loopback only (self-signed certificate).
+[ -f "$F01_DIR/web/index.html" ] && [ "${F01_BUILD:-}" != 1 ] || { ln -sfn "${F01_NODE_MODULES:-$HOME/trucking_erp/apps/web/node_modules}" apps/web/node_modules
+  (cd apps/web && NODE_OPTIONS=--max-old-space-size=900 npx vite build --outDir "$F01_DIR/web" --emptyOutDir >/dev/null); rm apps/web/node_modules; }
+[ -f "$F01_DIR/tls/cert.pem" ] || { mkdir -p "$F01_DIR/tls"; openssl req -x509 -newkey rsa:2048 -nodes -days 90 -subj /CN=pytest.localhost \
+  -addext "subjectAltName=DNS:pytest.localhost,DNS:localhost" -keyout "$F01_DIR/tls/key.pem" -out "$F01_DIR/tls/cert.pem" 2>/dev/null; }
+docker rm -f f01-web >/dev/null 2>&1 || true
+docker run -d --name f01-web --network f01-net --memory 128m --restart unless-stopped -p 127.0.0.1:8443:443 \
+  -v "$F01_DIR/web":/usr/share/nginx/html:ro -v "$PWD/tools/foundation_nginx.conf":/etc/nginx/conf.d/default.conf:ro \
+  -v "$F01_DIR/tls":/tls:ro nginx:1.27-alpine >/dev/null
+echo "Web: https://pytest.localhost:8443  API: http://127.0.0.1:8100 (company 'pytest')"
