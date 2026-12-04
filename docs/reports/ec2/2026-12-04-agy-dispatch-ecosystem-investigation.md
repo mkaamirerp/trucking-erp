@@ -47,6 +47,8 @@
 
 ## 1. Executive summary
 
+**Updates after completion (2026-12-04):** (1) Correction: Loads MASTER §11A **does** define rejected delivery, partial delivery and yard return (Load not cancelled or marked delivered; custody stays explicit; dispatcher chooses reattempt, yard return, handoff or recovery). What is missing is the code. §23 and §13 are corrected accordingly. (2) `DOC-CON-05` is resolved by the owner: broker rate editable until the load is paid. (3) Added gap `DISP-INV-025`.
+
 *(Batch 6B. Static investigation at `545b9090`; nothing executed, nothing changed. Details and evidence: §26.)*
 
 **The foundation is sound:** assignment is stored on the Trip, drivers are People with a role, equipment suggestions do not alter physical records, custody has its own event history, and each company has its own database.
@@ -440,7 +442,7 @@ Demo holds 3 loads and no trips, equipment or plans, so orphan, duplicate-member
 | One load-number allocator? | Yes, `mint_next_load_number`, used by both paths | `load_numbering.py:57` |
 | Broker reference separate from load number? | Yes (`broker_load_reference` vs `load_number`) | schema |
 | Customer rate manual, required, > 0? | Yes on create, promote and update; **not** on email draft or mark-ready | `loads.py:525-550,1354` |
-| Broker rate vs customer rate separate? | Yes, two columns; `rate` is editable without a revised RC (`DOC-CON-05`) | `loads.py` update |
+| Broker rate vs customer rate separate? | Yes, two columns; `rate` is editable without a revised RC (allowed since the 2026-12-04 decision) | `loads.py` update |
 
 ### 7.3 Required fields
 
@@ -562,7 +564,7 @@ Queue (`loads.py:971-1020`): stored `ready` or `unassigned`, no `active_trip_id`
 | Picked up, on an active Trip | no | In transit | — |
 | Removed or Trip cancelled **after** pickup | **yes** | Unassigned | custody still says `trip` |
 | At yard after handoff | **yes** | Unassigned | indistinguishable from a new Load |
-| Rejected delivery | no rejection state exists | stays In transit | — |
+| Rejected delivery (rules: MASTER §11A) | no rejection record in code | stays In transit | — |
 | **Delivered** | **yes** | **Delivered** | queue and label disagree |
 | Commercially cancelled | no | Cancelled | — |
 
@@ -681,8 +683,8 @@ Events (§13): **Arrived** and **Departed** exist; **Unloading started/completed
 | Confirmation of a handoff | a dispatcher action with placement `on_trailer` or `staged`; a terminal record must exist and be active |
 | Dropped trailer | handoff placement; the equipment attachment is **not** changed by it |
 | Correction | append-only `custody-events/{id}/correct`; **no web screen** |
-| Rejected delivery | **no state or action** |
-| Partial delivery | **not supported** (known gap) |
+| Rejected delivery | rules in MASTER §11A; **no state or action in code** |
+| Partial delivery | rules in MASTER §11A; **not supported in code** (known gap) |
 | Final delivery | Trip `in_progress`, active membership, custody on this Trip. **No arrival, unloading or POD required** |
 | What stops freight disappearing? | Trip cannot complete with open memberships; commercial cancel is blocked while custody is held |
 
@@ -983,7 +985,7 @@ Legitimate driver-only wording (trip assignment, licence, roster) is allowed by 
 | Terminal handoff | custody to terminal | yard-handoff, take-custody | events | F | shows "Unassigned" | label |
 | City then long haul | two Trips | same | two memberships | – | no named action | no |
 | Plan onward before arrival | §9A | FMP | plan, no number | P in part | refused if switch on | no |
-| Rejected delivery | not defined | none | — | – | no state | **yes** |
+| Rejected delivery | MASTER §11A: not cancelled, not delivered, custody explicit | none | custody stays on Trip | – | no action or record | no |
 | Return freight to yard | handoff | yard-handoff | event | – | possible only before final delivery | no |
 | LTL consolidated | allowed | add Loads | rows | P in part | no stop order across Loads | no |
 | LTL separated | handoff per Load | per-Load custody | events | – | shared trailer split not verified (§9A safeguard 6) | no |
@@ -1050,7 +1052,7 @@ Prior report §8 (2026-12-04, disposable database): backend 186 passed, 79 faile
 | A11 | switch on, dispatcher role | every journey action allowed or refused by a named capability | capabilities |
 | A12 | each change | one audit event | — |
 | A13 | final delivery | required evidence present | POD / arrival |
-| A14 | rejected delivery | recorded without losing custody | the rule |
+| A14 | rejected delivery | per MASTER §11A: not delivered, not cancelled, custody explicit | — |
 | A15 | truck breakdown with freight | recorded truthfully | the rule |
 
 ---
@@ -1065,7 +1067,7 @@ Prior report §8 (2026-12-04, disposable database): backend 186 passed, 79 faile
 | **DOC-CON-02** | `docs/load_trip/MASTER.md` §0.4 (`Two screens`, 2026-11-16) | Implementation, recorded in `TODO.md` ("Dispatch vs Dashboard") | **§0.4:** the Dashboard is view only; all dispatch work happens on the Dispatch screen. **`TODO.md`:** the assign row lives on `/dashboard` while TopNav Dispatch opens `/trips/container`. | A rule-versus-code conflict, not a conflict between two rules. *Corrected 2026-12-04:* `RENAME_SHEET` row 30 "Keep as is" is about the component **name** only and does not contradict §0.4. | Timing and scope only (work order item 17 is PAUSED). |
 | **DOC-CON-03** | `docs/load_trip/MASTER.md` §10 (`Row 5 module 1`) | `docs/people/MASTER.md` §4 (`Dispatch eligibility (current code)`) & `docs/application_onboarding/MASTER.md` §1.0 (`Hired is not ready to work`) | **MASTER §10:** *"ACTIVE, active DRIVER role, not terminated, approved DRIVER application if any (`person_assignment_block_reason`)."* **People §4:** *"needs: `drivers.is_active`... linked Person active, and an `APPROVED` driver application or no driver application at all"* (citing retired `drivers` table!). **Onboarding §1.0:** *"Hired is not ready to work... Not ready for work (operational requirements missing: equipment, training, safety clearance...)... Dispatch assigns loads only to Ready for work."* | Three incompatible definitions of who Dispatch may assign: (1) legacy `drivers.is_active` doc text (`drivers` table retired on demo), (2) current code (`ACTIVE` + `DRIVER` role + `termination_date`, without verifying final approval vs screened-only), and (3) target `Ready for work` readiness gate (unbuilt). | Confirm canonical Dispatch eligibility rule against `people`, `person_roles`, final hiring approval, `start_date`, and safety/credential/equipment readiness. |
 | **DOC-CON-04** | `docs/load_trip/MASTER.md` §0.5 (`Money fields`, 2026-12-03) | `docs/load_trip/MASTER.md` §0.1.5 (`POST /api/v1/loads` & email intake) & `2026-12-03-item12-customer-rate-required.md:45-49` | **Doc A (§0.5):** *"customer rate is required and entered by a person... > 0... Enforced since 2026-12-03 for manual create, workspace promote and updates."* **Doc B:** *"The Load Inbox draft-load path is not covered yet (revisit when the inbox is redesigned)"* and *"Forget the Load Inbox for now: do not change POST /email-threads/{id}/create-draft-load or its page at all."* | Email-created `draft` loads bypass `customer_rate > 0` at creation; must verify in Phase 3 whether `mark_load_ready()` enforces `customer_rate > 0` when an inbox draft becomes `ready`. | Confirm whether `mark_load_ready()` must require `customer_rate > 0` now or wait for Load Inbox redesign. |
-| **DOC-CON-05** | `docs/load_trip/MASTER.md` §0.5 (`Broker rate`) | `TODO.md:480-485` (`Broker rate locked to the rate con`) | **MASTER §0.5:** *"Broker rate (`rate`) = what we bill the broker. It comes from the rate con and cannot be changed without a new rate con (Upload Revised RC, §0.6)"*. **`TODO.md`:** *"`loads.rate` can be edited on the load today without attaching a revised RC"*. | Commercial billing rate (`loads.rate`) can be altered without revised RC evidence, breaking RC-to-invoice auditability. | Confirm enforcement timing and whether manual-created loads (with no RC PDF) are exempt from the Revised RC requirement on `rate` edits. |
+| **DOC-CON-05** (RESOLVED 2026-12-04: rate editable until paid) | `docs/load_trip/MASTER.md` §0.5 (`Broker rate`) | `TODO.md:480-485` (`Broker rate locked to the rate con`) | **MASTER §0.5:** *"Broker rate (`rate`) = what we bill the broker. It comes from the rate con and cannot be changed without a new rate con (Upload Revised RC, §0.6)"*. **`TODO.md`:** *"`loads.rate` can be edited on the load today without attaching a revised RC"*. | Commercial billing rate (`loads.rate`) can be altered without revised RC evidence, breaking RC-to-invoice auditability. | Confirm enforcement timing and whether manual-created loads (with no RC PDF) are exempt from the Revised RC requirement on `rate` edits. |
 | **DOC-CON-06** | `docs/people/MASTER.md` §1A item 2 (2026-12-02) | `docs/application_onboarding/MASTER.md` §1.9 & `docs/payroll_settlements/MASTER.md` §3A (2026-11-21) | **People §1A:** *"Three driver types... (1) Driver on payroll (2) Driver incorporated / LLC (3) Owner-operator incorporated."* **Onboarding §1.9 & Payroll §3A:** *"Onboarding compensation choices (owner 2026-11-21): Company and Owner-Operator only"* (`company_driver` / `owner_operator`). | Current code/schemas reject any third classification (`driver_classification_unknown`), while Dispatch/People/Payroll docs disagree on 2 vs 3 driver classifications and ID series (`E`/`O` vs contractor ID). | Confirm final classification codes/IDs for `Driver incorporated / LLC` before employment-table migration (already tracked as open in `People MASTER §1A`). |
 | **DOC-CON-07** | `docs/payroll_settlements/MASTER.md` §4 (`Code today`) & `docs/people/MASTER.md` §5 | `docs/reports/ec2/2026-12-01-gr6-driver-role-plan.md` §0.3 & `alembic_tenant/versions/tenant_baseline.py` | **Payroll §4:** *"`pay_periods`, `pay_entries`, `pay_runs` / `pay_run_items`... Pay tables still key on `driver_id` (legacy `drivers`) until the People Payroll checkpoint."* **GR-6 Plan §0.3:** *"The tenant baseline has only `payees` and `compensation_profiles` (no `pay_profiles`, `pay_entries`, `pay_run_items`; payroll removal is done)."* | Payroll MASTER §4 describes tables removed during the Nov 21 tenant baseline rebuild, misleading readers about what downstream Payroll schema actually exists in `545b9090`. | Verify in Batch 2B (`app/models/` vs `tenant_baseline.py`) and flag Payroll MASTER §4 for doc update in later cleanup. |
 | **DOC-CON-08** | `docs/rbac/MASTER.md` "Owner decision — module administrator access policies and individual tailoring (2026-11-19)" (about lines 89–100) | `docs/rbac/MASTER.md` switch section (line 204) and `app/authz/access_policies/enforcement.py` `stored_policy_decision()` | **Tailoring:** *"Personal restrictions override all policy grants"*. **Same document, line 100:** the current implementation gives admin roles the full matrix, a *"code/design mismatch"*. **Line 204:** *"Admin roles keep full access."* **Owner clarification (line 108):** the Company Owner has complete access; GM / Company Admin has no automatic universal grant. | With the switch on, a personal restriction does not restrict an admin-role user (code confirmed: `membership_has_full_matrix_access` returns True first). | Which roles may be restricted individually before the switch is turned on. The Owner role is already stated as complete access. |
@@ -1201,6 +1203,9 @@ Severity: **Critical** = can lose track of freight or block a whole workflow; **
 
 Unverified suspicions: custody history cascades if a Load row is deleted (deletion is refused by the API, `loads.py:1804`); pointer/snapshot drift on live data; nginx exposure of the old static dashboard.
 
+**DISP-INV-025 · No way to attach a first rate confirmation to a hand-entered Load** — Medium · Missing implementation
+- Scenario: freight moves before the paperwork is ready (owner 2026-12-04). Actual: `attach_revised_rate_confirmation_pdf` (`services/loads.py:1124`) returns 422 when the Load has no rate confirmation evidence; no other attach route was found. API `POST /loads/{id}/rate-confirmation-revised-attachment`; data `load_commercial_evidence`. Method: code reading; not reproduced. Impact: invoice package has no RC. Uncertainty: search-based.
+
 ## 27. Existing versus missing functionality
 
 *"Exists" means code is present, not that it was shown to work.*
@@ -1239,7 +1244,7 @@ New questions from this investigation:
 | N9 | Which roles may be restricted individually? | `DOC-CON-08` | — |
 | N10 | Is anyone other than the dispatcher allowed to see rates? | list roles | 022 |
 
-Also open: `DOC-CON-04`, `05`, `06`, `12`.
+Also open: `DOC-CON-04`, `06`, `12`.
 
 ## 29. Dependency-aware proposed remediation order
 

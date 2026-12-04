@@ -479,9 +479,11 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ## Broker rate locked to the rate con — owner decision 2026-11-16
 
+**SUPERSEDED 2026-12-04:** the broker rate is editable until the load is paid (Loads MASTER §0.5). The item below is no longer a conflict.
+
 **Rule:** `docs/load_trip/MASTER.md` §0.5 — broker rate (`loads.rate`) changes only with a new rate con (Upload Revised RC).
 
-- [ ] **Code conflict (report-first, no code until approved):** `loads.rate` can be edited on the load today without attaching a revised RC (`app/services/loads.py` has the revised-RC attach, but no rule tying a rate change to it).
+- [x] Closed by the 2026-12-04 decision. Was recorded as a code conflict: `loads.rate` can be edited on the load today without attaching a revised RC (`app/services/loads.py` has the revised-RC attach, but no rule tying a rate change to it).
 
 ---
 
