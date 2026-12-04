@@ -128,5 +128,5 @@ def test_bvd_fuel_codes_and_pump_price() -> None:
 
     assert [c for c in ("TA", "TF", "DF", "S", "C", "O") if is_fuel_product("BVD", c)] == ["TA", "TF", "DF"]
     assert is_fuel_product("MANUAL_ENTRY", "Diesel") and not is_fuel_product("MANUAL_ENTRY", "TA")
-    assert pump_amount(Decimal("554.24"), Decimal("4.1490"), Decimal("158.40"))[0] == Decimal("657.20")
-    assert pump_amount(Decimal("600"), None, None) == (Decimal("600.00"), "pump price")
+    assert pump_amount(D("554.24"), D("4.1490"), D("158.40"))[0] == D("657.20")
+    assert pump_amount(D("600"), None, None) == (D("600.00"), "pump price")
