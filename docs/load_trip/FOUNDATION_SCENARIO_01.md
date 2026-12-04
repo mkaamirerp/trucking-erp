@@ -184,6 +184,14 @@ curl -sk --resolve demo.truckerp.me:443:127.0.0.1 https://demo.truckerp.me/api/v
 
 Rollback: tag the `rollback-before-py01` images as `:latest` and run the same `docker compose up`. Leave the new tables in place (the old code ignores them); a downgrade drops data and needs the owner.
 
+## Deployment of py01 and Demo run (2026-12-04)
+
+Released commit `1729c551` (API and nginx images `foundation-1729c551`); `tenant_demo` upgraded to `py01_scenario_pay`; health `ok`. Rollback images `rollback-before-py01`; database dump `~/f01/tenant_demo_before_py01.dump`.
+
+Entered through the screens as the Demo owner login: 3 miles rows, 2 hours entries (all marked Demo sample), both PODs cleared, draft pay run 1. Alex: 125.00 earnings. Blair: 1464.00 earnings (currency not recorded), 600.00 USD fuel deduction, tolls 40.00 and 30.00 open; settlement blocked.
+
+Seen: the DM10026 sample hours (12:00 to 14:00) are earlier than that Trip's recorded assignment (20:07 UTC); the hours form accepts this. The earlier sample fuel rows 55 and 56 have no quantity, unit price or site. The POD review screen has no note field.
+
 ## 1. Isolated environment
 
 `tools/foundation_env.sh up` / `down`. Containers `f01-db` (volume `f01-pgdata`) and `f01-api` (this folder, read-only) on network `f01-net`; API on `127.0.0.1:8100` only; company slug `pytest` (request with `Host: pytest.truckerp.me`). Schema built from empty: tenant revision `au02_audit_no_truncate`, 94 tables. Secrets are newly generated in `~/f01/` (not in Git). Owner login: `~/f01/admin.env`, created by `tools/foundation_admin.py`. The demo company, running app and production data were not touched. The server has 1.9 GB RAM, so builds and heavy runs need care.
