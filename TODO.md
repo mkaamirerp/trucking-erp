@@ -1,5 +1,20 @@
 # TruckERP TODO
 
+# 🔴🔴 REVISIT — TOLLS (owner 2026-12-05) 🔴🔴
+
+> **Parked during Scenario 01; must be revisited.** Findings from the code on `foundation/scenario-01` (2026-12-05):
+
+- **Only one toll import works:** the E-ZPass monthly statement PDF issued by **WVPA** (`toll_wvpa_pdf.py`). Manual toll entry works (CAD/USD required).
+- **E-ZPass CSV:** upload accepted, **no toll transactions created**.
+- **PrePass:** listed, never connected. **~15 other agencies in the upload dropdown** (E-ZPass NY/NJ/PA, I-PASS, SunPass, TollTag, Peach Pass, FasTrak, …) are **names only** — choosing one does nothing. The dropdown should show only working sources or mark the rest "coming soon".
+- **NY Tolls by Mail:** not supported. Owner's real bill 20068839902 (plate ON PB48591, USD) is transcribed in `scenario/samples/TOLLS_BY_MAIL_*` on the foundation branch as the model for a reader.
+- **407 ETR (Ontario):** not even in the catalog.
+- Currency per toll account/provider (e.g. NY Tolls by Mail = USD, evidence "Amount Enclosed US$"); WVPA statement prints "$" only — owner to confirm USD.
+- **JAYSM's real toll provider is Bestpass** (one account, all US agencies). Bestpass has a REST API (transactions by date range). **Owner-confirmed 2026-12-05: Bestpass charges are always USD, and Bestpass does not cover 407 ETR** (407 is a separate account, CAD, needs its own reader — e.g. the 407 account's trip-history export). Anonymized real Bestpass CSV exports (3 layouts, 1,321 rows) are on `foundation/scenario-01` in `scenario/samples/bestpass/` — the model for the first real toll reader (CSV now, API later).
+- Open owner decisions: who pays tolls per owner-operator (not captured for Blair); admin surcharge and late fees — owner-operator or company cost.
+
+---
+
 # 🔴🔴 DESIGN PENDING — FUEL REPORTS + LINE-BY-LINE REASSIGNMENT (owner 2026-12-03) 🔴🔴
 
 > **Not built. Design in the design chat.** Raised by the owner in the bug-fix chat.
