@@ -531,3 +531,14 @@ First establish the branch, isolated environment, existing functionality and mis
 
 The goal is a working trucking business chain, not another enormous collection of theoretical rules.
 ````
+
+## Currency is ISO everywhere (owner 2026-12-05; instruction files on `main`)
+
+Release `ea062594` (api and nginx). Rollback images `rollback-before-cur01`; dump `~/f01/tenant_demo_before_cur01.dump`. Tenant revision `cur01_currency_iso` applied to `tenant_demo` (downgrade drops the five checks only).
+
+- One mapping: `fuel_provider_profiles.json` (profile version 2026-12-05). BVD units: CN litres, US gallons.
+- Rows changed by `cur01`: 46 fuel controls US to USD; 35 fuel controls with no raw value flagged for review; BVD quantity unit set on 2 CAD and 35 USD transactions. Toll, manual-stage and pay-line currencies: 0 changed.
+- Raw source columns (`currency_raw`, `fuel_bvd.cur`, `fuel_nationwide.currency`, stage rows) are unchanged and have no check.
+- **Open (finding 22):** toll PDF import still stores no currency. WVPA statement `359238_AccountMonthlyStatement_20230403165823557.PDF` prints `$` only: no `USD`, `CAD` or "currency" text. Owner decides.
+- Open: toll samples 1 and 2 have no currency and nothing to backfill from.
+- Demo screens: both BVD samples re-uploaded and refused as already processed (409); Fuel list, processed statements and draft run 3 show CAD / USD. The full-detail statement table shows QTY without a unit.
