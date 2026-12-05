@@ -561,3 +561,12 @@ No dump exists from before dispatching, so the start state must be made once wit
 - It keeps no copy of the current state (replaces item "saves the CURRENT state first").
 - Proof: reset twice, 5 loads unassigned and counts equal the manifest; assigned Dec-26-0004 (DM10027); reset again.
 - Not exercised: a baseline older than the code (migration step) and removal of files uploaded after the baseline.
+
+## Reset changed: keep fuel and tolls (owner 2026-12-05). Replaces the snapshot restore above
+
+- `tools/scenario01_reset.sh` now only deletes dispatch and pay entries (`tools/scenario01_reset.sql`), about 5 s. No dump, no restore; the old `~/f01/scenario01_baseline.*` files are no longer used.
+- Fuel and toll imports are kept and the script fails if their row counts change.
+- Truck 201 plate changed on Fleet to `PB48591` (Payroll matches tolls by current plate).
+- BVD 990101 and 990102 parsed once on Demo and kept (all reconciliation checks PASS or INFO).
+- Run twice on Demo after assigning `Dec-26-0004`: trips cleared, 6 fuel transactions kept.
+- Waiting for the owner's toll bill. Truck ownership history starts 2026-12-04: earlier-dated rows are not linked.

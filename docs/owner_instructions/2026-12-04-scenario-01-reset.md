@@ -30,3 +30,7 @@ manifest, and how long a reset takes. One short report, then stop.
 ## Owner answer (2026-12-05, verbatim)
 
 > ok this is a dev box so there is no need to backup and next time run everything on Demo no through away at this time once we are in production we do all the carefull things use real user I am not worried about load or trip cointer at all my concern is logic is right
+
+## Owner change (2026-12-05, verbatim)
+
+> ok on rest tolls and fuel remain the same we dont have to reparse again and again I will give you a toll bill too on OO change the plate number to PB48591 all we are going to do is reset the database entries for fuel toll and other things so we can dispatch the same load again and again because this is foundation once it is done then we add different logics one by one reset test logic again reset and test i hope you got my point
