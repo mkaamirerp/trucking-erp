@@ -591,3 +591,7 @@ Released `2580bef0` (nginx only, no migration), rollback image `trucking_erp-tru
 ## Segmented: draft-approved applications go to HR (2026-12-05)
 
 Gill (#131) and Carter (#130) were application-approved in Combined, then the company was Segmented: not in People -> New hire and no compensation screen. Released `be9f21ff` (api only, no migration), rollback image `trucking_erp-truckerp-api:rollback-before-newhire`. The applications list moves such rows to the HR queue when it is next loaded.
+
+## Segmented New hire uses the Combined hiring screen (2026-12-05)
+
+Released `804d0223` (nginx only), rollback image `trucking_erp-truckerp-nginx:rollback-before-newhire-screen`. New hire has one Open button; the three old setup panels and the list Approve are removed there.
