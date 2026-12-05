@@ -19,9 +19,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from app.models.person_application import PersonApplication
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
 from app.schemas.person_employment_setup import OoFuelPricingChoice, PersonEmploymentSetup
+from app.schemas.person_work_details import PersonWorkDetailsWrite
 from app.services.person_application_setup import (
     SETUP_COMPENSATION_KEY,
     SETUP_EMPLOYMENT_KEY,
+    SETUP_WORK_DETAILS_KEY,
     read_setup_json,
     write_setup_json,
 )
@@ -55,6 +57,9 @@ class HiringTerms(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pay_type: Literal["payroll", "inc", "oo"] | None = None
     method: Literal["mile", "hour", "salary", "comm"] | None = None
+    driving_kind: Literal["long_haul", "city_local", "shunt_yard"] | None = None
+    team: Literal["no", "primary", "co_driver"] | None = None
+    own_trailer: Literal["no", "yes"] | None = None  # owner-operator only; his truck is given by the type
     currency: Literal["CAD", "USD"] | None = None
     rate_per_mile: _Money = Field(default=None, gt=0, decimal_places=4)
     empty_miles: Literal["paid", "no"] | None = None
@@ -140,6 +145,10 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
     setup = pay_setup(app, terms)
     if setup is None:
         return [("pay_type", "Choose the pay type.")]
+    if is_driver(app):
+        need(terms.driving_kind, "driving_kind", "Choose the kind of driving.")
+        need(terms.team, "team", "Choose single or team driver.")
+        need(setup != "oo" or terms.own_trailer, "own_trailer", "Say whether the owner-operator brings a trailer.")
     need(terms.method in allowed_methods(app, setup), "method", "Choose how the person is paid.")
     need(terms.currency, "currency", "Choose the pay currency.")
     if terms.method == "mile":
@@ -200,11 +209,23 @@ def _fuel_choice(terms: HiringTerms) -> OoFuelPricingChoice | None:
     )
 
 
+def _work_details(terms: HiringTerms, kind: str) -> dict:
+    own_truck = kind == "owner_operator"  # People MASTER §1A item 2: only this type has its own truck
+    own_trailer = own_truck and terms.own_trailer == "yes"
+    equipment = ("driver_truck_and_trailer" if own_trailer else "driver_truck_only") if own_truck else "company_equipment"
+    return PersonWorkDetailsWrite(
+        employment_relationship_type=kind, driver_operating_subtype=terms.driving_kind,
+        is_team_driver=terms.team != "no", team_role_type=None if terms.team == "no" else terms.team,
+        provides_own_truck=own_truck, provides_own_trailer=own_trailer, equipment_contribution_type=equipment,
+    ).model_dump(mode="json")
+
+
 def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
     write_setup_json(app, SETUP_TERMS_KEY, terms.model_dump(mode="json"))
     intake = dict(app.intake_payload or {})
     intake.pop(SETUP_EMPLOYMENT_KEY, None)
     intake.pop(SETUP_COMPENSATION_KEY, None)
+    intake.pop(SETUP_WORK_DETAILS_KEY, None)
     app.intake_payload = intake
     if missing(app, terms, today):
         return
@@ -227,4 +248,6 @@ def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
     compensation = PersonCompensationSetupWrite(
         gross_calc_type=method, currency=terms.currency, settlement_frequency=terms.frequency, effective_from=terms.start_date, **rates)
     write_setup_json(app, SETUP_EMPLOYMENT_KEY, employment.model_dump(mode="json"))
+    if is_driver(app):
+        write_setup_json(app, SETUP_WORK_DETAILS_KEY, _work_details(terms, employment.employment_relationship_type))
     write_setup_json(app, SETUP_COMPENSATION_KEY, compensation.model_dump(mode="json", exclude_none=True))

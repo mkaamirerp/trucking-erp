@@ -98,7 +98,7 @@ async def _facts(tdb, tid: int, email: str, app_type: str) -> dict:
 
 
 START = date.today() + timedelta(days=7)
-COMMON = {"currency": "CAD", "hire_date": date.today(), "start_date": START, "frequency": "BIWEEKLY"}
+COMMON = {"driving_kind": "long_haul", "team": "no", "own_trailer": "no", "currency": "CAD", "hire_date": date.today(), "start_date": START, "frequency": "BIWEEKLY"}
 OO_LINES = [{"key": k, "payer": "company"} for k in ("park", "insurance", "plates", "eld", "ifta", "tolls")]
 
 
@@ -190,6 +190,9 @@ async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type
         assert p.employment_relationship_type == "driver_inc"
         assert p.employee_id == f"O{p.employee_number}"
         assert f["payee"][1] == "DRIVER_INC" and f["fuel"] == []
+        assert (p.driver_operating_subtype, p.is_team_driver, p.provides_own_truck) == ("long_haul", False, False)
+        from app.services.trips import person_assignment_block_reason
+        assert await person_assignment_block_reason(tdb, tid, p.id) is None  # a new hire can be put on a Trip
         await tdb.rollback()
         break
 

@@ -191,6 +191,17 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                 )}
               </div>
 
+              {setup && driver ? (
+                <div className="step">
+                  {head("Driver details", "Drivers only")}
+                  <div className="grid">
+                    <F label="Kind of driving">{select("driving_kind", [["long_haul", "Long haul"], ["city_local", "City / local"], ["shunt_yard", "Shunt / yard"]])}</F>
+                    <F label="Team">{select("team", [["no", "Single driver"], ["primary", "Team — primary"], ["co_driver", "Team — co-driver"]])}</F>
+                    {setup === "oo" ? <F label="Brings own trailer">{select("own_trailer", [["no", "No"], ["yes", "Yes"]])}</F> : null}
+                  </div>
+                </div>
+              ) : null}
+
               {setup ? (
                 <div className="step">
                   {head("How is he paid")}

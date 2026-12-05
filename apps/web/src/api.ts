@@ -6479,6 +6479,9 @@ export type DeductionLine = {
 export type HiringTerms = {
   pay_type: "payroll" | "inc" | "oo" | null;
   method: "mile" | "hour" | "salary" | "comm" | null;
+  driving_kind?: "long_haul" | "city_local" | "shunt_yard" | null;
+  team?: "no" | "primary" | "co_driver" | null;
+  own_trailer?: "no" | "yes" | null;
   currency?: "CAD" | "USD" | null;
   rate_per_mile: string | null; empty_miles: "paid" | "no" | null; empty_rate: string | null;
   hourly_rate: string | null; salary: string | null; commission_pct: string | null;
