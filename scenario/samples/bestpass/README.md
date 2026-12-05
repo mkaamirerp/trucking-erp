@@ -25,6 +25,6 @@ What the real data shows (design input for a Bestpass reader):
 - Two dates: Post Date (billed) vs Exit Date (travelled). Trips/payroll use the exit date.
 - Reversals: 65 negative lines in the portal file; `($x.xx)` credits in the support files. They cancel charges.
 - Agencies: NYSTA, MassPike, PTC, ILTOLL, OTC, NFBC (Lewiston-Queenston bridge, $34.00), MdTA, MeTA, ITRCC — all US.
-  No currency column; Bestpass is a US account -> USD (owner to confirm).
+  No currency column. **Owner-confirmed 2026-12-05: Bestpass is always USD.** Bestpass does **not** cover 407 ETR (separate CAD account, separate reader).
 - Discount is applied by Bestpass at month end (support email), so Discounted Amount can differ from Amount.
 - Dates are 2025 (Apr–Jul); for Scenario 01 they would need shifting like the Tolls by Mail sample.
