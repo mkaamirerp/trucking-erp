@@ -178,7 +178,7 @@ async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type
         app, email = await _new_application(tdb, tid, "DRIVER")
         app_id = app.id
         kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
-        terms = _terms(pay_type="inc", method="mile", rate_per_mile="0.7", empty_miles="no", escrow="no")
+        terms = _terms(pay_type="inc", corporation_legal_name="Costa Haulage Inc.", business_number="812345678", method="mile", rate_per_mile="0.7", empty_miles="no", escrow="no")
         await _to_final(app_id, terms, "combined", kw)
         with pytest.raises(Exception) as exc:  # payday is picked per person, as for an owner-operator
             await _hire(app_id, "combined", kw)
@@ -190,6 +190,9 @@ async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type
         assert p.employment_relationship_type == "driver_inc"
         assert p.employee_id == f"O{p.employee_number}"
         assert f["payee"][1] == "DRIVER_INC" and f["fuel"] == []
+        assert f["payee"][2] == "BUSINESS"
+        assert (await tdb.execute(text("select incorporation_name, business_number from payees where person_id=:p"),
+                                  {"p": p.id})).one() == ("Costa Haulage Inc.", "812345678")
         assert (p.driver_operating_subtype, p.is_team_driver, p.provides_own_truck) == ("long_haul", False, False)
         from app.services.trips import person_assignment_block_reason
         assert await person_assignment_block_reason(tdb, tid, p.id) is None  # a new hire can be put on a Trip

@@ -10,8 +10,8 @@ class WorkerType(str, Enum):
 
 
 class PayeeType(str, Enum):
-    DRIVER = "DRIVER"
-    CARRIER = "CARRIER"
+    INDIVIDUAL = "INDIVIDUAL"
+    BUSINESS = "BUSINESS"
 
 
 class PayDocumentType(str, Enum):

@@ -421,6 +421,14 @@ def _require_email_to_submit(app: PersonApplication) -> None:
     """Drafts may be saved without an email; a submitted application must have one (prefilled from the invite)."""
     if not intake_payload_scalar(workflow_intake_dict(app), "email"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is required to submit the application.")
+    intake = workflow_intake_dict(app)
+    if intake_payload_scalar(intake, "driver_pay_type") == "inc" and not (
+        intake_payload_scalar(intake, "corporation_legal_name") and intake_payload_scalar(intake, "business_number")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Driver Inc. needs the corporation legal name and business number.",
+        )
 
 
 def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
@@ -3418,7 +3426,7 @@ async def _hiring_out(db: AsyncSession, app: PersonApplication) -> dict:
         "terms": terms.model_dump(mode="json"),
         "applicant_pick": intake.get(hiring_terms.APPLICANT_PICK_KEY),
         "role": (app.requested_role_code or "").strip().upper() or None,
-        "corporation": {k: intake.get(k) for k in ("corporation_legal_name", "business_number", "hst_number")},
+        "corporation": hiring_terms.corporation(app, terms),
         "applicant_name": " ".join(str(intake.get(k) or "").strip() for k in ("first_name", "last_name")).strip(),
         "missing": [] if hired else [m for _, m in hiring_terms.missing(app, terms, _utcnow().date())],
     }

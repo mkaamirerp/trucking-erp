@@ -196,7 +196,7 @@ class TestPeopleWorkspaceCompensation:
         await tenant_session.flush()
         payee = Payee(
             tenant_id=demo_tenant_id,
-            payee_type=PayeeType.DRIVER,
+            payee_type=PayeeType.INDIVIDUAL,
             worker_type=WorkerType.EMPLOYEE,
             display_name=f"C M{suffix}",
             person_id=p.id,

@@ -57,6 +57,10 @@ class HiringTerms(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pay_type: Literal["payroll", "inc", "oo"] | None = None
     method: Literal["mile", "hour", "salary", "comm"] | None = None
+    # Driver Inc.: taken from the application; the hiring admin fills them when the application lacks them.
+    corporation_legal_name: str | None = Field(default=None, max_length=200)
+    business_number: str | None = Field(default=None, max_length=30)
+    hst_number: str | None = Field(default=None, max_length=30)
     driving_kind: Literal["long_haul", "city_local", "shunt_yard"] | None = None
     team: Literal["no", "primary", "co_driver"] | None = None
     own_trailer: Literal["no", "yes"] | None = None  # owner-operator only; his truck is given by the type
@@ -110,6 +114,14 @@ def allowed_methods(app: PersonApplication, setup: str | None) -> tuple[str, ...
     return {"inc": ("mile",), "oo": ("mile", "comm")}.get(setup or "", ())
 
 
+CORPORATION_KEYS = ("corporation_legal_name", "business_number", "hst_number")
+
+
+def corporation(app: PersonApplication, terms: HiringTerms) -> dict[str, str | None]:
+    intake = app.intake_payload or {}
+    return {k: (getattr(terms, k) or str(intake.get(k) or "")).strip() or None for k in CORPORATION_KEYS}
+
+
 def read_terms(app: PersonApplication) -> HiringTerms:
     """The saved step; before the first save, the applicant's own pick is preselected."""
     raw = read_setup_json(app, SETUP_TERMS_KEY)
@@ -145,6 +157,10 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
     setup = pay_setup(app, terms)
     if setup is None:
         return [("pay_type", "Choose the pay type.")]
+    if setup == "inc":
+        corp = corporation(app, terms)
+        need(corp["corporation_legal_name"], "corporation_legal_name", "Enter the corporation's legal name.")
+        need(corp["business_number"], "business_number", "Enter the corporation's business number.")
     if is_driver(app):
         need(terms.driving_kind, "driving_kind", "Choose the kind of driving.")
         need(terms.team, "team", "Choose single or team driver.")
@@ -221,6 +237,7 @@ def _work_details(terms: HiringTerms, kind: str) -> dict:
 
 
 def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
+    terms = terms.model_copy(update=corporation(app, terms))
     write_setup_json(app, SETUP_TERMS_KEY, terms.model_dump(mode="json"))
     intake = dict(app.intake_payload or {})
     intake.pop(SETUP_EMPLOYMENT_KEY, None)

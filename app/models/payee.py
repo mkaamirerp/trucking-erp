@@ -65,6 +65,8 @@ class Payee(Base):
     carrier_mc_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     carrier_dot_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     incorporation_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    business_number: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hst_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     tax_id_last4: Mapped[str | None] = mapped_column(CHAR(length=4), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(

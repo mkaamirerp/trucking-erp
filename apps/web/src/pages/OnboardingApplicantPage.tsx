@@ -64,7 +64,7 @@ const EMPTY_FORM = {
   sex: "", height: "",
   years_experience: "", total_miles: "",
   equipment_types: "", accidents_last_3_years: "", violations_last_3_years: "",
-  dot_medical_card_expiry: "", driver_pay_type: "", emergency_contact_name: "",
+  dot_medical_card_expiry: "", driver_pay_type: "", corporation_legal_name: "", business_number: "", hst_number: "", emergency_contact_name: "",
   emergency_contact_relationship: "", emergency_contact_phone: "",
 };
 
@@ -1415,6 +1415,19 @@ export default function OnboardingApplicantPage() {
                       <option value="oo">Owner-operator incorporated</option>
                     </select>
                   </Field>
+                  {form.driver_pay_type === "inc" && (
+                    <div className="grid grid-cols-2 gap-4">
+                      <Field label="Corporation legal name">
+                        <input className={inp} aria-label="Corporation legal name" value={form.corporation_legal_name} onChange={e => setF("corporation_legal_name", e.target.value)} />
+                      </Field>
+                      <Field label="Business number (BN)">
+                        <input className={inp} aria-label="Business number" value={form.business_number} onChange={e => setF("business_number", e.target.value)} />
+                      </Field>
+                      <Field label="HST number (if registered)">
+                        <input className={inp} aria-label="HST number" value={form.hst_number} onChange={e => setF("hst_number", e.target.value)} />
+                      </Field>
+                    </div>
+                  )}
                 </>
               )}
 

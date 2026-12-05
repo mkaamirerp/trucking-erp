@@ -290,7 +290,13 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
               {paid ? (
                 <div className="step">
                   {head("Pay to", corp ? "Paid to his corporation · T4A at year end" : "Paid to him · T4 at year end")}
-                  {corp ? (
+                  {setup === "inc" ? (
+                    <div className="grid">
+                      {([["corporation_legal_name", "Corporation legal name"], ["business_number", "Business number (BN)"], ["hst_number", "HST number (if registered)"]] as const).map(([key, label]) => (
+                        <F key={key} label={label}><input aria-label={key} value={t[key] ?? state.corporation[key] ?? ""} onChange={(e) => set({ [key]: e.target.value })} /></F>
+                      ))}
+                    </div>
+                  ) : setup === "oo" ? (
                     <div className="grid">
                       <F label="Corporation legal name · from application"><input value={state.corporation.corporation_legal_name ?? ""} disabled /></F>
                       <F label="Business number (BN) · from application"><input value={state.corporation.business_number ?? ""} disabled /></F>

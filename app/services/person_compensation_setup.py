@@ -113,7 +113,7 @@ async def _find_or_create_payee_for_person(
             raise ValueError("employment_type_required")
         payee = Payee(
             tenant_id=tenant_id,
-            payee_type=PayeeType.DRIVER,
+            payee_type=PayeeType.INDIVIDUAL,
             worker_type=worker_type,
             display_name=operational_driver_payee_display_name(person, person_id),
             person_id=person_id,

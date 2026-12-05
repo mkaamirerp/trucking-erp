@@ -134,6 +134,16 @@ async def apply_setup_to_person(
     fields_applied = sorted(comp.model_dump(exclude_none=True, exclude_unset=True))
 
     agreed = read_setup_json(app, "setup_terms")
+    if agreed and emp is not None and emp.employment_relationship_type == "driver_inc":
+        from app.models.enums import PayeeType
+        from app.models.payee import Payee
+
+        payee = await db.scalar(select(Payee).where(Payee.tenant_id == app.tenant_id, Payee.person_id == person.id))
+        if payee is not None:  # paid to his corporation (People MASTER §1A items 2, 5)
+            payee.payee_type = PayeeType.BUSINESS
+            payee.incorporation_name = agreed.get("corporation_legal_name")
+            payee.business_number = agreed.get("business_number")
+            payee.hst_number = agreed.get("hst_number")
     if agreed:
         if agreed.get("hire_date"):
             person.hire_date = date.fromisoformat(agreed["hire_date"])
