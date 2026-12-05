@@ -583,3 +583,7 @@ No dump exists from before dispatching, so the start state must be made once wit
 - Repeat: `tools/scenario01_reset.sh`, then `scenario/run_chain.sh` (DM10034 to DM10037, draft pay run 4, 2026-12-04 to 12-14, left on Demo).
 - Alex: 125.00. Blair: 1464.00 earnings (currency not recorded), USD 1184.30 fuel deductions, 27 tolls (USD 185.65) listed and not deducted: who pays tolls is not recorded at hiring. Settlement blocked.
 - Found: a completed Trip offers no Drop trailer button, so a trailer left hooked blocks the next assignment (409; the Trip is still created as planned).
+
+## Hiring review page follows the owner reference design (2026-12-05)
+
+Released `2580bef0` (nginx only, no migration), rollback image `trucking_erp-truckerp-nginx:rollback-before-design`; health ok. Steps numbered 4 Documents, 5 Agreements, 6 Compensation.
