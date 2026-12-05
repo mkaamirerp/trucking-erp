@@ -312,7 +312,7 @@ class TestOnboardingPhase1ApprovalDriverEntities:
                 "setup_employment": {"employment_relationship_type": "employee"},
                 "setup_compensation": {"gross_calc_type": "SALARY", "salary_amount": "4000", "settlement_frequency": "BIWEEKLY"},
                 "setup_terms": {
-                    "pay_type": "payroll", "method": "mile", "rate_per_mile": "0.60", "empty_miles": "no",
+                    "pay_type": "payroll", "method": "mile", "currency": "CAD", "rate_per_mile": "0.60", "empty_miles": "no",
                     "hire_date": "2099-01-04", "start_date": "2099-01-04", "frequency": "BIWEEKLY", "escrow": "no",
                 },
             },

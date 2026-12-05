@@ -55,6 +55,7 @@ class HiringTerms(BaseModel):
     model_config = ConfigDict(extra="forbid")
     pay_type: Literal["payroll", "inc", "oo"] | None = None
     method: Literal["mile", "hour", "salary", "comm"] | None = None
+    currency: Literal["CAD", "USD"] | None = None
     rate_per_mile: _Money = Field(default=None, gt=0, decimal_places=4)
     empty_miles: Literal["paid", "no"] | None = None
     empty_rate: _Money = Field(default=None, gt=0, decimal_places=4)
@@ -140,6 +141,7 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
     if setup is None:
         return [("pay_type", "Choose the pay type.")]
     need(terms.method in allowed_methods(app, setup), "method", "Choose how the person is paid.")
+    need(terms.currency, "currency", "Choose the pay currency.")
     if terms.method == "mile":
         need(terms.rate_per_mile, "rate_per_mile", "Enter the rate per mile.")
         need(terms.empty_miles, "empty_miles", "Choose whether empty miles are paid.")
@@ -223,6 +225,6 @@ def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
     else:  # stored value is the share paid; the screen asks what the company keeps
         rates = {"percent_rate": ((Decimal("100") - terms.commission_pct) / 100).quantize(Decimal("0.0001"))}
     compensation = PersonCompensationSetupWrite(
-        gross_calc_type=method, settlement_frequency=terms.frequency, effective_from=terms.start_date, **rates)
+        gross_calc_type=method, currency=terms.currency, settlement_frequency=terms.frequency, effective_from=terms.start_date, **rates)
     write_setup_json(app, SETUP_EMPLOYMENT_KEY, employment.model_dump(mode="json"))
     write_setup_json(app, SETUP_COMPENSATION_KEY, compensation.model_dump(mode="json", exclude_none=True))

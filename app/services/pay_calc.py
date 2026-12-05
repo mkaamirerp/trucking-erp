@@ -33,6 +33,7 @@ class Terms:
     cpm_loaded: Decimal | None = None
     cpm_empty: Decimal | None = None
     hourly_rate: Decimal | None = None
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -172,7 +173,7 @@ def build_statement(
                 out.blockers.append(f"POD not cleared for Load {m.load_number}; {label} held back.")
             else:
                 out.lines.append(
-                    Line("earning", "trip_miles", m.id, label, m.miles, rate, money(m.miles * rate), None, m.is_sample)
+                    Line("earning", "trip_miles", m.id, label, m.miles, rate, money(m.miles * rate), terms.currency, m.is_sample)
                 )
     elif terms.method == "HOURLY":
         for trip in trip_numbers:
@@ -188,7 +189,7 @@ def build_statement(
             else:
                 out.lines.append(
                     Line("earning", "work_hours", h.id, label, worked, terms.hourly_rate,
-                         money(worked * terms.hourly_rate), None, h.is_sample)
+                         money(worked * terms.hourly_rate), terms.currency, h.is_sample)
                 )
         if total > 40:
             out.blockers.append(f"{total} hours in the period: overtime is not calculated.")
@@ -211,7 +212,8 @@ def build_statement(
     elif terms.worker_type == EMPLOYEE:
         out.blockers.append("Employee source deductions (CPP, EI, tax) and vacation pay are not calculated.")
 
-    out.blockers.append("Pay currency is not recorded on the agreement.")
+    if terms.currency is None:
+        out.blockers.append("Pay currency is not recorded on the agreement.")
     out.blockers.append("Rates are not recorded as owner-confirmed. Draft only, not for payment.")
     return out
 

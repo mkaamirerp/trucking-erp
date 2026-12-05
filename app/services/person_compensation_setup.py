@@ -241,6 +241,8 @@ async def _apply_person_compensation_write(
         raise ValueError("compensation_future_version_exists")
     covering = next((v for v in versions if _profile_covers(v, start)), None)
 
+    values["currency"] = payload.currency or (covering.currency if covering is not None else None)
+
     if covering is not None and all(getattr(covering, k) == v for k, v in values.items()):
         return
     if covering is not None and covering.effective_from == start:
@@ -297,6 +299,7 @@ async def get_person_compensation_setup(
         payee_id=payee.id,
         worker_type=payee.worker_type.value,
         gross_calc_type=prof.gross_calc_type.value,
+        currency=prof.currency,
         percent_rate=prof.percent_rate,
         cpm_loaded=prof.cpm_loaded,
         cpm_empty=prof.cpm_empty,
@@ -394,6 +397,7 @@ def compensation_setup_audit_diff(
         "payee_id",
         "worker_type",
         "gross_calc_type",
+        "currency",
         "percent_rate",
         "cpm_loaded",
         "cpm_empty",

@@ -245,7 +245,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
         worker_type, method = _value(profile.worker_type_snapshot), _value(profile.gross_calc_type)
         terms = pay_calc.Terms(
             worker_type=worker_type, method=method, cpm_loaded=profile.cpm_loaded, cpm_empty=profile.cpm_empty,
-            hourly_rate=profile.hourly_rate)
+            hourly_rate=profile.hourly_rate, currency=profile.currency)
 
         fuel: list[pay_calc.Charge] = []
         tolls: list[pay_calc.Charge] = []
@@ -304,7 +304,8 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             tenant_id=tenant_id, pay_run_id=run.id, person_id=person_id, payee_id=payee.id,
             compensation_profile_id=profile.id,
             terms={
-                "worker_type": worker_type, "method": method, "effective_from": profile.effective_from.isoformat(),
+                "worker_type": worker_type, "method": method, "currency": profile.currency,
+                "effective_from": profile.effective_from.isoformat(),
                 "cpm_loaded": None if profile.cpm_loaded is None else str(profile.cpm_loaded),
                 "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),
                 "hourly_rate": None if profile.hourly_rate is None else str(profile.hourly_rate),

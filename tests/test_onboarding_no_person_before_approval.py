@@ -284,7 +284,7 @@ async def test_final_approval_needs_the_approved_stage_and_compensation_then_cre
     ensure.assert_not_awaited()
 
     terms = hiring_terms.HiringTerms(
-        pay_type="payroll", method="hour", hourly_rate="30", hire_date=date(2099, 1, 4), start_date=date(2099, 1, 4),
+        pay_type="payroll", method="hour", currency="CAD", hourly_rate="30", hire_date=date(2099, 1, 4), start_date=date(2099, 1, 4),
         frequency="WEEKLY", escrow="no",
     )
     hiring_terms.save_terms(app, terms, date.today())  # no Driver Setup card

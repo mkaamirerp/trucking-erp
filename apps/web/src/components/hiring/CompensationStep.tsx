@@ -197,6 +197,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                   <div className="chips">
                     {methods.map((m) => <button type="button" key={m} className={method === m ? "chip on" : "chip"} onClick={() => set({ method: m })}>{METHODS[m]}</button>)}
                   </div>
+                  {method ? <div className="grid"><F label="Pay currency">{select("currency", [["CAD", "CAD"], ["USD", "USD"]])}</F></div> : null}
                   {method === "mile" ? (
                     <div className="grid">
                       <F label="Rate per mile">{money$("rate_per_mile", "0.65")}</F>

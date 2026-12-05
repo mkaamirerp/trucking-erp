@@ -98,7 +98,7 @@ async def _facts(tdb, tid: int, email: str, app_type: str) -> dict:
 
 
 START = date.today() + timedelta(days=7)
-COMMON = {"hire_date": date.today(), "start_date": START, "frequency": "BIWEEKLY"}
+COMMON = {"currency": "CAD", "hire_date": date.today(), "start_date": START, "frequency": "BIWEEKLY"}
 OO_LINES = [{"key": k, "payer": "company"} for k in ("park", "insurance", "plates", "eld", "ifta", "tolls")]
 
 

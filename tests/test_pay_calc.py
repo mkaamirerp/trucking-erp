@@ -143,3 +143,9 @@ def test_driver_incorporated_is_never_treated_as_an_employee() -> None:
     assert [x.kind for x in out.lines] == ["earning"]  # company pays fuel; no source deductions
     assert not any("source deductions" in b for b in out.blockers)
     assert out.settlement_status == "blocked"
+
+
+def test_earnings_carry_the_agreement_currency() -> None:
+    out = _build(Terms("DRIVER_INC", "CPM", cpm_loaded=D("1"), currency="USD"), miles=[_miles()])
+    assert [x.currency for x in out.lines] == ["USD"]
+    assert not any("currency is not recorded" in b for b in out.blockers)
