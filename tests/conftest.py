@@ -55,7 +55,7 @@ def pytest_sessionstart(session):  # noqa: ARG001
 # ---- Demo mode (tools/run_tests.sh default): tests run on the demo company as the dev admin account. ----------------
 # Owner rules: (1) never destructive on demo: DROP / TRUNCATE / ALTER / CREATE TABLE|INDEX|DATABASE, DELETE without
 # WHERE, any write to a platform_* table; (2) tests that step migrations, create/drop databases or fake companies are
-# listed and skipped (they run with `tools/run_tests.sh --throwaway`); (3) tests that create data clean up or use TEST-.
+# listed and skipped (they run with `tools/run_tests.sh --throwaway`); (3) tests that create data clean up; data left on Demo looks real, never TEST- names (owner 2026-12-05).
 
 import re as _re
 

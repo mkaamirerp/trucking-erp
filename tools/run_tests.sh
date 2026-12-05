@@ -11,7 +11,7 @@
 #   - tests that step migrations, create/drop databases, reset a company or make fake companies are SKIPPED and listed
 #     at the end of the run (run those with --throwaway);
 #   - a SQL guard refuses DROP/TRUNCATE/ALTER/CREATE TABLE, DELETE without WHERE and any write to platform_* tables;
-#   - tests that create data must clean up or use TEST- names so demo data stays readable.
+#   - tests that create data must clean up; data left on Demo looks real, never TEST- names (owner 2026-12-05).
 #
 # Throwaway mode details:
 #   1. a private docker network that contains only the test containers (no real database is reachable);
