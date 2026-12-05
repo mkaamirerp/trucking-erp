@@ -171,7 +171,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
         <div style={{ padding: "18px 26px 22px", borderTop: "1px solid var(--border)" }}>
           <div className="stages">
             {STAGES.map((label, i) => (
-              <span key={label} className={i + 1 < state.stage ? "done" : i + 1 === state.stage ? "now" : ""} title={i === 4 || i === 5 ? "Not available yet" : undefined}>{i + 1} · {label}</span>
+              <span key={label} className={i === 4 || i === 5 ? "" : i + 1 < state.stage ? "done" : i + 1 === state.stage ? "now" : ""} title={i === 4 || i === 5 ? "Not available yet" : undefined}>{i + 1} · {label}</span>
             ))}
           </div>
           {state.stage < 3 ? (
