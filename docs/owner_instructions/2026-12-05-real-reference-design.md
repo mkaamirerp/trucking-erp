@@ -667,3 +667,7 @@ renderDed(); refresh();
 > ok segmented application move to people in new hire and it is not there
 
 Fixed on foundation `be9f21ff`: Segmented sends draft-approved applications to People -> New hire. Owner browser check pending.
+
+> here is the problem we are just moving the application from one screen to another not changing the desing they way combined work in onboarding it should behave the same in segmented in onboarding combined mode you approve and it shows comensation then a final approve and person is hired we are not checgin how application behave on segmented we move the whole thing to people there we do the step fr comensation exacly we do it in combined more do not change the desing I go to new hire in people and pick the rest from there right now on people side comensations desong it totally different
+
+Done on foundation `804d0223`: New hire opens the same screen as Combined. Not changed: the old panels on a hired person's profile.
