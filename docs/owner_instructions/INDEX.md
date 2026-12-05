@@ -77,3 +77,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-scenario-01-samples-approved.md | foundation scenario (samples) | OPEN 2026-12-04. |
 | 2026-12-04-scenario-01-deployment-approved.md | foundation scenario (deploy + items 1-7) | OPEN 2026-12-04. |
 | 2026-12-04-scenario-01-reset.md | foundation scenario (Demo rewind) | DONE 2026-12-05: baseline saved, reset script proven on Demo; current-state dump dropped by owner answer. |
+| 2026-12-05-two-new-applications.md | foundation scenario (onboarding) | PARTIAL 2026-12-05: applications 130 and 131 submitted; owner sets compensation and approves. |
