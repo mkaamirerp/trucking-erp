@@ -587,3 +587,7 @@ No dump exists from before dispatching, so the start state must be made once wit
 ## Hiring review page follows the owner reference design (2026-12-05)
 
 Released `2580bef0` (nginx only, no migration), rollback image `trucking_erp-truckerp-nginx:rollback-before-design`; health ok. Steps numbered 4 Documents, 5 Agreements, 6 Compensation.
+
+## Segmented: draft-approved applications go to HR (2026-12-05)
+
+Gill (#131) and Carter (#130) were application-approved in Combined, then the company was Segmented: not in People -> New hire and no compensation screen. Released `be9f21ff` (api only, no migration), rollback image `trucking_erp-truckerp-api:rollback-before-newhire`. The applications list moves such rows to the HR queue when it is next loaded.
