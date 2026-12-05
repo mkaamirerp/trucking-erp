@@ -92,7 +92,7 @@ def is_driver(app: PersonApplication) -> bool:
 
 
 def pay_setup(app: PersonApplication, terms: HiringTerms) -> str | None:
-    """"emp" (every other role, and Driver on payroll), "inc" or "oo"; None while a driver type is not picked."""
+    """"emp" (every other role, and Company driver), "inc" or "oo"; None while a driver type is not picked."""
     if not is_driver(app):
         return "emp"
     return {"payroll": "emp", "inc": "inc", "oo": "oo", None: None}[terms.pay_type]

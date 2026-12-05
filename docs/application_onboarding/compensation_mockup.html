@@ -147,7 +147,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
       <div class="step" id="s-type">
         <div class="sh"><span class="num">1</span><span class="st">Pay type</span><span class="hint" id="typeHint">Applicant picked: <b id="appPick">—</b> · you can change it</span></div>
         <div class="chips" data-group="hire" id="type-driver">
-          <span class="chip" data-v="payroll">Driver on payroll</span>
+          <span class="chip" data-v="payroll">Company driver</span>
           <span class="chip" data-v="inc">Driver incorporated / LLC</span>
           <span class="chip" data-v="oo">Owner-operator incorporated</span>
         </div>
@@ -281,7 +281,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <small style="color:var(--heading)">MOCKUP ONLY — preview another application</small>
     <div class="f" style="margin-top:6px"><label>Role</label><select id="mockRole"><option>DRIVER</option><option>DISPATCHER</option><option>MECHANIC</option><option>PAYROLL</option><option>HR</option><option>SAFETY</option><option>OFFICE_ADMIN</option><option>OTHER</option></select></div>
     <div class="f" style="margin-top:8px"><label>Hiring stage</label><select id="mockStage"><option value="2">2 · Screening completed</option><option value="3">3 · Application approved</option><option value="4" selected>4 · Offer prepared</option><option value="5">5 · Offer sent</option><option value="6">6 · Offer accepted</option></select></div>
-    <div class="f" style="margin-top:8px" id="mockPickF"><label>Applicant picked</label><select id="mockPick"><option value="payroll">Driver on payroll</option><option value="inc">Driver incorporated / LLC</option><option value="oo">Owner-operator incorporated</option></select></div>
+    <div class="f" style="margin-top:8px" id="mockPickF"><label>Applicant picked</label><select id="mockPick"><option value="payroll">Company driver</option><option value="inc">Driver incorporated / LLC</option><option value="oo">Owner-operator incorporated</option></select></div>
   </div>
   <div class="kv"><small>SOURCE</small><b>invite_link</b></div>
   <div class="kv"><small>CREATED</small><b>Nov 18, 2026, 02:33 a.m.</b></div>
@@ -295,7 +295,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
   <h4>1 · Pay type and pay method</h4>
   <ul>
-    <li><b>Three pay setups (owner 2026-12-02).</b> <b>Employee</b> = every role other than Driver, plus <b>Driver on payroll</b>. <b>Driver incorporated / LLC</b> = no own truck, company truck, paid to his corporation. <b>Owner-operator incorporated</b> = own truck + corporation. Role stays Driver for all three driver types.</li>
+    <li><b>Three pay setups (owner 2026-12-02).</b> <b>Employee</b> = every role other than Driver, plus <b>Company driver</b>. <b>Driver incorporated / LLC</b> = no own truck, company truck, paid to his corporation. <b>Owner-operator incorporated</b> = own truck + corporation. Role stays Driver for all three driver types.</li>
     <li><b>Pay type:</b> for a Driver application the <b>applicant picks</b> his type on the form; it is selected here and the admin can change it. Any other role: Employee, no choice.</li>
     <li><b>Employee:</b> drivers — per mile (rate, empty miles paid or not + empty rate) or hourly; other roles — hourly or salary (yearly amount).</li>
     <li><b>Driver incorporated / LLC:</b> per mile only. No CPP, EI, income tax, vacation or overtime; no owner-operator deductions.</li>
@@ -374,8 +374,8 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
 
   <h4>4 · Employees — overtime, vacation pay, source deductions (§3E)</h4>
   <ul>
-    <li>Only for the Employee setup (every non-driver role and Driver on payroll). Driver Inc./LLC and Owner-operators do not use employee overtime, vacation or tax-claim fields.</li>
-    <li><b>Vacation time:</b> weeks per year (Ontario 2 weeks, 3 weeks from 5 years), next to the vacation pay %. <b>No duplicate entry:</b> name, date of birth (driver's licence) and SIN (Personal Information; required for Driver on payroll / employees — CPP age 18–70, T4, ROE) come from the application and are not typed again here.</li>
+    <li>Only for the Employee setup (every non-driver role and Company driver). Driver Inc./LLC and Owner-operators do not use employee overtime, vacation or tax-claim fields.</li>
+    <li><b>Vacation time:</b> weeks per year (Ontario 2 weeks, 3 weeks from 5 years), next to the vacation pay %. <b>No duplicate entry:</b> name, date of birth (driver's licence) and SIN (Personal Information; required for Company driver / employees — CPP age 18–70, T4, ROE) come from the application and are not typed again here.</li>
     <li><b>Overtime:</b> No overtime / after 40, 44, 50 or 60 h per week; <b>1.5×</b>. Week Mon–Sun. Admin may pick lower than the law, never higher.</li>
     <li><b>Vacation pay:</b> % of wages, never below the legal minimum (Ontario 4%, 6% from 5 yrs · federal 4/6/8%). Method: Accrue (pay when taken) or Pay every pay (needs written agreement). Unpaid vacation pay goes on the final pay.</li>
     <li><b>Source deductions:</b> CPP (+CPP2), EI, federal and provincial income tax; employer adds CPP match and EI × 1.4. Set by HR: province, CPP/EI exempt. <b>TD1 claims and extra tax come from the person's TD1 forms</b> sent with the offer; none returned = basic personal amount.</li>
@@ -437,7 +437,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <tr><td>Fuel discount: one of four options</td><td>Fuel MASTER §3.C</td></tr>
     <tr><td>(2026-12-02) Combined/Segmented stays as it is; compensation is one section, filled in wherever the final approver works (Combined: this Step 5; Segmented: HR in People → New hire)</td><td>Payroll MASTER §3 · §3A</td></tr>
     <tr><td>(2026-12-02) After hiring, the same section on the Person's profile is used for changes</td><td>Payroll MASTER §3A · People MASTER</td></tr>
-    <tr><td>(2026-12-02) <b>Three driver types</b>, role stays Driver: (1) Driver on payroll — employee, T4, CPP/EI/tax; (2) Driver incorporated / LLC — no own truck, company truck, per mile to his corporation, no deductions, corporation name + business number + HST number, T4A box 048; (3) Owner-operator incorporated — own truck (owned/leased in his name) + corporation, O/O pay and deductions, T4A</td><td>People MASTER §1A item 2</td></tr>
+    <tr><td>(2026-12-02) <b>Three driver types</b>, role stays Driver: (1) Company driver — employee, T4, CPP/EI/tax; (2) Driver incorporated / LLC — no own truck, company truck, per mile to his corporation, no deductions, corporation name + business number + HST number, T4A box 048; (3) Owner-operator incorporated — own truck (owned/leased in his name) + corporation, O/O pay and deductions, T4A</td><td>People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) The <b>applicant picks</b> the type on the application form; the form asks only what that type needs; HR / hiring admin sees the pick at review and can change it</td><td>People MASTER §1A item 2 · Onboarding MASTER §1.9</td></tr>
     <tr><td>(2026-12-02) Not offered: Staffing; a separate Contractor kind for drivers (type 2 replaces it); sole-proprietor owner-operators (not for now)</td><td>People MASTER §1A item 2</td></tr>
     <tr><td>(2026-12-02) <b>One pay item list</b> for earnings and deductions (replaces the deductions-only expense-type list); each person's agreement picks items from it</td><td>Payroll MASTER §3G</td></tr>
@@ -614,7 +614,7 @@ function saveField(e){
 }
 
 const state = {role:"DRIVER", pick:"payroll", hire:"", pay:"", freq:"", esc:""};
-/* Three pay setups (owner 2026-12-02): emp = every non-driver role + Driver on payroll; inc = Driver incorporated/LLC; oo = Owner-operator incorporated */
+/* Three pay setups (owner 2026-12-02): emp = every non-driver role + Company driver; inc = Driver incorporated/LLC; oo = Owner-operator incorporated */
 const isDriver = () => state.role==="DRIVER";
 const setup = () => !isDriver() ? "emp" : (state.hire==="payroll" ? "emp" : state.hire);
 const METHODS = () => { const u = setup();
@@ -625,7 +625,7 @@ function refresh(){
   const u = setup(), m = METHODS();
   document.querySelectorAll(".js-roletxt").forEach(x=>x.textContent = state.role);
   show("type-driver", isDriver()); show("type-emp", !isDriver()); show("typeHint", isDriver()); show("mockPickF", isDriver());
-  document.getElementById("appPick").textContent = {payroll:"Driver on payroll", inc:"Driver incorporated / LLC", oo:"Owner-operator incorporated"}[state.pick];
+  document.getElementById("appPick").textContent = {payroll:"Company driver", inc:"Driver incorporated / LLC", oo:"Owner-operator incorporated"}[state.pick];
   document.querySelectorAll('[data-group="hire"] .chip').forEach(x=>x.classList.toggle("on", x.dataset.v===state.hire));
   if (m.length===1) state.pay = m[0];                       // only one method: nothing to choose
   if (state.pay && !m.includes(state.pay)) state.pay = "";

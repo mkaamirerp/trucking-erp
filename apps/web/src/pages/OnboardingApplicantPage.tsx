@@ -1410,7 +1410,7 @@ export default function OnboardingApplicantPage() {
                   <Field label="Driver type">
                     <select className={sel} aria-label="Driver type" value={form.driver_pay_type} onChange={e => setF("driver_pay_type", e.target.value)}>
                       <option value="">Select</option>
-                      <option value="payroll">Driver on payroll</option>
+                      <option value="payroll">Company driver</option>
                       <option value="inc">Driver incorporated / LLC</option>
                       <option value="oo">Owner-operator incorporated</option>
                     </select>

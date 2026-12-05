@@ -92,3 +92,11 @@ No work history.
 > yes
 
 Confirms: one **Recommend** button at Received; Final approve works without a signature for now and stages 4-6 are shown inactive; Driver Inc./LLC screen and Save are built, Final approve blocked for that type.
+
+## Owner follow-up (2026-12-05, verbatim)
+
+> we are missing company we have owner operator Driver Inc
+
+> company means driver on payroll company hired him as an employee and deduct taxes
+
+Applied: the driver type labelled "Driver on payroll" is renamed **Company driver** (screen, application form, mockup, People MASTER).
