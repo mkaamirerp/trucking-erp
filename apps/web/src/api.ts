@@ -2788,6 +2788,8 @@ export type PeopleListItem = {
   user_id: string;
   employee_number?: number | null;
   employee_id?: string | null;
+  /** employee / driver_inc / owner_operator */
+  employment_relationship_type?: string | null;
   first_name: string;
   last_name: string;
   phone?: string | null;
