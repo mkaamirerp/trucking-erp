@@ -577,3 +577,9 @@ No dump exists from before dispatching, so the start state must be made once wit
 - Uploaded on Tolls as E-ZPass and processed: `TOLLS_BY_MAIL_SCENARIO01_USD.pdf`, 28 rows, USD 187.65, 27 with plate PB48591. Kept by the reset.
 - Not rows: $5.00 late fee and $192.65 past due (kept in metadata).
 - Open (owner): the $2.00 admin surcharge row has no plate, so Payroll does not charge it to the owner operator.
+
+## Full chain on Demo after the reset (2026-12-05)
+
+- Repeat: `tools/scenario01_reset.sh`, then `scenario/run_chain.sh` (DM10034 to DM10037, draft pay run 4, 2026-12-04 to 12-14, left on Demo).
+- Alex: 125.00. Blair: 1464.00 earnings (currency not recorded), USD 1184.30 fuel deductions, 27 tolls (USD 185.65) listed and not deducted: who pays tolls is not recorded at hiring. Settlement blocked.
+- Found: a completed Trip offers no Drop trailer button, so a trailer left hooked blocks the next assignment (409; the Trip is still created as planned).
