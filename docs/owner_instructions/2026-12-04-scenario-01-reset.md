@@ -26,3 +26,7 @@ unchanged, no trips/fuel/tolls/pay runs. Then do one quick assign to prove the f
 
 DONE: commit and push the script and docs to foundation/scenario-01 (authorized). Report the hash, the baseline
 manifest, and how long a reset takes. One short report, then stop.
+
+## Owner answer (2026-12-05, verbatim)
+
+> ok this is a dev box so there is no need to backup and next time run everything on Demo no through away at this time once we are in production we do all the carefull things use real user I am not worried about load or trip cointer at all my concern is logic is right

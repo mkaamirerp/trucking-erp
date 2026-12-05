@@ -552,3 +552,12 @@ No dump exists from before dispatching, so the start state must be made once wit
 - Kept: 5 loads (3 never dispatched), people, compensation, trucks, trailers, terminal, `audit_events` (append-only), counters.
 - Demo has no fuel card records (`fuel_card_account_assignments` is empty).
 - Files: POD files of loads 132, 133 and the BVD PDFs of 990101, 990102, 838710 go with their records.
+
+### Done on Demo (2026-12-05, owner OK)
+
+- Rewind run once (invoice 838710 removed too); five POD/BVD files deleted. No backups kept (owner: dev box).
+- Baseline: `/home/admin/f01/scenario01_baseline.dump`, `.manifest`, `.files`; head `cur01_currency_iso`.
+- Reset: `tools/scenario01_reset.sh` (type `RESET-SCENARIO-01`), about 57 s. New baseline: `--save-baseline`.
+- It keeps no copy of the current state (replaces item "saves the CURRENT state first").
+- Proof: reset twice, 5 loads unassigned and counts equal the manifest; assigned Dec-26-0004 (DM10027); reset again.
+- Not exercised: a baseline older than the code (migration step) and removal of files uploaded after the baseline.

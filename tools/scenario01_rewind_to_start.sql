@@ -1,5 +1,5 @@
 -- TEST TOOL, DEMO ONLY, NEVER PRODUCTION. One-time rewind of Scenario 01 to its start state, used to make the baseline.
--- Not yet approved to run on tenant_demo. audit_events is append-only and is not touched.
+-- Run once on tenant_demo on 2026-12-05 (owner OK). audit_events is append-only and is not touched.
 -- Counters (trip numbers, id sequences) are not reset.
 \set ON_ERROR_STOP on
 BEGIN;
