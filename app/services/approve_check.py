@@ -5,19 +5,20 @@ Checks the owner has not classified yet (marked below) keep blocking, so they ar
 """
 from __future__ import annotations
 
-from pydantic import ValidationError
+from datetime import date
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.person_application import PersonApplication
 from app.schemas.application_onboarding import ApproveCheckItem
+from app.services import hiring_terms
 from app.services.people_directory.approval import (
     assert_people_email_unique_within_tenant,
     intake_payload_scalar,
     normalize_occupational_role_code,
     workflow_intake_dict,
 )
-from app.services.person_application_setup import parse_compensation, parse_employment, parse_work_details
-from app.services.person_compensation_setup import compensation_storage_available
+from app.services.person_application_setup import parse_compensation, parse_employment
 
 MUST_FIX = "MUST_FIX"
 IGNORABLE = "IGNORABLE"
@@ -26,13 +27,6 @@ REQUESTABLE = "REQUESTABLE"
 
 def _item(code: str, field: str, level: str, message: str) -> ApproveCheckItem:
     return ApproveCheckItem(code=code, field=field, level=level, message=message)
-
-
-def _parsed(parse, app):
-    try:
-        return parse(app)
-    except ValidationError:
-        return None
 
 
 async def run_approve_check(
@@ -55,10 +49,6 @@ async def run_approve_check(
             items.append(_item("role_not_occupational", "requested_role_code", MUST_FIX,
                                "The requested role is workspace authority, not a job role."))
 
-    if _parsed(parse_employment, app) is None:
-        items.append(_item("employment_kind_missing", "employment_relationship_type", MUST_FIX,
-                           "Choose the employment type (company driver or owner-operator)."))
-
     for field, label in (("first_name", "first name"), ("last_name", "last name"), ("email", "email")):
         if not (intake_payload_scalar(intake, field) or "").strip():
             items.append(_item(f"{field}_missing", field, MUST_FIX, f"Enter the {label}."))
@@ -71,20 +61,21 @@ async def run_approve_check(
         items.append(_item("possible_duplicate_person", "email", MUST_FIX,
                            "Another person in this company already uses this email."))
 
-    # Unclassified (owner question): Driver Setup for the Driver form, confirmed licence images, rehire.
-    if str(app.application_type or "").strip().upper() == "DRIVER" and _parsed(parse_work_details, app) is None:
-        items.append(_item("driver_setup_incomplete", "setup_work_details", MUST_FIX,
-                           "Save the Driver Setup card."))
+    # Unclassified (owner question): confirmed licence images, rehire.
     for side in unconfirmed_license_sides:
         items.append(_item(f"license_not_confirmed:{side}", side, MUST_FIX, f"Licence image {side} is not confirmed."))
     if is_rehire:
         items.append(_item("rehire_not_built", "rehire_person_id", MUST_FIX,
                            "This is a rehire of a former employee. Rehire approval is not built yet."))
 
-    if await compensation_storage_available(db) and _parsed(parse_compensation, app) is None:
-        # Hiring stages (Onboarding MASTER §1.0): compensation is complete before the final approval.
-        items.append(_item("compensation_incomplete", "compensation", MUST_FIX,
-                           "Compensation is not set up (pay model, rates, pay frequency, deductions)."))
+    if hiring_terms.stage(app) < 3:
+        items.append(_item("application_not_approved", "hiring_stage", MUST_FIX, "Approve the application first."))
+    # Hiring stages (Onboarding MASTER §1.0): compensation is complete before the final approval.
+    gaps = hiring_terms.missing(app, hiring_terms.read_terms(app), date.today())
+    if not gaps and (parse_employment(app) is None or parse_compensation(app) is None):
+        gaps = [("save", "Save the compensation step.")]
+    for field, message in gaps:
+        items.append(_item(f"compensation:{field}", field, MUST_FIX, message))
     if not all((intake_payload_scalar(intake, f) or "").strip()
                for f in ("emergency_contact_name", "emergency_contact_phone")):
         items.append(_item("emergency_contact_missing", "emergency_contact_name", IGNORABLE,

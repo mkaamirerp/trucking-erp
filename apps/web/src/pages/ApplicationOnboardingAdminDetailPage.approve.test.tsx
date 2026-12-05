@@ -9,6 +9,7 @@ const markAdminReviewEngaged = vi.fn();
 const materializePersonForCombinedSetup = vi.fn();
 const getCombinedDriverApproveReadiness = vi.fn();
 const approvePersonApplicationForAdmin = vi.fn();
+const getHiringState = vi.fn();
 
 vi.mock("../api", () => ({
   getPersonApplicationForAdmin: (...a: unknown[]) => getPersonApplicationForAdmin(...a),
@@ -17,6 +18,7 @@ vi.mock("../api", () => ({
   materializePersonForCombinedSetup: (...a: unknown[]) => materializePersonForCombinedSetup(...a),
   getCombinedDriverApproveReadiness: (...a: unknown[]) => getCombinedDriverApproveReadiness(...a),
   approvePersonApplicationForAdmin: (...a: unknown[]) => approvePersonApplicationForAdmin(...a),
+  getHiringState: (...a: unknown[]) => getHiringState(...a),
 }));
 
 import ApplicationOnboardingAdminDetailPage from "./ApplicationOnboardingAdminDetailPage";
@@ -48,6 +50,12 @@ describe("approve confirmation", () => {
     vi.clearAllMocks();
     getCompanyProfile.mockResolvedValue({ person_setup_ui_mode: "segmented" });
     getCombinedDriverApproveReadiness.mockResolvedValue({ applies: false, ready: true });
+    getCompanyProfile.mockResolvedValue({ person_setup_ui_mode: "combined" });
+    getHiringState.mockResolvedValue({
+      stage: 3, missing: [], applicant_pick: null, role: "DRIVER", applicant_name: "Jane Driver",
+      corporation: { corporation_legal_name: null, business_number: null, hst_number: null },
+      terms: { pay_type: null, deductions: [], hold_weeks: 1, cpp: "deduct", ei: "deduct" },
+    });
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -76,15 +84,14 @@ describe("approve confirmation", () => {
     approvePersonApplicationForAdmin.mockReturnValue(new Promise((r) => { resolveApprove = r; }));
     await render();
 
-    expect(textButtons("APPROVE").length).toBeGreaterThan(0);
+    expect(textButtons("FINAL APPROVE — HIRED").length).toBeGreaterThan(0);
     expect(document.querySelector('[data-testid="approve-confirm-dialog"]')).toBeNull();
     expect(approvePersonApplicationForAdmin).not.toHaveBeenCalled();
 
-    await act(async () => { textButtons("APPROVE")[0].click(); });
+    await act(async () => { textButtons("FINAL APPROVE — HIRED")[0].click(); });
     const dialog = document.querySelector('[data-testid="approve-confirm-dialog"]')!;
     expect(dialog.textContent).toContain("makes this person an active driver who can be assigned to trips");
     expect(dialog.textContent).toContain("No email is sent");
-    expect(dialog.textContent).toContain("stays pending until you mark onboarding complete");
     expect(approvePersonApplicationForAdmin).not.toHaveBeenCalled();
 
     const confirm = document.querySelector('[data-testid="approve-confirm-button"]') as HTMLButtonElement;
@@ -97,13 +104,13 @@ describe("approve confirmation", () => {
 
     await act(async () => { resolveApprove(submitted({ status: "APPROVED" })); });
     expect(document.querySelector('[data-testid="approve-confirm-dialog"]')).toBeNull();
-    expect(textButtons("APPROVE").length).toBe(0);
+    expect(textButtons("FINAL APPROVE — HIRED").length).toBe(0);
   });
 
   it("cancel closes the dialog without approving", async () => {
     getPersonApplicationForAdmin.mockResolvedValue(submitted());
     await render();
-    await act(async () => { textButtons("APPROVE APPLICATION")[0].click(); });
+    await act(async () => { textButtons("FINAL APPROVE — HIRED")[0].click(); });
     await act(async () => { textButtons("Cancel")[0].click(); });
     expect(document.querySelector('[data-testid="approve-confirm-dialog"]')).toBeNull();
     expect(approvePersonApplicationForAdmin).not.toHaveBeenCalled();

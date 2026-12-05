@@ -448,7 +448,7 @@ async def assert_combined_application_onboarding_ready(
     """
     from pydantic import ValidationError
 
-    from app.services.person_application_setup import parse_compensation, parse_employment, parse_work_details
+    from app.services.person_application_setup import parse_compensation, parse_employment
 
     try:
         emp = parse_employment(app)
@@ -456,14 +456,6 @@ async def assert_combined_application_onboarding_ready(
         emp = None
     if emp is None:
         raise ValueError("onboarding_employment_type_missing")
-
-    if str(app.application_type or "").strip().upper() == "DRIVER":
-        try:
-            wd = parse_work_details(app)
-        except ValidationError:
-            wd = None
-        if wd is None:
-            raise ValueError("onboarding_driver_configuration_incomplete")
 
     if not await compensation_storage_available(db):
         return  # no compensation tables yet: nothing to require (Onboarding MASTER §1.8)

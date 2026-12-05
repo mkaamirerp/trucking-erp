@@ -14,13 +14,16 @@ import {
   rejectPersonApplicationForAdmin,
   requestPersonApplicationDocuments,
   setPersonApplicationDocumentAccepted,
+  approveApplicationAsDraft,
+  getHiringState,
+  hrApprovePersonApplicationForAdmin,
+  recommendApplication,
+  type HiringState,
   type ApplicantApplication,
   type CombinedDriverApproveReadiness,
   type PersonApplicationReviewPatchPayload,
 } from "../api";
-import PersonCompensationSetupAdminPanel from "../components/PersonCompensationSetupAdminPanel";
-import PersonEmploymentSetupPanel from "../components/PersonEmploymentSetupPanel";
-import PersonWorkDetailsPanel from "../components/PersonWorkDetailsPanel";
+import CompensationStep from "../components/hiring/CompensationStep";
 
 type WorkHistoryEntry = {
   company_name?: string;
@@ -811,6 +814,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const [reviewSaving, setReviewSaving] = useState(false);
   const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
+  const [hiring, setHiring] = useState<HiringState | null>(null);
   const [requestDocSelection, setRequestDocSelection] = useState<Record<string, boolean>>({});
   const [requestSubject, setRequestSubject] = useState("");
   const [requestBody, setRequestBody] = useState("");
@@ -821,6 +825,14 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const [setupEmploymentType, setSetupEmploymentType] = useState<string | null>(null);
   const [onboardingCompleteLoading, setOnboardingCompleteLoading] = useState(false);
   const [readinessNonce, setReadinessNonce] = useState(0);
+  const hiringKey = application ? `${application.id}:${application.status}:${application.requested_role_code}:${application.current_workflow_lane}` : "";
+  useEffect(() => {
+    const id = Number(hiringKey.split(":")[0]);
+    if (!id) return;
+    let cancelled = false;
+    void getHiringState(id).then((h) => { if (!cancelled) setHiring(h); }).catch(() => { if (!cancelled) setHiring(null); });
+    return () => { cancelled = true; };
+  }, [hiringKey]);
   const bumpApproveReadiness = useCallback(() => setReadinessNonce((n) => n + 1), []);
 
   useEffect(() => {
@@ -970,6 +982,12 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const driverConfigurationEditable = showCombinedSetupChrome && application.status === "SUBMITTED" && application.person_id == null;
   const reviewWorkspaceOpen =
     !!reviewDraft && (application.status === "SUBMITTED" || application.status === "APPROVED");
+  const waitingForHrNow = waitingForHr;
+  const stageNo = hiring?.stage ?? 1;
+  const finalStep = stageNo >= 3;
+  const finalBlocked = finalStep && (!hiring || hiring.missing.length > 0);
+  const mainLabel = finalStep ? "FINAL APPROVE — HIRED" : stageNo === 2 ? "APPROVE APPLICATION" : "RECOMMEND";
+  const stageLabel = ["", "RECEIVED", "SCREENING COMPLETED — RECOMMENDED", "APPLICATION APPROVED — DRAFT", "OFFER PREPARED"][stageNo] ?? "";
   const approveCombinedBlocked =
     Boolean(
       isSubmitted &&
@@ -1060,6 +1078,26 @@ export default function ApplicationOnboardingAdminDetailPage() {
     setFileViewer(null);
   };
 
+  const advanceStage = async () => {
+    if (!application || !hiring || actionLoading) return;
+    setActionLoading(true);
+    setActionNotice(null);
+    try {
+      if (hiring.stage === 1 && personSetupUiMode === "segmented") {
+        // Segmented: the hiring admin's recommendation also hands the application to HR.
+        setApplication(await approvePersonApplicationForAdmin(application.id));
+        setHiring(await getHiringState(application.id));
+      } else {
+        const call = hiring.stage === 1 ? recommendApplication : approveApplicationAsDraft;
+        setHiring(await call(application.id));
+      }
+    } catch (err: unknown) {
+      showNotice("error", apiDetailErrorMessage(err, "Unable to continue."));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const approve = async () => {
     if (!application || actionLoading) return;
     setActionLoading(true);
@@ -1071,7 +1109,9 @@ export default function ApplicationOnboardingAdminDetailPage() {
           await persistReviewCorrections(pending);
         }
       }
-      const next = await approvePersonApplicationForAdmin(application.id);
+      const next = waitingForHrNow
+        ? await hrApprovePersonApplicationForAdmin(application.id)
+        : await approvePersonApplicationForAdmin(application.id);
       setApproveConfirmOpen(false);
       setApplication(next);
       setApproveReadiness(null);
@@ -1295,7 +1335,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 18, letterSpacing: 2, color: C.accent, marginBottom: 12 }}>
-              Approve this application?
+              Final approval — hire this person?
             </div>
             <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6, marginBottom: 18 }}>
               Approving makes this person an active driver who can be assigned to trips. No email is sent and the applicant link keeps working. Onboarding is not finished by this step; it stays pending until you mark onboarding complete.
@@ -1452,7 +1492,11 @@ export default function ApplicationOnboardingAdminDetailPage() {
             <DriverSetupTabBtn active={pageTab === "application"} onClick={() => setPageTab("application")}>
               {[application.first_name, p.middle_name, application.last_name].filter(Boolean).join(" ") || "Unnamed applicant"}
             </DriverSetupTabBtn>
-            <StatusBadge status={application.status} />
+            {application.status === "SUBMITTED" && stageLabel ? (
+              <span style={{ fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 1.5, fontSize: 14, color: C.accent }}>● {stageLabel}</span>
+            ) : (
+              <StatusBadge status={application.status} />
+            )}
             {application.rehire_person_id != null && (
               <span
                 style={{
@@ -1470,11 +1514,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 REHIRE
               </span>
             )}
-            {showCombinedSetupChrome && (
-              <DriverSetupTabBtn active={pageTab === "configure"} onClick={() => setPageTab("configure")}>
-                Configure
-              </DriverSetupTabBtn>
-            )}
             <span style={{ fontSize: 11, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
             <span style={{ fontSize: 11, color: C.muted2 }}>#{application.id}</span>
           </div>
@@ -1484,21 +1523,15 @@ export default function ApplicationOnboardingAdminDetailPage() {
             </div>
           )}
           {isSubmitted && (
-            <div style={{ display: "flex", gap: 8, width: 260, flexShrink: 0 }}>
-              {!waitingForHr && (
-              <Btn
-                label="APPROVE"
+            <div style={{ display: "flex", gap: 8, width: 360, flexShrink: 0 }}>
+              {!(waitingForHr && stageNo === 1) && <Btn
+                label={mainLabel}
                 variant="approve"
-                onClick={() => setApproveConfirmOpen(true)}
+                onClick={() => (finalStep ? setApproveConfirmOpen(true) : void advanceStage())}
                 loading={actionLoading}
-                disabled={approveCombinedBlocked}
-                title={
-                  approveCombinedBlocked
-                    ? (approveReadiness?.detail ?? "Complete Driver and Compensation setup on this page before approving.")
-                    : undefined
-                }
-              />
-              )}
+                disabled={!hiring || finalBlocked}
+                title={finalBlocked ? hiring?.missing.join(" ") : undefined}
+              />}
               <Btn label="REJECT" variant="reject" onClick={() => setShowReject((current) => !current)} disabled={actionLoading} />
             </div>
           )}
@@ -1506,53 +1539,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
       </div>
 
       <div style={{ maxWidth: 1060, margin: "0 auto", padding: "24px 20px 80px" }}>
-
-        {pageTab === "configure" && showCombinedSetupChrome && (
-          <>
-            <>
-              <Panel title="Employment" icon="🧾" defaultOpen>
-                <PersonEmploymentSetupPanel
-                  key={`emp-${application.id}-${application.status}`}
-                  mode="application"
-                  applicationId={application.id}
-                  editable={driverConfigurationEditable}
-                  onAfterPersist={bumpApproveReadiness}
-                  onEmploymentTypeChange={setSetupEmploymentType}
-                />
-              </Panel>
-              {isDriverDriverSetup && (
-                <Panel title="Driver Setup" icon="🚛" defaultOpen>
-                  {application.person_id != null ? (
-                    <PersonWorkDetailsPanel
-                      key={`dpe-${application.person_id}-${application.status}`}
-                      mode="onboarding"
-                      personId={application.person_id}
-                      editable={false}
-                    />
-                  ) : (
-                    <PersonWorkDetailsPanel
-                      key={`dpa-${application.id}-${application.status}`}
-                      mode="application"
-                      applicationId={application.id}
-                      editable={driverConfigurationEditable}
-                      lockedEmploymentType={setupEmploymentType}
-                      onAfterPersist={bumpApproveReadiness}
-                    />
-                  )}
-                </Panel>
-              )}
-              <Panel title="Compensation Setup" icon="💰" defaultOpen>
-                <PersonCompensationSetupAdminPanel
-                  key={`dcs-${application.id}-${application.person_id ?? "none"}-${setupEmploymentType ?? "none"}`}
-                  mode="application"
-                  applicationId={application.id}
-                  editable={driverConfigurationEditable}
-                  onAfterPersist={bumpApproveReadiness}
-                />
-              </Panel>
-            </>
-          </>
-        )}
 
         {pageTab === "application" && (
         <>
@@ -1924,6 +1910,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 ))}
               </div>
             </Panel>
+
+            {showCombinedSetupChrome && hiring && (
+              <CompensationStep applicationId={application.id} state={hiring} onSaved={setHiring} />
+            )}
             </>
             )}
 
@@ -1948,6 +1938,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="Submitted" value={fmtDT(application.submitted_at)} />
                 <Field label="Last Updated" value={fmtDT(application.updated_at)} />
                 <Field label="Setup status" value={fmt(application.setup_status) || "—"} mono />
+                <Field label="Offer" value="— (not available yet)" />
               </div>
             </div>
 
@@ -1968,22 +1959,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
               <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: isSubmitted ? 14 : 0 }}>
                 Review and approve this person application. Invite-link onboarding is the only intake path.
               </div>
-              {approveCombinedBlocked && approveReadiness?.detail && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--trk-danger)",
-                    background: "rgba(232,56,13,0.12)",
-                    border: `1px solid ${C.red}44`,
-                    borderRadius: 8,
-                    padding: "10px 12px",
-                    marginBottom: 12,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  <strong style={{ color: C.text }}>Approve is blocked:</strong> {approveReadiness.detail} You can still save review corrections and setup cards.
-                </div>
-              )}
               {application.status === "APPROVED" && personSetupUiMode === "segmented" && (application.setup_status ?? "") === "pending_downstream" && (
                 <div style={{ fontSize: 12, color: C.muted2, marginBottom: 12, lineHeight: 1.5 }}>
                   <strong style={{ color: C.text }}>Downstream setup pending.</strong> HR/Payroll will finish onboarding later; this page does not own those fields in segmented mode.
@@ -2002,18 +1977,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
               )}
               {isSubmitted && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <Btn
-                    label="APPROVE APPLICATION"
-                    variant="approve"
-                    onClick={() => setApproveConfirmOpen(true)}
-                    loading={actionLoading}
-                    disabled={approveCombinedBlocked}
-                    title={
-                      approveCombinedBlocked
-                        ? (approveReadiness?.detail ?? "Complete Driver and Compensation setup before approving.")
-                        : undefined
-                    }
-                  />
                   <Btn label={showReject ? "CANCEL REJECT" : "REJECT APPLICATION"} variant={showReject ? "ghost" : "reject"} onClick={() => setShowReject((current) => !current)} disabled={actionLoading} />
                   {showReject && (
                     <>

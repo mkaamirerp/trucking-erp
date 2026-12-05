@@ -6461,3 +6461,51 @@ export async function processTollManualStage(stageId: number): Promise<TollProce
   );
   return handle(res);
 }
+
+export type DeductionLine = {
+  key: "park" | "insurance" | "plates" | "eld" | "ifta" | "tolls" | "fuel";
+  payer?: "company" | "oo" | null;
+  amount?: string | null;
+  per?: "per month" | "per quarter" | "per year" | null;
+  due_date?: string | null;
+  due_day?: number | null;
+  mode?: "once" | "split" | null;
+};
+
+export type HiringTerms = {
+  pay_type: "payroll" | "inc" | "oo" | null;
+  method: "mile" | "hour" | "salary" | "comm" | null;
+  rate_per_mile: string | null; empty_miles: "paid" | "no" | null; empty_rate: string | null;
+  hourly_rate: string | null; salary: string | null; commission_pct: string | null;
+  detention_rate: string | null; stop_pay: string | null;
+  hire_date: string | null; start_date: string | null;
+  frequency: "WEEKLY" | "BIWEEKLY" | "SEMI_MONTHLY" | "MONTHLY" | null;
+  payday: number | null; payday_first: string | null; payday_second: string | null; hold_weeks: number;
+  overtime: string | null; province: string | null; vacation_pct: string | null; vacation_weeks: string | null;
+  vacation_method: string | null; cpp: string; ei: string;
+  escrow: "no" | "yes" | null; escrow_total: string | null; escrow_amount: string | null;
+  escrow_per: "per month" | "per quarter" | "per year" | null;
+  deductions: DeductionLine[];
+  fuel_option: "retail" | "full" | "fixed" | "pct" | null; fuel_value: string | null; fuel_unit: string | null;
+};
+
+export type HiringState = {
+  stage: number;
+  terms: HiringTerms;
+  applicant_pick: "payroll" | "inc" | "oo" | null;
+  role: string | null;
+  corporation: { corporation_legal_name: string | null; business_number: string | null; hst_number: string | null };
+  applicant_name: string;
+  missing: string[];
+};
+
+async function hiringCall(id: number, path: string, init?: RequestInit): Promise<HiringState> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/${path}`, init);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+export const getHiringState = (id: number) => hiringCall(id, "hiring-terms");
+export const saveHiringTerms = (id: number, terms: HiringTerms) =>
+  hiringCall(id, "hiring-terms", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(terms) });
+export const recommendApplication = (id: number) => hiringCall(id, "recommend", { method: "POST" });
+export const approveApplicationAsDraft = (id: number) => hiringCall(id, "approve-application", { method: "POST" });

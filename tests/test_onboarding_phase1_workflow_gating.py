@@ -311,7 +311,12 @@ class TestOnboardingPhase1ApprovalDriverEntities:
                 # what the approver picks before the final approval (Onboarding MASTER 1.9)
                 "setup_employment": {"employment_relationship_type": "company_driver"},
                 "setup_compensation": {"gross_calc_type": "SALARY", "salary_amount": "4000", "settlement_frequency": "BIWEEKLY"},
+                "setup_terms": {
+                    "pay_type": "payroll", "method": "mile", "rate_per_mile": "0.60", "empty_miles": "no",
+                    "hire_date": "2099-01-04", "start_date": "2099-01-04", "frequency": "BIWEEKLY", "escrow": "no",
+                },
             },
+            intake_review_audit=[{"event": "application_approved_draft"}],
         )
         tenant_session.add(app_row)
         await tenant_session.commit()

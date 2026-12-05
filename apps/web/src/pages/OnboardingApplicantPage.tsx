@@ -64,7 +64,7 @@ const EMPTY_FORM = {
   sex: "", height: "",
   years_experience: "", total_miles: "",
   equipment_types: "", accidents_last_3_years: "", violations_last_3_years: "",
-  dot_medical_card_expiry: "", emergency_contact_name: "",
+  dot_medical_card_expiry: "", driver_pay_type: "", emergency_contact_name: "",
   emergency_contact_relationship: "", emergency_contact_phone: "",
 };
 
@@ -1403,6 +1403,20 @@ export default function OnboardingApplicantPage() {
                   </select>
                 </Field>
               </div>
+
+              {isDriver && (
+                <>
+                  <SectionTitle>How you want to be paid</SectionTitle>
+                  <Field label="Driver type">
+                    <select className={sel} aria-label="Driver type" value={form.driver_pay_type} onChange={e => setF("driver_pay_type", e.target.value)}>
+                      <option value="">Select</option>
+                      <option value="payroll">Driver on payroll</option>
+                      <option value="inc">Driver incorporated / LLC</option>
+                      <option value="oo">Owner-operator incorporated</option>
+                    </select>
+                  </Field>
+                </>
+              )}
 
               <SectionTitle>Emergency Contact</SectionTitle>
               <div className="grid grid-cols-2 gap-4">

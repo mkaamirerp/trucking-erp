@@ -49,7 +49,7 @@ class OoFuelPricingChoice(BaseModel):
 
 class PersonEmploymentSetup(BaseModel):
     employment_relationship_type: str
-    # Required when the person is an owner-operator; ignored (cleared) for a company driver.
+    # For an owner-operator who pays fuel; cleared for a company driver.
     oo_fuel_pricing: OoFuelPricingChoice | None = None
 
     model_config = ConfigDict(extra="forbid")
@@ -60,9 +60,7 @@ class PersonEmploymentSetup(BaseModel):
         if t not in EMPLOYMENT_TYPES:
             raise ValueError(f"employment_relationship_type must be one of {list(EMPLOYMENT_TYPES)}")
         self.employment_relationship_type = t
-        if t == "owner_operator":
-            if self.oo_fuel_pricing is None:
-                raise ValueError("oo_fuel_pricing is required for an owner-operator (pick one of the four fuel options)")
-        else:
+        # No fuel option when the company pays the owner-operator's fuel (compensation step).
+        if t != "owner_operator":
             self.oo_fuel_pricing = None
         return self

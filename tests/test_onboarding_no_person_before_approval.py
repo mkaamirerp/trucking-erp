@@ -8,11 +8,14 @@ from __future__ import annotations
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+from datetime import date
+
 import pytest
 from fastapi import HTTPException
 
 from app.routers import application_onboarding as mod
 from app.schemas.person_work_details import PersonWorkDetailsWrite
+from app.services import hiring_terms
 from app.services import person_application_setup as setup
 from app.services.person_compensation_setup import assert_combined_application_onboarding_ready
 
@@ -124,41 +127,20 @@ async def test_readiness_without_a_person_reads_the_json(monkeypatch: pytest.Mon
         await assert_combined_application_onboarding_ready(db, tenant_id=1, app=_app())
 
     only_employment = _app(intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT})
-    # the Driver form also needs Driver Setup
-    with pytest.raises(ValueError, match="onboarding_driver_configuration_incomplete"):
-        await assert_combined_application_onboarding_ready(db, tenant_id=1, app=only_employment)
-
     monkeypatch.setattr(
         "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=False)
     )
-    with_wd = _app(intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS})
-    await assert_combined_application_onboarding_ready(db, tenant_id=1, app=with_wd)  # no tables: compensation not required
+    await assert_combined_application_onboarding_ready(db, tenant_id=1, app=only_employment)  # no Driver Setup card
 
     monkeypatch.setattr(
         "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=True)
     )
     with pytest.raises(ValueError, match="onboarding_compensation_incomplete"):
-        await assert_combined_application_onboarding_ready(db, tenant_id=1, app=with_wd)
-    complete = _app(
-        intake_payload={
-            setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT,
-            setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS,
-            setup.SETUP_COMPENSATION_KEY: COMPENSATION,
-        }
+        await assert_combined_application_onboarding_ready(db, tenant_id=1, app=only_employment)
+    await assert_combined_application_onboarding_ready(
+        db, tenant_id=1,
+        app=_app(intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_COMPENSATION_KEY: COMPENSATION}),
     )
-    await assert_combined_application_onboarding_ready(db, tenant_id=1, app=complete)
-
-
-@pytest.mark.asyncio
-async def test_readiness_for_a_non_driver_form_needs_no_driver_setup(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        "app.services.person_compensation_setup.compensation_storage_available", AsyncMock(return_value=True)
-    )
-    app = _app(
-        application_type="DISPATCHER",
-        intake_payload={setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_COMPENSATION_KEY: COMPENSATION},
-    )
-    await assert_combined_application_onboarding_ready(AsyncMock(), tenant_id=1, app=app)
 
 
 def test_saved_driver_setup_feeds_the_people_fields_before_the_person_is_built() -> None:
@@ -273,14 +255,11 @@ async def test_hr_approve_is_not_used_in_combined_mode(monkeypatch: pytest.Monke
 
 
 @pytest.mark.asyncio
-async def test_hr_approve_requires_employment_and_driver_setup_then_creates_the_person(
+async def test_final_approval_needs_the_approved_stage_and_compensation_then_creates_the_person(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     app = _app(current_workflow_lane="hr_payroll")
     ensure = _segmented(monkeypatch, app)
-    monkeypatch.setattr(
-        "app.services.approve_check.compensation_storage_available", AsyncMock(return_value=False)
-    )
     who = {
         "first_name": "TEST-Hr", "last_name": "Approve", "email": "test-hr@example.com",
         "emergency_contact_name": "TEST-Contact", "emergency_contact_phone": "+15555550100",
@@ -294,17 +273,21 @@ async def test_hr_approve_requires_employment_and_driver_setup_then_creates_the_
             3, tenant_id=1, tenant_slug="demo", current_user=ADMIN, db=db, platform_db=AsyncMock()
         )
 
-    with pytest.raises(HTTPException) as exc:  # employment type not picked yet
+    with pytest.raises(HTTPException) as exc:  # not approved as a draft yet, no compensation
         await hr()
-    assert exc.value.status_code == 409 and "employment type" in str(exc.value.detail).lower()
+    assert exc.value.status_code == 409 and "approve the application first" in str(exc.value.detail).lower()
 
-    app.intake_payload = {**who, setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT}
-    with pytest.raises(HTTPException) as exc:  # the Driver form still needs Driver Setup
+    app.intake_review_audit = [{"event": hiring_terms.EVENT_APPLICATION_APPROVED}]
+    with pytest.raises(HTTPException) as exc:
         await hr()
-    assert exc.value.status_code == 409
+    assert exc.value.status_code == 409 and "pay type" in str(exc.value.detail).lower()
     ensure.assert_not_awaited()
 
-    app.intake_payload = {**who, setup.SETUP_EMPLOYMENT_KEY: EMPLOYMENT, setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS}
+    terms = hiring_terms.HiringTerms(
+        pay_type="payroll", method="hour", hourly_rate="30", hire_date=date(2099, 1, 4), start_date=date(2099, 1, 4),
+        frequency="WEEKLY", escrow="no",
+    )
+    hiring_terms.save_terms(app, terms, date.today())  # no Driver Setup card
     with pytest.raises(RuntimeError, match="person would be created here"):  # the final step reached the Person
         await hr()
     ensure.assert_awaited_once()

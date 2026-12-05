@@ -7,6 +7,8 @@ the two keys below and is applied to the Person inside the approval transaction.
 
 from __future__ import annotations
 
+from datetime import date
+
 from typing import Any
 
 from sqlalchemy import select
@@ -130,6 +132,25 @@ async def apply_setup_to_person(
         return
     await upsert_person_compensation_setup(db, tenant_id=int(app.tenant_id), person_id=int(person.id), payload=comp)
     fields_applied = sorted(comp.model_dump(exclude_none=True, exclude_unset=True))
+
+    agreed = read_setup_json(app, "setup_terms")
+    if agreed:
+        if agreed.get("hire_date"):
+            person.hire_date = date.fromisoformat(agreed["hire_date"])
+        from app.models.payee import CompensationProfile
+        from app.services.person_compensation_setup import get_payee_id_for_person
+
+        payee_id = await get_payee_id_for_person(db, tenant_id=int(app.tenant_id), person_id=int(person.id))
+        profile = await db.scalar(
+            select(CompensationProfile).where(
+                CompensationProfile.tenant_id == app.tenant_id,
+                CompensationProfile.payee_id == payee_id,
+                CompensationProfile.effective_to.is_(None),
+            )
+        )
+        if profile is not None:
+            profile.agreed_terms = agreed
+            await db.flush()
 
     if emp is not None and emp.oo_fuel_pricing is not None:
         from app.services.person_compensation_setup import get_payee_id_for_person

@@ -102,6 +102,7 @@ export function hydrateOnboardingFormFromIntake(
     accidents_last_3_years: pickField("accidents_last_3_years", prev, i, ["accidents_last_3_years"], mode),
     violations_last_3_years: pickField("violations_last_3_years", prev, i, ["violations_last_3_years"], mode),
     dot_medical_card_expiry: pickField("dot_medical_card_expiry", prev, i, ["dot_medical_card_expiry"], mode),
+    driver_pay_type: pickField("driver_pay_type", prev, i, ["driver_pay_type"], mode),
     emergency_contact_name: pickField("emergency_contact_name", prev, i, ["emergency_contact_name"], mode),
     emergency_contact_relationship: pickField("emergency_contact_relationship", prev, i, ["emergency_contact_relationship"], mode),
     emergency_contact_phone: pickField("emergency_contact_phone", prev, i, ["emergency_contact_phone"], mode),

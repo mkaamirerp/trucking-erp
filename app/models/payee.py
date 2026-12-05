@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import sqlalchemy as _sa
+import sqlalchemy.dialects.postgresql  # noqa: F401
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -102,6 +103,8 @@ class CompensationProfile(Base):
         SAEnum(GrossCalcType, name="gross_calc_type", native_enum=True), nullable=False
     )
 
+    # What was agreed on the hiring compensation step beyond the calculation fields (not read by Payroll yet).
+    agreed_terms: Mapped[dict | None] = mapped_column(_sa.dialects.postgresql.JSONB(none_as_null=True), nullable=True)
     percent_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
     cpm_loaded: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
     cpm_empty: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
