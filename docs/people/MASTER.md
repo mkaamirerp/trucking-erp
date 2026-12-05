@@ -97,7 +97,7 @@ Industry items agreed for HR from the start: tax setup, documents/compliance wit
 - **Postal:** `postal_code` absorbs `zip_code`.
 - **Tax ID:** `tax_id_encrypted` (SSN or SIN, one column, dedicated key, never returned in full), `tax_id_last4`, `tax_id_type` (`SSN`/`SIN`), `tax_id_country`.
 - **Work single-values** (owner decision 2026-11-16: these live on `people`, not a separate record): `employment_relationship_type`, `driver_operating_subtype`, `provides_own_truck`, `provides_own_trailer`, `equipment_contribution_type`, `insurance_commercial_approved`, `is_team_driver`, `team_role_type`, experience fields.
-- **Employment relationship is not an occupational role.** For the **current Onboarding compensation package (owner correction 2026-11-21)** the final hiring approver selects **Company** or **Owner-Operator** only, independent of the person's job role; **for drivers this is replaced by the three driver types in §1A item 2 (owner 2026-12-02)**. The existing application/code values are `company_driver` / `owner_operator`, pending implementation alignment; this doc change does not change the database. **Staffing and Contractor are not options** (drivers: see the three types in §1A item 2). Other People flows (e.g. the frozen temporary-access invite in §3A) have distinct rules and are not expanded by this compensation decision. **Kind of driving** (long-haul, city/local, shunt/yard) remains `driver_operating_subtype` only for the DRIVER role. Final approval writes the agreed relationship; the application snapshot remains locked.
+- **Employment relationship is not an occupational role.** For the **current Onboarding compensation package (owner correction 2026-11-21)** the final hiring approver selects **Company** or **Owner-Operator** only, independent of the person's job role; **for drivers this is replaced by the three driver types in §1A item 2 (owner 2026-12-02)**. Stored values: `employee` / `driver_inc` / `owner_operator`. **Staffing and Contractor are not options** (drivers: see the three types in §1A item 2). Other People flows (e.g. the frozen temporary-access invite in §3A) have distinct rules and are not expanded by this compensation decision. **Kind of driving** (long-haul, city/local, shunt/yard) remains `driver_operating_subtype` only for the DRIVER role. Final approval writes the agreed relationship; the application snapshot remains locked.
 - **Hire / termination:** today stored on `people` (current period only). **Target (owner 2026-12-02, §1A):** moves to the effective-dated Employment record; every period is kept.
 - From approval: `employment_history`, `personal_references` (JSON), `agree_*` consents.
 - **Every edit** writes `tenant_audit_logs` in the same transaction (old → new, who, when).
@@ -166,9 +166,7 @@ Approval rules, the approval transaction, the field map, Combined/Segmented mode
 
 ## 4. Dispatch eligibility (current code)
 
-New trip / plan assignment needs: `drivers.is_active`, no `termination_date` on or before today, linked Person active, and an `APPROVED` driver application **or no driver application at all** (grandfathered). Pay readiness is **not** part of eligibility. Existing assignments are kept.
-
-> This reads the legacy `drivers` row. Target: eligibility from `people` + `person_roles` (DRIVER) + `people.status`, and only after the **final** approval (Onboarding MASTER §1.0). Because a Person exists only after final approval, a Person with no final approval must never exist; existing rows that do (e.g. demo Person 5) are data to correct.
+A new Trip assignment needs: the Person **ACTIVE**, an active `DRIVER` role (granted only by the final hiring approval) and no `termination_date` on or before today (`app/services/trips.py`, `person_assignment_block_reason`). Pay readiness is **not** part of eligibility. Existing assignments are kept.
 
 ---
 
