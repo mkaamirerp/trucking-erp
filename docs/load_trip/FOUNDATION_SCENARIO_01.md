@@ -570,3 +570,10 @@ No dump exists from before dispatching, so the start state must be made once wit
 - BVD 990101 and 990102 parsed once on Demo and kept (all reconciliation checks PASS or INFO).
 - Run twice on Demo after assigning `Dec-26-0004`: trips cleared, 6 fuel transactions kept.
 - Waiting for the owner's toll bill. Truck ownership history starts 2026-12-04: earlier-dated rows are not linked.
+
+## NY Tolls by Mail bill is read by the app (owner 2026-12-05, "hyderate the tolls")
+
+- Parser `app/services/toll_ny_tolls_by_mail_pdf.py` (digital PDF only), tenant revision `tl01_ny_tolls_profile`, api release `e3cca293`, rollback images `rollback-before-tl01`.
+- Uploaded on Tolls as E-ZPass and processed: `TOLLS_BY_MAIL_SCENARIO01_USD.pdf`, 28 rows, USD 187.65, 27 with plate PB48591. Kept by the reset.
+- Not rows: $5.00 late fee and $192.65 past due (kept in metadata).
+- Open (owner): the $2.00 admin surcharge row has no plate, so Payroll does not charge it to the owner operator.
