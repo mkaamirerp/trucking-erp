@@ -155,7 +155,7 @@ async def test_compensation_is_saved_at_final_approval(monkeypatch, mode, app_ty
         f = await _facts(tdb, tid, email, app_type)
         p = f["person"]
         assert p.status == "ACTIVE" and f["role_active"] is True
-        assert p.employee_number is not None
+        assert p.employee_id == ("O" if terms.pay_type == "oo" else "E") + str(p.employee_number)
         assert p.employment_relationship_type == ("owner_operator" if terms.pay_type == "oo" else "company_driver")
         assert f["payee"][1] == worker
         assert len(f["profiles"]) == 1 and f["profiles"][0][0] == calc and f["profiles"][0][5] is None
@@ -171,18 +171,25 @@ async def test_compensation_is_saved_at_final_approval(monkeypatch, mode, app_ty
         break
 
 
-async def test_driver_incorporated_cannot_be_finally_approved(monkeypatch) -> None:
+async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type(monkeypatch) -> None:
     tid = await _tenant_id()
     _patch_common(monkeypatch, "combined")
     async for tdb in open_tenant_session_by_id(tid):
         app, email = await _new_application(tdb, tid, "DRIVER")
         app_id = app.id
         kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
-        await _to_final(app_id, _terms(pay_type="inc", method="mile", rate_per_mile="0.7", empty_miles="no"), "combined", kw)
-        with pytest.raises(Exception) as exc:
+        terms = _terms(pay_type="inc", method="mile", rate_per_mile="0.7", empty_miles="no", escrow="no")
+        await _to_final(app_id, terms, "combined", kw)
+        with pytest.raises(Exception) as exc:  # payday is picked per person, as for an owner-operator
             await _hire(app_id, "combined", kw)
-        assert getattr(exc.value, "status_code", None) == 409
-        assert (await _facts(tdb, tid, email, "DRIVER"))["person"] is None
+        assert getattr(exc.value, "status_code", None) == 409 and "payday" in str(exc.value.detail).lower()
+        await mod.put_application_hiring_terms(app_id, terms.model_copy(update={"payday": 5}), **kw)
+        await _hire(app_id, "combined", kw)
+        f = await _facts(tdb, tid, email, "DRIVER")
+        p = f["person"]
+        assert p.employment_relationship_type == "driver_inc"
+        assert p.employee_id == f"O{p.employee_number}"
+        assert f["payee"][1] == "CONTRACTOR_COMPANY_DRIVER" and f["fuel"] == []
         await tdb.rollback()
         break
 

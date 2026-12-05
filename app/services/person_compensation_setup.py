@@ -50,6 +50,8 @@ def worker_type_for_employment_relationship(employment_relationship_type: str | 
         return WorkerType.OWNER_OPERATOR_LEASED_ON
     if ert == "company_driver":
         return WorkerType.EMPLOYEE_DRIVER
+    if ert == "driver_inc":
+        return WorkerType.CONTRACTOR_COMPANY_DRIVER
     raise ValueError("driver_classification_unknown")
 
 

@@ -11,7 +11,8 @@ from decimal import Decimal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Today's choices (owner 2026-11-20). People MASTER names more (employee, contractor, staffing); they come later.
-EMPLOYMENT_TYPES = ("company_driver", "owner_operator")
+# driver_inc = Driver incorporated / LLC: drives the company truck, paid per mile to their corporation.
+EMPLOYMENT_TYPES = ("company_driver", "owner_operator", "driver_inc")
 
 # The four owner-operator fuel options (Fuel MASTER §3.C); values match fuel_oo_pricing_rules.pricing_mode.
 OO_FUEL_PRICING_MODES = ("NO_DISCOUNT", "FULL_PROVIDER_DISCOUNT", "FIXED_DISCOUNT", "PERCENT_OF_PROVIDER_DISCOUNT")

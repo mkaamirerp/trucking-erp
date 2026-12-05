@@ -6,7 +6,7 @@ import logging
 from datetime import timezone
 from decimal import Decimal
 from typing import Any
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.person_work_details import PersonWorkDetails
 from app.models.person import PEOPLE_STATUS_ACTIVE, PEOPLE_STATUS_SUSPENDED, PEOPLE_STATUSES, Person, PersonRole
@@ -392,6 +392,7 @@ async def build_people_detail_out(
         tenant_id=int(person.tenant_id),
         user_id=str(person.user_id),
         employee_number=person.employee_number,
+        employee_id=person.employee_id,
         first_name=person.first_name,
         last_name=person.last_name,
         middle_name=person.middle_name,
@@ -493,6 +494,10 @@ def people_search_filter(stmt: Any, *, q: str) -> Any:
     ]
     if term.isdigit():
         clauses.append(Person.employee_number == int(term))
+    elif term[:1].upper() in ("E", "O") and term[1:].isdigit():  # Employee ID with its series letter
+        clauses.append(
+            and_(Person.employee_id_series == term[:1].upper(), Person.employee_number == int(term[1:]))
+        )
     user_id_term = normalize_user_id_search_term(term)
     if user_id_term is not None:
         clauses.append(Person.user_id == user_id_term)

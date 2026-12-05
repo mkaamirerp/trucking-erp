@@ -221,13 +221,13 @@ async def _seed_tenant_creator(
                         """
                         INSERT INTO people (
                             tenant_id, first_name, last_name, email, status,
-                            created_at, updated_at, employee_number,
+                            created_at, updated_at, employee_number, employee_id_series,
                             street_address, city, region, postal_code, country,
                             mobile_phone, work_phone
                         )
                         VALUES (
                             :tenant_id, :first_name, :last_name, :email, 'ACTIVE',
-                            now(), now(), 300,
+                            now(), now(), 300, 'E',
                             :street_address, :city, :region, :postal_code, :country,
                             :mobile_phone, :work_phone
                         )

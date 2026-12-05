@@ -35,6 +35,7 @@ async def test_invite_lookup_active_person_blocks_apps() -> None:
         first_name="Ada",
         last_name="Lovelace",
         employee_number=42,
+        employee_id="E42",
         status=PEOPLE_STATUS_ACTIVE,
         termination_date=None,
     )
@@ -55,6 +56,7 @@ async def test_invite_lookup_former_person() -> None:
         first_name="Bob",
         last_name="Driver",
         employee_number=9,
+        employee_id="E9",
         status=PEOPLE_STATUS_DISABLED,
         termination_date=datetime(2024, 6, 1, tzinfo=timezone.utc).date(),
     )
@@ -74,6 +76,7 @@ async def test_invite_lookup_disabled_with_open_rehire_application() -> None:
         first_name="Bob",
         last_name="Driver",
         employee_number=9,
+        employee_id="E9",
         status=PEOPLE_STATUS_DISABLED,
         termination_date=datetime(2024, 6, 1, tzinfo=timezone.utc).date(),
     )
@@ -105,6 +108,7 @@ async def test_create_invite_link_409_when_open_rehire_application(monkeypatch: 
                 id=3,
                 name="Bob Driver",
                 employee_number=9,
+                employee_id="E9",
                 status=PEOPLE_STATUS_DISABLED,
                 termination_date="2024-06-01",
             ),
@@ -165,6 +169,7 @@ async def test_invite_lookup_person_precedence_over_application() -> None:
         first_name="Pat",
         last_name="Lee",
         employee_number=1,
+        employee_id="E1",
         status=PEOPLE_STATUS_ACTIVE,
         termination_date=None,
     )

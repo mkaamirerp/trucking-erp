@@ -5,7 +5,7 @@ When nothing required is missing, the existing ``setup_employment`` / ``setup_co
 from it, so the existing approval transaction applies them unchanged.
 
 Owner answers 2026-12-05 (instruction hiring-stages-and-compensation-screen): no offer page or signature yet
-(stages 4-6 inactive); no Driver Setup card; Driver Inc./LLC cannot be finally approved; no company payday
+(stages 4-6 inactive); no Driver Setup card; no company payday
 setting, expense-line list or legal-minimum refusal; pay terms take effect on the start date.
 """
 from __future__ import annotations
@@ -139,8 +139,6 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
     setup = pay_setup(app, terms)
     if setup is None:
         return [("pay_type", "Choose the pay type.")]
-    if setup == "inc":
-        return [("pay_type", "Driver incorporated / LLC cannot be approved yet: ID series and payday are not decided.")]
     need(terms.method in allowed_methods(app, setup), "method", "Choose how the person is paid.")
     if terms.method == "mile":
         need(terms.rate_per_mile, "rate_per_mile", "Enter the rate per mile.")
@@ -153,7 +151,7 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
     need(terms.start_date, "start_date", "Enter the start date.")
     need(not terms.start_date or terms.start_date >= today, "start_date", "The start date has passed.")
     need(terms.frequency, "frequency", "Choose the pay frequency.")
-    if terms.frequency in ("WEEKLY", "BIWEEKLY") and setup == "oo":
+    if terms.frequency in ("WEEKLY", "BIWEEKLY") and setup in ("inc", "oo"):  # picked per person
         need(terms.payday, "payday", "Pick the payday.")
     if terms.frequency == "SEMI_MONTHLY":
         need(terms.payday_first and terms.payday_second, "payday_first", "Choose both pay dates.")
@@ -210,7 +208,7 @@ def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
         return
     setup = pay_setup(app, terms)
     employment = PersonEmploymentSetup(
-        employment_relationship_type="owner_operator" if setup == "oo" else "company_driver",
+        employment_relationship_type={"oo": "owner_operator", "inc": "driver_inc", "emp": "company_driver"}[setup],
         oo_fuel_pricing=_fuel_choice(terms) if setup == "oo" else None,
     )
     method = {"mile": "CPM", "hour": "HOURLY", "salary": "SALARY", "comm": "PERCENT_REVENUE"}[terms.method]

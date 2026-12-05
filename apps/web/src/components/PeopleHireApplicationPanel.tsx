@@ -119,7 +119,7 @@ export default function PeopleHireApplicationPanel({ personId }: { personId: num
                 Application #{snapshot.source_application_id} · Approved{" "}
                 {snapshot.approved_at ? new Date(snapshot.approved_at).toLocaleString() : "—"}
                 {typeof snapshot.packet?.employee_number === "number"
-                  ? ` · Employee ID ${snapshot.packet.employee_number}`
+                  ? ` · Employee ID ${snapshot.packet.employee_id ?? snapshot.packet.employee_number}`
                   : ""}
                 {taxLast4 ? ` · Tax ID ····${taxLast4}` : ""}
               </p>

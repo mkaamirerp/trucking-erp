@@ -210,6 +210,7 @@ class PeopleListItemOut(BaseModel):
     tenant_id: int
     user_id: str
     employee_number: Optional[int] = None
+    employee_id: Optional[str] = None
     first_name: str
     last_name: str
     phone: Optional[str] = None

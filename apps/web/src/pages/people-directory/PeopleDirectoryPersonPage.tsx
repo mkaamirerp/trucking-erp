@@ -346,11 +346,11 @@ export default function PeopleDirectoryPersonPage() {
         >
           {(
             [
-              ["Employee ID", d.employee_number != null ? String(d.employee_number) : "—", true],
+              ["Employee ID", d.employee_id ?? "—", true],
               ["Mobile", d.mobile_phone || "—"],
               ["Terminal", "—"],
               ["Truck assigned", "—"],
-              ["Employment type", humanize(d.employment_relationship_type)],
+              ["Employment type", d.employment_relationship_type === "driver_inc" ? "Driver Inc./LLC" : humanize(d.employment_relationship_type)],
               ["Start date", d.hire_date || "—"],
               ["Last sign-in", "—"],
               ["Created", dateOnly(d.created_at)],

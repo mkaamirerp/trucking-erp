@@ -51,6 +51,7 @@ class InviteCheckPerson(BaseModel):
     id: int
     name: str
     employee_number: int | None = None
+    employee_id: str | None = None
     status: str
     termination_date: str | None = None
 
@@ -108,6 +109,7 @@ def _person_brief(person: Person) -> InviteCheckPerson:
         id=int(person.id),
         name=f"{person.first_name or ''} {person.last_name or ''}".strip(),
         employee_number=person.employee_number,
+        employee_id=person.employee_id,
         status=str(person.status),
         termination_date=person.termination_date.isoformat() if person.termination_date else None,
     )
@@ -152,6 +154,7 @@ async def _invite_lookup(db: AsyncSession, tenant_id: int, email: str | None) ->
             id=int(person.id),
             name=f"{person.first_name or ''} {person.last_name or ''}".strip(),
             employee_number=person.employee_number,
+            employee_id=person.employee_id,
             status=st,
             termination_date=person.termination_date.isoformat() if person.termination_date else None,
         )

@@ -95,6 +95,14 @@ def application_qualifies_for_employee_number(app: PersonApplication, person: Pe
     return True
 
 
+# Employment types paid through an O-series ID (owner 2026-12-05). Everyone else is E; no Contractor series yet.
+O_SERIES_EMPLOYMENT_TYPES = ("owner_operator", "driver_inc")
+
+
+def employee_id_series_for(employment_relationship_type: str | None) -> str:
+    return "O" if (employment_relationship_type or "").strip().lower() in O_SERIES_EMPLOYMENT_TYPES else "E"
+
+
 async def assign_employee_number_on_first_approve(
     db: AsyncSession,
     *,
@@ -119,14 +127,18 @@ async def assign_employee_number_on_first_approve(
         person.employee_number = locked.employee_number
         return int(locked.employee_number)
     next_val = int((await db.execute(text("SELECT nextval('people_employee_number_seq')"))).scalar_one())
+    series = employee_id_series_for(person.employment_relationship_type)
     locked.employee_number = next_val
     person.employee_number = next_val
+    locked.employee_id_series = series
+    person.employee_id_series = series
     await write_people_patch_audit(
         db,
         tenant_id=tenant_id,
         person_id=int(locked.id),
         actor_user_id=actor_user_id,
-        changed={"employee_number": {"before": None, "after": next_val}},
+        changed={"employee_number": {"before": None, "after": next_val},
+                 "employee_id_series": {"before": None, "after": series}},
         ip=None,
         user_agent=None,
         action="people_employee_number_mint",

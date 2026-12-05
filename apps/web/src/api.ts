@@ -2787,6 +2787,7 @@ export type PeopleListItem = {
   tenant_id: number;
   user_id: string;
   employee_number?: number | null;
+  employee_id?: string | null;
   first_name: string;
   last_name: string;
   phone?: string | null;
@@ -3780,6 +3781,7 @@ export type InviteCheckPerson = {
   id: number;
   name: string;
   employee_number?: number | null;
+  employee_id?: string | null;
   status: string;
   termination_date?: string | null;
 };

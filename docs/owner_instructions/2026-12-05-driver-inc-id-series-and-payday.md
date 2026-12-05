@@ -17,3 +17,11 @@ Rules:
 - Commit and push to foundation/scenario-01. You are authorized to run git commit
   and git push. Report the commit hash.
 - End with one short report: items 1–4 as DONE / PARTIAL / NOT DONE.
+
+## Owner answers after the item 4 bug report (2026-12-05, verbatim)
+
+> 3
+
+> yes all
+
+Confirms: build the E and O series now (the rule for a new ID on a change of employment type is later); one running number for both series; existing IDs keep their number and gain the letter (E300, E303, O304, E305, O306, O307). Then items 1-3.
