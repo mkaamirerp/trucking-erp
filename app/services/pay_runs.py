@@ -367,7 +367,7 @@ async def _person_records(db: AsyncSession, tenant_id: int, person_id: int, run:
             continue
         fuel.append({
             "id": f.id, "date": f.transaction_date, "unit": f.unit_number_snapshot, "product": f.product,
-            "site": f.site_name, "quantity": f.quantity, "amount": f.total_amount, "currency": f.currency,
+            "site": f.site_name, "quantity": f.quantity, "quantity_unit": f.quantity_unit, "amount": f.total_amount, "currency": f.currency,
             "bvd_import_id": batch_ref if vendor == "BVD" else None,
         })
     tolls = [

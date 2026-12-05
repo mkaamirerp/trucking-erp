@@ -29,7 +29,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 BVD_PDF = REPO_ROOT / "docs" / "fixtures" / "fuel" / "BVD_invoice_972201.pdf"
 BVD_TEXT = REPO_ROOT / "docs" / "fixtures" / "fuel" / "BVD_invoice_972201.extracted_text.json"
 BVD_PROFILE = "BVD"
-PROFILE_VERSION = "2026-09-19"
+PROFILE_VERSION = "2026-12-05"
 
 
 def _bvd_pages() -> list[dict]:

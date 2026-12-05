@@ -18,6 +18,7 @@ _SYSTEM = """You extract fields from a single fuel receipt for trucking fleet ma
 Rules:
 - Return only values visibly printed on the receipt. Use null when not evidenced.
 - Do NOT infer currency from US/Canada address alone; set currency only if USD/CAD (or $ with clear label) is printed.
+- currency is only CAD or USD; put the token exactly as printed in currency_raw.
 - If multiple per-unit prices are printed (e.g. 2.699 and 2.709 per litre), list ALL in unit_price_candidates and leave unit_price null.
 - If vehicle/unit id is masked (XXXX, ***, etc.), put it in vehicle_id, not unit_number.
 - Preserve tax-inclusive language in tax_included_note. Printed Sales Tax 0.00 does NOT mean no tax when a note says tax is included in price.

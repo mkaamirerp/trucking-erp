@@ -25,7 +25,7 @@ NW_PDF = REPO_ROOT / "docs" / "fixtures" / "fuel" / "nationwide_fuel.pdf"
 NW_TEXT = REPO_ROOT / "docs" / "fixtures" / "fuel" / "nationwide_fuel.extracted_text.json"
 NW_PROFILE = "NATIONWIDE"
 BVD_PROFILE = "BVD"
-PROFILE_VERSION = "2026-09-19"
+PROFILE_VERSION = "2026-12-05"
 
 
 def _pages() -> list[dict]:

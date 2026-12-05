@@ -15,7 +15,10 @@ from app.services.fuel_canonical import (
     SOURCE_TYPE_PDF,
     TZ_SOURCE_DATE_ONLY,
     TZ_SOURCE_UNKNOWN,
+    CURRENCY_UNMAPPED,
     classify_currency,
+    profile_quantity_unit,
+    profile_unit_price_basis,
     interpret_provider_timestamp,
 )
 from app.services.fuel_controls import (
@@ -203,22 +206,6 @@ def build_fuel_source_batch(
     )
 
 
-def _quantity_unit(currency: str | None) -> str | None:
-    if currency == "CAD":
-        return "litres"
-    if currency == "USD":
-        return "gallons"
-    return None
-
-
-def _unit_price_basis(currency: str | None) -> str | None:
-    if currency == "CAD":
-        return "EX_TAX"
-    if currency == "USD":
-        return "FINAL_GALLON_PRICE"
-    return None
-
-
 def _build_purchase_transaction(
     *,
     tenant_id: int,
@@ -278,14 +265,16 @@ def _build_purchase_transaction(
         product=_row_get(effective, "product"),
         product_code_raw=_row_get(effective, "product"),
         quantity=quantity,
-        quantity_unit=_quantity_unit(cur_iso),
+        quantity_unit=profile_quantity_unit(NATIONWIDE_VENDOR, cur_iso),
         unit_price=billed_unit,
-        unit_price_basis=_unit_price_basis(cur_iso),
+        unit_price_basis=profile_unit_price_basis(NATIONWIDE_VENDOR, cur_iso),
         billed_amount=quantize_money(billed_unit) if billed_unit is not None else None,
         retail_amount=quantize_money(retail_unit) if retail_unit is not None else None,
         total_amount=total,
         currency_raw=cur_raw,
         currency=cur_iso,
+        requires_review=cur_iso is None,
+        review_reason=CURRENCY_UNMAPPED if cur_iso is None else None,
         merchant_network=_row_get(effective, "network"),
         provider_discount_amount=_money_decimal(effective.get("usa_discount")),
         missed_discount_amount=_money_decimal(effective.get("missed_disc")),
@@ -380,6 +369,8 @@ def project_nationwide_rows_to_canonical(
                     source_row_id=str(nw_id),
                     currency_raw=cur_raw,
                     currency=cur_iso,
+                    requires_review=bool(cur_raw) and cur_iso is None,
+                    review_reason=CURRENCY_UNMAPPED if cur_raw and cur_iso is None else None,
                     quantity=_quantity_decimal(eff.get("control_volume")),
                     discount_amount=_money_decimal(eff.get("usa_discount")),
                     declared_amount=declared,

@@ -29,6 +29,7 @@ from app.services.fuel_canonical import (
     TZ_SOURCE_PROVIDER_LOCAL_NO_ZONE,
     TZ_SOURCE_PROVIDER_SUPPLIED,
     TZ_SOURCE_UNKNOWN,
+    ISO_CURRENCIES,
     classify_currency,
     classify_provider_event_type,
 )
@@ -190,7 +191,7 @@ def _validate_currency(
         )
     elif declared is None and canonical is not None:
         row["currency"] = canonical
-    elif declared is not None and canonical is None and raw:
+    elif declared is not None and canonical is None and (raw or declared not in ISO_CURRENCIES):
         # Unknown alias — keep raw, null canonical, review.
         row["currency"] = None
         row["requires_review"] = True

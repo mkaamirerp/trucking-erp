@@ -11,17 +11,9 @@ export function abbreviateFuelQuantityUnit(unit: string | null | undefined): str
   return unit!.trim();
 }
 
-export function inferFuelQuantityUnitFromCurrency(currencyRaw: string): string | null {
-  const c = currencyRaw.trim().toUpperCase();
-  if (c === "CN" || c === "CAD") return "L";
-  if (c === "US" || c === "USD") return "gal";
-  return null;
-}
-
+/** The unit comes from the API (provider profile); the web never derives it from a currency. */
 export function resolveFuelTxnQuantityUnit(row: FuelBvdRow): string | null {
-  const explicit = abbreviateFuelQuantityUnit(row.quantity_unit);
-  if (explicit) return explicit;
-  return inferFuelQuantityUnitFromCurrency(operationalCell(row, "cur"));
+  return abbreviateFuelQuantityUnit(row.quantity_unit);
 }
 
 /** Main grid: `674.17 L` — quantity and unit always shown together when qty exists. */

@@ -7,8 +7,12 @@ already used by `fuel_provider_connections`.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
-from typing import Any, Final
+from functools import lru_cache
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Final, Mapping
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from app.services.fuel_money import FuelFloatForbidden, to_decimal
@@ -49,12 +53,49 @@ PROVIDER_EVENT_TYPES: Final[frozenset[str]] = frozenset(
     }
 )
 
-# Evidenced BVD CUR=CN → CAD. Do not invent other currency aliases.
-EVIDENCED_CURRENCY_CANONICAL: Final[dict[str, str]] = {
-    "CN": "CAD",
-    "CAD": "CAD",
-    "USD": "USD",
-}
+# Currency aliases live only in the provider profiles (``currency_mappings``).
+_PROVIDER_PROFILES_PATH: Final[Path] = (
+    Path(__file__).resolve().parents[1] / "contracts" / "fuel_provider_profiles.json"
+)
+
+
+@lru_cache(maxsize=1)
+def evidenced_currency_map() -> Mapping[str, str]:
+    """All profiles' ``currency_mappings`` merged. Profiles must not disagree."""
+    profiles = json.loads(_PROVIDER_PROFILES_PATH.read_text(encoding="utf-8"))
+    merged: dict[str, str] = {}
+    for code, profile in profiles.items():
+        for raw, canon in (profile.get("currency_mappings") or {}).items():
+            key, value = raw.strip().upper(), canon.strip().upper()
+            if merged.setdefault(key, value) != value:
+                raise ValueError(f"{code}: conflicting currency mapping for {key!r}")
+    return MappingProxyType(merged)
+
+
+ISO_CURRENCIES: Final[tuple[str, ...]] = ("CAD", "USD")
+CURRENCY_UNMAPPED: Final[str] = "CURRENCY_UNMAPPED"
+
+
+def iso_currency(raw: Any) -> str | None:
+    """CAD / USD for an evidenced provider token, else None (never the raw token)."""
+    return evidenced_currency_map().get(str(raw or "").strip().upper())
+
+
+@lru_cache(maxsize=None)
+def profile_field_semantics(provider_code: str) -> Mapping[str, Any]:
+    profiles = json.loads(_PROVIDER_PROFILES_PATH.read_text(encoding="utf-8"))
+    return MappingProxyType(profiles[provider_code].get("field_semantics") or {})
+
+
+def profile_quantity_unit(provider_code: str, currency: str | None) -> str | None:
+    rule = profile_field_semantics(provider_code).get("quantity_unit_by_currency_fallback") or {}
+    return rule.get(currency or "")
+
+
+def profile_unit_price_basis(provider_code: str, currency: str | None) -> str | None:
+    rule = profile_field_semantics(provider_code).get("unit_price_basis_by_currency") or {}
+    return rule.get(currency or "")
+
 
 SOURCE_HYDRATION_FORBIDDEN_FIELDS: Final[frozenset[str]] = frozenset(
     {
@@ -255,7 +296,7 @@ def classify_currency(raw: str | None) -> tuple[str | None, str | None]:
     preserved = str(raw).strip()
     if preserved == "":
         return None, None
-    canonical = EVIDENCED_CURRENCY_CANONICAL.get(preserved.upper())
+    canonical = evidenced_currency_map().get(preserved.upper())
     return preserved, canonical
 
 

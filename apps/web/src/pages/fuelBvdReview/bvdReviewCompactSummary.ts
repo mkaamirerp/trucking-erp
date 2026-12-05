@@ -60,11 +60,7 @@ export type BvdReviewCompactSummaryModel = {
 };
 
 export function displayBvdStatementCurrency(raw: string | null | undefined): string {
-  const t = (raw ?? "").trim();
-  if (!t) return "—";
-  if (t === "US") return "USD";
-  if (t === "CN") return "CAD";
-  return t;
+  return (raw ?? "").trim() || "—";
 }
 
 function sumMoney(rows: FuelBvdRow[], field: string): number {

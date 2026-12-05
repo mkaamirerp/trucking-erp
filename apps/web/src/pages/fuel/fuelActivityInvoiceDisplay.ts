@@ -9,7 +9,7 @@ import {
 } from "./fuelProviderMoneyDisplay";
 import { formatBvdSourceDate } from "../fuelBvdReview/bvdUploadDuplicate";
 
-/** Dashboard bucket for source currency (no FX). Provider codes US/CN preserved on invoice total. */
+/** Dashboard bucket for source currency (no FX). */
 export type FuelActivityMoneyBucket = "cad" | "usd";
 
 export function fuelActivitySourceMoneyBucket(
@@ -17,8 +17,8 @@ export function fuelActivitySourceMoneyBucket(
 ): FuelActivityMoneyBucket | null {
   const c = currency?.trim().toUpperCase();
   if (!c) return null;
-  if (c === "USD" || c === "US") return "usd";
-  if (c === "CN" || c === "CAD") return "cad";
+  if (c === "USD") return "usd";
+  if (c === "CAD") return "cad";
   return null;
 }
 

@@ -30,7 +30,7 @@ from app.services.fuel_ai_contract import (
     LAYOUT_UNRECOGNIZED,
     contract_ai_forbidden_fields,
 )
-from app.services.fuel_canonical import EVIDENCED_CURRENCY_CANONICAL, classify_currency
+from app.services.fuel_canonical import classify_currency, evidenced_currency_map
 
 MASTER_PROFILES_PATH: Final[Path] = (
     Path(__file__).resolve().parents[1] / "contracts" / "fuel_provider_profiles.json"
@@ -338,7 +338,7 @@ def resolve_provider_profile_for_document(
 
 def profile_currency_map(profile: Mapping[str, Any] | None) -> dict[str, str]:
     """Profile evidenced mappings win when present; else shared evidenced map."""
-    out = dict(EVIDENCED_CURRENCY_CANONICAL)
+    out = dict(evidenced_currency_map())
     if profile:
         for raw, canon in (profile.get("currency_mappings") or {}).items():
             out[str(raw).strip().upper()] = str(canon).strip().upper()

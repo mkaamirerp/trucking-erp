@@ -85,7 +85,7 @@ def test_completed_basic_includes_due_date_and_grand_total_discount() -> None:
     assert view["due_date"] == "2026-07-30 23:59:59"
     assert view["invoice_disc_amt"] == "0.00"
     assert view["total_amount"] == "3,421.01"
-    assert view["currency"] == "CN"
+    assert view["currency"] == "CAD"
 
 
 def test_972201_purchase_card_summary_single_card() -> None:
@@ -117,7 +117,7 @@ def test_purchase_card_summary_838710_seven_distinct_cards() -> None:
     assert view["purchase_card_count"] == 7
     assert view["purchase_card_numbers"] == sorted(cards_838710)
     assert view["card_number"] == "4237160"
-    assert view["currency"] == "US"
+    assert view["currency"] == "USD"
 
 
 def test_express_blank_card_does_not_increase_purchase_card_count() -> None:

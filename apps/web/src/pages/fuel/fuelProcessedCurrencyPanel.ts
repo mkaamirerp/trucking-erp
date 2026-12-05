@@ -3,13 +3,6 @@ import { operationalCell } from "../fuelBvdReview/bvdParsedDisplay";
 import type { FuelCurrencyFinancialLine } from "./fuelActivityCurrencyFinancial";
 import { formatProviderMoneyAmount } from "./fuelProviderMoneyDisplay";
 
-function legacyRowCurrencyCode(raw: string): string {
-  const u = raw.trim().toUpperCase();
-  if (u === "US") return "USD";
-  if (u === "CN") return "CAD";
-  return u;
-}
-
 /** Per-currency transaction counts from canonical read (preferred) or card charge rows. */
 export function countFuelTransactionsByCurrency(
   currencyLines: FuelCurrencyFinancialLine[],
@@ -29,7 +22,7 @@ export function countFuelTransactionsByCurrency(
     return counts;
   }
   for (const row of cardTransactionRows) {
-    const code = legacyRowCurrencyCode(operationalCell(row, "cur"));
+    const code = operationalCell(row, "cur").trim().toUpperCase();
     if (!code) continue;
     counts[code] = (counts[code] ?? 0) + 1;
   }

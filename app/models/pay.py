@@ -165,6 +165,7 @@ class PayStatement(Base):
 class PayStatementLine(Base):
     __tablename__ = "pay_statement_lines"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_pay_statement_lines_currency_iso"),
         ForeignKeyConstraint(
             ["tenant_id", "statement_id"],
             ["pay_statements.tenant_id", "pay_statements.id"],

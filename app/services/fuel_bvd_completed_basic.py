@@ -29,6 +29,7 @@ CATEGORY_LABEL_OVERRIDES: dict[str, str] = {
 }
 
 
+from app.services.fuel_canonical import iso_currency
 def _parse_money(raw: Any) -> Decimal | None:
     if raw is None:
         return None
@@ -195,7 +196,7 @@ def build_bvd_completed_basic_projection(
         "unit_count": len(units),
         "unit_numbers": units,
         "total_amount": format_money_display(total_raw) if money_is_nonzero(total_raw) else format_money_display(total_raw),
-        "currency": currency,
+        "currency": iso_currency(currency),
         "categories": _nonzero_category_lines(rows),
         "taxes": _nonzero_tax_lines(grand),
     }

@@ -15,6 +15,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fuel_canonical import ISO_CURRENCIES
 from app.models.fuel import (
     FuelExtractionCorrection,
     FuelSourceBatch,
@@ -236,6 +237,11 @@ def deserialize_field_value(field: str, raw: Any) -> Any:
         assert_not_float(raw, field=field)
     except FuelFloatForbidden as exc:
         raise FuelReviewError("FLOAT_FORBIDDEN", str(exc)) from exc
+    if field == "currency":
+        value = str(raw).strip().upper()
+        if value and value not in ISO_CURRENCIES:
+            raise FuelReviewError("INVALID_CURRENCY", "currency must be CAD or USD")
+        return value or None
     if field in BOOL_FIELDS:
         if isinstance(raw, bool):
             return raw

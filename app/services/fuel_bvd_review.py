@@ -10,6 +10,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.fuel_canonical import iso_currency
 from app.models.fuel import FuelBvd, FuelBvdFieldCorrection
 from app.services.fuel_bvd_correction_validate import (
     BvdCorrectionValidationError,
@@ -145,7 +146,7 @@ async def get_bvd_import_review_summary(
             "correction_count": correction_count,
             "review_status": "IN_REVIEW" if correction_count else "PENDING",
             "final_amount": (grand or {}).get("final_amount") or (grand or {}).get("final_amt"),
-            "currency": (grand or {}).get("cur"),
+            "currency": iso_currency((grand or {}).get("cur")),
         }
 
     rows = await list_bvd_import_rows_for_review(db, tenant_id=tenant_id, import_id=import_id)
@@ -174,7 +175,7 @@ async def get_bvd_import_review_summary(
         "correction_count": correction_count,
         "review_status": review_status,
         "final_amount": final_amt,
-        "currency": cur,
+        "currency": iso_currency(cur),
     }
 
 

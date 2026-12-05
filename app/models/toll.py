@@ -434,6 +434,7 @@ class TollManualEntryStage(Base):
 
     __tablename__ = "toll_manual_entry_stages"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_toll_manual_entry_stages_currency_iso"),
         UniqueConstraint("tenant_id", "id", name="uq_toll_manual_entry_stages_tenant_id_id"),
         CheckConstraint(
             "source_type = 'MANUAL'",
@@ -503,6 +504,7 @@ class TollTransaction(Base):
 
     __tablename__ = "toll_transactions"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_toll_transactions_currency_iso"),
         UniqueConstraint("tenant_id", "id", name="uq_toll_transactions_tenant_id_id"),
         UniqueConstraint(
             "tenant_id",

@@ -27,7 +27,9 @@ from app.services.fuel_canonical import (
     SOURCE_TYPE_PDF,
     TZ_SOURCE_PROVIDER_LOCAL_NO_ZONE,
     TZ_SOURCE_UNKNOWN,
+    CURRENCY_UNMAPPED,
     classify_currency,
+    profile_quantity_unit,
     interpret_provider_timestamp,
 )
 from app.services.fuel_controls import (
@@ -205,8 +207,6 @@ def _build_purchase_transaction(
 ) -> FuelTransaction:
     ts = _provider_timestamp_fields(_row_get(effective, "transaction_date"))
     cur_raw, cur_iso = classify_currency(_row_get(effective, "cur"))
-    if cur_iso is None and cur_raw and cur_raw.upper() == "US":
-        cur_iso = "USD"
     total = _money_decimal(effective.get("final_amt"))
     if total is None:
         raise FuelBvdCanonicalProjectionError(
@@ -234,7 +234,7 @@ def _build_purchase_transaction(
         product_code_raw=_row_get(effective, "prod"),
         product=_row_get(effective, "prod"),
         quantity=to_optional_decimal(_row_get(effective, "qty") or None) if _row_get(effective, "qty") else None,
-        quantity_unit=None,
+        quantity_unit=profile_quantity_unit(BVD_VENDOR, cur_iso) if _row_get(effective, "qty") else None,
         unit_price=to_optional_decimal(_row_get(effective, "billed") or None) if _row_get(effective, "billed") else None,
         unit_price_basis="BILLED",
         provider_discount_rate=to_optional_decimal(_row_get(effective, "disc_rate") or None)
@@ -251,6 +251,8 @@ def _build_purchase_transaction(
         total_amount=total,
         currency_raw=cur_raw,
         currency=cur_iso,
+        requires_review=cur_iso is None,
+        review_reason=CURRENCY_UNMAPPED if cur_iso is None else None,
         classification=None,
         classification_status=CLASSIFICATION_STATUS_UNMAPPED,
         classification_source=None,
@@ -272,8 +274,6 @@ def _build_express_transaction(
 ) -> FuelTransaction:
     ts = _provider_timestamp_fields(_row_get(effective, "transaction_date"))
     cur_raw, cur_iso = classify_currency(_row_get(effective, "cur"))
-    if cur_iso is None and cur_raw and cur_raw.upper() == "US":
-        cur_iso = "USD"
     principal = _money_decimal(effective.get("amount_cashed"))
     fee = _money_decimal(effective.get("express_fee"))
     total = _money_decimal(effective.get("final_amt"))
@@ -303,6 +303,8 @@ def _build_express_transaction(
         total_amount=total,
         currency_raw=cur_raw,
         currency=cur_iso,
+        requires_review=cur_iso is None,
+        review_reason=CURRENCY_UNMAPPED if cur_iso is None else None,
         classification=None,
         classification_status=CLASSIFICATION_STATUS_UNMAPPED,
         classification_source=None,
@@ -346,6 +348,8 @@ def _build_control(
         source_row_id=str(fuel_bvd_id),
         currency_raw=cur_raw,
         currency=cur_iso,
+        requires_review=bool(cur_raw) and cur_iso is None,
+        review_reason=CURRENCY_UNMAPPED if cur_raw and cur_iso is None else None,
         quantity=_quantity_decimal(raw.get("qty")),
         pre_tax_amount=_money_decimal(raw.get("pre_tax_amt")),
         hst_amount=_money_decimal(raw.get("hst")),

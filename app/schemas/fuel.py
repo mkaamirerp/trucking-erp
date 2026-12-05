@@ -6,7 +6,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
+
+from app.services.fuel_canonical import iso_currency, profile_quantity_unit
 
 
 class FuelConnectionFieldDef(BaseModel):
@@ -736,6 +738,22 @@ class FuelBvdCompletedBasicOut(BaseModel):
     control_count: int | None = None
 
 
+def _present_iso(row: Any, *, provider_code: str, currency_field: str, quantity_field: str) -> None:
+    """API rows carry CAD/USD only; the printed token moves to ``currency_raw``."""
+    corrections = row.field_corrections or {}
+    fix = corrections.get(currency_field)
+    if fix and fix.get("reviewed_value") is not None:
+        fix = {**fix, "reviewed_value": iso_currency(fix["reviewed_value"])}
+        row.field_corrections = {**corrections, currency_field: fix}
+    printed = getattr(row, currency_field)
+    if row.currency_raw is None:
+        row.currency_raw = printed
+    setattr(row, currency_field, iso_currency(row.currency_raw))
+    effective = (fix or {}).get("reviewed_value") or getattr(row, currency_field)
+    if row.row_type == "TRANSACTION" and getattr(row, quantity_field):
+        row.quantity_unit = profile_quantity_unit(provider_code, effective)
+
+
 class FuelBvdRowOut(BaseModel):
     id: int
     import_id: str
@@ -801,6 +819,13 @@ class FuelBvdRowOut(BaseModel):
     reviewed_at: str | None = None
     reviewed_by: str | None = None
     field_corrections: dict[str, Any] | None = None
+    currency_raw: str | None = None
+    quantity_unit: str | None = None
+
+    @model_validator(mode="after")
+    def _iso_currency_and_profile_unit(self) -> "FuelBvdRowOut":
+        _present_iso(self, provider_code="BVD", currency_field="cur", quantity_field="qty")
+        return self
 
 
 class FuelBvdCorrectionItemIn(BaseModel):
@@ -881,6 +906,13 @@ class FuelNationwideRowOut(BaseModel):
     qst: str | None = None
     control_volume: str | None = None
     field_corrections: dict[str, Any] | None = None
+    currency_raw: str | None = None
+    quantity_unit: str | None = None
+
+    @model_validator(mode="after")
+    def _iso_currency_and_profile_unit(self) -> "FuelNationwideRowOut":
+        _present_iso(self, provider_code="NATIONWIDE", currency_field="currency", quantity_field="volume")
+        return self
 
 
 class FuelNationwideCorrectionItemIn(BaseModel):

@@ -27,7 +27,7 @@ from app.services.fuel_provider_profile import (
 REPO = Path(__file__).resolve().parents[1]
 BVD = "BVD"
 NW = "NATIONWIDE"
-PROFILE_VERSION = "2026-09-19"
+PROFILE_VERSION = "2026-12-05"
 
 
 def test_architecture_guard_is_executed_and_clean() -> None:
@@ -180,7 +180,8 @@ def test_nationwide_uom_fallback_scoped_and_overridable() -> None:
     nw = load_provider_profile(NW)
     bvd = load_provider_profile(BVD)
     assert "quantity_unit_by_currency_fallback" in nw["field_semantics"]
-    assert "quantity_unit_by_currency_fallback" not in bvd.get("field_semantics", {})
+    assert bvd["field_semantics"]["quantity_unit_by_currency_fallback"] == {"CAD": "litres", "USD": "gallons"}
+    assert bvd["evidence"]["uom_fallback_evidence"]
     # Evidence pointers present on Nationwide profile only.
     assert nw["evidence"]["uom_fallback_evidence"]
     assert nw["evidence"]["price_basis_evidence"]
@@ -211,12 +212,12 @@ def test_nationwide_uom_fallback_scoped_and_overridable() -> None:
     )
     assert explicit["quantity_unit"] == "imperial_gallons"
 
-    # BVD CAD (via CN) must NOT invent litres — no global CAD→L rule.
+    # BVD has its own owner-confirmed rule: CN lines are litres.
     bvd_row = apply_field_aliases(
         {"Auth Code": "A1", "CUR": "CN", "Billed": "2.00", "QTY": "10", "Final AMT": "20"},
         profile=bvd,
     )
-    assert bvd_row.get("quantity_unit") is None
+    assert bvd_row["quantity_unit"] == "litres"
     assert bvd_row["currency"] == "CAD"
 
 

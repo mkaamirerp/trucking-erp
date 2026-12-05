@@ -200,6 +200,7 @@ class FuelTransaction(Base):
 
     __tablename__ = "fuel_transactions"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_fuel_transactions_currency_iso"),
         UniqueConstraint("tenant_id", "id", name="uq_fuel_transactions_tenant_id_id"),
         UniqueConstraint(
             "tenant_id",
@@ -576,6 +577,7 @@ class FuelSourceControl(Base):
 
     __tablename__ = "fuel_source_controls"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_fuel_source_controls_currency_iso"),
         UniqueConstraint("tenant_id", "id", name="uq_fuel_source_controls_tenant_id_id"),
         ForeignKeyConstraint(
             ["tenant_id", "batch_id"],

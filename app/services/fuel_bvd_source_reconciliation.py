@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Final, Literal
 
+from app.services.fuel_canonical import iso_currency
 from app.services.fuel_bvd_extraction import (
     ROW_HEADER,
     ROW_EXPRESS_SUBTOTAL,
@@ -254,7 +255,7 @@ class BvdSourceReconciliationResult:
             "unit_products": self.unit_products,
             "products": self.products,
             "checks": [c.to_dict() for c in self.checks],
-            "currencies_seen": self.currencies_seen,
+            "currencies_seen": sorted({iso_currency(c) or "UNRECOGNIZED" for c in self.currencies_seen}),
         }
 
 
@@ -398,7 +399,7 @@ def reconcile_bvd_source_rows(rows: list[dict[str, Any]]) -> BvdSourceReconcilia
             ReconciliationCheck(
                 code="CURRENCY_MULTIPLE_WITHOUT_SPLIT",
                 status="FAIL",
-                detail=f"Multiple transaction currencies: {sorted(currencies)}",
+                detail=f"Multiple transaction currencies: {sorted({iso_currency(c) or 'UNRECOGNIZED' for c in currencies})}",
             )
         )
 

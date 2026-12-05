@@ -57,6 +57,7 @@ export type PayStatement = {
       product: string | null;
       site: string | null;
       quantity: string | null;
+      quantity_unit: string | null;
       amount: string | null;
       currency: string | null;
       bvd_import_id: string | null;

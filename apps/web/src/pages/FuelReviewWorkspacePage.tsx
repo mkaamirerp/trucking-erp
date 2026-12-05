@@ -28,7 +28,6 @@ const DISPLAY_FIELDS = [
   "unit_price",
   "unit_price_basis",
   "currency",
-  "currency_raw",
   "total_amount",
   "declared_amount",
   "control_type",

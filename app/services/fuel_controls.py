@@ -336,7 +336,7 @@ def route_provider_source_rows(rows: Iterable[Mapping[str, Any]]) -> dict[str, l
                 "control_scope": control_scope,
                 "currency_raw": currency_raw,
                 "currency": currency,
-                "requires_review": requires,
+                "requires_review": requires or bool(currency_raw and currency is None),
                 "review_reason": review_reason_for_control(
                     control_type=control_type,
                     control_scope=control_scope,

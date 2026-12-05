@@ -44,7 +44,7 @@ export default function StatementRecords({ records, onError }: { records: PaySta
         title="Fuel (all purchases for this Person's trucks; only the lines above are deducted)"
         head={["Date", "Unit", "Product", "Site", "Quantity", "Invoice amount", "Invoice PDF"]}
         rows={records.fuel.map((f) => [
-          f.date, f.unit, f.product, f.site ?? "not recorded", f.quantity ?? "", `${f.currency ?? "no currency"} ${f.amount}`,
+          f.date, f.unit, f.product, f.site ?? "not recorded", f.quantity == null ? "" : `${f.quantity} ${f.quantity_unit ?? "unit not recorded"}`, `${f.currency ?? "no currency"} ${f.amount}`,
           f.bvd_import_id ? pdf("BVD invoice", `/fuel/bvd/imports/${f.bvd_import_id}/document`) : "manual entry",
         ])}
       />

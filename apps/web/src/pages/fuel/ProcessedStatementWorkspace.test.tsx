@@ -29,7 +29,7 @@ function txn(id: number, partial: Partial<FuelBvdRow> = {}): FuelBvdRow {
     pst: "0.00",
     qst: "0.00",
     final_amt: "155.77",
-    cur: "US",
+    cur: "USD",
     auth_code: "A344082616-TA",
     ...partial,
   } as FuelBvdRow;
@@ -49,7 +49,7 @@ function express(id: number, partial: Partial<FuelBvdRow> = {}): FuelBvdRow {
     amount_cashed: "200.00",
     express_fee: "3.00",
     final_amt: "203.00",
-    cur: "US",
+    cur: "USD",
     ...partial,
   } as FuelBvdRow;
 }
@@ -111,7 +111,7 @@ describe("ProcessedStatementWorkspace", () => {
           cardNumber="4237111"
           invoiceNumber="838710"
           invoiceTotal="9,047.72"
-          currency="US"
+          currency="USD"
           currencyFinancialSummaries={[
             { currency: "USD", total_amount: "9047.72", discount_amount: "0" },
           ]}

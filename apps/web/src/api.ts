@@ -5293,6 +5293,7 @@ export type FuelBvdRow = {
   disc_amt?: string | null;
   final_amt?: string | null;
   cur?: string | null;
+  currency_raw?: string | null;
   row_label?: string | null;
   product?: string | null;
   final_amount?: string | null;
@@ -5654,6 +5655,8 @@ export type FuelNationwideImportResult = {
 };
 
 export type FuelNationwideRow = {
+  currency_raw?: string | null;
+  quantity_unit?: string | null;
   id: number;
   import_id: string;
   row_type: string;
