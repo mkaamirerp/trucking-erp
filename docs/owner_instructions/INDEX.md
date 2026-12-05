@@ -76,4 +76,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-04-demo-is-the-scenario-account.md | foundation scenario (demo rules) | OPEN 2026-12-04: waiting for the demo admin login in ~/f01/demo_admin.json. |
 | 2026-12-04-scenario-01-samples-approved.md | foundation scenario (samples) | OPEN 2026-12-04. |
 | 2026-12-04-scenario-01-deployment-approved.md | foundation scenario (deploy + items 1-7) | OPEN 2026-12-04. |
-| 2026-12-04-scenario-01-reset.md | foundation scenario (Demo rewind) | OPEN 2026-12-04: instruction saved; baseline inspection, reset script and live proof pending; requires authorized server access. |
+| 2026-12-04-scenario-01-reset.md | foundation scenario (Demo rewind) | PARTIAL 2026-12-05: rewind to start state rehearsed on a copy; waiting for owner OK before running on Demo (FOUNDATION_SCENARIO_01.md). |

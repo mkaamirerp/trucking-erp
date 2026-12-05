@@ -542,3 +542,13 @@ Release `ea062594` (api and nginx). Rollback images `rollback-before-cur01`; dum
 - **Open (finding 22):** toll PDF import still stores no currency. WVPA statement `359238_AccountMonthlyStatement_20230403165823557.PDF` prints `$` only: no `USD`, `CAD` or "currency" text. Owner decides.
 - Open: toll samples 1 and 2 have no currency and nothing to backfill from.
 - Demo screens: both BVD samples re-uploaded and refused as already processed (409); Fuel list, processed statements and draft run 3 show CAD / USD. The full-detail statement table shows QTY without a unit.
+
+## Scenario 01 reset (rewind): plan awaiting owner OK (2026-12-05)
+
+No dump exists from before dispatching, so the start state must be made once with `tools/scenario01_rewind_to_start.sql`. Rehearsed on a throwaway copy of `tenant_demo`; **not run on Demo**.
+
+- Removed: 4 trips, 4 trip loads, 4 stop actions, 8 custody events, 2 attachments, 2 PODs, 2 POD reviews, 3 miles, 2 hours, 3 pay runs (6 statements, 25 lines), all fuel (7 batches incl. invoice 838710, 52 transactions, 92 controls, 169 BVD rows, 6 manual stages), all tolls (4 batches, 4 transactions, 4 manual stages).
+- Changed: custody fields on loads and arrived/departed on stops cleared.
+- Kept: 5 loads (3 never dispatched), people, compensation, trucks, trailers, terminal, `audit_events` (append-only), counters.
+- Demo has no fuel card records (`fuel_card_account_assignments` is empty).
+- Files: POD files of loads 132, 133 and the BVD PDFs of 990101, 990102, 838710 go with their records.
