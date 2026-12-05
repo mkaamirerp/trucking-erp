@@ -148,6 +148,7 @@ async def apply_pdf_review_corrections(
         effective_rows,
         source_total_trip_count=review.source_total_trip_count,
         source_total_trip_charge=review.source_total_trip_charge,
+        profile_code=review.profile_code,
     )
     review.trip_count_matches = recon["trip_count_matches"]
     review.trip_total_matches = recon["trip_total_matches"]

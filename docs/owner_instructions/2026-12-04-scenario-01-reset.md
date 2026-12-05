@@ -34,3 +34,7 @@ manifest, and how long a reset takes. One short report, then stop.
 ## Owner change (2026-12-05, verbatim)
 
 > ok on rest tolls and fuel remain the same we dont have to reparse again and again I will give you a toll bill too on OO change the plate number to PB48591 all we are going to do is reset the database entries for fuel toll and other things so we can dispatch the same load again and again because this is foundation once it is done then we add different logics one by one reset test logic again reset and test i hope you got my point
+
+## Owner follow-up (2026-12-05, verbatim; after the report that the toll bill could not be parsed)
+
+> for that reason we have to hyderate the tolls

@@ -58,7 +58,8 @@ BATCH_STATUS_PARSED: Final[str] = "PARSED"
 BATCH_STATUS_PROCESSED: Final[str] = "PROCESSED"
 
 PDF_PROFILE_EZPASS_WVPA_MONTHLY: Final[str] = "EZPASS_WVPA_MONTHLY_STATEMENT_PDF"
-PDF_PROFILES: Final[frozenset[str]] = frozenset({PDF_PROFILE_EZPASS_WVPA_MONTHLY})
+PDF_PROFILE_NY_TOLLS_BY_MAIL: Final[str] = "NY_TOLLS_BY_MAIL_BILL_PDF"
+PDF_PROFILES: Final[frozenset[str]] = frozenset({PDF_PROFILE_EZPASS_WVPA_MONTHLY, PDF_PROFILE_NY_TOLLS_BY_MAIL})
 
 MANUAL_STAGE_DRAFT: Final[str] = "DRAFT"
 MANUAL_STAGE_NEEDS_REVIEW: Final[str] = "NEEDS_REVIEW"
@@ -275,7 +276,7 @@ class TollPdfStatementReview(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "profile_code IN ('EZPASS_WVPA_MONTHLY_STATEMENT_PDF')",
+            "profile_code IN ('EZPASS_WVPA_MONTHLY_STATEMENT_PDF', 'NY_TOLLS_BY_MAIL_BILL_PDF')",
             name="ck_toll_pdf_statement_review_profile_code",
         ),
         CheckConstraint(

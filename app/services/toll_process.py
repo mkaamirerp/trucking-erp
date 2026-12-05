@@ -161,6 +161,7 @@ async def process_toll_pdf_review(
         effective_rows,
         source_total_trip_count=review.source_total_trip_count,
         source_total_trip_charge=review.source_total_trip_charge,
+        profile_code=review.profile_code,
     )
     if review.review_status == REVIEW_STATUS_PROCESSED or batch.status == BATCH_STATUS_PROCESSED:
         return await _existing_process_result(
@@ -176,6 +177,9 @@ async def process_toll_pdf_review(
             "TOLL_RECONCILIATION_FAILED",
             "Effective PDF rows do not match source statement controls",
         )
+    # Only a profile that evidenced a currency on the document stores one (WVPA prints none).
+    metadata = review.source_metadata or {}
+    currency, currency_raw = metadata.get("currency"), metadata.get("currency_raw")
     try:
         for row, effective in zip(rows, effective_rows, strict=True):
             transponder = effective.get("transponder_number")
@@ -189,6 +193,7 @@ async def process_toll_pdf_review(
                     "pdf_review_row_id": int(row.id),
                     "profile_code": review.profile_code,
                     "processed_by": processed_by,
+                    **({"currency": currency, "currency_raw": currency_raw} if currency else {}),
                 },
             )
             db.add(
@@ -209,6 +214,8 @@ async def process_toll_pdf_review(
                     unit_number_snapshot=None,
                     toll_agency_code=effective.get("agency_raw"),
                     amount=effective["trip_charge_decimal"],
+                    currency=currency,
+                    plate_state=(row.provider_raw or {}).get("plate_state"),
                     transaction_type=TRANSACTION_TYPE_NORMAL,
                     read_type=_read_type(transponder, plate),
                     device_number=transponder,
@@ -240,7 +247,7 @@ async def process_toll_pdf_review(
     return {
         "source_id": str(batch_id),
         "processed_transaction_count": len(effective_rows),
-        "processed_totals": [{"currency": None, "amount": recon["effective_total_trip_charge"]}],
+        "processed_totals": [{"currency": currency, "amount": recon["effective_total_trip_charge"]}],
         "reconciliation": recon,
         "process_status": BATCH_STATUS_PROCESSED,
         "idempotent_replay": False,

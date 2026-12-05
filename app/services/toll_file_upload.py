@@ -6,8 +6,9 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.toll import PDF_PROFILE_EZPASS_WVPA_MONTHLY
+from app.models.toll import PDF_PROFILE_EZPASS_WVPA_MONTHLY, PDF_PROFILE_NY_TOLLS_BY_MAIL
 from app.services.toll_pdf_review import persist_toll_pdf_file
+from app.services.toll_ny_tolls_by_mail_pdf import is_ny_tolls_by_mail
 from app.services.toll_provider_catalog import (
     INTAKE_NOT_WIRED,
     get_upload_provider,
@@ -109,7 +110,8 @@ async def ingest_toll_upload(
             body=body,
             content_type=content_type,
             created_by=created_by,
-            profile_code=PDF_PROFILE_EZPASS_WVPA_MONTHLY,
+            profile_code=(PDF_PROFILE_NY_TOLLS_BY_MAIL if is_ny_tolls_by_mail(body)
+                          else PDF_PROFILE_EZPASS_WVPA_MONTHLY),
             provider_code=provider.provider_code,
         )
     except TollPdfIntakeError as exc:

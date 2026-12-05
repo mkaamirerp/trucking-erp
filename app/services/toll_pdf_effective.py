@@ -7,7 +7,11 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from app.models.toll import TOLL_PDF_EDITABLE_FIELDS, TollPdfReviewRow
+from app.models.toll import (
+    PDF_PROFILE_NY_TOLLS_BY_MAIL,
+    TOLL_PDF_EDITABLE_FIELDS,
+    TollPdfReviewRow,
+)
 
 
 def _raw_field_value(row: TollPdfReviewRow, field_name: str) -> Any:
@@ -97,10 +101,14 @@ def reconcile_effective_pdf_rows(
     *,
     source_total_trip_count: int | None,
     source_total_trip_charge: Decimal | None,
+    profile_code: str | None = None,
 ) -> dict[str, Any]:
     effective_count = len(rows)
     effective_total = sum((row["trip_charge_decimal"] for row in rows), Decimal("0.00"))
     count_ok = source_total_trip_count is not None and int(source_total_trip_count) == effective_count
+    # A Tolls by Mail bill prints no trip count; its total is the only control.
+    if profile_code == PDF_PROFILE_NY_TOLLS_BY_MAIL and source_total_trip_count is None:
+        count_ok = True
     total_ok = source_total_trip_charge is not None and Decimal(source_total_trip_charge) == effective_total
     return {
         "source_total_trip_count": source_total_trip_count,
