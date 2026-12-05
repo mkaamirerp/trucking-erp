@@ -453,6 +453,8 @@ function Btn({
         letterSpacing: "0.08em",
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.4 : 1,
+        // Mockup ".approve.off": a button that cannot be pressed yet is grey, never green.
+        ...(disabled && variant === "approve" ? { background: "#3A3F52", color: "#7A8299", opacity: 1 } : {}),
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
