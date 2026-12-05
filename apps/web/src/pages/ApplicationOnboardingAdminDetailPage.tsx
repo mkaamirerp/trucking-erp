@@ -1477,7 +1477,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
       )}
 
       <div style={{ background: C.surface, borderBottom: `2px solid ${C.accent}`, padding: "0 28px", position: "sticky", top: 0, zIndex: 100 }}>
-        <div style={{ maxWidth: 1060, margin: "0 auto", height: 64, display: "flex", alignItems: "center", gap: 14 }}>
+        <div style={{ maxWidth: 1290, margin: "0 auto", padding: "0 20px", height: 78, display: "flex", alignItems: "center", gap: 14 }}>
           <button
             onClick={() => navigate("/operations/application-onboarding-review")}
             style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 13, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
@@ -1538,7 +1538,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1060, margin: "0 auto", padding: "24px 20px 80px" }}>
+      <div style={{ maxWidth: 1314, margin: "0 auto", padding: "30px 20px 80px" }}>
 
         {pageTab === "application" && (
         <>
@@ -1557,7 +1557,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
           </div>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 10, alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 860px) 400px", gap: 14, alignItems: "start" }}>
           <div>
             {reviewWorkspaceOpen && reviewDraft && (
               <Panel title="Admin · Review corrections" icon="✏️" defaultOpen>
