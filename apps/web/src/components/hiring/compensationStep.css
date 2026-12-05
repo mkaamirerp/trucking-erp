@@ -54,3 +54,5 @@
 .hc .save button.plain{background:var(--surface);color:var(--text);border:1px solid var(--strong);margin-right:8px}
 .hc .save button:disabled{background:var(--strong);color:var(--muted);cursor:default}
 .hc fieldset{border:0;padding:0;margin:0;min-width:0}
+.hc .esc input,.hc .esc select{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:7px;padding:8px 10px;font:inherit}
+.hc .esc .pre input{padding-left:22px}

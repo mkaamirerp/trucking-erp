@@ -299,7 +299,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                   </div>
                   {t.escrow === "yes" ? (
                     <>
-                      <div style={{ display: "flex", gap: 8, maxWidth: 520, marginTop: 12 }}>
+                      <div className="esc" style={{ display: "flex", gap: 8, maxWidth: 520, marginTop: 12 }}>
                         <div style={{ width: 150 }}>{money$("escrow_total", "total to hold")}</div>
                         <div style={{ flex: 1 }}>{money$("escrow_amount", "400")}</div>
                         <div style={{ width: 140 }} className="f">{select("escrow_per", PERS.map((p) => [p, p]), "per…")}</div>
