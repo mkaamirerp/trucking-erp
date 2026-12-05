@@ -192,7 +192,7 @@ def test_reject_again_reason_trimmed() -> None:
 
 def _person(**kw):
     base = dict(
-        id=5, first_name="Attia", last_name="Amir", employee_number=None,
+        id=5, first_name="Attia", last_name="Amir", employee_number=None, employee_id=None,
         status=PEOPLE_STATUS_ACTIVE, termination_date=None,
     )
     base.update(kw)
