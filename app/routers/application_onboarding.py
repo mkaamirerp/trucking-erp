@@ -2313,7 +2313,7 @@ async def list_person_applications(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     await reconcile_person_application_lanes_for_tenant_ui_mode(db, platform_db, tenant_id)
-    await db.flush()
+    await db.commit()
     stmt = select(PersonApplication).where(PersonApplication.tenant_id == tenant_id)
     # Post-submit queue only; unsubmitted invites stay in tenant DB but off this list.
     stmt = stmt.where(PersonApplication.status != ApplicationOnboardingStatus.DRAFT.value)

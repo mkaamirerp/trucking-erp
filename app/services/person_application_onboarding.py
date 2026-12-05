@@ -30,6 +30,7 @@ from app.constants.person_onboarding import (
 )
 from app.services.person_compensation_setup import assert_combined_application_onboarding_ready
 from app.models.person_application import PersonApplication
+from app.services.hiring_terms import stage as hiring_stage
 from app.models.platform import PlatformTenant
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
 
@@ -104,6 +105,8 @@ async def reconcile_person_application_lanes_for_tenant_ui_mode(
 ) -> None:
     """Adjust APPROVED-incomplete routing lanes when tenant combined/segmented mode changes (or to fix drift).
 
+    Segmented also hands draft-approved applications (hiring stage 3+, still SUBMITTED) to HR.
+
     Does not touch complete or rejected rows. Does not modify status/setup_status timestamps.
     """
     mode = normalize_person_setup_ui_mode(await get_person_setup_ui_mode(platform_db, tenant_id))
@@ -118,6 +121,17 @@ async def reconcile_person_application_lanes_for_tenant_ui_mode(
             )
             .values(current_workflow_lane=WORKFLOW_LANE_HR_PAYROLL)
         )
+        # Draft-approved in Combined before the switch: HR finishes it in People -> New hire.
+        drafts = await tenant_db.scalars(
+            select(PersonApplication).where(
+                PersonApplication.tenant_id == tenant_id,
+                PersonApplication.status == ApplicationOnboardingStatus.SUBMITTED.value,
+                PersonApplication.current_workflow_lane == WORKFLOW_LANE_PROCESSING,
+            )
+        )
+        for app in drafts.all():
+            if hiring_stage(app) >= 3:
+                app.current_workflow_lane = WORKFLOW_LANE_HR_PAYROLL
     else:
         await tenant_db.execute(
             update(PersonApplication)
