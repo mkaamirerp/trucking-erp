@@ -272,13 +272,13 @@ function DriverSetupTabBtn({
       onClick={onClick}
       style={{
         fontFamily: "'Bebas Neue', sans-serif",
-        fontSize: 11,
-        letterSpacing: "0.1em",
-        padding: "6px 14px",
+        fontSize: 15,
+        letterSpacing: 1.5,
+        padding: "8px 16px",
         borderRadius: 6,
-        border: active ? `1px solid ${C.accent}99` : `1px solid ${C.border}`,
+        border: "none",
         cursor: "pointer",
-        background: active ? "rgba(245,166,35,0.14)" : C.surf2,
+        background: active ? "rgba(245,158,11,0.15)" : C.surf2,
         color: active ? C.accent : C.muted,
         whiteSpace: "nowrap",
       }}
@@ -321,11 +321,11 @@ function Field({ label, value, mono = false, wide = false }: {
   const empty = !value || value === "—";
   return (
     <div style={{ gridColumn: wide ? "1/-1" : undefined }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: 3 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: 1.5, marginBottom: 4 }}>
         {label}
       </div>
       <div style={{
-        fontSize: 13,
+        fontSize: 14,
         color: empty ? C.muted2 : C.text,
         fontFamily: mono ? "'Courier New', monospace" : undefined,
         fontWeight: mono ? 600 : 400,
@@ -364,7 +364,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
   );
 }
 
-function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
+function Panel({ title, icon, children, defaultOpen = false, headerRight }: {
   title: string;
   icon: string;
   children: ReactNode;
@@ -373,7 +373,7 @@ function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden", marginBottom: 10 }}>
+    <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden", marginBottom: 12 }}>
       <div
         style={{
           display: "flex",
@@ -390,21 +390,23 @@ function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
             background: "none",
             border: "none",
             cursor: "pointer",
-            padding: "13px 18px",
+            padding: "0 26px",
+            height: 60,
+            color: "inherit",
             display: "flex",
             alignItems: "center",
-            gap: 9,
+            gap: 12,
           }}
         >
-          <span style={{ fontSize: 15 }}>{icon}</span>
-          <span style={{ flex: 1, textAlign: "left", fontFamily: "'Bebas Neue', sans-serif", fontSize: 15, letterSpacing: "0.1em", color: C.text }}>
+          <span style={{ fontSize: 18, width: 20, textAlign: "center" }}>{icon}</span>
+          <span style={{ flex: 1, textAlign: "left", fontFamily: "'Bebas Neue', sans-serif", fontSize: 20, letterSpacing: "0.08em", color: C.text }}>
             {title}
           </span>
-          <span style={{ color: C.muted, fontSize: 11, transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
+          <span style={{ color: C.muted, fontSize: 13, transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
         </button>
         {headerRight ? (
           <div
-            style={{ display: "flex", alignItems: "center", paddingRight: 14, flexShrink: 0 }}
+            style={{ display: "flex", alignItems: "center", paddingRight: 26, flexShrink: 0 }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
@@ -412,7 +414,7 @@ function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
           </div>
         ) : null}
       </div>
-      {open && <div style={{ padding: "16px 18px" }}>{children}</div>}
+      {open && <div style={{ padding: "18px 26px 22px" }}>{children}</div>}
     </div>
   );
 }
@@ -433,8 +435,8 @@ function Btn({
   title?: string;
 }) {
   const s = {
-    approve: { background: `linear-gradient(135deg,${C.green},#27ae60)`, color: "#000", border: "none" },
-    reject: { background: "transparent", color: C.red, border: `1.5px solid ${C.red}66` },
+    approve: { background: C.green, color: "#06140f", border: "none" },
+    reject: { background: "transparent", color: C.red, border: "none" },
     ghost: { background: "transparent", color: C.muted, border: `1px solid ${C.border}` },
   }[variant];
 
@@ -446,11 +448,11 @@ function Btn({
       disabled={disabled || loading}
       style={{
         ...s,
-        padding: "9px 18px",
-        borderRadius: 8,
+        padding: "12px",
+        borderRadius: 6,
         fontFamily: "'Bebas Neue', sans-serif",
-        fontSize: 14,
-        letterSpacing: "0.08em",
+        fontSize: 18,
+        letterSpacing: 2,
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.4 : 1,
         // Mockup ".approve.off": a button that cannot be pressed yet is grey, never green.
@@ -461,6 +463,7 @@ function Btn({
         gap: 6,
         transition: "opacity 0.15s",
         width: "100%",
+        whiteSpace: "nowrap",
       }}
     >
       {loading ? "…" : label}
@@ -939,8 +942,11 @@ export default function ApplicationOnboardingAdminDetailPage() {
     minHeight: "100vh",
     background: C.bg,
     color: C.text,
-    fontFamily: "'DM Sans', system-ui, sans-serif",
-    backgroundImage: "repeating-linear-gradient(0deg,transparent,transparent 59px,var(--trk-surface-2) 59px,var(--trk-surface-2) 60px),repeating-linear-gradient(90deg,transparent,transparent 59px,var(--trk-surface-2) 59px,var(--trk-surface-2) 60px)",
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif',
+    fontSize: 14,
+    lineHeight: 1.45,
+    backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px)",
+    backgroundSize: "76px 76px",
   };
 
   if (loading) {
@@ -1478,19 +1484,19 @@ export default function ApplicationOnboardingAdminDetailPage() {
         </div>
       )}
 
-      <div style={{ background: C.surface, borderBottom: `2px solid ${C.accent}`, padding: "0 28px", position: "sticky", top: 0, zIndex: 100 }}>
-        <div style={{ maxWidth: 1290, margin: "0 auto", padding: "0 20px", height: 78, display: "flex", alignItems: "center", gap: 14 }}>
+      <div style={{ margin: "30px 4px 0", background: C.surface, borderBottom: `2px solid ${C.accent}`, position: "sticky", top: 0, zIndex: 100 }}>
+        <div style={{ maxWidth: 1300, margin: "0 auto", padding: "0 24px 0 250px", height: 78, display: "flex", alignItems: "center", gap: 18 }}>
           <button
             onClick={() => navigate("/operations/application-onboarding-review")}
-            style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 13, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
+            style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 14, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
           >
             ← Back
           </button>
-          <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 22, letterSpacing: 3, color: C.accent, flexShrink: 0 }}>
-            FLEET<span style={{ color: C.text }}>PRO</span>
+          <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 28, letterSpacing: 3, color: C.accent, flexShrink: 0 }}>
+            FLEETPRO
           </div>
-          <div style={{ width: 1, height: 26, background: C.border }} />
-          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ width: 1, height: 28, background: C.border }} />
+          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
             <DriverSetupTabBtn active={pageTab === "application"} onClick={() => setPageTab("application")}>
               {[application.first_name, p.middle_name, application.last_name].filter(Boolean).join(" ") || "Unnamed applicant"}
             </DriverSetupTabBtn>
@@ -1516,8 +1522,8 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 REHIRE
               </span>
             )}
-            <span style={{ fontSize: 11, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
-            <span style={{ fontSize: 11, color: C.muted2 }}>#{application.id}</span>
+            <span style={{ fontSize: 13, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
+            <span style={{ fontSize: 13, color: C.muted2 }}>#{application.id}</span>
           </div>
           {waitingForHr && (
             <div style={{ fontSize: 12, color: C.muted, maxWidth: 260 }}>
@@ -1525,7 +1531,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
             </div>
           )}
           {isSubmitted && (
-            <div style={{ display: "flex", gap: 8, width: 360, flexShrink: 0 }}>
+            <div style={{ display: "flex", gap: 18, width: 346, flexShrink: 0 }}>
               {!(waitingForHr && stageNo === 1) && <Btn
                 label={mainLabel}
                 variant="approve"
@@ -1540,7 +1546,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
         </div>
       </div>
 
-      <div style={{ maxWidth: 1314, margin: "0 auto", padding: "30px 20px 80px" }}>
+      <div style={{ maxWidth: 1290, margin: "30px auto 80px", paddingLeft: 20 }}>
 
         {pageTab === "application" && (
         <>
@@ -1562,7 +1568,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 860px) 400px", gap: 14, alignItems: "start" }}>
           <div>
             {reviewWorkspaceOpen && reviewDraft && (
-              <Panel title="Admin · Review corrections" icon="✏️" defaultOpen>
+              <Panel title="Admin · Review corrections" icon="✏️">
                 <div style={{ fontSize: 12, color: C.muted2, lineHeight: 1.55, marginBottom: 14 }}>
                   Correct structured fields before or after approval. Uploaded files, agreements, work history, and
                   references stay as the applicant submitted them. A frozen snapshot is kept when the applicant first
@@ -1856,12 +1862,12 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     onClick={() => openRequestDocumentsModal()}
                     style={{
                       fontFamily: "'Bebas Neue', sans-serif",
-                      fontSize: 13,
-                      letterSpacing: "0.08em",
-                      padding: "8px 14px",
-                      borderRadius: 8,
+                      fontSize: 15,
+                      letterSpacing: 1.5,
+                      padding: "9px 16px",
+                      borderRadius: 6,
                       border: `1px solid ${C.accent}`,
-                      background: `linear-gradient(135deg, rgba(245,166,35,0.2), rgba(245,166,35,0.08))`,
+                      background: "transparent",
                       color: C.accent,
                       cursor: "pointer",
                       whiteSpace: "nowrap",
@@ -1898,7 +1904,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               />
             </Panel>
 
-            <Panel title="Step 4 — Agreements & Certifications" icon="✍️">
+            <Panel title="Step 5 — Agreements & Certifications" icon="✍️">
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {[
                   { value: p.agree_info_accurate, label: "Certified all information is accurate and complete" },
@@ -1927,10 +1933,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
           </div>
 
           <div style={{ position: "sticky", top: 76 }}>
-            <div style={{ background: C.surface, border: `1px solid ${cfg.color}44`, borderRadius: 12, padding: "16px 18px", marginBottom: 10, boxShadow: `0 0 28px ${cfg.glow}` }}>
-              <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 12, letterSpacing: 2, color: C.muted, marginBottom: 10 }}>Application Status</div>
-              <div style={{ marginBottom: 14 }}><StatusBadge status={application.status} /></div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "22px 24px", marginBottom: 12 }}>
+              <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 16, letterSpacing: 2, color: C.muted, marginBottom: 22 }}>Application Status</div>
+              <div style={{ marginBottom: 18, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 1.5, fontSize: 14, color: cfg.color }}>● {cfg.label.toUpperCase()}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                 <Field label="Application ID" value={`#${application.id}`} mono />
                 <Field label="Application Type" value={fmt(application.application_type) || "DRIVER"} />
                 <Field label="Requested Role" value={fmt(application.requested_role_code) || "DRIVER"} />

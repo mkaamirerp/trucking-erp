@@ -1,4 +1,4 @@
-/** Step 5 — Compensation, as in docs/application_onboarding/compensation_mockup.html. Calculates no pay. */
+/** Step 6 — Compensation, as in docs/application_onboarding/compensation_mockup.html. Calculates no pay. */
 import { useEffect, useState, type ReactNode } from "react";
 import { saveHiringTerms, type HiringState, type HiringTerms, type DeductionLine } from "../../api";
 import "./compensationStep.css";
@@ -159,16 +159,16 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
   }
 
   const header = (
-    <button type="button" onClick={() => setOpen(!open)} style={{ width: "100%", display: "flex", gap: 12, alignItems: "center", background: "none", border: 0, color: "inherit", padding: "0 26px", height: 60, cursor: "pointer", textAlign: "left" }}>
-      <span>💰</span><span style={{ flex: 1, fontFamily: "'Bebas Neue', sans-serif", fontSize: 20, letterSpacing: ".08em" }}>Step 5 — Compensation</span><span style={{ color: "var(--muted)" }}>{open ? "▲" : "▼"}</span>
+    <button type="button" className="ph" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="ic">💰</span><span className="t">Step 6 — Compensation</span><span className="ch">▼</span>
     </button>
   );
 
   return (
-    <div className="hc" style={{ background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 12, overflow: "hidden", marginBottom: 12 }}>
+    <div className={open ? "hc open" : "hc"}>
       {header}
       {open ? (
-        <div style={{ padding: "18px 26px 22px", borderTop: "1px solid var(--border)" }}>
+        <div className="pb">
           <div className="stages">
             {STAGES.map((label, i) => (
               <span key={label} className={i === 4 || i === 5 ? "" : i + 1 < state.stage ? "done" : i + 1 === state.stage ? "now" : ""} title={i === 4 || i === 5 ? "Not available yet" : undefined}>{i + 1} · {label}</span>

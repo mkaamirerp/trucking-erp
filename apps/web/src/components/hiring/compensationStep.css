@@ -1,4 +1,12 @@
-.hc{--surface:#141720;--surf2:#1C1F2B;--heading:#F59E0B;--text:#E8ECF4;--muted:#7A8299;--border:#252A38;--strong:#3A3F52;--accent:#60A5FA;--green:#2ECC71;--red:#F87171;color:var(--text);font-size:14px;line-height:1.45}
+.hc{--surface:#141720;--surf2:#1C1F2B;--heading:#F59E0B;--text:#E8ECF4;--muted:#7A8299;--border:#252A38;--strong:#3A3F52;--accent:#60A5FA;--green:#2ECC71;--red:#F87171;color:var(--text);font-size:14px;line-height:1.45;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:12px}
+.hc .ph{width:100%;display:flex;align-items:center;gap:12px;padding:0 26px;height:60px;background:none;border:0;color:inherit;cursor:pointer;text-align:left}
+.hc .ph .ic{font-size:18px;width:20px;text-align:center}
+.hc .ph .t{flex:1;font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:.08em}
+.hc .ph .ch{color:var(--muted);font-size:13px;transition:transform .2s}
+.hc.open .ph .ch{transform:rotate(180deg)}
+.hc.open .ph{border-bottom:1px solid var(--border)}
+.hc .pb{padding:18px 26px 22px}
+.hc button.chip{font:inherit;font-weight:600;color:inherit}
 .hc *{box-sizing:border-box}
 .hc [hidden]{display:none!important}
 .hc .step{border:1px solid var(--border);border-radius:10px;background:var(--surf2);padding:14px 16px;margin-bottom:10px}
