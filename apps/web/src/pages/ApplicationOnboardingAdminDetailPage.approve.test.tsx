@@ -90,8 +90,9 @@ describe("approve confirmation", () => {
 
     await act(async () => { textButtons("FINAL APPROVE — HIRED")[0].click(); });
     const dialog = document.querySelector('[data-testid="approve-confirm-dialog"]')!;
-    expect(dialog.textContent).toContain("makes this person an active driver who can be assigned to trips");
-    expect(dialog.textContent).toContain("No email is sent");
+    expect(dialog.textContent).toContain("Approving hires this person");
+    expect(dialog.textContent).toContain("No email is sent and the application link stops working");
+    expect(dialog.textContent).not.toMatch(/driver|assigned to trips|keeps working|mark onboarding complete/i);
     expect(approvePersonApplicationForAdmin).not.toHaveBeenCalled();
 
     const confirm = document.querySelector('[data-testid="approve-confirm-button"]') as HTMLButtonElement;

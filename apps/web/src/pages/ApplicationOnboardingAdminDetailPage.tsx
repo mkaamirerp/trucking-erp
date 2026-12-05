@@ -1340,7 +1340,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               Final approval — hire this person?
             </div>
             <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6, marginBottom: 18 }}>
-              Approving makes this person an active driver who can be assigned to trips. No email is sent and the applicant link keeps working. Onboarding is not finished by this step; it stays pending until you mark onboarding complete.
+              Approving hires this person: their People record is created with an Employee ID and the agreed pay terms. No email is sent and the application link stops working. Hired does not mean ready to work.
             </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button
