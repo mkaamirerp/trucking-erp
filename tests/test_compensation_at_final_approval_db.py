@@ -130,10 +130,10 @@ async def _hire(app_id: int, mode: str, kw: dict):
 CASES = [
     # mode, application type, terms, calculation, worker type, fuel option
     ("combined", "DRIVER", _terms(pay_type="payroll", method="mile", rate_per_mile="0.65", empty_miles="no",
-                                  escrow="no", detention_rate="25"), "CPM", "EMPLOYEE_DRIVER", None),
-    ("combined", "DISPATCHER", SALARY_TERMS, "SALARY", "EMPLOYEE_DRIVER", None),
-    ("segmented", "MECHANIC", _terms(method="hour", hourly_rate="31.5"), "HOURLY", "EMPLOYEE_DRIVER", None),
-    ("segmented", "DRIVER", OO_TERMS, "PERCENT_REVENUE", "OWNER_OPERATOR_LEASED_ON", "PERCENT_OF_PROVIDER_DISCOUNT"),
+                                  escrow="no", detention_rate="25"), "CPM", "EMPLOYEE", None),
+    ("combined", "DISPATCHER", SALARY_TERMS, "SALARY", "EMPLOYEE", None),
+    ("segmented", "MECHANIC", _terms(method="hour", hourly_rate="31.5"), "HOURLY", "EMPLOYEE", None),
+    ("segmented", "DRIVER", OO_TERMS, "PERCENT_REVENUE", "OWNER_OPERATOR", "PERCENT_OF_PROVIDER_DISCOUNT"),
 ]
 
 
@@ -156,7 +156,7 @@ async def test_compensation_is_saved_at_final_approval(monkeypatch, mode, app_ty
         p = f["person"]
         assert p.status == "ACTIVE" and f["role_active"] is True
         assert p.employee_id == ("O" if terms.pay_type == "oo" else "E") + str(p.employee_number)
-        assert p.employment_relationship_type == ("owner_operator" if terms.pay_type == "oo" else "company_driver")
+        assert p.employment_relationship_type == ("owner_operator" if terms.pay_type == "oo" else "employee")
         assert f["payee"][1] == worker
         assert len(f["profiles"]) == 1 and f["profiles"][0][0] == calc and f["profiles"][0][5] is None
         stored = (await tdb.execute(

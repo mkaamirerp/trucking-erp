@@ -12,7 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Today's choices (owner 2026-11-20). People MASTER names more (employee, contractor, staffing); they come later.
 # driver_inc = Driver incorporated / LLC: drives the company truck, paid per mile to their corporation.
-EMPLOYMENT_TYPES = ("company_driver", "owner_operator", "driver_inc")
+EMPLOYMENT_TYPES = ("employee", "owner_operator", "driver_inc")
+#: Applications saved before tl05 keep the old word in their frozen JSON.
+_OLD_NAMES = {"company_driver": "employee"}
 
 # The four owner-operator fuel options (Fuel MASTER §3.C); values match fuel_oo_pricing_rules.pricing_mode.
 OO_FUEL_PRICING_MODES = ("NO_DISCOUNT", "FULL_PROVIDER_DISCOUNT", "FIXED_DISCOUNT", "PERCENT_OF_PROVIDER_DISCOUNT")
@@ -58,6 +60,7 @@ class PersonEmploymentSetup(BaseModel):
     @model_validator(mode="after")
     def _rules(self) -> "PersonEmploymentSetup":
         t = (self.employment_relationship_type or "").strip().lower()
+        t = _OLD_NAMES.get(t, t)
         if t not in EMPLOYMENT_TYPES:
             raise ValueError(f"employment_relationship_type must be one of {list(EMPLOYMENT_TYPES)}")
         self.employment_relationship_type = t

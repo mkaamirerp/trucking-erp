@@ -23,7 +23,7 @@ const C = {
 };
 
 const DEFAULT_FORM: PersonWorkDetailsWrite = {
-  employment_relationship_type: "company_driver",
+  employment_relationship_type: "employee",
   driver_operating_subtype: "long_haul",
   is_team_driver: false,
   team_role_type: null,
@@ -33,13 +33,14 @@ const DEFAULT_FORM: PersonWorkDetailsWrite = {
   insurance_commercial_approved: false,
 };
 
-const EMPLOYMENT = ["company_driver", "owner_operator"] as const;
+const EMPLOYMENT = ["employee", "driver_inc", "owner_operator"] as const;
 const SUBTYPES = ["long_haul", "city_local", "shunt_yard"] as const;
 const TEAM_ROLES = ["primary", "co_driver"] as const;
 const EQUIPMENT = ["company_equipment", "driver_truck_only", "driver_truck_and_trailer", "unspecified"] as const;
 
 function labelEmployment(v: string) {
-  if (v === "company_driver") return "Company driver";
+  if (v === "employee") return "Company driver";
+  if (v === "driver_inc") return "Driver Inc.";
   if (v === "owner_operator") return "Owner operator";
   return v;
 }
@@ -86,7 +87,7 @@ function applyCompanyDriverHiddenDefaults(f: PersonWorkDetailsWrite): PersonWork
 function validatePersonWorkDetailsForm(f: PersonWorkDetailsWrite): string | null {
   const ert = (f.employment_relationship_type || "").trim();
   if (!EMPLOYMENT.includes(ert as (typeof EMPLOYMENT)[number])) {
-    return "Employment type must be company driver or owner operator.";
+    return "Employment type must be company driver, Driver Inc. or owner operator.";
   }
   const st = (f.driver_operating_subtype || "").trim();
   if (st === "owner_operator") {
@@ -246,7 +247,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       if (row) {
         const mapped = outToForm(row as PersonWorkDetailsOut);
         setForm(
-          mapped.employment_relationship_type.trim() === "company_driver"
+          mapped.employment_relationship_type.trim() === "employee"
             ? applyCompanyDriverHiddenDefaults(mapped)
             : mapped,
         );
@@ -277,19 +278,19 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
     setForm((prev) => {
       if (prev.employment_relationship_type === lockedEmployment) return prev;
       const next = { ...prev, employment_relationship_type: lockedEmployment };
-      return lockedEmployment === "company_driver" ? applyCompanyDriverHiddenDefaults(next) : next;
+      return lockedEmployment === "employee" ? applyCompanyDriverHiddenDefaults(next) : next;
     });
   }, [lockedEmployment, loading]);
 
   const disabled = !editable || saving;
   const showForm = showsSaved ? !loading && hasSavedRow : !loading || !editable;
-  const isCompanyDriver = form.employment_relationship_type.trim() === "company_driver";
+  const isCompanyDriver = form.employment_relationship_type.trim() === "employee";
 
   const setField = <K extends keyof PersonWorkDetailsWrite>(key: K, value: PersonWorkDetailsWrite[K]) => {
     if (!editable) return;
     setForm((prev) => {
       let next = { ...prev, [key]: value };
-      if (key === "employment_relationship_type" && String(value).trim() === "company_driver") {
+      if (key === "employment_relationship_type" && String(value).trim() === "employee") {
         next = applyCompanyDriverHiddenDefaults(next);
       }
       if (key === "is_team_driver" && !value) {
@@ -322,7 +323,7 @@ export default function PersonWorkDetailsPanel(props: PersonWorkDetailsPanelProp
       ...form,
       team_role_type: form.is_team_driver ? (form.team_role_type || "").trim() || null : null,
     };
-    if (base.employment_relationship_type.trim() === "company_driver") {
+    if (base.employment_relationship_type.trim() === "employee") {
       base = applyCompanyDriverHiddenDefaults(base);
     }
     const payload = base;

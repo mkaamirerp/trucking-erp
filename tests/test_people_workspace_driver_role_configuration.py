@@ -37,7 +37,7 @@ REQUIRES_INTEGRATION_DB = REQUIRES_TENANT_DB or not (os.environ.get("DATABASE_UR
 AUTH_HEADERS = {"host": INTEGRATION_AUTH_HOST}
 
 _VALID_BODY = {
-    "employment_relationship_type": "company_driver",
+    "employment_relationship_type": "employee",
     "driver_operating_subtype": "long_haul",
     "is_team_driver": False,
     "team_role_type": None,
@@ -202,7 +202,7 @@ class TestPeopleWorkspaceDriverRoleConfiguration:
             assert r.status_code == 200, r.text
             body = r.json()
             assert body["person"]["person_work_details"] is not None
-            assert body["person"]["person_work_details"]["employment_relationship_type"] == "company_driver"
+            assert body["person"]["person_work_details"]["employment_relationship_type"] == "employee"
 
             ext = await tenant_session.scalar(
                 select(PersonWorkDetails).where(

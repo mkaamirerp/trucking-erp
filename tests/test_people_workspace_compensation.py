@@ -197,7 +197,7 @@ class TestPeopleWorkspaceCompensation:
         payee = Payee(
             tenant_id=demo_tenant_id,
             payee_type=PayeeType.DRIVER,
-            worker_type=WorkerType.EMPLOYEE_DRIVER,
+            worker_type=WorkerType.EMPLOYEE,
             display_name=f"C M{suffix}",
             person_id=p.id,
             is_active=True,
@@ -211,7 +211,7 @@ class TestPeopleWorkspaceCompensation:
             payee_id=payee.id,
             effective_from=date(2024, 1, 1),
             effective_to=None,
-            worker_type_snapshot=WorkerType.EMPLOYEE_DRIVER,
+            worker_type_snapshot=WorkerType.EMPLOYEE,
             gross_calc_type=GrossCalcType.HOURLY,
             hourly_rate=Decimal("20.0000"),
             settlement_frequency=SettlementFrequency.BIWEEKLY,
@@ -349,7 +349,7 @@ class TestCompensationEffectiveDating:
         try:
             out1 = await save("0.7000")
             payee_id = int(out1.payee_id)
-            assert out1.worker_type == WorkerType.OWNER_OPERATOR_LEASED_ON.value
+            assert out1.worker_type == WorkerType.OWNER_OPERATOR.value
             v = await self._versions(tenant_session, payee_id)
             assert [(x.effective_from, x.effective_to) for x in v] == [(today, None)]
             first_id = v[0].id

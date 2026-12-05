@@ -93,7 +93,7 @@ async def _charge(db, tenant_id, truck_id, classification, *, on: date = TODAY, 
 async def test_owner_operator_truck_resolves_the_owners_payee_and_manual_entry_is_named():
     async with _demo() as (db, tenant_id):
         owner_id, payee_id = await _person(db, tenant_id)
-        driver_id, _ = await _person(db, tenant_id, kind="company_driver")  # whoever drove does not matter
+        driver_id, _ = await _person(db, tenant_id, kind="employee")  # whoever drove does not matter
         truck = await _truck(db, tenant_id, ownership_type="owner_operator", owner_person_id=owner_id)
         txn, result = await _charge(db, tenant_id, truck.id, "FUEL", on=TODAY + timedelta(days=1), person_id=driver_id)
         assert (result.financial_responsibility, result.responsible_payee_id) == ("OWNER_OPERATOR_DEDUCTION", payee_id)
@@ -133,8 +133,8 @@ async def test_truck_sold_mid_period_charges_the_owner_of_that_day():
 @pytest.mark.asyncio
 async def test_employee_cash_advance_uses_the_payee_id_not_the_person_id():
     async with _demo() as (db, tenant_id):
-        employee_id, payee_id = await _person(db, tenant_id, kind="company_driver")
-        broke_id, _ = await _person(db, tenant_id, kind="company_driver", payee=False)
+        employee_id, payee_id = await _person(db, tenant_id, kind="employee")
+        broke_id, _ = await _person(db, tenant_id, kind="employee", payee=False)
         truck = await _truck(db, tenant_id, ownership_type="company")
         txn, result = await _charge(db, tenant_id, truck.id, "CASH_ADVANCE", on=TODAY + timedelta(days=1),
                                     person_id=employee_id)

@@ -22,7 +22,7 @@ from app.services.person_compensation_setup import assert_combined_application_o
 ADMIN = SimpleNamespace(role="TENANT_ADMIN", member_id=1)
 
 WORK_DETAILS = {
-    "employment_relationship_type": "company_driver",
+    "employment_relationship_type": "employee",
     "driver_operating_subtype": "long_haul",
     "is_team_driver": False,
     "team_role_type": None,
@@ -117,7 +117,7 @@ async def test_setup_cards_cannot_be_edited_once_a_person_exists(monkeypatch: py
     assert exc.value.status_code == 409
 
 
-EMPLOYMENT = {"employment_relationship_type": "company_driver"}
+EMPLOYMENT = {"employment_relationship_type": "employee"}
 
 
 @pytest.mark.asyncio
@@ -153,12 +153,12 @@ def test_saved_driver_setup_feeds_the_people_fields_before_the_person_is_built()
 def test_the_employment_type_picked_by_the_approver_wins_over_driver_setup() -> None:
     app = _app(
         intake_payload={
-            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "employee"},
             setup.SETUP_WORK_DETAILS_KEY: {**WORK_DETAILS, "employment_relationship_type": "owner_operator"},
         }
     )
     setup.copy_work_details_into_intake(app)
-    assert app.intake_payload["employment_relationship_type"] == "company_driver"
+    assert app.intake_payload["employment_relationship_type"] == "employee"
 
 
 @pytest.mark.asyncio
@@ -175,14 +175,14 @@ async def test_apply_setup_writes_people_columns_and_work_details_and_skips_comp
     db.add = MagicMock()
     app = _app(
         intake_payload={
-            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "employee"},
             setup.SETUP_WORK_DETAILS_KEY: WORK_DETAILS,
             setup.SETUP_COMPENSATION_KEY: COMPENSATION,
         }
     )
     person = SimpleNamespace(id=9, employment_relationship_type=None)
     await setup.apply_setup_to_person(db, app, person)
-    assert person.employment_relationship_type == "company_driver"  # the empty column the owner reported
+    assert person.employment_relationship_type == "employee"  # the empty column the owner reported
     assert person.driver_operating_subtype == "long_haul" and person.equipment_contribution_type == "company_equipment"
     db.add.assert_called_once()
     assert db.add.call_args.args[0].person_id == 9

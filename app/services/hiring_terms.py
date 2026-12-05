@@ -208,7 +208,7 @@ def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
         return
     setup = pay_setup(app, terms)
     employment = PersonEmploymentSetup(
-        employment_relationship_type={"oo": "owner_operator", "inc": "driver_inc", "emp": "company_driver"}[setup],
+        employment_relationship_type={"oo": "owner_operator", "inc": "driver_inc", "emp": "employee"}[setup],
         oo_fuel_pricing=_fuel_choice(terms) if setup == "oo" else None,
     )
     method = {"mile": "CPM", "hour": "HOURLY", "salary": "SALARY", "comm": "PERCENT_REVENUE"}[terms.method]

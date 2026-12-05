@@ -128,7 +128,7 @@ class CombinedDriverApproveReadinessOut(BaseModel):
 
 def _combined_approve_guard_http_detail(code: str) -> str:
     return {
-        "onboarding_employment_type_missing": "Choose the employment type (company driver or owner-operator) before approving.",
+        "onboarding_employment_type_missing": "Choose the employment type (company driver, Driver Inc. or owner-operator) before approving.",
         "onboarding_person_missing": "Driver Setup is not saved yet. Fill and save the Driver Setup card (kept on the application until you approve), then approve.",
         "onboarding_driver_configuration_incomplete": "Driver configuration is incomplete. Save the Driver setup card before approving.",
         "onboarding_compensation_incomplete": "Compensation setup is incomplete. Save the Compensation card before approving.",

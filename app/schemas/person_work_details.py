@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # --- Locked enums (string values match DB) ---
 
-EMPLOYMENT_RELATIONSHIP_TYPES = frozenset({"company_driver", "owner_operator"})
+EMPLOYMENT_RELATIONSHIP_TYPES = frozenset({"employee", "driver_inc", "owner_operator"})
 DRIVER_OPERATING_SUBTYPES = frozenset({"long_haul", "city_local", "shunt_yard"})
 TEAM_ROLE_TYPES = frozenset({"primary", "co_driver"})
 EQUIPMENT_CONTRIBUTION_TYPES = frozenset(

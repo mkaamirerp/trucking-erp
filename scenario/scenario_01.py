@@ -64,8 +64,8 @@ def onboard(adm, d):
 DRIVERS = [
     {"key": "driverA", "first": "TEST-Alex", "last": "CityDriver", "email": "driver.a@foundation.example.com", "phone": "+14165550101",
      "licence": "TEST-A1234-56789", "sin": "046454286",
-     "employment": {"employment_relationship_type": "company_driver"},
-     "work": {"employment_relationship_type": "company_driver", "driver_operating_subtype": "city_local", "equipment_contribution_type": "company_equipment"},
+     "employment": {"employment_relationship_type": "employee"},
+     "work": {"employment_relationship_type": "employee", "driver_operating_subtype": "city_local", "equipment_contribution_type": "company_equipment"},
      "pay": {"gross_calc_type": "HOURLY", "hourly_rate": "25.00", "settlement_frequency": "WEEKLY"}},
     {"key": "driverB", "first": "TEST-Blair", "last": "OwnerOperator", "email": "driver.b@foundation.example.com", "phone": "+14165550102",
      "licence": "TEST-B1234-56789", "sin": "130692544",

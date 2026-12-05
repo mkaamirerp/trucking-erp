@@ -18,8 +18,8 @@ from app.services.pay_calc import (
     totals_by_currency,
 )
 
-OO = Terms("OWNER_OPERATOR_LEASED_ON", "CPM", cpm_loaded=D("2.0000"), cpm_empty=D("1.0000"))
-EMPLOYEE = Terms("EMPLOYEE_DRIVER", "HOURLY", hourly_rate=D("10.0000"))
+OO = Terms("OWNER_OPERATOR", "CPM", cpm_loaded=D("2.0000"), cpm_empty=D("1.0000"))
+EMPLOYEE = Terms("EMPLOYEE", "HOURLY", hourly_rate=D("10.0000"))
 
 
 def _miles(id_=1, movement="loaded", miles="100.5", load="L-1", cleared=True) -> Miles:
@@ -55,7 +55,7 @@ def test_fuel_is_deducted_in_its_own_currency_and_never_netted() -> None:
 
 
 def test_unrecorded_toll_payer_or_fuel_option_deducts_nothing() -> None:
-    terms = Terms("OWNER_OPERATOR_LEASED_ON", "CPM", cpm_loaded=D("2"))
+    terms = Terms("OWNER_OPERATOR", "CPM", cpm_loaded=D("2"))
     out = _build(terms, fuel=[Charge(5, "Diesel", D("600"), "USD")], tolls=[Charge(9, "Toll", D("40"), None)])
     assert out.lines == []
     assert any("who pays tolls" in b for b in out.blockers)
@@ -74,7 +74,7 @@ def test_hourly_employee_is_paid_hours_and_never_charged_fuel() -> None:
 
 
 def test_missing_inputs_are_reported_not_defaulted() -> None:
-    out = _build(Terms("OWNER_OPERATOR_LEASED_ON", "CPM", cpm_loaded=D("2")), miles=[_miles(movement="empty")])
+    out = _build(Terms("OWNER_OPERATOR", "CPM", cpm_loaded=D("2")), miles=[_miles(movement="empty")])
     assert out.lines == []
     assert any("No empty mileage rate" in b for b in out.blockers)
     assert any("No miles recorded for completed Trip T-1" in b for b in _build(OO).blockers)
@@ -130,3 +130,16 @@ def test_bvd_fuel_codes_and_pump_price() -> None:
     assert is_fuel_product("MANUAL_ENTRY", "Diesel") and not is_fuel_product("MANUAL_ENTRY", "TA")
     assert pump_amount(D("554.24"), D("4.1490"), D("158.40"))[0] == D("657.20")
     assert pump_amount(D("600"), None, None) == (D("600.00"), "pump price")
+
+
+def test_driver_incorporated_is_never_treated_as_an_employee() -> None:
+    from app.models.enums import WorkerType
+    from app.services.person_compensation_setup import worker_type_for_employment_relationship
+
+    assert [worker_type_for_employment_relationship(k) for k in ("employee", "driver_inc", "owner_operator")] == [
+        WorkerType.EMPLOYEE, WorkerType.DRIVER_INC, WorkerType.OWNER_OPERATOR]
+    out = _build(Terms("DRIVER_INC", "CPM", cpm_loaded=D("1"), cpm_empty=D("1")), miles=[_miles()],
+                 fuel=[Charge(5, "Diesel", D("200"), "CAD", "NO_DISCOUNT")])
+    assert [x.kind for x in out.lines] == ["earning"]  # company pays fuel; no source deductions
+    assert not any("source deductions" in b for b in out.blockers)
+    assert out.settlement_status == "blocked"

@@ -21,8 +21,8 @@ COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {
     "compensation_effective_from_in_past": "Compensation changes cannot start before today; earlier pay periods keep their rates.",
     "compensation_future_version_exists": "A later compensation change is already scheduled; edit that version's date instead.",
     "compensation_storage_unavailable": "Compensation cannot be saved yet: it needs the payroll tables, which are not built.",
-    "driver_classification_unknown": "The employment type must be company driver or owner-operator before compensation can be saved.",
-    "employment_type_required": "Choose the employment type (company driver or owner-operator) before saving compensation.",
+    "driver_classification_unknown": "The employment type must be company driver, Driver Inc. or owner-operator before compensation can be saved.",
+    "employment_type_required": "Choose the employment type (company driver, Driver Inc. or owner-operator) before saving compensation.",
     "person_not_found_for_compensation": "This person cannot receive compensation (not found or employment ended).",
 }
 
@@ -47,9 +47,9 @@ def _utc_today() -> date:
 def worker_type_for_employment_relationship(employment_relationship_type: str | None) -> WorkerType:
     ert = (employment_relationship_type or "").strip().lower()
     if ert == "owner_operator":
-        return WorkerType.OWNER_OPERATOR_LEASED_ON
-    if ert == "company_driver":
-        return WorkerType.EMPLOYEE_DRIVER
+        return WorkerType.OWNER_OPERATOR
+    if ert == "employee":
+        return WorkerType.EMPLOYEE
     if ert == "driver_inc":
         return WorkerType.DRIVER_INC
     raise ValueError("driver_classification_unknown")

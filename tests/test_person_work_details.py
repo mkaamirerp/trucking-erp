@@ -40,7 +40,7 @@ REQUIRES_TENANT_DB = _tenant_async_url() is None
 
 def _valid_body(**overrides):
     base = {
-        "employment_relationship_type": "company_driver",
+        "employment_relationship_type": "employee",
         "driver_operating_subtype": "long_haul",
         "is_team_driver": False,
         "team_role_type": None,
@@ -157,7 +157,7 @@ class TestPersonWorkDetailsUniqueness:
         a = PersonWorkDetails(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            employment_relationship_type="company_driver",
+            employment_relationship_type="employee",
             driver_operating_subtype="long_haul",
             is_team_driver=False,
             team_role_type=None,
@@ -169,7 +169,7 @@ class TestPersonWorkDetailsUniqueness:
         b = PersonWorkDetails(
             tenant_id=demo_tenant_id,
             person_id=p.id,
-            employment_relationship_type="company_driver",
+            employment_relationship_type="employee",
             driver_operating_subtype="city_local",
             is_team_driver=False,
             team_role_type=None,

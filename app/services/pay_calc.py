@@ -9,8 +9,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-OWNER_OPERATOR = "OWNER_OPERATOR_LEASED_ON"
-EMPLOYEE = "EMPLOYEE_DRIVER"
+OWNER_OPERATOR = "OWNER_OPERATOR"
+EMPLOYEE = "EMPLOYEE"
 PUMP_PRICE_MODE = "NO_DISCOUNT"
 _CENT = Decimal("0.01")
 

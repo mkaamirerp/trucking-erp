@@ -309,7 +309,7 @@ class TestOnboardingPhase1ApprovalDriverEntities:
                 "email": email,
                 "phone": "+15555550111",
                 # what the approver picks before the final approval (Onboarding MASTER 1.9)
-                "setup_employment": {"employment_relationship_type": "company_driver"},
+                "setup_employment": {"employment_relationship_type": "employee"},
                 "setup_compensation": {"gross_calc_type": "SALARY", "salary_amount": "4000", "settlement_frequency": "BIWEEKLY"},
                 "setup_terms": {
                     "pay_type": "payroll", "method": "mile", "rate_per_mile": "0.60", "empty_miles": "no",

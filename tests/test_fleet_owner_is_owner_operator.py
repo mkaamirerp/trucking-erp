@@ -32,7 +32,7 @@ async def _owner_operator_and_company_driver():
                     owner, employee = (
                         Person(tenant_id=tenant_id, first_name="TEST-Fleet", last_name=f"{kind}-{uuid.uuid4().hex[:6]}",
                                employment_relationship_type=kind)
-                        for kind in ("owner_operator", "company_driver")
+                        for kind in ("owner_operator", "employee")
                     )
                     db.add_all([owner, employee])
                     await db.flush()

@@ -63,7 +63,7 @@ async def test_compensation_setup_save_writes_one_audit_row_without_amounts(monk
     app_id = 900_000_000 + uuid.uuid4().int % 90_000_000  # no real application has this id
     app = SimpleNamespace(
         id=app_id, tenant_id=tenant_id, person_id=None, status="SUBMITTED",
-        intake_payload={setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"}},
+        intake_payload={setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "employee"}},
     )
     monkeypatch.setattr(onboarding, "_get_person_application_admin_or_404", AsyncMock(return_value=app))
     monkeypatch.setattr(onboarding, "_require_setup_cards_mode", AsyncMock())
@@ -148,7 +148,7 @@ async def test_final_approval_writes_approved_and_compensation_applied_rows(monk
                             "first_name": "TEST-Audit",
                             "last_name": suffix,
                             "email": f"test-audit-{suffix}@example.com",
-                            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+                            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "employee"},
                             setup.SETUP_COMPENSATION_KEY: {
                                 "gross_calc_type": "PERCENT_REVENUE", "percent_rate": "0.75", "settlement_frequency": "WEEKLY",
                             },

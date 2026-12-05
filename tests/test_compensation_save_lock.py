@@ -48,7 +48,7 @@ async def test_compensation_save_waits_for_the_approval_then_is_refused(monkeypa
                 tenant_id=TENANT, status="SUBMITTED", application_type="OFFICE", requested_role_code="DISPATCHER",
                 intake_payload={
                     "first_name": "TEST-Lock", "last_name": suffix, "email": f"test-lock-{suffix}@example.com",
-                    setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+                    setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "employee"},
                     setup.SETUP_COMPENSATION_KEY: PAY,
                 })
             db.add(application)

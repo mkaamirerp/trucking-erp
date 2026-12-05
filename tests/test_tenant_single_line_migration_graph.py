@@ -17,7 +17,7 @@ from scripts.tenant_revision_plan import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "tl04_worker_type_driver_inc"  # the head and the provisioning pin; a later Tenant migration moves both
+PIN = "tl05_approved_type_names"  # the head and the provisioning pin; a later Tenant migration moves both
 
 
 @pytest.fixture(scope="module")
@@ -74,6 +74,6 @@ def test_demo_clone_default_revision_is_the_head(script: ScriptDirectory) -> Non
 
 
 def test_no_history_helper_modules_or_pending_directory_remain() -> None:
-    assert sorted(p.name for p in (ROOT / "alembic_tenant" / "versions").glob("*.py")) == ["au01_one_audit_trail.py", "au02_audit_no_truncate.py", "cur01_currency_iso.py", "fo01_fuel_owner_person.py", "pf01_pay_frequency_no_default.py", "pr01_person_role_once.py", "py01_scenario_pay.py", "rr01_no_default_role.py", "tenant_baseline.py", "tl01_ny_tolls_by_mail_profile.py", "tl02_compensation_agreed_terms.py", "tl03_employee_id_series.py", "tl04_worker_type_driver_inc.py"]
+    assert sorted(p.name for p in (ROOT / "alembic_tenant" / "versions").glob("*.py")) == ["au01_one_audit_trail.py", "au02_audit_no_truncate.py", "cur01_currency_iso.py", "fo01_fuel_owner_person.py", "pf01_pay_frequency_no_default.py", "pr01_person_role_once.py", "py01_scenario_pay.py", "rr01_no_default_role.py", "tenant_baseline.py", "tl01_ny_tolls_by_mail_profile.py", "tl02_compensation_agreed_terms.py", "tl03_employee_id_series.py", "tl04_worker_type_driver_inc.py", "tl05_approved_person_and_worker_types.py"]
     assert not list((ROOT / "alembic_tenant").glob("*_ddl.py"))
     assert not (ROOT / "alembic_tenant" / "pending").exists()

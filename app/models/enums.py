@@ -4,10 +4,9 @@ from enum import Enum
 
 
 class WorkerType(str, Enum):
-    EMPLOYEE_DRIVER = "EMPLOYEE_DRIVER"
+    EMPLOYEE = "EMPLOYEE"
     DRIVER_INC = "DRIVER_INC"  # screen label "Driver Inc."
-    OWNER_OPERATOR_LEASED_ON = "OWNER_OPERATOR_LEASED_ON"
-    THIRD_PARTY_CARRIER = "THIRD_PARTY_CARRIER"
+    OWNER_OPERATOR = "OWNER_OPERATOR"
 
 
 class PayeeType(str, Enum):

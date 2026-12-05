@@ -129,8 +129,8 @@ def test_worker_type_mapping_requires_known_classification() -> None:
     from app.models.enums import WorkerType
     from app.services.person_compensation_setup import worker_type_for_employment_relationship
 
-    assert worker_type_for_employment_relationship("company_driver") == WorkerType.EMPLOYEE_DRIVER
-    assert worker_type_for_employment_relationship("owner_operator") == WorkerType.OWNER_OPERATOR_LEASED_ON
+    assert worker_type_for_employment_relationship("employee") == WorkerType.EMPLOYEE
+    assert worker_type_for_employment_relationship("owner_operator") == WorkerType.OWNER_OPERATOR
     for unknown in (None, "", "contractor", "lease_purchase"):
         with pytest.raises(ValueError, match="driver_classification_unknown"):
             worker_type_for_employment_relationship(unknown)
@@ -154,7 +154,7 @@ class _OnePersonDb:
 def test_a_person_without_the_driver_role_can_receive_compensation() -> None:
     from app.services import person_compensation_setup as svc
 
-    dispatcher = SimpleNamespace(id=7, tenant_id=1, termination_date=None, employment_relationship_type="company_driver")
+    dispatcher = SimpleNamespace(id=7, tenant_id=1, termination_date=None, employment_relationship_type="employee")
     got = asyncio.run(svc._get_person_for_compensation(_OnePersonDb(dispatcher), tenant_id=1, person_id=7))
     assert got is dispatcher  # no DRIVER role, no Driver Setup row needed
 
@@ -176,9 +176,9 @@ def test_employment_type_comes_from_people_and_old_driver_setup_is_only_a_fallba
         return SimpleNamespace(employment_relationship_type="owner_operator")
 
     monkeypatch.setattr(svc, "_get_driver_extension", ext)
-    with_type = SimpleNamespace(id=1, employment_relationship_type="company_driver")
+    with_type = SimpleNamespace(id=1, employment_relationship_type="employee")
     without = SimpleNamespace(id=1, employment_relationship_type=None)
-    assert asyncio.run(svc._employment_type_for_person(None, tenant_id=1, person=with_type)) == "company_driver"
+    assert asyncio.run(svc._employment_type_for_person(None, tenant_id=1, person=with_type)) == "employee"
     assert asyncio.run(svc._employment_type_for_person(None, tenant_id=1, person=without)) == "owner_operator"
 
 
@@ -217,11 +217,11 @@ def test_reads_are_empty_and_writes_refused_when_storage_missing(monkeypatch) ->
 
         async def scalar(self, *a, **k):
             self.calls += 1
-            return SimpleNamespace(id=2, employment_relationship_type="company_driver") if self.calls == 1 else False
+            return SimpleNamespace(id=2, employment_relationship_type="employee") if self.calls == 1 else False
 
     out = asyncio.run(svc.get_person_compensation_setup(_Db(), tenant_id=1, person_id=2))
     assert out.payee_id is None and out.gross_calc_type is None
-    assert out.employment_relationship_type == "company_driver"
+    assert out.employment_relationship_type == "employee"
     with pytest.raises(ValueError, match="compensation_storage_unavailable"):
         asyncio.run(svc.upsert_person_compensation_setup(_NoTablesDb(), tenant_id=1, person_id=2, payload=_write(percent_rate="0.7")))
     with pytest.raises(ValueError, match="compensation_storage_unavailable"):
@@ -235,7 +235,7 @@ def test_approval_guard_does_not_require_compensation_when_storage_missing() -> 
 
     app = SimpleNamespace(
         application_type="DISPATCHER",
-        intake_payload={"setup_employment": {"employment_relationship_type": "company_driver"}},
+        intake_payload={"setup_employment": {"employment_relationship_type": "employee"}},
     )
     # employment type picked, no compensation saved, no compensation tables: approval is not blocked (MASTER 1.8)
     asyncio.run(svc.assert_combined_application_onboarding_ready(_NoTablesDb(), tenant_id=1, app=app))
