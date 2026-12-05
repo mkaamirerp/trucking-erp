@@ -389,7 +389,7 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
         {out?.payee_id != null && (
           <div style={{ fontSize: 11, color: C.muted2, fontFamily: "ui-monospace, monospace" }}>
             Payee #{out.payee_id}
-            {out.worker_type ? ` · ${out.worker_type}` : ""}
+            {out.worker_type ? ` · ${out.worker_type === "DRIVER_INC" ? "Driver Inc." : out.worker_type}` : ""}
           </div>
         )}
 

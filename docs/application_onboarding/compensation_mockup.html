@@ -148,7 +148,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
         <div class="sh"><span class="num">1</span><span class="st">Pay type</span><span class="hint" id="typeHint">Applicant picked: <b id="appPick">—</b> · you can change it</span></div>
         <div class="chips" data-group="hire" id="type-driver">
           <span class="chip" data-v="payroll">Company driver</span>
-          <span class="chip" data-v="inc">Driver incorporated / LLC</span>
+          <span class="chip" data-v="inc">Driver Inc.</span>
           <span class="chip" data-v="oo">Owner-operator incorporated</span>
         </div>
         <div id="type-emp" hidden><span class="chip on" style="cursor:default">Employee</span><span class="note" style="margin-left:10px">Every role other than Driver is paid as an employee.</span></div>
@@ -281,7 +281,7 @@ td input,td select{background:var(--surface);color:var(--text);border:1px solid 
     <small style="color:var(--heading)">MOCKUP ONLY — preview another application</small>
     <div class="f" style="margin-top:6px"><label>Role</label><select id="mockRole"><option>DRIVER</option><option>DISPATCHER</option><option>MECHANIC</option><option>PAYROLL</option><option>HR</option><option>SAFETY</option><option>OFFICE_ADMIN</option><option>OTHER</option></select></div>
     <div class="f" style="margin-top:8px"><label>Hiring stage</label><select id="mockStage"><option value="2">2 · Screening completed</option><option value="3">3 · Application approved</option><option value="4" selected>4 · Offer prepared</option><option value="5">5 · Offer sent</option><option value="6">6 · Offer accepted</option></select></div>
-    <div class="f" style="margin-top:8px" id="mockPickF"><label>Applicant picked</label><select id="mockPick"><option value="payroll">Company driver</option><option value="inc">Driver incorporated / LLC</option><option value="oo">Owner-operator incorporated</option></select></div>
+    <div class="f" style="margin-top:8px" id="mockPickF"><label>Applicant picked</label><select id="mockPick"><option value="payroll">Company driver</option><option value="inc">Driver Inc.</option><option value="oo">Owner-operator incorporated</option></select></div>
   </div>
   <div class="kv"><small>SOURCE</small><b>invite_link</b></div>
   <div class="kv"><small>CREATED</small><b>Nov 18, 2026, 02:33 a.m.</b></div>
@@ -626,7 +626,7 @@ function refresh(){
   const u = setup(), m = METHODS();
   document.querySelectorAll(".js-roletxt").forEach(x=>x.textContent = state.role);
   show("type-driver", isDriver()); show("type-emp", !isDriver()); show("typeHint", isDriver()); show("mockPickF", isDriver());
-  document.getElementById("appPick").textContent = {payroll:"Company driver", inc:"Driver incorporated / LLC", oo:"Owner-operator incorporated"}[state.pick];
+  document.getElementById("appPick").textContent = {payroll:"Company driver", inc:"Driver Inc.", oo:"Owner-operator incorporated"}[state.pick];
   document.querySelectorAll('[data-group="hire"] .chip').forEach(x=>x.classList.toggle("on", x.dataset.v===state.hire));
   if (m.length===1) state.pay = m[0];                       // only one method: nothing to choose
   if (state.pay && !m.includes(state.pay)) state.pay = "";

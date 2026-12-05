@@ -4,7 +4,7 @@ import { saveHiringTerms, type HiringState, type HiringTerms, type DeductionLine
 import "./compensationStep.css";
 
 const STAGES = ["Received", "Screening completed", "Application approved", "Offer prepared", "Offer sent", "Offer accepted", "Hired"];
-const PICKS = { payroll: "Company driver", inc: "Driver incorporated / LLC", oo: "Owner-operator incorporated" } as const;
+const PICKS = { payroll: "Company driver", inc: "Driver Inc.", oo: "Owner-operator incorporated" } as const;
 const METHODS = { mile: "Per mile", hour: "Hourly", salary: "Salary", comm: "Company Commission (%)" } as const;
 const PERS = ["per month", "per quarter", "per year"] as const;
 const DED: { key: DeductionLine["key"]; name: string; kind: "month" | "ins" | "actual" | "fuel"; text?: string }[] = [

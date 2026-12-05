@@ -189,7 +189,7 @@ async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type
         p = f["person"]
         assert p.employment_relationship_type == "driver_inc"
         assert p.employee_id == f"O{p.employee_number}"
-        assert f["payee"][1] == "CONTRACTOR_COMPANY_DRIVER" and f["fuel"] == []
+        assert f["payee"][1] == "DRIVER_INC" and f["fuel"] == []
         await tdb.rollback()
         break
 
