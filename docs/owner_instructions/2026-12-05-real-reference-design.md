@@ -659,3 +659,11 @@ renderDed(); refresh();
 > yes
 
 ("yes" answers: renumber to 4, 5, 6 and then match the screen to the pasted design, keeping the current content.)
+
+## Owner follow-up (2026-12-05, verbatim)
+
+> ok mr gill application is stuck i cant do nothig
+
+> ok segmented application move to people in new hire and it is not there
+
+Fixed on foundation `be9f21ff`: Segmented sends draft-approved applications to People -> New hire. Owner browser check pending.
