@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   adminUploadPersonApplicationDocument,
   approvePersonApplicationForAdmin,
@@ -24,6 +24,7 @@ import {
   type PersonApplicationReviewPatchPayload,
 } from "../api";
 import CompensationStep from "../components/hiring/CompensationStep";
+import { PEOPLE_DIR } from "./people-directory/constants";
 
 type WorkHistoryEntry = {
   company_name?: string;
@@ -824,6 +825,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const [requestSubject, setRequestSubject] = useState("");
   const [requestBody, setRequestBody] = useState("");
   const [requestSending, setRequestSending] = useState(false);
+  const fromNewHire = useSearchParams()[0].get("from") === "new-hire";
   const [pageTab, setPageTab] = useState<"application" | "configure">("application");
   const [approveReadiness, setApproveReadiness] = useState<CombinedDriverApproveReadiness | null>(null);
   /** Employment type picked in the Employment card; locks the same field in Driver Setup. */
@@ -1487,7 +1489,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
       <div style={{ margin: "30px 4px 0", background: C.surface, borderBottom: `2px solid ${C.accent}`, position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ maxWidth: 1300, margin: "0 auto", padding: "0 24px 0 250px", height: 78, display: "flex", alignItems: "center", gap: 18 }}>
           <button
-            onClick={() => navigate("/operations/application-onboarding-review")}
+            onClick={() => navigate(fromNewHire ? PEOPLE_DIR.newHires : "/operations/application-onboarding-review")}
             style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 14, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
           >
             ← Back
@@ -1525,7 +1527,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
             <span style={{ fontSize: 13, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
             <span style={{ fontSize: 13, color: C.muted2 }}>#{application.id}</span>
           </div>
-          {waitingForHr && (
+          {waitingForHr && !fromNewHire && (
             <div style={{ fontSize: 12, color: C.muted, maxWidth: 260 }}>
               Approved by the hiring admin. Waiting for HR: People, New hire.
             </div>

@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
-  hrApprovePersonApplicationForAdmin,
   listPersonApplicationsForAdmin,
   type PersonApplicationListItem,
 } from "../../api";
-import PersonCompensationSetupAdminPanel from "../../components/PersonCompensationSetupAdminPanel";
-import PersonEmploymentSetupPanel from "../../components/PersonEmploymentSetupPanel";
-import PersonWorkDetailsPanel from "../../components/PersonWorkDetailsPanel";
 import { OPS } from "../../routes";
 import { PEOPLE_DIR } from "./constants";
 
@@ -17,13 +13,8 @@ import { PEOPLE_DIR } from "./constants";
  * Owner hard rule 2026-11-20, Onboarding MASTER section 1.0.
  */
 export default function PeopleDirectoryNewHires() {
-  const navigate = useNavigate();
   const [items, setItems] = useState<PersonApplicationListItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [employmentType, setEmploymentType] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,23 +31,6 @@ export default function PeopleDirectoryNewHires() {
     void load();
   }, [load]);
 
-  const approve = async (a: PersonApplicationListItem) => {
-    const name = [a.first_name, a.last_name].filter(Boolean).join(" ") || `application #${a.id}`;
-    if (!window.confirm(`Approve ${name}? They become part of People as ACTIVE with the role ${a.requested_role_code ?? ""}.`)) return;
-    setBusyId(a.id);
-    setError(null);
-    try {
-      const done = await hrApprovePersonApplicationForAdmin(a.id);
-      await load();
-      if (done.person_id) navigate(PEOPLE_DIR.person(done.person_id, "application"));
-    } catch (e: unknown) {
-      const msg = e instanceof Error ? e.message : "Approval failed.";
-      setError(msg.replace(/^\{.*"message":"([^"]+)".*\}$/, "$1"));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
   return (
     <>
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12, alignItems: "flex-end" }}>
@@ -64,17 +38,11 @@ export default function PeopleDirectoryNewHires() {
           <div className="pd-eyebrow">Manage / New hire</div>
           <h1 className="pd-title">New hire</h1>
           <p className="pd-sub">
-            Approved by the hiring admin, waiting for HR. They are not in People until you approve here. Use Set up to
-            choose the employment type and compensation, then Approve.
+            Approved by the hiring admin, waiting for HR. They are not in People until the final
+            approval. Open one to approve the application, set compensation and give the final approval.
           </p>
         </div>
       </div>
-
-      {error && (
-        <div className="pd-sub" style={{ color: "#fca5a5", margin: "8px 0" }}>
-          {error}
-        </div>
-      )}
 
       <div className="pd-tablewrap">
         <table className="pd-table" style={{ minWidth: 720 }}>
@@ -101,10 +69,7 @@ export default function PeopleDirectoryNewHires() {
                 </td>
               </tr>
             ) : (
-              items.flatMap((a) => {
-                const isOpen = openId === a.id;
-                const isDriverForm = (a.application_type || "DRIVER").toUpperCase() === "DRIVER";
-                const rows = [
+              items.map((a) => (
                   <tr key={a.id}>
                     <td>
                       <b style={{ fontWeight: 600 }}>{[a.first_name, a.last_name].filter(Boolean).join(" ") || "—"}</b>
@@ -116,68 +81,16 @@ export default function PeopleDirectoryNewHires() {
                     <td className="pd-sub">{a.email ?? "—"}</td>
                     <td className="pd-sub">#{a.id}</td>
                     <td>
-                      <div style={{ display: "flex", gap: 8 }}>
-                        <button
-                          type="button"
-                          className="pd-btn"
-                          onClick={() => {
-                            setEmploymentType(null);
-                            setOpenId(isOpen ? null : a.id);
-                          }}
-                        >
-                          {isOpen ? "Close" : "Set up"}
-                        </button>
-                        <Link
-                          to={`/operations/application-onboarding-review/${a.id}`}
-                          className="pd-btn"
-                          style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
-                        >
-                          Application
-                        </Link>
-                        <button
-                          type="button"
-                          className="pd-btn pd-btn-primary"
-                          disabled={busyId === a.id}
-                          onClick={() => void approve(a)}
-                        >
-                          {busyId === a.id ? "Approving…" : "Approve"}
-                        </button>
-                      </div>
+                      <Link
+                        to={`/operations/application-onboarding-review/${a.id}?from=new-hire`}
+                        className="pd-btn pd-btn-primary"
+                        style={{ display: "inline-flex", alignItems: "center", textDecoration: "none" }}
+                      >
+                        Open
+                      </Link>
                     </td>
-                  </tr>,
-                ];
-                if (isOpen) {
-                  rows.push(
-                    <tr key={`${a.id}-setup`}>
-                      <td colSpan={5} style={{ background: "var(--trk-bg)" }}>
-                        <div style={{ maxWidth: 760, padding: "8px 0" }}>
-                          <PersonEmploymentSetupPanel
-                            mode="application"
-                            applicationId={a.id}
-                            editable
-                            onEmploymentTypeChange={setEmploymentType}
-                          />
-                          {isDriverForm && (
-                            <PersonWorkDetailsPanel
-                              mode="application"
-                              applicationId={a.id}
-                              editable
-                              lockedEmploymentType={employmentType}
-                            />
-                          )}
-                          <PersonCompensationSetupAdminPanel
-                            key={`nh-comp-${a.id}-${employmentType ?? "none"}`}
-                            mode="application"
-                            applicationId={a.id}
-                            editable
-                          />
-                        </div>
-                      </td>
-                    </tr>,
-                  );
-                }
-                return rows;
-              })
+                  </tr>
+              ))
             )}
           </tbody>
         </table>
