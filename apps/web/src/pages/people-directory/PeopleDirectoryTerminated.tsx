@@ -94,7 +94,7 @@ export default function PeopleDirectoryTerminated() {
             ) : (
               rows.map(({ list, detail }) => (
                 <tr key={list.id} onClick={() => navigate(PEOPLE_DIR.person(list.id, "employment"))} tabIndex={0}>
-                  <td style={{ fontFamily: "var(--pd-mono)" }}>{list.employee_number ?? "—"}</td>
+                  <td style={{ fontFamily: "var(--pd-mono)" }}>{list.employee_id ?? "—"}</td>
                   <td>{personDisplayName(list)}</td>
                   <td>{detail.termination_date ?? "—"}</td>
                   <td>

@@ -237,7 +237,7 @@ export default function PeopleDirectoryList() {
                     }
                   />
                 </td>
-                <td style={{ fontFamily: "var(--pd-mono)" }}>{p.employee_number ?? "—"}</td>
+                <td style={{ fontFamily: "var(--pd-mono)" }}>{p.employee_id ?? "—"}</td>
                 <td>
                   <b style={{ fontWeight: 600 }}>{personDisplayName(p)}</b>
                   <div className="pd-sub">{p.email || "—"}</div>
