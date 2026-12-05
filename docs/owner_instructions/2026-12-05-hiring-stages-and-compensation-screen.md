@@ -82,3 +82,7 @@ Commit and push to `main` (CLAUDE.md: no branches). Each commit message names th
 - Commit hashes.
  
 No work history.
+
+## Owner answers to the map's questions (2026-12-05, verbatim)
+
+> do on foundation branch  now you run the approve based on this mock up not a driver setup card in comensation thats exacltly what we do you can say driver setup card 3: yes 4 Ignore for righ now 5 ignore explain 6 7 ignore 8 ignore 9 ignore 10 yes 11 ignore ignore ELD and remove eld part from docs
