@@ -111,6 +111,16 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - Picking a driver suggests his confirmed current truck and its hooked trailer; with no current truck, suggest a dedicated/default truck without claiming attachment or inferring a trailer. City drivers have no assumed default. Picking a truck suggests its confirmed current driver and trailer; multiple/missing = human picks.
 - Suggestions are editable before confirmation; unknown or conflicting evidence = blank + warning. Equipment on a future Trip does not change current physical attachments. Trip is the only assignment authority (no Load-level assignment writes).
 
+### 0.8A Trip miles (owner decision 2026-12-06)
+
+- **Provider: Geoapify**, car route (the shorter route, close to what drivers know as "Google miles"). Google Maps is **not** used for miles: its terms do not allow keeping route distances, and Payroll keeps miles permanently.
+- **Method is a company setting:** the owner/admin picks one of three in Settings — **city to city**, **ZIP/postal code to ZIP/postal code**, or **full address to address**. Every Trip uses the company's method.
+- Loaded miles (pickup → delivery) and empty miles (last drop → next pickup) are calculated **once**, when the Trip is created or its stops change, and **saved on the Trip** with their source (Geoapify), method and date. Dispatch may type over a value; it is then saved as manual with its reason.
+- **Changing the company setting applies to new Trips only.** Saved miles are never recalculated: they may already be on a pay statement.
+- Payroll reads only the saved miles; it never calls the provider ([Payroll MASTER §3E](../payroll_settlements/MASTER.md)).
+- Geoapify's free plan requires attribution: show a small "Miles by Geoapify · © OpenStreetMap" where calculated miles are shown.
+- **Labels:** Payroll and pay statements say **"Miles"**. The compensation (hiring) screen keeps the label **"Google miles"** because that is the industry term; it is a label only — the miles come from Geoapify, never from the Google API.
+
 ### 0.9 Reporting Load/Dispatch work
 
 - Every task report states the **dispatcher step count before and after** the change (numbered operator actions on the happy path).

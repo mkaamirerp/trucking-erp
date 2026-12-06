@@ -13,7 +13,7 @@ Owner's instruction (verbatim copy at the end). **State 2026-12-04: phase 0 done
 - The scenario is a script that runs the whole chain through the application's own interfaces, from an empty database in the isolated environment, and can be run again at any time. No rows inserted behind the application's back.
 - Expected statement amounts are worked out by hand from the owner's rates and approved by the owner; the test compares against them to the cent.
 - Each statement line names its source record (Trip and miles or hours, fuel transaction, toll transaction, agreed term).
-- Inputs that come from outside services (parser output, Google miles) are captured once, labelled, and replayed, so a rerun gives the same result.
+- Inputs that come from outside services (parser output, trip miles from Geoapify) are captured once, labelled, and replayed, so a rerun gives the same result.
 - `CLAUDE.md` says tests run on the demo company; this one runs only in the isolated environment, as the scenario instruction requires.
 
 ## Progress on Demo (owner 2026-12-04: the scenario runs on demo.truckerp.me; replaces section 1)
@@ -136,7 +136,7 @@ Owner approved the additive migrations (instruction file `2026-12-04-scenario-01
 - The fuel option is the one in force on each fuel transaction's date (end of day, UTC).
 - Settlement: every owner-operator statement is stored `blocked`; a cleared POD does not change it, and nothing can lift it until an authoritative company-payment record is built. Employee drafts are `not_evaluated`. There is no `eligible` value and no simulated broker payment. Totals are calculated, not payable.
 
-**Not built:** finalize; commission (%) method; overtime, source deductions, vacation; toll deduction; Google miles; dispatch clock; broker-payment record. Fuel/toll rows still carry no `truck_id`; the link is resolved at pay time.
+**Not built:** finalize; commission (%) method; overtime, source deductions, vacation; toll deduction; trip miles from Geoapify (MASTER §0.8A); dispatch clock; broker-payment record. Fuel/toll rows still carry no `truck_id`; the link is resolved at pay time.
 
 **Demo sample inputs to type after deployment** (tick "Demo sample"; provenance `Scenario 01 synthetic value, not measured`):
 
@@ -288,7 +288,7 @@ Out of scope: owner's section 12 list.
 | 1 | Driver A pay: **hourly (dispatch clock) or per mile?** (earlier: city drivers work on hours; later: company drivers work on miles) | decides pay terms and whether a clock is built |
 | 2 | Rates: A's rate; B's per-mile loaded/empty or commission %; pay frequency and hold; which deductions B pays (fuel discount option, tolls, others) | Payroll may not invent them |
 | 3 | AI key for the Load Parser in this environment (to be placed in `~/f01/env` by the owner) | real parsing; production secrets are not copied |
-| 4 | Google Maps key, or approval to use clearly marked typed miles | mileage |
+| 4 | Geoapify key (MASTER §0.8A), or approval to use clearly marked typed miles | mileage |
 | 5 | Two rate confirmations, a fuel statement and toll statement (real or approved samples); the final delivery address of L2 | realistic input |
 | 6 | Owner-operator is paid after the company is paid: may the scenario record a **simulated** broker payment so B's statement can be produced? | Billing is not built |
 
