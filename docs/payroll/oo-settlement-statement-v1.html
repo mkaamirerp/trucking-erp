@@ -1,58 +1,127 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><title>Owner-operator settlement statement — mockup v1 (approved 2026-12-05)</title>
+<html lang="en"><head><meta charset="utf-8">
+<title>TruckERP pay statements — approved mockups v1 (owner 2026-12-06)</title>
 <style>
-body{margin:0;padding:24px;background:#0b1422;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.tx{max-width:820px;margin:0 auto;background:#0f1b2d;border-radius:12px;padding:16px;color:#dbe4f0;font-size:12px}
-.c{background:#16253b;border:0.5px solid #2a3d5a;border-radius:8px;padding:10px 12px;margin-bottom:10px}
-.l{color:#8ea3bf;font-size:11px}.h{color:#8ea3bf;font-size:11px;margin:0 0 6px}
-table{width:100%;border-collapse:collapse;table-layout:fixed}
-td,th{padding:4px;border-bottom:0.5px solid #24364f;text-align:left;font-weight:400}
-th{color:#8ea3bf;font-size:11px}.r{text-align:right}.neg{color:#f09595}.lk{color:#85b7eb}.cv{background:#2a2410}
-.cur{font-size:11px;padding:1px 6px;border-radius:5px;background:#24364f;color:#b5d4f4}
-button{background:transparent;color:#dbe4f0;border:0.5px solid #3b5272;font-size:12px;padding:5px 10px;border-radius:6px}
-</style></head><body>
-<div class="tx">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-<div><span style="font-size:15px;font-weight:500">Pay statement ST-0007</span>
-<span style="margin-left:8px;background:#633806;color:#fac775;font-size:11px;padding:2px 8px;border-radius:6px">Draft</span></div>
-<div style="display:flex;gap:6px"><button>PDF</button><button style="background:#378add;border-color:#378add;color:#fff">Approve</button></div>
+body{margin:0;padding:24px;background:#0b1422;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#dbe4f0}
+.wrap{max-width:860px;margin:0 auto}
+.doc{background:#f7f5ef;color:#1f2933;border-radius:12px;padding:20px 24px;margin-bottom:28px;font-size:14px;line-height:1.55}
+.doc h1{font-size:20px;margin:0 0 6px}.doc h2{font-size:16px;margin:18px 0 6px}
+.doc code{background:#e8e4d8;padding:1px 5px;border-radius:4px;font-size:13px}
+.doc table{border-collapse:collapse;width:100%;font-size:13px}.doc td,.doc th{border:1px solid #d8d3c4;padding:5px 8px;text-align:left;vertical-align:top}
+.doc th{background:#ece8dc}
+.label{color:#8ea3bf;font-size:12px;margin:0 0 8px;letter-spacing:.02em}
+.tx{background:#0f1b2d;border-radius:12px;padding:16px;color:#dbe4f0;font-size:12px;margin-bottom:36px}
+.tx .c{background:#16253b;border:0.5px solid #2a3d5a;border-radius:8px;padding:10px 12px;margin-bottom:10px}
+.tx .l{color:#8ea3bf;font-size:11px}.tx .h{color:#8ea3bf;font-size:11px;margin:0 0 6px}
+.tx table{width:100%;border-collapse:collapse;table-layout:fixed}
+.tx td,.tx th{padding:4px;border-bottom:0.5px solid #24364f;text-align:left;font-weight:400}
+.tx th{color:#8ea3bf;font-size:11px}.tx .r{text-align:right}.tx .neg{color:#f09595}.tx .lk{color:#85b7eb}.tx .cv{background:#2a2410}
+.tx .cur{font-size:11px;padding:1px 6px;border-radius:5px;background:#24364f;color:#b5d4f4}
+.tx .draft{margin-left:8px;background:#633806;color:#fac775;font-size:11px;padding:2px 8px;border-radius:6px}
+.tx .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.tx .ttl{font-size:15px;font-weight:500}
+.tx .hdr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tx .trip{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+.tx .tn{font-size:13px;font-weight:500;color:#85b7eb}.tx .tm{color:#8ea3bf}
+.tx button{background:transparent;color:#dbe4f0;border:0.5px solid #3b5272;font-size:12px;padding:5px 10px;border-radius:6px}
+.tx button.pri{background:#378add;border-color:#378add;color:#fff}
+.tx .b{font-weight:500}.tx .pay{font-weight:500;color:#97c459;font-size:15px}.tx .zero{font-weight:500;color:#8ea3bf;font-size:15px}
+.tx .foot{color:#8ea3bf;font-size:11px}
+</style></head><body><div class="wrap">
+
+<!-- ============================================================
+INSTRUCTIONS FOR CLAUDE / CODING AGENTS — READ THIS FIRST
+The visible "Instructions" section below is the same text. It is the spec.
+============================================================ -->
+<div class="doc">
+<h1>Instructions for Claude / coding agents — pay statements</h1>
+<p>Owner-approved 2026-12-06. This file is the <b>spec</b> for every pay statement in TruckERP. It holds three approved mockups (A, B, C) that share one design. Values in the mockups are <b>samples only</b>.</p>
+
+<h2>1. Copy, do not redesign</h2>
+<ul>
+<li>Port the HTML structure and the CSS of this file (the <code>.tx</code> classes) into the statement page as-is: same layout, section order, colors (hex values), font sizes, spacing, borders, pills, column widths and labels.</li>
+<li>Do not use existing app table/card components unless they render identically. Do not invent styling.</li>
+<li>Replace only the sample values with real data. Do not add or remove buttons, fields, sections, warnings or messages. If real data needs something a mockup does not show, <b>stop and ask the owner</b>.</li>
+<li>No raw database text on screen (no <code>method=HOURLY</code>, <code>work_hours #7</code>, <code>trip_miles #14</code>, field names, UTC timestamps). Money with 2 decimals and thousands separators; dates like <code>Nov 18</code> / <code>Nov 16 – Nov 29, 2026</code>.</li>
+</ul>
+
+<h2>2. Which mockup for which person</h2>
+<table>
+<tr><th>Worker type (from the approved agreement)</th><th>Mockup</th></tr>
+<tr><td>Owner-operator, Company Commission (%)</td><td><b>A</b></td></tr>
+<tr><td>Owner-operator, per mile</td><td><b>A</b> layout, but gross = miles × rates as in B section 2, no commission row; deductions and currency rules as A</td></tr>
+<tr><td>Company driver / employee (per mile or hourly)</td><td><b>B</b> (hourly: trip header shows hours instead of miles; gross = hours × rate)</td></tr>
+<tr><td>Driver Inc./LLC</td><td><b>C</b></td></tr>
+</table>
+
+<h2>3. Rules for every statement</h2>
+<ol>
+<li><b>One statement per person.</b> A pay run lists people; opening one shows that person's statement. Never stack everyone on one long page.</li>
+<li><b>Read-only.</b> No inputs or editable fields. A wrong number is fixed at its source (Dispatch, Fuel, Tolls, the agreement); a Draft statement picks up the correction. Once approved it is locked; later fixes go on the next statement as adjustments (Payroll MASTER §2, §2A).</li>
+<li><b>Lines are by Trip #</b> (a trip belongs to the driver, not the load). Each trip shows internal load #, truck / trailer, every stop (P/D) with date, miles and empty miles.</li>
+<li><b>Fixed section order:</b> header → 1 Trips → 2 Gross (A: gross, commission, net) → 3 Deductions → 4 Payout.</li>
+<li><b>Header:</b> statement #, status pill (Draft → Approved), pay to (name + ID, e.g. O304 / E303), agreement in words, period, payday. PDF and Approve buttons only.</li>
+<li><b>Deductions</b> each show their source in words and link to the source record.</li>
+<li>Draft warnings, if any, appear <b>once at the top of the pay run</b>, never repeated inside each statement.</li>
+</ol>
+
+<h2>4. What each type shows and hides</h2>
+<table>
+<tr><th></th><th>A · Owner-operator</th><th>B · Company driver</th><th>C · Driver Inc./LLC</th></tr>
+<tr><td>Trip header right side</td><td>Currency pill + customer rate</td><td>Miles · empty (or hours)</td><td>Miles · empty</td></tr>
+<tr><td>Gross</td><td>Customer rate per currency; Company Commission % taken from full gross; net</td><td>Loaded miles × rate + empty miles × rate (or hours × rate)</td><td>Same as B; HST added if registered</td></tr>
+<tr><td>Deductions</td><td>Fuel, cash advance, express fee, tolls, agreement lines (ELD, insurance, parking, escrow…)</td><td>CPP, EI, federal and provincial tax, agreed lines (e.g. escrow), cash advance only from the fuel card</td><td>None — show "None · Driver Inc./LLC agreement has no deductions"</td></tr>
+<tr><td>Fuel / tolls lines</td><td>Yes</td><td><b>Never</b> (company cost)</td><td>Never</td></tr>
+<tr><td>Currency</td><td>USD and CAD columns side by side (§3H)</td><td>Company currency only, no currency labels</td><td>Company currency only, no currency labels</td></tr>
+<tr><td>Payout</td><td>One per currency</td><td>One</td><td>One, paid to the corporation</td></tr>
+</table>
+
+<h2>5. Currency (owner-operator only, Payroll MASTER §3H)</h2>
+<ul>
+<li>Each deduction is taken from the same currency first. Only a shortfall is converted from the other currency, shown as one line in both currencies, e.g. <code>Fuel balance from USD · CAD 116.50 = USD 83.51</code>.</li>
+<li>The exchange rate (the company's bank rate typed in per pay run) is <b>not printed</b>. Two positive balances = two payouts.</li>
+</ul>
+
+<h2>6. Open — do not decide, ask the owner</h2>
+<ul>
+<li>Statement number format; trip number format.</li>
+<li>When several charges in one currency run short, which line shows the conversion.</li>
+<li>Vacation pay line on B (depends on the person's method: accrue or pay every pay).</li>
+</ul>
+
+<h2>7. Prove it before reporting done</h2>
+<p>For each type, open this file and the real page at the same width (1280 px), screenshot both, compare, list every difference, fix, repeat until none. Use real pay runs from Demo. The final report includes the screenshot pairs and any difference left with the reason.</p>
 </div>
-<div class="c" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+
+<!-- ======================= A · OWNER-OPERATOR ======================= -->
+<div class="label">A · Owner-operator · Company Commission · USD + CAD with conversion</div>
+<div class="tx">
+<div class="top"><div><span class="ttl">Pay statement ST-0007</span><span class="draft">Draft</span></div>
+<div style="display:flex;gap:6px"><button>PDF</button><button class="pri">Approve</button></div></div>
+<div class="c hdr">
 <div><div class="l">Pay to</div>Sample O/O Inc. · O304</div>
 <div><div class="l">Agreement</div>Owner-operator · Company Commission 7%</div>
 <div><div class="l">Period</div>Nov 16 – Nov 29, 2026</div>
-<div><div class="l">Payday</div>Fri Dec 11, 2026</div>
-</div>
+<div><div class="l">Payday</div>Fri Dec 11, 2026</div></div>
 <div class="h">1 · Trips</div>
-<div class="c">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-<div><span class="lk" style="font-size:13px;font-weight:500">Trip T-1042</span><span style="color:#8ea3bf"> · Load Nov-26-0001 · Broker # 16481 · Truck 112 / Trailer 1003</span></div>
-<div><span class="cur">USD</span> <span style="font-weight:500;margin-left:6px">1,300.00</span></div></div>
-<table>
-<tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1042</span><span class="tm"> · Load Nov-26-0001 · Broker # 16481 · Truck 112 / Trailer 1003</span></div>
+<div><span class="cur">USD</span> <span class="b" style="margin-left:6px">1,300.00</span></div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
 <tr><td>P</td><td>North American Packaging · Ravena NY</td><td>Nov 18</td><td class="r">0.00</td><td class="r">0.00</td></tr>
 <tr><td>D</td><td>Janitors Supply Co · Erie PA</td><td>Nov 19</td><td class="r">385.05</td><td class="r">0.00</td></tr>
-<tr><td>D</td><td>Erie Insurance Receiving · Erie PA</td><td>Nov 19</td><td class="r">1.30</td><td class="r">0.00</td></tr>
-</table></div>
-<div class="c">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
-<div><span class="lk" style="font-size:13px;font-weight:500">Trip T-1043</span><span style="color:#8ea3bf"> · Load Nov-26-0002 · PO 88213 · Truck 112 / Trailer 1003</span></div>
-<div><span class="cur">CAD</span> <span style="font-weight:500;margin-left:6px">1,450.00</span></div></div>
-<table>
-<tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<tr><td>D</td><td>Erie Insurance Receiving · Erie PA</td><td>Nov 19</td><td class="r">1.30</td><td class="r">0.00</td></tr></table></div>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1043</span><span class="tm"> · Load Nov-26-0002 · PO 88213 · Truck 112 / Trailer 1003</span></div>
+<div><span class="cur">CAD</span> <span class="b" style="margin-left:6px">1,450.00</span></div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
 <tr><td>P</td><td>Presque Isle Paper · Erie PA</td><td>Nov 20</td><td class="r">0.00</td><td class="r">12.00</td></tr>
-<tr><td>D</td><td>Consignee · Toronto ON</td><td>Nov 21</td><td class="r">330.00</td><td class="r">0.00</td></tr>
-</table></div>
+<tr><td>D</td><td>Consignee · Toronto ON</td><td>Nov 21</td><td class="r">330.00</td><td class="r">0.00</td></tr></table></div>
 <div class="h">2 · Gross, commission and net</div>
-<div class="c"><table>
-<tr><th style="width:50%"></th><th class="r" style="width:25%">USD</th><th class="r" style="width:25%">CAD</th></tr>
+<div class="c"><table><tr><th style="width:50%"></th><th class="r" style="width:25%">USD</th><th class="r" style="width:25%">CAD</th></tr>
 <tr><td>Gross</td><td class="r">1,300.00</td><td class="r">1,450.00</td></tr>
 <tr><td>Company commission 7%</td><td class="r neg">−91.00</td><td class="r neg">−101.50</td></tr>
-<tr><td style="font-weight:500">Net</td><td class="r" style="font-weight:500">1,209.00</td><td class="r" style="font-weight:500">1,348.50</td></tr>
-</table></div>
+<tr><td class="b">Net</td><td class="r b">1,209.00</td><td class="r b">1,348.50</td></tr></table></div>
 <div class="h">3 · Deductions</div>
-<div class="c"><table>
-<tr><th style="width:22%">Item</th><th style="width:38%">Source</th><th class="r" style="width:20%">USD</th><th class="r" style="width:20%">CAD</th></tr>
+<div class="c"><table><tr><th style="width:22%">Item</th><th style="width:38%">Source</th><th class="r" style="width:20%">USD</th><th class="r" style="width:20%">CAD</th></tr>
 <tr><td>Fuel</td><td class="lk">Fuel card · 3 txns · Nov 18–20</td><td class="r neg">−412.36</td><td></td></tr>
 <tr><td>Cash advance</td><td class="lk">Fuel card · express code · Nov 20</td><td class="r neg">−100.00</td><td></td></tr>
 <tr><td>Express fee</td><td class="lk">Fuel card · Nov 20</td><td class="r neg">−3.00</td><td></td></tr>
@@ -60,14 +129,92 @@ button{background:transparent;color:#dbe4f0;border:0.5px solid #3b5272;font-size
 <tr><td>ELD</td><td class="lk">Agreement · monthly</td><td></td><td class="r neg">−45.00</td></tr>
 <tr><td>Fuel · CAD 1,420.00</td><td class="lk">Fuel card · 2 txns · Nov 21–22</td><td></td><td class="r neg">−1,303.50</td></tr>
 <tr class="cv"><td colspan="2"><span style="color:#fac775">Fuel balance from USD</span> · CAD 116.50 = USD 83.51</td><td class="r neg">−83.51</td><td></td></tr>
-<tr><td colspan="2" style="font-weight:500">Total deductions</td><td class="r neg" style="font-weight:500">−647.62</td><td class="r neg" style="font-weight:500">−1,348.50</td></tr>
-</table></div>
+<tr><td colspan="2" class="b">Total deductions</td><td class="r neg b">−647.62</td><td class="r neg b">−1,348.50</td></tr></table></div>
 <div class="h">4 · Payout</div>
-<div class="c"><table>
-<tr><th style="width:50%"></th><th class="r" style="width:25%">USD</th><th class="r" style="width:25%">CAD</th></tr>
+<div class="c"><table><tr><th style="width:50%"></th><th class="r" style="width:25%">USD</th><th class="r" style="width:25%">CAD</th></tr>
 <tr><td>Net</td><td class="r">1,209.00</td><td class="r">1,348.50</td></tr>
 <tr><td>Deductions</td><td class="r neg">−647.62</td><td class="r neg">−1,348.50</td></tr>
-<tr><td style="font-weight:500">Payout</td><td class="r" style="font-weight:500;color:#97c459;font-size:15px">561.38</td><td class="r" style="font-weight:500;color:#8ea3bf;font-size:15px">0.00</td></tr>
-</table></div>
-<div style="color:#8ea3bf;font-size:11px">Read-only. Fix at the source; a draft picks up the change. Once approved, the statement is locked and later fixes go on the next statement. Sample values only; example bank rate 1 USD = 1.3950 CAD (not printed on the statement).</div>
+<tr><td class="b">Payout</td><td class="r pay">561.38</td><td class="r zero">0.00</td></tr></table></div>
+<div class="foot">Read-only. Fix at the source; a draft picks up the change. Once approved, the statement is locked and later fixes go on the next statement.</div>
+</div>
+
+<!-- ======================= B · COMPANY DRIVER ======================= -->
+<div class="label">B · Company driver · per mile · company currency</div>
+<div class="tx">
+<div class="top"><div><span class="ttl">Pay statement ST-0011</span><span class="draft">Draft</span></div>
+<div style="display:flex;gap:6px"><button>PDF</button><button class="pri">Approve</button></div></div>
+<div class="c hdr">
+<div><div class="l">Pay to</div>Sample Driver · E303</div>
+<div><div class="l">Agreement</div>Company driver · $0.65 loaded / $0.55 empty per mile</div>
+<div><div class="l">Period</div>Nov 23 – Nov 29, 2026</div>
+<div><div class="l">Payday</div>Fri Dec 4, 2026</div></div>
+<div class="h">1 · Trips</div>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1050</span><span class="tm"> · Load Nov-26-0014 · Truck 108 / Trailer 1007</span></div><div class="b">236.00 mi · 18.00 empty</div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<tr><td>P</td><td>Shipper · Mississauga ON</td><td>Nov 23</td><td class="r">0.00</td><td class="r">18.00</td></tr>
+<tr><td>D</td><td>Consignee · Detroit MI</td><td>Nov 23</td><td class="r">236.00</td><td class="r">0.00</td></tr></table></div>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1052</span><span class="tm"> · Load Nov-26-0016 · Truck 108 / Trailer 1007</span></div><div class="b">230.00 mi · 12.00 empty</div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<tr><td>P</td><td>Shipper · Detroit MI</td><td>Nov 24</td><td class="r">0.00</td><td class="r">12.00</td></tr>
+<tr><td>D</td><td>Consignee · Toronto ON</td><td>Nov 24</td><td class="r">230.00</td><td class="r">0.00</td></tr></table></div>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1055</span><span class="tm"> · Load Nov-26-0019 · Truck 108 / Trailer 1007</span></div><div class="b">548.00 mi · 25.00 empty</div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<tr><td>P</td><td>Shipper · Toronto ON</td><td>Nov 26</td><td class="r">0.00</td><td class="r">25.00</td></tr>
+<tr><td>D</td><td>Consignee · Boston MA</td><td>Nov 27</td><td class="r">548.00</td><td class="r">0.00</td></tr></table></div>
+<div class="h">2 · Gross</div>
+<div class="c"><table><tr><th style="width:40%"></th><th class="r" style="width:20%">Miles</th><th class="r" style="width:20%">Rate</th><th class="r" style="width:20%">Amount</th></tr>
+<tr><td>Loaded miles</td><td class="r">1,014.00</td><td class="r">0.65</td><td class="r">659.10</td></tr>
+<tr><td>Empty miles</td><td class="r">55.00</td><td class="r">0.55</td><td class="r">30.25</td></tr>
+<tr><td colspan="3" class="b">Gross</td><td class="r b">689.35</td></tr></table></div>
+<div class="h">3 · Deductions</div>
+<div class="c"><table><tr><th style="width:35%">Item</th><th style="width:45%">Source</th><th class="r" style="width:20%">Amount</th></tr>
+<tr><td>CPP</td><td class="lk">Payroll · CRA tables</td><td class="r neg">−37.01</td></tr>
+<tr><td>EI</td><td class="lk">Payroll · CRA tables</td><td class="r neg">−11.31</td></tr>
+<tr><td>Federal tax</td><td class="lk">Payroll · CRA tables · TD1</td><td class="r neg">−48.20</td></tr>
+<tr><td>Ontario tax</td><td class="lk">Payroll · CRA tables · TD1</td><td class="r neg">−21.40</td></tr>
+<tr><td>Cash advance</td><td class="lk">Fuel card · express code · Nov 26</td><td class="r neg">−100.00</td></tr>
+<tr><td colspan="2" class="b">Total deductions</td><td class="r neg b">−217.92</td></tr></table></div>
+<div class="h">4 · Payout</div>
+<div class="c"><table>
+<tr><td style="width:80%">Gross</td><td class="r">689.35</td></tr>
+<tr><td>Deductions</td><td class="r neg">−217.92</td></tr>
+<tr><td class="b">Payout</td><td class="r pay">471.43</td></tr></table></div>
+<div class="foot">Read-only. Fix at the source; a draft picks up the change. Once approved, the statement is locked and later fixes go on the next statement.</div>
+</div>
+
+<!-- ======================= C · DRIVER INC./LLC ======================= -->
+<div class="label">C · Driver Inc./LLC · per mile · no deductions · paid to the corporation</div>
+<div class="tx">
+<div class="top"><div><span class="ttl">Pay statement ST-0012</span><span class="draft">Draft</span></div>
+<div style="display:flex;gap:6px"><button>PDF</button><button class="pri">Approve</button></div></div>
+<div class="c hdr">
+<div><div class="l">Pay to</div>Sample Driver Inc. · O308</div>
+<div><div class="l">Agreement</div>Driver Inc./LLC · $0.70 loaded / $0.60 empty per mile</div>
+<div><div class="l">Period</div>Nov 16 – Nov 29, 2026</div>
+<div><div class="l">Payday</div>Fri Dec 11, 2026</div></div>
+<div class="h">1 · Trips</div>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1060</span><span class="tm"> · Load Nov-26-0022 · Truck 115 / Trailer 1010</span></div><div class="b">520.00 mi · 15.00 empty</div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<tr><td>P</td><td>Shipper · Toronto ON</td><td>Nov 17</td><td class="r">0.00</td><td class="r">15.00</td></tr>
+<tr><td>D</td><td>Consignee · Chicago IL</td><td>Nov 18</td><td class="r">520.00</td><td class="r">0.00</td></tr></table></div>
+<div class="c"><div class="trip"><div><span class="tn">Trip T-1063</span><span class="tm"> · Load Nov-26-0025 · Truck 115 / Trailer 1010</span></div><div class="b">515.00 mi · 20.00 empty</div></div>
+<table><tr><th style="width:8%"></th><th style="width:48%">Stop</th><th style="width:18%">Date</th><th class="r" style="width:13%">Miles</th><th class="r" style="width:13%">Empty</th></tr>
+<tr><td>P</td><td>Shipper · Chicago IL</td><td>Nov 19</td><td class="r">0.00</td><td class="r">20.00</td></tr>
+<tr><td>D</td><td>Consignee · Toronto ON</td><td>Nov 20</td><td class="r">515.00</td><td class="r">0.00</td></tr></table></div>
+<div class="h">2 · Gross</div>
+<div class="c"><table><tr><th style="width:40%"></th><th class="r" style="width:20%">Miles</th><th class="r" style="width:20%">Rate</th><th class="r" style="width:20%">Amount</th></tr>
+<tr><td>Loaded miles</td><td class="r">1,035.00</td><td class="r">0.70</td><td class="r">724.50</td></tr>
+<tr><td>Empty miles</td><td class="r">35.00</td><td class="r">0.60</td><td class="r">21.00</td></tr>
+<tr><td colspan="3" class="b">Gross</td><td class="r b">745.50</td></tr>
+<tr><td colspan="3">HST 13% · registered</td><td class="r">96.92</td></tr></table></div>
+<div class="h">3 · Deductions</div>
+<div class="c" style="color:#8ea3bf">None · Driver Inc./LLC agreement has no deductions</div>
+<div class="h">4 · Payout</div>
+<div class="c"><table>
+<tr><td style="width:80%">Gross</td><td class="r">745.50</td></tr>
+<tr><td>HST</td><td class="r">96.92</td></tr>
+<tr><td class="b">Payout to Sample Driver Inc.</td><td class="r pay">842.42</td></tr></table></div>
+<div class="foot">Read-only. Fix at the source; a draft picks up the change. Once approved, the statement is locked and later fixes go on the next statement.</div>
+</div>
+
 </div></body></html>
