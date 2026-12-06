@@ -126,6 +126,8 @@ class PayRun(Base):
     created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: CAD per 1 USD, typed by payroll for this run and never recalculated (Payroll MASTER 3H).
+    bank_rate_usd_cad: Mapped[Decimal | None] = mapped_column(Numeric(10, 6), nullable=True)
 
 
 class PayStatement(Base):

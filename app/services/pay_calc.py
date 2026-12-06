@@ -34,6 +34,10 @@ class Terms:
     cpm_empty: Decimal | None = None
     hourly_rate: Decimal | None = None
     currency: str | None = None
+    #: Company Commission: the share PAID to the owner-operator (the agreement stores it so; the company keeps the rest).
+    percent_paid: Decimal | None = None
+    #: Who pays tolls, from the agreement: "oo", "company" or None when not recorded.
+    tolls_payer: str | None = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +96,18 @@ class Hours:
 
 
 @dataclass(frozen=True)
+class CommissionLoad:
+    """A delivered Load, paid on its customer rate in the Load's own currency (Payroll MASTER 3B, 3H)."""
+
+    id: int
+    load_number: str
+    broker_ref: str | None
+    currency: str | None
+    customer_rate: Decimal | None
+    pod_cleared: bool
+
+
+@dataclass(frozen=True)
 class Charge:
     id: int
     description: str
@@ -147,6 +163,8 @@ def build_statement(
     hours: list[Hours],
     fuel: list[Charge],
     tolls: list[Charge],
+    commission_loads: list[CommissionLoad] | None = None,
+    recurring: list["Line"] | None = None,
 ) -> Result:
     owner_operator = terms.worker_type == OWNER_OPERATOR
     if owner_operator:
@@ -172,6 +190,26 @@ def build_statement(
                 out.lines.append(
                     Line("earning", "trip_miles", m.id, label, m.miles, rate, money(m.miles * rate), terms.currency)
                 )
+    elif terms.method == "PERCENT_REVENUE":
+        if not owner_operator:
+            out.blockers.append("Company Commission is calculated for owner-operators only.")
+        elif terms.percent_paid is None:
+            out.blockers.append("No commission percentage on the agreement; no Load paid.")
+        else:
+            kept_pct = ((Decimal("1") - terms.percent_paid) * 100).normalize()
+            for ld in commission_loads or []:
+                label = f"Load {ld.load_number}" + (f" broker # {ld.broker_ref}" if ld.broker_ref else "")
+                if ld.customer_rate is None or ld.currency is None:
+                    out.blockers.append(f"{label}: no customer rate or no currency on the Load; not paid.")
+                elif not ld.pod_cleared:
+                    out.blockers.append(f"POD not cleared for {label}; held back.")
+                else:
+                    net = money(ld.customer_rate * terms.percent_paid)
+                    out.lines.append(Line(
+                        "earning", "load_commission", ld.id,
+                        f"{label}: gross {ld.currency} {money(ld.customer_rate)} less company commission {kept_pct:f}% "
+                        f"({money(ld.customer_rate) - net})",
+                        money(ld.customer_rate), terms.percent_paid, net, ld.currency))
     elif terms.method == "HOURLY":
         for trip in trip_numbers:
             if not any(h.trip_number == trip for h in hours):
@@ -205,7 +243,12 @@ def build_statement(
                          money(f.amount), f.currency)
                 )
         for t in tolls:
-            out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded at hiring; not deducted.")
+            if terms.tolls_payer == "oo":
+                out.lines.append(Line("deduction", "toll_transaction", t.id, t.description, None, None, money(t.amount), t.currency))
+            elif terms.tolls_payer is None:
+                out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded at hiring; not deducted.")
+            # payer "company": a company expense, no deduction and nothing to report
+        out.lines.extend(recurring or [])
     elif terms.worker_type == EMPLOYEE:
         out.blockers.append("Employee source deductions (CPP, EI, tax) and vacation pay are not calculated.")
 
@@ -222,3 +265,52 @@ def totals_by_currency(lines: list[tuple[str, str | None, Decimal]]) -> list[dic
         row = sums.setdefault(currency, {"earnings": Decimal("0.00"), "deductions": Decimal("0.00")})
         row["earnings" if kind == "earning" else "deductions"] += amount
     return [{"currency": c, **v} for c, v in sorted(sums.items(), key=lambda kv: kv[0] or "")]
+
+
+#: Standard number of pays in a month by the Person's pay frequency (Payroll MASTER 3C).
+PAYS_PER_MONTH = {"WEEKLY": 4, "BIWEEKLY": 2, "SEMI_MONTHLY": 2, "MONTHLY": 1}
+
+
+def monthly_part(amount: Decimal, frequency: str, ordinal: int) -> Decimal:
+    """The part of a monthly charge taken on the pay with this 0-based ordinal in its month (3C rule 2).
+
+    Equal parts rounded to the cent; the remainder goes on the last part. Pays beyond the standard count take nothing.
+    """
+    parts = PAYS_PER_MONTH[frequency]
+    if ordinal >= parts:
+        return Decimal("0.00")
+    each = money(amount / parts)
+    return money(amount - each * (parts - 1)) if ordinal == parts - 1 else each
+
+
+def settle(lines: list[tuple[str, str | None, Decimal]], usd_cad_rate: Decimal | None) -> dict:
+    """Payout by currency (Payroll MASTER 3H, owner-operator settlement).
+
+    Each charge is taken from earnings of its own currency first. Only a shortfall is converted, from the other
+    currency's positive balance, at the typed bank rate (CAD per 1 USD). Two positive balances are two payments.
+    A shortfall that cannot be covered stays in its own currency. The rate is never shown as a statement line.
+    """
+    bal: dict[str, Decimal] = {}
+    for kind, cur, amount in lines:
+        bal[cur or "none"] = bal.get(cur or "none", Decimal("0")) + (amount if kind == "earning" else -amount)
+    conversions: list[dict] = []
+    if usd_cad_rate is not None and usd_cad_rate > 0 and "CAD" in bal and "USD" in bal:
+        for short, other in (("CAD", "USD"), ("USD", "CAD")):
+            if bal[short] < 0 < bal[other]:
+                need = -bal[short]
+                to_short = lambda x: money(x * usd_cad_rate) if other == "USD" else money(x / usd_cad_rate)
+                to_other = lambda x: money(x / usd_cad_rate) if other == "USD" else money(x * usd_cad_rate)
+                take_other = to_other(need)
+                if take_other <= bal[other]:
+                    covered = need
+                else:
+                    take_other = bal[other]
+                    covered = min(need, to_short(take_other))
+                bal[other] = money(bal[other] - take_other)
+                bal[short] = money(bal[short] + covered)
+                conversions.append({"from": other, "to": short, "from_amount": take_other, "to_amount": covered})
+    return {
+        "payout": {c: money(v) for c, v in bal.items() if v > 0},
+        "shortfall": {c: money(-v) for c, v in bal.items() if v < 0},
+        "conversions": conversions,
+    }

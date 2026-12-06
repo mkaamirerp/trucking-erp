@@ -6,6 +6,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal as D
 
 import pytest
+from decimal import Decimal
+from app.services import pay_calc
 
 from app.services.pay_calc import (
     Agreement,
@@ -149,3 +151,70 @@ def test_earnings_carry_the_agreement_currency() -> None:
     out = _build(Terms("DRIVER_INC", "CPM", cpm_loaded=D("1"), currency="USD"), miles=[_miles()])
     assert [x.currency for x in out.lines] == ["USD"]
     assert not any("currency is not recorded" in b for b in out.blockers)
+
+
+# ---- Company Commission, monthly agreement parts and settlement by currency (Payroll MASTER 3B, 3C, 3H) ----
+
+def _commission_terms(**over):
+    base = dict(worker_type=pay_calc.OWNER_OPERATOR, method="PERCENT_REVENUE", currency="CAD",
+                percent_paid=Decimal("0.93"), tolls_payer="oo")
+    return pay_calc.Terms(**{**base, **over})
+
+
+def _statement(terms, loads, tolls=(), fuel=()):
+    return pay_calc.build_statement(terms, trip_numbers=["DM1"], miles=[], hours=[], fuel=list(fuel), tolls=list(tolls),
+                                    commission_loads=loads, recurring=[])
+
+
+def test_commission_is_on_the_customer_rate_in_the_loads_own_currency():
+    out = _statement(_commission_terms(), [
+        pay_calc.CommissionLoad(1, "Nov-26-0001", "16481", "USD", Decimal("1300.00"), True),
+        pay_calc.CommissionLoad(2, "Nov-26-0002", None, "CAD", Decimal("1450.00"), True)])
+    got = {(x.currency, x.amount) for x in out.lines if x.kind == "earning"}
+    assert got == {("USD", Decimal("1209.00")), ("CAD", Decimal("1348.50"))}  # the approved HTML: 7% kept
+
+
+def test_commission_holds_uncleared_pod_and_missing_currency_without_blocking_the_rest():
+    out = _statement(_commission_terms(), [
+        pay_calc.CommissionLoad(1, "L1", None, "USD", Decimal("1000"), False),
+        pay_calc.CommissionLoad(2, "L2", None, None, Decimal("1000"), True),
+        pay_calc.CommissionLoad(3, "L3", None, "CAD", Decimal("1000"), True)])
+    assert [x.amount for x in out.lines] == [Decimal("930.00")]
+    assert any("POD not cleared" in b for b in out.blockers) and any("no customer rate or no currency" in b for b in out.blockers)
+
+
+def test_tolls_are_deducted_only_when_the_agreement_says_the_owner_pays():
+    toll = [pay_calc.Charge(9, "Toll NYSTA", Decimal("6.95"), "USD")]
+    assert [x.amount for x in _statement(_commission_terms(), [], toll).lines if x.kind == "deduction"] == [Decimal("6.95")]
+    assert not [x for x in _statement(_commission_terms(tolls_payer="company"), [], toll).lines if x.kind == "deduction"]
+    assert any("who pays tolls" in b for b in _statement(_commission_terms(tolls_payer=None), [], toll).blockers)
+
+
+def test_monthly_part_splits_by_pay_frequency_and_totals_exactly():
+    parts = [pay_calc.monthly_part(Decimal("1234.57"), "WEEKLY", i) for i in range(5)]
+    assert parts == [Decimal("308.64")] * 3 + [Decimal("308.65"), Decimal("0.00")]
+    assert [pay_calc.monthly_part(Decimal("150"), "BIWEEKLY", i) for i in range(3)] == [Decimal("75.00"), Decimal("75.00"), Decimal("0.00")]
+    assert pay_calc.monthly_part(Decimal("150"), "MONTHLY", 0) == Decimal("150.00")
+
+
+def test_settlement_matches_the_approved_html_example():
+    lines = [("earning", "USD", Decimal("1209.00")), ("earning", "CAD", Decimal("1348.50")),
+             ("deduction", "USD", Decimal("412.36")), ("deduction", "USD", Decimal("100.00")),
+             ("deduction", "USD", Decimal("3.00")), ("deduction", "USD", Decimal("48.75")),
+             ("deduction", "CAD", Decimal("45.00")), ("deduction", "CAD", Decimal("1420.00"))]
+    out = pay_calc.settle(lines, Decimal("1.3950"))
+    assert out["payout"] == {"USD": Decimal("561.38")} and out["shortfall"] == {}
+    assert out["conversions"] == [{"from": "USD", "to": "CAD", "from_amount": Decimal("83.51"), "to_amount": Decimal("116.50")}]
+
+
+def test_settlement_without_a_rate_or_with_two_positive_balances_never_converts():
+    lines = [("earning", "USD", Decimal("500")), ("earning", "CAD", Decimal("100")), ("deduction", "CAD", Decimal("160"))]
+    no_rate = pay_calc.settle(lines, None)
+    assert no_rate["shortfall"] == {"CAD": Decimal("60.00")} and no_rate["payout"] == {"USD": Decimal("500.00")} and not no_rate["conversions"]
+    two = pay_calc.settle([("earning", "USD", Decimal("5")), ("earning", "CAD", Decimal("7"))], Decimal("1.4"))
+    assert two["payout"] == {"USD": Decimal("5.00"), "CAD": Decimal("7.00")} and not two["conversions"]
+
+
+def test_shortfall_larger_than_the_other_balance_stays_in_its_currency():
+    out = pay_calc.settle([("earning", "USD", Decimal("10")), ("deduction", "CAD", Decimal("100"))], Decimal("1.4"))
+    assert out["shortfall"] == {"CAD": Decimal("86.00")} and out["payout"] == {}

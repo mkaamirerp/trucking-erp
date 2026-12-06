@@ -10,7 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.fuel import FuelSourceBatch, FuelTransaction
-from app.models.load import Load
+from app.models.load import Load, LoadStop
+from app.models.load_custody_event import LoadCustodyEvent
 from app.models.load_pod_evidence import LoadPodEvidence
 from app.models.pay import LoadPodReview, PayRun, PayStatement, PayStatementLine, TripMiles, WorkHours
 from app.models.payee import CompensationProfile, Payee
@@ -218,8 +219,41 @@ async def _owned_truck_matcher(db: AsyncSession, tenant_id: int, person_id: int)
     return by_unit, by_plate
 
 
+def _agreed_deductions(profile: CompensationProfile) -> dict[str, dict]:
+    """The agreement's deduction lines by key (who pays, amount, period), from the hiring terms."""
+    lines = (profile.agreed_terms or {}).get("deductions") or []
+    return {x.get("key"): x for x in lines if isinstance(x, dict)}
+
+
+async def _recurring_lines(db: AsyncSession, tenant_id: int, person_id: int, profile: CompensationProfile,
+                           run: PayRun, frequency: str, currency: str | None) -> list[pay_calc.Line]:
+    """Monthly agreement charges (parking, ELD) the owner-operator pays, split per Payroll MASTER 3C rule 2.
+
+    The agreement stores no currency per line; the pay currency is used. Insurance and escrow are not calculated yet.
+    """
+    out: list[pay_calc.Line] = []
+    month = run.period_end.year * 100 + run.period_end.month
+    earlier = (await db.scalar(select(func.count(PayStatement.id)).join(
+        PayRun, (PayRun.id == PayStatement.pay_run_id) & (PayRun.tenant_id == PayStatement.tenant_id))
+        .where(PayStatement.tenant_id == tenant_id, PayStatement.person_id == person_id, PayRun.voided_at.is_(None),
+               PayRun.id != run.id, func.extract("year", PayRun.period_end) == run.period_end.year,
+               func.extract("month", PayRun.period_end) == run.period_end.month))) or 0
+    for number, (key, label) in enumerate((("park", "Parking"), ("eld", "ELD")), start=1):
+        line = _agreed_deductions(profile).get(key)
+        if not line or line.get("payer") != "oo" or line.get("per") != "per month" or not line.get("amount"):
+            continue
+        part = pay_calc.monthly_part(Decimal(str(line["amount"])), frequency, earlier)
+        if part > 0:
+            out.append(pay_calc.Line(
+                "deduction", "agreement", profile.id * 10**10 + number * 10**8 + month * 10 + earlier,
+                f"{label} {line['amount']} per month, part {earlier + 1} of {pay_calc.PAYS_PER_MONTH[frequency]}",
+                None, None, part, currency))
+    return out
+
+
 async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date, period_end: date,
-                         actor: int | None, actor_label: str | None = None) -> int:
+                         actor: int | None, actor_label: str | None = None,
+                         bank_rate_usd_cad: Decimal | None = None) -> int:
     if period_end < period_start:
         raise _refuse(422, "BAD_PERIOD", "Period end is before period start")
     first = datetime.combine(period_start, time.min, tzinfo=timezone.utc)
@@ -236,7 +270,8 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
     cleared = await _pod_cleared_loads(db, tenant_id)
     load_numbers = dict((await db.execute(select(Load.id, Load.load_number).where(Load.tenant_id == tenant_id))).all())
 
-    run = PayRun(tenant_id=tenant_id, period_start=period_start, period_end=period_end, created_by=actor)
+    run = PayRun(tenant_id=tenant_id, period_start=period_start, period_end=period_end, created_by=actor,
+                 bank_rate_usd_cad=bank_rate_usd_cad)
     db.add(run)
     await db.flush()
     names = {
@@ -279,7 +314,9 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
         worker_type, method = _value(profile.worker_type_snapshot), _value(profile.gross_calc_type)
         terms = pay_calc.Terms(
             worker_type=worker_type, method=method, cpm_loaded=profile.cpm_loaded, cpm_empty=profile.cpm_empty,
-            hourly_rate=profile.hourly_rate, currency=profile.currency)
+            hourly_rate=profile.hourly_rate, currency=profile.currency,
+            percent_paid=profile.percent_rate if method == "PERCENT_REVENUE" else None,
+            tolls_payer=(_agreed_deductions(profile).get("tolls") or {}).get("payer"))
 
         fuel: list[pay_calc.Charge] = []
         tolls: list[pay_calc.Charge] = []
@@ -319,6 +356,22 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 elif (t.plate_number or "").strip().upper() in plates:
                     unlinked.append(f"Toll record #{t.id}: Fleet history does not show ownership on that date; not deducted.")
 
+        commission_loads: list[pay_calc.CommissionLoad] = []
+        recurring: list[pay_calc.Line] = []
+        if worker_type == pay_calc.OWNER_OPERATOR:
+            recurring = await _recurring_lines(db, tenant_id, person_id, profile, run,
+                                               _value(profile.settlement_frequency), profile.currency)
+        if worker_type == pay_calc.OWNER_OPERATOR and method == "PERCENT_REVENUE":
+            # A Load is paid to the Person whose Trip made its final delivery in this period, once.
+            delivered = (await db.scalars(select(LoadCustodyEvent.load_id).where(
+                LoadCustodyEvent.tenant_id == tenant_id, LoadCustodyEvent.event_type == "final_delivery",
+                LoadCustodyEvent.trip_id.in_(number)).order_by(LoadCustodyEvent.id))).all()
+            for load in (await db.scalars(select(Load).where(
+                    Load.tenant_id == tenant_id, Load.id.in_(set(delivered))).order_by(Load.id))).all():
+                if ("load_commission", load.id) not in applied:
+                    commission_loads.append(pay_calc.CommissionLoad(
+                        load.id, load.load_number, load.broker_load_reference, load.currency, load.customer_rate,
+                        load.id in cleared))
         result = pay_calc.build_statement(
             terms,
             trip_numbers=[t.trip_number for t in mine],
@@ -333,6 +386,8 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             ],
             fuel=fuel,
             tolls=tolls,
+            commission_loads=commission_loads,
+            recurring=recurring,
         )
         statement = PayStatement(
             tenant_id=tenant_id, pay_run_id=run.id, person_id=person_id, payee_id=payee.id,
@@ -344,6 +399,8 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),
                 "hourly_rate": None if profile.hourly_rate is None else str(profile.hourly_rate),
                 "effective_to": None if profile.effective_to is None else profile.effective_to.isoformat(),
+                "percent_paid": None if terms.percent_paid is None else str(terms.percent_paid),
+                "tolls_payer": terms.tolls_payer,
             },
             blockers=result.blockers + unlinked,
             settlement_status=result.settlement_status,
@@ -366,8 +423,22 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                  actor_label=actor_label,
                  context={"period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
                           "person_ids": sorted(st.person_id for st in statements), "statements": len(statements),
+                          "bank_rate_usd_cad": None if bank_rate_usd_cad is None else str(bank_rate_usd_cad),
                           "lines": int(line_count or 0)})
     return run.id
+
+
+async def _load_detail(db: AsyncSession, tenant_id: int, load_id: int) -> dict:
+    load = await db.scalar(select(Load).where(Load.tenant_id == tenant_id, Load.id == load_id))
+    stops = (await db.scalars(select(LoadStop).where(LoadStop.tenant_id == tenant_id, LoadStop.load_id == load_id)
+                              .order_by(LoadStop.sequence, LoadStop.id))).all()
+    return {
+        "id": load.id, "load_number": load.load_number, "broker_ref": load.broker_load_reference,
+        "currency": load.currency, "customer_rate": load.customer_rate, "broker_rate": load.rate,
+        "stops": [{"type": s.stop_type, "facility": s.facility_name, "city": s.city, "state": s.state_or_province,
+                   "date": (s.departed_at or s.arrived_at or s.scheduled_at), "appointment": s.appointment_date}
+                  for s in stops],
+    }
 
 
 async def _person_records(db: AsyncSession, tenant_id: int, person_id: int, run: PayRun) -> dict:
@@ -392,6 +463,13 @@ async def _person_records(db: AsyncSession, tenant_id: int, person_id: int, run:
                 (Decimal(int((h["ended_at"] - h["started_at"]).total_seconds())) / 3600 for h in work["hours"]),
                 Decimal("0"))),
             "pods": [{"load_id": p.load_id, "pod_id": p.id, "name": p.original_filename} for p in pods],
+            "truck_unit": (await db.scalar(select(Truck.unit_number).where(
+                Truck.tenant_id == tenant_id, Truck.id == t.truck_id))) if t.truck_id else None,
+            "trailer_id": t.trailer_id,
+            "loads_detail": [await _load_detail(db, tenant_id, x["id"]) for x in work["loads"]],
+            "miles_detail": [
+                {"id": m["id"], "load_id": m["load_id"], "movement": m["movement"], "miles": m["miles"],
+                 "origin": m["origin"], "destination": m["destination"]} for m in work["miles"]],
         })
 
     units = (await db.scalars(select(TruckUnitNumberHistory).where(TruckUnitNumberHistory.tenant_id == tenant_id))).all()
@@ -463,8 +541,11 @@ async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
             "records": await _person_records(db, tenant_id, statement.person_id, run),
             "totals": pay_calc.totals_by_currency([(x.kind, x.currency, x.amount) for x in lines]),
         })
+    for s in statements:  # payout by currency; converts only a shortfall, at the rate typed on this run (never recalculated)
+        s["settlement"] = pay_calc.settle([(x["kind"], x["currency"], x["amount"]) for x in s["lines"]], run.bank_rate_usd_cad)
     return {"id": run.id, "period_start": run.period_start, "period_end": run.period_end,
-            "voided": run.voided_at is not None, "status": "draft", "statements": statements}
+            "voided": run.voided_at is not None, "status": "draft", "bank_rate_usd_cad": run.bank_rate_usd_cad,
+            "statements": statements}
 
 
 async def void_pay_run(db: AsyncSession, tenant_id: int, run_id: int, *, actor: int | None = None,

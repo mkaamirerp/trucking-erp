@@ -51,6 +51,7 @@ class PodReviewBody(_Body):
 class PayRunBody(_Body):
     period_start: date
     period_end: date
+    bank_rate_usd_cad: Decimal | None = Field(default=None, gt=0, le=10, max_digits=10, decimal_places=6)
 
 
 def _actor(user: CurrentUser) -> dict:
