@@ -25,7 +25,7 @@ D = Decimal
 SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples")
 TODAY = datetime.now(timezone.utc).date()
 DAY = TODAY.isoformat()
-ALEX, MARCUS, SOFIA = 130, 132, 134           # Persons (driver is a role, GR-6): employee hourly, employee per mile, owner-operator on commission
+ALEX, MARCUS, SOFIA, ARJUN = 130, 132, 134, 136           # Persons (driver is a role, GR-6): employee hourly, employee per mile, owner-operator on commission
 TRUCK_CO_A, TRUCK_CO_B = 11, 11
 TRAILER_A, TRAILER_B, TRAILER_C = 1, 2, 1
 BANK_RATE = D("1.3950")   # typed on the pay run (CAD per 1 USD); an exercise value
@@ -69,8 +69,10 @@ FILLS = [  # unit, product, qty, retail per unit, billed, currency, site, city, 
     ("301", "TA", "372.0000", "1.8990", "633.20", "CAD", "BVD LONDON", "London", "ON"),
     ("301", "TA", "96.2000", "4.0990", "381.60", "USD", "BVD BUFFALO", "Buffalo", "NY"),
     ("301", "DF", "5.0000", "4.7890", "23.20", "USD", "BVD BUFFALO", "Buffalo", "NY"),
+    ("101", "DF", "100.0000", "4.0000", "400.00", "USD", "BVD BUFFALO", "Buffalo", "NY"),   # company truck, Driver Inc charged
     ("101", "TA", "140.0000", "1.8990", "251.30", "CAD", "BVD NIAGARA", "Niagara Falls", "ON"),   # company truck: never a deduction
 ]
+TOLLS_CO = [("NYSTA", "50.00", "USD")]   # on company truck 101
 TOLLS = [("NYSTA", "6.95", "USD"), ("NYSTA", "11.40", "USD"), ("Peace Bridge", "4.50", "USD"), ("407 ETR", "18.25", "CAD")]
 
 
@@ -78,15 +80,18 @@ def setup():
     print("\n== SETUP (direct Demo edits, owner-permitted) ==")
     # Earlier chain records of today move to yesterday so this run's period holds only this exercise.
     sql("update trips set completed_at = completed_at - interval '1 day', assigned_at = assigned_at - interval '1 day' "
-        "where id between 38 and 44 and completed_at::date = current_date")
+        "where id between 38 and 47 and completed_at::date = current_date")
     sql("update work_hours set started_at = started_at - interval '1 day', ended_at = ended_at - interval '1 day' "
         "where started_at::date = current_date")
     sql("update fuel_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
         "where provider_transaction_identity like 'DPC%' and transaction_date = current_date")
     sql("update toll_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
         "where provider_transaction_id like 'DPT%' and transaction_date = current_date")
-    # Agreements: company pay currency (test value: the company currency is not yet confirmed, Payroll MASTER 3H).
-    sql("update compensation_profiles cp set currency = 'CAD' from payees p where p.id = cp.payee_id and p.person_id in (130,132,134) and cp.currency is null")
+    # Driver Inc agreement: in force from the period start, tolls and ELD agreed (fixed CAD 35 a month, not the supplier's cost)
+    sql("update compensation_profiles cp set effective_from = '2026-12-01', agreed_terms = jsonb_set(agreed_terms, '{deductions}', "
+        "'[{\"key\":\"eld\",\"per\":\"per month\",\"mode\":null,\"payer\":\"oo\",\"amount\":\"35\",\"due_day\":null,\"due_date\":null},"
+        "{\"key\":\"tolls\",\"per\":null,\"mode\":null,\"payer\":\"oo\",\"amount\":null,\"due_day\":null,\"due_date\":null}]'::jsonb) "
+        "from payees p where p.id = cp.payee_id and p.person_id = 136")
     # The owner-operator's own truck, through the Fleet API (ownership history is written by Fleet).
     if not sql("select id from trucks where owner_person_id = 134"):
         a.step("create Sofia's truck", "POST", "/trucks", {
@@ -94,6 +99,7 @@ def setup():
             "make": "Freightliner", "model": "Cascadia", "plate_number": "CJKP482", "plate_region": "ON", "status": "active"})
     truck = int(sql("select id from trucks where owner_person_id = 134 order by id desc limit 1"))
     plate = sql(f"select plate_number from trucks where id = {truck}")
+    plate101 = sql("select plate_number from trucks where id = 11")
     tag = datetime.now().strftime("%m%d%H%M%S")
     order = int(sql("select coalesce(max(source_row_order),0) from fuel_transactions where batch_id=21"))
     for i, (unit, prod, qty, retail, billed, cur, site, city, st) in enumerate(FILLS, 1):
@@ -101,18 +107,18 @@ def setup():
             transaction_datetime_source,transaction_timezone_source,transaction_date,transaction_datetime,unit_number_snapshot,product,quantity,
             quantity_unit,retail_amount,total_amount,currency,merchant_site,city,province_state,country,review_status,parsed_row_role,provider_raw)
             select tenant_id,batch_id,'DPC{tag}-{i}-{prod}',{order + i},source_vendor,provider_event_type,
-            '{DAY} 0{5 + i}:15:00',transaction_timezone_source,date '{DAY}',timestamp with time zone '{DAY} 0{5 + i}:15:00+00','{unit}','{prod}',{qty},
+            '{DAY} {5 + i:02d}:15:00',transaction_timezone_source,date '{DAY}',timestamp with time zone '{DAY} {5 + i:02d}:15:00+00','{unit}','{prod}',{qty},
             quantity_unit,{retail},{billed},'{cur}','{site}','{city}','{st}',country,'CONFIRMED','TRANSACTION','{{}}'::jsonb
             from fuel_transactions where id=70""")
     order = int(sql("select coalesce(max(source_row_order),0) from toll_transactions where batch_id=7"))
-    for i, (agency, amount, cur) in enumerate(TOLLS, 1):
+    for i, (agency, amount, cur, unit) in enumerate([(*x, '301') for x in TOLLS] + [(*x, '101') for x in TOLLS_CO], 1):
         sql(f"""insert into toll_transactions (tenant_id,batch_id,provider_transaction_id,source_row_order,transaction_datetime_source,transaction_date,
             transaction_datetime,truck_id,unit_number_snapshot,toll_agency_code,toll_agency_name,amount,currency,transaction_type,read_type,plate_number,
             plate_state,provider_raw)
-            select tenant_id,batch_id,'DPT{tag}-{i}',{order + i},'{DAY} 1{i}:05:00',date '{DAY}',timestamp with time zone '{DAY} 1{i}:05:00+00',{truck},
-            '301','{agency[:5].upper()}','{agency}',{amount},'{cur}',transaction_type,read_type,'{plate}',plate_state,'{{}}'::jsonb
+            select tenant_id,batch_id,'DPT{tag}-{i}',{order + i},'{DAY} 1{i}:05:00',date '{DAY}',timestamp with time zone '{DAY} 1{i}:05:00+00',{truck if unit == '301' else 11},
+            '{unit}','{agency[:5].upper()}','{agency}',{amount},'{cur}',transaction_type,read_type,'{plate if unit == '301' else plate101}',plate_state,'{{}}'::jsonb
             from toll_transactions where id=31""")
-    print(f"truck {truck} (unit 301, plate {plate}); fuel rows {len(FILLS)}; toll rows {len(TOLLS)}")
+    print(f"truck {truck} (unit 301, plate {plate}); fuel rows {len(FILLS)}; toll rows {len(TOLLS) + len(TOLLS_CO)}")
     return truck
 
 
@@ -146,6 +152,12 @@ def dispatch(truck):
     miles(t2["id"], l2["id"], "loaded", D("310.0"), "Mississauga, ON", "Buffalo, NY")
     miles(t2["id"], None, "empty", D("85.0"), "Buffalo, NY", "Hamilton, ON")
     a.step("complete trip (per mile)", "POST", f"/trips/{t2['id']}/complete", {})
+    # 2b. Driver Inc on a company truck: per mile, charged fuel and tolls in company currency, fixed ELD charge
+    l5 = a.new_load(f"DPC-{stamp}05", "USD", "2900.00", "2600.00", T, AL, "Canned vegetables")
+    t5 = a.new_trip([l5["id"]]); deliver(t5, l5, ARJUN, TRUCK_CO_A, TRAILER_B)
+    miles(t5["id"], l5["id"], "loaded", D("1400.0"), "Mississauga, ON", "Albany, NY")
+    miles(t5["id"], None, "empty", D("200.0"), "Albany, NY", "Hamilton, ON")
+    a.step("complete trip (driver inc)", "POST", f"/trips/{t5['id']}/complete", {})
     # 3. owner-operator on commission: one Trip, a USD Load and a CAD Load, POD cleared
     l3 = a.new_load(f"DPC-{stamp}03", "USD", "2600.00", "2300.00", T, AL, "Frozen bakery")
     l4 = a.new_load(f"DPC-{stamp}04", "CAD", "1700.00", "1500.00", AL, H, "Paper goods")
@@ -180,7 +192,10 @@ def expected():
     ded_usd = fuel_usd + money(toll_usd)
     bal_cad, bal_usd = net_cad - ded_cad, net_usd - ded_usd
     usd_taken = money(-bal_cad / BANK_RATE) if bal_cad < 0 else D("0")
+    arj_fuel = money(D("4.0000") * D("100.0")) * BANK_RATE + money(D("1.8990") * D("140.0"))
+    arj_ded = money(arj_fuel) + money(D("50.00") * BANK_RATE) + money(D("35") / 2)
     return {
+        ARJUN: {"earnings": {"CAD": money(D("1400.0") * D("0.68") + D("200.0") * D("0.55"))}, "deductions": {"CAD": arj_ded}},
         ALEX: {"earnings": {"CAD": money(D("8.5") * D("25.00"))}, "deductions": {}},
         MARCUS: {"earnings": {"CAD": money(D("310.0") * D("0.65") + D("85.0") * D("0.55"))}, "deductions": {}},
         SOFIA: {"earnings": {"USD": net_usd, "CAD": net_cad},
@@ -312,6 +327,6 @@ if __name__ == "__main__":
     for pid, e in exp.items():
         check_statement(run, pid, e)
     print()
-    for pid in (ALEX, MARCUS, SOFIA):
+    for pid in (ALEX, MARCUS, ARJUN, SOFIA):
         wireframe(next(s for s in run["statements"] if s["person_id"] == pid), run)
     a.finish(0)
