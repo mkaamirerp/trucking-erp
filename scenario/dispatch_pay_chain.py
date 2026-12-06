@@ -80,7 +80,7 @@ def setup():
     print("\n== SETUP (direct Demo edits, owner-permitted) ==")
     # Earlier chain records of today move to yesterday so this run's period holds only this exercise.
     sql("update trips set completed_at = completed_at - interval '1 day', assigned_at = assigned_at - interval '1 day' "
-        "where id between 38 and 47 and completed_at::date = current_date")
+        "where completed_at::date = current_date")
     sql("update work_hours set started_at = started_at - interval '1 day', ended_at = ended_at - interval '1 day' "
         "where started_at::date = current_date")
     sql("update fuel_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "

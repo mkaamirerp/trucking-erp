@@ -43,13 +43,13 @@ def _day(value) -> str:
     if not value:
         return ""
     try:
-        return date.fromisoformat(str(value)[:10]).strftime("%b %-d")
+        return (value if isinstance(value, date) else date.fromisoformat(str(value)[:10])).strftime("%b %-d")
     except ValueError:
         return ""
 
 
 def _period(start: str, end: str) -> str:
-    a, b = date.fromisoformat(start), date.fromisoformat(end)
+    a, b = (x if isinstance(x, date) else date.fromisoformat(str(x)) for x in (start, end))
     if a == b:
         return a.strftime("%b %-d, %Y")
     return f"{a.strftime('%b %-d')} \u2013 {b.strftime('%b %-d, %Y')}"
