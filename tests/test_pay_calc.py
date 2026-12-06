@@ -142,7 +142,7 @@ def test_driver_incorporated_is_never_treated_as_an_employee() -> None:
         WorkerType.EMPLOYEE, WorkerType.DRIVER_INC, WorkerType.OWNER_OPERATOR]
     out = _build(Terms("DRIVER_INC", "CPM", cpm_loaded=D("1"), cpm_empty=D("1"), currency="CAD"), miles=[_miles()],
                  fuel=[Charge(5, "Diesel", D("200"), "CAD", "NO_DISCOUNT")])
-    assert [x.kind for x in out.lines] == ["earning", "deduction"]  # Driver Inc is charged fuel in company currency (owner 2026-12-06)
+    assert [x.kind for x in out.lines] == ["earning"]  # Driver Inc./LLC has no deductions (mockup C, owner 2026-12-06)
     assert not any("source deductions" in b for b in out.blockers)
     assert out.settlement_status == "blocked"
 
@@ -225,16 +225,13 @@ def test_company_currency_is_the_currency_of_the_companys_country_and_nothing_el
     assert pay_calc.company_currency(None) is None and pay_calc.company_currency("MX") is None
 
 
-def test_driver_inc_statement_is_all_in_company_currency_with_conversion_inside_payroll():
+def test_driver_inc_has_no_deductions_of_any_kind():
     t = pay_calc.Terms(worker_type=pay_calc.DRIVER_INC, method="CPM", cpm_loaded=Decimal("0.60"), cpm_empty=Decimal("0.50"),
                        currency="CAD", tolls_payer="oo")
     fuel = [pay_calc.Charge(1, "DF fill", Decimal("400.00"), "USD", pay_calc.PUMP_PRICE_MODE)]
     toll = [pay_calc.Charge(2, "Toll NYSTA", Decimal("50.00"), "USD")]
     out = pay_calc.build_statement(t, trip_numbers=[], miles=[], hours=[], fuel=fuel, tolls=toll, bank_rate=Decimal("1.4000"))
-    got = [(x.source_module, x.amount, x.currency) for x in out.lines]
-    assert got == [("fuel_transaction", Decimal("560.00"), "CAD"), ("toll_transaction", Decimal("70.00"), "CAD")]
-    no_rate = pay_calc.build_statement(t, trip_numbers=[], miles=[], hours=[], fuel=fuel, tolls=[], bank_rate=None)
-    assert not no_rate.lines and any("cannot be converted" in b for b in no_rate.blockers)
+    assert not [x for x in out.lines if x.kind == "deduction"]
 
 
 def test_company_driver_has_no_fuel_toll_or_eld_deductions():

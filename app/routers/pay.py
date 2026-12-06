@@ -22,7 +22,7 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.pay import TripMiles, WorkHours
 from app.models.platform import PlatformTenant
 from app.services import pay_runs as service
-from app.services.pay_statement_view import render_statement_html
+from app.services.pay_statement_view import render_run_html, render_statement_html
 
 router = APIRouter(tags=["pay"], dependencies=[Depends(require_tenant_admin)])
 
@@ -132,6 +132,12 @@ async def post_pay_run(body: PayRunBody, tenant_id: int = Depends(require_tenant
 @router.get("/pay-runs/{run_id}")
 async def get_pay_run(run_id: int, tenant_id: int = Depends(require_tenant), db: AsyncSession = Depends(get_tenant_db)):
     return await service.get_pay_run(db, tenant_id, run_id)
+
+
+@router.get("/pay-runs/{run_id}/view", response_class=HTMLResponse)
+async def get_pay_run_view(run_id: int, tenant_id: int = Depends(require_tenant), db: AsyncSession = Depends(get_tenant_db)):
+    """The pay run page: draft warnings once, then the people; each opens that person's statement."""
+    return HTMLResponse(render_run_html(await service.get_pay_run(db, tenant_id, run_id)))
 
 
 @router.get("/pay-runs/{run_id}/statements/{statement_id}/view", response_class=HTMLResponse)

@@ -469,41 +469,11 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 elif (t.plate_number or "").strip().upper() in plates:
                     unlinked.append(f"Toll record #{t.id}: Fleet history does not show ownership on that date; not deducted.")
 
-        if worker_type == pay_calc.DRIVER_INC:
-            # Company trucks the Person drove: fuel and tolls on that truck within each Trip's dates (pump price; no OO pricing).
-            spans = []
-            for t in mine:
-                truck = await db.get(Truck, t.truck_id) if t.truck_id else None
-                if truck is not None and t.assigned_at is not None and t.completed_at is not None:
-                    spans.append(((truck.unit_number or "").strip().upper(), (truck.plate_number or "").strip().upper(),
-                                  _utc_date(t.assigned_at), _utc_date(t.completed_at)))
-            for f in (await db.scalars(select(FuelTransaction).where(
-                    FuelTransaction.tenant_id == tenant_id, FuelTransaction.parsed_row_role == "TRANSACTION",
-                    FuelTransaction.review_status == "CONFIRMED", FuelTransaction.transaction_date >= period_start,
-                    FuelTransaction.transaction_date <= period_end).order_by(FuelTransaction.id))).all():
-                if f.total_amount is None or not pay_calc.is_fuel_product(f.source_vendor, f.product) or ("fuel_transaction", f.id) in applied:
-                    continue
-                if any(u and (f.unit_number_snapshot or "").strip().upper() == u and a <= f.transaction_date <= b for u, _p, a, b in spans):
-                    amount, basis = pay_calc.pump_amount(f.total_amount, f.retail_amount, f.quantity)
-                    fuel.append(pay_calc.Charge(
-                        f.id, f"{f.product} {f.transaction_date} unit {f.unit_number_snapshot} ({basis})", amount, f.currency,
-                        pay_calc.PUMP_PRICE_MODE))
-            for t in (await db.scalars(select(TollTransaction).where(
-                    TollTransaction.tenant_id == tenant_id, TollTransaction.transaction_date >= period_start,
-                    TollTransaction.transaction_date <= period_end).order_by(TollTransaction.id))).all():
-                if ("toll_transaction", t.id) in applied:
-                    continue
-                if any((u and (t.unit_number_snapshot or "").strip().upper() == u) or (pl and (t.plate_number or "").strip().upper() == pl)
-                       for u, pl, a, b in spans if a <= t.transaction_date <= b):
-                    tolls.append(pay_calc.Charge(
-                        t.id, f"Toll {t.transaction_date} {t.toll_agency_name or t.toll_agency_code or ''}".strip(),
-                        t.amount, t.currency))
-
         commission_loads: list[pay_calc.CommissionLoad] = []
         recurring: list[pay_calc.Line] = []
         schedule = _schedule_of(profile)
         payday = pay_schedule.payday_for_period(schedule, period_end, company_country) if schedule else None
-        if worker_type in (pay_calc.OWNER_OPERATOR, pay_calc.DRIVER_INC):
+        if worker_type == pay_calc.OWNER_OPERATOR:
             recurring = await _recurring_lines(db, tenant_id, person_id, profile, payday, schedule, company_country,
                                                pay_currency, unlinked)
         if worker_type == pay_calc.OWNER_OPERATOR:
@@ -544,6 +514,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 "worker_type": worker_type, "method": method, "currency": pay_currency,
                 "currency_source": "company country" if pay_currency else None,
                 "effective_from": profile.effective_from.isoformat(),
+                "corporation": (profile.agreed_terms or {}).get("corporation_legal_name"),
                 "payday": None if payday is None else payday.isoformat(),
                 "cpm_loaded": None if profile.cpm_loaded is None else str(profile.cpm_loaded),
                 "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),
@@ -668,11 +639,11 @@ async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
     if run is None:
         raise _refuse(404, "PAY_RUN_NOT_FOUND", "Pay run not found")
     rows = (await db.execute(
-        select(PayStatement, Person.first_name, Person.last_name)
+        select(PayStatement, Person.first_name, Person.last_name, Person.employee_number)
         .join(Person, (Person.id == PayStatement.person_id) & (Person.tenant_id == PayStatement.tenant_id))
         .where(PayStatement.tenant_id == tenant_id, PayStatement.pay_run_id == run_id).order_by(PayStatement.id))).all()
     statements = []
-    for statement, first_name, last_name in rows:
+    for statement, first_name, last_name, employee_number in rows:
         lines = (await db.scalars(select(PayStatementLine).where(
             PayStatementLine.tenant_id == tenant_id, PayStatementLine.statement_id == statement.id)
             .order_by(PayStatementLine.kind.desc(), PayStatementLine.id))).all()
@@ -680,6 +651,7 @@ async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
             "id": statement.id,
             "person_id": statement.person_id,
             "name": f"{first_name} {last_name}",
+            "employee_number": employee_number,
             "terms": statement.terms,
             "settlement_status": statement.settlement_status,
             "settlement_reason": statement.settlement_reason,

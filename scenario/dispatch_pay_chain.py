@@ -25,7 +25,7 @@ D = Decimal
 SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples")
 TODAY = datetime.now(timezone.utc).date()
 DAY = TODAY.isoformat()
-ALEX, MARCUS, SOFIA, ARJUN = 130, 132, 134, 136           # Persons (driver is a role, GR-6): employee hourly, employee per mile, owner-operator on commission
+ALEX, MARCUS, SOFIA, ARJUN, BLAIR = 130, 132, 134, 136, 131           # Persons (driver is a role, GR-6): employee hourly, employee per mile, owner-operator on commission
 TRUCK_CO_A, TRUCK_CO_B = 11, 11
 TRAILER_A, TRAILER_B, TRAILER_C = 1, 2, 1
 PERIOD = ("2026-11-30", "2026-12-13")   # a real two-week pay period (Monday to Sunday); payday Fri Dec 18 with a 1-week hold
@@ -70,7 +70,9 @@ FILLS = [  # unit, product, qty, retail per unit, billed, currency, site, city, 
     ("301", "TA", "372.0000", "1.8990", "633.20", "CAD", "BVD LONDON", "London", "ON"),
     ("301", "TA", "96.2000", "4.0990", "381.60", "USD", "BVD BUFFALO", "Buffalo", "NY"),
     ("301", "DF", "5.0000", "4.7890", "23.20", "USD", "BVD BUFFALO", "Buffalo", "NY"),
-    ("101", "DF", "100.0000", "4.0000", "400.00", "USD", "BVD BUFFALO", "Buffalo", "NY"),   # company truck, Driver Inc charged
+    ("201", "DF", "25.0000", "4.0000", "100.00", "USD", "BVD BUFFALO", "Buffalo", "NY"),     # Blair's own truck, per-mile owner-operator
+    ("201", "TA", "200.0000", "1.9000", "380.00", "CAD", "BVD LONDON", "London", "ON"),
+    ("101", "DF", "100.0000", "4.0000", "400.00", "USD", "BVD BUFFALO", "Buffalo", "NY"),   # company truck: Driver Inc. has no deductions
     ("101", "TA", "140.0000", "1.8990", "251.30", "CAD", "BVD NIAGARA", "Niagara Falls", "ON"),   # company truck: never a deduction
 ]
 TOLLS_CO = [("NYSTA", "50.00", "USD")]   # on company truck 101
@@ -161,6 +163,12 @@ def dispatch(truck):
     miles(t5["id"], l5["id"], "loaded", D("1400.0"), "Mississauga, ON", "Albany, NY")
     miles(t5["id"], None, "empty", D("200.0"), "Albany, NY", "Hamilton, ON")
     a.step("complete trip (driver inc)", "POST", f"/trips/{t5['id']}/complete", {})
+    # 2c. owner-operator per mile on his own truck: paid in company currency, charged fuel in both currencies
+    l6 = a.new_load(f"DPC-{stamp}06", "USD", "2100.00", "1850.00", H, B, "Roofing shingles")
+    t6 = a.new_trip([l6["id"]]); deliver(t6, l6, BLAIR, 12, TRAILER_A)
+    miles(t6["id"], l6["id"], "loaded", D("380.0"), "Hamilton, ON", "Buffalo, NY")
+    miles(t6["id"], None, "empty", D("40.0"), "Buffalo, NY", "Mississauga, ON")
+    a.step("complete trip (owner-operator per mile)", "POST", f"/trips/{t6['id']}/complete", {})
     # 3. owner-operator on commission: one Trip, a USD Load and a CAD Load, POD cleared
     l3 = a.new_load(f"DPC-{stamp}03", "USD", "2600.00", "2300.00", T, AL, "Frozen bakery")
     l4 = a.new_load(f"DPC-{stamp}04", "CAD", "1700.00", "1500.00", AL, H, "Paper goods")
@@ -196,10 +204,13 @@ def expected():
     ded_usd = fuel_usd + money(toll_usd)
     bal_cad, bal_usd = net_cad - ded_cad, net_usd - ded_usd
     usd_taken = money(-bal_cad / BANK_RATE) if bal_cad < 0 else D("0")
-    arj_fuel = money(D("4.0000") * D("100.0")) * BANK_RATE + money(D("1.8990") * D("140.0"))
-    arj_ded = money(arj_fuel) + money(D("50.00") * BANK_RATE) + money(D("35") / 2) + money(D("200") / 2)   # ELD part 1 of 2; escrow (Arjun's agreement: 200 per month, total 2000) part 1 of 2
+    blair_earn = money(D("380.0") * D("1.50") + D("40.0") * D("1.20"))
+    blair_cad, blair_usd = money(D("1.9000") * D("200.0")), money(D("4.0000") * D("25.0"))
+    blair_conv = money(blair_usd * BANK_RATE)   # the USD fuel has no USD earnings: CAD covers it at the typed rate
     return {
-        ARJUN: {"earnings": {"CAD": money(D("1400.0") * D("0.68") + D("200.0") * D("0.55"))}, "deductions": {"CAD": arj_ded}},
+        ARJUN: {"earnings": {"CAD": money(D("1400.0") * D("0.68") + D("200.0") * D("0.55"))}, "deductions": {}},
+        BLAIR: {"earnings": {"CAD": blair_earn}, "deductions": {"CAD": blair_cad, "USD": blair_usd},
+                "payout": {"CAD": money(blair_earn - blair_cad - blair_conv)}, "usd_taken": blair_conv},
         ALEX: {"earnings": {"CAD": money(D("8.5") * D("25.00"))}, "deductions": {}},
         MARCUS: {"earnings": {"CAD": money(D("310.0") * D("0.65") + D("85.0") * D("0.55"))}, "deductions": {}},
         SOFIA: {"earnings": {"USD": net_usd, "CAD": net_cad},
@@ -333,6 +344,6 @@ if __name__ == "__main__":
     for pid, e in exp.items():
         check_statement(run, pid, e)
     print()
-    for pid in (ALEX, MARCUS, ARJUN, SOFIA):
+    for pid in (ALEX, MARCUS, ARJUN, BLAIR, SOFIA):
         wireframe(next(s for s in run["statements"] if s["person_id"] == pid), run)
     a.finish(0)

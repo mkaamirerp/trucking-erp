@@ -260,19 +260,8 @@ def build_statement(
             # payer "company": a company expense, no deduction and nothing to report
         out.lines.extend(recurring or [])
     elif terms.worker_type == DRIVER_INC:
-        # Everything on a Driver Inc. statement is in the company currency (owner 2026-12-06). A charge in another
-        # currency is converted here, at the rate typed on the pay run, and shown in both currencies.
-        for f in fuel:
-            if f.pricing_mode != PUMP_PRICE_MODE:
-                out.blockers.append(f"{f.description}: fuel option {f.pricing_mode or 'not recorded'} is not calculated; not deducted.")
-            else:
-                _convert_charge(out, terms, "fuel_transaction", f, bank_rate)
-        for t in tolls:
-            if terms.tolls_payer == "oo":  # the Person pays tolls under the agreement
-                _convert_charge(out, terms, "toll_transaction", t, bank_rate)
-            elif terms.tolls_payer is None:
-                out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded; not deducted.")
-        out.lines.extend(recurring or [])
+        # Driver Inc./LLC: no deductions of any kind (approved statement mockup C, owner 2026-12-06).
+        pass
     elif terms.worker_type == EMPLOYEE:
         # Company drivers carry no fuel, toll or ELD deduction (owner 2026-12-06).
         out.blockers.append("Employee source deductions (CPP, EI, tax) and vacation pay are not calculated.")
