@@ -64,6 +64,24 @@ def finish(code=0):
     sys.exit(code)
 
 
+SESSION = os.path.expanduser("~/f01/demo_api_session.json")
+
+
+def login():
+    """Reuse the saved session (refresh it if the access token expired); sign in only when neither works.
+    Repeated sign-ins trip the workspace's sign-in throttle, so scripts must not sign in on every run."""
+    if os.path.exists(SESSION):
+        cookies.update(json.load(open(SESSION)))
+        if call("GET", "/auth/me")[0] == 200 or (call("POST", "/auth/refresh", {})[0] == 200 and call("GET", "/auth/me")[0] == 200):
+            json.dump(cookies, open(SESSION, "w")); os.chmod(SESSION, 0o600)
+            print("PASS session reused")
+            return
+        cookies.clear()
+    c = json.load(open(os.path.expanduser("~/f01/demo_admin.json")))
+    step("login", "POST", "/auth/login", {"email": c["email"], "password": c["password"]})
+    json.dump(cookies, open(SESSION, "w")); os.chmod(SESSION, 0o600)
+
+
 def new_load(ref, currency, rate, customer_rate, origin, dest, commodity):
     d = (datetime.now() + timedelta(days=1)).date().isoformat()
     body = {
