@@ -20,6 +20,7 @@ table{width:100%;border-collapse:collapse;table-layout:fixed}
 td,th{padding:4px;border-bottom:0.5px solid #24364f;text-align:left;font-weight:400}
 th{color:#8ea3bf;font-size:11px}.r{text-align:right}.neg{color:#f09595}.lk{color:#85b7eb}.cv{background:#2a2410}
 .cur{font-size:11px;padding:1px 6px;border-radius:5px;background:#24364f;color:#b5d4f4}
+button{background:transparent;color:#dbe4f0;border:0.5px solid #3b5272;font-size:12px;padding:5px 10px;border-radius:6px}
 """
 
 _Q = Decimal("0.01")
@@ -174,7 +175,8 @@ def _earnings_commission(statement: dict, currencies: list[str]) -> tuple[str, d
 
     def row(label, value, cls="", bold=False):
         w = ' style="font-weight:500"' if bold else ""
-        return f"<tr><td{w}>{label}</td>" + "".join(f'<td class="r {cls}"{w}>{value(c)}</td>' for c in currencies) + "</tr>"
+        return f"<tr><td{w}>{label}</td>" + "".join(
+            f'<td class="r {cls}"{w}>{value(c) if gross[c] else ""}</td>' for c in currencies) + "</tr>"
 
     html = ('<div class="h">2 \u00b7 Gross, commission and net</div><div class="c"><table>' + _heads("", currencies)
             + row("Gross", lambda c: _m(gross[c]))
@@ -211,7 +213,7 @@ def _earnings_simple(statement: dict, currency: str) -> tuple[str, dict]:
 
 
 _SOURCE = {"fuel_transaction": ("Fuel", "Fuel card"), "toll_transaction": ("Tolls", "Tolls"), "agreement": ("", "Agreement"),
-           "escrow": ("Escrow", "Agreement"), "carry_forward": ("Balance carried forward", "Earlier statement")}
+           "escrow": ("Escrow", "Agreement"), "carry_forward": ("Carried forward", "Earlier statement")}
 
 
 def _deductions(statement: dict, currencies: list[str], number: int) -> tuple[str, dict]:
@@ -226,26 +228,36 @@ def _deductions(statement: dict, currencies: list[str], number: int) -> tuple[st
         g["amount"] += _d(line["amount"])
         g["n"] += 1
         g["days"] += re.findall(r"\d{4}-\d{2}-\d{2}", line["description"])[:1]
-    rows, totals = [], {c: Decimal(0) for c in currencies}
+    entries = []
     for (module, item, cur), g in groups.items():
         src = _SOURCE[module][1]
         if module in ("fuel_transaction", "toll_transaction"):
             src += f"{_DOT}{g['n']} txn{'s' if g['n'] != 1 else ''}" + (f"{_DOT}{_range(g['days'])}" if g["days"] else "")
-        cells = "".join(_td(_neg(g["amount"]), "r neg") if c == cur else _td("") for c in currencies)
-        rows.append(f"<tr>{_td(item)}{_td(escape(src), 'lk')}{cells}</tr>")
-        totals[cur] += g["amount"]
+        elif module == "agreement":
+            src += f"{_DOT}monthly"
+        entries.append({"item": item, "src": src, "cur": cur, "full": g["amount"], "shown": g["amount"]})
+    totals = {c: Decimal(0) for c in currencies}
+    covers = []
+    # A balance covered from the other currency reduces that currency's last charges, as in the approved design.
     for cv in statement["settlement"]["conversions"]:
-        cells = ""
-        for c in currencies:
-            if c == cv["from"]:
-                cells += _td(_neg(cv["from_amount"]), "r neg")
-                totals[c] += _d(cv["from_amount"])
-            elif c == cv["to"]:
-                cells += _td(_m(cv["to_amount"]), "r")
-                totals[c] -= _d(cv["to_amount"])
-            else:
-                cells += _td("")
-        rows.append(f'<tr class="cv"><td colspan="2"><span style="color:#fac775">{cv["to"]} charges covered from {cv["from"]}</span>'
+        left, label = _d(cv["to_amount"]), None
+        for e in reversed([x for x in entries if x["cur"] == cv["to"]]):
+            take = min(e["shown"], left)
+            if take > 0:
+                e["shown"] -= take
+                left -= take
+                label = label or e["item"]
+        covers.append((label or "Charges", cv))
+    rows = []
+    for e in entries:
+        item = e["item"] if e["shown"] == e["full"] else f"{e['item']}{_DOT}{e['cur']} {_m(e['full'])}"
+        cells = "".join(_td(_neg(e["shown"]) if e["shown"] else "", "r neg") if c == e["cur"] else _td("") for c in currencies)
+        rows.append(f"<tr>{_td(item)}{_td(escape(e['src']), 'lk')}{cells}</tr>")
+        totals[e["cur"]] += e["shown"]
+    for label, cv in covers:
+        cells = "".join(_td(_neg(cv["from_amount"]), "r neg") if c == cv["from"] else _td("") for c in currencies)
+        totals[cv["from"]] += _d(cv["from_amount"])
+        rows.append(f'<tr class="cv"><td colspan="2"><span style="color:#fac775">{label} balance from {cv["from"]}</span>'
                     f'{_DOT}{cv["to"]} {_m(cv["to_amount"])} = {cv["from"]} {_m(cv["from_amount"])}</td>{cells}</tr>')
     rows.append('<tr><td colspan="2" style="font-weight:500">Total deductions</td>' + "".join(
         f'<td class="r neg" style="font-weight:500">{_neg(totals[c])}</td>' for c in currencies) + "</tr>")
@@ -280,7 +292,7 @@ def render_statement_html(statement: dict, run: dict) -> str:
     terms = statement["terms"]
     wt = terms["worker_type"]
     commission = terms["method"] == "PERCENT_REVENUE"
-    miles_shown = any(t["miles_detail"] for t in statement["records"]["trips"])
+    miles_shown = commission or any(t["miles_detail"] for t in statement["records"]["trips"])
     dual = commission or wt == "OWNER_OPERATOR"
     currencies = _currencies(statement, terms.get("currency")) if dual else [terms.get("currency") or "CAD"]
     has_charges = wt != "EMPLOYEE" and any(x["kind"] == "deduction" for x in statement["lines"])  # employees carry none
@@ -289,12 +301,14 @@ def render_statement_html(statement: dict, run: dict) -> str:
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><div>'
         f'<span style="font-size:15px;font-weight:500">Pay statement ST-{statement["id"]:04d}</span>'
         '<span style="margin-left:8px;background:#633806;color:#fac775;font-size:11px;padding:2px 8px;border-radius:6px">Draft</span>'
-        "</div></div>",
+        "</div>"
+        '<div style="display:flex;gap:6px"><button onclick="window.print()">PDF</button>'
+        '<button disabled title="Approval is not built yet" style="background:#378add;border-color:#378add;color:#fff;opacity:.5">Approve</button></div></div>'
         '<div class="c" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'
         f'<div><div class="l">Pay to</div>{escape(statement["name"])}</div>'
         f'<div><div class="l">Agreement</div>{escape(_agreement(terms))}</div>'
         f'<div><div class="l">Period</div>{_period(run["period_start"], run["period_end"])}</div>'
-        + (f'<div><div class="l">Payday</div>{_payday(terms["payday"])}</div>' if terms.get("payday") else "") + "</div>",
+        + f'<div><div class="l">Payday</div>{_payday(terms["payday"]) if terms.get("payday") else "Not scheduled yet"}</div></div>',
         '<div class="h">1 \u00b7 Trips</div>' + _trip_cards(statement, commission, miles_shown),
     ]
     html, net = _earnings_commission(statement, currencies) if commission else _earnings_simple(statement, currencies[0])
@@ -309,11 +323,8 @@ def render_statement_html(statement: dict, run: dict) -> str:
     notes = [b for b in statement["blockers"] if not b.startswith(_GENERIC)]
     if wt == "OWNER_OPERATOR":
         notes.append("Payment is on hold until the company's receipt of the customer's payment is recorded.")
-    if notes:
-        parts.append('<div class="c"><div class="l" style="margin-bottom:4px">Notes</div>'
-                     + "".join(f"<div>{escape(n)}</div>" for n in notes) + "</div>")
     taxes = "Payroll taxes, CPP/EI and vacation pay are not part of this draft. " if wt == "EMPLOYEE" else ""
-    parts.append('<div style="color:#8ea3bf;font-size:11px">' + taxes + "Read-only. Fix at the source; a draft picks up the change. "
+    parts.append('<div style="color:#8ea3bf;font-size:11px">' + taxes + "".join(escape(n) + " " for n in notes) + "Read-only. Fix at the source; a draft picks up the change. "
                  "Once approved, the statement is locked and later fixes go on the next statement.</div>")
     return ('<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Pay statement '
             f'ST-{statement["id"]:04d}</title><style>{_CSS}</style></head><body><div class="tx">' + "".join(parts) + "</div></body></html>")

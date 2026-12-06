@@ -31,5 +31,5 @@ def test_commission_statement_has_currency_columns_commission_and_covered_balanc
     ]
     cv = {"from": "USD", "to": "CAD", "from_amount": 52.15, "to_amount": 72.75}
     html = render_statement_html(_statement("OWNER_OPERATOR", "PERCENT_REVENUE", lines, [cv], {"USD": 1156.85}), RUN)
-    for text in ("Company commission 7%", "−91.00", "−101.50", "CAD charges covered from USD", "1,156.85", "Broker # 16481"):
+    for text in ("Company commission 7%", "−91.00", "−101.50", "balance from USD", "1,156.85", "Broker # 16481"):
         assert text in html
