@@ -3782,6 +3782,37 @@ export async function uploadPersonApplicationDocument(params: {
   return handle<PersonApplication>(res);
 }
 
+/** Owner-Operator applicant: read a registration with the Asset AI reader (invite-token scoped; suggestions only). */
+export async function readApplicantRegistration(params: { onboardingToken: string; kind: "truck" | "trailer"; file: File }) {
+  const form = new FormData();
+  form.append("kind", params.kind);
+  form.append("file", params.file);
+  const res = await fetchWithTenant(
+    `${API_BASE}/application-onboarding/applicant/application/registration-read?token=${encodeURIComponent(params.onboardingToken)}`,
+    { method: "POST", body: form },
+  );
+  return handle<RegistrationReadResult>(res);
+}
+
+export type ApplicationEquipment = {
+  application_id: number;
+  person_id: number;
+  first_name: string;
+  last_name: string;
+  company_name: string | null;
+  truck: {
+    year: string | null; make: string | null; model: string | null;
+    odometer_entered: string | null; odometer_unit_entered: string | null; current_odometer_km: number | null;
+  };
+  trailer: { year: string | null; make: string | null; model: string | null } | null;
+  document_slots: string[];
+};
+/** Approved Owner-Operator applications' submitted equipment (read-only prefill source for the Assets create forms). */
+export async function listApplicationEquipment() {
+  const res = await fetchWithTenant(`${API_BASE}/trucks/application-equipment`);
+  return handle<ApplicationEquipment[]>(res);
+}
+
 export type InviteCheckPerson = {
   id: number;
   name: string;

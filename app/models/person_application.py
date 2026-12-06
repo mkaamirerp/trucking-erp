@@ -38,8 +38,9 @@ APPLICATION_TYPES = frozenset(
 JOB_ROLE_CODES = frozenset(
     {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER", "DIRECTOR"}
 )
-# Application types that exist but must not be sent to live applicants yet (their form is not built).
-APPLICATION_TYPES_INVITE_BLOCKED = frozenset({"OWNER_OPERATOR"})
+# Application types that use the driving application (licence parser, driver checks, driver documents).
+# OWNER_OPERATOR requests the DRIVER role and reuses that application (owner 2026-12-07).
+DRIVING_APPLICATION_TYPES = frozenset({"DRIVER", "OWNER_OPERATOR"})
 
 
 class PersonApplication(Base):

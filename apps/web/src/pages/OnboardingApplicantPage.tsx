@@ -7,6 +7,7 @@ import {
   buildApplicantApplicationEventsUrl,
   uploadPersonApplicationDlFile,
   uploadPersonApplicationDocument,
+  readApplicantRegistration,
   submitPersonApplication,
   savePersonApplicationIntake,
   resetPersonApplicationDraft,
@@ -64,7 +65,9 @@ const EMPTY_FORM = {
   sex: "", height: "",
   years_experience: "", total_miles: "",
   equipment_types: "", accidents_last_3_years: "", violations_last_3_years: "",
-  dot_medical_card_expiry: "", driver_pay_type: "", corporation_legal_name: "", business_number: "", hst_number: "", emergency_contact_name: "",
+  dot_medical_card_expiry: "", driver_pay_type: "", corporation_legal_name: "", business_number: "", hst_number: "",
+  equipment_truck_year: "", equipment_truck_make: "", equipment_truck_model: "", equipment_truck_odometer: "", equipment_truck_odometer_unit: "",
+  equipment_supplies_trailer: "", equipment_trailer_year: "", equipment_trailer_make: "", equipment_trailer_model: "", emergency_contact_name: "",
   emergency_contact_relationship: "", emergency_contact_phone: "",
 };
 
@@ -382,6 +385,9 @@ export default function OnboardingApplicantPage() {
   // Step 4 local state
   const [docUploaded, setDocUploaded] = useState<Record<string, string>>({});
   const [docUploading, setDocUploading] = useState<string | null>(null);
+  const [eqBusy, setEqBusy] = useState<string | null>(null);
+  const [eqNote, setEqNote] = useState<Record<string, string>>({});
+  const isOO = app?.application_type === "OWNER_OPERATOR";
   const [agree1, setAgree1] = useState(false);
   const [agree2, setAgree2] = useState(false);
   const [agree3, setAgree3] = useState(false);
@@ -737,6 +743,106 @@ export default function OnboardingApplicantPage() {
     return (form.ssn || "").replace(/\D/g, "").length === 9;
   }
 
+  /** Owner-Operator track: first thing still needed in the company and equipment answers (mirrors the server check). */
+  function ooMissing(): string | null {
+    if (!isOO) return null;
+    const t = (s: string) => (s || "").trim();
+    const yearOk = (s: string) => /^\d{4}$/.test(t(s)) && Number(t(s)) >= 1950 && Number(t(s)) <= new Date().getFullYear() + 1;
+    if (!t(form.corporation_legal_name)) return "Company legal name";
+    if (!t(form.equipment_truck_make)) return "Truck make";
+    if (!t(form.equipment_truck_model)) return "Truck model";
+    if (!yearOk(form.equipment_truck_year)) return "Truck year (four digits)";
+    if (!t(form.equipment_truck_odometer) || Number.isNaN(Number(t(form.equipment_truck_odometer))) || !["km", "mi"].includes(t(form.equipment_truck_odometer_unit))) return "Truck mileage and KM/Miles";
+    if (!["yes", "no"].includes(t(form.equipment_supplies_trailer))) return "Whether you are supplying a trailer";
+    if (t(form.equipment_supplies_trailer) === "yes") {
+      if (!t(form.equipment_trailer_make) || !t(form.equipment_trailer_model)) return "Trailer make and model";
+      if (!yearOk(form.equipment_trailer_year)) return "Trailer year (four digits)";
+    }
+    return null;
+  }
+
+  /** Optional registration upload: the Asset AI reader fills empty year/make/model; the file is kept with the application. */
+  function renderRegistrationRead(kind: "truck" | "trailer") {
+    const slot = `${kind}_registration`;
+    const busy = eqBusy === slot;
+    const setBusy = (b: boolean) => setEqBusy(b ? slot : null);
+    const note = eqNote[slot] ?? null;
+    const setNote = (n: string | null) => setEqNote(m => ({ ...m, [slot]: n ?? "" }));
+    return (
+      <div className="rounded-xl border border-gray-700 bg-gray-800/60 p-3 text-xs text-gray-300">
+        <div className="font-semibold text-white mb-1">{kind === "truck" ? "Truck" : "Trailer"} registration (optional)</div>
+        <div className="mb-2 text-gray-400">Upload it and we will read the year, make and model for you. Check what we fill in; you can always type the details yourself.</div>
+        <label className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer ${docUploaded[slot] ? "border-green-500/40 text-green-400" : "border-gray-600 text-gray-300 hover:border-orange-500"} ${busy ? "opacity-70 pointer-events-none" : ""}`}>
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="sr-only" aria-label={`${kind} registration file`}
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f || !app) return;
+              setBusy(true); setNote(null); setError(null);
+              try {
+                const updated = await uploadPersonApplicationDocument({ appId: app.id, onboardingToken: token, docType: slot, file: f });
+                setApp(updated);
+                setDocUploaded(d => ({ ...d, [slot]: f.name }));
+                try {
+                  const r = await readApplicantRegistration({ onboardingToken: token, kind, file: f });
+                  if (r.status === "ok") {
+                    const filled: string[] = [];
+                    setForm(prev => {
+                      const next: Record<string, string> = { ...prev };
+                      for (const k of ["year", "make", "model"] as const) {
+                        const key = `equipment_${kind}_${k}`;
+                        const v = r.suggestions?.[k];
+                        if (v && !String(next[key] ?? "").trim()) { next[key] = String(v); filled.push(k); }
+                      }
+                      return next as typeof prev;
+                    });
+                    setNote("Registration saved. Please check the details we filled in.");
+                  } else {
+                    setNote(r.message ?? "Registration saved. We could not read it, please type the details.");
+                  }
+                } catch {
+                  setNote("Registration saved. We could not read it, please type the details.");
+                }
+              } catch (err: any) {
+                setError(err?.message || "Upload failed");
+              } finally {
+                setBusy(false);
+                e.target.value = "";
+              }
+            }} />
+          {busy ? "Reading…" : docUploaded[slot] ? `✓ ${docUploaded[slot].substring(0, 24)}` : "📎 Upload registration"}
+        </label>
+        {note && <div className="mt-2 text-amber-400" role="status">{note}</div>}
+      </div>
+    );
+  }
+
+  function renderDocUpload(label: string, slot: string) {
+    return (
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-700 bg-gray-800/60 px-3 py-2 text-xs text-gray-300">
+        <span>{label}</span>
+        <label className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 font-medium cursor-pointer ${docUploaded[slot] ? "border-green-500/40 text-green-400" : "border-gray-600 text-gray-300 hover:border-orange-500"} ${docUploading === slot ? "opacity-70 pointer-events-none" : ""}`}>
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="sr-only" aria-label={label}
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              if (!f || !app) return;
+              setDocUploading(slot); setError(null);
+              try {
+                const updated = await uploadPersonApplicationDocument({ appId: app.id, onboardingToken: token, docType: slot, file: f });
+                setApp(updated);
+                setDocUploaded(d => ({ ...d, [slot]: f.name }));
+              } catch (err: any) {
+                setError(err?.message || "Upload failed");
+              } finally {
+                setDocUploading(null);
+                e.target.value = "";
+              }
+            }} />
+          {docUploading === slot ? "Uploading…" : docUploaded[slot] ? `✓ ${docUploaded[slot].substring(0, 24)}` : "📎 Choose File"}
+        </label>
+      </div>
+    );
+  }
+
   function canProceedStep1(): boolean {
     const trim = (s: string) => (s || "").trim();
     const cc = trim(form.address_country).toUpperCase();
@@ -747,6 +853,7 @@ export default function OnboardingApplicantPage() {
           ? trim(form.zip_code).length > 0
           : trim(form.address_postal).length > 0 || trim(form.zip_code).length > 0;
     return (
+      ooMissing() === null &&
       trim(form.first_name).length > 0 &&
       trim(form.last_name).length > 0 &&
       trim(form.email).length > 0 &&
@@ -785,6 +892,8 @@ export default function OnboardingApplicantPage() {
     }
     if (!(form.address_country || "").trim()) missing.push("Country");
     if (!taxIdSatisfied()) missing.push("SSN or SIN (9 digits)");
+    const oo = ooMissing();
+    if (oo) missing.push(oo);
     return `Please complete all required personal information fields before continuing. Missing: ${missing.join(", ")}.`;
   }
 
@@ -901,7 +1010,7 @@ export default function OnboardingApplicantPage() {
     );
   }
 
-  const isDriver = (app?.application_type || "DRIVER") === "DRIVER";
+  const isDriver = isOO || (app?.application_type || "DRIVER") === "DRIVER";
   const appTitle = isDriver ? "Driver Onboarding" : `${app?.application_type || "Application"} Application`;
 
   if (error && !app) return (
@@ -1404,7 +1513,63 @@ export default function OnboardingApplicantPage() {
                 </Field>
               </div>
 
-              {isDriver && (
+              {isOO && (
+                <>
+                  <SectionTitle>Company Information</SectionTitle>
+                  <div className="grid grid-cols-2 gap-4">
+                    <Field label="Company legal name *">
+                      <input className={inp} aria-label="Company legal name" value={form.corporation_legal_name} onChange={e => setF("corporation_legal_name", e.target.value)} />
+                    </Field>
+                    <Field label="Business number (BN)">
+                      <input className={inp} aria-label="Business number" value={form.business_number} onChange={e => setF("business_number", e.target.value)} />
+                    </Field>
+                    <Field label="HST number (if registered)">
+                      <input className={inp} aria-label="HST number" value={form.hst_number} onChange={e => setF("hst_number", e.target.value)} />
+                    </Field>
+                  </div>
+
+                  <SectionTitle>Your Truck</SectionTitle>
+                  <p className="text-xs text-gray-400 -mt-2">Your truck number and plate are not needed now: we assign the unit number and register the truck later.</p>
+                  {renderRegistrationRead("truck")}
+                  <div className="grid grid-cols-3 gap-4">
+                    <Field label="Year *"><input className={inp} aria-label="Truck year" inputMode="numeric" maxLength={4} value={form.equipment_truck_year} onChange={e => setF("equipment_truck_year", e.target.value)} placeholder="2021" /></Field>
+                    <Field label="Make *"><input className={inp} aria-label="Truck make" value={form.equipment_truck_make} onChange={e => setF("equipment_truck_make", e.target.value)} placeholder="Freightliner" /></Field>
+                    <Field label="Model *"><input className={inp} aria-label="Truck model" value={form.equipment_truck_model} onChange={e => setF("equipment_truck_model", e.target.value)} placeholder="Cascadia" /></Field>
+                    <Field label="Current mileage *"><input className={inp} aria-label="Truck current mileage" inputMode="numeric" value={form.equipment_truck_odometer} onChange={e => setF("equipment_truck_odometer", e.target.value.replace(/[^0-9.]/g, ""))} placeholder="412000" /></Field>
+                    <Field label="Unit *">
+                      <select className={sel} aria-label="Mileage unit" value={form.equipment_truck_odometer_unit} onChange={e => setF("equipment_truck_odometer_unit", e.target.value)}>
+                        <option value="">Select</option>
+                        <option value="km">Kilometres (KM)</option>
+                        <option value="mi">Miles</option>
+                      </select>
+                    </Field>
+                  </div>
+                  {renderDocUpload("Truck annual safety inspection (optional)", "truck_annual_safety_inspection")}
+                  {renderDocUpload("Truck emissions certificate (optional)", "truck_emissions_certificate")}
+
+                  <SectionTitle>Trailer</SectionTitle>
+                  <Field label="Are you supplying a trailer? *">
+                    <select className={sel} aria-label="Supplying a trailer" value={form.equipment_supplies_trailer} onChange={e => setF("equipment_supplies_trailer", e.target.value)}>
+                      <option value="">Select</option>
+                      <option value="no">No, truck only</option>
+                      <option value="yes">Yes, truck and trailer</option>
+                    </select>
+                  </Field>
+                  {form.equipment_supplies_trailer === "yes" && (
+                    <>
+                      {renderRegistrationRead("trailer")}
+                      <div className="grid grid-cols-3 gap-4">
+                        <Field label="Year *"><input className={inp} aria-label="Trailer year" inputMode="numeric" maxLength={4} value={form.equipment_trailer_year} onChange={e => setF("equipment_trailer_year", e.target.value)} placeholder="2019" /></Field>
+                        <Field label="Make *"><input className={inp} aria-label="Trailer make" value={form.equipment_trailer_make} onChange={e => setF("equipment_trailer_make", e.target.value)} placeholder="Great Dane" /></Field>
+                        <Field label="Model *"><input className={inp} aria-label="Trailer model" value={form.equipment_trailer_model} onChange={e => setF("equipment_trailer_model", e.target.value)} placeholder="Champion" /></Field>
+                      </div>
+                      {renderDocUpload("Trailer annual safety inspection (optional)", "trailer_annual_safety_inspection")}
+                    </>
+                  )}
+                </>
+              )}
+
+              {isDriver && !isOO && (
                 <>
                   <SectionTitle>How you want to be paid</SectionTitle>
                   <Field label="Driver type">
@@ -1412,7 +1577,7 @@ export default function OnboardingApplicantPage() {
                       <option value="">Select</option>
                       <option value="payroll">Company driver</option>
                       <option value="inc">Driver Inc.</option>
-                      <option value="oo">Owner-operator incorporated</option>
+                      {form.driver_pay_type === "oo" ? <option value="oo">Owner-operator incorporated</option> : null}
                     </select>
                   </Field>
                   {form.driver_pay_type === "inc" && (

@@ -18,6 +18,8 @@ import {
   type Load,
   uploadRegistrationDocument,
   type RegistrationReadResult,
+  type ApplicationEquipment,
+  listApplicationEquipment,
 } from "@/api";
 import { firstPickupAppointmentDate, formatRouteFromStops } from "@/utils/loadStops";
 import FleetOwnerPicker from "../components/fleet/FleetOwnerPicker";
@@ -647,6 +649,24 @@ function AddTruckForm({
 
   const [odometerAtPurchase, setOdometerAtPurchase] = useState("");
   const [currentOdometer, setCurrentOdometer] = useState("");
+  const [appEquip, setAppEquip] = useState<ApplicationEquipment[]>([]);
+  useEffect(() => {
+    let off = false;
+    listApplicationEquipment().then((r) => { if (!off) setAppEquip(r); }).catch(() => {});
+    return () => { off = true; };
+  }, []);
+  const prefillFromApplication = (applicationId: string) => {
+    const e = appEquip.find((x) => String(x.application_id) === applicationId);
+    if (!e) return;
+    // Fills only empty fields; the operator reviews and saves. Nothing is created here.
+    if (!year) setYear(e.truck.year ?? "");
+    if (!make) setMake(e.truck.make ?? "");
+    if (!model) setModel(e.truck.model ?? "");
+    if (!currentOdometer && e.truck.current_odometer_km != null) setCurrentOdometer(String(e.truck.current_odometer_km));
+    if (!ownershipType) setOwnershipType("owner_operator");
+    setOpenSecs((o) => ({ ...o, required: true, vehicle: true, odometer: true }));
+    setDirty(true);
+  };
   const [odometerLastUpdated, setOdometerLastUpdated] = useState("");
 
   const [insuranceCarrier, setInsuranceCarrier] = useState("");
@@ -761,6 +781,19 @@ function AddTruckForm({
       <FleetPanel title="Add Truck Asset" formId="add-truck-form" dirty={dirty} onDirty={() => setDirty(true)} onCancel={onCancel} onSubmit={handleSubmit} saving={saving} saveLabel="Add Truck" savingLabel="Adding…" error={error}>
         <div className="flex-1 px-6 py-5 space-y-4">
           <RegistrationNotice what="truck" onOpen={() => setRegBox(true)} info={regInfo} />
+          {appEquip.length > 0 && (
+            <div className="rounded border border-[var(--trk-border)] p-3 text-sm" data-testid="application-equipment-prefill">
+              <label className="block text-xs text-[var(--trk-text-muted)] mb-1">Start from an approved owner-operator application (fills empty fields only; mileage converted to km)</label>
+              <select className={FORM_INPUT_CLS} defaultValue="" onChange={(e) => prefillFromApplication(e.target.value)} aria-label="Prefill from owner-operator application">
+                <option value="">Choose an application…</option>
+                {appEquip.map((x) => (
+                  <option key={x.application_id} value={x.application_id}>
+                    {x.first_name} {x.last_name} · {[x.truck.year, x.truck.make, x.truck.model].filter(Boolean).join(" ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <AccordionSection id="required" title="Required details" open={openSecs.required} onToggle={() => toggleSec("required")} onEdit={() => openSec("required")}>
             <FormField label="Ownership type" required error={fieldErrors.ownership_type}>
@@ -864,10 +897,10 @@ function AddTruckForm({
           )}
 
           <AccordionSection id="odometer" title="Odometer" note="optional" open={openSecs.odometer} onToggle={() => toggleSec("odometer")} onEdit={() => openSec("odometer")}>
-            <FormField label="Odometer at Purchase">
+            <FormField label="Odometer at Purchase (km)">
               <input type="number" min={0} value={odometerAtPurchase} onChange={(e) => setOdometerAtPurchase(e.target.value)} className={FORM_INPUT_CLS} placeholder="0" />
             </FormField>
-            <FormField label="Current Odometer">
+            <FormField label="Current Odometer (km)">
               <input
                 type="number"
                 min={0}
@@ -1475,10 +1508,10 @@ function EditTruckForm({
               </FormField>
             </FormSection>
             <FormSection title="Odometer">
-              <FormField label="Odometer at Purchase">
+              <FormField label="Odometer at Purchase (km)">
                 <input type="number" min={0} value={odometerAtPurchase} onChange={(e) => setOdometerAtPurchase(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
-              <FormField label="Current Odometer">
+              <FormField label="Current Odometer (km)">
                 <input type="number" min={0} value={currentOdometer} onChange={(e) => {
                     setCurrentOdometer(e.target.value);
                     if (!e.target.value.trim()) setOdometerLastUpdated("");

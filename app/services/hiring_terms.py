@@ -130,8 +130,14 @@ def read_terms(app: PersonApplication) -> HiringTerms:
             return HiringTerms(**raw)
         except ValidationError:
             pass
-    pick = (app.intake_payload or {}).get(APPLICANT_PICK_KEY)
-    return HiringTerms(pay_type=pick if pick in ("payroll", "inc", "oo") and is_driver(app) else None)
+    intake = app.intake_payload or {}
+    pick = intake.get(APPLICANT_PICK_KEY)
+    terms = HiringTerms(pay_type=pick if pick in ("payroll", "inc", "oo") and is_driver(app) else None)
+    # Trailer contribution is asked once, on the Owner-Operator application; the hiring step only prefills it.
+    supplies = str(intake.get("equipment_supplies_trailer") or "").strip().lower()
+    if terms.pay_type == "oo" and supplies in ("yes", "no"):
+        terms.own_trailer = supplies
+    return terms
 
 
 def stage(app: PersonApplication) -> int:
@@ -161,6 +167,9 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
         corp = corporation(app, terms)
         need(corp["corporation_legal_name"], "corporation_legal_name", "Enter the corporation's legal name.")
         need(corp["business_number"], "business_number", "Enter the corporation's business number.")
+    if setup == "oo":
+        corp = corporation(app, terms)
+        need(corp["corporation_legal_name"], "corporation_legal_name", "Enter the owner-operator's company legal name.")
     if is_driver(app):
         need(terms.driving_kind, "driving_kind", "Choose the kind of driving.")
         need(terms.team, "team", "Choose single or team driver.")

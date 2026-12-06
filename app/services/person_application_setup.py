@@ -134,12 +134,14 @@ async def apply_setup_to_person(
     fields_applied = sorted(comp.model_dump(exclude_none=True, exclude_unset=True))
 
     agreed = read_setup_json(app, "setup_terms")
-    if agreed and emp is not None and emp.employment_relationship_type == "driver_inc":
+    if agreed and emp is not None and emp.employment_relationship_type in ("driver_inc", "owner_operator"):
         from app.models.enums import PayeeType
         from app.models.payee import Payee
 
         payee = await db.scalar(select(Payee).where(Payee.tenant_id == app.tenant_id, Payee.person_id == person.id))
-        if payee is not None:  # paid to his corporation (People MASTER §1A items 2, 5)
+        # Paid to his corporation (People MASTER §1A items 2, 5). The owner-operator's company name is required by
+        # the hiring step; an owner-operator without one stays an Individual payee.
+        if payee is not None and (emp.employment_relationship_type == "driver_inc" or agreed.get("corporation_legal_name")):
             payee.payee_type = PayeeType.BUSINESS
             payee.incorporation_name = agreed.get("corporation_legal_name")
             payee.business_number = agreed.get("business_number")

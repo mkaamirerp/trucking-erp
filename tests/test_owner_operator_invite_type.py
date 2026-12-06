@@ -1,28 +1,63 @@
-"""Owner-Operator application type: a workflow, not an occupational role; not invitable until its form exists."""
-
-import pytest
+"""Owner-Operator application: a workflow type (not a job role) on the shared driving application."""
 
 from app.models.person_application import (
     APPLICATION_TYPES,
-    APPLICATION_TYPES_INVITE_BLOCKED,
+    DRIVING_APPLICATION_TYPES,
     JOB_ROLE_CODES,
 )
 from app.routers.application_onboarding_admin import InviteLinkRequest
+from app.services import owner_operator_intake as oo
 
 ORIGINAL_JOB_ROLES = {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER", "DIRECTOR"}
+
+GOOD = {
+    "corporation_legal_name": "Maple Ridge Haulage Inc.",
+    "equipment_truck_year": "2021", "equipment_truck_make": "Freightliner", "equipment_truck_model": "Cascadia",
+    "equipment_truck_odometer": "412000", "equipment_truck_odometer_unit": "km",
+    "equipment_supplies_trailer": "no",
+}
 
 
 def test_owner_operator_is_an_application_type_not_a_job_role() -> None:
     assert "OWNER_OPERATOR" in APPLICATION_TYPES
     assert "OWNER_OPERATOR" not in JOB_ROLE_CODES
-    assert set(JOB_ROLE_CODES) == ORIGINAL_JOB_ROLES  # existing roles unchanged
+    assert set(JOB_ROLE_CODES) == ORIGINAL_JOB_ROLES
 
 
-def test_owner_operator_invite_is_refused_until_the_application_is_built() -> None:
-    assert "OWNER_OPERATOR" in APPLICATION_TYPES_INVITE_BLOCKED
-    with pytest.raises(ValueError, match="not available yet"):
-        InviteLinkRequest(email="applicant@example.com", application_type="owner_operator")
+def test_owner_operator_uses_the_driving_application() -> None:
+    assert DRIVING_APPLICATION_TYPES == {"DRIVER", "OWNER_OPERATOR"}
 
 
-def test_driver_invite_still_accepted() -> None:
+def test_owner_operator_invite_accepted() -> None:
+    assert InviteLinkRequest(email="applicant@example.com", application_type="owner_operator").application_type == "OWNER_OPERATOR"
     assert InviteLinkRequest(email="applicant@example.com", application_type="DRIVER").application_type == "DRIVER"
+
+
+def test_odometer_conversion_to_km() -> None:
+    assert oo.odometer_to_km("1000", "km") == 1000
+    assert oo.odometer_to_km("1000", "mi") == 1609
+    assert oo.odometer_to_km("250,000", "mi") == 402336
+    assert oo.odometer_to_km("abc", "km") is None
+    assert oo.odometer_to_km("100", "") is None
+    assert oo.odometer_to_km("-5", "km") is None
+
+
+def test_submit_requirements() -> None:
+    assert oo.missing_for_submit(GOOD) is None
+    assert "company" in oo.missing_for_submit({**GOOD, "corporation_legal_name": ""})
+    assert oo.missing_for_submit({**GOOD, "equipment_truck_odometer_unit": ""})
+    assert oo.missing_for_submit({**GOOD, "equipment_truck_year": "21"})
+    assert oo.missing_for_submit({**GOOD, "equipment_supplies_trailer": ""})
+    assert oo.missing_for_submit({**GOOD, "equipment_supplies_trailer": "yes"})  # trailer details missing
+    full = {**GOOD, "equipment_supplies_trailer": "yes", "equipment_trailer_year": "2019",
+            "equipment_trailer_make": "Great Dane", "equipment_trailer_model": "Champion"}
+    assert oo.missing_for_submit(full) is None
+
+
+def test_equipment_prefill_keeps_original_and_converts() -> None:
+    eq = oo.equipment_from_intake({**GOOD, "equipment_truck_odometer": "1000", "equipment_truck_odometer_unit": "mi"},
+                                  {"truck_registration": {"storage_key": "x"}})
+    assert eq["truck"]["odometer_entered"] == "1000" and eq["truck"]["odometer_unit_entered"] == "mi"
+    assert eq["truck"]["current_odometer_km"] == 1609
+    assert eq["trailer"] is None
+    assert eq["document_slots"] == ["truck_registration"]

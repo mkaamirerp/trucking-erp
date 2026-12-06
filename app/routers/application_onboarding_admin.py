@@ -28,7 +28,7 @@ from app.models.person import (
 )
 from app.models.person_application import (
     APPLICATION_TYPES,
-    APPLICATION_TYPES_INVITE_BLOCKED,
+    DRIVING_APPLICATION_TYPES,
     JOB_ROLE_CODES,
     PersonApplication,
 )
@@ -267,10 +267,6 @@ class InviteLinkRequest(BaseModel):
             raise ValueError(
                 f"application_type must be one of: {', '.join(sorted(APPLICATION_TYPES))}"
             )
-        if val in APPLICATION_TYPES_INVITE_BLOCKED:
-            raise ValueError(
-                f"{val} invitations are not available yet: that application is not built. Applicants are not invited to an incomplete form."
-            )
         return val
 
 
@@ -385,12 +381,16 @@ async def create_invite_link(
         if "application_type" in body.model_fields_set and application_type in JOB_ROLE_CODES
         else None
     )
+    if application_type == "OWNER_OPERATOR":
+        requested_role_code = "DRIVER"  # owner 2026-12-07: Owner-Operator track requests the DRIVER role
 
     invite_intake: dict[str, object] = {
-        "step": "dl_upload" if application_type == "DRIVER" else "common",
+        "step": "dl_upload" if application_type in DRIVING_APPLICATION_TYPES else "common",
         "form_country_default": tenant_country,
         "form_region_default": tenant_region,
     }
+    if application_type == "OWNER_OPERATOR":
+        invite_intake["driver_pay_type"] = "oo"  # the applicant's pick is the invitation track
     if (body.email or "").strip():
         invite_intake["email"] = (body.email or "").strip()
     if (body.phone or "").strip():

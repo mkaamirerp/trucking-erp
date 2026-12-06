@@ -17,6 +17,7 @@ import hashlib
 import logging
 import re
 import secrets
+from typing import Literal
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
@@ -39,7 +40,7 @@ from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.platform import PlatformTenant
 from app.models.person import Person, PersonRole
-from app.models.person_application import APPLICATION_TYPES, PersonApplication
+from app.models.person_application import APPLICATION_TYPES, DRIVING_APPLICATION_TYPES, PersonApplication
 from app.schemas.application_onboarding import (
     ApproveCheckItem,
     ApproveCheckOut,
@@ -65,6 +66,9 @@ from app.services.applicant_dl_pdf417 import (
     clear_pdf417_extract_from_intake,
     pdf417_enabled_for_doc_type,
 )
+from app.services import owner_operator_intake
+from app.utils.rate_limit import SlidingWindowLimiter
+from app.constants.equipment_documents import APPLICANT_EQUIPMENT_DOC_SLOTS
 from app.constants.person_application_workflow import (
     WORKFLOW_LANE_COMPLETE,
     WORKFLOW_LANE_HR_PAYROLL,
@@ -223,7 +227,8 @@ def _application_workflow_type(app: PersonApplication) -> str:
 
 
 def _is_driver_workflow_application(app: PersonApplication) -> bool:
-    return _application_workflow_type(app) == "DRIVER"
+    """The driving application (licence parser, driver documents, driver checks): DRIVER and OWNER_OPERATOR."""
+    return _application_workflow_type(app) in DRIVING_APPLICATION_TYPES
 
 
 def _rehire_person_id(app: PersonApplication) -> int | None:
@@ -429,6 +434,10 @@ def _require_email_to_submit(app: PersonApplication) -> None:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Driver Inc. needs the corporation legal name and business number.",
         )
+    if _application_workflow_type(app) == "OWNER_OPERATOR":
+        problem = owner_operator_intake.missing_for_submit(intake)
+        if problem:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
 
 
 def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
@@ -551,7 +560,7 @@ async def _ensure_person_entities_for_application(
             ) from exc
         raise
     workflow_type = _application_workflow_type(app)
-    materialize_driver_extension = role_code == "DRIVER" and workflow_type == "DRIVER"
+    materialize_driver_extension = role_code == "DRIVER" and workflow_type in DRIVING_APPLICATION_TYPES
 
     person_already_linked = person_already_linked_before_materialization(app)
 
@@ -2068,9 +2077,12 @@ async def upload_applicant_document(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """Upload a step-4 document (DOT medical, MVR, etc.) for applicant. Persists to storage and intake_payload.documents."""
-    if doc_type not in _ALLOWED_DOC_TYPES:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"doc_type must be one of {sorted(_ALLOWED_DOC_TYPES)}")
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
+    allowed_types = set(_ALLOWED_DOC_TYPES)
+    if _application_workflow_type(app) == "OWNER_OPERATOR":
+        allowed_types |= set(APPLICANT_EQUIPMENT_DOC_SLOTS)  # controlled equipment document slots (optional)
+    if doc_type not in allowed_types:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"doc_type must be one of {sorted(allowed_types)}")
     _require_driver_workflow(app)
     if app.status == ApplicationOnboardingStatus.APPROVED.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
@@ -2106,6 +2118,32 @@ async def upload_applicant_document(
         and app.status in _POST_SUBMIT_DOC_RESUME_STATUSES
     )
     return _person_application_to_out(app, document_resume_active=resume_active)
+
+
+_OO_REGISTRATION_READ_PER_APPLICATION = SlidingWindowLimiter(max_requests=6, window_seconds=3600)
+
+
+@router.post("/applicant/application/registration-read", dependencies=_APPLICANT_SUBSCRIPTION)
+async def applicant_registration_read(
+    token: str = Query(..., description="Invite link token"),
+    kind: Literal["truck", "trailer"] = Form(...),
+    file: UploadFile = File(...),
+    tenant_id: int = Depends(require_tenant),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Owner-Operator applicant: read a registration with the Asset AI reader. Suggestions only; nothing is saved
+    and no Fleet record is touched. Scoped by the invite token, limited per application and per company."""
+    from app.services import fleet_registration_http
+
+    app, access = await _get_application_and_access_by_token(db, tenant_id, token)
+    if _application_workflow_type(app) != "OWNER_OPERATOR":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Registration reading is only for owner-operator applications.")
+    purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
+    if purpose != TOKEN_PURPOSE_INVITE or app.status != ApplicationOnboardingStatus.DRAFT.value:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This application can no longer be edited.")
+    if not _OO_REGISTRATION_READ_PER_APPLICATION.allow(f"oo_registration_read:{tenant_id}:{app.id}"):
+        raise HTTPException(status_code=429, detail="Too many registration uploads for this application. Please enter the details by hand.")
+    return await fleet_registration_http.registration_read(file, tenant_id, kind)
 
 
 def _file_meta_matches(meta: dict, file_id: str) -> bool:

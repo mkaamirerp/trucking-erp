@@ -322,6 +322,7 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("GET", f"{_API}/trucks/{{truck_id}}/registration-document/file", "assets", "assets.trucks", "view", "read", None),
             _bind("GET", f"{_API}/trucks", "assets", "assets.trucks", "view", "read", None),
             _bind("GET", f"{_API}/trucks/owner-candidates", "assets", "assets.trucks", "view", "read", None),
+            _bind("GET", f"{_API}/trucks/application-equipment", "assets", "assets.trucks", "manage", "write", None, "Reads approved Owner-Operator application evidence to prefill the create form."),
             _bind("GET", f"{_API}/trucks/asset-type-suggestions", "assets", "assets.trucks", "view", "read", None),
             _bind("GET", f"{_API}/trucks/vin-lookup/{{vin}}", "assets", "assets.trucks", "manage", "write", None),
             _bind("GET", f"{_API}/trucks/{{truck_id}}/suggested-trailer", "assets", "assets.trucks", "view", "read", None),

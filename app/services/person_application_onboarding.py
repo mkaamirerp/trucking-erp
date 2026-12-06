@@ -69,7 +69,7 @@ def is_driver_driver_person_application(app: PersonApplication) -> bool:
     """DRIVER workflow and DRIVER role — combined-mode driver blocks apply here only."""
     wf = (app.application_type or "DRIVER").strip().upper()
     rc = (app.requested_role_code or "").strip().upper()
-    return wf == "DRIVER" and rc == "DRIVER"
+    return wf in ("DRIVER", "OWNER_OPERATOR") and rc == "DRIVER"
 
 
 async def get_person_setup_ui_mode(platform_db: AsyncSession, tenant_id: int) -> str:

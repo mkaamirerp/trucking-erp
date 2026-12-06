@@ -234,10 +234,19 @@ async def promote_people_documents_from_application(
             storage_promote_slots.append((doc_type, slot, "applicant_docs"))
             people_doc_slots.append((doc_type, slot, "applicant_docs"))
 
+    # Owner-Operator equipment files stay with the application (Fleet documents are created later, when staff register
+    # the unit): move them to durable storage with the rest of the evidence, but never into People documents.
+    from app.constants.equipment_documents import APPLICANT_EQUIPMENT_DOC_SLOTS
+
+    for doc_type in sorted(APPLICANT_EQUIPMENT_DOC_SLOTS):
+        slot = documents.get(doc_type)
+        if isinstance(slot, dict):
+            storage_promote_slots.append((doc_type, slot, "applicant_docs"))
+
     for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
         copy_src = _license_people_copy_source(files, side)
         if copy_src is None:
-            if str(getattr(app, "application_type", "DRIVER") or "DRIVER").strip().upper() == "DRIVER":
+            if str(getattr(app, "application_type", "DRIVER") or "DRIVER").strip().upper() in ("DRIVER", "OWNER_OPERATOR"):
                 preflight_failures.append(
                     {"doc_type": side, "reason": "license_not_confirmed", "filename": side}
                 )

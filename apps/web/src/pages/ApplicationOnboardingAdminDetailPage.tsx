@@ -976,7 +976,8 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const cfg = STATUS_CFG[application.status] ?? STATUS_CFG.DRAFT;
   const isSubmitted = application.status === "SUBMITTED";
   const intakeMutable = isSubmitted;
-  const isDriver = (application.application_type || "DRIVER") === "DRIVER";
+  const isOwnerOperator = application.application_type === "OWNER_OPERATOR";
+  const isDriver = isOwnerOperator || (application.application_type || "DRIVER") === "DRIVER";
   const requestedRole = (application.requested_role_code || "DRIVER").trim().toUpperCase();
   const tenantCombined = personSetupUiMode === "combined";
   // Segmented: the hiring admin already approved (screened); the application waits for HR in People -> New hire.
@@ -1926,6 +1927,50 @@ export default function ApplicationOnboardingAdminDetailPage() {
             )}
             </>
             )}
+
+            {isOwnerOperator && (() => {
+              const ip = (application.intake_payload || {}) as Record<string, any>;
+              const docs = (ip.documents || {}) as Record<string, IntakeDocMeta & { original_filename?: string }>;
+              const slotLabels: Record<string, string> = {
+                truck_registration: "Truck registration", truck_annual_safety_inspection: "Truck annual safety inspection",
+                truck_emissions_certificate: "Truck emissions certificate", trailer_registration: "Trailer registration",
+                trailer_annual_safety_inspection: "Trailer annual safety inspection",
+              };
+              const unit = ip.equipment_truck_odometer_unit === "mi" ? "miles" : ip.equipment_truck_odometer_unit === "km" ? "km" : "";
+              return (
+                <Panel title="Owner-operator company and equipment" icon="🚚" defaultOpen>
+                  <div data-testid="oo-equipment-panel" style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 14 }}>
+                    <Field label="Company legal name" value={fmt(ip.corporation_legal_name) || "—"} />
+                    <Field label="Business number" value={fmt(ip.business_number) || "—"} />
+                    <Field label="HST number" value={fmt(ip.hst_number) || "—"} />
+                    <Field label="Truck" value={[ip.equipment_truck_year, ip.equipment_truck_make, ip.equipment_truck_model].filter(Boolean).join(" ") || "—"} />
+                    <Field label="Truck mileage (as entered)" value={ip.equipment_truck_odometer ? `${ip.equipment_truck_odometer} ${unit}` : "—"} />
+                    <Field label="Supplying a trailer" value={ip.equipment_supplies_trailer === "yes" ? "Yes" : ip.equipment_supplies_trailer === "no" ? "No, truck only" : "—"} />
+                    {ip.equipment_supplies_trailer === "yes" && (
+                      <Field label="Trailer" value={[ip.equipment_trailer_year, ip.equipment_trailer_make, ip.equipment_trailer_model].filter(Boolean).join(" ") || "—"} />
+                    )}
+                  </div>
+                  <div style={{ marginTop: 14, fontSize: 12, color: C.muted }}>Uploaded equipment documents (kept with this application; staff attach them to the units when registering them in Assets)</div>
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
+                    {Object.entries(slotLabels).map(([slot, label]) => {
+                      const m = docs[slot];
+                      const fileId = m?.storage_key || (m as any)?.file_id;
+                      return (
+                        <div key={slot} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13 }}>
+                          <span style={{ minWidth: 260 }}>{label}</span>
+                          {fileId ? (
+                            <button type="button" onClick={() => void handleViewFile(application.id, String(fileId), m?.original_filename)} style={{ color: C.accent, background: "none", border: "none", cursor: "pointer" }}>
+                              View {m?.original_filename ? `(${m.original_filename})` : ""}
+                            </button>
+                          ) : <span style={{ color: C.muted }}>Not uploaded (optional)</span>}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div style={{ marginTop: 12, fontSize: 12, color: C.muted }}>No truck or trailer is created by this application. Staff register the units in Assets after approval; Dispatch allocation follows the signed agreement and final hire (the signature workflow is not built yet).</div>
+                </Panel>
+              );
+            })()}
 
             {application.notes && (
               <Panel title="Internal Notes" icon="📝">

@@ -232,6 +232,19 @@ async def owner_candidates(
     return [{"person_id": p.id, "first_name": p.first_name, "last_name": p.last_name} for p in rows]
 
 
+@router.get("/application-equipment", response_model=list[dict])
+async def application_equipment(
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Truck/trailer details submitted by approved Owner-Operator applications (read-only prefill source for the
+    create forms; odometer is given in the applicant's own unit and converted to km). Creates nothing."""
+    from app.services.owner_operator_intake import list_application_equipment
+
+    return await list_application_equipment(db, tenant_id)
+
+
 @router.get("/asset-type-suggestions", response_model=list[str])
 async def asset_type_suggestions(
     tenant_id: int = Depends(require_tenant),

@@ -214,3 +214,5 @@ Order: one table per change, inventory writers → readers → stop writes → m
 ## 8. Legacy code
 
 Legacy driver code found in the reviews is listed in `TODO.md` (Identity items 8 and 8a, People code notes). Dispatch eligibility target is in §4.
+
+- **Owner-Operator application (2026-12-07):** built per [Onboarding MASTER §1.7B](../application_onboarding/MASTER.md): type `OWNER_OPERATOR`, role `DRIVER`, relationship `owner_operator`; company name reaches the Payee (BUSINESS) at final approval; trailer supply prefills hiring `own_trailer`.

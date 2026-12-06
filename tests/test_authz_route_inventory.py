@@ -67,6 +67,7 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('POST', '/api/v1/application-onboarding/applicant/application/dl-upload'),
     ('POST', '/api/v1/application-onboarding/applicant/application/document-upload'),
     ('POST', '/api/v1/application-onboarding/applicant/application/intake'),
+    ('POST', '/api/v1/application-onboarding/applicant/application/registration-read'),
     ('POST', '/api/v1/application-onboarding/applicant/application/reset'),
     ('POST', '/api/v1/application-onboarding/applicant/dl-capture/{token}/confirm'),
     ('POST', '/api/v1/application-onboarding/applicant/dl-capture/{token}/upload'),

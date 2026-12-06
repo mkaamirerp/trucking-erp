@@ -15,3 +15,8 @@ Existing files have not yet been moved or reconciled.
 
 Future structure:
 This folder will contain the module MASTER, TODO, verification evidence, fixtures, or UI docs where appropriate.
+
+## Owner-Operator applications and odometer unit (2026-12-07)
+- **Odometer standard: kilometres.** `trucks.odometer_at_purchase` / `current_odometer` are unitless integers; the Fleet forms now label them "(km)". There is no unit column (none authorised), so km is a convention enforced by labels and by the application prefill conversion; existing values are not reinterpreted.
+- **Prefill from applications:** `GET /trucks/application-equipment` lists equipment submitted by approved Owner-Operator applications; the Add Truck form can fill empty fields from it (mileage converted to km). It creates nothing; ownership and VIN checks (`fleet_rules`) run on the normal save.
+- **Known gap:** trailers have no ownership history (trucks have `truck_ownership_history`). Out of scope by owner decision 2026-12-07; no table added.
