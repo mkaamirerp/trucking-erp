@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Dispatch -> mini Payroll foundation chain on DEMO (terminal only, no browser).
+"""Dispatch -> Payroll chain on DEMO for the three methods: hourly, per mile, owner-operator Company Commission.
 
     python3 scenario/dispatch_pay_chain.py
 
@@ -25,9 +25,10 @@ D = Decimal
 SAMPLES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "samples")
 TODAY = datetime.now(timezone.utc).date()
 DAY = TODAY.isoformat()
-ALEX, MARCUS, BLAIR = 130, 132, 131           # Persons (driver is a role, GR-6): employee hourly, employee CPM, owner-operator CPM
-TRUCK_CO_A, TRUCK_CO_B, TRUCK_OO = 11, 11, 12
+ALEX, MARCUS, SOFIA = 130, 132, 134           # Persons (driver is a role, GR-6): employee hourly, employee per mile, owner-operator on commission
+TRUCK_CO_A, TRUCK_CO_B = 11, 11
 TRAILER_A, TRAILER_B, TRAILER_C = 1, 2, 1
+BANK_RATE = D("1.3950")   # typed on the pay run (CAD per 1 USD); an exercise value
 
 
 def sql(statement: str) -> str:
@@ -63,42 +64,56 @@ def upload_pod(load_id, name):
 
 
 # ----------------------------------------------------------------------------------------------- setup
+FILLS = [  # unit, product, qty, retail per unit, billed, currency, site, city, state
+    ("301", "TA", "380.0000", "1.8890", "640.10", "CAD", "BVD NIAGARA", "Niagara Falls", "ON"),
+    ("301", "TA", "372.0000", "1.8990", "633.20", "CAD", "BVD LONDON", "London", "ON"),
+    ("301", "TA", "96.2000", "4.0990", "381.60", "USD", "BVD BUFFALO", "Buffalo", "NY"),
+    ("301", "DF", "5.0000", "4.7890", "23.20", "USD", "BVD BUFFALO", "Buffalo", "NY"),
+    ("101", "TA", "140.0000", "1.8990", "251.30", "CAD", "BVD NIAGARA", "Niagara Falls", "ON"),   # company truck: never a deduction
+]
+TOLLS = [("NYSTA", "6.95", "USD"), ("NYSTA", "11.40", "USD"), ("Peace Bridge", "4.50", "USD"), ("407 ETR", "18.25", "CAD")]
+
+
 def setup():
     print("\n== SETUP (direct Demo edits, owner-permitted) ==")
-    # Agreements: dates that cover the period, and the pay currency (test value CAD). Persons 133/134 were
-    # dispatched earlier today with agreements starting 2026-12-14; their dates move so the run is not refused.
-    print(sql("update compensation_profiles cp set effective_from = date '2026-12-01' from payees p "
-              "where p.id = cp.payee_id and p.person_id in (132,133,134) and cp.effective_from > date '2026-12-01' returning p.person_id"), "<- effective_from moved to 2026-12-01")
-    print(sql("update compensation_profiles cp set currency = 'CAD' from payees p "
-              "where p.id = cp.payee_id and p.person_id in (130,131,132) and cp.currency is null returning p.person_id"), "<- pay currency CAD (test value)")
-    # Fuel: clone a confirmed BVD row and set the exercise values. total = what the card was billed; the pump price
-    # (retail x quantity) is what Payroll deducts for a no-discount owner-operator.
+    # Earlier chain records of today move to yesterday so this run's period holds only this exercise.
+    sql("update trips set completed_at = completed_at - interval '1 day', assigned_at = assigned_at - interval '1 day' "
+        "where id between 38 and 44 and completed_at::date = current_date")
+    sql("update work_hours set started_at = started_at - interval '1 day', ended_at = ended_at - interval '1 day' "
+        "where started_at::date = current_date")
+    sql("update fuel_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
+        "where provider_transaction_identity like 'DPC%' and transaction_date = current_date")
+    sql("update toll_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
+        "where provider_transaction_id like 'DPT%' and transaction_date = current_date")
+    # Agreements: company pay currency (test value: the company currency is not yet confirmed, Payroll MASTER 3H).
+    sql("update compensation_profiles cp set currency = 'CAD' from payees p where p.id = cp.payee_id and p.person_id in (130,132,134) and cp.currency is null")
+    # The owner-operator's own truck, through the Fleet API (ownership history is written by Fleet).
+    if not sql("select id from trucks where owner_person_id = 134"):
+        a.step("create Sofia's truck", "POST", "/trucks", {
+            "ownership_type": "owner_operator", "owner_person_id": SOFIA, "unit_number": "301", "vin": "1FUJGLDR5MLNA4821", "year": 2021,
+            "make": "Freightliner", "model": "Cascadia", "plate_number": "CJKP482", "plate_region": "ON", "status": "active"})
+    truck = int(sql("select id from trucks where owner_person_id = 134 order by id desc limit 1"))
+    plate = sql(f"select plate_number from trucks where id = {truck}")
     tag = datetime.now().strftime("%m%d%H%M%S")
-    fills = [  # unit, product, qty, retail, billed, currency, site, city, state
-        ("201", "TA", "118.4000", "1.8890", "208.92", "CAD", "BVD NIAGARA", "Niagara Falls", "ON"),
-        ("201", "TA", "96.2000", "4.0990", "381.60", "USD", "BVD BUFFALO", "Buffalo", "NY"),
-        ("201", "DF", "5.0000", "4.7890", "23.20", "USD", "BVD BUFFALO", "Buffalo", "NY"),
-        ("101", "TA", "140.0000", "1.8990", "251.30", "CAD", "BVD NIAGARA", "Niagara Falls", "ON"),   # company truck: never a deduction
-    ]
     order = int(sql("select coalesce(max(source_row_order),0) from fuel_transactions where batch_id=21"))
-    for i, (unit, prod, qty, retail, billed, cur, site, city, st) in enumerate(fills, 1):
+    for i, (unit, prod, qty, retail, billed, cur, site, city, st) in enumerate(FILLS, 1):
         sql(f"""insert into fuel_transactions (tenant_id,batch_id,provider_transaction_identity,source_row_order,source_vendor,provider_event_type,
             transaction_datetime_source,transaction_timezone_source,transaction_date,transaction_datetime,unit_number_snapshot,product,quantity,
             quantity_unit,retail_amount,total_amount,currency,merchant_site,city,province_state,country,review_status,parsed_row_role,provider_raw)
             select tenant_id,batch_id,'DPC{tag}-{i}-{prod}',{order + i},source_vendor,provider_event_type,
-            '{DAY} 0{6 + i}:15:00',transaction_timezone_source,date '{DAY}',timestamp with time zone '{DAY} 0{6 + i}:15:00+00','{unit}','{prod}',{qty},
+            '{DAY} 0{5 + i}:15:00',transaction_timezone_source,date '{DAY}',timestamp with time zone '{DAY} 0{5 + i}:15:00+00','{unit}','{prod}',{qty},
             quantity_unit,{retail},{billed},'{cur}','{site}','{city}','{st}',country,'CONFIRMED','TRANSACTION','{{}}'::jsonb
             from fuel_transactions where id=70""")
-    # Tolls on the owner-operator's truck (plate PB48591) dated inside the period.
     order = int(sql("select coalesce(max(source_row_order),0) from toll_transactions where batch_id=7"))
-    for i, (agency, amount, cur) in enumerate([("NYSTA", "6.95", "USD"), ("NYSTA", "11.40", "USD"), ("Peace Bridge", "4.50", "USD"), ("407 ETR", "18.25", "CAD")], 1):
+    for i, (agency, amount, cur) in enumerate(TOLLS, 1):
         sql(f"""insert into toll_transactions (tenant_id,batch_id,provider_transaction_id,source_row_order,transaction_datetime_source,transaction_date,
             transaction_datetime,truck_id,unit_number_snapshot,toll_agency_code,toll_agency_name,amount,currency,transaction_type,read_type,plate_number,
             plate_state,provider_raw)
-            select tenant_id,batch_id,'DPT{tag}-{i}',{order + i},'{DAY} 1{i}:05:00',date '{DAY}',timestamp with time zone '{DAY} 1{i}:05:00+00',truck_id,
-            unit_number_snapshot,'{agency[:5].upper()}','{agency}',{amount},'{cur}',transaction_type,read_type,plate_number,plate_state,'{{}}'::jsonb
+            select tenant_id,batch_id,'DPT{tag}-{i}',{order + i},'{DAY} 1{i}:05:00',date '{DAY}',timestamp with time zone '{DAY} 1{i}:05:00+00',{truck},
+            '301','{agency[:5].upper()}','{agency}',{amount},'{cur}',transaction_type,read_type,'{plate}',plate_state,'{{}}'::jsonb
             from toll_transactions where id=31""")
-    print("fuel rows inserted: 4 (unit 201 x3, unit 101 x1); toll rows inserted: 4 (plate PB48591)")
+    print(f"truck {truck} (unit 301, plate {plate}); fuel rows {len(FILLS)}; toll rows {len(TOLLS)}")
+    return truck
 
 
 # ----------------------------------------------------------------------------------------------- dispatch
@@ -115,69 +130,84 @@ def miles(trip_id, load_id, movement, qty, origin, dest):
             "provenance": "Dispatcher entry from the signed BOL and odometer log"})
 
 
-def dispatch():
+def dispatch(truck):
     print("\n== DISPATCH (live API) ==")
     stamp = datetime.now().strftime("%m%d%H%M")
     T, B, H, AL = a.TORONTO, a.BUFFALO, a.HAMILTON, a.ALBANY
-    out = {}
-    # Alex: employee, hourly, company truck
+    # 1. hourly employee on a company truck
     l1 = a.new_load(f"DPC-{stamp}01", "CAD", "1450.00", "1250.00", H, T, "Steel fasteners")
     t1 = a.new_trip([l1["id"]]); deliver(t1, l1, ALEX, TRUCK_CO_A, TRAILER_A)
     a.step("hours 08:30", "POST", f"/trips/{t1['id']}/hours", {"started_at": f"{DAY}T06:00:00Z", "ended_at": f"{DAY}T14:30:00Z",
            "provenance": "Driver log signed by the dispatcher"})
-    a.step("complete trip (Alex)", "POST", f"/trips/{t1['id']}/complete", {})
-    out["alex"] = {"trip": t1["id"], "hours": D("8.5")}
-    # Marcus: employee, per mile, loaded and empty
+    a.step("complete trip (hourly)", "POST", f"/trips/{t1['id']}/complete", {})
+    # 2. per-mile employee, loaded and empty miles
     l2 = a.new_load(f"DPC-{stamp}02", "CAD", "1980.00", "1750.00", T, B, "Packaged beverages")
     t2 = a.new_trip([l2["id"]]); deliver(t2, l2, MARCUS, TRUCK_CO_B, TRAILER_B)
     miles(t2["id"], l2["id"], "loaded", D("310.0"), "Mississauga, ON", "Buffalo, NY")
     miles(t2["id"], None, "empty", D("85.0"), "Buffalo, NY", "Hamilton, ON")
-    a.step("complete trip (Marcus)", "POST", f"/trips/{t2['id']}/complete", {})
-    out["marcus"] = {"trip": t2["id"], "loaded": D("310.0"), "empty": D("85.0")}
-    # Blair: owner-operator, one Trip, two Loads (USD and CAD), POD cleared
-    l3 = a.new_load(f"DPC-{stamp}03", "USD", "2400.00", "2150.00", T, AL, "Frozen bakery")
+    a.step("complete trip (per mile)", "POST", f"/trips/{t2['id']}/complete", {})
+    # 3. owner-operator on commission: one Trip, a USD Load and a CAD Load, POD cleared
+    l3 = a.new_load(f"DPC-{stamp}03", "USD", "2600.00", "2300.00", T, AL, "Frozen bakery")
     l4 = a.new_load(f"DPC-{stamp}04", "CAD", "1700.00", "1500.00", AL, H, "Paper goods")
-    t3 = a.new_trip([l3["id"], l4["id"]]); a.assign(t3["id"], BLAIR, TRUCK_OO, TRAILER_C)
-    a.step("start trip (Blair)", "POST", f"/trips/{t3['id']}/execution-signal", {"source": "dispatcher_manual"})
+    t3 = a.new_trip([l3["id"], l4["id"]]); a.assign(t3["id"], SOFIA, truck, TRAILER_C)
+    a.step("start trip (commission)", "POST", f"/trips/{t3['id']}/execution-signal", {"source": "dispatcher_manual"})
     for ld in (l3, l4):
         a.step(f"accept custody load {ld['id']}", "POST", f"/trips/{t3['id']}/loads/{ld['id']}/accept-custody", {})
         a.step(f"final delivery load {ld['id']}", "POST", f"/trips/{t3['id']}/loads/{ld['id']}/final-delivery", {})
-    miles(t3["id"], l3["id"], "loaded", D("410.0"), "Mississauga, ON", "Albany, NY")
-    miles(t3["id"], l4["id"], "loaded", D("265.0"), "Albany, NY", "Hamilton, ON")
-    miles(t3["id"], None, "empty", D("60.0"), "Hamilton, ON", "Mississauga, ON")
     for ld in (l3, l4):
         pod = upload_pod(ld["id"], f"BOL_signed_{ld['load_number']}.pdf")
         a.step(f"clear POD load {ld['id']}", "POST", f"/loads/{ld['id']}/pod/{pod}/review", {"decision": "cleared", "note": "Signed by receiver, legible"})
-    a.step("complete trip (Blair)", "POST", f"/trips/{t3['id']}/complete", {})
-    out["blair"] = {"trip": t3["id"], "loaded": D("675.0"), "empty": D("60.0")}
-    return out
+    a.step("complete trip (commission)", "POST", f"/trips/{t3['id']}/complete", {})
 
 
 # ----------------------------------------------------------------------------------------------- payroll
 def payroll():
     print("\n== PAYROLL (existing pay-run service) ==")
-    run = a.step("create pay run for the period", "POST", "/pay-runs", {"period_start": DAY, "period_end": DAY})
+    run = a.step("create pay run for the period", "POST", "/pay-runs", {"period_start": DAY, "period_end": DAY, "bank_rate_usd_cad": str(BANK_RATE)})
     a.created.setdefault("pay_runs", []).append(run["id"])
     return run
 
 
+def expected():
+    """Figures worked out by hand from the inputs above, without calling Payroll code."""
+    fuel_cad = money(D("1.8890") * D("380.0")) + money(D("1.8990") * D("372.0"))
+    fuel_usd = money(D("4.0990") * D("96.2")) + money(D("4.7890") * D("5.0"))
+    toll_usd = sum(D(x[1]) for x in TOLLS if x[2] == "USD"); toll_cad = sum(D(x[1]) for x in TOLLS if x[2] == "CAD")
+    gross_usd, gross_cad = D("2300.00"), D("1500.00")
+    net_usd, net_cad = money(gross_usd * D("0.90")), money(gross_cad * D("0.90"))
+    park = money(D("250") / 2)
+    ded_cad = fuel_cad + money(toll_cad) + park
+    ded_usd = fuel_usd + money(toll_usd)
+    bal_cad, bal_usd = net_cad - ded_cad, net_usd - ded_usd
+    usd_taken = money(-bal_cad / BANK_RATE) if bal_cad < 0 else D("0")
+    return {
+        ALEX: {"earnings": {"CAD": money(D("8.5") * D("25.00"))}, "deductions": {}},
+        MARCUS: {"earnings": {"CAD": money(D("310.0") * D("0.65") + D("85.0") * D("0.55"))}, "deductions": {}},
+        SOFIA: {"earnings": {"USD": net_usd, "CAD": net_cad},
+                "deductions": {"CAD": ded_cad, "USD": ded_usd},
+                "payout": {"USD": money(bal_usd - usd_taken)}, "usd_taken": usd_taken},
+    }
+
+
 def check_statement(run, person_id, expect):
-    """Reusable validator: `expect` holds independently computed figures for one Person."""
+    """Reusable validator: independently computed figures for one Person against what Payroll produced."""
     st = next((s for s in run["statements"] if s["person_id"] == person_id), None)
     a.check(f"statement exists for person {person_id}", st is not None)
-    lines = st["lines"]
-    earn = sum((D(str(l["amount"])) for l in lines if l["kind"] == "earning"), D("0"))
-    a.check(f"person {person_id} earnings {expect['earnings']}", money(earn) == expect["earnings"], f"got {earn}")
-    ded = {}
-    for l in lines:
-        if l["kind"] == "deduction":
-            ded[l["currency"]] = ded.get(l["currency"], D("0")) + D(str(l["amount"]))
-    a.check(f"person {person_id} fuel deductions {expect['deductions']}", {k: money(v) for k, v in ded.items()} == expect["deductions"], f"got {ded}")
+    for kind, key in (("earning", "earnings"), ("deduction", "deductions")):
+        got = {}
+        for l in st["lines"]:
+            if l["kind"] == kind:
+                got[l["currency"]] = got.get(l["currency"], D("0")) + D(str(l["amount"]))
+        a.check(f"person {person_id} {key} by currency {expect[key]}", {k: money(v) for k, v in got.items()} == expect[key], f"got {got}")
+    if "payout" in expect:
+        pay = {k: D(str(v)) for k, v in st["settlement"]["payout"].items()}
+        a.check(f"person {person_id} payout {expect['payout']} (after USD {expect['usd_taken']} converted to cover the CAD shortfall)",
+                pay == expect["payout"], f"got {pay} {st['settlement']['conversions']}")
     return st
 
 
 # ----------------------------------------------------------------------------------------------- wireframe
-W = 104
+W = 140
 
 
 def row(text="", fill=" "):
@@ -188,67 +218,84 @@ def rule(ch="-"):
     return "+" + ch * (W - 2) + "+"
 
 
-def wireframe(st, run, kind):
-    t = st["terms"]
-    rec = st["records"]
-    trips = rec["trips"]
-    lm = sum(D(str(x["loaded_miles"])) for x in trips); em = sum(D(str(x["empty_miles"])) for x in trips); hrs = sum(D(str(x["hours"])) for x in trips)
-    cur = t.get("currency") or "none"
+def d(x):
+    return str(x)[:10] if x else "    -     "
+
+
+def src(l):
+    return f"[{l['source_module']} #{l['source_id']}]"
+
+
+def wireframe(st, run):
+    t, rec = st["terms"], st["records"]
+    kind = "oo" if t["worker_type"] == "OWNER_OPERATOR" else "emp"
+    method = {"HOURLY": "Hourly", "CPM": "Per mile (loaded and empty)", "PERCENT_REVENUE": f"Company Commission {((1 - D(t['percent_paid'])) * 100).normalize():f}%" if t.get("percent_paid") else "Commission"}[t["method"]]
     print(rule("="))
-    print(row(("OWNER-OPERATOR SETTLEMENT STATEMENT" if kind == "oo" else "PAY STUB") + "  -  DRAFT, NOT FOR PAYMENT"))
+    print(row(("OWNER-OPERATOR SETTLEMENT STATEMENT" if kind == "oo" else "PAY STUB") + f"   Pay statement #{st['id']}   DRAFT"))
     print(rule("="))
-    print(row(f"{st['name']}   (Person {st['person_id']})"))
-    print(row(f"Agreement: {t['worker_type']} / {t['method']}   Pay currency: {cur}   From {t['effective_from']}"))
-    print(row(f"Period: {run['period_start']} to {run['period_end']}    Pay run #{run['id']} ({run['status']})"))
+    print(row(f"Pay to   {st['name']}  (Person {st['person_id']})"))
+    print(row(f"Agreement   {t['worker_type'].replace('_', ' ').title()} - {method}   effective {t['effective_from']}   pay currency {t.get('currency') or 'not set'}"))
+    print(row(f"Period   {run['period_start']} to {run['period_end']}     Pay run #{run['id']}"))
     print(rule())
-    print(row("OPERATIONS FROM DISPATCH"))
-    for x in trips:
-        print(row(f"  {x['trip_number']}  Loads {', '.join(x['loads'])}   loaded {x['loaded_miles']} mi   empty {x['empty_miles']} mi   hours {x['hours']}"))
-    print(row(f"  TOTAL   loaded miles {lm}   empty miles {em}   hours {hrs}"))
+    print(row("1 - TRIPS"))
+    for tr in rec["trips"]:
+        print(row(f"Trip {tr['trip_number']}   Truck {tr['truck_unit'] or '-'} / Trailer {tr['trailer_id'] or '-'}   hours {tr['hours']}"))
+        for ld in tr["loads_detail"]:
+            amt = f"{ld['currency'] or '-'} {ld['customer_rate']}" if kind == "oo" and t["method"] == "PERCENT_REVENUE" else ""
+            print(row(f"  Load {ld['load_number']}   broker # {ld['broker_ref'] or '-'}   {amt}"))
+            for sp in ld["stops"]:
+                print(row(f"    {sp['type'][:1]}  {((sp['facility'] or '') + ' - ' + (sp['city'] or '') + ' ' + (sp['state'] or ''))[:58]:<58} {d(sp['date'] or sp['appointment'])}"))
+        for m in tr["miles_detail"]:
+            print(row(f"    miles  {m['movement']:<6} {str(m['miles']):>7}   {m['origin']} -> {m['destination']}   [trip_miles #{m['id']}]"))
+        print(row(f"  trip totals: loaded {tr['loaded_miles']} mi, empty {tr['empty_miles']} mi, hours {tr['hours']}"))
     print(rule())
-    print(row("EARNINGS"))
     earn = [l for l in st["lines"] if l["kind"] == "earning"]
-    for l in earn:
-        q = f"{l['quantity']} x {l['rate']}" if l["quantity"] is not None else ""
-        print(row(f"  {l['description'][:60]:<60} {q:>16} {l['amount']:>9.2f} {l['currency'] or '-'}"))
-    if not earn:
-        print(row("  none"))
-    print(row("DEDUCTIONS"))
+    if t["method"] == "PERCENT_REVENUE":
+        print(row("2 - GROSS, COMMISSION AND NET (each Load in its own currency)"))
+        cur = {}
+        for l in earn:
+            g = D(str(l["quantity"])); n = D(str(l["amount"]))
+            c = cur.setdefault(l["currency"], [D("0"), D("0")]); c[0] += g; c[1] += n
+        print(row(f"{'':<26}" + "".join(f"{c:>14}" for c in cur)))
+        print(row(f"{'Gross':<26}" + "".join(f"{v[0]:>14.2f}" for v in cur.values())))
+        print(row(f"{'Company commission':<26}" + "".join(f"{-(v[0] - v[1]):>14.2f}" for v in cur.values())))
+        print(row(f"{'Net':<26}" + "".join(f"{v[1]:>14.2f}" for v in cur.values())))
+        for l in earn:
+            print(row(f"   {l['description'][:80]}  {src(l)}"))
+    else:
+        print(row("2 - EARNINGS"))
+        for l in earn:
+            q = f"{l['quantity']} x {l['rate']}" if l["quantity"] is not None else ""
+            print(row(f"   {l['description'][:56]:<56} {q:>14} {l['amount']:>10.2f} {l['currency'] or '-'}  {src(l)}"))
+    print(rule())
+    print(row("3 - DEDUCTIONS"))
     ded = [l for l in st["lines"] if l["kind"] == "deduction"]
     for l in ded:
-        print(row(f"  FUEL {l['description'][:70]:<70} {'':>3}-{l['amount']:>9.2f} {l['currency']}"))
-    if kind == "oo" or rec["tolls"] or rec["fuel"]:
-        if not ded:
-            print(row("  fuel: none deducted"))
-    tolls = {}
-    for tl in rec["tolls"]:
-        tolls[tl["currency"]] = tolls.get(tl["currency"], D("0")) + D(str(tl["amount"]))
-    if tolls:
-        print(row("  TOLLS on record (listed, NOT deducted: payer not recorded at hiring, Tolls rule):"))
-        for c, v in tolls.items():
-            print(row(f"     {len([x for x in rec['tolls'] if x['currency'] == c])} toll(s) {c} {v:.2f}"))
-    elif kind == "oo":
-        print(row("  tolls: none on record"))
-    if kind != "oo" and rec["fuel"]:
-        print(row("  fuel on record for this Person's trucks: company truck, not a deduction"))
+        label = {"fuel_transaction": "Fuel", "toll_transaction": "Tolls", "agreement": "Agreement"}.get(l["source_module"], l["source_module"])
+        print(row(f"   {label:<9} {l['description'][:62]:<62} -{l['amount']:>9.2f} {l['currency'] or '-'}  {src(l)}"))
+    if not ded:
+        print(row("   none" + ("  (company truck: fuel and tolls are company expenses)" if kind == "emp" else "")))
+    sett = st["settlement"]
+    for cv in sett["conversions"]:
+        print(row(f"   Balance converted: {cv['to']} {cv['to_amount']:.2f} = {cv['from']} {cv['from_amount']:.2f}   (bank rate typed on pay run #{run['id']}; not printed on the statement)"))
     print(rule())
-    print(row("TOTALS BY CURRENCY (currencies are never netted against each other)"))
+    print(row("4 - PAYOUT"))
     totals = {}
     for l in st["lines"]:
-        d = totals.setdefault(l["currency"] or "none", {"e": D("0"), "d": D("0")})
-        d["e" if l["kind"] == "earning" else "d"] += D(str(l["amount"]))
-    for c, v in totals.items():
-        net = v["e"] - v["d"]
-        if net >= 0:
-            bal = f"net payable {net:.2f}"
-        else:
-            bal = f"SHORTFALL {(-net):.2f} carried to next settlement in {c}"
-        print(row(f"  {c}: earnings {v['e']:.2f}   deductions {v['d']:.2f}   {bal}"))
+        x = totals.setdefault(l["currency"] or "none", [D("0"), D("0")])
+        x[0 if l["kind"] == "earning" else 1] += D(str(l["amount"]))
+    print(row(f"{'':<14}" + "".join(f"{c:>14}" for c in totals)))
+    print(row(f"{'Earnings':<14}" + "".join(f"{v[0]:>14.2f}" for v in totals.values())))
+    print(row(f"{'Deductions':<14}" + "".join(f"{-v[1]:>14.2f}" for v in totals.values())))
+    paid = sett["payout"]; short = sett["shortfall"]
+    print(row(f"{'Payout':<14}" + "".join(f"{D(str(paid.get(c, 0))):>14.2f}" for c in totals)))
+    for c, v in short.items():
+        print(row(f"   SHORTFALL {v} {c} carried to the next settlement in {c}"))
     print(rule())
-    print(row("SETTLEMENT: " + st["settlement_status"] + " - " + st["settlement_reason"]))
+    print(row("Settlement: " + st["settlement_status"] + " - " + st["settlement_reason"][:80]))
     for b in st["blockers"]:
-        if "toll" not in b.lower() or kind != "oo":
-            print(row("  note: " + b))
+        print(row("  note: " + b))
+    print(row("Read-only. Fix at the source; a draft picks up the change. Draft, not for payment."))
     print(rule("="))
     print()
 
@@ -256,25 +303,15 @@ def wireframe(st, run, kind):
 # ----------------------------------------------------------------------------------------------- main
 if __name__ == "__main__":
     a.login()
-    if "--pay-only" not in sys.argv:  # re-run Payroll alone on the records already created today
-        setup()
-        dispatch()
+    if "--pay-only" not in sys.argv:
+        truck = setup()
+        dispatch(truck)
     run = a.call("GET", f"/pay-runs/{sys.argv[sys.argv.index('--show') + 1]}")[1] if "--show" in sys.argv else payroll()
-    print("\n== INDEPENDENT CHECK (expected figures from inputs and source tables) ==")
-    # Fuel expected: pump price x quantity for unit 201 inserted fills, per currency (no-discount owner-operator).
-    fuel_cad = money(D("1.8890") * D("118.4"))
-    fuel_usd = money(D("4.0990") * D("96.2")) + money(D("4.7890") * D("5.0"))
-    check = {
-        ALEX: {"earnings": money(D("8.5") * D("25.00")), "deductions": {}},
-        MARCUS: {"earnings": money(D("310.0") * D("0.65") + D("85.0") * D("0.55")), "deductions": {}},
-        BLAIR: {"earnings": money(D("675.0") * D("1.5") + D("60.0") * D("1.2")), "deductions": {"CAD": fuel_cad, "USD": fuel_usd}},
-    }
-    for pid, exp in check.items():
-        check_statement(run, pid, exp)
+    print("\n== INDEPENDENT CHECK (figures worked out from the inputs, not by Payroll) ==")
+    exp = expected()
+    for pid, e in exp.items():
+        check_statement(run, pid, e)
     print()
-    for pid, kind in ((ALEX, "emp"), (MARCUS, "emp"), (BLAIR, "oo")):
-        wireframe(next(s for s in run["statements"] if s["person_id"] == pid), run, kind)
-    others = [s["name"] for s in run["statements"] if s["person_id"] not in check]
-    if others:
-        print("Also on this run (earlier dispatch today, percent-of-revenue agreements, method not built in mini Payroll):", ", ".join(others))
+    for pid in (ALEX, MARCUS, SOFIA):
+        wireframe(next(s for s in run["statements"] if s["person_id"] == pid), run)
     a.finish(0)
