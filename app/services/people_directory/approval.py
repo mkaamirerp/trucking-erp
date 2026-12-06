@@ -340,19 +340,7 @@ def _digits_only(value: str) -> str:
     return "".join(ch for ch in value if ch.isdigit())
 
 
-_US_STATES = frozenset(
-    {
-        "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
-        "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
-        "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
-        "WI", "WY", "DC",
-    }
-)
-
-
-_CA_PROVINCES = frozenset(
-    {"AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"}
-)
+from app.services.person_credentials import country_from_licence_region as _country_from_region  # shared rule
 
 
 def derive_license_issuing_country_from_intake(intake: dict[str, Any]) -> str | None:
@@ -366,12 +354,7 @@ def derive_license_issuing_country_from_intake(intake: dict[str, Any]) -> str | 
     )
     if not region:
         return None
-    code = region.strip().upper()
-    if code in _US_STATES:
-        return "US"
-    if code in _CA_PROVINCES:
-        return "CA"
-    return None
+    return _country_from_region(region)
 
 
 def _infer_tax_id_type(

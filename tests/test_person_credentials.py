@@ -216,3 +216,38 @@ async def test_apply_credentials_from_intake(tenant_session: AsyncSession, demo_
         )
         await tenant_session.execute(delete(Person).where(Person.id == pid, Person.tenant_id == demo_tenant_id))
         await tenant_session.commit()
+
+
+@pytest.mark.parametrize(
+    ("stored_country", "region", "patch_country", "expected"),
+    [
+        (None, "ON", None, "CA"),   # empty country, Canadian province: derived
+        (None, "TX", None, "US"),   # empty country, US state: derived
+        (None, "ZZ", None, None),   # unknown region: never guessed
+        (None, None, None, None),   # no region: nothing to derive from
+        ("US", "ON", None, "US"),   # stored country is kept, even if it looks inconsistent (no silent rewrite)
+        (None, "ON", "US", "US"),   # explicit country in the patch wins
+    ],
+)
+async def test_patch_country_rule_is_shared_with_approval(monkeypatch, stored_country, region, patch_country, expected) -> None:
+    import app.services.person_credentials as pc
+
+    stored = SimpleNamespace(is_current=True, number="N5518-30417-60112", region=region, country=stored_country,
+                             issue_date=date(2021, 6, 2), expiry_date=date(2027, 6, 2), class_="AZ",
+                             endorsements=None, restrictions=None, conditions=None)
+
+    async def fake_current(*a, **k):
+        return stored
+
+    seen = {}
+
+    async def fake_upsert(db, *, tenant_id, person_id, payload, changed):
+        seen.update(payload)
+
+    monkeypatch.setattr(pc, "current_credential", fake_current)
+    monkeypatch.setattr(pc, "_upsert_cdl", fake_upsert)
+    patch = {"cdl_class": "DZ"}
+    if patch_country:
+        patch["license_issuing_country"] = patch_country
+    await pc.upsert_credentials_from_people_patch(None, tenant_id=1, person_id=1, patch=patch)
+    assert seen["country"] == expected

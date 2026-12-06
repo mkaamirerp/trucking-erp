@@ -29,6 +29,32 @@ CDL_API_FIELDS = (
 CREDENTIAL_PATCH_KEYS = frozenset({*CDL_API_FIELDS, "dot_medical_card_expiry"})
 
 
+_US_STATES = frozenset(
+    {
+        "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
+        "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY",
+        "NC", "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
+        "WI", "WY", "DC",
+    }
+)
+
+
+_CA_PROVINCES = frozenset(
+    {"AB", "BC", "MB", "NB", "NL", "NS", "NT", "NU", "ON", "PE", "QC", "SK", "YT"}
+)
+
+
+def country_from_licence_region(region: str | None) -> str | None:
+    """The one place that turns a licence region code into an issuing country: a US state gives US, a Canadian
+    province gives CA, anything else gives None (never guessed). Not derived from citizenship or the home address."""
+    code = (region or "").strip().upper()
+    if code in _US_STATES:
+        return "US"
+    if code in _CA_PROVINCES:
+        return "CA"
+    return None
+
+
 def _clean_text(value: Any) -> str | None:
     if value is None:
         return None
@@ -353,6 +379,13 @@ async def upsert_credentials_from_people_patch(
         for key in CDL_API_FIELDS:
             if key in patch:
                 merged[key] = patch[key]
+        # One shared rule for every workflow (approval promotion and People PATCH): an explicit or already stored
+        # country is kept; only an empty one is derived, and only from the licence's own region code (a US state or a
+        # Canadian province). Never from citizenship or the home address.
+        if not _clean_text(merged.get("license_issuing_country")):
+            derived = country_from_licence_region(_clean_text(merged.get("license_region")))
+            if derived:
+                merged["license_issuing_country"] = derived
         await _upsert_cdl(
             db,
             tenant_id=tenant_id,
