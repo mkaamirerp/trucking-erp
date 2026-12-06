@@ -123,6 +123,7 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
   4. Driving **back to the home terminal without a load** is the last leg of the Trip and counts as **empty**.
   5. Empty legs are paid at the empty-mile rate and loaded legs at the loaded rate agreed at onboarding.
   6. If he gets **another load** on the way back, the empty miles to that pickup go on the **next** Trip (§4, empty miles 2026-12-04); only a return home with no load stays on this Trip.
+  This applies only to people **paid by the mile**. A company driver or Driver Inc./LLC on **hourly** pay (e.g. a city driver) is paid on his hours from the **dispatch clock started at check-in** ([Payroll MASTER §3E](../payroll_settlements/MASTER.md), §10 here); miles do not count for his pay.
   Owner-operators follow different rules (paid by the Load, not by miles) and are not covered here.
 - **Changing the company setting applies to new Trips only.** Saved miles are never recalculated: they may already be on a pay statement.
 - Payroll reads only the saved miles; it never calls the provider ([Payroll MASTER §3E](../payroll_settlements/MASTER.md)).
