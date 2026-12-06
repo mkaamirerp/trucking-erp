@@ -72,7 +72,7 @@ class BrokerAgent(BaseModel):
         title="Extension",
         description=(
             "Phone extension of the selected broker agent's direct phone, digits only, "
-            "returned separately and never left inside direct_phone. Null if not stated."
+            "returned separately only when it can be separated confidently (then direct_phone holds just the number). Otherwise null and direct_phone keeps the complete text."
         ),
     )
     email: Optional[str] = Field(

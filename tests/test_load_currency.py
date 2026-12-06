@@ -63,4 +63,4 @@ def test_phone_extension_is_returned_separately_digits_only():
 
 def test_contract_has_extension_rule():
     rules = get_load_rate_con_field_rules()["rules"]["broker_agent"]
-    assert "broker_agent.extension" in rules["product_fields"] and "digits only" in rules["extension_rule"]
+    assert "broker_agent.extension" in rules["product_fields"] and "800-580-3101 x51879" in rules["extension_rule"] and "keep the complete text" in rules["extension_rule"]

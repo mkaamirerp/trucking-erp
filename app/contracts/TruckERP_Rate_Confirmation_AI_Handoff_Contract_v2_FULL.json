@@ -222,7 +222,7 @@
           "broker_agent.extension",
           "broker_agent.email"
         ],
-        "extension_rule": "Return the phone extension separately in broker_agent.extension (digits only, for example 'Ext 123', 'x123' or 'ext. 123' returns '123'). Never leave the extension inside direct_phone. The extension must belong to the selected agent's own phone line. If no extension is stated for that phone, return null.",
+        "extension_rule": "When a phone extension is identified, put it in broker_agent.extension (digits only) and return only the number in direct_phone. Example: source '800-580-3101 x51879' returns direct_phone '800-580-3101' and extension '51879'; 'Ext 123', 'x123' and 'ext. 123' return '123'. The extension must belong to the selected agent's own phone line. If the extension cannot be separated confidently, keep the complete text exactly as written in direct_phone and return extension null. Never drop information. If no extension is stated, return null.",
         "entity": "broker_agent_person",
         "depends_on": [
           "broker_company",
@@ -431,7 +431,7 @@
             "The same person-phone association is repeated in broker-owned context in the document."
           ],
           "broker_company_phone_rule": "The broker company's main/corporate phone is valid broker-company information but must remain broker_company.main_phone. Do not copy it into broker_agent.direct_phone unless the document explicitly identifies that same number as the selected agent's direct contact number.",
-          "output_rule": "If the agent is known but no phone is directly associated with that agent, return broker_agent.direct_phone as null. Return the phone number without its extension; the extension goes in broker_agent.extension.",
+          "output_rule": "If the agent is known but no phone is directly associated with that agent, return broker_agent.direct_phone as null. When an extension is confidently identified, return the number without it and put the extension in broker_agent.extension; otherwise keep the complete phone text in direct_phone.",
           "product_field": "broker_agent.direct_phone"
         },
         "broker_agent_email": {
