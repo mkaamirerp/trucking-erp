@@ -6,7 +6,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import HTMLResponse
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -21,6 +22,7 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.pay import TripMiles, WorkHours
 from app.models.platform import PlatformTenant
 from app.services import pay_runs as service
+from app.services.pay_statement_view import render_statement_html
 
 router = APIRouter(tags=["pay"], dependencies=[Depends(require_tenant_admin)])
 
@@ -130,6 +132,17 @@ async def post_pay_run(body: PayRunBody, tenant_id: int = Depends(require_tenant
 @router.get("/pay-runs/{run_id}")
 async def get_pay_run(run_id: int, tenant_id: int = Depends(require_tenant), db: AsyncSession = Depends(get_tenant_db)):
     return await service.get_pay_run(db, tenant_id, run_id)
+
+
+@router.get("/pay-runs/{run_id}/statements/{statement_id}/view", response_class=HTMLResponse)
+async def get_pay_statement_view(run_id: int, statement_id: int, tenant_id: int = Depends(require_tenant),
+                                 db: AsyncSession = Depends(get_tenant_db)):
+    """The statement as a page, in the approved Payroll design (docs/payroll/oo-settlement-statement-v1.html)."""
+    run = await service.get_pay_run(db, tenant_id, run_id)
+    statement = next((x for x in run["statements"] if x["id"] == statement_id), None)
+    if statement is None:
+        raise HTTPException(status_code=404, detail="Statement not found")
+    return HTMLResponse(render_statement_html(statement, run))
 
 
 @router.post("/pay-runs/{run_id}/void")

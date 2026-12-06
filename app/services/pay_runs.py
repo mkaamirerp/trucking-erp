@@ -18,6 +18,7 @@ from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person
 from app.models.toll import TollTransaction
 from app.models.trip import Trip, TripLoad
+from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
 from app.services import pay_calc
@@ -500,6 +501,8 @@ async def _person_records(db: AsyncSession, tenant_id: int, person_id: int, run:
             "truck_unit": (await db.scalar(select(Truck.unit_number).where(
                 Truck.tenant_id == tenant_id, Truck.id == t.truck_id))) if t.truck_id else None,
             "trailer_id": t.trailer_id,
+            "trailer_unit": (await db.scalar(select(Trailer.unit_number).where(
+                Trailer.tenant_id == tenant_id, Trailer.id == t.trailer_id))) if t.trailer_id else None,
             "loads_detail": [await _load_detail(db, tenant_id, x["id"]) for x in work["loads"]],
             "miles_detail": [
                 {"id": m["id"], "load_id": m["load_id"], "movement": m["movement"], "miles": m["miles"],
