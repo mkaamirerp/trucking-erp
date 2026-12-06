@@ -35,7 +35,7 @@ from app.core.integration_db_guard import (  # noqa: E402
 
 SOURCE_DATABASE = "tenant_demo"
 # Explicit Alembic target for disposable clones (never head/heads). See docs/DEMO_CLONE_TENANT_SCHEMA.md.
-DEFAULT_DEMO_CLONE_TENANT_REVISION = "tl10_pay_run_bank_rate"
+DEFAULT_DEMO_CLONE_TENANT_REVISION = "tl11_cdl_temporary"
 ENV_DEMO_CLONE_TENANT_REVISION = "DEMO_CLONE_TENANT_REVISION"
 CLONE_NAME_RE = re.compile(r"^tenant_clone_[0-9]{8}t[0-9]{6}z_[a-z0-9]{6}$")
 IDENT_RE = re.compile(r"^[a-z_][a-z0-9_]*$")

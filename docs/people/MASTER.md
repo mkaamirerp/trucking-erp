@@ -219,3 +219,4 @@ Legacy driver code found in the reviews is listed in `TODO.md` (Identity items 8
 
 ## Offer, bank and TD1 storage (2026-12-07)
 No bank or TD1 storage exists today (the matrix above lists permissions, not built features). Approved business rules and the proposed permanent locations (one agreement record for hire and later compensation changes, `payee_bank_accounts`, official TD1 forms as People documents) are in Onboarding MASTER §7; none is built. Licence correction vs renewal: Onboarding MASTER §1.7E. Expired and temporary licence rule: §7.10. Seven historical CDL corrections done on Demo 2026-12-07 (see Onboarding MASTER §1.7E).
+Temporary licence, derived driving authorization and People-side licence replacement are built (Onboarding MASTER §1.7E and §7.10); TD1 claim storage proposal: Onboarding MASTER §7A.2.

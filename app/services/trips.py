@@ -568,6 +568,13 @@ async def person_assignment_block_reason(db: AsyncSession, tenant_id: int, perso
     term = getattr(person, "termination_date", None)
     if term is not None and term <= datetime.now(timezone.utc).date():
         return "Person is terminated"
+    # Driving work needs valid authorization (a valid permanent licence or a verified temporary one). Derived from
+    # person_credentials by the one shared service; hiring itself is not blocked by an expired licence.
+    from app.services.person_credentials import driving_authorization
+
+    auth = await driving_authorization(db, tenant_id=tenant_id, person_id=person_id)
+    if not auth.authorized:
+        return auth.reason or "No valid driving authorization"
     return None
 
 

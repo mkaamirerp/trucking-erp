@@ -82,6 +82,8 @@ class CompanyProfileOut(BaseModel):
     person_setup_ui_mode: str = "combined"
     #: Days a document-request applicant link stays valid (default 21, range 1–90).
     doc_request_link_expiry_days: int = 21
+    #: Days a newly sent offer stays valid (default 14, range 1-90).
+    offer_validity_days: int = 14
 
 
 class PersonSetupUiModeOut(BaseModel):
@@ -153,6 +155,7 @@ async def get_company_profile(
         is_document_contact_complete=doc_ready,
         person_setup_ui_mode=normalize_person_setup_ui_mode(getattr(tenant, "person_setup_ui_mode", None)),
         doc_request_link_expiry_days=int(getattr(tenant, "doc_request_link_expiry_days", None) or 21),
+        offer_validity_days=int(getattr(tenant, "offer_validity_days", None) or 14),
     )
 
 
@@ -203,6 +206,47 @@ async def patch_doc_request_link_expiry(
     tenant.doc_request_link_expiry_days = body.doc_request_link_expiry_days
     await db.commit()
     return DocRequestLinkExpiryOut(doc_request_link_expiry_days=body.doc_request_link_expiry_days)
+
+
+class OfferValidityOut(BaseModel):
+    offer_validity_days: int
+
+
+class OfferValidityPatch(BaseModel):
+    offer_validity_days: int = Field(..., ge=1, le=90)
+
+
+@router.get("/offer-validity", response_model=OfferValidityOut)
+async def get_offer_validity(
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """How many days a newly sent offer stays valid (default 14)."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    tenant = await db.get(PlatformTenant, int(tenant_id))
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    return OfferValidityOut(offer_validity_days=int(tenant.offer_validity_days or 14))
+
+
+@router.patch("/offer-validity", response_model=OfferValidityOut)
+async def patch_offer_validity(
+    body: OfferValidityPatch,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Change the offer validity period (1-90 days). Applies to offers sent after the change; sent offers keep their expiry."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    tenant = await db.get(PlatformTenant, int(tenant_id))
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    tenant.offer_validity_days = body.offer_validity_days
+    await db.commit()
+    return OfferValidityOut(offer_validity_days=body.offer_validity_days)
 
 
 class BrokerIntakeSettingsOut(BaseModel):

@@ -195,7 +195,8 @@ async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type
                                   {"p": p.id})).one() == ("Costa Haulage Inc.", "812345678")
         assert (p.driver_operating_subtype, p.is_team_driver, p.provides_own_truck) == ("long_haul", False, False)
         from app.services.trips import person_assignment_block_reason
-        assert await person_assignment_block_reason(tdb, tid, p.id) is None  # a new hire can be put on a Trip
+        # Hiring is complete, but driving work also needs a valid licence (owner 2026-12-07); this fixture hire has none.
+        assert await person_assignment_block_reason(tdb, tid, p.id) == "No driving licence on file"
         await tdb.rollback()
         break
 

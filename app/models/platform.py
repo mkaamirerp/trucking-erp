@@ -123,6 +123,8 @@ class PlatformTenant(Base):
     doc_request_link_expiry_days: Mapped[int] = mapped_column(
         Integer, nullable=False, server_default="21", default=21
     )
+    #: Days a sent offer (compensation agreement) stays valid. Default 14; applies to newly sent offers only.
+    offer_validity_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default="14", default=14)
     # people.user_id (24-char external id) of the owner's People record in this company's database.
     owner_person_user_id: Mapped[str | None] = mapped_column(CHAR(24), nullable=True)
     owner_profile_id: Mapped[str | None] = mapped_column(

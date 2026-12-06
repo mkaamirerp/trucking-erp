@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from typing import Any
 
 from sqlalchemy import desc, select
@@ -10,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.person_credential import (
     CREDENTIAL_TYPE_CDL,
+    CREDENTIAL_TYPE_CDL_TEMPORARY,
     CREDENTIAL_TYPE_DOT_MEDICAL,
     PersonCredential,
 )
@@ -494,3 +496,136 @@ def credential_to_out(row: PersonCredential) -> dict[str, Any]:
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Driving authorization (owner 2026-12-07). DERIVED here, from the credential rows, every time it is asked; there is no
+# stored eligibility status anywhere. People, Dispatch and future Safety all call driving_authorization().
+# Hiring is not blocked by an expired licence; only driving work needs valid authorization.
+# ---------------------------------------------------------------------------------------------------------------------
+
+AUTH_VALID = "valid"                    # current permanent licence, not expired
+AUTH_VALID_TEMPORARY = "valid_temporary"  # permanent expired/absent, verified temporary licence in its validity period
+AUTH_EXPIRED = "expired"                # permanent licence expired, no valid temporary authorization
+AUTH_MISSING = "missing"                # no licence on file
+AUTH_INCOMPLETE = "incomplete"          # licence on file without an expiry date: cannot be shown to be valid
+
+
+@dataclass(frozen=True)
+class DrivingAuthorization:
+    status: str
+    authorized: bool
+    source: str | None            # "permanent" | "temporary" | None
+    valid_until: date | None
+    reason: str | None            # shown to staff when not authorized
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"status": self.status, "authorized": self.authorized, "source": self.source,
+                "valid_until": self.valid_until.isoformat() if self.valid_until else None, "reason": self.reason}
+
+
+def evaluate_driving_authorization(
+    permanent: PersonCredential | None, temporary: PersonCredential | None, today: date
+) -> DrivingAuthorization:
+    """Pure rule. A temporary licence counts only when verified, issued, not expired; an expired permanent one never
+    counts by itself."""
+    if permanent is not None and permanent.expiry_date is not None and permanent.expiry_date >= today:
+        return DrivingAuthorization(AUTH_VALID, True, "permanent", permanent.expiry_date, None)
+    temp_ok = (
+        temporary is not None
+        and temporary.verified_at is not None
+        and temporary.expiry_date is not None
+        and temporary.expiry_date >= today
+        and (temporary.issue_date is None or temporary.issue_date <= today)
+    )
+    if temp_ok:
+        return DrivingAuthorization(AUTH_VALID_TEMPORARY, True, "temporary", temporary.expiry_date, None)
+    if permanent is None and temporary is None:
+        return DrivingAuthorization(AUTH_MISSING, False, None, None, "No driving licence on file")
+    if permanent is not None and permanent.expiry_date is None:
+        return DrivingAuthorization(AUTH_INCOMPLETE, False, None, None, "The driving licence has no expiry date")
+    if permanent is not None:
+        return DrivingAuthorization(AUTH_EXPIRED, False, None, permanent.expiry_date,
+                                    f"Driving licence expired on {permanent.expiry_date.isoformat()}"
+                                    + ("; temporary licence is not valid or not verified" if temporary is not None else ""))
+    return DrivingAuthorization(AUTH_EXPIRED, False, None, temporary.expiry_date if temporary else None,
+                                "Temporary licence is not valid or not verified")
+
+
+async def driving_authorization(
+    db: AsyncSession, *, tenant_id: int, person_id: int, today: date | None = None
+) -> DrivingAuthorization:
+    permanent = await current_credential(db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL)
+    temporary = await current_credential(
+        db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
+    return evaluate_driving_authorization(permanent, temporary, today or date.today())
+
+
+async def record_temporary_licence(
+    db: AsyncSession,
+    *,
+    tenant_id: int,
+    person_id: int,
+    licence: dict[str, Any],
+    verified_by_user_id: int,
+    evidence_document_id: int,
+) -> dict[str, dict[str, Any]]:
+    """Save a verified temporary licence. One current row per person: the same licence number is corrected in place; a
+    different number replaces it (the old row is kept, not current). Returns the audit before/after pairs."""
+    from app.models.people_document import PeopleDocument
+
+    number = _clean_text(licence.get("number"))
+    region = _clean_text(licence.get("region"))
+    issue, expiry = licence.get("issue_date"), licence.get("expiry_date")
+    if not number or not region or not isinstance(issue, date) or not isinstance(expiry, date):
+        raise LicenceRuleError("A temporary licence needs its number, issuing jurisdiction, issue date and expiry date.")
+    if expiry < issue:
+        raise LicenceRuleError("The temporary licence expires before it was issued.")
+    country = _clean_text(licence.get("country")) or country_from_licence_region(region)
+    probe = {"license_region": region, "license_issuing_country": country}
+    _require_country_matches_region(probe)
+    if not country:
+        raise LicenceRuleError("The issuing country could not be determined; enter it.")
+    doc = await db.scalar(select(PeopleDocument).where(
+        PeopleDocument.id == int(evidence_document_id), PeopleDocument.tenant_id == tenant_id,
+        PeopleDocument.person_id == person_id))
+    if doc is None or str(doc.doc_type) != "CDL_TEMPORARY":
+        raise LicenceRuleError("Upload the temporary licence document (type CDL_TEMPORARY) for this person first.")
+    current = await current_credential(
+        db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
+    fields = {
+        "number": number, "region": region, "country": country, "issue_date": issue, "expiry_date": expiry,
+        "class_": _clean_text(licence.get("class_")), "restrictions": _clean_text(licence.get("restrictions")),
+        "conditions": _clean_text(licence.get("conditions")), "endorsements": _clean_text(licence.get("endorsements")),
+    }
+    changed: dict[str, dict[str, Any]] = {}
+    now = datetime.now(timezone.utc)
+    if current is not None and _norm_upper(current.number) == _norm_upper(number):
+        for k, v in fields.items():
+            old = getattr(current, k)
+            if old != v:
+                setattr(current, k, v)
+                changed[f"temporary_licence_{k.rstrip('_')}"] = {"before": old, "after": v}
+        row = current
+    else:
+        if current is not None:
+            current.is_current = False
+            changed["temporary_licence_replaced"] = {"before": current.number, "after": number}
+        row = PersonCredential(tenant_id=tenant_id, person_id=person_id,
+                               credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY, is_current=True, **fields)
+        db.add(row)
+        changed["temporary_licence_number"] = {"before": None, "after": number}
+    row.verified_by_user_id, row.verified_at, row.evidence_document_id = int(verified_by_user_id), now, int(evidence_document_id)
+    changed["temporary_licence_verified"] = {"before": None, "after": {"by": int(verified_by_user_id), "document_id": int(evidence_document_id)}}
+    await db.flush()
+    return changed
+
+
+async def retire_temporary_licence(db: AsyncSession, *, tenant_id: int, person_id: int) -> bool:
+    """Called when a new permanent licence is recorded: the temporary authorization is no longer needed (row kept)."""
+    cur = await current_credential(
+        db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
+    if cur is None:
+        return False
+    cur.is_current = False
+    return True

@@ -617,7 +617,9 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 ## Owner decisions 2026-12-07 (onboarding, credentials, agreements, Fleet audit) — see docs/owner_instructions/2026-12-07-owner-decisions-onboarding-hr-credentials-agreements.md
 - [ ] **Fleet audit (approved scope, separate Fleet task, not built):** audit truck/trailer create, updates, ownership changes, document upload/replace/attach/remove, unit number changes, archive/reactivate via `audit_events` / `write_audit_event`, atomic with the business transaction; no new audit table (docs/assets_fleet/README.md).
-- [ ] **Licence renewal from People (partial):** correction in place and `POST /people/{id}/licence/renew` are built (Onboarding MASTER §1.7E). Still to build: People-side upload that reuses the existing DL parser, shows hydrated values for verification, then renews and replaces the CDL images.
-- [ ] **Temporary driving authorization (rule approved, schema needs approval):** derived `driving_authorization(person)`; `CDL_TEMPORARY` credential type; Dispatch eligibility to call it (Onboarding MASTER §7.10).
+- [x] **Licence renewal from People:** correction in place, `POST /people/{id}/licence/renewal/read` (existing parser) and `POST /people/{id}/licence/renew` with image replacement built 2026-12-07 (Onboarding MASTER §1.7E). Open: a People screen for it (backend only).
+- [x] **Temporary driving authorization:** `CDL_TEMPORARY`, derived `driving_authorization()`, Dispatch assignment gate built 2026-12-07 (Onboarding MASTER §7.10). Open: Safety consumer, People screen.
+- [x] **Company offer validity:** `platform_tenants.offer_validity_days` + `/admin/offer-validity` built 2026-12-07.
+- [ ] **Agreement tables (approved: `compensation_agreements`, `agreement_signatures`, `payee_bank_accounts`); token table extension and TD1 storage awaiting owner review** (Onboarding MASTER §7A). No migration yet.
 - [ ] **Agreement workflow (rules approved, schema awaiting owner review):** Onboarding MASTER §7; no migration before review. Keep the idempotency checks (application 174 comparison) as regression coverage.
 - [ ] Applications 128 and 129 (persons 130, 131): licence numbers `TEST-A1234-56789` / `TEST-B1234-56789` are not valid; flagged for manual correction (not promoted).
