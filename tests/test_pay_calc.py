@@ -218,3 +218,8 @@ def test_settlement_without_a_rate_or_with_two_positive_balances_never_converts(
 def test_shortfall_larger_than_the_other_balance_stays_in_its_currency():
     out = pay_calc.settle([("earning", "USD", Decimal("10")), ("deduction", "CAD", Decimal("100"))], Decimal("1.4"))
     assert out["shortfall"] == {"CAD": Decimal("86.00")} and out["payout"] == {}
+
+
+def test_company_currency_is_the_currency_of_the_companys_country_and_nothing_else():
+    assert pay_calc.company_currency("CA") == "CAD" and pay_calc.company_currency(" us ") == "USD"
+    assert pay_calc.company_currency(None) is None and pay_calc.company_currency("MX") is None

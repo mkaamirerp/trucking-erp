@@ -22,6 +22,14 @@ NO_COMPANY_PAYMENT = (
 )
 
 
+#: Company currency is the currency of the company's country (owner 2026-12-06, Payroll MASTER 3H). No other default.
+_COUNTRY_CURRENCY = {"CA": "CAD", "US": "USD"}
+
+
+def company_currency(country_code: str | None) -> str | None:
+    return _COUNTRY_CURRENCY.get((country_code or "").strip().upper())
+
+
 def money(value: Decimal) -> Decimal:
     return value.quantize(_CENT, rounding=ROUND_HALF_UP)
 

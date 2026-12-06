@@ -8,15 +8,18 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, status
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing_extensions import Annotated
 
 from app.dependencies.authz import require_tenant_admin
+from app.core.database import get_db
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.load_audit_actor import load_audit_actor
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
 from app.models.pay import TripMiles, WorkHours
+from app.models.platform import PlatformTenant
 from app.services import pay_runs as service
 
 router = APIRouter(tags=["pay"], dependencies=[Depends(require_tenant_admin)])
@@ -115,8 +118,11 @@ async def get_pay_runs(tenant_id: int = Depends(require_tenant), db: AsyncSessio
 
 @router.post("/pay-runs", status_code=status.HTTP_201_CREATED)
 async def post_pay_run(body: PayRunBody, tenant_id: int = Depends(require_tenant),
-                       user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_tenant_db)):
-    run_id = await service.create_pay_run(db, tenant_id, **_actor(user), **body.model_dump())
+                       user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_tenant_db),
+                       platform_db: AsyncSession = Depends(get_db)):
+    tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
+    run_id = await service.create_pay_run(db, tenant_id, **_actor(user), **body.model_dump(),
+                                          company_country=tenant.country_code if tenant else None)
     await db.commit()
     return await service.get_pay_run(db, tenant_id, run_id)
 

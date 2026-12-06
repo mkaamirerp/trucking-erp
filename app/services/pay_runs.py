@@ -253,7 +253,7 @@ async def _recurring_lines(db: AsyncSession, tenant_id: int, person_id: int, pro
 
 async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date, period_end: date,
                          actor: int | None, actor_label: str | None = None,
-                         bank_rate_usd_cad: Decimal | None = None) -> int:
+                         bank_rate_usd_cad: Decimal | None = None, company_country: str | None = None) -> int:
     if period_end < period_start:
         raise _refuse(422, "BAD_PERIOD", "Period end is before period start")
     first = datetime.combine(period_start, time.min, tzinfo=timezone.utc)
@@ -312,9 +312,11 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             raise _refuse(422, "AGREEMENT_NOT_APPLICABLE", f"No draft: {who}, {exc}") from exc
         profile = next(v for v in versions if v.id == agreement.id)
         worker_type, method = _value(profile.worker_type_snapshot), _value(profile.gross_calc_type)
+        # Pay currency: the agreement's, else the company currency (its country's). Never guessed beyond that.
+        pay_currency = profile.currency or pay_calc.company_currency(company_country)
         terms = pay_calc.Terms(
             worker_type=worker_type, method=method, cpm_loaded=profile.cpm_loaded, cpm_empty=profile.cpm_empty,
-            hourly_rate=profile.hourly_rate, currency=profile.currency,
+            hourly_rate=profile.hourly_rate, currency=pay_currency,
             percent_paid=profile.percent_rate if method == "PERCENT_REVENUE" else None,
             tolls_payer=(_agreed_deductions(profile).get("tolls") or {}).get("payer"))
 
@@ -360,7 +362,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
         recurring: list[pay_calc.Line] = []
         if worker_type == pay_calc.OWNER_OPERATOR:
             recurring = await _recurring_lines(db, tenant_id, person_id, profile, run,
-                                               _value(profile.settlement_frequency), profile.currency)
+                                               _value(profile.settlement_frequency), pay_currency)
         if worker_type == pay_calc.OWNER_OPERATOR and method == "PERCENT_REVENUE":
             # A Load is paid to the Person whose Trip made its final delivery in this period, once.
             delivered = (await db.scalars(select(LoadCustodyEvent.load_id).where(
@@ -393,7 +395,8 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             tenant_id=tenant_id, pay_run_id=run.id, person_id=person_id, payee_id=payee.id,
             compensation_profile_id=profile.id,
             terms={
-                "worker_type": worker_type, "method": method, "currency": profile.currency,
+                "worker_type": worker_type, "method": method, "currency": pay_currency,
+                "currency_source": "agreement" if profile.currency else ("company country" if pay_currency else None),
                 "effective_from": profile.effective_from.isoformat(),
                 "cpm_loaded": None if profile.cpm_loaded is None else str(profile.cpm_loaded),
                 "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),
