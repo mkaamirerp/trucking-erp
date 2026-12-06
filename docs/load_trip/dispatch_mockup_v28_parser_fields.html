@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Dispatch mockup v28</title>
+<style>
+  :root{--bg:#0b1020;--surface:#121a2e;--surface2:#0f1630;--border:rgba(148,163,184,.18);--text:#eaf0ff;--muted:#9aa8c7;--amber:#f59e0b;--green:#2bd67b;--blue:#7aa2ff;--red:#ff8a8a}
+  html{font-size:11px}
+  *{box-sizing:border-box}
+  body{margin:0;overflow-x:hidden;background:var(--bg);color:var(--text);font:1rem/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+  .note{padding:4px 14px;background:#1b2440;border-bottom:1px solid var(--border);color:var(--muted);font-size:.9rem}
+  .note b{color:var(--text)}
+  .bar{display:flex;gap:8px;align-items:center;padding:7px 14px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+  .bar h1{font-size:1.2rem;margin:0 8px 0 0}
+  .search{flex:1;min-width:160px;max-width:340px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:6px 10px;color:var(--text);font-size:1rem}
+  .btn{background:transparent;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 10px;font-size:.92rem;cursor:pointer}
+  .btn.primary{background:var(--amber);color:#111;border-color:var(--amber);font-weight:600}
+  .btn.danger{color:var(--red)}
+  .spacer{flex:1}
+  .layout{display:grid;grid-template-columns:clamp(280px,24vw,370px) minmax(0,1fr) clamp(280px,24vw,370px);gap:2px;padding:10px 14px;align-items:start}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:10px}
+  .ph{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border);font-weight:700}
+  .badge{font-size:.8rem;border-radius:999px;padding:1px 9px;background:#26335a;color:var(--text)}
+  .badge.amber{background:rgba(245,158,11,.2);color:var(--amber)}
+  .scroll{overflow:auto}
+  /* drivers */
+  .drv{display:grid;grid-template-columns:34px 1fr auto;gap:9px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--border);border-left:3px solid var(--green);cursor:grab}
+  .drv.blue{border-left-color:var(--blue)} .drv.red{border-left-color:var(--red)}
+  .av{width:30px;height:30px;border-radius:50%;background:#26335a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem}
+  .drv b{display:block}
+  .drv small,.muted{color:var(--muted)}
+  .num{color:var(--muted);font-size:.9rem;text-align:right}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-left:6px}
+  /* inbound */
+  .inb{padding:4px 10px;border-bottom:1px solid var(--border)}
+  .inb .row{display:flex;justify-content:space-between;gap:8px;margin-top:5px}
+  .link{color:var(--blue);text-decoration:underline;cursor:pointer;font-size:.92rem}
+  .tag{font-size:.8rem;border:1px solid rgba(245,158,11,.5);color:var(--amber);border-radius:5px;padding:0 6px}
+  /* loads accordion */
+  .group{margin-bottom:10px}
+  .group h4{margin:0 0 6px;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .count{color:var(--text);margin-left:6px}
+  .acc{background:var(--surface);border:1px solid #2a3858;border-left:4px solid #475569;border-radius:8px;margin-bottom:12px;overflow:hidden;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+  .acc.s-un{border-left-color:var(--amber)}.acc.s-as{border-left-color:var(--blue)}.acc.s-di{border-left-color:var(--green)}
+  .acc.s-de{border-left-color:#64748b}.acc.s-ca{border-left-color:#ef4444;opacity:.75}
+  .fbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+  .fc{border:1px solid var(--border);background:transparent;color:var(--muted);border-radius:999px;padding:3px 10px;font-size:.85rem;cursor:pointer;font-weight:700}
+  .fc b{color:var(--text);margin-left:5px}
+  .fc.on{background:#26335a;color:var(--text);border-color:var(--blue)}
+  .multi{font-size:.72rem;border:1px solid rgba(245,158,11,.5);color:var(--amber);border-radius:5px;padding:0 6px;margin-left:6px;font-weight:800;white-space:nowrap}
+  .stops{display:grid;gap:0;margin:0 0 8px}
+  .st{display:grid;grid-template-columns:22px 70px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 0;border-bottom:1px dashed #263448}
+  .st:last-child{border:0}
+  .st .n{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:.75rem;background:#26335a}
+  .st.pu .n{background:#1f3a66;color:var(--blue)}.st.dl .n{background:#10271b;color:var(--green)}
+  .st .ty{font-size:.72rem;font-weight:900;text-transform:uppercase;color:var(--muted)}
+  .head{display:grid;grid-template-columns:92px 1.2fr 1.7fr .8fr 92px 14px;gap:8px;align-items:center;padding:6px 10px;cursor:pointer}
+  .acc > .head{background:#293e60}
+  .acc > .head:hover{background:#344c72}
+  .id{font-weight:700}
+  .chip{font-size:.85rem;border-radius:999px;padding:2px 9px;border:1px solid var(--border);text-align:center}
+  .chip.un{color:var(--amber);border-color:rgba(245,158,11,.5)} .chip.as{color:var(--blue);border-color:rgba(122,162,255,.5)} .chip.di{color:var(--green);border-color:rgba(43,214,123,.5)}
+  .caret{transition:transform .15s;color:var(--muted)} .acc.open .caret{transform:rotate(90deg)}
+  .body{display:none;border-top:1px solid var(--border);padding:9px 10px;background:var(--surface2)} .acc.open .body{display:block}
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:10px} .cols h5{margin:0 0 3px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+  .drop{border:1px dashed var(--amber);border-radius:6px;padding:7px 10px;color:var(--amber)}
+  .hint{margin-top:7px;color:var(--muted);font-size:.85rem}
+  /* messages */
+  .msg{display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:8px;padding:5px 10px;border-bottom:1px solid var(--border);cursor:pointer}
+  .msg.sel{background:#1b2850}
+  .msg .t{color:var(--muted);font-size:.82rem}
+  .msg p{margin:0;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .thread{padding:6px 10px}
+  .bub{max-width:90%;border-radius:10px;padding:5px 8px;margin:5px 0;background:#1b2440}
+  .bub.me{margin-left:auto;background:#26335a;border:1px solid rgba(122,162,255,.4)}
+  .bub small{display:block;color:var(--muted);font-size:.78rem;margin-top:2px}
+  .qr{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .reply{display:flex;gap:8px}
+  .reply input{flex:1;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:7px 10px;color:var(--text);font-size:1rem}
+
+  /* driver card (compact component) */
+  .dc{border:1px solid var(--border);background:var(--surface);border-radius:8px;overflow:hidden;margin:4px 6px 0;box-shadow:inset 3px 0 0 var(--green)}
+  .dc.blue{box-shadow:inset 3px 0 0 var(--blue)} .dc.amber{box-shadow:inset 3px 0 0 var(--amber)} .dc.red{box-shadow:inset 3px 0 0 var(--red)}
+  .dc-head{display:grid;grid-template-columns:44px minmax(0,1fr) 14px;gap:6px;align-items:center;padding:3px 7px;min-height:40px;cursor:pointer;position:relative}
+  .dc-head:hover{background:var(--surface2)}
+  .photo{width:44px;height:44px;border-radius:8px;overflow:hidden;border:1px solid #465872;background:#1d2938}
+  .photo svg{width:100%;height:100%}
+  .name-row{display:flex;align-items:center;gap:6px;min-width:0}
+  .unit{font-weight:900;color:var(--amber);white-space:nowrap}
+  .dname{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .line2{display:flex;align-items:center;gap:6px;margin-top:0;min-width:0}
+  .pill{display:inline-flex;border:1px solid #2d6d4d;border-radius:999px;padding:1px 6px;font-size:.7rem;font-weight:900;text-transform:uppercase;color:var(--green);background:#10271b;white-space:nowrap}
+  .pill.blue{color:var(--blue);border-color:#35527f;background:#101c33} .pill.amber{color:var(--amber);border-color:#7a5a1c;background:#241b0b} .pill.red{color:var(--red);border-color:#7a2f35;background:#2a1216}
+  .trip{font-family:Consolas,monospace;color:#b9d8ff;font-size:.8rem;border-bottom:1px dashed #4f6b8c;cursor:pointer;white-space:nowrap}
+  .route{font-size:.8rem;color:var(--muted);margin-top:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .icons{display:flex;gap:3px;position:absolute;top:3px;right:24px}
+  .icon{width:20px;height:20px;border-radius:6px;border:1px solid var(--border);background:#0d141d;color:var(--muted);display:grid;place-items:center;font-size:.85rem;cursor:pointer;position:relative}
+  .icon:hover{color:var(--text);border-color:#536781;background:#182332}
+  .icon .dot{position:absolute;top:-3px;right:-3px;margin:0;width:8px;height:8px}
+  .chev{border:0;background:transparent;color:var(--muted);font-size:1.2rem;padding:0;transition:.15s;cursor:pointer}
+  .dc.open .chev{transform:rotate(90deg)}
+  .dc-details{display:none;border-top:1px solid var(--border);background:#0d141d}
+  .dc.open .dc-details{display:block}
+  .dbody{padding:6px}
+  .quick{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:5px}
+  .info{border:1px solid #263448;background:#111a26;border-radius:6px;padding:4px 6px}
+  .k{font-size:.72rem;color:#647185;font-weight:900;text-transform:uppercase;letter-spacing:.4px}
+  .v{font-size:.9rem;font-weight:760;margin-top:1px}
+  .stop{border:1px solid #29374a;border-radius:6px;background:#111a26;padding:4px 6px;margin-top:4px}
+  .stop-top{display:flex;justify-content:space-between;gap:6px}.stype{font-size:.72rem;font-weight:900;text-transform:uppercase;color:var(--blue)}
+  .stop.delivery .stype{color:var(--green)}.facility{font-weight:800;margin-top:2px}.small{font-size:.8rem;color:var(--muted);margin-top:1px}
+  .drill{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:4px;margin:5px 0 2px}
+  .action{border:1px solid #2c3a4e;background:#111a26;border-radius:6px;padding:4px 5px;cursor:pointer}
+  .action:hover{border-color:#4f637e;background:#162131}
+  .action b{display:block;font-size:.85rem}.action span{font-size:.72rem;color:var(--muted)}
+  /* modals */
+  .backdrop{position:fixed;inset:0;background:rgba(0,0,0,.67);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+  .backdrop.open{display:flex}
+  .modal{width:min(560px,96vw);max-height:92vh;overflow:auto;background:#111925;border:1px solid #3d4e66;border-radius:12px;box-shadow:0 30px 100px rgba(0,0,0,.55)}
+  .modal.sm{width:min(400px,96vw)}
+  .mhead{display:flex;align-items:center;padding:10px 12px;border-bottom:1px solid var(--border)}
+  .mhead h3{margin:0;font-size:1rem}.mhead .sub{font-size:.75rem;color:var(--muted);margin-top:2px}
+  .close{margin-left:auto;border:0;background:transparent;color:var(--muted);font-size:1.5rem;cursor:pointer}
+  .mbody{padding:12px}.mfoot{display:flex;justify-content:flex-end;gap:6px;padding:9px 12px;border-top:1px solid var(--border)}
+  .field label{display:block;font-size:.65rem;color:var(--muted);font-weight:900;text-transform:uppercase;margin-bottom:3px}
+  .field input,.field select,.field textarea{width:100%;background:#0c1219;border:1px solid #40516b;color:var(--text);border-radius:6px;padding:7px;font:inherit}
+  .field{margin-bottom:8px}.field textarea{min-height:60px}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .map{height:240px;border-radius:8px;border:1px solid #3a4a5f;position:relative;overflow:hidden;background:linear-gradient(27deg,transparent 49%,rgba(92,118,146,.16) 49% 51%,transparent 51%),linear-gradient(117deg,transparent 49%,rgba(92,118,146,.13) 49% 51%,transparent 51%),#0c1821;background-size:70px 70px,90px 90px,auto}
+  .pin{position:absolute;left:54%;top:43%;width:22px;height:22px;border-radius:50%;background:var(--amber);box-shadow:0 0 0 7px rgba(255,179,26,.13)}
+  .maplabel{position:absolute;left:59%;top:32%;background:#151f2c;border:1px solid #42536b;border-radius:6px;padding:6px 7px;font-size:.75rem}
+  .toast{position:fixed;left:50%;bottom:16px;transform:translate(-50%,8px);opacity:0;background:#172231;border:1px solid #40516a;border-radius:7px;padding:8px 10px;z-index:90;transition:.18s}.toast.show{opacity:1;transform:translate(-50%,0)}
+  
+
+  .layout>*{min-width:0}
+  @media (max-width:1250px){.head{grid-template-columns:76px minmax(0,.9fr) minmax(0,1.5fr) minmax(0,.8fr) 78px 12px;gap:6px;padding:6px 8px}.head .chip{padding:2px 4px;font-size:.78rem}}
+  @media (max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}}
+.head>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.group h4{display:none}.group{margin-bottom:0}
+.chip.dl{color:#94a3b8;border-color:#64748b}.chip.ca{color:#f87171;border-color:rgba(239,68,68,.6)}
+.fc{border-radius:999px;padding:2px 11px;font-weight:600}
+.fc.un{color:var(--amber);border-color:rgba(245,158,11,.5)}.fc.as{color:var(--blue);border-color:rgba(122,162,255,.5)}.fc.di{color:var(--green);border-color:rgba(43,214,123,.5)}.fc.dl{color:#94a3b8;border-color:#64748b}.fc.ca{color:#f87171;border-color:rgba(239,68,68,.6)}
+.fc b{color:inherit}
+.fc.un.on{background:rgba(245,158,11,.18)}.fc.as.on{background:rgba(122,162,255,.18)}.fc.di.on{background:rgba(43,214,123,.18)}.fc.dl.on{background:rgba(148,163,184,.18)}.fc.ca.on{background:rgba(239,68,68,.18)}
+.fc[data-f="all"].on{background:#26335a;color:var(--text);border-color:var(--blue)}
+.cols .wide{grid-column:span 2}
+
+.fm{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;align-items:end;margin-top:6px}
+.fm label{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;font-weight:700}
+.fm select{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 8px;color:var(--text);font-size:1rem}
+.ynote{display:none;margin-top:8px;border:1px dashed var(--amber);color:var(--amber);border-radius:6px;padding:6px 10px}
+.ynote.on{display:block}
+.leg{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:8px;align-items:center;padding:7px 0;border-bottom:1px dashed #263448}
+.leg:last-of-type{border:0}
+.leg .lt{font-size:.72rem;font-weight:900;text-transform:uppercase;color:var(--muted)}
+.leg.next{opacity:.95}
+.tagy{font-size:.72rem;border:1px solid rgba(245,158,11,.5);color:var(--amber);border-radius:5px;padding:0 6px;font-weight:800;white-space:nowrap}
+.tagw{font-size:.72rem;border:1px solid rgba(122,162,255,.5);color:var(--blue);border-radius:5px;padding:0 6px;font-weight:800;white-space:nowrap}
+
+.chip.pa{color:#c084fc;border-color:rgba(192,132,252,.5);background:rgba(192,132,252,.12)}
+.sx-trip{border:1px solid #2a3858;border-left:4px solid var(--amber);border-radius:8px;background:var(--surface2);margin-top:8px;overflow:hidden}
+.sx-trip.done{border-left-color:var(--blue)}
+.sx-th{display:flex;gap:8px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.sx-tn{font-weight:800}.sx-tn.e{color:var(--muted);font-weight:600}
+.sx-tb{padding:7px 10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:start}
+.sx-box{background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:6px 9px}
+.sx-box h5{margin:0 0 3px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.sx-pay{color:var(--muted)}.sx-pay b{color:var(--text)}
+.sx-src{font-size:.72rem;color:var(--green);border:1px solid rgba(43,214,123,.4);border-radius:5px;padding:0 5px;margin-left:4px;font-weight:700}
+.sx-warn{margin-top:8px;padding:6px 10px;border-radius:6px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);color:var(--amber)}
+.sx-ok{margin-top:8px;padding:6px 10px;border-radius:6px;background:rgba(43,214,123,.08);border:1px solid rgba(43,214,123,.3);color:var(--green)}
+.sx-hist{margin-top:8px;color:var(--muted)}
+.sx-yard{font-size:.72rem;font-weight:800;border:1px solid rgba(245,158,11,.5);color:var(--amber);border-radius:5px;padding:0 6px;white-space:nowrap}
+.sx-yard.b{border-color:rgba(122,162,255,.5);color:var(--blue)}
+.sx select,.sx input.sxi{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:1rem;max-width:100%}
+
+/* Shared Load card: same commercial details and section order in every state. */
+.acc > .body{padding:0;background:var(--surface2)}
+.load-section{padding:9px 10px;border-bottom:1px solid var(--border)}
+.load-section:last-child{border-bottom:0}
+.load-section-title{font-size:.76rem;letter-spacing:.065em;text-transform:uppercase;color:var(--muted);font-weight:800;margin-bottom:7px}
+.load-facts{grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.load-facts .fact-value{overflow-wrap:anywhere;min-height:2.7em}
+.commercial-stops .stops{margin:0}
+.load-operations .sx-trip{margin-top:8px}
+.load-actions .actions{margin:0;padding:0;border:0}
+@media(max-width:1100px){.load-facts{grid-template-columns:repeat(auto-fit,minmax(95px,1fr))}}
+
+/* Commercial stop columns: pickups left, deliveries right at every Load status. */
+.commercial-stops .stops{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px 14px;align-items:start;grid-auto-flow:row dense}
+.commercial-stops .st{grid-template-columns:20px minmax(0,1fr);gap:3px 7px;align-items:start;padding:4px 0 6px;min-width:0;overflow-wrap:anywhere}
+.commercial-stops .st.pu{grid-column:1;grid-row:1 / span 1}
+.commercial-stops .st.dl{grid-column:2}
+.commercial-stops .st .n{grid-column:1;grid-row:1}
+.commercial-stops .st .ty{grid-column:2;align-self:center}
+.commercial-stops .st>span:nth-child(3),.commercial-stops .st>span:nth-child(4){grid-column:2;min-width:0}
+.commercial-stops .st>span:nth-child(4):empty{display:none}
+.commercial-stops .st.dl{border-left:1px solid var(--border);padding-left:12px}
+@media(max-width:1000px) and (min-width:761px){.commercial-stops .stops{gap:6px 8px}.commercial-stops .st.dl{padding-left:7px}}
+@media(max-width:480px){.commercial-stops .stops{grid-template-columns:minmax(0,1fr)}.commercial-stops .st.dl{grid-column:1;border-left:0;padding-left:0}}
+
+
+/* Parser-backed commercial requirements and stop-specific references. */
+.load-requirements{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;padding-top:7px;border-top:1px solid var(--border)}
+.load-requirements h5{margin:0 0 3px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.requirement-value{font-weight:700;overflow-wrap:anywhere}.requirement-value.cold{color:#a9d8ff}
+.stop-reference{display:inline-block;color:var(--text);margin:3px 0 2px;overflow-wrap:anywhere}.ref-label{color:var(--muted);font-weight:600}.stop-reference strong{color:#eaf0ff;font-weight:800}
+
+</style>
+</head>
+<body>
+<div class="note"><b>Mockup v28 (sample data). Open Oct-26-0046, click Split load, then walk it through: assign, start, confirm pickup, record arrival at the yard, start Trip B, confirm delivery. 0047 and 0048 are already part-way. Open Oct-26-0046 and click Split load. </b> Driver cards (your compact component) on the left, loads in the middle, messages on the right. A− / A+ change the text size. Click a load row to open it. Pickup/delivery references, required trailer and temperature are illustrative mock data, not actual parsed documents.</div>
+<div class="bar">
+<h1>Dispatch</h1>
+<input class="search" placeholder="Search loads, drivers, messages…"/>
+<span class="spacer"></span>
+<button class="btn" onclick="sz(-1)">A−</button>
+<button class="btn" onclick="sz(1)">A+</button>
+<button class="btn" onclick="fs()">⛶ Full screen</button>
+<button class="btn primary">New load</button>
+</div>
+<div class="layout">
+<!-- LEFT -->
+<aside>
+<div class="panel">
+<div class="ph">Drivers <span class="badge">16</span></div>
+<div class="scroll" style="max-height:520px;padding-bottom:6px"><div class="dc blue">
+<div class="dc-head" onclick="tc(event,this)">
+<div class="photo"><svg viewbox="0 0 64 64"><rect fill="#1a2635" height="64" width="64"></rect><circle cx="32" cy="24" fill="#7f91a8" r="12"></circle><path d="M11 62c2-15 10-23 21-23s19 8 21 23" fill="#586b82"></path></svg></div>
+<div style="min-width:0"><div class="name-row"><span class="unit">412</span><span class="dname">DRIVER B</span></div>
+<div class="line2"><span class="pill blue">AVAILABLE</span></div><div class="route">Kitchener, ON · Available now</div></div>
+<div class="icons" onclick="event.stopPropagation()">
+<button class="icon" onclick="openModal('mapModal')" title="Map">⌖</button>
+<button class="icon" onclick="openModal('phoneModal')" title="Phone">☎</button>
+<button class="icon" onclick="openModal('emailModal')" title="Email">✉</button>
+<button class="icon" onclick="openModal('messageModal')" title="Message">💬<span class="dot"></span></button></div>
+<button class="chev">›</button>
+</div>
+<div class="dc-details"><div class="dbody">
+<div class="quick">
+<div class="info"><div class="k">Truck / Trailer</div><div class="v">412 / 13011</div></div>
+<div class="info"><div class="k">Location</div><div class="v">Kitchener, ON · 5m ago</div></div>
+<div class="info"><div class="k">HOS Drive</div><div class="v" style="color:var(--green)">10h 05m</div></div>
+<div class="info"><div class="k">Available After</div><div class="v" style="color:var(--blue)">Now</div></div>
+</div>
+<div class="drill">
+<div class="action" onclick="openModal('mapModal')"><b>Location</b><span>Map / GPS</span></div>
+<div class="action" onclick="openModal('tripModal')"><b>Trip</b><span>Edit / save</span></div>
+<div class="action" onclick="openModal('messageModal')"><b>Messages</b><span>Conversation</span></div>
+<div class="action" onclick="toast('Would open Driver Profile')"><b>Driver</b><span>Profile / compliance</span></div>
+</div>
+</div></div>
+</div>
+<div class="dc">
+<div class="dc-head" onclick="tc(event,this)">
+<div class="photo"><svg viewbox="0 0 64 64"><rect fill="#1a2635" height="64" width="64"></rect><circle cx="32" cy="24" fill="#7f91a8" r="12"></circle><path d="M11 62c2-15 10-23 21-23s19 8 21 23" fill="#586b82"></path></svg></div>
+<div style="min-width:0"><div class="name-row"><span class="unit">404</span><span class="dname">DRIVER A</span></div>
+<div class="line2"><span class="pill">ON TRIP</span><span class="trip" onclick="openModal('tripModal',event)">T1E2173910830</span></div><div class="route">London, ON → Indianapolis, IN · Next PU 22:00</div></div>
+<div class="icons" onclick="event.stopPropagation()">
+<button class="icon" onclick="openModal('mapModal')" title="Map">⌖</button>
+<button class="icon" onclick="openModal('phoneModal')" title="Phone">☎</button>
+<button class="icon" onclick="openModal('emailModal')" title="Email">✉</button>
+<button class="icon" onclick="openModal('messageModal')" title="Message">💬<span class="dot"></span></button></div>
+<button class="chev">›</button>
+</div>
+<div class="dc-details"><div class="dbody">
+<div class="quick">
+<div class="info"><div class="k">Truck / Trailer</div><div class="v">404 / 13006</div></div>
+<div class="info"><div class="k">Location</div><div class="v">London, ON · 2m ago</div></div>
+<div class="info"><div class="k">HOS Drive</div><div class="v" style="color:var(--green)">7h 42m</div></div>
+<div class="info"><div class="k">Available After</div><div class="v" style="color:var(--blue)">Indy · 15:00</div></div>
+</div><div class="stop"><div class="stop-top"><span class="stype">Pickup</span><span class="small">22:00</span></div><div class="facility">London Foods</div><div class="small">London, ON · Pickup #88301</div></div><div class="stop delivery"><div class="stop-top"><span class="stype">Delivery</span><span class="small">Tomorrow · 13:30</span></div><div class="facility">Indy Distribution</div><div class="small">Indianapolis, IN</div></div>
+<div class="drill">
+<div class="action" onclick="openModal('mapModal')"><b>Location</b><span>Map / GPS</span></div>
+<div class="action" onclick="openModal('tripModal')"><b>Trip</b><span>Edit / save</span></div>
+<div class="action" onclick="openModal('messageModal')"><b>Messages</b><span>Conversation</span></div>
+<div class="action" onclick="toast('Would open Driver Profile')"><b>Driver</b><span>Profile / compliance</span></div>
+</div>
+</div></div>
+</div>
+<div class="dc amber">
+<div class="dc-head" onclick="tc(event,this)">
+<div class="photo"><svg viewbox="0 0 64 64"><rect fill="#1a2635" height="64" width="64"></rect><circle cx="32" cy="24" fill="#7f91a8" r="12"></circle><path d="M11 62c2-15 10-23 21-23s19 8 21 23" fill="#586b82"></path></svg></div>
+<div style="min-width:0"><div class="name-row"><span class="unit">430</span><span class="dname">DRIVER C</span></div>
+<div class="line2"><span class="pill amber">SCHEDULED</span><span class="trip" onclick="openModal('tripModal',event)">T1E2173910902</span></div><div class="route">Kitchener, ON · Starts 06:00</div></div>
+<div class="icons" onclick="event.stopPropagation()">
+<button class="icon" onclick="openModal('mapModal')" title="Map">⌖</button>
+<button class="icon" onclick="openModal('phoneModal')" title="Phone">☎</button>
+<button class="icon" onclick="openModal('emailModal')" title="Email">✉</button>
+<button class="icon" onclick="openModal('messageModal')" title="Message">💬</button></div>
+<button class="chev">›</button>
+</div>
+<div class="dc-details"><div class="dbody">
+<div class="quick">
+<div class="info"><div class="k">Truck / Trailer</div><div class="v">430 / 13020</div></div>
+<div class="info"><div class="k">Location</div><div class="v">Kitchener, ON · 9m ago</div></div>
+<div class="info"><div class="k">HOS Drive</div><div class="v" style="color:var(--green)">11h 00m</div></div>
+<div class="info"><div class="k">Available After</div><div class="v" style="color:var(--blue)">Sat 06:00</div></div>
+</div>
+<div class="drill">
+<div class="action" onclick="openModal('mapModal')"><b>Location</b><span>Map / GPS</span></div>
+<div class="action" onclick="openModal('tripModal')"><b>Trip</b><span>Edit / save</span></div>
+<div class="action" onclick="openModal('messageModal')"><b>Messages</b><span>Conversation</span></div>
+<div class="action" onclick="toast('Would open Driver Profile')"><b>Driver</b><span>Profile / compliance</span></div>
+</div>
+</div></div>
+</div>
+<div class="dc red">
+<div class="dc-head" onclick="tc(event,this)">
+<div class="photo"><svg viewbox="0 0 64 64"><rect fill="#1a2635" height="64" width="64"></rect><circle cx="32" cy="24" fill="#7f91a8" r="12"></circle><path d="M11 62c2-15 10-23 21-23s19 8 21 23" fill="#586b82"></path></svg></div>
+<div style="min-width:0"><div class="name-row"><span class="unit">NO UNIT</span><span class="dname">DRIVER F</span></div>
+<div class="line2"><span class="pill red">NO UNIT</span></div><div class="route">Kitchener terminal · waiting for truck</div></div>
+<div class="icons" onclick="event.stopPropagation()">
+<button class="icon" onclick="openModal('mapModal')" title="Map">⌖</button>
+<button class="icon" onclick="openModal('phoneModal')" title="Phone">☎</button>
+<button class="icon" onclick="openModal('emailModal')" title="Email">✉</button>
+<button class="icon" onclick="openModal('messageModal')" title="Message">💬</button></div>
+<button class="chev">›</button>
+</div>
+<div class="dc-details"><div class="dbody">
+<div class="quick">
+<div class="info"><div class="k">Truck / Trailer</div><div class="v">—</div></div>
+<div class="info"><div class="k">Location</div><div class="v">Terminal</div></div>
+<div class="info"><div class="k">HOS Drive</div><div class="v" style="color:var(--green)">—</div></div>
+<div class="info"><div class="k">Available After</div><div class="v" style="color:var(--blue)">—</div></div>
+</div>
+<div class="drill">
+<div class="action" onclick="openModal('mapModal')"><b>Location</b><span>Map / GPS</span></div>
+<div class="action" onclick="openModal('tripModal')"><b>Trip</b><span>Edit / save</span></div>
+<div class="action" onclick="openModal('messageModal')"><b>Messages</b><span>Conversation</span></div>
+<div class="action" onclick="toast('Would open Driver Profile')"><b>Driver</b><span>Profile / compliance</span></div>
+</div>
+</div></div>
+</div>
+</div>
+<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-top:1px solid var(--border);font-size:.85rem;color:var(--muted)"><span>Drag an available driver onto a load to assign</span><span class="link" onclick="toast('Opens the Drivers tab: all 16 drivers')">Drivers tab →</span></div>
+</div>
+<div class="panel">
+<div class="ph">Inbound to the yard <span class="badge">3</span></div>
+<div class="scroll" style="max-height:300px">
+<div class="inb">
+<div class="row"><b>Trip #5001 · Driver A</b><span class="muted">ETA 2:30 PM</span></div>
+<div class="muted">Boston, MA → Toronto yard</div>
+<div class="row"><span>Load #101 final Markham</span><span class="link">+ Plan onward</span></div>
+<div class="row"><span>Load #102 final Ottawa</span><span class="tag">Plan #204</span></div>
+<div style="margin-top:8px"><button class="btn">Record arrival</button></div>
+</div>
+<div class="inb">
+<div class="row"><b>Trip #5005 · Driver D</b><span class="muted">ETA 6:00 PM</span></div>
+<div class="muted">Ottawa, ON → Toronto yard</div>
+<div class="row"><span>Load #402 final Mississauga</span><span class="link">+ Plan onward</span></div>
+</div>
+<div class="inb">
+<div class="row"><b>Trip #5016 · Driver K</b><span class="muted">ETA 9:30 PM</span></div>
+<div class="muted">Chicago, IL → Toronto yard</div>
+<div class="row"><span>Load #413 final Windsor</span><span class="link">+ Plan onward</span></div>
+</div>
+</div>
+</div>
+</aside>
+<!-- MIDDLE -->
+<main class="panel">
+<div class="ph"><div class="fbar" id="fbar"><button class="fc on" data-f="all" onclick="flt('all')">All<b>7</b></button><button class="fc un" data-f="un" onclick="flt('un')">Unassigned<b>1</b></button><button class="fc as" data-f="as" onclick="flt('as')">Assigned<b>3</b></button><button class="fc di" data-f="tr" onclick="flt('tr')">In transit<b>1</b></button><button class="fc dl" data-f="de" onclick="flt('de')">Delivered<b>1</b></button><button class="fc ca" data-f="ca" onclick="flt('ca')">Cancelled<b>1</b></button></div></div>
+<div style="padding:8px 10px 2px">
+<section class="group">
+<h4>Unassigned <span class="count">1</span></h4>
+<div class="acc s-un" data-st="un" id="a1">
+<div class="head" onclick="t('a1')">
+<span class="id">Oct-26-0044</span><span class="muted hide">TQL · PO 88213</span>
+<span>Chicago, IL <span class="muted">→</span> Atlanta, GA</span><span class="muted hide">—</span>
+<span class="chip un">Unassigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value"><span class="muted">Not assigned</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value">$2,150.00<br/><span class="muted">716 mi</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value">Open PDF</div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Dry van · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Lakeshore Steel<br/>2250 S Western Ave, Chicago, IL 60608<br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0044</strong></span><br/><span class="muted">Mar 8, 07:00–12:00</span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Peachtree Supply<br/>880 Marietta Blvd NW, Atlanta, GA 30318<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0044</strong></span><br/><span class="muted">Mar 10, 08:00–12:00</span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">No trip assigned.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div><div class="load-section load-actions"><div class="drop">Drop a driver here to assign</div><div class="actions"><button class="btn">Edit load</button><button class="btn">Assign driver…</button><button class="btn danger">Cancel load</button></div></div></div>
+</div>
+</section>
+<section class="group">
+<h4>Assigned <span class="count">3</span></h4>
+<div class="acc open s-un" data-st="un" id="a8">
+<div class="head" onclick="t('a8')">
+<span class="id">Oct-26-0046</span><span class="muted hide">TQL · 88990</span>
+<span>Toronto, ON <span class="muted">→</span> Boston, MA</span><span class="muted hide">—</span>
+<span class="chip un">Unassigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value"><span class="muted">Not assigned</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Reefer · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value cold">34–36°F</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Maple Foods<br/>12 Airport Rd, Toronto, ON M5V 2T6<br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0046</strong></span><br/><span class="muted">Nov 2, 14:00–17:00</span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Beacon Retail DC<br/>200 Seaport Blvd, Boston, MA 02210<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0046</strong></span><br/><span class="muted">Nov 3, 08:00–12:00</span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="sx" id="sx-a8">
+
+<div id="sx-form-a8"><div class="fm">
+<div><label>Driver</label><select><option>Driver B (available)</option></select></div>
+<div><label>Trip ends at</label><select onchange="yd(this)"><option value="f">Final destination: Boston, MA</option><option value="y">Yard: Toronto Yard</option><option value="y">Yard: Mississauga Yard</option><option value="a">Another address…</option></select></div>
+<div><button class="btn primary">Assign driver</button></div>
+</div><div class="addr" style="display:none;margin-top:8px"><label style="display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;font-weight:700">Trip ends at this address</label><input class="search" placeholder="Street, city, state or province, postal code (for example a client in Mississauga)" style="max-width:none;width:100%"/></div>
+<div class="ynote">This trip ends before Boston. The load stays open, and the next leg to Boston, MA will need a driver.</div></div>
+<div class="actions" id="sxa-a8"><button class="btn" id="sx-splitbtn-a8" onclick="sxOpen('a8')">Split load</button><button class="btn">Edit load</button><button class="btn danger">Cancel load</button></div>
+<div id="sxs-a8" style="display:none"></div>
+<div id="sxt-a8"></div>
+<div class="sx-warn" id="sxw-a8" style="display:none">If the broker later changes the delivery address, Trip B shows <b>“Load changed – update trip?”</b>. A stop moved to a yard never changes by itself.</div>
+<div class="sx-hist" id="sxh-a8"></div>
+</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div></div>
+</div>
+<div class="acc open s-as" data-st="as" id="a2">
+<div class="head" onclick="t('a2')">
+<span class="id">Oct-26-0041</span><span class="muted hide">J.B. Hunt · 66P2859</span>
+<span>Urbancrest, OH <span class="muted">→</span> Westbrook, ME</span><span class="hide">Driver C</span>
+<span class="chip as">Assigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value">Driver C<br/><span class="muted">+1 555 0100</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value">Truck 214<br/><span class="muted">Trailer R102 · 53' dry van</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value">$2,841.00<br/><span class="muted">836 mi</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value">Original + Revised RC 1</div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"><span class="muted">Live load / live unload</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Dry van · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Acme Distribution<br/>1200 Industrial Pkwy, Urbancrest, OH 43123<br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0041</strong></span><br/><span class="muted">Mar 6, 07:00–12:00</span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Harbor Foods DC<br/>145 Main St, Westbrook, ME 04092<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0041</strong></span><br/><span class="muted">Mar 9, 08:00–12:00</span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">Assigned driver and equipment shown above.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div><div class="load-section load-actions"><div class="actions"><button class="btn primary">Dispatch to driver</button><button class="btn">Edit load</button><button class="btn">Reassign…</button><button class="btn danger">Cancel load</button></div><div class="hint">Edit load opens the load page. Save load returns here with this load still open.</div></div></div>
+</div>
+<div class="acc open s-as" data-st="as" id="a5">
+<div class="head" onclick="t('a5')">
+<span class="id">Oct-26-0045</span><span class="muted hide">Echo · 90417</span>
+<span>Toronto, ON <span class="muted">→</span> 3 deliveries <span class="multi">3 DROPS</span></span><span class="hide">Driver A</span>
+<span class="chip as">Assigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value">Driver A<br/><span class="muted">+1 555 0140</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value">Truck 404<br/><span class="muted">Trailer 13006</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value">$3,480.00<br/><span class="muted">612 mi</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value">Original RC</div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Reefer · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value cold">36°F continuous</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Echo DC<br/>55 Carrier Dr, Toronto, ON M9W 5T6<br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0045</strong></span><br/><span class="muted">Nov 2, 06:00–09:00</span></span><span class="muted">Live load</span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Northgate Grocers<br/>90 Steelcase Rd W, Markham, ON L3R 1E9<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0045-1</strong></span><br/><span class="muted">Nov 2, 11:00–13:00</span></span><span class="muted">Drop 1 of 3</span></div><div class="st dl"><span class="n">3</span><span class="ty">Delivery</span><span>Capital Wholesale<br/>1800 Walkley Rd, Ottawa, ON K1H 8K3<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0045-2</strong></span><br/><span class="muted">Nov 2, 16:00–18:00</span></span><span class="muted">Drop 2 of 3</span></div><div class="st dl"><span class="n">4</span><span class="ty">Delivery</span><span>Metro Fresh Depot<br/>7000 Boul Henri-Bourassa O, Montreal, QC H4S 1R3<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0045-3</strong></span><br/><span class="muted">Nov 3, 08:00–10:00</span></span><span class="muted">Drop 3 of 3</span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">Assigned driver and equipment shown above.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div><div class="load-section load-actions"><div class="actions">
+<button class="btn primary">Dispatch to driver</button>
+<button class="btn">Edit load</button>
+<button class="btn">Reassign…</button>
+<button class="btn danger">Cancel load</button>
+</div></div></div>
+</div>
+<div class="acc s-as" data-st="as" id="a3">
+<div class="head" onclick="t('a3')">
+<span class="id">Oct-26-0042</span><span class="muted hide">CH Robinson · 5521907</span>
+<span>Toronto, ON <span class="muted">→</span> Montreal, QC</span><span class="hide">Driver A</span>
+<span class="chip as">Assigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value">Driver A</div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value">Truck 101 · Trailer R230</div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Dry van · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Maple Foods<br/>12 Airport Rd, Toronto, ON M5V 2T6<br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0042</strong></span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Quartier DC<br/>600 Rue Notre-Dame O, Montreal, QC H3C 1H9<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0042</strong></span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">Assigned driver and equipment shown above.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div><div class="load-section load-actions"><div class="actions"><button class="btn primary">Dispatch to driver</button><button class="btn">Edit load</button><button class="btn">Reassign…</button><button class="btn danger">Cancel load</button></div></div></div>
+</div>
+</section>
+<section class="group">
+<h4>In transit <span class="count">1</span></h4>
+<div class="acc open s-as" data-st="as" id="a9">
+<div class="head" onclick="t('a9')">
+<span class="id">Oct-26-0047</span><span class="muted hide">Echo · 90551</span>
+<span>Toronto, ON <span class="muted">→</span> Boston, MA <span class="multi">2 TRIPS</span></span><span class="hide">Driver A, Driver B</span>
+<span class="chip as">Assigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Dry van · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Toronto Shipper<br/><span class="muted">Toronto, ON</span><br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0047</strong></span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Boston Receiver<br/><span class="muted">Boston, MA</span><br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0047</strong></span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="sx" id="sx-a9">
+<div class="actions" id="sxa-a9"><button class="btn">Edit load</button><button class="btn danger">Cancel load</button></div>
+<div id="sxs-a9" style="display:none"></div>
+<div id="sxt-a9"></div>
+<div class="sx-warn" id="sxw-a9" style="display:none">If the broker later changes the delivery address, Trip B shows <b>“Load changed – update trip?”</b>. A stop moved to a yard never changes by itself.</div>
+<div class="sx-hist" id="sxh-a9"></div>
+</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div></div>
+</div>
+<div class="acc s-un" data-st="un" id="a10">
+<div class="head" onclick="t('a10')">
+<span class="id">Oct-26-0048</span><span class="muted hide">TQL · 77031</span>
+<span>Toronto, ON <span class="muted">→</span> Boston, MA <span class="multi">2 TRIPS</span></span><span class="hide">Driver A</span>
+<span class="chip un" style="white-space:nowrap">1 of 2 assigned</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value"><span class="muted">Not assigned</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Dry van · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Toronto Shipper<br/><span class="muted">Toronto, ON</span><br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0048</strong></span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Boston Receiver<br/><span class="muted">Boston, MA</span><br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0048</strong></span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="sx" id="sx-a10">
+<div class="actions" id="sxa-a10"><button class="btn">Edit load</button><button class="btn danger">Cancel load</button></div>
+<div id="sxs-a10" style="display:none"></div>
+<div id="sxt-a10"></div>
+<div class="sx-warn" id="sxw-a10" style="display:none">If the broker later changes the delivery address, Trip B shows <b>“Load changed – update trip?”</b>. A stop moved to a yard never changes by itself.</div>
+<div class="sx-hist" id="sxh-a10"></div>
+</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div></div>
+</div>
+<div class="acc s-di" data-st="tr" id="a4">
+<div class="head" onclick="t('a4')">
+<span class="id">Oct-26-0038</span><span class="muted hide">TQL · 77102</span>
+<span>Buffalo, NY <span class="muted">→</span> Boston, MA</span><span class="hide">Driver B</span>
+<span class="chip di">In transit</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value">Driver B</div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value">Truck 088 · Trailer R118</div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value"> <span class="muted">—</span></div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Reefer · 53 ft</div></div><div><h5>Temperature</h5><div class="requirement-value cold">−10°F</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Niagara Metals<br/>300 Elk St, Buffalo, NY 14210<br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>PU-0038</strong></span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Bay State Supply<br/>45 Terminal St, Boston, MA 02129<br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>DEL-0038</strong></span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">In transit with assigned driver and equipment.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div><div class="load-section load-actions"><div class="actions"><button class="btn">Edit load</button><button class="btn">Reassign…</button><button class="btn danger">Cancel load</button></div></div></div>
+</div>
+</section>
+<section class="group">
+<h4>Delivered <span class="count">1</span></h4>
+<div class="acc s-de" data-st="de" id="a6">
+<div class="head" onclick="t('a6')">
+<span class="id">Oct-26-0031</span><span class="muted hide">TQL · 66120</span>
+<span>Detroit, MI <span class="muted">→</span> Columbus, OH</span><span class="muted hide">—</span>
+<span class="chip dl">Delivered</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value">Mar 4</div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Not specified</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Detroit, MI<br/><span class="muted">Facility details not in sample</span><br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>Not specified</strong></span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Columbus, OH<br/><span class="muted">Facility details not in sample</span><br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>Not specified</strong></span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">Delivery completed. Trip details not in sample.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">POD details not in sample.</span></div><div class="load-section load-actions"><div class="actions"><button class="btn">Edit load</button></div></div></div>
+</div>
+</section>
+<section class="group">
+<h4>Cancelled <span class="count">1</span></h4>
+<div class="acc s-ca" data-st="ca" id="a7">
+<div class="head" onclick="t('a7')">
+<span class="id">Oct-26-0029</span><span class="muted hide">CH Robinson · 4410</span>
+<span>Buffalo, NY <span class="muted">→</span> Erie, PA</span><span class="muted hide">—</span>
+<span class="chip ca">Cancelled</span><span class="caret">▶</span>
+</div>
+<div class="body"><div class="load-section load-summary"><div class="cols load-facts"><div data-field="Driver"><h5>Driver</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Truck / Trailer"><h5>Truck / Trailer</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate"><h5>Rate</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Rate confirmation"><h5>Rate confirmation</h5><div class="fact-value"> <span class="muted">—</span></div></div><div data-field="Notes"><h5>Notes</h5><div class="fact-value">Mar 3</div></div></div><div class="load-requirements"><div><h5>Required trailer</h5><div class="requirement-value">Not specified</div></div><div><h5>Temperature</h5><div class="requirement-value">Not specified</div></div></div></div><div class="load-section commercial-stops"><div class="load-section-title">Pickup / Delivery</div><div class="stops"><div class="st pu"><span class="n">1</span><span class="ty">Pickup</span><span>Buffalo, NY<br/><span class="muted">Facility details not in sample</span><br/><span class="stop-reference"><span class="ref-label">Pickup #:</span> <strong>Not specified</strong></span></span><span class="muted"></span></div><div class="st dl"><span class="n">2</span><span class="ty">Delivery</span><span>Erie, PA<br/><span class="muted">Facility details not in sample</span><br/><span class="stop-reference"><span class="ref-label">Delivery #:</span> <strong>Not specified</strong></span></span><span class="muted"></span></div></div></div><div class="load-section load-operations"><div class="load-section-title">Trips / Operations</div><div class="muted">Load cancelled. Trip details not in sample.</div></div><div class="load-section load-pod"><div class="load-section-title">Proof of delivery (POD)</div><span class="muted">No POD shown in sample.</span></div><div class="load-section load-actions"><div class="actions"><button class="btn">Edit load</button></div></div></div>
+</div>
+</section>
+</div>
+</main>
+<!-- RIGHT -->
+<aside>
+<div class="panel">
+<div class="ph">Messages <span class="badge amber">6 unread</span></div>
+<div class="scroll" style="max-height:250px">
+<div class="msg sel"><div class="av">DD</div><div><b>Driver D</b><p>Running 15 min behind, traffic on the 417.</p></div><div class="t">2:12 PM</div></div>
+<div class="msg"><div class="av">DA</div><div><b>Driver A</b><p>Crossing at Lewiston now, wait is a…</p></div><div class="t">2:05 PM<span class="dot"></span></div></div>
+<div class="msg"><div class="av">DB</div><div><b>Driver B</b><p>Please have trailer 706 hooked by 6…</p></div><div class="t">1:48 PM<span class="dot"></span></div></div>
+<div class="msg"><div class="av">DE</div><div><b>Driver E</b><p>Delivered LTL-198 at 11:40. Paper P…</p></div><div class="t">12:30 PM<span class="dot"></span></div></div>
+<div class="msg"><div class="av">DG</div><div><b>Driver G</b><p>Back at the yard. Do you need me f…</p></div><div class="t">1:20 PM<span class="dot"></span></div></div>
+</div>
+<div style="border-top:1px solid var(--border)">
+<div class="ph" style="border:0;padding-bottom:0"><span>Driver D <small class="muted" style="font-weight:400;display:block">On #5005 · inbound 6 PM</small></span></div>
+<div class="thread">
+<div class="bub">Pickup in Ottawa is confirmed for 11 AM. Call me if the dock holds you.<small>9:40 AM</small></div>
+<div class="bub">Loaded and rolling out of Ottawa.<small>11:25 AM</small></div>
+<div class="bub">Running 15 min behind, traffic on the 417.<small>2:12 PM</small></div>
+<div class="qr"><button class="btn">10-4</button><button class="btn">Call me</button><button class="btn">Please send the POD photo</button></div>
+<div class="reply"><input placeholder="Reply to Driver D"/><button class="btn primary">Send</button></div>
+</div>
+</div>
+</div>
+</aside>
+</div>
+<div class="backdrop" id="mapModal"><div class="modal"><div class="mhead"><div><h3>404 — DRIVER A</h3><div class="sub">Driver location</div></div><button class="close" onclick="closeModal('mapModal')">×</button></div><div class="mbody"><div class="map"><div class="pin"></div><div class="maplabel"><b>Truck 404</b><br/>London, ON<br/><span style="color:var(--muted)">Last signal 2 min ago</span></div></div></div><div class="mfoot"><button class="btn" onclick="closeModal('mapModal')">Close</button><button class="btn primary" onclick="toast('Mock: open full map')">Open Full Map</button></div></div></div>
+<div class="backdrop" id="tripModal"><div class="modal"><div class="mhead"><div><h3>Trip T1E2173910830</h3><div class="sub">Quick edit window</div></div><button class="close" onclick="closeModal('tripModal')">×</button></div><div class="mbody"><div class="g2"><div class="field"><label>Status</label><select><option>In Progress</option><option>Assigned</option><option>Completed</option></select></div><div class="field"><label>Trailer</label><input value="13006"/></div></div><div class="g2"><div class="field"><label>Next Event</label><select><option>Pickup</option><option>Depart Pickup</option><option>Delivery</option></select></div><div class="field"><label>ETA</label><input value="21:42"/></div></div><div class="field"><label>Operational Notes</label><textarea>Pickup release # pending. Driver waiting for broker confirmation.</textarea></div></div><div class="mfoot"><button class="btn" onclick="closeModal('tripModal')">Cancel</button><button class="btn primary" onclick="closeModal('tripModal');toast('Trip changes saved in mock')">Save Changes</button></div></div></div>
+<div class="backdrop" id="phoneModal"><div class="modal sm"><div class="mhead"><h3>Call Driver A</h3><button class="close" onclick="closeModal('phoneModal')">×</button></div><div class="mbody"><div class="info"><div class="k">Mobile</div><div class="v" style="font-size:1.2rem">+1 (519) 555-0140</div></div></div><div class="mfoot"><button class="btn" onclick="closeModal('phoneModal')">Close</button><button class="btn primary" onclick="toast('Mock: calling driver')">Call</button></div></div></div>
+<div class="backdrop" id="emailModal"><div class="modal sm"><div class="mhead"><div><h3>Email Driver A</h3><div class="sub">driver.a@example.com</div></div><button class="close" onclick="closeModal('emailModal')">×</button></div><div class="mbody"><div class="field"><label>Message</label><textarea>Pickup update for your current trip.</textarea></div></div><div class="mfoot"><button class="btn" onclick="closeModal('emailModal')">Cancel</button><button class="btn primary" onclick="closeModal('emailModal');toast('Mock: email sent')">Send</button></div></div></div>
+<div class="backdrop" id="messageModal"><div class="modal sm"><div class="mhead"><div><h3>Messages</h3><div class="sub">404 — DRIVER A</div></div><button class="close" onclick="closeModal('messageModal')">×</button></div><div class="mbody"><div class="stop"><b>Driver:</b> At pickup. Release number is not working.<div class="small">21:28</div></div><div class="field" style="margin-top:8px"><label>Message</label><textarea id="msg"></textarea></div></div><div class="mfoot"><button class="btn" onclick="closeModal('messageModal')">Close</button><button class="btn primary" onclick="var m=document.getElementById('msg');if(!m.value.trim()){toast('Type a message first');return}m.value='';closeModal('messageModal');toast('Mock: message sent')">Send</button></div></div></div>
+<div class="toast" id="toast"></div>
+<script>
+function yd(el){var b=el.closest('.body');var n=b.querySelector('.ynote');if(n)n.classList.toggle('on',el.value!=='f');var a=b.querySelector('.addr');if(a)a.style.display=el.value==='a'?'block':'none'}
+
+
+var DRV={'':'Select driver…',A:'Driver A (company driver, per mile)',B:'Driver B (city driver, hourly)',C:'Driver C (owner-operator, per mile)'};
+var PAY={A:'per mile: paid on trip miles',B:'hourly: paid on time, miles not used',C:'per mile: paid on trip miles'};
+var DU={B:'412',C:'430'};
+var YD={toronto:['Toronto Yard',12,488],miss:['Mississauga Yard',24,476],hamilton:['Hamilton Terminal',41,450],addr:['Custom address',30,470]};
+var SEQ=5020,CLK=14*60+2;
+function tm(){CLK+=17+Math.floor(Math.random()*20);var h=Math.floor(CLK/60),m=CLK%60;return (h>12?h-12:h)+':'+(m<10?'0':'')+m+(h>=12?' PM':' AM')}
+var L={
+ a8:{split:false,drv:true,y:'Toronto Yard',ma:12,mb:488,sa:'Google',sb:'Google',pu:'Maple Foods, Toronto',de:'Beacon Retail DC, Boston',ref:'Oct-26-0046',cust:'shipper',pk:false,since:'',t:[{d:'',n:0,s:'open'},{d:'',n:0,s:'open'}],log:[]},
+ a9:{split:true,y:'Toronto Yard',ma:12,mb:488,sa:'Google',sb:'Google',pu:'Toronto Shipper',de:'Boston Receiver',ref:'Oct-26-0047',cust:'shipper',pk:false,since:'',t:[{d:'A',n:5001,s:'assigned',eq:'Truck 21 / Trailer 105',when:'Nov 2, 14:00–17:00'},{d:'B',n:5002,s:'assigned',eq:'Truck 42',when:'Nov 2, 22:00'}],log:['Load split: Trip A to Toronto Yard, Trip B from the yard to Boston','Trip A assigned to Driver A: trip #5001','Trip B assigned to Driver B: trip #5002']},
+ a10:{split:true,y:'Toronto Yard',ma:12,mb:488,sa:'Google',sb:'Google',pu:'Toronto Shipper',de:'Boston Receiver',ref:'Oct-26-0048',cust:'yard',pk:true,since:'5:02 PM',t:[{d:'A',n:5003,s:'done',eq:'Trailer 105'},{d:'',n:0,s:'open'}],log:['Load split: Trip A to Toronto Yard, Trip B from the yard to Boston','Trip A assigned to Driver A: trip #5003','Trip A yard drop confirmed 5:02 PM: custody Toronto Yard (staged, trailer 105)']}
+};
+function $x(i){return document.getElementById(i)}
+function sxOpen(id){var S=L[id];$x('sxs-'+id).style.display='block';$x('sxa-'+id).style.display='none';$x('sx-form-'+id).style.display='none';
+ S.ma=12;S.mb=488;S.sa=S.sb='Google';S.y='Toronto Yard';
+ $x('sxs-'+id).innerHTML=
+ '<div class="sx-trip"><div class="sx-th"><span class="sx-tn">Trip A</span><span class="muted">Pickup stays as the load</span></div><div class="sx-tb">'
+ +'<div class="sx-box"><h5>Pickup</h5>'+S.pu+'<br><span class="muted">(from load)</span></div>'
+ +'<div class="sx-box"><h5>Delivery → bring to</h5><select id="sxy" onchange="sxY(\''+id+'\')"><option value="toronto">Yard: Toronto Yard</option><option value="miss">Yard: Mississauga Yard</option><option value="hamilton">Yard: Hamilton Terminal</option><option value="addr">Another address…</option></select>'
+ +'<div id="sxad" style="display:none;margin-top:6px"><input id="sxai" class="sxi search" style="width:100%;max-width:none" placeholder="Street, city, state or province, postal code" oninput="sxN(\''+id+'\')"></div></div>'
+ +'<div class="sx-box"><h5>Trip A miles</h5><span id="sxma"><b>12</b></span> mi <span class="sx-src" id="sxsa">Google</span> <a href="#" class="muted" onclick="sxO(\''+id+'\',\'a\');return false">override</a></div>'
+ +'</div></div>'
+ +'<div class="sx-trip" style="border-left-color:var(--blue)"><div class="sx-th"><span class="sx-tn">Trip B</span><span class="muted">Delivery stays as the load</span></div><div class="sx-tb">'
+ +'<div class="sx-box"><h5>Pickup (same yard)</h5><b id="sxyb">Toronto Yard</b><br><span class="muted">linked to Trip A delivery</span></div>'
+ +'<div class="sx-box"><h5>Delivery</h5>'+S.de+'<br><span class="muted">(from load)</span></div>'
+ +'<div class="sx-box"><h5>Trip B miles</h5><span id="sxmb"><b>488</b></span> mi <span class="sx-src" id="sxsb">Google</span> <a href="#" class="muted" onclick="sxO(\''+id+'\',\'b\');return false">override</a></div>'
+ +'</div></div>'
+ +'<div class="sx-ok" id="sxsum"></div><div class="actions"><button class="btn primary" onclick="sxOk(\''+id+'\')">Confirm split</button><button class="btn" onclick="sxX(\''+id+'\')">Cancel</button></div>';
+ sxSum()}
+function sxX(id){$x('sxs-'+id).style.display='none';$x('sxa-'+id).style.display='';$x('sx-form-'+id).style.display=''}
+function sxN(id){var S=L[id],v=$x('sxai').value.trim();S.y=v||'Custom address';$x('sxyb').textContent=S.y}
+function sxY(id){var S=L[id],k=$x('sxy').value,y=YD[k];S.y=y[0];S.ma=y[1];S.mb=y[2];S.sa=S.sb='Google';
+ $x('sxma').innerHTML='<b>'+y[1]+'</b>';$x('sxmb').innerHTML='<b>'+y[2]+'</b>';$x('sxsa').textContent='Google';$x('sxsb').textContent='Google';
+ $x('sxad').style.display=k==='addr'?'block':'none';$x('sxyb').textContent=S.y;sxSum()}
+function sxO(id,w){var S=L[id],el=$x(w==='a'?'sxma':'sxmb');el.innerHTML='<input class="sxi" type="number" style="width:70px" value="'+(w==='a'?S.ma:S.mb)+'" onchange="sxM(\''+id+'\',\''+w+'\',this.value)">'}
+function sxM(id,w,v){var S=L[id];v=+v;if(w==='a'){S.ma=v;S.sa='Dispatcher';$x('sxsa').textContent='Dispatcher'}else{S.mb=v;S.sb='Dispatcher';$x('sxsb').textContent='Dispatcher'}sxSum()}
+function sxSum(){var S=L.a8;$x('sxsum').innerHTML='The load stays one load: <b>500</b> mi, one rate. Pay uses the trip miles: Trip A <b>'+S.ma+'</b> + Trip B <b>'+S.mb+'</b> = '+(S.ma+S.mb)+' mi. An owner-operator on Trip B is paid <b>'+S.mb+'</b>, not 500.'}
+function sxOk(id){var S=L[id];$x('sxs-'+id).style.display='none';$x('sx-form-'+id).style.display='none';
+ S.split=true;S.log.push('Load split: Trip A to '+S.y+' (yard drop instructed by Dispatch), Trip B from the yard to Boston as a future movement plan');sxR(id)}
+function sxUndo(id){var S=L[id];S.split=false;S.t=[{d:'',n:0,s:'open'},{d:'',n:0,s:'open'}];S.log=[];$x('sx-form-'+id).style.display='';$x('sxa-'+id).style.display='';
+ $x('sxt-'+id).innerHTML='';$x('sxw-'+id).style.display='none';$x('sxh-'+id).innerHTML='';var b=document.querySelector('#'+id+' .head .multi');if(b)b.remove();sxH(id);sxD(id)}
+function sxBtn(id,act,i,label,cls,dis){return '<button class="btn '+(cls||'')+'"'+(dis?' disabled style="opacity:.45;cursor:not-allowed"':'')+' onclick="sx(\''+id+'\',\''+act+'\','+i+')">'+label+'</button>'}
+function sx(id,act,i){var S=L[id],t=S.t[i],A=i===0,k=A?'A':'B',nm=t.d?DRV[t.d].split(' (')[0]:'';
+ if(act==='assign'){var v=$x('sxd-'+id+'-'+i).value;if(!v)return;t.d=v;t.n=SEQ++;t.s='assigned';S.log.push('Trip '+k+' assigned to '+DRV[v].split(' (')[0]+': trip #'+t.n+(A?'':' (future movement plan converted to a planned trip)'))}
+ if(act==='reassign'){S.log.push('Trip '+k+' reassign requested from '+nm+': pick another driver (trip #'+t.n+' kept)');t.d='';t.s='open'}
+ if(act==='unassign'){S.log.push('Trip '+k+' unassigned from '+nm+': trip #'+t.n+' kept in history');t.d='';t.n=0;t.s='open'}
+ if(act==='start'){if(!A&&S.cust!=='yard')return;t.s='inprog';var w=tm();
+  if(A){S.log.push('Trip A started '+w+' (execution signal)')}
+  else{S.cust='tripB';S.log.push('Trip B started '+w+': custody taken at '+S.y+' (trailer 105 matches), custody Trip #'+t.n)}}
+ if(act==='pickup'){S.pk=true;S.cust='tripA';S.log.push('Trip A pickup confirmed '+tm()+': custody Trip #'+t.n+' on trailer 105')}
+ if(act==='drop'){var w2=tm();S.cust='yard';S.since=w2;t.s='done';S.log.push('Trip A yard drop confirmed '+w2+': custody '+S.y+' (staged, trailer 105). Trip A completed. '+nm+' released')}
+ if(act==='deliver'){var w3=tm();S.cust='delivered';t.s='done';S.log.push('Final delivery confirmed '+w3+': custody delivered. Trip B completed. '+nm+' released')}
+ sxR(id);sxD(id)}
+function sxCust(S){var T=S.t;return {shipper:'Shipper ('+S.pu.split(',')[0]+')',tripA:'On Trip #'+T[0].n+', trailer 105',yard:S.y+', staged, trailer 105',tripB:'On Trip #'+T[1].n+', trailer 105',delivered:'Delivered to receiver'}[S.cust]}
+function sxR(id){var S=L[id],o='',T=S.t,steps=['shipper','tripA','yard','tripB','delivered'],lab=['With shipper','On Trip A','At '+S.y,'On Trip B','Delivered'],ci=steps.indexOf(S.cust);
+ o+='<div class="sx-ok" style="margin-top:0;color:var(--text);background:var(--surface2);border-color:var(--border)"><b>Operational owner:</b> Dispatch &nbsp;·&nbsp; <b>Physical custody:</b> '+sxCust(S)+'<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:6px">'+steps.map(function(x,j){return '<span class="chip '+(j===ci?'di':'')+'" style="'+(j<ci?'opacity:.55;':'')+(j>ci?'color:var(--muted);':'')+'">'+(j<ci?'✓ ':'')+lab[j]+'</span>'}).join('<span class="muted">›</span>')+'</div></div>';
+ for(var i=0;i<2;i++){var t=T[i],A=i===0,m=A?S.ma:S.mb,sr=A?S.sa:S.sb,nm=t.d?DRV[t.d].split(' (')[0]:'',act='';
+  var cs={open:['un','Unassigned'],assigned:['as','Assigned'],inprog:['di','In progress'],done:['dl','Completed']}[t.s];
+  if(t.s==='open')act=(!A&&S.cust==='yard'?'<span class="muted">Trip starts at</span> <select><option>'+S.y+' (trailer dropped here)</option><option>Hamilton Terminal</option><option>Mississauga Yard</option></select> ':'')+'<select id="sxd-'+id+'-'+i+'">'+Object.keys(DRV).map(function(k){return '<option value="'+k+'">'+DRV[k]+'</option>'}).join('')+'</select> '+sxBtn(id,'assign',i,'Assign','primary');
+  if(t.s==='assigned')act=(A?sxBtn(id,'start',i,'Start trip','primary'):sxBtn(id,'start',i,'Start trip and take custody','primary',S.cust!=='yard'))+' '+sxBtn(id,'unassign',i,'Unassign')+' '+sxBtn(id,'reassign',i,'Reassign…');
+  if(t.s==='inprog')act=A?(S.pk?sxBtn(id,'drop',i,'Record arrival and confirm yard drop','primary'):sxBtn(id,'pickup',i,'Confirm pickup','primary')):sxBtn(id,'deliver',i,'Confirm final delivery','primary');
+  var why='';
+  if(!A&&t.s==='assigned'&&S.cust!=='yard')why='Waiting for Trip A’s yard drop to be confirmed. Trip B never starts on its own.';
+  if(!A&&t.s==='assigned'&&S.cust==='yard')why='Trailer 105 at the yard matches the load. Ready to start.';
+  if(!A&&t.s==='open'&&S.cust==='yard')why='The load is waiting at the yard for its next trip. Assign a driver.';
+  if(!A&&t.s==='open'&&S.cust!=='yard')why='Future movement plan. It gets a trip number when a driver is assigned.';
+  if(A&&t.s==='inprog')why='In progress: the driver can’t be changed. If he breaks down, a recovery trip is created and this one is closed.';
+  if(A&&t.s==='done')why='Dropped at '+S.y+' '+S.since+'. Trip A is complete and the driver is free.';
+  if(!A&&t.s==='done')why='Delivered. Trip B is complete and the driver is free.';
+  o+='<div class="sx-trip'+(t.d?' done':'')+'"><div class="sx-th"><span class="sx-tn'+(t.n?'':' e')+'">'+(t.n?'Trip #'+t.n:'Trip '+k_(i)+' · no trip number yet')+'</span>'
+   +'<span class="chip '+cs[0]+'">'+cs[1]+'</span><span class="sx-yard'+(A?'':' b')+'">'+(A?'YARD DROP':'STARTS AT YARD')+'</span><span class="muted" style="margin-left:auto">Load '+S.ref+'</span></div>'
+   +'<div class="sx-tb"><div class="sx-box"><h5>Pickup</h5>'+(A?S.pu:'<b>'+S.y+'</b>')+'</div>'
+   +'<div class="sx-box"><h5>Delivery</h5>'+(A?'<b>'+S.y+'</b>':S.de)+'</div>'
+   +'<div class="sx-box"><h5>Trip miles</h5><b>'+m+'</b> mi <span class="sx-src">'+sr+'</span></div>'
+   +'<div class="sx-box"><h5>Driver</h5>'+(t.d?'<b>'+nm+'</b><div class="sx-pay">Pay: <b>'+PAY[t.d]+'</b></div>'+(t.eq?'<div class="muted">'+t.eq+'</div>':''):'<span class="muted">none yet</span>')+'</div></div>'
+   +'<div style="padding:0 10px 8px"><div class="actions" style="margin-top:0">'+act+'</div>'+(why?'<div class="muted" style="margin-top:6px">'+why+'</div>':'')+'</div></div>';}
+ var any=T.some(function(t){return t.d});
+ o+='<div class="actions">'+(any?'<span class="muted">Undo split is only available while no driver is assigned.</span>':'<button class="btn danger" onclick="sxUndo(\''+id+'\')">Undo split</button>')+'<button class="btn">Edit load</button><button class="btn danger">Cancel load</button></div>';
+ $x('sxt-'+id).innerHTML=o;$x('sxa-'+id).style.display='none';$x('sxw-'+id).style.display=(S.cust==='tripB'||S.cust==='delivered')?'none':'block';
+ $x('sxh-'+id).innerHTML='<b>History</b> <span class="muted">(ledger: occurred time shown)</span><br>'+S.log.map(function(x){return '• '+x}).join('<br>');sxH(id)}
+function k_(i){return i?'B':'A'}
+function sxH(id){var S=L[id],a=$x(id),c=a.querySelector('.chip'),h=a.querySelector('.head > span:nth-child(3)'),T=S.t,n=T.filter(function(t){return t.d}).length,st='un',cl='chip un',tx='Unassigned',tag='2 TRIPS';
+ if(S.split){if(n===1){cl='chip pa';tx='1 of 2 assigned'}
+  if(n===2){st='as';cl='chip as';tx='Assigned'}
+  if(S.cust==='tripA'||S.cust==='tripB'||T[0].s==='inprog'){st='tr';cl='chip di';tx='In transit'}
+  if(S.cust==='yard'){st='tr';cl='chip di';tx='In transit';tag=T[1].d?'AT YARD':'NEEDS TRIP B'}
+  if(S.cust==='delivered'){st='de';cl='chip dl';tx='Delivered'}
+  var m=h.querySelector('.multi');if(!m){h.insertAdjacentHTML('beforeend','<span class="multi"></span>');m=h.querySelector('.multi')}m.textContent=tag}
+ c.className=cl;c.textContent=tx;c.style.whiteSpace='nowrap';a.dataset.st=st;
+ var names=T.filter(function(t){return t.d}).map(function(t){return DRV[t.d].split(' (')[0]});
+ var eq=T.filter(function(t){return t.eq}).map(function(t){return t.eq});
+ a.querySelector('.load-facts [data-field="Driver"] .fact-value').textContent=names.length?names.join(', '):'Not assigned';
+ a.querySelector('.load-facts [data-field="Truck / Trailer"] .fact-value').textContent=eq.length?eq.join(' · '):'—';
+ a.querySelector('.head > span:nth-child(4)').textContent=names.length?names.join(', '):'—';
+ a.querySelector('.load-pod .muted').textContent=st==='de'?'Delivery confirmed; POD not attached in this mockup.':'No POD shown in sample.';
+
+ a.className=a.className.replace(/s-(un|as|di|de|ca)/,'s-'+({un:'un',as:'as',tr:'di',de:'de'}[st]));recount()}
+var ORIG={};
+function dcard(u){var r=null;document.querySelectorAll('.dc').forEach(function(c){var x=c.querySelector('.unit');if(x&&x.textContent===u)r=c});return r}
+function setD(k,pill,cls,route){var c=dcard(DU[k]);if(!c)return;if(!ORIG[k]){ORIG[k]={p:c.querySelector('.pill').outerHTML,r:c.querySelector('.route').textContent}}
+ if(pill===null){c.querySelector('.pill').outerHTML=ORIG[k].p;c.querySelector('.route').textContent=ORIG[k].r;return}
+ var p=c.querySelector('.pill');p.className='pill '+cls;p.textContent=pill;c.querySelector('.route').textContent=route}
+function sxD(id){if(id!=='a8')return;var S=L.a8,T=S.t,B=T[0],C=T[1];
+ // Trip A uses driver key T[0].d, Trip B uses T[1].d; only B and C have cards
+ ['B','C'].forEach(function(k){var tr=null,idx=-1;T.forEach(function(t,j){if(t.d===k){tr=t;idx=j}});
+  if(!tr){setD(k,null);return}
+  var n=tr.n;
+  if(tr.s==='assigned')setD(k,'ASSIGNED','amber','Trip #'+n+' · '+(idx===0?'starts at Maple Foods':'starts at '+S.y));
+  if(tr.s==='inprog')setD(k,'ON TRIP','','Trip #'+n+' · '+(idx===0?'Toronto → '+S.y:S.y+' → Boston, MA'));
+  if(tr.s==='done')setD(k,'AVAILABLE','blue',(idx===0?S.y:'Boston, MA')+' · Available now')});
+ var d=$x('inb-dyn'),h='',cnt=0;
+ if(S.split&&S.cust==='tripA'){cnt=1;h='<div class="inb"><div class="row"><b>Trip #'+B.n+' · '+DRV[B.d].split(' (')[0]+'</b><span class="muted">ETA 4:10 PM</span></div><div class="muted">Toronto → '+S.y+'</div><div class="row"><span>Load '+S.ref+' final Boston</span>'+(C.d?'<span class="tag">Trip #'+C.n+' planned</span>':'<span class="link" onclick="document.getElementById(\'a8\').classList.add(\'open\')">+ Plan onward</span>')+'</div><div class="row"><span class="muted">Drop yard: instructed by Dispatch</span></div><div style="margin-top:8px"><button class="btn" onclick="sx(\'a8\',\'drop\',0)">Record arrival</button></div></div>'}
+ if(S.split&&S.cust==='yard'){cnt=1;h='<div class="inb" style="border-left:3px solid var(--green)"><div class="row"><b>AT THE YARD · '+S.y+'</b><span class="muted">since '+S.since+'</span></div><div class="row"><span>Load '+S.ref+' final Boston · trailer 105</span>'+(C.d?'<span class="tag">Trip #'+C.n+' ready</span>':'<span class="link" onclick="document.getElementById(\'a8\').classList.add(\'open\')">+ Plan onward</span>')+'</div>'+(C.d&&C.s==='assigned'?'<div style="margin-top:8px"><button class="btn primary" onclick="sx(\'a8\',\'start\',1)">Start Trip B</button></div>':'<div class="muted" style="margin-top:6px">Needs a driver for Trip B</div>')+'</div>'}
+ d.innerHTML=h;document.querySelector('#inb-dyn').closest('.panel').querySelector('.badge').textContent=3+cnt}
+document.addEventListener('DOMContentLoaded',function(){var sc=document.querySelector('.panel .ph').parentElement;
+ var el=document.createElement('div');el.id='inb-dyn';var first=document.querySelector('.inb');first.parentElement.insertBefore(el,first);
+ sxR('a9');sxR('a10');$x('sxa-a9').style.display='none';$x('sxa-a10').style.display='none'});
+
+function recount(){var c={all:0,un:0,as:0,tr:0,de:0,ca:0};document.querySelectorAll('.acc[data-st]').forEach(function(a){c.all++;c[a.dataset.st]++});
+document.querySelectorAll('.fc[data-f]').forEach(function(b){var x=b.querySelector('b');if(x&&c[b.dataset.f]!==undefined)x.textContent=c[b.dataset.f]})}
+recount();
+function flt(f){document.querySelectorAll('.fc').forEach(function(b){b.classList.toggle('on',b.dataset.f===f)});
+document.querySelectorAll('.acc[data-st]').forEach(function(a){a.style.display=(f==='all'||a.dataset.st===f)?'':'none'});
+document.querySelectorAll('main .group').forEach(function(g){var v=[].some.call(g.querySelectorAll('.acc[data-st]'),function(a){return a.style.display!=='none'});g.style.display=v?'':'none'})}
+
+  function tc(e,el){if(e.target.closest('.icon')||e.target.closest('.trip'))return;el.parentElement.classList.toggle('open')}
+  function openModal(id,e){if(e)e.stopPropagation();document.getElementById(id).classList.add('open')}
+  function closeModal(id){document.getElementById(id).classList.remove('open')}
+  document.querySelectorAll('.backdrop').forEach(function(x){x.addEventListener('click',function(e){if(e.target===x)x.classList.remove('open')})});
+  function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(window.tt);window.tt=setTimeout(function(){t.classList.remove('show')},1500)}
+
+  function t(id){document.getElementById(id).classList.toggle('open')}
+  var s=11;
+  function sz(d){s=Math.max(11,Math.min(18,s+d));document.documentElement.style.fontSize=s+'px'}
+  function fs(){var e=document.documentElement;if(document.fullscreenElement){document.exitFullscreen()}else if(e.requestFullscreen){e.requestFullscreen()}}
+</script>
+</body>
+</html>
