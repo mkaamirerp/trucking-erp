@@ -20,6 +20,7 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 - **Examples of driver payment arrangements (not exclusive choices or role-based defaults):**
   - **Company driver** — may be paid hourly or per mile; the load amount does not determine those rates.
   - **Owner-operator** — the Onboarding compensation choice is **per mile** or **Company Commission (%)**. Company Commission means the percentage the company keeps of the load's **customer rate** (not the broker/rate-confirmation rate). Any additional approved expenses are separate. There is no second dispatch-fee or company-fee choice in the new agreement.
+  - **Currency (owner 2026-12-05):** per mile is paid in the company currency; only Company Commission follows each load's currency (§3H).
   - The hiring approver selects the applicable compensation method and rate; a DRIVER role or owner-operator relationship never automatically selects a method (§3A).
 - **Onboarding compensation choices (owner 2026-11-21): Company and Owner-Operator only.** Worker classifications in older Payroll code are not additional choices on this compensation screen. **Anyone who gets paid is a payee.**
 - **Split loads** (yard handoff, two drivers on one load) must pay each driver correctly: city driver, company driver, O/O on miles, O/O on commission. A per-mile O/O who picks up at a yard is paid **his** miles, not the whole load's.
@@ -47,7 +48,7 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 8. Partial payment / adjustment / carryover must not be blocked by a simple copied settlement-number field. The fuel-to-settlement link may not stay one-to-one.
 9. Owners/admins can navigate both directions during a dispute (statement ↔ fuel transaction), and search by statement number or by fuel week vs settlement period. Weekly "month" labels are not payroll truth.
 
-**Payroll-only insufficient-settlement rule (not an Onboarding approval check):** If eligible owner-operator charges exceed the current settlement earnings, record the unpaid shortfall as an outstanding balance for the next settlement, not as a negative cash disbursement. Employee deductions remain constrained by written authorization and applicable law. This concerns a future **Payroll pay run/settlement**, not the agreement form, and no processing code is authorized here.
+**Payroll-only insufficient-settlement rule (not an Onboarding approval check):** If eligible owner-operator charges exceed the current settlement earnings, record the unpaid shortfall as an outstanding balance for the next settlement, in its original currency (§3H), not as a negative cash disbursement. Employee deductions remain constrained by written authorization and applicable law. This concerns a future **Payroll pay run/settlement**, not the agreement form, and no processing code is authorized here.
 
 **Before building:** audit `PayPeriod`, `PayEntry`, `PayRun` / `PayRunItem`, settlement / liability / allocation models, existing source-reference fields and `FuelTransaction` downstream fields; then choose between a `fuel_transaction_id` on a pay line, an existing generic source reference, or a dedicated link table. No duplicate link table before that audit.
 
@@ -128,7 +129,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 | 12 | Hired-driver pay cost on an owner-operated truck | **Defer UI and calculation design** for this deduction. Same later item: **one corporation with several people or trucks** (the corporation paid is not always the person driving) (owner 2026-12-03). | Existing owner-approved financial-responsibility target in §1 and §2 remains; its implementation and billing flow come later. |
 | 13 | Other expenses | Added as **new expense types** (§3G) — name + how it is charged — without a migration. | No catch-all auto-charge or unapproved default deduction. |
 
-**UI shape:** A Company/Owner payer switch per line; for recurring bills (insurance, ELD, parking, escrow) the amount and period (§3C); tolls, plates and IFTA take **no amount at hiring** (actual charges); no frequency per line; no large setup cards. Show the deduction table for every owner-operator: **the same deductions apply whether he is paid per mile or by commission** (owner 2026-11-20). Not shown for company hires. "Company" means no owner-operator deduction for that item. Show effective dates/audit and a locked approved application snapshot; subsequent authorized changes belong to the Person's effective-dated setup in People, not edits to Onboarding history. **These are target design requirements, not existing endpoints/tables.** Billing frequency is not permission to deduct without an eligible amount and supporting source.
+**UI shape:** A Company/Owner payer switch per line; for recurring bills (insurance, ELD, parking, escrow) the amount, **currency** (§3H) and period (§3C); tolls, plates and IFTA take **no amount at hiring** (actual charges); no frequency per line; no large setup cards. Show the deduction table for every owner-operator: **the same deductions apply whether he is paid per mile or by commission** (owner 2026-11-20). Not shown for company hires. "Company" means no owner-operator deduction for that item. Show effective dates/audit and a locked approved application snapshot; subsequent authorized changes belong to the Person's effective-dated setup in People, not edits to Onboarding history. **These are target design requirements, not existing endpoints/tables.** Billing frequency is not permission to deduct without an eligible amount and supporting source.
 
 **Onboarding boundary (owner decision 2026-11-21):** Collect and approve agreed terms only — employment kind, pay method/rate, **Company Commission (%)** where selected, pay schedule, payer choices, recurring amounts, fuel option, escrow and signatures. Do not calculate a pay slip, a negative balance, carry-forward, IFTA liability or actual Toll deductions here. Toll payer is **resolved by the approved hiring agreement**; Company-paid items do not become O/O deductions. Actual Toll/IFTA charges and settlement exceptions are Payroll concerns. Trailer rent and hired-driver-cost UI remain deferred. Preserve the source and finalized-period controls in §2 and Fuel MASTER.
 
@@ -139,7 +140,7 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 **Purpose (future Payroll behavior, not an Onboarding payslip):** one rule for turning an agreed recurring charge (insurance, ELD, parking, escrow, …) into the deductions taken from each pay. Applies to every recurring line in §3B. Transaction-based charges (fuel, DEF, tolls) are not recurring and follow §2 / Fuel MASTER.
 
 **What each recurring deduction stores**
-- **Amount** and the **period it covers**: **per month, per quarter or per year only** (owner 2026-11-20: no "per week" / "per 2 weeks" bills). Quarterly and yearly bills also store their **due date**.
+- **Amount**, its **currency** (set in the agreement at hiring, §3H) and the **period it covers**: **per month, per quarter or per year only** (owner 2026-11-20: no "per week" / "per 2 weeks" bills). Quarterly and yearly bills also store their **due date**.
 - **No frequency per line (owner 2026-11-20, supersedes "chosen per deduction line"):** every deduction is taken on the **person's pay frequency**, chosen once in compensation setup (weekly, biweekly, semi-monthly, monthly — `SettlementFrequency`, no default). A deduction can never be taken more often than the person is paid.
 
 **Rule — "fixed amount, skip the extra pay" (locked for every-2-weeks pay)**
@@ -253,12 +254,44 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 - **A new expense is data, never a new column.** Two tables, created **once**:
   1. **Expense types** (per company): name, **how it is charged**, active, locked (system types).
-  2. **Person deductions** (one row per line on a person's agreement): person/payee, expense type, who pays (Company / Owner-operator), amount, period, due date or due day, once-or-split, escrow total, effective dates.
+  2. **Person deductions** (one row per line on a person's agreement): person/payee, expense type, who pays (Company / Owner-operator), amount, currency (§3H), period, due date or due day, once-or-split, escrow total, effective dates.
 - **How it is charged** is a fixed short list, each with its math already in code: **monthly bill** (§3C), **insurance rule** (§3B row 4), **escrow** (§3B row 11), **actual charge** (tolls, plates, IFTA — §3B rows 3, 7, 8). A new type only **reuses** one of these → no migration, no code change. Only a brand-new way of charging needs code.
 - **System types (locked):** insurance, ELD, parking, escrow, tolls, plates, IFTA, fuel. Companies add their own (e.g. Phone, Insurance – Cargo).
 - **Where new types are created (owner 2026-11-20):** in company settings **and** right on the compensation screen ("+ Add expense line" → pick a type or "+ New type": name + how it is charged).
 - Several insurances = several lines of different insurance types.
 - The agreement PDF (§3F) and the pay statement list whatever lines the person has.
+
+---
+
+## 3H. Pay currency and conversion (owner 2026-12-05, [record](../owner_instructions/2026-12-06-owner-operator-pay-currency-answers.md); **NOT BUILT**)
+
+**Company currency**
+- The company's currency is its country's currency (CAD for a Canadian company, USD for a US company).
+- **No silent USD default.** The owner must confirm the company currency **before the first pay run**.
+
+**Currency of earnings**
+
+| Who | Paid in |
+|---|---|
+| Company employees (hourly, per mile, salary) | Company currency |
+| Driver Inc. | Company currency |
+| Owner-operator, **per mile** (power only, no trailer) | Company currency, whatever the broker paid |
+| Owner-operator, **Company Commission (%)** | **Each load's currency** (broker rate and customer rate are always the same currency: [Load MASTER §0.5](../load_trip/MASTER.md)) |
+| Driver hired by an owner-operator | Company currency |
+
+**Drivers** (company, or hired by an owner-operator) see only their miles/hours and pay in the company currency — **never currencies, conversions or rates**.
+
+**Owner-operator settlement** (whether or not the owner-operator drives)
+1. Each charge keeps its own currency and is **taken from earnings in the same currency first**. It is converted only for the shortfall, from the other currency's balance.
+2. Conversion works **both ways**: a USD charge against CAD earnings, and a CAD charge against USD earnings.
+3. The cost of a hired driver is converted against the truck owner's balance **only on the owner-operator's statement**, the same as fuel and tolls.
+4. Two positive balances are paid as **two payments, one USD and one CAD**, with no conversion.
+5. A shortfall carried to the next settlement (§2) **stays in its original currency** and is converted only when it is actually taken from the other currency, at **that** pay run's rate.
+6. Agreement lines (insurance, ELD, parking, escrow) each get their **currency in the agreement at hiring** (§3B).
+
+**Exchange rate**
+- The **company's own bank rate**, **typed in by payroll on each pay run**, saved with that pay run and **never recalculated**. No bank spread is added: it is the bank's real rate.
+- The statement **does not show the rate**. It shows each converted charge in both currencies, e.g. `Tolls USD 359.25 = CAD 502.95`.
 
 ---
 

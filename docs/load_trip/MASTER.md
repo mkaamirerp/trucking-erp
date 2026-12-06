@@ -80,6 +80,13 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - **Customer rate (`customer_rate`)** = what **we pay the owner-operator, or sell the load for to another company**. This is the settlement / resale rate; there is no separate settlement-rate field. The difference between the two is company profit.
 - **Owner rule (2026-12-02): customer rate is required and entered by a person.** On the first parse of a rate confirmation `customer_rate` is **empty**; the parser and the RC rate never fill it. The person processing the load must enter it; saving without it is an **error**. Later it can be changed but never cleared. **It must be greater than 0** (owner 2026-12-03). Once entered it shows everywhere the load is shown, and it **can be changed at any time until the load is paid**; after payment it is locked (enforced when Payroll is built). Enforced since 2026-12-03 (ce735e57; greater than 0 since 985919fd) for manual create, workspace promote and updates. The Load Inbox draft-load path is not covered yet (revisit when the inbox is redesigned).
 
+**Load currency (owner 2026-12-05, [record](../owner_instructions/2026-12-06-owner-operator-pay-currency-answers.md); NOT BUILT):**
+- **One currency per load:** the customer rate is always in the same currency as the broker rate.
+- A **CAD / USD dropdown** sits next to the rate. The rate con parser reads the currency from the rate confirmation (e.g. TQL and Armstrong show USD) and fills the dropdown.
+- The operator can change it (the AI can be wrong or miss it).
+- If no currency is found, the dropdown is **left empty** for the operator to pick. **The load is not blocked.**
+- How the currency is used for pay: [Payroll MASTER §3H](../payroll_settlements/MASTER.md).
+
 ### 0.6 Rate-con PDFs and revisions
 
 - Every load created from a PDF keeps a viewable RC PDF (`load_commercial_evidence`); missing PDF after promote is a bug. "Open in new tab" opens inline, never downloads.

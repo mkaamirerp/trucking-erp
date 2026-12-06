@@ -58,6 +58,8 @@ Switch = change env + restart API; the pipeline is the same. Code: `load_documen
 
 ## 4. After the parse (where the result goes)
 
+**Currency (owner 2026-12-05; not built):** the parser is to read the rate confirmation's currency and fill the CAD / USD dropdown next to the rate, leaving it empty when not found. Rule: [Load MASTER §0.5](../load_trip/MASTER.md).
+
 - **Create load** (load page or draft promote): the load is created `ready`; the PDF is stored as `load_commercial_evidence` (`evidence_kind = rate_confirmation_pdf`) with **`accepted_parse_json`** = the parser JSON with the dispatcher's corrections. That JSON is the baseline for any later comparison.
 - **Email intake:** parses the attached PDF and puts the email thread in **needs review** with the parse detail. It never creates a load by itself. Exact duplicate PDFs in a thread are flagged.
 - **Revised rate con:** Upload Revised RC on the load keeps every PDF (load_trip MASTER §0.6).
