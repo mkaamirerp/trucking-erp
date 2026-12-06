@@ -55,6 +55,11 @@ def _period(start: str, end: str) -> str:
     return f"{a.strftime('%b %-d')} \u2013 {b.strftime('%b %-d, %Y')}"
 
 
+def _payday(value) -> str:
+    d = value if isinstance(value, date) else date.fromisoformat(str(value))
+    return d.strftime("%a %b %-d, %Y")
+
+
 def _range(days: list[str]) -> str:
     days = sorted({x for x in days if x})
     if not days:
@@ -205,7 +210,8 @@ def _earnings_simple(statement: dict, currency: str) -> tuple[str, dict]:
     return html, {currency: total}
 
 
-_SOURCE = {"fuel_transaction": ("Fuel", "Fuel card"), "toll_transaction": ("Tolls", "Tolls"), "agreement": ("", "Agreement \u00b7 monthly")}
+_SOURCE = {"fuel_transaction": ("Fuel", "Fuel card"), "toll_transaction": ("Tolls", "Tolls"), "agreement": ("", "Agreement"),
+           "escrow": ("Escrow", "Agreement"), "carry_forward": ("Balance carried forward", "Earlier statement")}
 
 
 def _deductions(statement: dict, currencies: list[str], number: int) -> tuple[str, dict]:
@@ -215,7 +221,7 @@ def _deductions(statement: dict, currencies: list[str], number: int) -> tuple[st
         if line["kind"] != "deduction":
             continue
         module = line["source_module"]
-        item = _SOURCE[module][0] or ("ELD" if "ELD" in line["description"] else "Parking" if "Parking" in line["description"] else "Agreement")
+        item = _SOURCE[module][0] or next((x for x in ("ELD", "Parking", "Insurance") if line["description"].startswith(x)), "Agreement")
         g = groups.setdefault((module, item, line["currency"]), {"amount": Decimal(0), "n": 0, "days": []})
         g["amount"] += _d(line["amount"])
         g["n"] += 1
@@ -223,7 +229,7 @@ def _deductions(statement: dict, currencies: list[str], number: int) -> tuple[st
     rows, totals = [], {c: Decimal(0) for c in currencies}
     for (module, item, cur), g in groups.items():
         src = _SOURCE[module][1]
-        if module != "agreement":
+        if module in ("fuel_transaction", "toll_transaction"):
             src += f"{_DOT}{g['n']} txn{'s' if g['n'] != 1 else ''}" + (f"{_DOT}{_range(g['days'])}" if g["days"] else "")
         cells = "".join(_td(_neg(g["amount"]), "r neg") if c == cur else _td("") for c in currencies)
         rows.append(f"<tr>{_td(item)}{_td(escape(src), 'lk')}{cells}</tr>")
@@ -284,10 +290,11 @@ def render_statement_html(statement: dict, run: dict) -> str:
         f'<span style="font-size:15px;font-weight:500">Pay statement ST-{statement["id"]:04d}</span>'
         '<span style="margin-left:8px;background:#633806;color:#fac775;font-size:11px;padding:2px 8px;border-radius:6px">Draft</span>'
         "</div></div>",
-        '<div class="c" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">'
+        '<div class="c" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">'
         f'<div><div class="l">Pay to</div>{escape(statement["name"])}</div>'
         f'<div><div class="l">Agreement</div>{escape(_agreement(terms))}</div>'
-        f'<div><div class="l">Period</div>{_period(run["period_start"], run["period_end"])}</div></div>',
+        f'<div><div class="l">Period</div>{_period(run["period_start"], run["period_end"])}</div>'
+        + (f'<div><div class="l">Payday</div>{_payday(terms["payday"])}</div>' if terms.get("payday") else "") + "</div>",
         '<div class="h">1 \u00b7 Trips</div>' + _trip_cards(statement, commission, miles_shown),
     ]
     html, net = _earnings_commission(statement, currencies) if commission else _earnings_simple(statement, currencies[0])

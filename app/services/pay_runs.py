@@ -21,7 +21,7 @@ from app.models.trip import Trip, TripLoad
 from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
-from app.services import pay_calc
+from app.services import pay_calc, pay_schedule
 from app.services.audit_events import write_audit_event
 from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing
 
@@ -226,30 +226,140 @@ def _agreed_deductions(profile: CompensationProfile) -> dict[str, dict]:
     return {x.get("key"): x for x in lines if isinstance(x, dict)}
 
 
-async def _recurring_lines(db: AsyncSession, tenant_id: int, person_id: int, profile: CompensationProfile,
-                           run: PayRun, frequency: str, currency: str | None) -> list[pay_calc.Line]:
-    """Monthly agreement charges (parking, ELD) the owner-operator pays, split per Payroll MASTER 3C rule 2.
+def _schedule_of(profile: CompensationProfile) -> pay_schedule.Schedule | None:
+    """The Person's pay schedule from the agreement (Payroll MASTER 3D); None while the start date is missing."""
+    t = profile.agreed_terms or {}
+    start = t.get("start_date")
+    frequency = _value(profile.settlement_frequency) or t.get("frequency")
+    if not frequency:
+        return None
+    try:
+        begin = date.fromisoformat(start) if start else profile.effective_from.date() if hasattr(profile.effective_from, "date") else profile.effective_from
+        weekday = int(t["payday"]) if t.get("payday") else None
+        hold = int(t["hold_weeks"]) if t.get("hold_weeks") is not None else 1
+    except (ValueError, TypeError):
+        return None
+    return pay_schedule.Schedule(frequency, begin, weekday, hold, t.get("payday_first"), t.get("payday_second"))
 
-    The agreement stores no currency per line; the pay currency is used. Insurance and escrow are not calculated yet.
+
+_RECURRING = (("park", "Parking"), ("eld", "ELD"), ("escrow", "Escrow"), ("insurance", "Insurance"))
+
+
+async def _escrow_held(db: AsyncSession, tenant_id: int, person_id: int) -> Decimal:
+    rows = await db.scalars(select(PayStatementLine.amount).join(
+        PayStatement, (PayStatement.id == PayStatementLine.statement_id) & (PayStatement.tenant_id == PayStatementLine.tenant_id))
+        .where(PayStatement.tenant_id == tenant_id, PayStatement.person_id == person_id,
+               PayStatementLine.source_module == "escrow", PayStatementLine.voided_at.is_(None)))
+    return sum(rows.all(), Decimal("0"))
+
+
+async def _recurring_lines(db: AsyncSession, tenant_id: int, person_id: int, profile: CompensationProfile,
+                           payday: date | None, schedule: pay_schedule.Schedule | None, country: str | None,
+                           currency: str | None, notes: list[str]) -> list[pay_calc.Line]:
+    """Agreed recurring charges the Person pays, timed by the pay date (Payroll MASTER 3B rows 4, 5, 9, 11 and 3C).
+
+    Monthly bills: equal parts by the standard pays per month, in pay-date order, cents on the last part. Insurance:
+    the whole month on the last pay on or before the due day (or split), a yearly premium over every pay of the year.
+    Quarterly and yearly bills: once, on the first pay on or after the due date. Escrow: monthly parts until the total.
+    Only pays inside the agreement take a part. The line carries its own currency, else the company currency.
     """
     out: list[pay_calc.Line] = []
-    month = run.period_end.year * 100 + run.period_end.month
-    earlier = (await db.scalar(select(func.count(PayStatement.id)).join(
+    lines = _agreed_deductions(profile)
+    wanted = [(k, v) for k, v in lines.items() if v.get("payer") == "oo" and v.get("amount")]
+    escrow_on = (profile.agreed_terms or {}).get("escrow") == "yes"
+    if not wanted and not escrow_on:
+        return out
+    if payday is None or schedule is None:
+        notes.append("Recurring charges (parking, ELD, insurance, escrow) are not taken: the pay schedule (payday weekday or dates) is not complete in the agreement.")
+        return out
+    freq = schedule.frequency
+    start = profile.effective_from.date() if hasattr(profile.effective_from, "date") else profile.effective_from
+    end = profile.effective_to.date() if profile.effective_to is not None and hasattr(profile.effective_to, "date") else profile.effective_to
+    inside = lambda d: d >= start and (end is None or d <= end)  # noqa: E731
+    if not inside(payday):
+        return out
+    m_first, m_last = pay_schedule.month_range(payday.year, payday.month)
+    month_days = sorted({d for d in pay_schedule.paydays(schedule, m_first, m_last, country) if inside(d)} | {payday})
+    ordinal = month_days.index(payday)
+    year_days = sorted({d for d in pay_schedule.paydays(schedule, date(payday.year, 1, 1), date(payday.year, 12, 31), country) if inside(d)} | {payday})
+
+    def add(number: int, label: str, amount: Decimal, text: str, module: str = "agreement", key_date: date | None = None, cur=None):
+        if amount > 0:
+            out.append(pay_calc.Line("deduction", module, profile.id * 10**10 + number * 10**8 + int((key_date or payday).strftime("%Y%m%d")),
+                                     f"{label} {text}", None, None, pay_calc.money(amount), cur or currency))
+
+    items = list(wanted)
+    if escrow_on and (profile.agreed_terms or {}).get("escrow_amount"):
+        t = profile.agreed_terms
+        items.append(("escrow", {"amount": t["escrow_amount"], "per": t.get("escrow_per") or "per month", "payer": "oo", "total": t.get("escrow_total")}))
+    for number, (key, line) in enumerate(items, start=1):
+        label = next((lab for k, lab in _RECURRING if key.startswith(k)), None)
+        if label is None:
+            notes.append(f"Expense type '{key}' is on the agreement but has no calculation yet; not taken.")
+            continue
+        amount, per, cur = Decimal(str(line["amount"])), line.get("per"), line.get("currency") or currency
+        if key.startswith("insurance"):
+            if per == "per year":
+                part = pay_schedule.yearly_part(amount, freq, year_days.index(payday), len(year_days))
+                add(number, label, part, f"{amount} per year, pay {year_days.index(payday) + 1} of {len(year_days)}", cur=cur)
+            elif line.get("mode") == "split":
+                add(number, label, pay_calc.monthly_part(amount, freq, ordinal), f"{amount} per month, part {ordinal + 1} of {pay_calc.PAYS_PER_MONTH[freq]}", cur=cur)
+            else:
+                due = int(line.get("due_day") or 0)
+                if not due:
+                    notes.append(f"{label}: the due day is not on the agreement; not taken.")
+                    continue
+                eligible = [d for d in month_days if d.day <= due] or month_days[:1]
+                if payday == eligible[-1]:
+                    add(number, label, amount, f"{amount} per month, taken once (due day {due})", cur=cur)
+            continue
+        if per in ("per quarter", "per year"):
+            due_text = line.get("due_date")
+            try:
+                due = date.fromisoformat(due_text)
+            except (TypeError, ValueError):
+                notes.append(f"{label}: the due date is not on the agreement; not taken.")
+                continue
+            if payday >= due:
+                add(number, label, amount, f"{amount} {per}, due {due.isoformat()}", key_date=due, cur=cur)
+            continue
+        if per != "per month":
+            continue
+        part = pay_calc.monthly_part(amount, freq, ordinal)
+        text = f"{amount} per month, part {ordinal + 1} of {pay_calc.PAYS_PER_MONTH[freq]}"
+        if key == "escrow":
+            total = Decimal(str(line["total"])) if line.get("total") else None
+            held = await _escrow_held(db, tenant_id, person_id)
+            if total is not None:
+                part = min(part, max(total - held, Decimal("0")))
+            add(number, label, part, text, module="escrow", cur=currency)
+        else:
+            add(number, label, part, text, cur=cur)
+    return out
+
+
+async def _carried_forward(db: AsyncSession, tenant_id: int, person_id: int, run: PayRun) -> list[pay_calc.Line]:
+    """An unpaid shortfall of the Person's latest earlier statement, carried in its original currency (MASTER 2, 3H.5)."""
+    prior = await db.scalar(select(PayStatement).join(
         PayRun, (PayRun.id == PayStatement.pay_run_id) & (PayRun.tenant_id == PayStatement.tenant_id))
         .where(PayStatement.tenant_id == tenant_id, PayStatement.person_id == person_id, PayRun.voided_at.is_(None),
-               PayRun.id != run.id, func.extract("year", PayRun.period_end) == run.period_end.year,
-               func.extract("month", PayRun.period_end) == run.period_end.month))) or 0
-    for number, (key, label) in enumerate((("park", "Parking"), ("eld", "ELD")), start=1):
-        line = _agreed_deductions(profile).get(key)
-        if not line or line.get("payer") != "oo" or line.get("per") != "per month" or not line.get("amount"):
-            continue
-        part = pay_calc.monthly_part(Decimal(str(line["amount"])), frequency, earlier)
-        if part > 0:
-            out.append(pay_calc.Line(
-                "deduction", "agreement", profile.id * 10**10 + number * 10**8 + month * 10 + earlier,
-                f"{label} {line['amount']} per month, part {earlier + 1} of {pay_calc.PAYS_PER_MONTH[frequency]}",
-                None, None, part, currency))
-    return out
+               PayRun.id < run.id).order_by(PayStatement.id.desc()).limit(1))
+    if prior is None:
+        return []
+    rows = (await db.scalars(select(PayStatementLine).where(
+        PayStatementLine.tenant_id == tenant_id, PayStatementLine.statement_id == prior.id,
+        PayStatementLine.voided_at.is_(None)))).all()
+    prior_run = await db.get(PayRun, prior.pay_run_id)
+    short = pay_calc.settle([(x.kind, x.currency, Decimal(x.amount)) for x in rows], prior_run.bank_rate_usd_cad)["shortfall"]
+    if not short:
+        return []
+    taken = await db.scalar(select(func.count(PayStatementLine.id)).where(
+        PayStatementLine.tenant_id == tenant_id, PayStatementLine.source_module == "carry_forward",
+        PayStatementLine.source_id == prior.id, PayStatementLine.voided_at.is_(None)))
+    if taken:
+        return []
+    return [pay_calc.Line("deduction", "carry_forward", prior.id * 10 + i, f"Balance carried forward from pay statement ST-{prior.id:04d}",
+                          None, None, amount, cur) for i, (cur, amount) in enumerate(sorted(short.items()))]
 
 
 async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date, period_end: date,
@@ -391,9 +501,13 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
 
         commission_loads: list[pay_calc.CommissionLoad] = []
         recurring: list[pay_calc.Line] = []
+        schedule = _schedule_of(profile)
+        payday = pay_schedule.payday_for_period(schedule, period_end, company_country) if schedule else None
         if worker_type in (pay_calc.OWNER_OPERATOR, pay_calc.DRIVER_INC):
-            recurring = await _recurring_lines(db, tenant_id, person_id, profile, run,
-                                               _value(profile.settlement_frequency), pay_currency)
+            recurring = await _recurring_lines(db, tenant_id, person_id, profile, payday, schedule, company_country,
+                                               pay_currency, unlinked)
+        if worker_type == pay_calc.OWNER_OPERATOR:
+            recurring += await _carried_forward(db, tenant_id, person_id, run)
         if worker_type == pay_calc.OWNER_OPERATOR and method == "PERCENT_REVENUE":
             # A Load is paid to the Person whose Trip made its final delivery in this period, once.
             delivered = (await db.scalars(select(LoadCustodyEvent.load_id).where(
@@ -430,6 +544,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 "worker_type": worker_type, "method": method, "currency": pay_currency,
                 "currency_source": "company country" if pay_currency else None,
                 "effective_from": profile.effective_from.isoformat(),
+                "payday": None if payday is None else payday.isoformat(),
                 "cpm_loaded": None if profile.cpm_loaded is None else str(profile.cpm_loaded),
                 "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),
                 "hourly_rate": None if profile.hourly_rate is None else str(profile.hourly_rate),

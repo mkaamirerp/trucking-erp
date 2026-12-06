@@ -28,6 +28,7 @@ DAY = TODAY.isoformat()
 ALEX, MARCUS, SOFIA, ARJUN = 130, 132, 134, 136           # Persons (driver is a role, GR-6): employee hourly, employee per mile, owner-operator on commission
 TRUCK_CO_A, TRUCK_CO_B = 11, 11
 TRAILER_A, TRAILER_B, TRAILER_C = 1, 2, 1
+PERIOD = ("2026-11-30", "2026-12-13")   # a real two-week pay period (Monday to Sunday); payday Fri Dec 18 with a 1-week hold
 BANK_RATE = D("1.3950")   # typed on the pay run (CAD per 1 USD); an exercise value
 
 
@@ -88,6 +89,7 @@ def setup():
     sql("update toll_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
         "where provider_transaction_id like 'DPT%' and transaction_date = current_date")
     # Driver Inc agreement: in force from the period start, tolls and ELD agreed (fixed CAD 35 a month, not the supplier's cost)
+    sql("update compensation_profiles cp set agreed_terms = jsonb_set(agreed_terms, '{start_date}', '\"2026-12-01\"') from payees p where p.id = cp.payee_id and p.person_id in (134, 136)")
     sql("update compensation_profiles cp set effective_from = '2026-12-01', agreed_terms = jsonb_set(agreed_terms, '{deductions}', "
         "'[{\"key\":\"eld\",\"per\":\"per month\",\"mode\":null,\"payer\":\"oo\",\"amount\":\"35\",\"due_day\":null,\"due_date\":null},"
         "{\"key\":\"tolls\",\"per\":null,\"mode\":null,\"payer\":\"oo\",\"amount\":null,\"due_day\":null,\"due_date\":null}]'::jsonb) "
@@ -175,7 +177,7 @@ def dispatch(truck):
 # ----------------------------------------------------------------------------------------------- payroll
 def payroll():
     print("\n== PAYROLL (existing pay-run service) ==")
-    run = a.step("create pay run for the period", "POST", "/pay-runs", {"period_start": DAY, "period_end": DAY, "bank_rate_usd_cad": str(BANK_RATE)})
+    run = a.step("create pay run for the period", "POST", "/pay-runs", {"period_start": PERIOD[0], "period_end": PERIOD[1], "bank_rate_usd_cad": str(BANK_RATE)})
     a.created.setdefault("pay_runs", []).append(run["id"])
     return run
 
@@ -188,7 +190,8 @@ def expected():
     gross_usd, gross_cad = D("2300.00"), D("1500.00")
     net_usd, net_cad = money(gross_usd * D("0.90")), money(gross_cad * D("0.90"))
     park = money(D("250") / 2)
-    ded_cad = fuel_cad + money(toll_cad) + park
+    insurance = D("1500.00")   # per month, due day 15: Dec paydays are the 18th and 31st, none on or before the 15th -> first pay of the month
+    ded_cad = fuel_cad + money(toll_cad) + park + insurance
     ded_usd = fuel_usd + money(toll_usd)
     bal_cad, bal_usd = net_cad - ded_cad, net_usd - ded_usd
     usd_taken = money(-bal_cad / BANK_RATE) if bal_cad < 0 else D("0")
@@ -208,6 +211,8 @@ def check_statement(run, person_id, expect):
     """Reusable validator: independently computed figures for one Person against what Payroll produced."""
     st = next((s for s in run["statements"] if s["person_id"] == person_id), None)
     a.check(f"statement exists for person {person_id}", st is not None)
+    if person_id in (ARJUN, SOFIA):
+        a.check(f"person {person_id} payday is Fri 2026-12-18 (period end Sun Dec 13 + Friday + 1 week hold)", st["terms"]["payday"] == "2026-12-18", st["terms"].get("payday"))
     for kind, key in (("earning", "earnings"), ("deduction", "deductions")):
         got = {}
         for l in st["lines"]:
