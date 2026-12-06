@@ -67,8 +67,10 @@ HR = the People & HR domain (§1A). ✅ = HR job. ❌ = not HR (owner of the act
 | 22 | Change permissions | ❌ | IT / Access admin |
 | 23 | Block / disable access | ❌ | IT / Access admin |
 | 24 | Assign trips and loads | ❌ | Dispatch |
-| 25 | Assign fuel cards and trucks | ❌ | Fuel / Assets |
+| 25 | Assign fuel cards and trucks | ❌ | Fuel (cards); Dispatch (truck allocation through equipment authority) |
 | 26 | Calculate and pay | ❌ | Payroll |
+
+**Owner correction 2026-12-06 ([owner correction](../owner_instructions/2026-12-06-dispatch-dedicated-equipment-after-hire.md)):** HR owns application approval, signed agreement and final hire, not the allocation of a truck number. Dispatch assigns dedicated equipment after signed agreement and final hire, independently of Load/Trip; see [Load/Trip MASTER §10](../load_trip/MASTER.md). People may display authorized equipment facts from the existing equipment authority, not write a duplicate assignment. Truck ownership is distinct from the operating Person. The signature workflow remains a separate implementation gap; this rule is not a claim that signature capture is live.
 
 Link between them: HR terminate → system tells IT to block access (alert/task); HR approve → IT creates the login. HR never does the access action itself.
 
