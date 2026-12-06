@@ -91,3 +91,5 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-06-load-parser-currency-first.md | loads, load parser | OPEN 2026-12-06: plan given to the owner; code NOT changed. |
 | 2026-12-06-consolidation-report-before-merge.md | repo, db, currency design | DONE 2026-12-06: report given; owner approved steps 1-4 (see 2026-12-06-consolidation-approved.md). |
 | 2026-12-06-consolidation-approved.md | repo consolidation, tests | OPEN 2026-12-06: in progress. |
+| 2026-12-06-functional-preservation-report.md | repo consolidation (functional review) | OPEN 2026-12-06: merge on hold; read-only functional comparison of base 3700edfa vs foundation. Supersedes the go-ahead in 2026-12-06-consolidation-approved.md for the merge until the owner reviews. |
+| 2026-12-06-pre-merge-audit-stepfive-regression.md | repo consolidation (pre-merge checks) | PARTIAL 2026-12-06: 1 DONE on foundation (8905af41, not pushed); 2, 3, 4 verified (report); 5, 6 run on throwaway (2 foundation-only failures are stale tests); 7 kept. Findings in docs/reports/ec2/2026-12-06-consolidation-functional-preservation.md. Merge and deployment on hold. |
