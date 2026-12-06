@@ -51,6 +51,20 @@ OPEN = not accepted; NEXT = discussion/inspection only; BLOCKED = dependency or 
 Order is proposed by ChatGPT from owner's one-item-at-a-time direction; no later row is authorized now. D10 is a blocking safety gate for any operation touching freight after pickup, regardless of numerical order. D18 must precede any test relying on automatically calculated miles. D20 may be addressed only as expressly agreed; disabled controls need not block D01 discussion.
 
 ## D01 — first item for owner review
+
+**Current sub-item D01.1 — Dispatch dedicated equipment allocation (NEXT).** Owner correction: [signed agreement and final hire first, then Dispatch allocates equipment](../owner_instructions/2026-12-06-dispatch-dedicated-equipment-after-hire.md); HR truck selector proposal superseded. No runtime work yet. Keep D01 open until all sub-items accepted.
+
+| Sub-item | Scope | State |
+|---|---|---|
+| D01.1 | Dedicated truck allocation/management on Dispatch driver card; use existing default equipment service; eligibility and signature evidence check; no Load/Trip required | NEXT |
+| D01.2 | Confirmed current truck/trailer association; display dedicated and current facts without open Trip, distinguish physical and planned equipment | OPEN |
+| D01.3 | Explicit release/replacement, retained associations across duty/Trip completion; owner-bound equipment; city shift allocation separate | OPEN |
+| D01.4 | Populate existing equipment hints during Load assignment | OPEN |
+| D01.5 | Trailer later, same Trip; settle driver-only/truck-required question; movement-type execution gate | OPEN |
+| D01.6 | Browser acceptance of assignment and downstream checks | OPEN |
+
+D01.1 evidence: `buildDriverRows` in `apps/web/src/hooks/useDispatchHomeDashboard.ts` derives truckLabel only from an open Trip; `DispatchPage.tsx` renders NO UNIT otherwise. Existing `app/services/equipment_state.py:set_driver_equipment_default` writes `driver_equipment_defaults` with tenant scope, expected-before checks and audit, but no public writer confirmed. `equipment_assignment_context.py` reads confirmed EQ01 state, not open Trips. Review existing models/routes, active-driver and signature evidence, duplicate allocations, RBAC and audit before implementation. Do not create another table or silently confirm a physical attachment. If signature workflow absent, report dependency and obtain explicit test/implementation decision; do not invent signed evidence. Acceptance: eligible hired person with signed agreement; allocate valid Fleet truck without Load/Trip; display number even when no open Trip; retain across reload and Trip lifecycle; reject unauthorized/cross-tenant/stale writes; explicit change audited. No HR UI, signature build, trailer rent/payroll changes or later D01 actions in this slice.
+
 Read §0.4, §0.7–0.8, §4, §10, App B and the owner trailer-later record. Inspect current DispatchUnassignedLoadAssignRow, validateDispatchHomeAssignment, createTripForLoadAssignment, PUT /trips/{id}/assignment, update_trip_assignment, eligibility, tenant permissions, equipment hints and partial-create recovery. Verify what happens with driver only, driver + truck, and driver + truck + trailer; establish when Trip number, assignment status, Load filter and custody change. Driver-only behavior and exact status transition are not inferred from the mockup. Preserve existing approved override rules and audit.
 Acceptance after separate approval: create ready Load on Demo through screen; assign eligible driver/truck with no trailer; confirm correct single Trip and status, no pickup/custody assertion; add trailer later without duplicate Trip; prevent departure of loaded haul without required trailer; test normal full assignment, conflict/override, permission and tenant isolation, retry/partial failure; verify Dashboard read-only and Payroll does not pay unperformed work. Record actual results and before/after step counts, screenshots and commit/deploy evidence. No code change yet.
 
