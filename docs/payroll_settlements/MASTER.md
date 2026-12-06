@@ -137,6 +137,8 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 ## 3C. Recurring deduction schedule (owner decision 2026-11-20; **NOT BUILT**)
 
+> **Basic build (2026-12-06, Demo):** `app/services/pay_schedule.py` + `pay_runs.py` implement the rules below for the pay-run draft: paydays (3D weekly/biweekly formula, hold, weekend/Ontario-holiday to the business day before, semi-monthly/monthly dates), monthly parts by pay date, insurance (once / split / yearly), quarterly-yearly bills, escrow to its total, shortfall carry-forward in the original currency, conversion at the pay run's typed rate. **Not built:** plates/IFTA actual charges (no source), employee payday company setting (employee statements show no payday), employee escrow, overtime, vacation, source deductions, the release of escrow on the final settlement, US holidays (weekends only). Tests: `tests/test_pay_schedule.py`, `tests/test_pay_calc.py`; Demo chains: `scenario/dispatch_pay_chain.py`, `scenario/carry_forward_chain.py`.
+
 **Purpose (future Payroll behavior, not an Onboarding payslip):** one rule for turning an agreed recurring charge (insurance, ELD, parking, escrow, …) into the deductions taken from each pay. Applies to every recurring line in §3B. Transaction-based charges (fuel, DEF, tolls) are not recurring and follow §2 / Fuel MASTER.
 
 **What each recurring deduction stores**
@@ -172,6 +174,8 @@ Recurring bills entered at hiring: ELD, parking, escrow (§3B). **Insurance has 
 ---
 
 ## 3D. Pay schedule, payday and hold (owner decision 2026-11-20; **NOT BUILT**)
+
+> Basic build: see the note under 3C.
 
 Pay frequency and hold are set by the final hiring approver in compensation setup, per person, next to the pay method. Every pay and every deduction (§3C) follows it.
 

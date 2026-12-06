@@ -80,14 +80,15 @@ TOLLS = [("NYSTA", "6.95", "USD"), ("NYSTA", "11.40", "USD"), ("Peace Bridge", "
 def setup():
     print("\n== SETUP (direct Demo edits, owner-permitted) ==")
     # Earlier chain records of today move to yesterday so this run's period holds only this exercise.
-    sql("update trips set completed_at = completed_at - interval '1 day', assigned_at = assigned_at - interval '1 day' "
-        "where completed_at::date = current_date")
-    sql("update work_hours set started_at = started_at - interval '1 day', ended_at = ended_at - interval '1 day' "
-        "where started_at::date = current_date")
-    sql("update fuel_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
-        "where provider_transaction_identity like 'DPC%' and transaction_date = current_date")
-    sql("update toll_transactions set transaction_date = transaction_date - 1, transaction_datetime = transaction_datetime - interval '1 day' "
-        "where provider_transaction_id like 'DPT%' and transaction_date = current_date")
+    # Chain records from earlier runs (id 38 on) that fall in this pay period move two weeks back, so the period holds only this run.
+    first = PERIOD[0]
+    sql(f"update trips set completed_at = completed_at - interval '14 days', assigned_at = assigned_at - interval '14 days' "
+        f"where id >= 38 and completed_at >= date '{first}'")
+    sql(f"update work_hours set started_at = started_at - interval '14 days', ended_at = ended_at - interval '14 days' where started_at >= date '{first}'")
+    sql(f"update fuel_transactions set transaction_date = transaction_date - 14, transaction_datetime = transaction_datetime - interval '14 days' "
+        f"where provider_transaction_identity like 'DPC%' and transaction_date >= date '{first}'")
+    sql(f"update toll_transactions set transaction_date = transaction_date - 14, transaction_datetime = transaction_datetime - interval '14 days' "
+        f"where provider_transaction_id like 'DPT%' and transaction_date >= date '{first}'")
     # Driver Inc agreement: in force from the period start, tolls and ELD agreed (fixed CAD 35 a month, not the supplier's cost)
     sql("update compensation_profiles cp set agreed_terms = jsonb_set(agreed_terms, '{start_date}', '\"2026-12-01\"') from payees p where p.id = cp.payee_id and p.person_id in (134, 136)")
     sql("update compensation_profiles cp set effective_from = '2026-12-01', agreed_terms = jsonb_set(agreed_terms, '{deductions}', "
@@ -196,7 +197,7 @@ def expected():
     bal_cad, bal_usd = net_cad - ded_cad, net_usd - ded_usd
     usd_taken = money(-bal_cad / BANK_RATE) if bal_cad < 0 else D("0")
     arj_fuel = money(D("4.0000") * D("100.0")) * BANK_RATE + money(D("1.8990") * D("140.0"))
-    arj_ded = money(arj_fuel) + money(D("50.00") * BANK_RATE) + money(D("35") / 2)
+    arj_ded = money(arj_fuel) + money(D("50.00") * BANK_RATE) + money(D("35") / 2) + money(D("200") / 2)   # ELD part 1 of 2; escrow (Arjun's agreement: 200 per month, total 2000) part 1 of 2
     return {
         ARJUN: {"earnings": {"CAD": money(D("1400.0") * D("0.68") + D("200.0") * D("0.55"))}, "deductions": {"CAD": arj_ded}},
         ALEX: {"earnings": {"CAD": money(D("8.5") * D("25.00"))}, "deductions": {}},
