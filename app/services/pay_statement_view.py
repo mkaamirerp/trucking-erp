@@ -52,7 +52,7 @@ def _m(value) -> str:
 
 
 def _neg(value) -> str:
-    return f"{_MINUS}{_m(value)}"
+    return _m(value) if not _d(value) else f"{_MINUS}{_m(value)}"
 
 
 def _as_date(value) -> date | None:
@@ -130,7 +130,7 @@ def _trip_cards(statement: dict, kind: str, hourly: bool) -> str:
         if truck and trip.get("trailer_unit"):
             truck += f" / Trailer {escape(str(trip['trailer_unit']))}"
         # Owner-operator on commission: one card per Load (as mockup A); everyone else: one card per Trip.
-        groups = [[x] for x in trip["loads_detail"]] if commission else [trip["loads_detail"]]
+        groups = [[x] for x in trip["loads_detail"]] if kind == "A" else [trip["loads_detail"]]
         empty_total = sum((_d(m["miles"]) for m in trip["miles_detail"] if m["movement"] != "loaded"), Decimal(0))
         loaded_total = sum((_d(m["miles"]) for m in trip["miles_detail"] if m["movement"] == "loaded"), Decimal(0))
         for idx, loads in enumerate(groups):
@@ -141,7 +141,7 @@ def _trip_cards(statement: dict, kind: str, hourly: bool) -> str:
                     bits.append(f"Broker # {escape(ld['broker_ref'])}")
             if truck:
                 bits.append(truck)
-            if commission and loads[0].get("customer_rate") is not None:
+            if kind == "A" and loads and loads[0].get("customer_rate") is not None:
                 right = (f'<div><span class="cur">{escape(loads[0].get("currency") or "")}</span> '
                          f'<span class="b" style="margin-left:6px">{_m(loads[0]["customer_rate"])}</span></div>')
             elif hourly:

@@ -85,10 +85,10 @@ def setup():
     # Chain records from earlier runs (id 38 on) that fall in this pay period move two weeks back, so the period holds only this run.
     first = PERIOD[0]
     sql(f"update trips set completed_at = completed_at - interval '14 days', assigned_at = assigned_at - interval '14 days' "
-        f"where id >= 38 and completed_at >= date '{first}'")
+        f"where id >= 35 and completed_at >= date '{first}'")
     sql(f"update work_hours set started_at = started_at - interval '14 days', ended_at = ended_at - interval '14 days' where started_at >= date '{first}'")
     sql(f"update fuel_transactions set transaction_date = transaction_date - 14, transaction_datetime = transaction_datetime - interval '14 days' "
-        f"where provider_transaction_identity like 'DPC%' and transaction_date >= date '{first}'")
+        f"where (provider_transaction_identity like 'DPC%' or id in (65, 66, 68)) and transaction_date >= date '{first}'")
     sql(f"update toll_transactions set transaction_date = transaction_date - 14, transaction_datetime = transaction_datetime - interval '14 days' "
         f"where provider_transaction_id like 'DPT%' and transaction_date >= date '{first}'")
     # Driver Inc agreement: in force from the period start, tolls and ELD agreed (fixed CAD 35 a month, not the supplier's cost)
@@ -168,6 +168,8 @@ def dispatch(truck):
     t6 = a.new_trip([l6["id"]]); deliver(t6, l6, BLAIR, 12, TRAILER_A)
     miles(t6["id"], l6["id"], "loaded", D("380.0"), "Hamilton, ON", "Buffalo, NY")
     miles(t6["id"], None, "empty", D("40.0"), "Buffalo, NY", "Mississauga, ON")
+    pod = upload_pod(l6["id"], f"BOL_signed_{l6['load_number']}.pdf")   # an owner-operator is paid on cleared PODs
+    a.step(f"clear POD load {l6['id']}", "POST", f"/loads/{l6['id']}/pod/{pod}/review", {"decision": "cleared", "note": "Signed by receiver, legible"})
     a.step("complete trip (owner-operator per mile)", "POST", f"/trips/{t6['id']}/complete", {})
     # 3. owner-operator on commission: one Trip, a USD Load and a CAD Load, POD cleared
     l3 = a.new_load(f"DPC-{stamp}03", "USD", "2600.00", "2300.00", T, AL, "Frozen bakery")
