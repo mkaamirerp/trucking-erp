@@ -313,7 +313,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
         profile = next(v for v in versions if v.id == agreement.id)
         worker_type, method = _value(profile.worker_type_snapshot), _value(profile.gross_calc_type)
         # Pay currency: the agreement's, else the company currency (its country's). Never guessed beyond that.
-        pay_currency = profile.currency or pay_calc.company_currency(company_country)
+        pay_currency = pay_calc.company_currency(company_country)  # earnings currency is never read from the agreement
         terms = pay_calc.Terms(
             worker_type=worker_type, method=method, cpm_loaded=profile.cpm_loaded, cpm_empty=profile.cpm_empty,
             hourly_rate=profile.hourly_rate, currency=pay_currency,
@@ -358,9 +358,39 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 elif (t.plate_number or "").strip().upper() in plates:
                     unlinked.append(f"Toll record #{t.id}: Fleet history does not show ownership on that date; not deducted.")
 
+        if worker_type == pay_calc.DRIVER_INC:
+            # Company trucks the Person drove: fuel and tolls on that truck within each Trip's dates (pump price; no OO pricing).
+            spans = []
+            for t in mine:
+                truck = await db.get(Truck, t.truck_id) if t.truck_id else None
+                if truck is not None and t.assigned_at is not None and t.completed_at is not None:
+                    spans.append(((truck.unit_number or "").strip().upper(), (truck.plate_number or "").strip().upper(),
+                                  _utc_date(t.assigned_at), _utc_date(t.completed_at)))
+            for f in (await db.scalars(select(FuelTransaction).where(
+                    FuelTransaction.tenant_id == tenant_id, FuelTransaction.parsed_row_role == "TRANSACTION",
+                    FuelTransaction.review_status == "CONFIRMED", FuelTransaction.transaction_date >= period_start,
+                    FuelTransaction.transaction_date <= period_end).order_by(FuelTransaction.id))).all():
+                if f.total_amount is None or not pay_calc.is_fuel_product(f.source_vendor, f.product) or ("fuel_transaction", f.id) in applied:
+                    continue
+                if any(u and (f.unit_number_snapshot or "").strip().upper() == u and a <= f.transaction_date <= b for u, _p, a, b in spans):
+                    amount, basis = pay_calc.pump_amount(f.total_amount, f.retail_amount, f.quantity)
+                    fuel.append(pay_calc.Charge(
+                        f.id, f"{f.product} {f.transaction_date} unit {f.unit_number_snapshot} ({basis})", amount, f.currency,
+                        pay_calc.PUMP_PRICE_MODE))
+            for t in (await db.scalars(select(TollTransaction).where(
+                    TollTransaction.tenant_id == tenant_id, TollTransaction.transaction_date >= period_start,
+                    TollTransaction.transaction_date <= period_end).order_by(TollTransaction.id))).all():
+                if ("toll_transaction", t.id) in applied:
+                    continue
+                if any((u and (t.unit_number_snapshot or "").strip().upper() == u) or (pl and (t.plate_number or "").strip().upper() == pl)
+                       for u, pl, a, b in spans if a <= t.transaction_date <= b):
+                    tolls.append(pay_calc.Charge(
+                        t.id, f"Toll {t.transaction_date} {t.toll_agency_name or t.toll_agency_code or ''}".strip(),
+                        t.amount, t.currency))
+
         commission_loads: list[pay_calc.CommissionLoad] = []
         recurring: list[pay_calc.Line] = []
-        if worker_type == pay_calc.OWNER_OPERATOR:
+        if worker_type in (pay_calc.OWNER_OPERATOR, pay_calc.DRIVER_INC):
             recurring = await _recurring_lines(db, tenant_id, person_id, profile, run,
                                                _value(profile.settlement_frequency), pay_currency)
         if worker_type == pay_calc.OWNER_OPERATOR and method == "PERCENT_REVENUE":
@@ -390,13 +420,14 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             tolls=tolls,
             commission_loads=commission_loads,
             recurring=recurring,
+            bank_rate=bank_rate_usd_cad,
         )
         statement = PayStatement(
             tenant_id=tenant_id, pay_run_id=run.id, person_id=person_id, payee_id=payee.id,
             compensation_profile_id=profile.id,
             terms={
                 "worker_type": worker_type, "method": method, "currency": pay_currency,
-                "currency_source": "agreement" if profile.currency else ("company country" if pay_currency else None),
+                "currency_source": "company country" if pay_currency else None,
                 "effective_from": profile.effective_from.isoformat(),
                 "cpm_loaded": None if profile.cpm_loaded is None else str(profile.cpm_loaded),
                 "cpm_empty": None if profile.cpm_empty is None else str(profile.cpm_empty),

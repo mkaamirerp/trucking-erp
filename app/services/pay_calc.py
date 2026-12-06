@@ -11,6 +11,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 OWNER_OPERATOR = "OWNER_OPERATOR"
 EMPLOYEE = "EMPLOYEE"
+DRIVER_INC = "DRIVER_INC"
 PUMP_PRICE_MODE = "NO_DISCOUNT"
 _CENT = Decimal("0.01")
 
@@ -173,6 +174,7 @@ def build_statement(
     tolls: list[Charge],
     commission_loads: list[CommissionLoad] | None = None,
     recurring: list["Line"] | None = None,
+    bank_rate: Decimal | None = None,
 ) -> Result:
     owner_operator = terms.worker_type == OWNER_OPERATOR
     if owner_operator:
@@ -257,13 +259,55 @@ def build_statement(
                 out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded at hiring; not deducted.")
             # payer "company": a company expense, no deduction and nothing to report
         out.lines.extend(recurring or [])
+    elif terms.worker_type == DRIVER_INC:
+        # Everything on a Driver Inc. statement is in the company currency (owner 2026-12-06). A charge in another
+        # currency is converted here, at the rate typed on the pay run, and shown in both currencies.
+        for f in fuel:
+            if f.pricing_mode != PUMP_PRICE_MODE:
+                out.blockers.append(f"{f.description}: fuel option {f.pricing_mode or 'not recorded'} is not calculated; not deducted.")
+            else:
+                _convert_charge(out, terms, "fuel_transaction", f, bank_rate)
+        for t in tolls:
+            if terms.tolls_payer == "oo":  # the Person pays tolls under the agreement
+                _convert_charge(out, terms, "toll_transaction", t, bank_rate)
+            elif terms.tolls_payer is None:
+                out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded; not deducted.")
+        out.lines.extend(recurring or [])
     elif terms.worker_type == EMPLOYEE:
+        # Company drivers carry no fuel, toll or ELD deduction (owner 2026-12-06).
         out.blockers.append("Employee source deductions (CPP, EI, tax) and vacation pay are not calculated.")
 
     if terms.currency is None:
-        out.blockers.append("Pay currency is not recorded on the agreement.")
+        out.blockers.append("Company currency is not known (company country is not CA or US).")
     out.blockers.append("Rates are not recorded as owner-confirmed. Draft only, not for payment.")
     return out
+
+
+def convert(amount: Decimal, source: str | None, target: str | None, usd_cad_rate: Decimal | None) -> Decimal | None:
+    """Amount in the target currency, or None when it cannot be converted (no rate typed, or not a CAD/USD pair)."""
+    if source is None or target is None:
+        return None
+    if source == target:
+        return money(amount)
+    if usd_cad_rate is None or usd_cad_rate <= 0:
+        return None
+    if (source, target) == ("USD", "CAD"):
+        return money(amount * usd_cad_rate)
+    if (source, target) == ("CAD", "USD"):
+        return money(amount / usd_cad_rate)
+    return None
+
+
+def _convert_charge(out: "Result", terms: "Terms", module: str, charge: "Charge", bank_rate: Decimal | None) -> None:
+    converted = convert(charge.amount, charge.currency, terms.currency, bank_rate)
+    if converted is None:
+        out.blockers.append(
+            f"{charge.description} {charge.currency or 'currency not recorded'} {money(charge.amount)}: "
+            f"cannot be converted to {terms.currency or 'the company currency'} (no bank rate typed on the pay run); not deducted.")
+        return
+    shown = charge.description if charge.currency == terms.currency else \
+        f"{charge.description} {charge.currency} {money(charge.amount)} = {terms.currency} {converted}"
+    out.lines.append(Line("deduction", module, charge.id, shown, None, None, converted, terms.currency))
 
 
 def totals_by_currency(lines: list[tuple[str, str | None, Decimal]]) -> list[dict]:
