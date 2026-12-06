@@ -45,7 +45,7 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 
 ### 0.1 Small-carrier load flow
 
-1. **Parse rate con → review → Create load** → the load is stored `ready` and is **available to dispatch** at once. No "Mark ready" step on this path. Create load lands on the load page in one click.
+1. **Parse rate con → review → Create load** → the load is stored `ready` and is **available to dispatch** at once. No "Mark ready" step on this path. **Owner 2026-12-06 (supersedes the earlier load-page landing):** Create load goes straight to the Dispatch screen and the new Load shows under Unassigned at once. It does not go to Dashboard, needs no Mark ready, and creates no Trip and assigns no driver.
 2. **Drafts** (`load_workspace_drafts`) are only **"Save for later"** for incomplete work. No `loads` row exists until **Create load** (promote). Promote inserts `ready` with **no** completeness gate (no broker / broker load # / stop gate); the dispatcher fixes gaps on the load page.
 3. **Create load from a parsed PDF is never field-blocked** for missing optional fields ("not provided" hints are fine).
 4. **Manual load — required fields only:** pickup city + state/province, delivery city + state/province, pickup and delivery date/time (picker, month-first typed mask, or **"Anytime"**). Everything else optional.
@@ -70,7 +70,7 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - Legacy `/dispatch` (`DeprecatedDispatchPage`) = visual salvage only; no new logic there. Never revive `Load.status = dispatched`; never write `dispatch_trips` from new Trip flows.
 - Follow-up / onward movement (in-progress load, yard, future plan) is a separate path (§9A).
 - **Two screens (owner decision 2026-11-16):** the **Dispatch screen** is where all dispatch work happens (assign, reassign, cancel, edit via the load page). The **Dashboard** (`/dashboard`) is **view only** — a watch screen (loads, who is assigned, delivered, delayed / problem loads, stages, driver messages); no assign or other actions on it.
-- **Code today:** top-nav **Dispatch** opens `/trips/container` (`TripContainerPage`), while the loads-first assign row sits on `/dashboard` (`DispatchHomeDashboard`) — the opposite of the decision. Moving it is tracked in `TODO.md`.
+- **Code (2026-12-06):** top-nav **Dispatch** opens `/dispatch` (`DispatchPage`, layout from `docs/load_trip/dispatch_mockup_v28_parser_fields.html`), where driver assignment lives (it reuses `DispatchUnassignedLoadAssignRow`). `/dashboard` is view only. Reassign, Cancel, Split, New Leg and yard actions show disabled until each is agreed and wired. The old `DeprecatedDispatchPage` is not used.
 
 **Load entry (owner 2026-12-04, [record](../owner_instructions/2026-12-04-load-entry-and-rate-decisions.md)):** Loads are entered through the parser screen, by AI reading or manual entry; email intake is on hold. A direct customer with no rate con needs no proof document. A created Load appears on Dispatch as Unassigned immediately (current code: see the 2026-12-04 dispatch ecosystem report §9, §17).
 

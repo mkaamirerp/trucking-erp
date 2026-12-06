@@ -14,7 +14,7 @@ import FleetPage from "./pages/FleetPage";
 import BrokersPage from "./pages/BrokersPage";
 import BrokerDetailPage from "./pages/BrokerDetailPage";
 import LoadsListPage from "./pages/LoadsListPage";
-import DeprecatedDispatchPage from "./pages/DeprecatedDispatchPage";
+import DispatchPage from "./pages/DispatchPage";
 import LoadInboxPage from "./pages/LoadInboxPage";
 import LoadWorkspacePageRoute from "./pages/LoadWorkspacePage";
 import TripWorkspacePage from "./pages/TripWorkspacePage";
@@ -185,7 +185,7 @@ function App() {
         path="/dispatch"
         element={
           <Layout>
-            <DeprecatedDispatchPage />
+            <DispatchPage />
           </Layout>
         }
       />

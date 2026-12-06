@@ -37,6 +37,8 @@ type Props = {
   onAssigned: () => void;
   /** When false, recovery state is cleared (load no longer in unassigned queue). */
   inUnassignedQueue?: boolean;
+  /** "dispatch" renders only the assignment form in the Dispatch screen design and stays on that screen. */
+  variant?: "dashboard" | "dispatch";
 };
 
 type RecoveryTrip = { id: number; tripNumber: string | null };
@@ -50,6 +52,7 @@ export default function DispatchUnassignedLoadAssignRow({
   trailers,
   onAssigned,
   inUnassignedQueue = true,
+  variant = "dashboard",
 }: Props) {
   const navigate = useNavigate();
   const [personId, setPersonId] = useState<number | "">("");
@@ -159,9 +162,14 @@ export default function DispatchUnassignedLoadAssignRow({
       const label = trip.trip_number?.trim() || `Trip ${trip.id}`;
       setRecoveryTrip(null);
       setOperationalConflict(null);
-      setSuccess(`Assigned ${label}. Opening trip…`);
-      onAssigned();
-      navigate(OPS.TRIP_DETAIL(trip.id));
+      if (variant === "dispatch") {
+        setSuccess(`Assigned ${label}.`);
+        onAssigned();
+      } else {
+        setSuccess(`Assigned ${label}. Opening trip…`);
+        onAssigned();
+        navigate(OPS.TRIP_DETAIL(trip.id));
+      }
     } catch (e) {
       const partialOperational = parseTripAssignmentOperationalConflictFromAssignError(e);
       if (partialOperational) {
@@ -190,6 +198,92 @@ export default function DispatchUnassignedLoadAssignRow({
 
   const recoveryLabel =
     recoveryTrip?.tripNumber?.trim() || (recoveryTrip ? `Trip ${recoveryTrip.id}` : null);
+
+  if (variant === "dispatch") {
+    return (
+      <div data-testid={`unassigned-load-assign-panel-${row.id}`}>
+        {recoveryTrip ? (
+          <div className="sx-warn" data-testid="dispatch-home-partial-trip-recovery">
+            Trip {recoveryLabel} already includes this load. Fix equipment below or{" "}
+            <Link to={OPS.TRIP_DETAIL(recoveryTrip.id)} className="link">open the trip</Link>. A new trip will not be created.
+          </div>
+        ) : null}
+        <div className="fm">
+          <div>
+            <label>Driver</label>
+            <select
+              value={personId}
+              disabled={busy}
+              data-testid="dispatch-home-driver-select"
+              onChange={(e) => void onDriverChange(e.target.value === "" ? "" : Number(e.target.value))}
+            >
+              <option value="">Select driver…</option>
+              {drivers.map((d) => (
+                <option key={d.id} value={d.person_id ?? ""}>
+                  {d.first_name} {d.last_name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label>Truck</label>
+            <select
+              value={truckId}
+              disabled={busy}
+              data-testid="dispatch-home-truck-select"
+              onChange={(e) => void onTruckChange(e.target.value === "" ? "" : Number(e.target.value))}
+            >
+              <option value="">Select truck…</option>
+              {trucks.map((t) => (
+                <option key={t.id} value={t.id}>{t.unit_number || `Truck #${t.id}`}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label>Trailer</label>
+            <select
+              value={trailerId}
+              disabled={busy}
+              data-testid="dispatch-home-trailer-select"
+              onChange={(e) => {
+                setTrailerId(e.target.value === "" ? "" : Number(e.target.value));
+                setError(null);
+              }}
+            >
+              <option value="">Select trailer…</option>
+              {trailers.map((t) => (
+                <option key={t.id} value={t.id}>{t.unit_number || `Trailer #${t.id}`}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <button
+              type="button"
+              className="btn primary"
+              disabled={busy}
+              onClick={() => void assignAndCreateTrip()}
+              data-testid="dispatch-home-assign-create-trip"
+            >
+              {busy ? "Assigning…" : recoveryTrip ? "Save assignment on trip" : "Assign driver"}
+            </button>
+          </div>
+        </div>
+        {warnings.length > 0 ? <div className="sx-warn">{warnings.join(" · ")}</div> : null}
+        {error ? <div className="sx-warn" style={{ color: "var(--red)" }} data-testid="dispatch-home-assign-error">{error}</div> : null}
+        {success ? <div className="sx-ok">{success}</div> : null}
+        <DispatcherOperationalConflictDialog
+          open={operationalConflict != null}
+          conflicts={operationalConflict?.conflicts ?? []}
+          busy={busy}
+          onCancel={() => setOperationalConflict(null)}
+          onProceed={(reason) => {
+            if (!operationalConflict) return;
+            void assignAndCreateTrip(buildOperationalOverridePayload(operationalConflict.conflicts, reason));
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <li className="border-b border-slate-100 last:border-b-0" data-testid={`unassigned-load-row-${row.id}`}>

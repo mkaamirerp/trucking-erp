@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-import { useState } from "react";
 import { Link } from "react-router-dom";
-import DispatchUnassignedLoadAssignRow from "../../components/dispatch/DispatchUnassignedLoadAssignRow";
 import { OPS } from "../../routes";
 import { useDispatchHomeDashboard } from "../../hooks/useDispatchHomeDashboard";
 
@@ -70,7 +68,6 @@ export default function DispatchHomeDashboard() {
     error,
     partialErrors,
     drivers,
-    assignCatalog,
     inbound,
     unassignedLoadRows,
     unassignedPagination,
@@ -79,8 +76,6 @@ export default function DispatchHomeDashboard() {
     podPanel,
     refetch,
   } = useDispatchHomeDashboard();
-
-  const [expandedAssignLoadId, setExpandedAssignLoadId] = useState<number | null>(null);
 
   const availableCount = drivers.filter((d) => d.status === "available").length;
   const unverifiedCount = drivers.filter((d) => d.status === "unverified").length;
@@ -110,7 +105,7 @@ export default function DispatchHomeDashboard() {
       <div className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-white px-3 py-1.5">
         <div>
           <h1 className="text-sm font-semibold text-slate-900">Home</h1>
-          <p className="text-[10px] text-slate-500">Dispatch overview — live tenant data</p>
+          <p className="text-[10px] text-slate-500">Monitoring view only. Work on loads in <Link to={OPS.DISPATCH} className="underline">Dispatch</Link>.</p>
         </div>
         <button
           type="button"
@@ -209,21 +204,14 @@ export default function DispatchHomeDashboard() {
               <>
                 <ul>
                   {unassignedLoadRows.map((row) => (
-                    <DispatchUnassignedLoadAssignRow
-                      key={`unassigned-${row.id}`}
-                      row={row}
-                      expanded={expandedAssignLoadId === row.id}
-                      onToggleExpand={() =>
-                        setExpandedAssignLoadId((cur) => (cur === row.id ? null : row.id))
-                      }
-                      drivers={assignCatalog.drivers}
-                      trucks={assignCatalog.trucks}
-                      trailers={assignCatalog.trailers}
-                      onAssigned={() => {
-                        setExpandedAssignLoadId(null);
-                        refetch();
-                      }}
-                    />
+                    <li key={`unassigned-${row.id}`}>
+                      <RowButton
+                        to={OPS.DISPATCH}
+                        primary={`${row.loadNumber} · ${row.origin} → ${row.destination}`}
+                        secondary={`Broker ref ${row.brokerReference} · PU ${row.pickupLabel}`}
+                        badge="Unassigned"
+                      />
+                    </li>
                   ))}
                 </ul>
                 {unassignedPagination.pageCount > 1 ? (
@@ -289,7 +277,7 @@ export default function DispatchHomeDashboard() {
               </ul>
             )}
             <div className="border-t border-slate-100 px-2.5 py-1 text-[10px] text-slate-500">
-              Assign driver and equipment here to create a numbered trip, or open the load for commercial edits.
+              View only. Assign drivers and equipment on the Dispatch screen.
             </div>
           </Panel>
 

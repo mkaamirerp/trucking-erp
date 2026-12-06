@@ -2122,7 +2122,7 @@ function LoadWorkspacePage() {
       if (!Number.isFinite(loadId) || loadId <= 0) {
         throw new Error("Create load succeeded but the server did not return a load id.");
       }
-      navigate(OPS.DASHBOARD, { replace: true });
+      navigate(OPS.DISPATCH, { replace: true });
     } catch (e: unknown) {
       const c = parseLoadWorkspaceDraftVersionConflict(e);
       if (c) {
