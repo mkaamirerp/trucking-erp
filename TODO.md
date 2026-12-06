@@ -74,9 +74,9 @@ Rules: `docs/payroll_settlements/MASTER.md` §3D, `docs/application_onboarding/M
 
 Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboarding/compensation_mockup.html`.
 
-- [ ] At final approval, generate a PDF of the approved compensation for that application/job (pay method and rates, pay frequency/payday/hold, deductions, fuel option, escrow; for employees vacation pay, overtime, TD1/source-deduction claims).
-- [ ] Send the hired person a link to sign it digitally; store the signed PDF on the Person (People documents) and with the locked application snapshot.
-- [ ] Implement the documented signature behavior in Payroll MASTER §3F when authorized; no payout, insufficient-pay, negative-balance or carry-forward calculation in Onboarding.
+- [ ] At **Send offer (stage 5, before final approval)**, generate the agreement PDF from the frozen proposed terms and email the applicant a secure link to sign. Store the signed PDF with the application and on the Person at final approval; see Onboarding MASTER §1.0 and Payroll MASTER §3F. This corrects the outdated sequence previously recorded here.
+- [ ] Implement the documented signature behavior when authorized; no payout, insufficient-pay, negative-balance or carry-forward calculation in Onboarding.
+- [ ] **Remove temporary final-approval-without-signature exception (owner instruction 2026-12-06: "put this in TODO master to remove it").** Only after the full offer/signature workflow is implemented, tested end to end through the actual Demo containers with real authenticated users, and accepted by the owner, remove the temporary exception documented in `docs/owner_instructions/2026-12-05-hiring-stages-and-compensation-screen.md`. Enforce a valid signed agreement before final hiring approval in both Combined and Segmented modes; preserve existing approved historical hires without fabricating signatures or backdating. Unfinished applications must satisfy the gate after activation. No permanent admin bypass or optional company switch. Track removal of the temporary code and exception in the canonical documentation; do not remove the historical owner instruction. **OPEN — no code or deployment authorized by this TODO entry.**
 
 ---
 
