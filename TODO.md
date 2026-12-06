@@ -614,3 +614,10 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 **Uncommitted changes (owner review):** custody/legacy harness, final-delivery test codes, `tenant_revision_plan.py`, `test_i14_pod_migration_graph.py`, `POD_MIGRATION_TARGETS.md`, MASTER I14 row.
 
 **Gold still OPEN:** production deploy, live operator acceptance, JWT/Casbin certification.
+
+## Owner decisions 2026-12-07 (onboarding, credentials, agreements, Fleet audit) — see docs/owner_instructions/2026-12-07-owner-decisions-onboarding-hr-credentials-agreements.md
+- [ ] **Fleet audit (approved scope, separate Fleet task, not built):** audit truck/trailer create, updates, ownership changes, document upload/replace/attach/remove, unit number changes, archive/reactivate via `audit_events` / `write_audit_event`, atomic with the business transaction; no new audit table (docs/assets_fleet/README.md).
+- [ ] **Licence renewal from People (partial):** correction in place and `POST /people/{id}/licence/renew` are built (Onboarding MASTER §1.7E). Still to build: People-side upload that reuses the existing DL parser, shows hydrated values for verification, then renews and replaces the CDL images.
+- [ ] **Temporary driving authorization (rule approved, schema needs approval):** derived `driving_authorization(person)`; `CDL_TEMPORARY` credential type; Dispatch eligibility to call it (Onboarding MASTER §7.10).
+- [ ] **Agreement workflow (rules approved, schema awaiting owner review):** Onboarding MASTER §7; no migration before review. Keep the idempotency checks (application 174 comparison) as regression coverage.
+- [ ] Applications 128 and 129 (persons 130, 131): licence numbers `TEST-A1234-56789` / `TEST-B1234-56789` are not valid; flagged for manual correction (not promoted).
