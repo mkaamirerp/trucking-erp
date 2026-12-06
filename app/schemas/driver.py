@@ -33,7 +33,7 @@ class DriverOperationalFields(BaseModel):
         if self.termination_date is not None and self.is_active:
             raise ValueError("Driver with termination_date cannot be active")
         # No "not in the future" rule here: this model is also the OUTPUT shape, and stored dates (an approved future
-        # hire date, a future termination) must be returned exactly as stored. Input-only rules live on DriverCreate.
+        # hire date, a future termination) must be returned exactly as stored. (The legacy DriverCreate input model was removed 2026-12-07: nothing used it; hire and termination dates belong to People and Onboarding.)
         return self
 
 
@@ -54,20 +54,6 @@ class DriverBase(DriverOperationalFields):
     @classmethod
     def v_phone(cls, v: Optional[str]) -> Optional[str]:
         return normalize_phone(v)
-
-
-class DriverCreate(DriverOperationalFields):
-    person_id: int = Field(..., gt=0)
-
-    @model_validator(mode="after")
-    def v_no_future_dates(self):
-        """Input rule (kept from the old shared validator): new roster dates are not in the future."""
-        today = date.today()
-        if self.hire_date and self.hire_date > today:
-            raise ValueError("hire_date cannot be in the future")
-        if self.termination_date and self.termination_date > today:
-            raise ValueError("termination_date cannot be in the future")
-        return self
 
 
 class DriverUpdate(BaseModel):

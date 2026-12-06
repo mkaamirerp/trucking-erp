@@ -54,6 +54,13 @@ def _licence_date_items(intake: dict, app: PersonApplication) -> list[ApproveChe
     if issue and expiry and issue > expiry:
         out.append(_item("license_issue_after_expiry", "license_issue_date", MUST_FIX,
                          "The licence issue date is after its expiry date (they may be swapped)."))
+    from app.services.person_credentials import country_from_licence_region, normalise_country
+
+    by_region = country_from_licence_region((intake_payload_scalar(intake, "license_region") or intake_payload_scalar(intake, "license_state") or "").strip())
+    given = normalise_country((intake_payload_scalar(intake, "license_issuing_country") or intake_payload_scalar(intake, "issuing_country") or "").strip())
+    if by_region and given and by_region != given:
+        out.append(_item("license_country_region_conflict", "license_issuing_country", MUST_FIX,
+                         "The licence issuing country does not match its region. Correct one of them."))
     return out
 
 

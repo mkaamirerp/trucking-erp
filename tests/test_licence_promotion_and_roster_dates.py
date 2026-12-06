@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.schemas.driver import DriverCreate, driver_row_to_list_out, driver_row_to_out
+from app.schemas.driver import driver_row_to_list_out, driver_row_to_out
 from app.services.approve_check import _licence_date_items
 
 
@@ -29,11 +29,6 @@ def test_roster_returns_future_licence_expiry_unchanged() -> None:
                           issue_date=date(2022, 3, 14), expiry_date=exp)
     out = driver_row_to_list_out(_row(), person=SimpleNamespace(first_name="A", last_name="B", email=None), cdl=cdl)
     assert out.license_expiry_date == exp and out.license_issue_date == date(2022, 3, 14)
-
-
-def test_new_roster_input_still_rejects_future_dates() -> None:
-    with pytest.raises(ValueError):
-        DriverCreate(person_id=1, hire_date=date.today() + timedelta(days=1))
 
 
 def _app(**kw):

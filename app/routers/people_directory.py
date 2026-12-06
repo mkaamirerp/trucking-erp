@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any
+from datetime import date, datetime
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
@@ -58,7 +58,11 @@ from app.services.person_compensation_setup import (
 from app.schemas.person_employment_setup import OoFuelPricingChoice
 from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing, oo_fuel_pricing_storage_available, set_oo_fuel_pricing
 from app.services.person_compensation_setup import compensation_storage_available, get_payee_id_for_person
-from app.services.person_credentials import CREDENTIAL_PATCH_KEYS, upsert_credentials_from_people_patch
+from app.services.person_credentials import (
+    CREDENTIAL_PATCH_KEYS,
+    LicenceRuleError,
+    upsert_credentials_from_people_patch,
+)
 from app.services.owner_profile_sync import (
     is_owner_person,
     normalize_postal_for_country,
@@ -711,6 +715,56 @@ async def disable_person(
     )
 
 
+class LicenceRenewalRequest(BaseModel):
+    """A NEW licence was issued/uploaded: the verified values replace the current licence. Not for fixing typos
+    (use PATCH /people/{id}, which edits the licence in place)."""
+
+    driver_license_number: str
+    license_expiry: date
+    license_issue_date: Optional[date] = None
+    license_region: Optional[str] = None
+    license_issuing_country: Optional[str] = None
+    cdl_class: Optional[str] = None
+    endorsements: Optional[str] = None
+    restrictions: Optional[str] = None
+    conditions: Optional[str] = None
+
+
+@router.post("/{person_id}/licence/renew", response_model=PeoplePatchResultOut)
+async def renew_person_licence(
+    person_id: int,
+    payload: LicenceRenewalRequest,
+    request: Request,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Replace the current driving licence with a new one (the only path that retires a credential row).
+    Nothing else about the person changes. Audited as people_licence_renewed."""
+    _require_admin(current_user)
+    person = await db.scalar(
+        select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
+    )
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    patch = {k: v for k, v in payload.model_dump().items()}  # a renewal replaces every licence field
+    try:
+        changed = await upsert_credentials_from_people_patch(
+            db, tenant_id=tenant_id, person_id=int(person.id), patch=patch, renew=True
+        )
+    except LicenceRuleError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    await db.flush()
+    if changed:
+        await _commit_people_maintenance(
+            db, tenant_id=tenant_id, person_id=int(person.id), actor_user_id=current_user.member_id,
+            changed=changed, request=request, action="people_licence_renewed",
+        )
+    await db.refresh(person)
+    detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+    return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
+
+
 @router.post("/{person_id}/reactivate", response_model=PeoplePatchResultOut)
 async def reactivate_person(
     person_id: int,
@@ -845,12 +899,15 @@ async def patch_person_core(
 
     credential_changed: dict[str, Any] = {}
     if credential_patch:
-        credential_changed = await upsert_credentials_from_people_patch(
-            db,
-            tenant_id=tenant_id,
-            person_id=int(person.id),
-            patch=credential_patch,
-        )
+        try:
+            credential_changed = await upsert_credentials_from_people_patch(
+                db,
+                tenant_id=tenant_id,
+                person_id=int(person.id),
+                patch=credential_patch,
+            )
+        except LicenceRuleError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
         changed.update(credential_changed)
 
     if not changed:

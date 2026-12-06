@@ -5,7 +5,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.db_url import to_async_pg_url
@@ -82,7 +82,7 @@ def test_driver_overlay_prefers_cdl_credential() -> None:
 
 
 @pytest.mark.asyncio
-async def test_upsert_cdl_renewal_on_later_expiry(tenant_session: AsyncSession, demo_tenant_id: int) -> None:
+async def test_correction_edits_in_place_and_only_explicit_renewal_adds_a_row(tenant_session: AsyncSession, demo_tenant_id: int) -> None:
     person = Person(
         tenant_id=demo_tenant_id,
         first_name="Cred",
@@ -108,7 +108,18 @@ async def test_upsert_cdl_renewal_on_later_expiry(tenant_session: AsyncSession, 
             tenant_session,
             tenant_id=demo_tenant_id,
             person_id=pid,
-            patch={"license_expiry": date(2028, 1, 1)},
+            patch={"license_expiry": date(2028, 1, 1), "driver_license_number": "NUM1-FIXED", "license_region": "QC"},
+        )
+        await tenant_session.flush()
+        n = await tenant_session.scalar(
+            select(func.count()).select_from(PersonCredential).where(
+                PersonCredential.tenant_id == demo_tenant_id, PersonCredential.person_id == pid,
+                PersonCredential.credential_type == CREDENTIAL_TYPE_CDL)
+        )
+        assert n == 1  # a correction (even of number, region and expiry) never adds a record
+        await upsert_credentials_from_people_patch(
+            tenant_session, tenant_id=demo_tenant_id, person_id=pid, renew=True,
+            patch={"driver_license_number": "NUM2", "license_region": "ON", "license_expiry": date(2031, 1, 1)},
         )
         await tenant_session.flush()
         rows = (
@@ -123,7 +134,7 @@ async def test_upsert_cdl_renewal_on_later_expiry(tenant_session: AsyncSession, 
         assert len(rows) == 2
         currents = [r for r in rows if r.is_current]
         assert len(currents) == 1
-        assert currents[0].expiry_date == date(2028, 1, 1)
+        assert currents[0].expiry_date == date(2031, 1, 1) and currents[0].number == "NUM2"
     finally:
         await tenant_session.execute(
             delete(PersonCredential).where(
@@ -225,8 +236,9 @@ async def test_apply_credentials_from_intake(tenant_session: AsyncSession, demo_
         (None, "TX", None, "US"),   # empty country, US state: derived
         (None, "ZZ", None, None),   # unknown region: never guessed
         (None, None, None, None),   # no region: nothing to derive from
-        ("US", "ON", None, "US"),   # stored country is kept, even if it looks inconsistent (no silent rewrite)
-        (None, "ON", "US", "US"),   # explicit country in the patch wins
+        ("US", "ON", None, "CONFLICT"),   # conflicting country and region are refused, never overwritten
+        ("Canada", "ON", None, "Canada"),   # a recognised spelling is kept as stored
+        (None, "ON", "US", "CONFLICT"),   # explicit country that contradicts the region is refused
     ],
 )
 async def test_patch_country_rule_is_shared_with_approval(monkeypatch, stored_country, region, patch_country, expected) -> None:
@@ -241,7 +253,7 @@ async def test_patch_country_rule_is_shared_with_approval(monkeypatch, stored_co
 
     seen = {}
 
-    async def fake_upsert(db, *, tenant_id, person_id, payload, changed):
+    async def fake_upsert(db, *, tenant_id, person_id, payload, changed, renew=False):
         seen.update(payload)
 
     monkeypatch.setattr(pc, "current_credential", fake_current)
@@ -249,5 +261,9 @@ async def test_patch_country_rule_is_shared_with_approval(monkeypatch, stored_co
     patch = {"cdl_class": "DZ"}
     if patch_country:
         patch["license_issuing_country"] = patch_country
+    if expected == "CONFLICT":
+        with pytest.raises(pc.LicenceRuleError):
+            await pc.upsert_credentials_from_people_patch(None, tenant_id=1, person_id=1, patch=patch)
+        return
     await pc.upsert_credentials_from_people_patch(None, tenant_id=1, person_id=1, patch=patch)
     assert seen["country"] == expected

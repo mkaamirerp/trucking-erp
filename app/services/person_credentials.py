@@ -55,6 +55,18 @@ def country_from_licence_region(region: str | None) -> str | None:
     return None
 
 
+_COUNTRY_ALIASES = {"CA": "CA", "CAN": "CA", "CANADA": "CA", "US": "US", "USA": "US", "UNITED STATES": "US"}
+
+
+def normalise_country(value: str | None) -> str | None:
+    """CA/US for the spellings we recognise; None when unknown (unknown countries are kept, never judged)."""
+    return _COUNTRY_ALIASES.get((value or "").strip().upper())
+
+
+class LicenceRuleError(ValueError):
+    """A licence value breaks a shared credential rule; the message is safe to show to staff."""
+
+
 def _clean_text(value: Any) -> str | None:
     if value is None:
         return None
@@ -219,22 +231,6 @@ def _new_cdl_row(
     )
 
 
-def _renewal_needed(current: PersonCredential, payload: dict[str, Any]) -> bool:
-    if _norm_upper(current.number) != _norm_upper(payload.get("number")):
-        return True
-    if _norm_upper(current.region) != _norm_upper(payload.get("region")):
-        return True
-    if _norm_upper(current.country) != _norm_upper(payload.get("country")):
-        return True
-    new_exp = payload.get("expiry_date")
-    old_exp = current.expiry_date
-    if isinstance(new_exp, date) and isinstance(old_exp, date) and new_exp > old_exp:
-        return True
-    if old_exp is None and new_exp is not None:
-        return True
-    return False
-
-
 async def _upsert_cdl(
     db: AsyncSession,
     *,
@@ -242,7 +238,11 @@ async def _upsert_cdl(
     person_id: int,
     payload: dict[str, Any],
     changed: dict[str, dict[str, Any]],
+    renew: bool = False,
 ) -> None:
+    """A CORRECTION (renew=False) edits the one current row in place: no new record, whatever field changed. Only an
+    explicit RENEWAL (renew=True, a new licence was issued/uploaded) retires the current row and adds a new one
+    (owner 2026-12-07: a fixed number, region or country is not a renewal)."""
     current = await current_credential(
         db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL
     )
@@ -271,7 +271,7 @@ async def _upsert_cdl(
         _apply_cdl_audit_from_state(changed, before=before, after=after)
         return
 
-    if _renewal_needed(current, payload):
+    if renew:
         current.is_current = False
         db.add(_new_cdl_row(tenant_id=tenant_id, person_id=person_id, payload=payload))
         after = {
@@ -362,14 +362,26 @@ async def _upsert_dot_medical(
             changed["dot_medical_card_expiry"] = pair
 
 
+def _require_country_matches_region(merged: dict[str, Any]) -> None:
+    """A recognised region and a recognised country must agree (ON is Canada, TX is the US); never overwritten."""
+    by_region = country_from_licence_region(_clean_text(merged.get("license_region")))
+    given = normalise_country(_clean_text(merged.get("license_issuing_country")))
+    if by_region and given and by_region != given:
+        raise LicenceRuleError(
+            f"Issuing country {merged.get('license_issuing_country')} does not match region "
+            f"{merged.get('license_region')} ({by_region}). Correct one of them."
+        )
+
+
 async def upsert_credentials_from_people_patch(
     db: AsyncSession,
     *,
     tenant_id: int,
     person_id: int,
     patch: dict[str, Any],
+    renew: bool = False,
 ) -> dict[str, dict[str, Any]]:
-    """Apply People PATCH licence/medical fields to person_credentials."""
+    """Apply People PATCH licence/medical fields to person_credentials (renew=True only for a new licence)."""
     changed: dict[str, dict[str, Any]] = {}
     cdl_keys = [k for k in CDL_API_FIELDS if k in patch]
     if cdl_keys:
@@ -386,12 +398,16 @@ async def upsert_credentials_from_people_patch(
             derived = country_from_licence_region(_clean_text(merged.get("license_region")))
             if derived:
                 merged["license_issuing_country"] = derived
+        _require_country_matches_region(merged)
+        if renew and not (_clean_text(merged.get("driver_license_number")) and merged.get("license_expiry")):
+            raise LicenceRuleError("A renewed licence needs its number and expiry date.")
         await _upsert_cdl(
             db,
             tenant_id=tenant_id,
             person_id=person_id,
             payload=_cdl_payload_from_api(merged),
             changed=changed,
+            renew=renew,
         )
     if "dot_medical_card_expiry" in patch:
         await _upsert_dot_medical(

@@ -245,6 +245,8 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ## 3F. Signed compensation agreement (owner 2026-11-20; **NOT BUILT** — see TODO.md)
 
+> **Proposed architecture (2026-12-07, not approved):** one agreement record and signing engine for hire and later changes, bank details and TD1 stored independently of any agreement. See Onboarding MASTER §7.
+
 - When HR clicks **Send offer** (hiring stage 3, Onboarding MASTER §1.0) TruckERP generates a **PDF of the compensation for that application/job**: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims.
 - A **link is sent to the person to sign digitally**, together with the TD1 and bank forms. These are **three separate documents** on one page: the agreement, the tax forms, the direct deposit form. **Changing bank details never needs a new agreement; changing compensation always does** (owner 2026-12-03). **The signature is required before the final approval** (owner 2026-12-02). The signed PDF is stored with the application and, at final approval, on the Person (People documents).
 - **Cash advances are not part of this agreement** (owner 2026-11-20): the driver takes them on the fuel card (e.g. at the Love's pump), they arrive as fuel-card transactions, and Payroll deducts them — handled by **Fuel and Payroll** (Fuel MASTER; §2).

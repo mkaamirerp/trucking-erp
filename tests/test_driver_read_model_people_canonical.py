@@ -152,6 +152,7 @@ def test_driver_list_out_keeps_driver_row_when_unlinked() -> None:
         license_issue_date=None,
         license_expiry_date=None,
     )
-    out = driver_row_to_out(driver, person=None)
+    # The roster list model is the permissive one (never skips a row); DriverOut keeps its strict phone rule.
+    out = driver_row_to_list_out(driver, person=None)
     assert out.first_name == "Legacy"
     assert out.last_name == "Only"

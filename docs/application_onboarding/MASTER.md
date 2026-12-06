@@ -189,4 +189,87 @@ After final approval, submitted OO equipment is available to Assets for staff re
 ### 1.7D Licence promotion and date handling (2026-12-07, [owner instruction](../owner_instructions/2026-12-07-licence-promotion-and-roster-dates.md))
 - **Final approval promotes the licence once.** On the SUBMITTED to APPROVED transition the approval calls the existing `apply_credentials_from_intake` with the live (HR-corrected) intake; it writes `person_credentials` (one current CDL, DOT medical) in the same transaction. The frozen `intake_submitted_snapshot` is never rewritten. `promote_intake_on_approve` stays False (it would repeat other promotions).
 - **Licence dates are checked at approval** (`approve_check`, MUST_FIX): a date that is not a date, an issue date in the future, an issue date after the expiry date. HR corrects them through the existing review corrections. An already-expired licence is not blocked here (owner decision pending).
-- **Roster/driver output returns stored dates exactly.** The old clamp of future dates to today in `app/schemas/driver.py` is gone; "not in the future" is now an input rule on `DriverCreate` only. Consumers: `/people-roster`, the dashboard roster (`DriverListOut`); `DriverOut` is used only by tests.
+- **Roster/driver output returns stored dates exactly.** The old clamp of future dates to today in `app/schemas/driver.py` is gone; the legacy `DriverCreate` input model was removed (no route used it). Consumers: `/people-roster`, the dashboard roster (`DriverListOut`); `DriverOut` is used only by tests.
+
+### 1.7E Licence correction vs renewal (2026-12-07, [owner instruction](../owner_instructions/2026-12-07-onboarding-hr-corrections-offer-architecture.md); built)
+- **Owner decision (verbatim in the instruction file):** AI reads the licence and hydrates the fields; anything wrong or missing is fixed in place ("no new record just a change"); an expired licence is replaced by uploading a new one, only the licence information changes.
+- **Correction = in place.** `PATCH /people/{id}` and the approval promotion call `upsert_credentials_from_people_patch(renew=False)`: the one current `person_credentials` CDL row is edited, whatever field changes (number, region, country, dates). Audit `people_core_patch` with before/after. No new row, no false renewal. (Before 2026-12-07 a changed number, region, country or a later expiry created a second row; Person 137 credential 17 came from that. Credential 4 is kept as history; collapsing it needs owner approval.)
+- **Renewal = explicit.** `POST /people/{id}/licence/renew` (capability `people.directory` manage) is the only path that retires the current row and adds a new one; it needs number and expiry; audit `people_licence_renewed`. Nothing else on the Person changes (verified on Demo: person, employee number, roles, payee, compensation, documents, hire packet, work details hashes identical).
+- **Issuing country** has one rule, `country_from_licence_region` (`person_credentials.py`): derived only when empty and only from the licence region; never from citizenship or address. A country that contradicts a recognised region is refused (422 on People; MUST_FIX `license_country_region_conflict` at approval), never overwritten.
+- **Not built:** the People-side renewal screen that runs the existing DL parser (`dl-upload` exists only on the applicant side), shows the hydrated values for verification, then calls the renewal route and replaces the CDL images through the existing document replace (`retire_superseded_people_dl_documents`). Planned next; needs owner go-ahead.
+- Legacy `DriverCreate` (no route, no consumer) was removed; the roster read models (`DriverListOut`, `driver_row_to_list_out`) are unchanged.
+
+## 7. PROPOSED offer architecture (NOT APPROVED, NOT BUILT — no code, no migration until the owner approves)
+
+Sources: [2026-12-05 hiring stages instruction](../owner_instructions/2026-12-05-hiring-stages-and-compensation-screen.md) (sections 4-6), [2026-12-07 instruction](../owner_instructions/2026-12-07-regression-idempotency-offer-design.md) section 5, [2026-12-07 revision instruction](../owner_instructions/2026-12-07-onboarding-hr-corrections-offer-architecture.md) section 5, §1.0 above, Payroll MASTER §3F/§3H and People MASTER §1A. The compensation mockup `compensation_mockup.html` stays the screen reference. Everything below is a recommendation, not an owner decision (list in 7.9).
+
+### 7.1 What the owner already decided (unchanged)
+Seven stages (§1.0); Send offer generates the agreement PDF and one web page with three separate documents: agreement (required), TD1 and direct deposit (optional); statuses Draft, Sent, Accepted, Declined, Withdrawn, Expired, Superseded; withdraw and revise = new offer, old one Superseded; a declined offer does not reject the application; terms locked once sent; final approval refused until the agreement is signed and compensation complete; TD1 and bank never block (no TD1 = basic amount, no bank = cheque); final approval creates Person, employment, Employee ID and effective-dated compensation; signed PDF kept with the application and on the Person. The 2026-12-05 temporary exception ("final approve works without a signature for now", stages 4-6 inactive) is why Demo people 137 and 146-148 were hired without an offer; ending it is an owner decision (7.9).
+
+### 7.2 Existing infrastructure mapped (reuse first)
+| Need | Exists | Use |
+|---|---|---|
+| Terms draft | `intake_payload.setup_terms` (`HiringTerms`), `PUT hiring-terms`, stage from `intake_review_audit` | Draft; frozen into an agreement when sent |
+| Effective-dated compensation | `compensation_profiles` (effective_from/to), written by `apply_setup_to_person`; Payroll §2: HR picks the effective date after a change, earliest the day after the last pay run | The agreement is not a second copy of pay terms: acceptance applies the signed snapshot through this same service |
+| Public pages | `application_access_tokens` (hashed, expiry, revoke, `purpose` varchar(32), `completed_at`); applicant routes; rate limiter | Token purpose `agreement`, one token per agreement version |
+| Email | `app/utils/email.py` (SMTP) and the invite email pattern with an `email_sent` flag | `send_agreement_email` |
+| Files | `get_storage()`; `people_documents` (doc_type, `source_application_id`, review status) and the promotion at approval | Agreement PDFs; signed PDF and form copies become People documents |
+| Hire packet | `people_hire_packets` (frozen per approval) | Carries agreement id, version and file hashes |
+| Audit | `audit_events` via `write_audit_event`; hiring events already written | Agreement events (GR-5) |
+| Approve check | `approve_check` (MUST_FIX/IGNORABLE/REQUESTABLE) | New MUST_FIX `agreement_not_signed` (switch, 7.9) |
+| Encryption | `app/utils/pii_encryption.py` (`PII_ENCRYPTION_KEY`; SIN already stored as `tax_id_encrypted` plus `tax_id_last4` on `person_applications` and `people`) | Same helper and key for bank and TD1 sensitive values; if the key is not configured on a tenant, saving must fail closed (existing behaviour for tax ID: 503) |
+| Authorization | Casbin bindings in `app/authz/routes.py` with capability resources (e.g. `people.directory`, `people.compensation`); hiring routes still use an older admin check | New routes get capability bindings; no hardcoded HR/occupational role names |
+| Bank/TD1 storage | **None.** `payees` has `tax_id_last4`, `business_number` but no bank columns; `void_cheque` is only an optional upload slot; no TD1 table; People MASTER lists them as permissions only | See 7.4 |
+
+### 7.3 One agreement record (initial hire and later changes)
+One table, one signing engine, one set of routes. Working name `compensation_agreements` (GR-6: not "driver"). Each row is one version of a signed-or-to-be-signed set of compensation terms for a subject:
+- Subject: `application_id` (before hire) **or** `person_id` (after hire); at final approval `person_id` is filled on the same row (a link, not a copy). Check: at least one is set. Tenant-scoped; composite FK.
+- `agreement_no` per subject, `supersedes_agreement_id`, `status` (Draft, Sent, Accepted, Declined, Withdrawn, Expired, Superseded, plus Applied once the terms are in force), `kind` (initial_hire, compensation_change).
+- `terms_snapshot` JSONB and `terms_sha256` (frozen at send); `template_code` + `template_version` + `template_sha256`; `effective_from` (hire start date, or the HR-chosen date for a change, validated against the last pay run per Payroll §2).
+- Documents: `agreement_pdf_key/sha256` (unsigned), `signed_pdf_key/sha256`, signature evidence (typed name, time, IP, user agent, consent text version, hash of what was shown), `access_token_id`, `sent_at/by`, `expires_at`, response/withdraw/decline reasons, `applied_profile_id` (the `compensation_profiles` row created from it).
+- Constraints: unique (tenant, subject, agreement_no); partial unique index: at most one Sent or Accepted-not-yet-Applied agreement per subject; status check.
+- **Post-hire change** uses the same service with kind `compensation_change`: HR edits the new terms in People, Send, the person signs, acceptance creates the new effective-dated `compensation_profiles` row (old one gets `effective_to`; history kept, GR-5). No second engine, no new compensation table.
+- Why a dedicated record: versions, statuses, signature and immutable PDF evidence cannot live in `setup_terms` (one mutable JSON), `audit_events` (history, not current state), the hire packet (exists only after approval) or tokens (no business state).
+
+### 7.4 Tax and banking: independent of any agreement (permanent location, recommended)
+Changing compensation never changes bank or tax facts, and revising or withdrawing an offer never makes the person re-enter them. So they must not be fields of the agreement and must not sit in the application JSON as temporary storage. Recommendation:
+- **Bank details: `payee_bank_accounts`** (new, owned by People & HR/Payee domain; Payroll reads). A bank account is where a Payee is paid: institution, transit, account number encrypted with the PII helper, `account_last4`, account holder name (the corporation for Driver Inc. and Owner-Operator), effective-dated, one current per payee, never returned in full after save. Before approval the Payee does not exist, so the row is keyed by `application_id` and at final approval gets `payee_id` (link, not a copy). Direct-deposit form PDF = People document `DIRECT_DEPOSIT_FORM`.
+- **TD1 claims: `person_tax_claims`** (new, People & HR): jurisdiction (federal/provincial), tax year, claim amounts, extra tax, effective-dated, one current per jurisdiction and year; TD1 PDF copies are People documents `TD1_FEDERAL` / `TD1_PROVINCIAL`. Same application-then-person keying. No TD1 = basic personal amount (a payroll default, not stored).
+- Both are captured on the same web page as the agreement but saved through their own routes, so an agreement being withdrawn or superseded leaves them untouched; a new agreement page shows them as already provided (last4 only).
+- Alternative considered and rejected: JSON on the agreement row (duplicates when the agreement changes, the exact temporary-storage problem), columns on `payees` (history lost, mixes corporate and personal), `intake_payload` (frozen/purged application data, not a permanent home).
+- Open: whether TD1 is structured claims or the official CRA forms, and whether `payee_bank_accounts` belongs to Payroll's future Payee model instead (7.9).
+
+### 7.5 Lifecycle rules (recommended resolutions)
+- **Withdraw or revise after acceptance, before final approval:** allowed only by HR with a reason; the Accepted agreement becomes Withdrawn then Superseded by the revised one, the person must sign again, final approval stays refused until a new agreement is Accepted. Kept as evidence; never edited.
+- **Expiry:** applies only to Sent agreements (default window 14 days, owner to set); an Accepted agreement never expires; an expired offer is not editable, HR creates a new version (new number, new token).
+- **Resend vs new version:** resending (same terms, same hash) re-sends the email and may issue a fresh token for the same version; any change of terms, template or effective date is a new version. Terms are locked while Sent/Accepted (`PUT hiring-terms` returns 409).
+- **Tokens:** hashed, tied to one `agreement_id`, purpose `agreement`, expire with the offer, revoked on withdraw/supersede/accept, rate limited; a token never opens another version or another application.
+- **Template versioning:** the agreement text per pay type (employee, Driver Inc., Owner-Operator lease and deduction authorization) is a versioned template file; code stores `template_code/version/sha256` on each agreement so an old signed PDF is reproducible and never re-rendered with new wording.
+- **Concurrency:** send, sign, decline, withdraw and approve lock the agreement row (`SELECT ... FOR UPDATE`) and check status; first writer wins, the other gets 409. Signing and withdrawing at once cannot both succeed.
+- **Email failure:** send commits the agreement as Sent with `email_status` (sent/failed) and a retry count; HR sees the failure and can Resend; no silent loss, no duplicate agreements.
+- **Signature and PDF integrity:** typed legal name plus explicit consent, timestamp, IP, user agent, consent version, hash of the document shown; the signed PDF is generated once, stored with its SHA-256, and read back through a hash check; no route overwrites a signed file (GR-5). The legal sufficiency of this method is an owner/counsel decision.
+- **Final approval applies exactly what was signed:** approval re-reads the Accepted agreement, checks `terms_sha256` against the stored snapshot, and `apply_setup_to_person` uses that snapshot (not the live `setup_terms`); the resulting `compensation_profiles` id is stored in `applied_profile_id`. If the live terms differ from the signed ones, approval is refused until a new agreement is signed. Repeat approval stays idempotent (verified 2026-12-07 on application 174).
+- **Protection:** bank and TD1 values encrypted, last4 only in lists and logs, redacted in audit snapshots, access through narrower capabilities (view vs reveal), downloads through authorized routes only, never through public storage URLs.
+
+### 7.6 Permissions
+New routes use the existing Casbin capability model (resource/action bindings, per-person denials overriding role grants). Proposed capabilities: agreement view, send/withdraw/resend (manage), reveal bank/tax (narrower). Combined and Segmented modes call the same services; authorization decides who acts. No hardcoded occupational role names.
+
+### 7.7 Golden Rules check
+GR-1 one agreement owner and one bank and one tax owner, linked not copied. GR-2 People & HR owns agreements, bank and TD1; Payroll consumes approved effective-dated terms. GR-3 capability bindings plus tenant scoping on token routes. GR-4 Sent, Accepted and Applied are distinct; final approval rechecks. GR-5 signed PDFs, snapshots and superseded versions never rewritten. GR-6 wording says person, agreement, payee.
+
+### 7.8 Build slices (each separately approved)
+1. Agreement table, model, status machine, audit, hiring status read, terms lock; check behind a switch.
+2. Template and PDF generation; staff send/withdraw/resend routes; email.
+3. Applicant page: read, sign, decline.
+4. Bank and TD1 storage and capture; promotion links at approval.
+5. Post-hire compensation change through the same service.
+6. Switch the signature check on; end the temporary exception.
+Verification for each: terminal tests on Demo for Company driver, Driver Inc., Owner-Operator and a non-driving role: draft, send, sign, approve; refusal before signing; withdraw/revise/Superseded and dead link; decline keeps the application; expiry; locked terms; optional TD1/bank; unchanged bank/tax across a revision; double sign; hash of the stored PDF; tenant isolation and permissions with a second account; repeat approval changes nothing.
+
+### 7.9 Decisions not yet finalized (owner)
+Historical missing-CDL backfill (7 existing people have no current CDL: applications 128, 129, 132-136); expired licence hiring and operational eligibility; Fleet audit scope; final agreement schema (7.3); PDF generation dependency (`reportlab` suggested; `pypdf` and Pillow exist); electronic signature method and agreement wording; offer expiry; official TD1 forms versus structured forms; permanent banking and tax storage (7.4); activation date of mandatory signature enforcement.
+
+### 7.10 Route sketch and agreement content (carried over from the retired design file)
+- Staff (capability-bound): create/send agreement for an application or a person, list versions, withdraw, resend, download unsigned/signed PDF. Applicant (token purpose `agreement`, rate limited): read, sign, decline, save TD1, save direct deposit, download the agreement PDF. `GET hiring-terms` gains the current agreement (status, number, sent/expires/accepted) so the existing compensation screen drives its stage text, SEND OFFER / WITHDRAW & REVISE button and locked state.
+- The agreement PDF lists the frozen terms: pay method and rates, pay frequency, payday and hold, every deduction with amount and period, fuel option, escrow, and for employees vacation pay, overtime and source-deduction claims; it doubles as the written wage-deduction authorization and the owner-operator lease (Payroll §3F). Cash advances are not part of it (Fuel/Payroll).
+- Signature level may later add a drawn signature; TD1 and direct deposit stay optional and never block approval.
