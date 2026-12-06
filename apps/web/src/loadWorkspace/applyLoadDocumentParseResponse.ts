@@ -22,6 +22,7 @@ import {
 } from "@/loadWorkspace/loadParseHydrationState";
 import {
   draftJsonDefinesField,
+  normalizeCurrency,
   type DraftStop,
   type LoadPersistParams,
   type WorkspaceDraftFields,
@@ -60,6 +61,7 @@ export function clearParseOwnedCommercialFields(cbs: ApplyLoadDocumentParseCallb
   cbs.setEstimatedWeight("");
   cbs.setTemperatureRequirement("");
   cbs.setRate("");
+  cbs.setCurrency("");
   cbs.setCustomerRate("");
   cbs.setMiles("");
 }
@@ -114,6 +116,7 @@ export interface ApplyLoadDocumentParseCallbacks {
   setEstimatedWeight: (v: string) => void;
   setTemperatureRequirement: (v: string) => void;
   setRate: (v: string) => void;
+  setCurrency: (v: string) => void;
   setCustomerRate: (v: string) => void;
   setMiles: (v: string) => void;
   setInternalNotes: (v: string) => void;
@@ -218,6 +221,13 @@ export function applyEmptyWorkspaceFieldsFromParseResponse(
     ex.rate != null
   ) {
     cbs.setRate(String(ex.rate));
+  }
+  if (
+    !draftJsonDefinesField(draftJson, ["currency"]) &&
+    workspaceFieldEmpty(fields.currency) &&
+    ex.currency
+  ) {
+    cbs.setCurrency(normalizeCurrency(ex.currency));
   }
   if (
     !draftJsonDefinesField(draftJson, ["miles"]) &&
@@ -436,6 +446,7 @@ export function buildLoadPersistParamsFromParseResponse(
     temperatureRequirement: trimmedOrEmpty(ex.temperature_requirement),
     palletCaseCount: seed.palletCaseCount ?? "",
     rate: ex.rate != null ? String(ex.rate) : "",
+    currency: normalizeCurrency(ex.currency),
     customerRate: "",
     miles: ex.miles != null ? String(Math.round(ex.miles)) : "",
     customsBrokerId: seed.customsBrokerId ?? null,

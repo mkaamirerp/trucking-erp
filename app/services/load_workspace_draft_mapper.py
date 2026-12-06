@@ -85,6 +85,16 @@ def _parse_optional_nonneg_int(value: Any, field: str) -> int | None:
     return parsed
 
 
+def _parse_optional_currency(value: Any) -> str | None:
+    """CAD / USD or empty. A blank means the currency is not known; anything else is refused, never guessed."""
+    text = str(value).strip().upper() if value is not None else ""
+    if not text:
+        return None
+    if text not in ("CAD", "USD"):
+        raise DraftJsonMappingError("currency", "must be CAD or USD")
+    return text
+
+
 def _parse_optional_commercial_money(
     value: Any,
     field: str,
@@ -282,6 +292,7 @@ def draft_json_to_load_create(draft_json: dict[str, Any]) -> LoadCreate:
             "customerRate",
             parser=parse_load_customer_rate,
         ),
+        currency=_parse_optional_currency(draft_json.get("currency")),
         miles=_parse_optional_nonneg_int(draft_json.get("miles"), "miles"),
         customs_broker_id=_parse_optional_id(
             draft_json.get("customsBrokerId") or draft_json.get("customs_broker_id"),

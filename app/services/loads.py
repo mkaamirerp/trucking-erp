@@ -65,7 +65,7 @@ from app.services.people_directory.read_models import overlay_nested_drivers_on_
 from app.utils.pagination import paginate
 
 # Commercial money fields audited on PATCH (Issue 26).
-LOAD_MONEY_AUDIT_FIELDS = frozenset({"rate", "customer_rate"})
+LOAD_MONEY_AUDIT_FIELDS = frozenset({"rate", "customer_rate", "currency"})
 
 
 def _audit_encode_money_value(value: object) -> object:
@@ -1035,6 +1035,7 @@ _PAYLOAD_TO_VERIFIED_FIELD = {
     "temperature_requirement": "temperature_requirement",
     "pallet_case_count": "pallet_case_count",
     "rate": "rate",
+    "currency": "currency",
     "customer_rate": "customer_rate",
     "miles": "miles",
     "stops": "stops",

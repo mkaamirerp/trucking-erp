@@ -10,6 +10,7 @@ import {
   selectDraftStopsForPersist,
   shouldApplyBrokerContactsList,
   workspaceFieldsFromDraftJson,
+  normalizeCurrency,
 } from "./loadWorkspaceShared";
 import type { DraftStop, LoadPersistParams } from "./loadWorkspaceShared";
 
@@ -35,6 +36,7 @@ function minimalPersist(over: Partial<LoadPersistParams> = {}): LoadPersistParam
     temperatureRequirement: "",
     palletCaseCount: "",
     rate: "",
+    currency: "",
     customerRate: "",
     miles: "",
     customsBrokerId: null,
@@ -304,5 +306,23 @@ describe("RC and customer rate persistence defaults", () => {
     const params = minimalPersist({ rate: "", customerRate: "" });
     expect(buildWorkspaceDraftJson(params).customerRate).toBe("");
     expect(buildLoadPersistPayload(params)).toMatchObject({ rate: null, customer_rate: null });
+  });
+});
+
+describe("load currency (one per load, CAD / USD or empty)", () => {
+  it("normalizes to CAD, USD or empty and never guesses", () => {
+    expect(normalizeCurrency("usd")).toBe("USD");
+    expect(normalizeCurrency(" CAD ")).toBe("CAD");
+    expect(normalizeCurrency("EUR")).toBe("");
+    expect(normalizeCurrency(null)).toBe("");
+  });
+
+  it("sends the currency on save and null when it is empty", () => {
+    expect(buildLoadPersistPayload(minimalPersist({ rate: "2000", currency: "USD" }))).toMatchObject({ currency: "USD" });
+    expect(buildLoadPersistPayload(minimalPersist({ rate: "2000", currency: "" }))).toMatchObject({ currency: null });
+  });
+
+  it("keeps the currency in the draft json", () => {
+    expect(buildWorkspaceDraftJson(minimalPersist({ currency: "CAD" })).currency).toBe("CAD");
   });
 });

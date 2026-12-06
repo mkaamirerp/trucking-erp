@@ -79,6 +79,7 @@ export function buildWorkspacePdfParseAppliedLabels(
   if (ex.rate != null) {
     labels.push("Rate");
   }
+  if (ex.currency) labels.push("Currency");
   if (ex.customer_rate != null) {
     labels.push("Customer rate");
   }

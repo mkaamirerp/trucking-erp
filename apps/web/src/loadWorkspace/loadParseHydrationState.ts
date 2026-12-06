@@ -4,7 +4,7 @@
  */
 import type { LoadDocumentParseResponse } from "@/api";
 import type { ApplyLoadDocumentParseCallbacks } from "@/loadWorkspace/applyLoadDocumentParseResponse";
-import type { LoadPersistParams, WorkspaceDraftFields } from "@/loadWorkspace/loadWorkspaceShared";
+import { normalizeCurrency, type LoadPersistParams, type WorkspaceDraftFields } from "@/loadWorkspace/loadWorkspaceShared";
 import { filterMeaningfulParsedStops, hasUsefulStopIdentity } from "@/loadWorkspace/loadParseStops";
 import {
   draftLoadReferencesDifferFromParsedExtract,
@@ -33,6 +33,7 @@ export type ParseScalarFieldKey =
   | "estimatedWeight"
   | "temperatureRequirement"
   | "rate"
+  | "currency"
   | "customerRate"
   | "miles";
 
@@ -157,6 +158,7 @@ export function extractPresentParseScalarKeys(
   if (ex.estimated_weight != null) keys.add("estimatedWeight");
   if (trimmedNonEmpty(ex.temperature_requirement)) keys.add("temperatureRequirement");
   if (ex.rate != null) keys.add("rate");
+  if (normalizeCurrency(ex.currency)) keys.add("currency");
   if (ex.miles != null) keys.add("miles");
   return keys;
 }
@@ -192,6 +194,9 @@ function clearParseScalarField(key: ParseScalarFieldKey, cbs: ApplyLoadDocumentP
       break;
     case "rate":
       cbs.setRate("");
+      break;
+    case "currency":
+      cbs.setCurrency("");
       break;
     case "customerRate":
       cbs.setCustomerRate("");
@@ -271,6 +276,14 @@ function applyParseScalarField(
       if (ex.rate != null) {
         const v = String(ex.rate);
         cbs.setRate(v);
+        return v;
+      }
+      return null;
+    }
+    case "currency": {
+      const v = normalizeCurrency(ex.currency);
+      if (v) {
+        cbs.setCurrency(v);
         return v;
       }
       return null;
@@ -452,6 +465,9 @@ export function applyScalarDraftValueToLoadPersist(
     case "rate":
       params.rate = fields.rate;
       break;
+    case "currency":
+      params.currency = fields.currency;
+      break;
     case "customerRate":
       params.customerRate = fields.customerRate;
       break;
@@ -508,6 +524,8 @@ function scalarStringFromExtracted(
       return trimmedNonEmpty(ex.temperature_requirement);
     case "rate":
       return ex.rate != null ? String(ex.rate) : null;
+    case "currency":
+      return normalizeCurrency(ex.currency) || null;
     case "miles":
       return ex.miles != null ? String(Math.round(ex.miles)) : null;
     default:
@@ -555,6 +573,8 @@ function scalarDraftValue(fields: WorkspaceDraftFields, key: ParseScalarFieldKey
       return fields.temperatureRequirement ?? "";
     case "rate":
       return fields.rate ?? "";
+    case "currency":
+      return fields.currency ?? "";
     case "customerRate":
       return fields.customerRate ?? "";
     case "miles":
@@ -576,6 +596,7 @@ const PARSE_SCALAR_FIELD_KEY_SET = new Set<ParseScalarFieldKey>([
   "estimatedWeight",
   "temperatureRequirement",
   "rate",
+  "currency",
   "customerRate",
   "miles",
 ]);

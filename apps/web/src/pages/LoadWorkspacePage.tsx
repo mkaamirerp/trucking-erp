@@ -80,6 +80,7 @@ import {
 import { associatedTripNumber, cancelActorDisplayName } from "@/loadWorkspace/draftListPresentation";
 import {
   customerRateFieldError,
+  normalizeCurrency,
   baselineSignatureFromLoad,
   buildLoadPersistPayload,
   buildWorkspaceDraftJson,
@@ -603,6 +604,7 @@ function LoadWorkspacePage() {
   const [temperatureRequirement, setTemperatureRequirement] = useState("");
   const [palletCaseCount, setPalletCaseCount] = useState("");
   const [rate, setRate] = useState("");
+  const [currency, setCurrency] = useState("");
   const [customerRate, setCustomerRate] = useState("");
   const [customerRateError, setCustomerRateError] = useState<string | null>(null);
   const [miles, setMiles] = useState("");
@@ -850,6 +852,7 @@ function LoadWorkspacePage() {
     setTemperatureRequirement(fields.temperatureRequirement);
     setPalletCaseCount(fields.palletCaseCount);
     setRate(fields.rate);
+    setCurrency(fields.currency);
     setCustomerRate(fields.customerRate);
     setMiles(fields.miles);
     setPersonId(fields.personId);
@@ -879,6 +882,7 @@ function LoadWorkspacePage() {
       setEstimatedWeight,
       setTemperatureRequirement,
       setRate,
+      setCurrency,
       setCustomerRate,
       setMiles,
       setInternalNotes,
@@ -966,6 +970,7 @@ function LoadWorkspacePage() {
     setTemperatureRequirement(l.temperature_requirement ?? "");
     setPalletCaseCount(l.pallet_case_count ?? "");
     setRate(l.rate != null ? String(l.rate) : "");
+    setCurrency(normalizeCurrency(l.currency));
     setCustomerRate(l.customer_rate != null ? String(l.customer_rate) : "");
     const extracted = (l.verification_extracted_text ?? "").trim();
     if (extracted) setWorkspaceReferenceText(extracted);
@@ -1043,6 +1048,7 @@ function LoadWorkspacePage() {
           temperatureRequirement,
           palletCaseCount,
           rate,
+          currency,
           customerRate,
           miles,
           customsBrokerId,
@@ -1071,6 +1077,7 @@ function LoadWorkspacePage() {
       temperatureRequirement,
       palletCaseCount,
       rate,
+      currency,
       customerRate,
       miles,
       customsBrokerId,
@@ -1312,6 +1319,13 @@ function LoadWorkspacePage() {
     (v: string) => {
       trackParseManualScalar("rate", v);
       setRate(v);
+    },
+    [trackParseManualScalar],
+  );
+  const setCurrencyTracked = useCallback(
+    (v: string) => {
+      trackParseManualScalar("currency", v);
+      setCurrency(v);
     },
     [trackParseManualScalar],
   );
@@ -1750,6 +1764,7 @@ function LoadWorkspacePage() {
     temperatureRequirement,
     palletCaseCount,
     rate,
+    currency,
     customerRate,
     miles,
     personId,
@@ -1787,6 +1802,7 @@ function LoadWorkspacePage() {
       temperatureRequirement: p.temperatureRequirement,
       palletCaseCount: p.palletCaseCount,
       rate: p.rate,
+      currency: p.currency,
       customerRate: p.customerRate,
       miles: p.miles,
       personId: p.personId ?? null,
@@ -2243,6 +2259,10 @@ function LoadWorkspacePage() {
       const previous = rate;
       rememberReparseUndo(change.field, () => setRateTracked(previous));
       setRateTracked(text);
+    } else if (field === "currency") {
+      const previous = currency;
+      rememberReparseUndo(change.field, () => setCurrencyTracked(previous));
+      setCurrencyTracked(normalizeCurrency(text));
     } else if (field === "customer_rate") {
       return;
     } else if (field === "broker_load_reference") {
@@ -2727,6 +2747,7 @@ function LoadWorkspacePage() {
       { label: "Broker",        snapKey: "broker_name_snapshot",   formKey: "broker_name_snapshot" },
       { label: "Load Number",   snapKey: "broker_load_reference",  formKey: "broker_load_reference" },
       { label: "Rate",          snapKey: "rate",                   formKey: "rate",          money: true },
+      { label: "Currency",      snapKey: "currency",               formKey: "currency" },
       { label: "Customer rate", snapKey: "customer_rate",          formKey: "customer_rate", money: true },
       { label: "Miles",         snapKey: "miles",                  formKey: "miles" },
       { label: "Equipment",     snapKey: "equipment_type",         formKey: "equipment_type" },
@@ -3534,6 +3555,8 @@ function LoadWorkspacePage() {
             setPalletCaseCount={setPalletCaseCount}
             rate={rate}
             setRate={setRateTracked}
+            currency={currency}
+            setCurrency={setCurrencyTracked}
             customerRate={customerRate}
             setCustomerRate={setCustomerRateTracked}
             customerRateError={customerRateError}

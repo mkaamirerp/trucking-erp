@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -121,6 +121,7 @@ class LoadParseExtractedFields(BaseModel):
     estimated_weight: Optional[int] = None
     temperature_requirement: Optional[str] = None
     rate: Optional[Decimal] = None
+    currency: Optional[Literal["CAD", "USD"]] = None
     customer_rate: Optional[Decimal] = None
     miles: Optional[float] = None
     customs_broker_name: Optional[str] = None

@@ -75,6 +75,8 @@ export interface WorkspaceDraftFields {
   temperatureRequirement: string;
   palletCaseCount: string;
   rate: string;
+  /** CAD / USD, or "" when not known. One currency per Load for both rates. */
+  currency: string;
   customerRate: string;
   miles: string;
   /** Persisted in draft_json — operator parse-field edits (session + DB). */
@@ -110,6 +112,7 @@ export function initialWorkspaceFieldsManual(): WorkspaceDraftFields {
     temperatureRequirement: "",
     palletCaseCount: "",
     rate: "",
+    currency: "",
     customerRate: "",
     miles: "",
     personId: null,
@@ -181,6 +184,7 @@ export function buildWorkspaceDraftJson(
     temperatureRequirement: params.temperatureRequirement,
     palletCaseCount: params.palletCaseCount,
     rate: params.rate,
+    currency: params.currency,
     customerRate: params.customerRate,
     miles: params.miles,
     /** Draft-only proposed trip assignment — not operational Load assignment. */
@@ -277,6 +281,7 @@ export function workspaceFieldsFromDraftJson(j: Record<string, unknown>): Worksp
     temperatureRequirement: String(j.temperatureRequirement ?? j.temperature_requirement ?? ""),
     palletCaseCount: String(j.palletCaseCount ?? j.pallet_case_count ?? ""),
     rate: String(j.rate ?? ""),
+    currency: normalizeCurrency(j.currency),
     customerRate: String(j.customerRate ?? j.customer_rate ?? ""),
     miles: String(j.miles ?? ""),
     personId: draftProposedAssignmentId(j.personId ?? j.person_id),
@@ -316,6 +321,7 @@ export function workspaceFieldsFromLoadPersistParams(
     temperatureRequirement: p.temperatureRequirement,
     palletCaseCount: p.palletCaseCount,
     rate: p.rate,
+    currency: p.currency,
     customerRate: p.customerRate,
     miles: p.miles,
     personId: extra.personId,
@@ -350,6 +356,7 @@ export function workspaceFieldsFromLoad(l: Load): WorkspaceDraftFields {
     temperatureRequirement: l.temperature_requirement ?? "",
     palletCaseCount: l.pallet_case_count ?? "",
     rate: l.rate != null ? String(l.rate) : "",
+    currency: normalizeCurrency(l.currency),
     customerRate: l.customer_rate != null ? String(l.customer_rate) : "",
     miles: l.miles != null ? String(l.miles) : "",
     personId: l.person_id ?? null,
@@ -403,6 +410,12 @@ export const wsInputClass =
   "w-full rounded-md border border-[var(--trk-border)] bg-[var(--trk-bg)] px-2 py-1.5 text-[13px] text-[var(--trk-text)] placeholder:text-[var(--trk-text-muted)] focus:border-[var(--trk-heading)] focus:outline-none focus:ring-1 focus:ring-[var(--trk-heading)]/25";
 export const wsGrid2 = "grid grid-cols-1 gap-2.5 sm:grid-cols-2";
 export const wsGrid3 = "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3";
+
+/** CAD / USD, or "" when the currency is not known. Never guessed. */
+export function normalizeCurrency(v: unknown): "CAD" | "USD" | "" {
+  const t = typeof v === "string" ? v.trim().toUpperCase() : "";
+  return t === "CAD" || t === "USD" ? t : "";
+}
 
 /** Header glance for linehaul — bound to the load `rate` field, never a hardcoded label. */
 export function formatLinehaulDisplay(rate: string): string | null {
@@ -1186,6 +1199,8 @@ export type LoadPersistParams = {
   temperatureRequirement: string;
   palletCaseCount: string;
   rate: string;
+  /** CAD / USD, or "" when not known. One currency per Load for both rates. */
+  currency: string;
   customerRate: string;
   miles: string;
   parseManualOverrideKeys?: ParseScalarFieldKey[];
@@ -1243,6 +1258,7 @@ export function buildLoadPersistPayload(params: LoadPersistParams): LoadWritePay
     temperature_requirement: params.temperatureRequirement.trim() || null,
     pallet_case_count: params.palletCaseCount.trim() || null,
     rate: rateN === "" ? null : Math.max(0, parseFloat(rateN)),
+    currency: params.currency === "CAD" || params.currency === "USD" ? params.currency : null,
     customer_rate: crN === "" ? null : Math.max(0, parseFloat(crN)),
     miles: milesN === "" ? null : Math.max(0, parseInt(milesN, 10) || 0),
     customs_broker_id: params.customsBrokerId,
@@ -1288,6 +1304,7 @@ export function baselineSignatureFromLoad(l: Load): string {
     temperatureRequirement: l.temperature_requirement ?? "",
     palletCaseCount: l.pallet_case_count ?? "",
     rate: l.rate != null ? String(l.rate) : "",
+    currency: normalizeCurrency(l.currency),
     customerRate: l.customer_rate != null ? String(l.customer_rate) : "",
     miles: l.miles != null ? String(l.miles) : "",
     customsBrokerId: l.customs_broker_id ?? null,
@@ -1320,6 +1337,7 @@ export function buildLoadPersistPayloadFromWorkspaceFields(f: WorkspaceDraftFiel
     temperatureRequirement: f.temperatureRequirement,
     palletCaseCount: f.palletCaseCount,
     rate: f.rate,
+    currency: f.currency,
     customerRate: f.customerRate,
     miles: f.miles,
     customsBrokerId: f.customsBrokerId,

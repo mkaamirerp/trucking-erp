@@ -7,6 +7,7 @@ export function isWorkspaceCommercialSnapshotEmpty(fields: WorkspaceDraftFields)
   if (fields.brokerLoadReference.trim()) return false;
   if (fields.commodity.trim()) return false;
   if (fields.rate.trim()) return false;
+  if (fields.currency.trim()) return false;
   if (fields.customerRate.trim()) return false;
   if (fields.brokerNameSnapshot.trim()) return false;
   if (fields.miles.trim()) return false;

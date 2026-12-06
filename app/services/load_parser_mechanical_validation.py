@@ -457,6 +457,12 @@ def _validate_numerics(
         else:
             out[field] = coerced
 
+    currency = out.get("currency")
+    if currency is not None and currency not in ("CAD", "USD"):
+        warnings.extend(
+            _null_field(out, "currency", warning="invalid_currency: currency", field_confidence=fc)
+        )
+
     miles = out.get("miles")
     if miles is not None:
         if _is_bad_number(miles) or float(miles) < 0:

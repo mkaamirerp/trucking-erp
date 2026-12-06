@@ -746,7 +746,7 @@
           {
             "step": 9,
             "action": "preserve_currency",
-            "rule": "Use explicit document currency when available. Never infer currency from route geography alone."
+            "rule": "Read the currency from the rate confirmation text itself (for example 'USD', 'US Dollars', 'CAD', 'Canadian Dollars', or a currency line next to the rate). Return currency as CAD, USD or null. Never infer currency from addresses, route geography, province/state, the broker's country or a bare dollar sign. If the document does not state the currency, or states conflicting currencies, return null."
           }
         ],
         "strong_rate_labels": [
@@ -833,6 +833,8 @@
           "meaning": "primary agreed freight rate",
           "numeric_only": true,
           "currency_separate_if_supported": true,
+          "currency_values": ["CAD", "USD", null],
+          "currency_applies_to": "the whole load; there is one currency per load",
           "include_accessorials": false,
           "include_reimbursements": false,
           "apply_penalties": false,
@@ -843,7 +845,8 @@
           "never_invent": true
         },
         "product_fields": [
-          "rate"
+          "rate",
+          "currency"
         ],
         "meaning": "Identify the primary agreed freight transportation rate the broker will pay the carrier for hauling this load. This is normally one load-level amount."
       },

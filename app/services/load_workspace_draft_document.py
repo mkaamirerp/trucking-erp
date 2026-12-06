@@ -76,6 +76,7 @@ _SCALAR_FIELDS = (
     "temperature_requirement",
     "pallet_case_count",
     "rate",
+    "currency",
     "customer_rate",
     "miles",
 )
@@ -127,6 +128,7 @@ _DRAFT_KEYS_TO_EXTRACTED = (
     (("temperatureRequirement", "temperature_requirement"), "temperature_requirement"),
     (("palletCaseCount", "pallet_case_count"), "pallet_case_count"),
     (("rate",), "rate"),
+    (("currency",), "currency"),
     (("customerRate", "customer_rate"), "customer_rate"),
     (("miles",), "miles"),
     (("draftStops", "stops"), "stops"),
@@ -820,6 +822,7 @@ def deterministic_reparse_changes(saved: dict | None, revised: dict | None) -> l
     changes: list[dict] = []
     labels = {
         "rate": "Linehaul rate",
+        "currency": "Currency",
         "customer_rate": "Customer rate",
         "broker_load_reference": "Broker load number",
         "broker_name_snapshot": "Broker",

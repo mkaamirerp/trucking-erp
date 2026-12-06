@@ -969,6 +969,7 @@ export type TripMemberLoad = {
   broker_load_reference?: string | null;
   commodity?: string | null;
   rate?: number | null;
+  currency?: "CAD" | "USD" | null;
   customer_rate?: number | null;
   stop_route_summary?: string | null;
 };
@@ -1610,6 +1611,7 @@ export type LoadDocumentParseExtracted = {
   estimated_weight?: number | null;
   temperature_requirement?: string | null;
   rate?: number | null;
+  currency?: "CAD" | "USD" | null;
   customer_rate?: number | null;
   miles?: number | null;
   customs_broker_name?: string | null;
@@ -4840,6 +4842,7 @@ export type Load = {
   pallet_case_count?: string | null;
   internal_notes?: string | null;
   rate?: number | null;
+  currency?: "CAD" | "USD" | null;
   customer_rate?: number | null;
   /** GET enrichment: rate-con parse raw text from commercial evidence. */
   verification_extracted_text?: string | null;

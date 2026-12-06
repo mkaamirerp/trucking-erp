@@ -382,6 +382,8 @@ export type LoadWorkspaceFormProps = {
   setPalletCaseCount: (v: string) => void;
   rate: string;
   setRate: (v: string) => void;
+  currency: string;
+  setCurrency: (v: string) => void;
   customerRate: string;
   setCustomerRate: (v: string) => void;
   customerRateError?: string | null;
@@ -681,6 +683,31 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
               {formatLinehaulDisplay(p.rate) ?? "—"}
             </span>
           )}
+          {editable("Equipment") && !p.readOnly ? (
+            <ParseConfidenceField
+              label=""
+              confidenceKey="currency"
+              fieldConfidence={fieldConfidence}
+              manualOverride={manualScalar("currency")}
+              className="shrink-0"
+            >
+              <select
+                className={linehaulInputClass}
+                value={p.currency}
+                onChange={(e) => p.setCurrency(e.target.value)}
+                aria-label="Load currency"
+                title="Currency of both rates on this load. Read from the rate confirmation; left empty when it is not stated. Correct it here."
+              >
+                <option value="">Currency</option>
+                <option value="CAD">CAD</option>
+                <option value="USD">USD</option>
+              </select>
+            </ParseConfidenceField>
+          ) : (
+            <span className="rounded-md border border-[var(--trk-heading)]/55 bg-[var(--trk-surface)] px-3 py-1.5 font-mono text-xl font-bold tracking-tight text-[var(--trk-heading)]">
+              {p.currency || "—"}
+            </span>
+          )}
         </div>
         <div className={wsSectionBody}>
         <div className={wsGrid2}>
@@ -706,8 +733,11 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
               value={p.customerRate}
               aria-invalid={p.customerRateError ? true : undefined}
               onChange={(e) => p.setCustomerRate(e.target.value)}
-              title="Customer rate. Required. Enter it yourself; it is never copied from the rate confirmation."
+              title="Customer rate. Required. Enter it yourself; it is never copied from the rate confirmation. Same currency as the broker rate."
             />
+            <span className="ml-2 text-xs text-[var(--trk-muted)]" data-testid="customer-rate-currency">
+              {p.currency || "currency not set"}
+            </span>
             {p.customerRateError ? (
               <p className="mt-0.5 text-xs text-red-600" role="alert">
                 {p.customerRateError}

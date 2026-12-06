@@ -38,6 +38,7 @@ export const PARSE_SCALAR_TO_CONFIDENCE_KEY: Record<ParseScalarFieldKey, string>
   estimatedWeight: "estimated_weight",
   temperatureRequirement: "temperature_requirement",
   rate: "rate",
+  currency: "currency",
   customerRate: "customer_rate",
   miles: "miles",
 };

@@ -51,6 +51,7 @@ def map_semantic_extracted_to_product(
         estimated_weight=_opt_int(semantic.estimated_weight),
         temperature_requirement=_opt_str(semantic.temperature_requirement),
         rate=_opt_commercial_money(semantic.rate, parser=parse_load_rate),
+        currency=semantic.currency if semantic.currency in ("CAD", "USD") else None,
         customer_rate=None,  # entered by a person, never read from the document
         miles=_opt_float(semantic.miles),
         customs_broker_name=_opt_str(semantic.customs_broker_name),

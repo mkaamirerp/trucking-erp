@@ -109,6 +109,8 @@ class Load(Base):
 
     rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
     customer_rate: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    #: One currency per load for both rates: CAD / USD, NULL when unknown (owner 2026-12-05). Never defaulted or inferred.
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     miles: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     status: Mapped[str] = mapped_column(String(32), nullable=False, server_default="draft")

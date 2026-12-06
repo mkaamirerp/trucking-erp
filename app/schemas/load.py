@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Optional, Sequence
+from typing import Any, Literal, Optional, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -110,6 +110,8 @@ class LoadBase(BaseModel):
     pallet_case_count: Optional[str] = Field(default=None, max_length=50)
     internal_notes: Optional[str] = None
     rate: Optional[Decimal] = Field(default=None, ge=Decimal("0"))
+    #: One currency per Load for both rates (CAD / USD); empty when not known. No conversion in Loads.
+    currency: Optional[Literal["CAD", "USD"]] = None
     customer_rate: Optional[Decimal] = Field(default=None, ge=Decimal("0"))
     miles: Optional[int] = Field(default=None, ge=0)
     status: str = Field(default="draft", max_length=32)
@@ -178,6 +180,8 @@ class LoadUpdate(BaseModel):
     pallet_case_count: Optional[str] = Field(default=None, max_length=50)
     internal_notes: Optional[str] = None
     rate: Optional[Decimal] = Field(default=None, ge=Decimal("0"))
+    #: One currency per Load for both rates (CAD / USD); empty when not known. No conversion in Loads.
+    currency: Optional[Literal["CAD", "USD"]] = None
     customer_rate: Optional[Decimal] = Field(default=None, ge=Decimal("0"))
     miles: Optional[int] = Field(default=None, ge=0)
     status: Optional[str] = Field(default=None, max_length=32)

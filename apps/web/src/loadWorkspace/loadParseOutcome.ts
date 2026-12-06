@@ -23,6 +23,7 @@ export function countMeaningfulExtractedFields(ex: LoadDocumentParseExtracted): 
   if (trimmedNonEmpty(ex.temperature_requirement)) n += 1;
   if (ex.estimated_weight != null) n += 1;
   if (ex.rate != null) n += 1;
+  if (ex.currency) n += 1;
   if (ex.customer_rate != null) n += 1;
   if (ex.miles != null) n += 1;
   if (trimmedNonEmpty(ex.customs_broker_name)) n += 1;

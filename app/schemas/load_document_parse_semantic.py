@@ -153,6 +153,14 @@ class SemanticExtractedFields(BaseModel):
         default=None, title="Temperature Requirement"
     )
     rate: Optional[float] = Field(default=None, title="Rate")
+    currency: Optional[Literal["CAD", "USD"]] = Field(
+        default=None,
+        title="Currency",
+        description=(
+            "Currency of the rate, read from the rate confirmation text: CAD or USD. "
+            "Never infer it from addresses, geography or a dollar sign. Null when not stated."
+        ),
+    )
     customer_rate: Optional[float] = Field(default=None, title="Customer Rate")
     miles: Optional[float] = Field(default=None, title="Miles")
     customs_broker_name: Optional[str] = Field(default=None, title="Customs Broker Name")
