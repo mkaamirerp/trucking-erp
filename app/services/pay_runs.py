@@ -20,6 +20,7 @@ from app.models.trip import Trip, TripLoad
 from app.models.truck import Truck
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
 from app.services import pay_calc
+from app.services.audit_events import write_audit_event
 from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing
 
 
@@ -33,6 +34,19 @@ def _utc_date(value: datetime) -> date:
 
 def _value(v) -> str:
     return str(getattr(v, "value", v))
+
+
+async def _audit(db: AsyncSession, tenant_id: int, *, entity_type: str, entity_id: int, action: str, actor: int | None,
+                 actor_label: str | None, context: dict | None = None, changed: dict | None = None,
+                 entity_label: str | None = None) -> None:
+    """One audit_events row in the same transaction as the change (the central writer; a failed audit rolls the change back).
+
+    Amounts are not copied here: the pay tables keep them and are never rewritten (a void keeps the rows).
+    """
+    await write_audit_event(
+        db, tenant_id=tenant_id, module="payroll", entity_type=entity_type, entity_id=entity_id, entity_label=entity_label,
+        action=action, source="api", actor_user_id=actor, actor_label=actor_label, context_json=context,
+        changed_fields=changed, visibility="finance_sensitive", best_effort=False)
 
 
 async def _trip(db: AsyncSession, tenant_id: int, trip_id: int) -> Trip:
@@ -72,8 +86,8 @@ async def trip_work(db: AsyncSession, tenant_id: int, trip_id: int) -> dict:
 
 async def add_miles(db: AsyncSession, tenant_id: int, trip_id: int, *, load_id: int | None, movement: str,
                     miles: Decimal, origin: str, destination: str, is_sample: bool, provenance: str,
-                    actor: int | None) -> None:
-    await _trip(db, tenant_id, trip_id)
+                    actor: int | None, actor_label: str | None = None) -> None:
+    trip = await _trip(db, tenant_id, trip_id)
     if movement == "loaded" and load_id is None:
         raise _refuse(422, "LOAD_REQUIRED", "Loaded miles need the Load")
     if load_id is not None:
@@ -81,14 +95,19 @@ async def add_miles(db: AsyncSession, tenant_id: int, trip_id: int, *, load_id: 
             TripLoad.tenant_id == tenant_id, TripLoad.trip_id == trip_id, TripLoad.load_id == load_id).limit(1))
         if member is None:
             raise _refuse(422, "LOAD_NOT_ON_TRIP", "That Load was never on this Trip")
-    db.add(TripMiles(
+    row = TripMiles(
         tenant_id=tenant_id, trip_id=trip_id, load_id=load_id, movement=movement, miles=miles, origin=origin,
-        destination=destination, source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor))
+        destination=destination, source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor)
+    db.add(row)
     await db.flush()
+    await _audit(db, tenant_id, entity_type="trip_miles", entity_id=row.id, action="trip_miles_recorded", actor=actor,
+                 actor_label=actor_label, entity_label=str(trip.trip_number),
+                 context={"trip_id": trip_id, "load_id": load_id, "movement": movement, "miles": str(miles),
+                          "origin": origin, "destination": destination, "is_sample": is_sample, "provenance": provenance})
 
 
 async def add_hours(db: AsyncSession, tenant_id: int, trip_id: int, *, started_at: datetime, ended_at: datetime,
-                    is_sample: bool, provenance: str, actor: int | None) -> None:
+                    is_sample: bool, provenance: str, actor: int | None, actor_label: str | None = None) -> None:
     trip = await _trip(db, tenant_id, trip_id)
     if trip.person_id is None:
         raise _refuse(422, "TRIP_HAS_NO_PERSON", "Nobody is assigned to this Trip")
@@ -99,13 +118,19 @@ async def add_hours(db: AsyncSession, tenant_id: int, trip_id: int, *, started_a
         WorkHours.started_at < ended_at, WorkHours.ended_at > started_at).limit(1))
     if overlap is not None:
         raise _refuse(409, "HOURS_OVERLAP", "These hours overlap hours already recorded for this Person")
-    db.add(WorkHours(
+    row = WorkHours(
         tenant_id=tenant_id, person_id=trip.person_id, trip_id=trip_id, started_at=started_at, ended_at=ended_at,
-        source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor))
+        source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor)
+    db.add(row)
     await db.flush()
+    await _audit(db, tenant_id, entity_type="work_hours", entity_id=row.id, action="work_hours_recorded", actor=actor,
+                 actor_label=actor_label, entity_label=str(trip.trip_number),
+                 context={"trip_id": trip_id, "person_id": trip.person_id, "started_at": started_at.isoformat(),
+                          "ended_at": ended_at.isoformat(), "is_sample": is_sample, "provenance": provenance})
 
 
-async def void_work(db: AsyncSession, tenant_id: int, model: type[TripMiles] | type[WorkHours], row_id: int) -> None:
+async def void_work(db: AsyncSession, tenant_id: int, model: type[TripMiles] | type[WorkHours], row_id: int, *,
+                    actor: int | None = None, actor_label: str | None = None) -> None:
     """Take a wrong miles/hours entry out of use. Refused while a statement uses it."""
     row = await db.scalar(select(model).where(model.tenant_id == tenant_id, model.id == row_id))
     if row is None:
@@ -116,8 +141,13 @@ async def void_work(db: AsyncSession, tenant_id: int, model: type[TripMiles] | t
         PayStatementLine.source_id == row_id, PayStatementLine.voided_at.is_(None)).limit(1))
     if used is not None:
         raise _refuse(409, "RECORD_ON_STATEMENT", "A pay statement uses this record; void the pay run first")
+    if row.voided_at is not None:
+        return
     row.voided_at = datetime.now(timezone.utc)
     await db.flush()
+    await _audit(db, tenant_id, entity_type=module, entity_id=row_id, action=f"{module}_voided", actor=actor,
+                 actor_label=actor_label, changed={"voided_at": {"before": None, "after": row.voided_at.isoformat()}},
+                 context={"trip_id": row.trip_id})
 
 
 async def pod_reviews(db: AsyncSession, tenant_id: int, load_id: int) -> list[dict]:
@@ -128,14 +158,18 @@ async def pod_reviews(db: AsyncSession, tenant_id: int, load_id: int) -> list[di
 
 
 async def add_pod_review(db: AsyncSession, tenant_id: int, load_id: int, pod_id: int, *, decision: str,
-                         note: str | None, actor: int | None) -> None:
+                         note: str | None, actor: int | None, actor_label: str | None = None) -> None:
     evidence = await db.scalar(select(LoadPodEvidence.id).where(
         LoadPodEvidence.tenant_id == tenant_id, LoadPodEvidence.load_id == load_id, LoadPodEvidence.id == pod_id))
     if evidence is None:
         raise _refuse(404, "POD_NOT_FOUND", "POD evidence not found")
-    db.add(LoadPodReview(
-        tenant_id=tenant_id, load_id=load_id, pod_evidence_id=pod_id, decision=decision, note=note, reviewed_by=actor))
+    review = LoadPodReview(
+        tenant_id=tenant_id, load_id=load_id, pod_evidence_id=pod_id, decision=decision, note=note, reviewed_by=actor)
+    db.add(review)
     await db.flush()
+    await _audit(db, tenant_id, entity_type="pod_review", entity_id=review.id, action="pod_reviewed", actor=actor,
+                 actor_label=actor_label, context={"load_id": load_id, "pod_evidence_id": pod_id, "decision": decision,
+                                                   "has_note": bool(note)})
 
 
 async def _pod_cleared_loads(db: AsyncSession, tenant_id: int) -> set[int]:
@@ -185,7 +219,7 @@ async def _owned_truck_matcher(db: AsyncSession, tenant_id: int, person_id: int)
 
 
 async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date, period_end: date,
-                         actor: int | None) -> int:
+                         actor: int | None, actor_label: str | None = None) -> int:
     if period_end < period_start:
         raise _refuse(422, "BAD_PERIOD", "Period end is before period start")
     first = datetime.combine(period_start, time.min, tzinfo=timezone.utc)
@@ -323,6 +357,16 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             db.add(PayStatementLine(tenant_id=tenant_id, statement_id=statement.id, **vars(line)))
         await db.flush()
 
+    statements = (await db.scalars(select(PayStatement).where(
+        PayStatement.tenant_id == tenant_id, PayStatement.pay_run_id == run.id))).all()
+    line_count = await db.scalar(select(func.count(PayStatementLine.id)).join(
+        PayStatement, (PayStatement.id == PayStatementLine.statement_id) & (PayStatement.tenant_id == PayStatementLine.tenant_id))
+        .where(PayStatement.tenant_id == tenant_id, PayStatement.pay_run_id == run.id))
+    await _audit(db, tenant_id, entity_type="pay_run", entity_id=run.id, action="pay_run_created", actor=actor,
+                 actor_label=actor_label,
+                 context={"period_start": period_start.isoformat(), "period_end": period_end.isoformat(),
+                          "person_ids": sorted(st.person_id for st in statements), "statements": len(statements),
+                          "lines": int(line_count or 0)})
     return run.id
 
 
@@ -423,7 +467,8 @@ async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
             "voided": run.voided_at is not None, "status": "draft", "statements": statements}
 
 
-async def void_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> None:
+async def void_pay_run(db: AsyncSession, tenant_id: int, run_id: int, *, actor: int | None = None,
+                       actor_label: str | None = None) -> None:
     """Keep the run and its lines as history; release the source records for a new run."""
     run = await db.scalar(select(PayRun).where(PayRun.tenant_id == tenant_id, PayRun.id == run_id).with_for_update())
     if run is None:
@@ -440,3 +485,6 @@ async def void_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> None:
     for line in lines:
         line.voided_at = now
     await db.flush()
+    await _audit(db, tenant_id, entity_type="pay_run", entity_id=run_id, action="pay_run_voided", actor=actor,
+                 actor_label=actor_label, changed={"voided_at": {"before": None, "after": now.isoformat()}},
+                 context={"lines_released": len(lines)})
