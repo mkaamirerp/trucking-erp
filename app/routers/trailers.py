@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,6 +62,33 @@ async def registration_document_file(
     except (FileNotFoundError, OSError) as exc:
         raise HTTPException(status_code=404, detail="Registration file not found") from exc
     return Response(content=data, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{name}"'})
+
+
+class AttachFromApplicationBody(BaseModel):
+    application_id: int = Field(gt=0)
+    slot: str = Field(min_length=1, max_length=60)
+
+
+@router.post("/{trailer_id}/documents/from-application", status_code=status.HTTP_201_CREATED)
+async def attach_document_from_application(
+    trailer_id: int,
+    body: AttachFromApplicationBody,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Attach an approved Owner-Operator application's equipment file to this trailer without uploading it again."""
+    from app.services.fleet_application_documents import AttachError, attach_from_application
+
+    unit = await trailers_service.get_trailer(db, tenant_id, trailer_id)
+    if unit is None:
+        raise HTTPException(status_code=404, detail="Trailer not found")
+    try:
+        doc = await attach_from_application(db, tenant_id, tenant_slug, "trailer", unit, body.application_id, body.slot)
+    except AttachError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return {"id": doc.id, "doc_type": doc.doc_type, "notes": doc.notes}
 
 
 @router.post("/{trailer_id}/registration-document", status_code=status.HTTP_201_CREATED)

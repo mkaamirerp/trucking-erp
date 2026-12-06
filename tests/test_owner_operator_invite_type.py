@@ -40,6 +40,9 @@ def test_odometer_conversion_to_km() -> None:
     assert oo.odometer_to_km("abc", "km") is None
     assert oo.odometer_to_km("100", "") is None
     assert oo.odometer_to_km("-5", "km") is None
+    for bad in ("NaN", "nan", "Infinity", "-Infinity", "inf", "1e999", "99999999999"):
+        assert oo.odometer_to_km(bad, "km") is None, bad
+        assert oo.odometer_to_km(bad, "mi") is None, bad
 
 
 def test_submit_requirements() -> None:
@@ -61,3 +64,23 @@ def test_equipment_prefill_keeps_original_and_converts() -> None:
     assert eq["truck"]["current_odometer_km"] == 1609
     assert eq["trailer"] is None
     assert eq["document_slots"] == ["truck_registration"]
+
+
+def test_owner_operator_invites_are_limited_to_the_demo_workspace_by_default(monkeypatch) -> None:
+    from app.routers.application_onboarding_admin import owner_operator_invites_enabled_for as enabled
+
+    monkeypatch.delenv("OWNER_OPERATOR_INVITE_TENANT_SLUGS", raising=False)
+    assert enabled("demo") and enabled("Demo")
+    assert not enabled("acme-freight") and not enabled(None)
+    monkeypatch.setenv("OWNER_OPERATOR_INVITE_TENANT_SLUGS", "demo, acme-freight")
+    assert enabled("acme-freight")
+    monkeypatch.setenv("OWNER_OPERATOR_INVITE_TENANT_SLUGS", "*")
+    assert enabled("anyone")
+
+
+def test_processed_application_message_says_submitted_not_request_new_invite() -> None:
+    from app.routers.application_onboarding import APPLICATION_CLOSED_MESSAGE, APPLICATION_PROCESSED_MESSAGE
+
+    assert "submitted" in APPLICATION_PROCESSED_MESSAGE and "No further action" in APPLICATION_PROCESSED_MESSAGE
+    assert "new" not in APPLICATION_PROCESSED_MESSAGE.lower() and "invit" not in APPLICATION_PROCESSED_MESSAGE.lower()
+    assert APPLICATION_CLOSED_MESSAGE == "This application is closed."

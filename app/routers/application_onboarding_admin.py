@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import logging
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -245,6 +246,13 @@ async def invite_check(
     return await _invite_lookup(db, tenant_id, body.email)
 
 
+def owner_operator_invites_enabled_for(tenant_slug: str | None) -> bool:
+    """Release control: Owner-Operator invitations stay on the controlled demo workspace until the owner accepts the
+    feature for production. Set OWNER_OPERATOR_INVITE_TENANT_SLUGS (comma list, or *) to widen it deliberately."""
+    allowed = {s.strip().lower() for s in os.environ.get("OWNER_OPERATOR_INVITE_TENANT_SLUGS", "demo").split(",") if s.strip()}
+    return "*" in allowed or (tenant_slug or "").strip().lower() in allowed
+
+
 class InviteLinkRequest(BaseModel):
     """Invites go by email only; phone is optional and stored as contact. application_type controls form/workflow."""
     email: str
@@ -365,6 +373,8 @@ async def create_invite_link(
     rehire_person_id = found.person.id if found.result == "former_person" and found.person else None
 
     tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
+    if body.application_type == "OWNER_OPERATOR" and not owner_operator_invites_enabled_for(getattr(tenant, "slug", None)):
+        raise HTTPException(status_code=403, detail="Owner-Operator invitations are not enabled for this company yet.")
     company = await get_company_profile_row(db, tenant_id)  # the company's own database
     tenant_country = (
         (company.address_country if company else None)

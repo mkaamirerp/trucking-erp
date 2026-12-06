@@ -241,6 +241,8 @@ def _rehire_person_id(app: PersonApplication) -> int | None:
 
 APPLICATION_LOCKED_DETAIL = "application_locked"
 APPLICATION_CLOSED_MESSAGE = "This application is closed."
+# Approved = the applicant did submit it and the company has processed it: say that, never ask for a new invitation.
+APPLICATION_PROCESSED_MESSAGE = "Your application was submitted and has already been processed. No further action is needed from you."
 _CLOSED_APPLICATION_STATUSES = frozenset(
     {
         ApplicationOnboardingStatus.APPROVED.value,
@@ -723,7 +725,11 @@ def _raise_if_application_closed_for_applicant(app: PersonApplication) -> None:
     if str(app.status or "") in _CLOSED_APPLICATION_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_410_GONE,
-            detail=APPLICATION_CLOSED_MESSAGE,
+            detail=(
+                APPLICATION_PROCESSED_MESSAGE
+                if str(app.status or "") == ApplicationOnboardingStatus.APPROVED.value
+                else APPLICATION_CLOSED_MESSAGE
+            ),
         )
 
 

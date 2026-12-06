@@ -317,6 +317,33 @@ async def registration_document_file(
     return Response(content=data, media_type=content_type, headers={"Content-Disposition": f'inline; filename="{name}"'})
 
 
+class AttachFromApplicationBody(BaseModel):
+    application_id: int = Field(gt=0)
+    slot: str = Field(min_length=1, max_length=60)
+
+
+@router.post("/{truck_id}/documents/from-application", status_code=status.HTTP_201_CREATED)
+async def attach_document_from_application(
+    truck_id: int,
+    body: AttachFromApplicationBody,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Attach an approved Owner-Operator application's equipment file to this truck without uploading it again."""
+    from app.services.fleet_application_documents import AttachError, attach_from_application
+
+    unit = await trucks_service.get_truck(db, tenant_id, truck_id)
+    if unit is None:
+        raise HTTPException(status_code=404, detail="Truck not found")
+    try:
+        doc = await attach_from_application(db, tenant_id, tenant_slug, "truck", unit, body.application_id, body.slot)
+    except AttachError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    return {"id": doc.id, "doc_type": doc.doc_type, "notes": doc.notes}
+
+
 @router.post("/{truck_id}/registration-document", status_code=status.HTTP_201_CREATED)
 async def registration_document(
     truck_id: int,

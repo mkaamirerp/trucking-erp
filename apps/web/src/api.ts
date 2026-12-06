@@ -3187,7 +3187,7 @@ export function isApplicationClosedApiError(err: unknown): boolean {
   if (!(err instanceof Error)) return false;
   const status = (err as Error & { status?: number }).status;
   if (status === 410) return true;
-  return /This application is closed/i.test(err.message);
+  return /This application is closed|already been processed/i.test(err.message);
 }
 
 export async function patchPersonWorkspaceCore(
@@ -3811,6 +3811,14 @@ export type ApplicationEquipment = {
 export async function listApplicationEquipment() {
   const res = await fetchWithTenant(`${API_BASE}/trucks/application-equipment`);
   return handle<ApplicationEquipment[]>(res);
+}
+
+/** Attach an approved Owner-Operator application's file to a registered truck/trailer (no re-upload). */
+export async function attachDocumentFromApplication(kind: "trucks" | "trailers", unitId: number, applicationId: number, slot: string) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${unitId}/documents/from-application`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ application_id: applicationId, slot }),
+  });
+  return handle<{ id: number; doc_type: string }>(res);
 }
 
 export type InviteCheckPerson = {

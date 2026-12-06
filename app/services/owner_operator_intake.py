@@ -8,10 +8,12 @@ the canonical Fleet odometer unit.
 
 from __future__ import annotations
 
+import math
 from datetime import date
 from typing import Any
 
 KM_PER_MILE = 1.609344
+MAX_ODOMETER_KM = 5_000_000  # sanity cap, well inside the Fleet integer column
 ODOMETER_UNITS = ("km", "mi")
 
 KEY_TRUCK_YEAR = "equipment_truck_year"
@@ -47,14 +49,13 @@ def odometer_to_km(value: str | int | float | None, unit: str | None) -> int | N
         n = float(str(value).replace(",", "").strip())
     except (TypeError, ValueError):
         return None
-    if n < 0:
+    if not math.isfinite(n) or n < 0:  # rejects NaN, Infinity and negatives
         return None
     u = (unit or "").strip().lower()
-    if u == "km":
-        return int(round(n))
-    if u == "mi":
-        return int(round(n * KM_PER_MILE))
-    return None
+    km = n if u == "km" else n * KM_PER_MILE if u == "mi" else None
+    if km is None or km > MAX_ODOMETER_KM:
+        return None
+    return int(round(km))
 
 
 def missing_for_submit(intake: dict[str, Any]) -> str | None:

@@ -20,6 +20,7 @@ import {
   type RegistrationReadResult,
   type ApplicationEquipment,
   listApplicationEquipment,
+  attachDocumentFromApplication,
 } from "@/api";
 import { firstPickupAppointmentDate, formatRouteFromStops } from "@/utils/loadStops";
 import FleetOwnerPicker from "../components/fleet/FleetOwnerPicker";
@@ -650,6 +651,7 @@ function AddTruckForm({
   const [odometerAtPurchase, setOdometerAtPurchase] = useState("");
   const [currentOdometer, setCurrentOdometer] = useState("");
   const [appEquip, setAppEquip] = useState<ApplicationEquipment[]>([]);
+  const [prefillApp, setPrefillApp] = useState<{ id: number; slots: string[] } | null>(null);
   useEffect(() => {
     let off = false;
     listApplicationEquipment().then((r) => { if (!off) setAppEquip(r); }).catch(() => {});
@@ -664,6 +666,7 @@ function AddTruckForm({
     if (!model) setModel(e.truck.model ?? "");
     if (!currentOdometer && e.truck.current_odometer_km != null) setCurrentOdometer(String(e.truck.current_odometer_km));
     if (!ownershipType) setOwnershipType("owner_operator");
+    setPrefillApp({ id: e.application_id, slots: e.document_slots.filter((s) => s.startsWith("truck_")) });
     setOpenSecs((o) => ({ ...o, required: true, vehicle: true, odometer: true }));
     setDirty(true);
   };
@@ -765,6 +768,13 @@ function AddTruckForm({
       };
       const created = await createTruck(payload);
       await attachRegistration(created.id);
+      // Files the applicant already uploaded travel with the truck: attach them, no re-upload.
+      if (prefillApp) {
+        for (const slot of prefillApp.slots) {
+          if (slot === "truck_registration" && regFile) continue; // an uploaded registration was just attached
+          try { await attachDocumentFromApplication("trucks", created.id, prefillApp.id, slot); } catch { /* optional; staff can retry from the API */ }
+        }
+      }
       onSuccess();
     } catch (err: unknown) {
       const parsed = parseApiFieldErrors(err, "Failed to add truck");

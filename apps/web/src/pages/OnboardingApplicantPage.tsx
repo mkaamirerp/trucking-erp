@@ -359,6 +359,7 @@ export default function OnboardingApplicantPage() {
 
   const [loading, setLoading] = useState(true);
   const [applicationClosed, setApplicationClosed] = useState(false);
+  const [closedMessage, setClosedMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [app, setApp] = useState<PersonApplication | null>(null);
   const [step, setStep] = useState<Step>(0);
@@ -509,6 +510,7 @@ export default function OnboardingApplicantPage() {
         if (!cancelled) {
           if (isApplicationClosedApiError(e)) {
             setApplicationClosed(true);
+            setClosedMessage(e instanceof Error ? e.message : null);
             setApp(null);
             setError(null);
           } else {
@@ -1005,7 +1007,12 @@ export default function OnboardingApplicantPage() {
   if (applicationClosed) {
     return (
       <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
-        <p className="text-center text-lg text-gray-200">This application is closed.</p>
+        <div className="text-center max-w-md">
+          {closedMessage && /already been processed/i.test(closedMessage) && (
+            <h2 className="text-3xl font-black text-green-400 uppercase tracking-widest mb-4">Application Submitted</h2>
+          )}
+          <p className="text-lg text-gray-200">{closedMessage || "This application is closed."}</p>
+        </div>
       </div>
     );
   }
