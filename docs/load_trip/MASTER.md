@@ -132,6 +132,8 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 
 ### 0.9 Reporting Load/Dispatch work
 
+**Dispatch V28 wiring checkpoint (2026-12-06):** Owner requested the investigation be preserved and an ordered, one-item-at-a-time checklist maintained. See [original investigation](2026-12-06-dispatch-v28-wiring-investigation.md) and [wiring and acceptance checklist](DISPATCH_V28_CHECKLIST.md). The checklist records evidence, gaps and dependencies; this MASTER remains the business-rule authority. First item D01: assignment, including trailer-later (§10). Discuss and verify the current item before implementation; no blanket authorization for code, schema or deployment. API evidence does not establish acceptance on the new Dispatch screen. The reported post-pickup custody guard gap (§12/§13B) blocks unsafe actions regardless of checklist order.
+
 - Every task report states the **dispatcher step count before and after** the change (numbered operator actions on the happy path).
 - Done = the full journey run in a real browser, a screenshot per step. Tests alone are not done.
 - Before touching the Trip page, Load page or legacy board UI, say whether the change is visual salvage, Trip read-model integration, operational mutation, or legacy cleanup.
