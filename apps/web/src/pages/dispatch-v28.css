@@ -222,3 +222,16 @@
 .dsp .stop-reference{display:inline-block;color:var(--text);margin:3px 0 2px;overflow-wrap:anywhere}
 .dsp .ref-label{color:var(--muted);font-weight:600}
 .dsp .stop-reference strong{color:#eaf0ff;font-weight:800}
+
+/* App integration: full-bleed like the mockup, mockup typography, disabled controls. */
+.trk-app-main:has([data-testid="dispatch-page"]){padding:0;max-width:none;gap:0}
+.dsp,.dsp button,.dsp input,.dsp select{font-family:system-ui,Segoe UI,Roboto,sans-serif}
+.dsp .bar h1{font-weight:700;font-size:13.2px;color:var(--text);letter-spacing:normal;margin:0 8px 0 0;line-height:1.45}
+.dsp .head{grid-template-columns:92px minmax(0,1.5fr) minmax(0,1.5fr) 140px 92px 14px}
+.dsp .btn:disabled,.dsp .action:disabled,.dsp .icon:disabled{opacity:.45;cursor:not-allowed}
+.dsp .action{text-align:left;color:var(--text)}
+.dsp a.btn,.dsp a.icon{text-decoration:none;display:inline-block}
+.dsp .dfoot{display:flex;justify-content:space-between;gap:8px;padding:6px 10px;border-top:1px solid var(--border);font-size:9.35px;color:var(--muted)}
+
+.dsp .dc-head .name-row{padding-right:84px}
+.dsp .load-facts{grid-template-columns:1fr 1fr 1.35fr 1fr 1fr}

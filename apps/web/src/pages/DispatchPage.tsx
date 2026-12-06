@@ -35,15 +35,28 @@ const dash = <span className="muted">—</span>;
 function money(load: Load): string | null {
   if (load.rate == null) return null;
   const n = Number(load.rate).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return `$${n}${load.currency ? ` ${load.currency}` : ""}`;
+  return `$${n}`;
+}
+
+function CurrencyTag({ load }: { load: Load }) {
+  return load.currency ? <> {load.currency}</> : <span className="muted"> · currency not set</span>;
 }
 
 function stopLine(s: LoadStop): string {
   return [s.street, [s.city, s.state_or_province].filter(Boolean).join(", "), s.postal_code].filter(Boolean).join(", ");
 }
 
+function shortDate(iso: string | null | undefined, withYear = true): string {
+  if (!iso) return "";
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const base = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return !withYear || d.getFullYear() === new Date().getFullYear() ? base : `${base}, ${m[1]}`;
+}
+
 function when(s: LoadStop): string {
-  return [s.appointment_date, s.appointment_time_text].filter(Boolean).join(", ");
+  return [shortDate(s.appointment_date), s.appointment_time_text].filter(Boolean).join(", ");
 }
 
 function driverNameOf(load: Load): string {
@@ -51,13 +64,19 @@ function driverNameOf(load: Load): string {
   return load.active_membership_driver_name || load.open_planned_trip_driver_name || "";
 }
 
-function routeOf(load: Load): { text: string; drops: number } {
+function pickupWhen(load: Load): string {
+  const pu = sortedStops(load.stops).find((x) => x.stop_type.toUpperCase() === "PICKUP");
+  return pu ? [shortDate(pu.appointment_date, false), pu.appointment_time_text].filter(Boolean).join(", ") : "";
+}
+
+function routeOf(load: Load): { text: string; drops: number; pickups: number } {
   const stops = sortedStops(load.stops);
   const pu = stops.find((s) => s.stop_type.toUpperCase() === "PICKUP");
   const drops = stops.filter((s) => s.stop_type.toUpperCase() === "DELIVERY");
   const from = formatStopCityState(pu);
   const to = drops.length > 1 ? `${drops.length} deliveries` : formatStopCityState(drops[0]);
-  return { text: `${from || "—"} → ${to || "—"}`, drops: drops.length };
+  const pickups = stops.filter((x) => x.stop_type.toUpperCase() === "PICKUP").length;
+  return { text: `${pickups > 1 ? `${pickups} pickups` : from || "—"} → ${to || "—"}`, drops: drops.length, pickups };
 }
 
 function StopBlock({ s, n, kind }: { s: LoadStop; n: number; kind: "pu" | "dl" }) {
@@ -111,7 +130,7 @@ function LoadCard({
   const driver = driverNameOf(load);
   const broker = load.broker?.name || load.broker_name_snapshot || "";
   const ref = load.broker_load_reference || "";
-  const trailerReq = [load.trailer_type, load.trailer_size ? `${load.trailer_size} ft` : ""].filter(Boolean).join(" · ");
+  const trailerReq = [load.trailer_type, load.trailer_size ? `${String(load.trailer_size).replace(/\s*ft\.?$/i, "")} ft` : ""].filter(Boolean).join(" · ");
   const tripId = load.active_trip_id ?? load.open_planned_trip_id ?? null;
   const tripLabel = load.active_membership_trip_number || load.open_planned_trip_number || load.trip_number || null;
   const rate = money(load);
@@ -119,12 +138,13 @@ function LoadCard({
     <div className={`acc ${g.cls}${open ? " open" : ""}`} data-testid={`dispatch-load-${load.id}`}>
       <div className="head" onClick={onToggle}>
         <span className="id">{load.load_number || `Load ${load.id}`}</span>
-        <span className="muted hide">{[broker, ref].filter(Boolean).join(" · ") || "—"}</span>
-        <span>
+        <span className="muted hide" title={[broker, ref].filter(Boolean).join(" · ")}>{[broker, ref].filter(Boolean).join(" · ") || "—"}</span>
+        <span title={route.text}>
           {route.text}
+          {route.pickups > 1 ? <span className="multi">{route.pickups} PICKUPS</span> : null}
           {route.drops > 1 ? <span className="multi">{route.drops} DROPS</span> : null}
         </span>
-        <span className="hide">{driver}</span>
+        <span className="hide" title={g.key === "un" ? pickupWhen(load) : driver}>{g.key === "un" ? (pickupWhen(load) ? `PU ${pickupWhen(load)}` : "—") : driver}</span>
         <span className={`chip ${g.chip}`}>{g.label}</span>
         <span className="caret">▶</span>
       </div>
@@ -159,14 +179,14 @@ function LoadCard({
               <div>
                 <h5>Rate</h5>
                 <div className="fact-value">
-                  {rate ? (<>{rate}{load.miles != null ? (<><br /><span className="muted">{load.miles} mi</span></>) : null}</>) : dash}
+                  {rate ? (<>Broker {rate}<CurrencyTag load={load} /></>) : dash}
+                  {load.customer_rate != null ? (<><br />Customer {`$${Number(load.customer_rate).toLocaleString("en-US", { minimumFractionDigits: 2 })}`}<CurrencyTag load={load} /></>) : null}
+                  {load.miles != null ? (<><br /><span className="muted">{load.miles} mi</span></>) : null}
                 </div>
               </div>
               <div>
-                <h5>Customer rate</h5>
-                <div className="fact-value">
-                  {load.customer_rate != null ? `$${Number(load.customer_rate).toLocaleString("en-US", { minimumFractionDigits: 2 })}${load.currency ? ` ${load.currency}` : ""}` : dash}
-                </div>
+                <h5>Rate confirmation</h5>
+                <div className="fact-value">{load.verification_extracted_text ? "Parsed rate confirmation on file" : dash}</div>
               </div>
               <div>
                 <h5>Notes</h5>
@@ -256,6 +276,7 @@ function DriverCard({ row }: { row: DriverAvailabilityRow }) {
     : row.status === "license_blocked" ? { c: "red", label: "LICENCE" }
     : { c: "red", label: "UNVERIFIED" };
   const name = `${d.first_name} ${d.last_name}`.trim().toUpperCase();
+  const off = { disabled: true, title: "Not connected yet" } as const;
   return (
     <div className={`dc ${tone.c}${open ? " open" : ""}`}>
       <div className="dc-head" onClick={() => setOpen((v) => !v)}>
@@ -263,26 +284,34 @@ function DriverCard({ row }: { row: DriverAvailabilityRow }) {
           <svg viewBox="0 0 64 64"><rect fill="#1a2635" height="64" width="64" /><circle cx="32" cy="24" fill="#7f91a8" r="12" /><path d="M11 62c2-15 10-23 21-23s19 8 21 23" fill="#586b82" /></svg>
         </div>
         <div style={{ minWidth: 0 }}>
-          <div className="name-row"><span className="unit">{row.truckLabel || "NO UNIT"}</span><span className="dname">{name}</span></div>
+          <div className="name-row"><span className="unit">{row.truckLabel || "NO UNIT"}</span><span className="dname" title={name}>{name}</span></div>
           <div className="line2">
             <span className={`pill ${tone.c}`}>{tone.label}</span>
             {row.tripNumber ? <span className="trip">{row.tripNumber}</span> : null}
           </div>
-          {row.licenseWarning ? <div className="route">{row.licenseWarning}</div> : null}
+          <div className="route">{row.licenseWarning ?? "Location not available · Next appointment —"}</div>
         </div>
         <div className="icons" onClick={(e) => e.stopPropagation()}>
-          {d.phone ? <a className="icon" href={`tel:${d.phone}`} title="Phone">☎</a> : null}
-          {d.email ? <a className="icon" href={`mailto:${d.email}`} title="Email">✉</a> : null}
+          <button className="icon" type="button" {...off}>⌖</button>
+          {d.phone ? <a className="icon" href={`tel:${d.phone}`} title="Phone">☎</a> : <button className="icon" type="button" {...off}>☎</button>}
+          {d.email ? <a className="icon" href={`mailto:${d.email}`} title="Email">✉</a> : <button className="icon" type="button" {...off}>✉</button>}
+          <button className="icon" type="button" {...off}>💬</button>
         </div>
         <button className="chev" type="button">›</button>
       </div>
       <div className="dc-details">
         <div className="dbody">
           <div className="quick">
-            <div className="info"><div className="k">Truck</div><div className="v">{row.truckLabel || "—"}</div></div>
-            <div className="info"><div className="k">Trip</div><div className="v">{row.tripNumber || "—"}</div></div>
-            <div className="info"><div className="k">Phone</div><div className="v">{d.phone || "—"}</div></div>
-            <div className="info"><div className="k">Email</div><div className="v" style={{ overflowWrap: "anywhere" }}>{d.email || "—"}</div></div>
+            <div className="info"><div className="k">Truck / Trailer</div><div className="v">{row.truckLabel || "—"}</div></div>
+            <div className="info"><div className="k">Location</div><div className="v">—</div></div>
+            <div className="info"><div className="k">HOS Drive</div><div className="v">—</div></div>
+            <div className="info"><div className="k">Available After</div><div className="v" style={{ color: "var(--blue)" }}>{row.status === "available" ? "Now" : "—"}</div></div>
+          </div>
+          <div className="drill">
+            <button className="action" type="button" {...off}><b>Location</b><span>Map / GPS</span></button>
+            <button className="action" type="button" {...off}><b>Trip</b><span>Edit / save</span></button>
+            <button className="action" type="button" {...off}><b>Messages</b><span>Conversation</span></button>
+            <button className="action" type="button" {...off}><b>Driver</b><span>Profile / compliance</span></button>
           </div>
         </div>
       </div>
@@ -358,6 +387,10 @@ export default function DispatchPage() {
               {!home.loading && !home.drivers.length ? <div className="inb muted">No active drivers.</div> : null}
               {home.drivers.map((r) => <DriverCard key={r.driver.id} row={r} />)}
             </div>
+            <div className="dfoot">
+              <span>Drag an available driver onto a load to assign</span>
+              <Link className="link" to="/operations/people">Drivers tab →</Link>
+            </div>
           </div>
           <div className="panel">
             <div className="ph">Inbound to the yard <span className="badge">{home.inbound.length}</span></div>
@@ -405,9 +438,25 @@ export default function DispatchPage() {
 
         <aside>
           <div className="panel">
-            <div className="ph">Messages</div>
-            <div className="inb muted" style={{ padding: "10px" }}>
-              Driver messaging is not connected yet. Messages will appear here when a messaging provider is set up.
+            <div className="ph">Messages <span className="badge amber">0 unread</span></div>
+            <div className="scroll" style={{ maxHeight: 250 }}>
+              <div className="inb muted" style={{ padding: 10 }}>No conversations. Driver messaging is not connected yet.</div>
+            </div>
+            <div style={{ borderTop: "1px solid var(--border)" }}>
+              <div className="ph" style={{ border: 0, paddingBottom: 0 }}>
+                <span>No conversation selected <small className="muted" style={{ fontWeight: 400, display: "block" }}>Conversation history will appear here</small></span>
+              </div>
+              <div className="thread">
+                <div className="qr">
+                  <button className="btn" type="button" disabled>10-4</button>
+                  <button className="btn" type="button" disabled>Call me</button>
+                  <button className="btn" type="button" disabled>Please send the POD photo</button>
+                </div>
+                <div className="reply">
+                  <input placeholder="Messaging is not connected" disabled />
+                  <button className="btn primary" type="button" disabled>Send</button>
+                </div>
+              </div>
             </div>
           </div>
         </aside>
