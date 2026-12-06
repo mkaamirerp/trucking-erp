@@ -27,12 +27,19 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
+# Application types = which application workflow/form an invite starts (one shared engine, one table, one token).
+# OWNER_OPERATOR is a workflow only (owner 2026-12-06): it is NOT an occupational role.
 APPLICATION_TYPES = frozenset(
-    {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER"}
+    {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER", "OWNER_OPERATOR"}
 )
-# Job roles (person_roles.role_code): the 8 application types + DIRECTOR (owner decision 2026-11-21; a job role only,
-# NOT an application type: nobody applies to be the owner).
-JOB_ROLE_CODES = APPLICATION_TYPES | frozenset({"DIRECTOR"})
+# Job roles (person_roles.role_code): the original 8 application types + DIRECTOR (owner decision 2026-11-21; a job
+# role only, NOT an application type: nobody applies to be the owner). Kept explicit so that adding an application
+# type never creates a job role.
+JOB_ROLE_CODES = frozenset(
+    {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER", "DIRECTOR"}
+)
+# Application types that exist but must not be sent to live applicants yet (their form is not built).
+APPLICATION_TYPES_INVITE_BLOCKED = frozenset({"OWNER_OPERATOR"})
 
 
 class PersonApplication(Base):

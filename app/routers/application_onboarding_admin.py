@@ -26,7 +26,12 @@ from app.models.person import (
     PEOPLE_STATUS_SUSPENDED,
     Person,
 )
-from app.models.person_application import APPLICATION_TYPES, PersonApplication
+from app.models.person_application import (
+    APPLICATION_TYPES,
+    APPLICATION_TYPES_INVITE_BLOCKED,
+    JOB_ROLE_CODES,
+    PersonApplication,
+)
 from app.models.tenant_auth import TenantUser
 from app.services.company_profile import get_company_profile_row
 from app.models.platform import OnboardingTokenLookup, PlatformTenant
@@ -262,6 +267,10 @@ class InviteLinkRequest(BaseModel):
             raise ValueError(
                 f"application_type must be one of: {', '.join(sorted(APPLICATION_TYPES))}"
             )
+        if val in APPLICATION_TYPES_INVITE_BLOCKED:
+            raise ValueError(
+                f"{val} invitations are not available yet: that application is not built. Applicants are not invited to an incomplete form."
+            )
         return val
 
 
@@ -369,8 +378,13 @@ async def create_invite_link(
     tenant_region = (company.address_region if company else None) or None
 
     application_type = body.application_type
-    # The picked type is the picked role. Nothing picked: no role (the form still has its own default).
-    requested_role_code = application_type if "application_type" in body.model_fields_set else None
+    # The picked type is the picked role, only when the type is also a job role (OWNER_OPERATOR is a workflow, not a
+    # role). Nothing picked: no role (the form still has its own default).
+    requested_role_code = (
+        application_type
+        if "application_type" in body.model_fields_set and application_type in JOB_ROLE_CODES
+        else None
+    )
 
     invite_intake: dict[str, object] = {
         "step": "dl_upload" if application_type == "DRIVER" else "common",

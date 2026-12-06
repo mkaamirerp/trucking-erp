@@ -46,8 +46,11 @@ function queueBucketFromLane(item: PersonApplicationListItem): QueueBucket {
   }
 }
 
+// Application type = which application workflow the invite starts (not an occupational role).
+// OWNER_OPERATOR sits right below DRIVER; it is shown but cannot be sent until its application is built.
 const APPLICATION_TYPES = [
   "DRIVER",
+  "OWNER_OPERATOR",
   "DISPATCHER",
   "HR",
   "MECHANIC",
@@ -713,12 +716,16 @@ export default function ApplicationOnboardingAdminListPage() {
                 >
                   {APPLICATION_TYPES.map((t) => (
                     <option key={t} value={t} disabled={t !== "DRIVER"}>
-                      {t === "DRIVER" ? t : `${t} — not available yet`}
+                      {t === "DRIVER"
+                        ? "DRIVER (Company Driver or Driver Inc.)"
+                        : t === "OWNER_OPERATOR"
+                          ? "OWNER-OPERATOR — not available yet"
+                          : `${t} — not available yet`}
                     </option>
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-[var(--trk-text-muted)]">
-                  Only driver onboarding is available. Other roles are disabled until their workflow is built.
+                  Only Driver onboarding is available. Owner-Operator and the other types are disabled until their application is built.
                 </p>
               </div>
               <div>
