@@ -397,8 +397,12 @@ def render_run_html(run: dict) -> str:
     """The pay run: draft warnings once at the top, then the people; opening one shows that person's statement."""
     warnings: list[str] = []
     for st in run["statements"]:
+        tolls = [x for x in st["blockers"] if x.startswith("Toll ") and "who pays tolls" in x]
+        if tolls:
+            warnings.append(f"{st['name']}: {len(tolls)} toll charge{'s' if len(tolls) != 1 else ''} not deducted, "
+                            "because who pays tolls was not recorded at hiring.")
         for text in st["blockers"]:
-            if text not in warnings:
+            if text not in warnings and text not in tolls:
                 warnings.append(text)
         if st["terms"]["worker_type"] == "OWNER_OPERATOR":
             hold = "Owner-operator payment is on hold until the company's receipt of the customer's payment is recorded."
