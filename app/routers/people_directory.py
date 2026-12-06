@@ -63,6 +63,7 @@ from app.services.person_compensation_setup import compensation_storage_availabl
 from app.services.person_credentials import (
     CREDENTIAL_PATCH_KEYS,
     LicenceRuleError,
+    country_from_licence_region,
     driving_authorization,
     record_temporary_licence,
     retire_temporary_licence,
@@ -721,11 +722,12 @@ async def disable_person(
 
 
 async def _replace_people_licence_image(
-    db: AsyncSession, *, tenant_id: int, tenant_slug: str, person_id: int, doc_type: str, staged_key: str,
-    actor_user_id: int | None,
+    db: AsyncSession, *, tenant_id: int, tenant_slug: str, person_id: int, doc_type: str, data: bytes,
+    ext: str, content_type: str, actor_user_id: int | None, saved_keys: list[str],
 ) -> int:
-    """Turn a staged image into the person's current CDL_FRONT/CDL_BACK document; the previous document and its files
-    are retired by the existing helper (kept as history, no longer current). Same transaction as the renewal."""
+    """Turn verified staged bytes into the person's current CDL_FRONT/CDL_BACK document; the previous document and its
+    files are retired by the existing helper (kept as history, no longer current). Same transaction as the renewal;
+    every durable file written is appended to ``saved_keys`` so a failure can remove the unreferenced copies."""
     from app.core.storage import get_durable_storage
     from app.models.people_document import REVIEW_STATUS_ACCEPTED, PeopleDocument
     from app.models.people_document_file import PeopleDocumentFile
@@ -739,17 +741,14 @@ async def _replace_people_licence_image(
                          status="ACTIVE", is_current=True, review_status=REVIEW_STATUS_ACCEPTED)
     db.add(doc)
     await db.flush()
-    backend = get_durable_storage()
-    data = backend.read_bytes(staged_key, "people_docs", tenant_slug)
-    stored = await backend.save_bytes(
+    stored = await get_durable_storage().save_bytes(
         tenant_slug, "people_docs", "person", f"{person_id}/doc/{int(doc.id)}", data,
-        filename_hint=f"{doc_type.lower()}{Path(staged_key).suffix or '.jpg'}",
-        content_type={".png": "image/png", ".webp": "image/webp"}.get(Path(staged_key).suffix.lower(), "image/jpeg"))
-    doc_file = PeopleDocumentFile(
+        filename_hint=f"{doc_type.lower()}{ext}", content_type=content_type)
+    saved_keys.append(stored.storage_key)
+    db.add(PeopleDocumentFile(
         people_document_id=int(doc.id), storage_key=stored.storage_key, original_filename=stored.original_filename,
         content_type=stored.content_type, file_size_bytes=stored.file_size_bytes, sha256=stored.sha256,
-        is_active=True, tenant_id=tenant_id)
-    db.add(doc_file)
+        is_active=True, tenant_id=tenant_id))
     await db.flush()
     mark_employee_driver_license_on_file_after_upload(doc, reviewed_by_user_id=actor_user_id)
     await promote_people_document_to_current_on_accept(
@@ -759,21 +758,46 @@ async def _replace_people_licence_image(
     return int(doc.id)
 
 
+async def _retire_licence_side_without_replacement(
+    db: AsyncSession, *, tenant_id: int, person_id: int, doc_type: str
+) -> list[int]:
+    """A renewal that supplies only one side must not leave the OLD licence's other side shown as part of the new
+    licence: the old document and its files are retired (history kept) and the side shows as missing until uploaded."""
+    from datetime import timezone as _tz
+
+    from sqlalchemy import update
+
+    from app.models.people_document import PeopleDocument
+    from app.models.people_document_file import PeopleDocumentFile
+
+    ids = list((await db.scalars(select(PeopleDocument.id).where(
+        PeopleDocument.tenant_id == tenant_id, PeopleDocument.person_id == person_id,
+        PeopleDocument.doc_type == doc_type, PeopleDocument.is_active.is_(True)))).all())
+    if not ids:
+        return []
+    now = datetime.now(_tz.utc)
+    await db.execute(update(PeopleDocument).where(PeopleDocument.id.in_(ids)).values(
+        is_current=False, is_active=False, deactivated_at=now, deactivated_reason="licence_replaced_side_not_provided"))
+    await db.execute(update(PeopleDocumentFile).where(PeopleDocumentFile.people_document_id.in_(ids)).values(
+        is_active=False, deactivated_at=now, deactivated_reason="licence_replaced_side_not_provided"))
+    return [int(i) for i in ids]
+
+
 class LicenceRenewalRequest(BaseModel):
-    """A NEW licence was issued/uploaded: the verified values replace the current licence. Not for fixing typos
-    (use PATCH /people/{id}, which edits the licence in place)."""
+    """A NEW licence was issued: the verified values replace the current licence and at least one new image replaces the
+    stored images. Not for fixing typos (use PATCH /people/{id}, which edits the licence in place)."""
 
     driver_license_number: str
     license_expiry: date
-    license_issue_date: Optional[date] = None
-    license_region: Optional[str] = None
+    license_issue_date: date
+    license_region: str
+    cdl_class: str
     license_issuing_country: Optional[str] = None
-    cdl_class: Optional[str] = None
     endorsements: Optional[str] = None
     restrictions: Optional[str] = None
     conditions: Optional[str] = None
-    staged_front_key: Optional[str] = None  # from POST /people/{id}/licence/renewal/read; replaces the stored images
-    staged_back_key: Optional[str] = None
+    staged_front_token: Optional[str] = None  # from POST /people/{id}/licence/renewal/read
+    staged_back_token: Optional[str] = None
 
 
 @router.post("/{person_id}/licence/renewal/read")
@@ -783,7 +807,7 @@ async def read_person_licence_images(
     tenant_slug: str = Depends(require_tenant_slug),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
-    back: UploadFile = File(...),
+    back: Optional[UploadFile] = File(None),
     front: Optional[UploadFile] = File(None),
 ):
     """Step 1 of a licence replacement: upload the new licence, run the existing DL parser, return the hydrated
@@ -793,18 +817,14 @@ async def read_person_licence_images(
     _require_admin(current_user)
     if not await db.scalar(select(Person.id).where(Person.tenant_id == tenant_id, Person.id == person_id)):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    files: dict[str, tuple[bytes, str] | None] = {}
+    data: dict[str, bytes | None] = {}
     for name, up in (("back", back), ("front", front)):
-        if up is None:
-            files[name] = None
-            continue
-        ctype = (up.content_type or "").lower()
-        data = await up.read(plr.MAX_IMAGE_BYTES + 1)
-        if ctype not in plr.ALLOWED_IMAGE_TYPES or not data or len(data) > plr.MAX_IMAGE_BYTES:
-            raise HTTPException(status_code=422, detail=f"The {name} image must be a JPEG, PNG or WebP under 12 MB.")
-        files[name] = (data, ctype)
-    return await plr.read_licence_images(
-        tenant_slug=tenant_slug, person_id=person_id, back=files["back"], front=files["front"])
+        data[name] = await up.read(plr.MAX_IMAGE_BYTES + 1) if up is not None else None
+    try:
+        return await plr.read_licence_images(
+            tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=person_id, back=data["back"], front=data["front"])
+    except plr.StagingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class TemporaryLicenceRequest(BaseModel):
@@ -841,11 +861,13 @@ async def record_person_temporary_licence(
     payload: TemporaryLicenceRequest,
     request: Request,
     tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Record a verified temporary licence (document uploaded first as people document type CDL_TEMPORARY).
-    The permanent licence is untouched. Audited as people_temporary_licence_recorded."""
+    """Record a verified temporary licence (document uploaded first as people document type CDL_TEMPORARY, with its
+    file). The permanent licence is untouched. Audited as people_temporary_licence_recorded with the exact evidence
+    file id and hash."""
     _require_admin(current_user)
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
@@ -854,7 +876,7 @@ async def record_person_temporary_licence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
     try:
         changed = await record_temporary_licence(
-            db, tenant_id=tenant_id, person_id=int(person.id),
+            db, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=int(person.id),
             licence={"number": payload.licence_number, "region": payload.issuing_region,
                      "country": payload.issuing_country, "issue_date": payload.issue_date,
                      "expiry_date": payload.expiry_date, "class_": payload.licence_class,
@@ -882,42 +904,96 @@ async def renew_person_licence(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Replace the current driving licence with a new one (the only path that retires a credential row).
-    Nothing else about the person changes. Audited as people_licence_renewed."""
+    """Replace the current driving licence with a new one: verified values AND the new image(s), together, in one
+    transaction. The only path that retires a credential row. Replaying the same renewal returns the current state and
+    changes nothing. Audited as people_licence_renewed (always, even when the visible values are unchanged)."""
+    from sqlalchemy import cast, String
+
+    from app.models.tenant_audit_event import AuditEvent
+    from app.services import people_licence_renewal as plr
+    from app.services.person_credentials import validate_cdl_fields
+
     _require_admin(current_user)
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
     )
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
-    from app.services import people_licence_renewal as plr
-
-    for key in (payload.staged_front_key, payload.staged_back_key):
-        if key is not None and not plr.staged_key_is_valid(tenant_slug, int(person.id), key):
-            raise HTTPException(status_code=422, detail="Unknown staged licence image; read the licence images again.")
-    patch = {k: v for k, v in payload.model_dump(exclude={"staged_front_key", "staged_back_key"}).items()}
+    pid = int(person.id)
+    tokens: dict[str, dict] = {}
     try:
-        changed = await upsert_credentials_from_people_patch(
-            db, tenant_id=tenant_id, person_id=int(person.id), patch=patch, renew=True
-        )
-    except LicenceRuleError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    await db.flush()
-    if payload.license_expiry >= date.today() and await retire_temporary_licence(
-        db, tenant_id=tenant_id, person_id=int(person.id)
-    ):
-        changed["temporary_licence_retired"] = {"before": True, "after": False}  # the permanent licence arrived
-    for doc_type, key in (("CDL_FRONT", payload.staged_front_key), ("CDL_BACK", payload.staged_back_key)):
-        if key:
-            new_doc_id = await _replace_people_licence_image(
-                db, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=int(person.id), doc_type=doc_type,
-                staged_key=key, actor_user_id=current_user.member_id)
-            changed[f"{doc_type.lower()}_image_replaced"] = {"before": None, "after": new_doc_id}
-    if changed:
+        for side, tok in (("front", payload.staged_front_token), ("back", payload.staged_back_token)):
+            if tok:
+                tokens[side] = plr.open_stage(tok, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=pid, side=side)
+    except plr.StagingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not tokens:
+        raise HTTPException(status_code=422, detail="A renewal is a new licence: read and attach at least one new licence image first.")
+    sessions = {t["s"] for t in tokens.values()}
+    if len(sessions) != 1:
+        raise HTTPException(status_code=422, detail="The front and back images come from different uploads; read them together.")
+    session = sessions.pop()
+    # Replay: this upload session was already consumed by a completed renewal -> same answer, nothing written.
+    replay = await db.scalar(select(AuditEvent.id).where(
+        AuditEvent.tenant_id == tenant_id, AuditEvent.entity_type == "person", AuditEvent.entity_id == str(pid),
+        AuditEvent.action == "people_licence_renewed",
+        cast(AuditEvent.changed_fields["licence_renewal_session"]["after"], String) == f'"{session}"').limit(1))
+    if replay is not None:
+        detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
+
+    fields = {"driver_license_number": payload.driver_license_number, "license_region": payload.license_region,
+              "license_issuing_country": payload.license_issuing_country, "license_issue_date": payload.license_issue_date,
+              "license_expiry": payload.license_expiry, "cdl_class": payload.cdl_class,
+              "endorsements": payload.endorsements, "restrictions": payload.restrictions, "conditions": payload.conditions}
+    problems = validate_cdl_fields({**fields, "license_issuing_country": payload.license_issuing_country
+                                    or country_from_licence_region(payload.license_region)})
+    if problems:
+        raise HTTPException(status_code=422, detail=" ".join(p.message for p in problems))
+    try:
+        blobs = {side: plr.load_staged(t, tenant_slug) for side, t in tokens.items()}
+        formats = {side: plr.validate_image_bytes(b) for side, b in blobs.items()}
+    except plr.StagingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    saved_keys: list[str] = []
+    try:
+        try:
+            changed = await upsert_credentials_from_people_patch(
+                db, tenant_id=tenant_id, person_id=pid, patch=fields, renew=True)
+        except LicenceRuleError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        await db.flush()
+        for side, data in blobs.items():
+            doc_type = "CDL_FRONT" if side == "front" else "CDL_BACK"
+            ctype, ext = formats[side]
+            new_doc = await _replace_people_licence_image(
+                db, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=pid, doc_type=doc_type, data=data,
+                ext=ext, content_type=ctype, actor_user_id=current_user.member_id, saved_keys=saved_keys)
+            changed[f"{doc_type.lower()}_image_replaced"] = {
+                "before": None, "after": {"document_id": new_doc, "sha256": tokens[side]["h"]}}
+        for side in plr.SIDES:
+            if side not in tokens:
+                retired = await _retire_licence_side_without_replacement(
+                    db, tenant_id=tenant_id, person_id=pid, doc_type="CDL_FRONT" if side == "front" else "CDL_BACK")
+                if retired:
+                    changed[f"cdl_{side}_image_retired_not_replaced"] = {"before": retired, "after": None}
+        # The temporary authorization is retired only when the replacement permanent licence itself satisfies the
+        # authorization requirements (complete, issued, not expired, with its new image evidence), not merely because
+        # its expiry lies in the future.
+        auth_after = await driving_authorization(db, tenant_id=tenant_id, person_id=pid)
+        if auth_after.source == "permanent" and await retire_temporary_licence(db, tenant_id=tenant_id, person_id=pid):
+            changed["temporary_licence_retired"] = {"before": True, "after": False}
+        changed["licence_renewal_session"] = {"before": None, "after": session}
         await _commit_people_maintenance(
-            db, tenant_id=tenant_id, person_id=int(person.id), actor_user_id=current_user.member_id,
+            db, tenant_id=tenant_id, person_id=pid, actor_user_id=current_user.member_id,
             changed=changed, request=request, action="people_licence_renewed",
         )
+    except BaseException:
+        await db.rollback()
+        plr.discard_staged(tenant_slug, saved_keys)  # copies that no committed row references
+        raise
+    plr.discard_staged(tenant_slug, [t["k"] for t in tokens.values()])  # staged files are consumed
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
     return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])

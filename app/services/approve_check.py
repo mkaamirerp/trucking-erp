@@ -30,38 +30,33 @@ def _item(code: str, field: str, level: str, message: str) -> ApproveCheckItem:
 
 
 def _licence_date_items(intake: dict, app: PersonApplication) -> list[ApproveCheckItem]:
-    """Driving applications: licence dates must be real dates, issued before they expire and not issued in the future.
-    HR corrects them in the review corrections before approving; the submitted snapshot is never rewritten."""
+    """Driving applications: the licence must not contradict itself (invalid or future dates, issue after expiry,
+    country that does not match the region, unknown country). Same shared validation as People corrections, renewal
+    and driving authorization; only HARD problems refuse the approval (an incomplete or expired licence does not
+    prevent hiring, driving work is gated separately). HR corrects through the review corrections; the submitted
+    snapshot is never rewritten."""
     from app.models.person_application import DRIVING_APPLICATION_TYPES
+    from app.services.person_credentials import validate_cdl_fields
 
     if (app.application_type or "DRIVER") not in DRIVING_APPLICATION_TYPES:
         return []
-    out: list[ApproveCheckItem] = []
-    parsed: dict[str, date | None] = {}
-    for key, label in (("license_issue_date", "issue date"), ("license_expiry", "expiry date")):
-        raw = (intake_payload_scalar(intake, key) or "").strip()
-        if not raw:
-            parsed[key] = None
-            continue
-        try:
-            parsed[key] = date.fromisoformat(raw[:10])
-        except ValueError:
-            parsed[key] = None
-            out.append(_item(f"license_date_invalid:{key}", key, MUST_FIX, f"The licence {label} is not a valid date."))
-    issue, expiry = parsed["license_issue_date"], parsed["license_expiry"]
-    if issue and issue > date.today():
-        out.append(_item("license_issue_in_future", "license_issue_date", MUST_FIX, "The licence issue date is in the future."))
-    if issue and expiry and issue > expiry:
-        out.append(_item("license_issue_after_expiry", "license_issue_date", MUST_FIX,
-                         "The licence issue date is after its expiry date (they may be swapped)."))
-    from app.services.person_credentials import country_from_licence_region, normalise_country
 
-    by_region = country_from_licence_region((intake_payload_scalar(intake, "license_region") or intake_payload_scalar(intake, "license_state") or "").strip())
-    given = normalise_country((intake_payload_scalar(intake, "license_issuing_country") or intake_payload_scalar(intake, "issuing_country") or "").strip())
-    if by_region and given and by_region != given:
-        out.append(_item("license_country_region_conflict", "license_issuing_country", MUST_FIX,
-                         "The licence issuing country does not match its region. Correct one of them."))
-    return out
+    def v(*keys: str) -> str:
+        for k in keys:
+            t = (intake_payload_scalar(intake, k) or "").strip()
+            if t:
+                return t
+        return ""
+
+    fields = {
+        "driver_license_number": v("driver_license_number", "license_number"),
+        "license_region": v("license_region", "license_state"),
+        "license_issuing_country": v("license_issuing_country", "issuing_country"),
+        "license_issue_date": v("license_issue_date"),
+        "license_expiry": v("license_expiry"),
+        "cdl_class": v("cdl_class", "license_class"),
+    }
+    return [_item(p.code, p.field, MUST_FIX, p.message) for p in validate_cdl_fields(fields) if p.hard]
 
 
 async def run_approve_check(

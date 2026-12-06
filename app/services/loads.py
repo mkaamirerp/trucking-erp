@@ -499,6 +499,17 @@ async def _ensure_unique_load_number(db: AsyncSession, tenant_id: int, load_numb
         )
 
 
+async def _require_assignable_driver(db: AsyncSession, tenant_id: int, person_id: int | None) -> None:
+    """Putting a Person on a Load as its driver is driving work: the same shared authorization as Trip assignment."""
+    if person_id is None:
+        return
+    from app.services.trips import DRIVER_NOT_ASSIGNABLE, person_assignment_block_reason
+
+    reason = await person_assignment_block_reason(db, tenant_id, int(person_id))
+    if reason:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"detail": reason, "code": DRIVER_NOT_ASSIGNABLE})
+
+
 def _load_data_from_payload(payload: LoadCreate | LoadUpdate) -> dict:
     """Exclude stops from data passed to Load model. Map API ``references`` → ORM ``operational_references``."""
     if isinstance(payload, LoadCreate):
@@ -564,6 +575,7 @@ async def _insert_commercial_load_uncommitted(
     await _ensure_unique_load_number(db, tenant_id, load_number)
 
     data = _load_data_from_payload(payload)
+    await _require_assignable_driver(db, tenant_id, data.get("person_id"))
     data["load_number"] = load_number
     data["status"] = "ready" if insert_as_ready else "draft"
 
@@ -1347,6 +1359,8 @@ async def update_load(
     old_person_id = load.person_id
     old_customs_broker_id = load.customs_broker_id
     data = _load_data_from_payload(payload)
+    if data.get("person_id") is not None and data.get("person_id") != old_person_id:
+        await _require_assignable_driver(db, tenant_id, data["person_id"])  # unchanged driver is not re-judged here
     if "customer_rate" in data:
         if data["customer_rate"] is None:
             raise _customer_rate_error(

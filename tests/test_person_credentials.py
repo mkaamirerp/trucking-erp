@@ -237,7 +237,7 @@ async def test_apply_credentials_from_intake(tenant_session: AsyncSession, demo_
         (None, "ZZ", None, None),   # unknown region: never guessed
         (None, None, None, None),   # no region: nothing to derive from
         ("US", "ON", None, "CONFLICT"),   # conflicting country and region are refused, never overwritten
-        ("Canada", "ON", None, "Canada"),   # a recognised spelling is kept as stored
+        ("Canada", "ON", None, "CA"),   # recognised spellings are stored as the one canonical code
         (None, "ON", "US", "CONFLICT"),   # explicit country that contradicts the region is refused
     ],
 )

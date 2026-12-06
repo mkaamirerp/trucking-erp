@@ -2324,6 +2324,16 @@ async def start_trip_execution_from_signal(
     src = _validate_execution_signal_source(signal_source)
     accepted_at = signal_at or datetime.now(timezone.utc)
 
+    # Licence may have expired between assignment and execution. Starting is gated; an in-progress trip carrying
+    # freight is never cancelled or unassigned by this check (it only runs for the assigned -> in_progress move).
+    if trip.status != TRIP_CONTAINER_STATUS_IN_PROGRESS and trip.person_id is not None:
+        reason = await person_assignment_block_reason(db, tenant_id, int(trip.person_id))
+        if reason:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"detail": reason, "code": DRIVER_NOT_ASSIGNABLE},
+            )
+
     # Idempotency: already in_progress returns current detail without duplicate audit row.
     if trip.status == TRIP_CONTAINER_STATUS_IN_PROGRESS:
         detail = await get_trip_detail(db, tenant_id, trip_id)

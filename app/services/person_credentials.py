@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from datetime import date, datetime, timezone
 from typing import Any
 
@@ -67,6 +68,89 @@ def normalise_country(value: str | None) -> str | None:
 
 class LicenceRuleError(ValueError):
     """A licence value breaks a shared credential rule; the message is safe to show to staff."""
+
+
+def canonical_country(value: str | None) -> str | None:
+    """One canonical issuing-country code: CA/CAN/Canada give CA, US/USA/United States give US, any other two-letter
+    code is kept upper-case; anything else is not a country code (None)."""
+    text = (value or "").strip()
+    if not text:
+        return None
+    known = normalise_country(text)
+    if known:
+        return known
+    return text.upper() if re.fullmatch(r"[A-Za-z]{2}", text) else None
+
+
+@dataclass(frozen=True)
+class LicenceProblem:
+    code: str
+    field: str
+    message: str
+    hard: bool  # hard = the recorded values contradict each other or the calendar; soft = something is missing
+
+
+def _as_date(value: Any) -> tuple[date | None, bool]:
+    """(date, ok): ok is False when a value was given but is not a real date."""
+    if value in (None, ""):
+        return None, True
+    if isinstance(value, datetime):
+        return value.date(), True
+    if isinstance(value, date):
+        return value, True
+    try:
+        return date.fromisoformat(str(value).strip()[:10]), True
+    except ValueError:
+        return None, False
+
+
+def validate_cdl_fields(fields: dict[str, Any], today: date | None = None) -> list[LicenceProblem]:
+    """THE licence validation, used by Onboarding approval, People corrections, renewal and driving authorization.
+    ``fields`` uses the API keys (driver_license_number, license_region, license_issuing_country, license_issue_date,
+    license_expiry, cdl_class). Hard problems are contradictions; soft problems are missing required information.
+    Class, restrictions and conditions are only checked for presence/consistency here: which class a given truck needs,
+    and what a restriction forbids, is a policy that has not been defined (see Onboarding MASTER 7.10)."""
+    today = today or date.today()
+    out: list[LicenceProblem] = []
+    if not _clean_text(fields.get("driver_license_number")):
+        out.append(LicenceProblem("license_number_missing", "driver_license_number", "The licence number is missing.", False))
+    region = _clean_text(fields.get("license_region"))
+    if not region:
+        out.append(LicenceProblem("license_region_missing", "license_region", "The issuing jurisdiction is missing.", False))
+    given = _clean_text(fields.get("license_issuing_country"))
+    country = canonical_country(given)
+    if given and country is None:
+        out.append(LicenceProblem("license_country_invalid", "license_issuing_country",
+                                  f"'{given}' is not a recognised country code.", True))
+    by_region = country_from_licence_region(region)
+    if by_region and country and by_region != country:
+        out.append(LicenceProblem("license_country_region_conflict", "license_issuing_country",
+                                  f"Issuing country {given} does not match region {region} ({by_region}). Correct one of them.", True))
+    if not given and not by_region:
+        out.append(LicenceProblem("license_country_missing", "license_issuing_country", "The issuing country is missing.", False))
+    issue, issue_ok = _as_date(fields.get("license_issue_date"))
+    expiry, expiry_ok = _as_date(fields.get("license_expiry"))
+    if not issue_ok:
+        out.append(LicenceProblem("license_date_invalid:license_issue_date", "license_issue_date", "The licence issue date is not a valid date.", True))
+    if not expiry_ok:
+        out.append(LicenceProblem("license_date_invalid:license_expiry", "license_expiry", "The licence expiry date is not a valid date.", True))
+    if issue_ok and issue is None:
+        out.append(LicenceProblem("license_issue_date_missing", "license_issue_date", "The licence issue date is missing.", False))
+    if expiry_ok and expiry is None:
+        out.append(LicenceProblem("license_expiry_missing", "license_expiry", "The licence expiry date is missing.", False))
+    if issue and issue > today:
+        out.append(LicenceProblem("license_issue_in_future", "license_issue_date", "The licence issue date is in the future.", True))
+    if issue and expiry and issue > expiry:
+        out.append(LicenceProblem("license_issue_after_expiry", "license_issue_date",
+                                  "The licence issue date is after its expiry date (they may be swapped).", True))
+    if not _clean_text(fields.get("cdl_class")):
+        out.append(LicenceProblem("license_class_missing", "cdl_class", "The licence class is missing.", False))
+    return out
+
+
+def cdl_state_for_validation(cred: "PersonCredential") -> dict[str, Any]:
+    return {"driver_license_number": cred.number, "license_region": cred.region, "license_issuing_country": cred.country,
+            "license_issue_date": cred.issue_date, "license_expiry": cred.expiry_date, "cdl_class": cred.class_}
 
 
 def _clean_text(value: Any) -> str | None:
@@ -161,11 +245,20 @@ async def batch_current_cdl_for_people(
     return {int(row.person_id): row for row in result.all()}
 
 
+def _canonical_country_or_raise(value: str | None) -> str | None:
+    if value is None:
+        return None
+    c = canonical_country(value)
+    if c is None:
+        raise LicenceRuleError(f"'{value}' is not a recognised country code.")
+    return c
+
+
 def _cdl_payload_from_api(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "number": _clean_text(data.get("driver_license_number")),
         "region": _clean_text(data.get("license_region")),
-        "country": _clean_text(data.get("license_issuing_country")),
+        "country": _canonical_country_or_raise(_clean_text(data.get("license_issuing_country"))),
         "issue_date": data.get("license_issue_date"),
         "expiry_date": data.get("license_expiry"),
         "class_": _clean_text(data.get("cdl_class")),
@@ -400,7 +493,9 @@ async def upsert_credentials_from_people_patch(
             derived = country_from_licence_region(_clean_text(merged.get("license_region")))
             if derived:
                 merged["license_issuing_country"] = derived
-        _require_country_matches_region(merged)
+        hard = [p for p in validate_cdl_fields(merged) if p.hard]
+        if hard:
+            raise LicenceRuleError(" ".join(p.message for p in hard))
         if renew and not (_clean_text(merged.get("driver_license_number")) and merged.get("license_expiry")):
             raise LicenceRuleError("A renewed licence needs its number and expiry date.")
         await _upsert_cdl(
@@ -508,7 +603,12 @@ AUTH_VALID = "valid"                    # current permanent licence, not expired
 AUTH_VALID_TEMPORARY = "valid_temporary"  # permanent expired/absent, verified temporary licence in its validity period
 AUTH_EXPIRED = "expired"                # permanent licence expired, no valid temporary authorization
 AUTH_MISSING = "missing"                # no licence on file
-AUTH_INCOMPLETE = "incomplete"          # licence on file without an expiry date: cannot be shown to be valid
+AUTH_INCOMPLETE = "incomplete"          # licence on file is incomplete/inconsistent/unverified: never valid
+
+
+# Policy NOT enforced anywhere yet (no owner-approved rule exists): which licence class a given unit needs, what a
+# restriction or condition forbids, and jurisdiction-specific driving rules. Reported with every authorization result.
+POLICY_NOT_ENFORCED = ("licence_class_vs_equipment", "restrictions_and_conditions", "jurisdiction_specific_rules")
 
 
 @dataclass(frozen=True)
@@ -518,61 +618,135 @@ class DrivingAuthorization:
     source: str | None            # "permanent" | "temporary" | None
     valid_until: date | None
     reason: str | None            # shown to staff when not authorized
+    problems: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {"status": self.status, "authorized": self.authorized, "source": self.source,
-                "valid_until": self.valid_until.isoformat() if self.valid_until else None, "reason": self.reason}
+                "valid_until": self.valid_until.isoformat() if self.valid_until else None, "reason": self.reason,
+                "problems": list(self.problems), "policy_not_enforced": list(POLICY_NOT_ENFORCED)}
+
+
+def permanent_licence_problems(cred: PersonCredential | None, evidence_ok: bool, today: date) -> list[str]:
+    """Why a permanent licence is not a complete, verifiable credential (empty list = complete). Expiry is judged
+    separately, so an expired but otherwise complete licence is reported as expired, not incomplete."""
+    if cred is None:
+        return []
+    msgs = [p.message for p in validate_cdl_fields(cdl_state_for_validation(cred), today)]
+    if not evidence_ok:
+        msgs.append("There is no accepted licence image on file.")
+    return msgs
+
+
+def temporary_licence_problems(cred: PersonCredential | None, evidence_ok: bool, today: date) -> list[str]:
+    if cred is None:
+        return []
+    msgs: list[str] = []
+    if not _clean_text(cred.number):
+        msgs.append("The temporary licence number is missing.")
+    if not _clean_text(cred.region):
+        msgs.append("The temporary licence jurisdiction is missing.")
+    if cred.issue_date is None or cred.expiry_date is None:
+        msgs.append("The temporary licence needs its issue and expiry dates.")
+    else:
+        if cred.issue_date > today:
+            msgs.append("The temporary licence is not valid yet.")
+        if cred.issue_date > cred.expiry_date:
+            msgs.append("The temporary licence issue date is after its expiry date.")
+    if cred.verified_at is None or cred.verified_by_user_id is None:
+        msgs.append("The temporary licence has not been verified.")
+    if not evidence_ok:
+        msgs.append("The temporary licence document is missing or has no stored file.")
+    return msgs
 
 
 def evaluate_driving_authorization(
-    permanent: PersonCredential | None, temporary: PersonCredential | None, today: date
+    permanent: PersonCredential | None,
+    temporary: PersonCredential | None,
+    today: date,
+    *,
+    permanent_evidence_ok: bool = True,
+    temporary_evidence_ok: bool = True,
 ) -> DrivingAuthorization:
-    """Pure rule. A temporary licence counts only when verified, issued, not expired; an expired permanent one never
-    counts by itself."""
-    if permanent is not None and permanent.expiry_date is not None and permanent.expiry_date >= today:
+    """Pure rule (general validity of the person's licence, not a particular assignment). A permanent licence counts
+    only when COMPLETE (number, jurisdiction, country, dates, class, accepted image) and not expired; an incomplete
+    credential is never valid because its expiry lies in the future. A temporary licence counts only when verified,
+    evidenced and inside its validity period."""
+    perm_problems = permanent_licence_problems(permanent, permanent_evidence_ok, today)
+    if permanent is not None and not perm_problems and permanent.expiry_date is not None and permanent.expiry_date >= today:
         return DrivingAuthorization(AUTH_VALID, True, "permanent", permanent.expiry_date, None)
-    temp_ok = (
-        temporary is not None
-        and temporary.verified_at is not None
-        and temporary.expiry_date is not None
-        and temporary.expiry_date >= today
-        and (temporary.issue_date is None or temporary.issue_date <= today)
-    )
-    if temp_ok:
+    temp_problems = temporary_licence_problems(temporary, temporary_evidence_ok, today)
+    if temporary is not None and not temp_problems and temporary.expiry_date >= today:
         return DrivingAuthorization(AUTH_VALID_TEMPORARY, True, "temporary", temporary.expiry_date, None)
     if permanent is None and temporary is None:
         return DrivingAuthorization(AUTH_MISSING, False, None, None, "No driving licence on file")
-    if permanent is not None and permanent.expiry_date is None:
-        return DrivingAuthorization(AUTH_INCOMPLETE, False, None, None, "The driving licence has no expiry date")
+    if permanent is not None and perm_problems:
+        return DrivingAuthorization(AUTH_INCOMPLETE, False, None, None,
+                                    "The driving licence record is incomplete or inconsistent: " + " ".join(perm_problems),
+                                    tuple(perm_problems))
     if permanent is not None:
+        extra = ""
+        if temporary is not None:
+            extra = "; the temporary licence is not valid: " + " ".join(temp_problems or ["it has expired"])
         return DrivingAuthorization(AUTH_EXPIRED, False, None, permanent.expiry_date,
-                                    f"Driving licence expired on {permanent.expiry_date.isoformat()}"
-                                    + ("; temporary licence is not valid or not verified" if temporary is not None else ""))
+                                    f"Driving licence expired on {permanent.expiry_date.isoformat()}" + extra, tuple(temp_problems))
     return DrivingAuthorization(AUTH_EXPIRED, False, None, temporary.expiry_date if temporary else None,
-                                "Temporary licence is not valid or not verified")
+                                "The temporary licence is not valid: " + " ".join(temp_problems or ["it has expired"]),
+                                tuple(temp_problems))
+
+
+async def _document_has_stored_file(db: AsyncSession, tenant_id: int, person_id: int, doc_types: tuple[str, ...],
+                                    *, document_id: int | None = None, current_only: bool = True) -> bool:
+    """True when the person has an active, accepted document of these types with an active stored file row."""
+    from app.models.people_document import REVIEW_STATUS_ACCEPTED, PeopleDocument
+    from app.models.people_document_file import PeopleDocumentFile
+
+    q = (select(PeopleDocumentFile.id)
+         .join(PeopleDocument, PeopleDocument.id == PeopleDocumentFile.people_document_id)
+         .where(PeopleDocument.tenant_id == tenant_id, PeopleDocument.person_id == person_id,
+                PeopleDocumentFile.tenant_id == tenant_id,
+                PeopleDocument.doc_type.in_(doc_types), PeopleDocument.is_active.is_(True),
+                PeopleDocument.status == "ACTIVE", PeopleDocument.review_status != "REJECTED",
+                PeopleDocumentFile.is_active.is_(True), PeopleDocumentFile.sha256.is_not(None)).limit(1))
+    if current_only:
+        q = q.where(PeopleDocument.is_current.is_(True), PeopleDocument.review_status == REVIEW_STATUS_ACCEPTED)
+    if document_id is not None:
+        q = q.where(PeopleDocument.id == document_id)
+    return (await db.scalar(q)) is not None
 
 
 async def driving_authorization(
     db: AsyncSession, *, tenant_id: int, person_id: int, today: date | None = None
 ) -> DrivingAuthorization:
+    """The one authoritative driving-authorization answer, derived from person_credentials and the licence documents
+    on every call; nothing is stored. People, Dispatch and future Safety all call this."""
     permanent = await current_credential(db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL)
     temporary = await current_credential(
         db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
-    return evaluate_driving_authorization(permanent, temporary, today or date.today())
+    perm_ev = permanent is not None and await _document_has_stored_file(
+        db, tenant_id, person_id, ("CDL_FRONT", "CDL_BACK"))
+    temp_ev = temporary is not None and temporary.evidence_document_id is not None and await _document_has_stored_file(
+        db, tenant_id, person_id, ("CDL_TEMPORARY",), document_id=int(temporary.evidence_document_id), current_only=False)
+    return evaluate_driving_authorization(
+        permanent, temporary, today or date.today(), permanent_evidence_ok=perm_ev, temporary_evidence_ok=temp_ev)
 
 
 async def record_temporary_licence(
     db: AsyncSession,
     *,
     tenant_id: int,
+    tenant_slug: str,
     person_id: int,
     licence: dict[str, Any],
     verified_by_user_id: int,
     evidence_document_id: int,
 ) -> dict[str, dict[str, Any]]:
-    """Save a verified temporary licence. One current row per person: the same licence number is corrected in place; a
-    different number replaces it (the old row is kept, not current). Returns the audit before/after pairs."""
+    """Save a verified temporary licence. The evidence must be a CDL_TEMPORARY document of THIS person and tenant that
+    is active, not rejected, and has an active stored file that really exists; the exact file (id and SHA-256) is
+    recorded in the audit trail. One current row per person: the same number is corrected in place, a different number
+    replaces it (old row kept, not current)."""
+    from app.core.storage import get_durable_storage
     from app.models.people_document import PeopleDocument
+    from app.models.people_document_file import PeopleDocumentFile
 
     number = _clean_text(licence.get("number"))
     region = _clean_text(licence.get("region"))
@@ -581,9 +755,8 @@ async def record_temporary_licence(
         raise LicenceRuleError("A temporary licence needs its number, issuing jurisdiction, issue date and expiry date.")
     if expiry < issue:
         raise LicenceRuleError("The temporary licence expires before it was issued.")
-    country = _clean_text(licence.get("country")) or country_from_licence_region(region)
-    probe = {"license_region": region, "license_issuing_country": country}
-    _require_country_matches_region(probe)
+    country = _canonical_country_or_raise(_clean_text(licence.get("country"))) or country_from_licence_region(region)
+    _require_country_matches_region({"license_region": region, "license_issuing_country": country})
     if not country:
         raise LicenceRuleError("The issuing country could not be determined; enter it.")
     doc = await db.scalar(select(PeopleDocument).where(
@@ -591,6 +764,13 @@ async def record_temporary_licence(
         PeopleDocument.person_id == person_id))
     if doc is None or str(doc.doc_type) != "CDL_TEMPORARY":
         raise LicenceRuleError("Upload the temporary licence document (type CDL_TEMPORARY) for this person first.")
+    if not doc.is_active or str(doc.status) != "ACTIVE" or str(doc.review_status) == "REJECTED":
+        raise LicenceRuleError("The temporary licence document is not active.")
+    file_row = await db.scalar(select(PeopleDocumentFile).where(
+        PeopleDocumentFile.people_document_id == int(doc.id), PeopleDocumentFile.tenant_id == tenant_id,
+        PeopleDocumentFile.is_active.is_(True)).order_by(PeopleDocumentFile.id.desc()).limit(1))
+    if file_row is None or not file_row.sha256 or not get_durable_storage().exists(file_row.storage_key, "people_docs", tenant_slug):
+        raise LicenceRuleError("The temporary licence document has no stored file. Upload the document image first.")
     current = await current_credential(
         db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
     fields = {
@@ -616,13 +796,17 @@ async def record_temporary_licence(
         db.add(row)
         changed["temporary_licence_number"] = {"before": None, "after": number}
     row.verified_by_user_id, row.verified_at, row.evidence_document_id = int(verified_by_user_id), now, int(evidence_document_id)
-    changed["temporary_licence_verified"] = {"before": None, "after": {"by": int(verified_by_user_id), "document_id": int(evidence_document_id)}}
+    # Audit is the immutable record of exactly which evidence version was verified (document, file id, SHA-256).
+    changed["temporary_licence_verified"] = {"before": None, "after": {
+        "by": int(verified_by_user_id), "at": now.isoformat(), "document_id": int(doc.id),
+        "file_id": int(file_row.id), "file_sha256": file_row.sha256}}
     await db.flush()
     return changed
 
 
 async def retire_temporary_licence(db: AsyncSession, *, tenant_id: int, person_id: int) -> bool:
-    """Called when a new permanent licence is recorded: the temporary authorization is no longer needed (row kept)."""
+    """Called when a new permanent licence that satisfies the authorization requirements is recorded: the temporary
+    authorization is no longer needed (row kept as history)."""
     cur = await current_credential(
         db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
     if cur is None:

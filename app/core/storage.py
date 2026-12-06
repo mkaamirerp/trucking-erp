@@ -164,6 +164,10 @@ class StorageBackend(ABC):
     ) -> None:
         ...
 
+    def list_keys(self, prefix: str) -> list[str]:
+        """Storage keys under a key prefix that contains '/' (used for controlled staging cleanup)."""
+        raise NotImplementedError
+
     def resolve_path(
         self,
         storage_key: str,
@@ -312,6 +316,14 @@ class LocalStorageBackend(StorageBackend):
         except StorageKeyError:
             return False
         return path.is_file()
+
+    def list_keys(self, prefix: str) -> list[str]:
+        _assert_safe_storage_key(prefix)
+        root = self._storage_root()
+        base = _path_inside(root, root / prefix.rstrip("/"))
+        if not base.is_dir():
+            return []
+        return sorted(str(p.relative_to(root)) for p in base.rglob("*") if p.is_file())
 
     def delete(
         self,
@@ -462,6 +474,24 @@ class S3StorageBackend(StorageBackend):
             return True
         except Exception:
             return False
+
+    def list_keys(self, prefix: str) -> list[str]:
+        _assert_safe_storage_key(prefix)
+        full = self._full_key(prefix.rstrip("/") + "/", None, None)
+        strip = f"{self._prefix}/" if self._prefix else ""
+        keys: list[str] = []
+        token = None
+        while True:
+            kw = {"Bucket": self._bucket, "Prefix": full}
+            if token:
+                kw["ContinuationToken"] = token
+            resp = self._client.list_objects_v2(**kw)
+            for o in resp.get("Contents", []):
+                k = o["Key"]
+                keys.append(k[len(strip):] if strip and k.startswith(strip) else k)
+            if not resp.get("IsTruncated"):
+                return sorted(keys)
+            token = resp.get("NextContinuationToken")
 
     def delete(
         self,
