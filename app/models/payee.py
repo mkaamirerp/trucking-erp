@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 import sqlalchemy as _sa
+import sqlalchemy.dialects.postgresql  # noqa: F401
 from sqlalchemy import (
     BigInteger,
     Boolean,
@@ -64,6 +65,8 @@ class Payee(Base):
     carrier_mc_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     carrier_dot_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     incorporation_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    business_number: Mapped[str | None] = mapped_column(Text, nullable=True)
+    hst_number: Mapped[str | None] = mapped_column(Text, nullable=True)
     tax_id_last4: Mapped[str | None] = mapped_column(CHAR(length=4), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -84,6 +87,7 @@ class CompensationProfile(Base):
         _sa.CheckConstraint("((cpm_loaded IS NULL) OR (cpm_loaded > (0)::numeric))", name="ck_compensation_profiles_cpm_loaded_positive"),
         _sa.CheckConstraint("((effective_to IS NULL) OR (effective_to >= effective_from))", name="ck_compensation_profiles_effective_range"),
         _sa.CheckConstraint("((percent_rate IS NULL) OR ((percent_rate > (0)::numeric) AND (percent_rate <= (1)::numeric)))", name="ck_compensation_profiles_percent_rate_fraction"),
+        _sa.CheckConstraint("currency IN ('CAD', 'USD')", name="ck_compensation_profiles_currency_iso"),
         _sa.CheckConstraint("((cpm_empty IS NULL) OR (cpm_empty >= (0)::numeric))", name="ck_compensation_profiles_cpm_empty_nonnegative"),
     )
 
@@ -102,6 +106,10 @@ class CompensationProfile(Base):
         SAEnum(GrossCalcType, name="gross_calc_type", native_enum=True), nullable=False
     )
 
+    # What was agreed on the hiring compensation step beyond the calculation fields (not read by Payroll yet).
+    agreed_terms: Mapped[dict | None] = mapped_column(_sa.dialects.postgresql.JSONB(none_as_null=True), nullable=True)
+    #: ISO pay currency of the rates below; None on agreements made before it was recorded.
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     percent_rate: Mapped[Decimal | None] = mapped_column(Numeric(6, 4), nullable=True)
     cpm_loaded: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)
     cpm_empty: Mapped[Decimal | None] = mapped_column(Numeric(8, 4), nullable=True)

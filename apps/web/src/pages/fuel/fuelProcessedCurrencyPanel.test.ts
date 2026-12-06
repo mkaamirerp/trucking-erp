@@ -27,7 +27,7 @@ describe("fuelProcessedCurrencyPanel", () => {
 
   it("falls back to card rows when canonical list is empty", () => {
     const currencyLines = [{ currency: "USD", total_amount: "10", discount_amount: null }];
-    const rows = [{ cur: "US" } as FuelBvdRow];
+    const rows = [{ cur: "USD" } as FuelBvdRow];
     expect(countFuelTransactionsByCurrency(currencyLines, [], rows)).toEqual({ USD: 1 });
   });
 });

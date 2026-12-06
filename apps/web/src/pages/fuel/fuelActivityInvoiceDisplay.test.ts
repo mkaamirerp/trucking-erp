@@ -37,7 +37,8 @@ function goldenCompletedBasic(): FuelBvdCompletedBasic {
     due_date: String(header.due_date),
     invoice_disc_amt: "0.00",
     total_amount: "3,421.01",
-    currency: String(grand.cur),
+    // The golden file holds the printed token (CN); the API sends ISO.
+    currency: grand.cur === "CN" ? "CAD" : String(grand.cur),
     unit_count: 2,
     unit_numbers: ["1100", "1104"],
     categories: [],
@@ -48,12 +49,12 @@ function goldenCompletedBasic(): FuelBvdCompletedBasic {
 describe("fuelActivityInvoiceDisplay (972201)", () => {
   const row = goldenCompletedBasic();
 
-  it("shows CN amount in CAD and known-zero USD while preserving source currency", () => {
-    expect(row.currency).toBe("CN");
+  it("shows the CAD amount and known-zero USD", () => {
+    expect(row.currency).toBe("CAD");
     expect(fuelActivitySourceMoneyBucket(row.currency)).toBe("cad");
     expect(formatFuelActivityCadTotal(row)).toBe("3,421.01");
     expect(formatFuelActivityUsdTotal(row)).toBe("0.00");
-    expect(formatFuelActivityInvoiceTotal(row)).toBe("3,421.01 CN");
+    expect(formatFuelActivityInvoiceTotal(row)).toBe("3,421.01 CAD");
   });
 
   it("formats period from header start/end (same month)", () => {
@@ -100,9 +101,7 @@ describe("fuelActivityInvoiceDisplay (972201)", () => {
 
 describe("fuelActivitySourceMoneyBucket", () => {
   it("maps provider codes to display buckets only", () => {
-    expect(fuelActivitySourceMoneyBucket("US")).toBe("usd");
     expect(fuelActivitySourceMoneyBucket("USD")).toBe("usd");
-    expect(fuelActivitySourceMoneyBucket("CN")).toBe("cad");
     expect(fuelActivitySourceMoneyBucket("CAD")).toBe("cad");
     expect(fuelActivitySourceMoneyBucket("EUR")).toBeNull();
     expect(fuelActivitySourceMoneyBucket(null)).toBeNull();
@@ -114,7 +113,7 @@ describe("838710 US currency display", () => {
     ...goldenCompletedBasic(),
     import_id: "imp-838710",
     invoice_number: "838710",
-    currency: "US",
+    currency: "USD",
     total_amount: "9,047.72",
     purchase_card_count: 7,
     purchase_card_numbers: [
@@ -129,13 +128,13 @@ describe("838710 US currency display", () => {
     card_number: "4237160",
   };
 
-  it("fills USD column and preserves provider US on invoice total", () => {
+  it("fills USD column and labels the invoice total USD", () => {
     expect(formatFuelActivityCadTotal(usRow)).toBe("0.00");
     expect(formatFuelActivityUsdTotal(usRow)).toBe("9,047.72");
-    expect(formatFuelActivityInvoiceTotal(usRow)).toBe("9,047.72 US");
+    expect(formatFuelActivityInvoiceTotal(usRow)).toBe("9,047.72 USD");
   });
 
-  it("maps the USD alias to USD with a known-zero CAD bucket", () => {
+  it("maps USD with a known-zero CAD bucket", () => {
     const usdAlias: FuelBvdCompletedBasic = { ...usRow, currency: "USD", total_amount: "4.50" };
     expect(formatFuelActivityCadTotal(usdAlias)).toBe("0.00");
     expect(formatFuelActivityUsdTotal(usdAlias)).toBe("4.50");

@@ -23,6 +23,7 @@ from app.models.toll import (
 
 _DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
 _TIME_RE = re.compile(r"^(\d{1,2}):(\d{2})$")
+MANUAL_CURRENCIES = ("CAD", "USD")
 _PATCH_FIELDS = (
     "post_date",
     "event_date",
@@ -100,6 +101,15 @@ def parse_optional_charge(value: Any) -> Decimal | None:
     return amount
 
 
+def parse_optional_currency(value: Any) -> str | None:
+    if _blank(value):
+        return None
+    code = str(value).strip().upper()
+    if code not in MANUAL_CURRENCIES:
+        raise TollManualEntryError("TOLL_MANUAL_INVALID_CURRENCY", "currency must be CAD or USD")
+    return code
+
+
 def _vehicle_status(stage: TollManualEntryStage) -> str:
     if (stage.transponder_number or "").strip() or (stage.plate_number or "").strip():
         return VEHICLE_IDENTITY_PRESENT
@@ -171,12 +181,13 @@ def _apply_patch(stage: TollManualEntryStage, patch: dict[str, Any]) -> None:
         "transponder_number",
         "plate_number",
         "plate_state",
-        "currency",
         "notes",
     ):
         if name in patch:
             raw = patch.get(name)
             setattr(stage, name, None if _blank(raw) else str(raw).strip())
+    if "currency" in patch:
+        stage.currency = parse_optional_currency(patch.get("currency"))
     if "trip_charge" in patch:
         stage.trip_charge = parse_optional_charge(patch.get("trip_charge"))
     if "unresolved_vehicle_identity" in patch:
@@ -197,6 +208,8 @@ def validate_stage_fields(stage: TollManualEntryStage) -> list[dict[str, str]]:
         errors.append({"code": "TOLL_MANUAL_CHARGE_REQUIRED", "message": "trip_charge is required"})
     elif stage.trip_charge < 0:
         errors.append({"code": "TOLL_MANUAL_INVALID_CHARGE", "message": "trip_charge must be >= 0"})
+    if stage.currency not in MANUAL_CURRENCIES:
+        errors.append({"code": "TOLL_MANUAL_CURRENCY_REQUIRED", "message": "currency (CAD or USD) is required"})
     has_vehicle = bool((stage.transponder_number or "").strip() or (stage.plate_number or "").strip())
     if not has_vehicle and not stage.unresolved_vehicle_identity:
         errors.append(

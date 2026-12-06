@@ -14,7 +14,7 @@ function formatLineMoney(n: number): string {
 
 function isCanadianCurrency(raw: string | null | undefined): boolean {
   const c = (raw ?? "").trim().toUpperCase();
-  return c === "CAD" || c === "CN";
+  return c === "CAD";
 }
 
 /** Ex-tax extension from provider Ex-GST ($/U) × Volume — not a substitute when BVD supplies pre_tax_amt. */
@@ -219,7 +219,7 @@ export function applyNationwideCardTaxToStatementRows(
 
 function isCanadianStatementRow(row: FuelBvdRow): boolean {
   const c = (row.cur ?? "").trim().toUpperCase();
-  return c === "CAD" || c === "CN";
+  return c === "CAD";
 }
 
 function allocateInvoiceCadTaxField(

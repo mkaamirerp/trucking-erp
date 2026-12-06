@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 from enum import Enum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -28,6 +29,7 @@ class PersonCompensationSetupOut(BaseModel):
         description="Tenant payees.worker_type; aligned with PersonWorkDetails when present.",
     )
     gross_calc_type: str | None = None
+    currency: str | None = None
     percent_rate: Decimal | None = None
     cpm_loaded: Decimal | None = None
     cpm_empty: Decimal | None = None
@@ -55,6 +57,8 @@ class PersonCompensationSetupOut(BaseModel):
 
 class PersonCompensationSetupWrite(BaseModel):
     gross_calc_type: PersonCompensationGrossModel
+    #: ISO pay currency. None keeps the current agreement's currency; it is never guessed.
+    currency: Literal["CAD", "USD"] | None = None
     # percent_rate is a fraction of revenue: 0.75 means 75%. Values above 1 are rejected, never divided.
     percent_rate: Decimal | None = Field(default=None, decimal_places=4)
     cpm_loaded: Decimal | None = Field(default=None, decimal_places=4)

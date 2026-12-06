@@ -46,7 +46,7 @@ async def _submitted_application(monkeypatch):
                         intake_payload={
                             "first_name": "TEST-Comp", "last_name": suffix, "email": f"test-comp-{suffix}@example.com",
                             "emergency_contact_name": "TEST-Contact", "emergency_contact_phone": "+15555550100",
-                            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
+                            setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "employee"},
                         },
                     )
                     db.add(application)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   adminUploadPersonApplicationDocument,
   approvePersonApplicationForAdmin,
@@ -14,13 +14,17 @@ import {
   rejectPersonApplicationForAdmin,
   requestPersonApplicationDocuments,
   setPersonApplicationDocumentAccepted,
+  approveApplicationAsDraft,
+  getHiringState,
+  hrApprovePersonApplicationForAdmin,
+  recommendApplication,
+  type HiringState,
   type ApplicantApplication,
   type CombinedDriverApproveReadiness,
   type PersonApplicationReviewPatchPayload,
 } from "../api";
-import PersonCompensationSetupAdminPanel from "../components/PersonCompensationSetupAdminPanel";
-import PersonEmploymentSetupPanel from "../components/PersonEmploymentSetupPanel";
-import PersonWorkDetailsPanel from "../components/PersonWorkDetailsPanel";
+import CompensationStep from "../components/hiring/CompensationStep";
+import { PEOPLE_DIR } from "./people-directory/constants";
 
 type WorkHistoryEntry = {
   company_name?: string;
@@ -269,13 +273,13 @@ function DriverSetupTabBtn({
       onClick={onClick}
       style={{
         fontFamily: "'Bebas Neue', sans-serif",
-        fontSize: 11,
-        letterSpacing: "0.1em",
-        padding: "6px 14px",
+        fontSize: 15,
+        letterSpacing: 1.5,
+        padding: "8px 16px",
         borderRadius: 6,
-        border: active ? `1px solid ${C.accent}99` : `1px solid ${C.border}`,
+        border: "none",
         cursor: "pointer",
-        background: active ? "rgba(245,166,35,0.14)" : C.surf2,
+        background: active ? "rgba(245,158,11,0.15)" : C.surf2,
         color: active ? C.accent : C.muted,
         whiteSpace: "nowrap",
       }}
@@ -318,11 +322,11 @@ function Field({ label, value, mono = false, wide = false }: {
   const empty = !value || value === "—";
   return (
     <div style={{ gridColumn: wide ? "1/-1" : undefined }}>
-      <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: 3 }}>
+      <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: 1.5, marginBottom: 4 }}>
         {label}
       </div>
       <div style={{
-        fontSize: 13,
+        fontSize: 14,
         color: empty ? C.muted2 : C.text,
         fontFamily: mono ? "'Courier New', monospace" : undefined,
         fontWeight: mono ? 600 : 400,
@@ -361,7 +365,7 @@ function SectionLabel({ children }: { children: ReactNode }) {
   );
 }
 
-function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
+function Panel({ title, icon, children, defaultOpen = false, headerRight }: {
   title: string;
   icon: string;
   children: ReactNode;
@@ -370,7 +374,7 @@ function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden", marginBottom: 10 }}>
+    <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, overflow: "hidden", marginBottom: 12 }}>
       <div
         style={{
           display: "flex",
@@ -387,21 +391,23 @@ function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
             background: "none",
             border: "none",
             cursor: "pointer",
-            padding: "13px 18px",
+            padding: "0 26px",
+            height: 60,
+            color: "inherit",
             display: "flex",
             alignItems: "center",
-            gap: 9,
+            gap: 12,
           }}
         >
-          <span style={{ fontSize: 15 }}>{icon}</span>
-          <span style={{ flex: 1, textAlign: "left", fontFamily: "'Bebas Neue', sans-serif", fontSize: 15, letterSpacing: "0.1em", color: C.text }}>
+          <span style={{ fontSize: 18, width: 20, textAlign: "center" }}>{icon}</span>
+          <span style={{ flex: 1, textAlign: "left", fontFamily: "'Bebas Neue', sans-serif", fontSize: 20, letterSpacing: "0.08em", color: C.text }}>
             {title}
           </span>
-          <span style={{ color: C.muted, fontSize: 11, transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
+          <span style={{ color: C.muted, fontSize: 13, transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }}>▼</span>
         </button>
         {headerRight ? (
           <div
-            style={{ display: "flex", alignItems: "center", paddingRight: 14, flexShrink: 0 }}
+            style={{ display: "flex", alignItems: "center", paddingRight: 26, flexShrink: 0 }}
             onClick={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
           >
@@ -409,7 +415,7 @@ function Panel({ title, icon, children, defaultOpen = true, headerRight }: {
           </div>
         ) : null}
       </div>
-      {open && <div style={{ padding: "16px 18px" }}>{children}</div>}
+      {open && <div style={{ padding: "18px 26px 22px" }}>{children}</div>}
     </div>
   );
 }
@@ -430,8 +436,8 @@ function Btn({
   title?: string;
 }) {
   const s = {
-    approve: { background: `linear-gradient(135deg,${C.green},#27ae60)`, color: "#000", border: "none" },
-    reject: { background: "transparent", color: C.red, border: `1.5px solid ${C.red}66` },
+    approve: { background: C.green, color: "#06140f", border: "none" },
+    reject: { background: "transparent", color: C.red, border: "none" },
     ghost: { background: "transparent", color: C.muted, border: `1px solid ${C.border}` },
   }[variant];
 
@@ -443,19 +449,22 @@ function Btn({
       disabled={disabled || loading}
       style={{
         ...s,
-        padding: "9px 18px",
-        borderRadius: 8,
+        padding: "12px",
+        borderRadius: 6,
         fontFamily: "'Bebas Neue', sans-serif",
-        fontSize: 14,
-        letterSpacing: "0.08em",
+        fontSize: 18,
+        letterSpacing: 2,
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.4 : 1,
+        // Mockup ".approve.off": a button that cannot be pressed yet is grey, never green.
+        ...(disabled && variant === "approve" ? { background: "#3A3F52", color: "#7A8299", opacity: 1 } : {}),
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
         gap: 6,
         transition: "opacity 0.15s",
         width: "100%",
+        whiteSpace: "nowrap",
       }}
     >
       {loading ? "…" : label}
@@ -811,16 +820,26 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const [reviewSaving, setReviewSaving] = useState(false);
   const [requestModalOpen, setRequestModalOpen] = useState(false);
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
+  const [hiring, setHiring] = useState<HiringState | null>(null);
   const [requestDocSelection, setRequestDocSelection] = useState<Record<string, boolean>>({});
   const [requestSubject, setRequestSubject] = useState("");
   const [requestBody, setRequestBody] = useState("");
   const [requestSending, setRequestSending] = useState(false);
+  const fromNewHire = useSearchParams()[0].get("from") === "new-hire";
   const [pageTab, setPageTab] = useState<"application" | "configure">("application");
   const [approveReadiness, setApproveReadiness] = useState<CombinedDriverApproveReadiness | null>(null);
   /** Employment type picked in the Employment card; locks the same field in Driver Setup. */
   const [setupEmploymentType, setSetupEmploymentType] = useState<string | null>(null);
   const [onboardingCompleteLoading, setOnboardingCompleteLoading] = useState(false);
   const [readinessNonce, setReadinessNonce] = useState(0);
+  const hiringKey = application ? `${application.id}:${application.status}:${application.requested_role_code}:${application.current_workflow_lane}` : "";
+  useEffect(() => {
+    const id = Number(hiringKey.split(":")[0]);
+    if (!id) return;
+    let cancelled = false;
+    void getHiringState(id).then((h) => { if (!cancelled) setHiring(h); }).catch(() => { if (!cancelled) setHiring(null); });
+    return () => { cancelled = true; };
+  }, [hiringKey]);
   const bumpApproveReadiness = useCallback(() => setReadinessNonce((n) => n + 1), []);
 
   useEffect(() => {
@@ -925,8 +944,11 @@ export default function ApplicationOnboardingAdminDetailPage() {
     minHeight: "100vh",
     background: C.bg,
     color: C.text,
-    fontFamily: "'DM Sans', system-ui, sans-serif",
-    backgroundImage: "repeating-linear-gradient(0deg,transparent,transparent 59px,var(--trk-surface-2) 59px,var(--trk-surface-2) 60px),repeating-linear-gradient(90deg,transparent,transparent 59px,var(--trk-surface-2) 59px,var(--trk-surface-2) 60px)",
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif',
+    fontSize: 14,
+    lineHeight: 1.45,
+    backgroundImage: "linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px)",
+    backgroundSize: "76px 76px",
   };
 
   if (loading) {
@@ -970,6 +992,12 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const driverConfigurationEditable = showCombinedSetupChrome && application.status === "SUBMITTED" && application.person_id == null;
   const reviewWorkspaceOpen =
     !!reviewDraft && (application.status === "SUBMITTED" || application.status === "APPROVED");
+  const waitingForHrNow = waitingForHr;
+  const stageNo = hiring?.stage ?? 1;
+  const finalStep = stageNo >= 3;
+  const finalBlocked = finalStep && (!hiring || hiring.missing.length > 0);
+  const mainLabel = finalStep ? "FINAL APPROVE — HIRED" : stageNo === 2 ? "APPROVE APPLICATION" : "RECOMMEND";
+  const stageLabel = ["", "RECEIVED", "SCREENING COMPLETED — RECOMMENDED", "APPLICATION APPROVED — DRAFT", "OFFER PREPARED"][stageNo] ?? "";
   const approveCombinedBlocked =
     Boolean(
       isSubmitted &&
@@ -1060,6 +1088,26 @@ export default function ApplicationOnboardingAdminDetailPage() {
     setFileViewer(null);
   };
 
+  const advanceStage = async () => {
+    if (!application || !hiring || actionLoading) return;
+    setActionLoading(true);
+    setActionNotice(null);
+    try {
+      if (hiring.stage === 1 && personSetupUiMode === "segmented") {
+        // Segmented: the hiring admin's recommendation also hands the application to HR.
+        setApplication(await approvePersonApplicationForAdmin(application.id));
+        setHiring(await getHiringState(application.id));
+      } else {
+        const call = hiring.stage === 1 ? recommendApplication : approveApplicationAsDraft;
+        setHiring(await call(application.id));
+      }
+    } catch (err: unknown) {
+      showNotice("error", apiDetailErrorMessage(err, "Unable to continue."));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const approve = async () => {
     if (!application || actionLoading) return;
     setActionLoading(true);
@@ -1071,7 +1119,9 @@ export default function ApplicationOnboardingAdminDetailPage() {
           await persistReviewCorrections(pending);
         }
       }
-      const next = await approvePersonApplicationForAdmin(application.id);
+      const next = waitingForHrNow
+        ? await hrApprovePersonApplicationForAdmin(application.id)
+        : await approvePersonApplicationForAdmin(application.id);
       setApproveConfirmOpen(false);
       setApplication(next);
       setApproveReadiness(null);
@@ -1295,10 +1345,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 18, letterSpacing: 2, color: C.accent, marginBottom: 12 }}>
-              Approve this application?
+              Final approval — hire this person?
             </div>
             <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6, marginBottom: 18 }}>
-              Approving makes this person an active driver who can be assigned to trips. No email is sent and the applicant link keeps working. Onboarding is not finished by this step; it stays pending until you mark onboarding complete.
+              Approving hires this person: their People record is created with an Employee ID and the agreed pay terms. No email is sent and the application link stops working. Hired does not mean ready to work.
             </div>
             <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
               <button
@@ -1436,23 +1486,27 @@ export default function ApplicationOnboardingAdminDetailPage() {
         </div>
       )}
 
-      <div style={{ background: C.surface, borderBottom: `2px solid ${C.accent}`, padding: "0 28px", position: "sticky", top: 0, zIndex: 100 }}>
-        <div style={{ maxWidth: 1060, margin: "0 auto", height: 64, display: "flex", alignItems: "center", gap: 14 }}>
+      <div style={{ margin: "30px 4px 0", background: C.surface, borderBottom: `2px solid ${C.accent}`, position: "sticky", top: 0, zIndex: 100 }}>
+        <div style={{ maxWidth: 1300, margin: "0 auto", padding: "0 24px 0 250px", height: 78, display: "flex", alignItems: "center", gap: 18 }}>
           <button
-            onClick={() => navigate("/operations/application-onboarding-review")}
-            style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 13, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
+            onClick={() => navigate(fromNewHire ? PEOPLE_DIR.newHires : "/operations/application-onboarding-review")}
+            style={{ background: "none", border: "none", cursor: "pointer", color: C.muted, fontSize: 14, display: "flex", alignItems: "center", gap: 4, padding: "6px 0", flexShrink: 0 }}
           >
             ← Back
           </button>
-          <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 22, letterSpacing: 3, color: C.accent, flexShrink: 0 }}>
-            FLEET<span style={{ color: C.text }}>PRO</span>
+          <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 28, letterSpacing: 3, color: C.accent, flexShrink: 0 }}>
+            FLEETPRO
           </div>
-          <div style={{ width: 1, height: 26, background: C.border }} />
-          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ width: 1, height: 28, background: C.border }} />
+          <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
             <DriverSetupTabBtn active={pageTab === "application"} onClick={() => setPageTab("application")}>
               {[application.first_name, p.middle_name, application.last_name].filter(Boolean).join(" ") || "Unnamed applicant"}
             </DriverSetupTabBtn>
-            <StatusBadge status={application.status} />
+            {application.status === "SUBMITTED" && stageLabel ? (
+              <span style={{ fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 1.5, fontSize: 14, color: C.accent }}>● {stageLabel}</span>
+            ) : (
+              <StatusBadge status={application.status} />
+            )}
             {application.rehire_person_id != null && (
               <span
                 style={{
@@ -1470,89 +1524,31 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 REHIRE
               </span>
             )}
-            {showCombinedSetupChrome && (
-              <DriverSetupTabBtn active={pageTab === "configure"} onClick={() => setPageTab("configure")}>
-                Configure
-              </DriverSetupTabBtn>
-            )}
-            <span style={{ fontSize: 11, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
-            <span style={{ fontSize: 11, color: C.muted2 }}>#{application.id}</span>
+            <span style={{ fontSize: 13, color: C.muted2 }}>{application.application_type || "DRIVER"}</span>
+            <span style={{ fontSize: 13, color: C.muted2 }}>#{application.id}</span>
           </div>
-          {waitingForHr && (
+          {waitingForHr && !fromNewHire && (
             <div style={{ fontSize: 12, color: C.muted, maxWidth: 260 }}>
               Approved by the hiring admin. Waiting for HR: People, New hire.
             </div>
           )}
           {isSubmitted && (
-            <div style={{ display: "flex", gap: 8, width: 260, flexShrink: 0 }}>
-              {!waitingForHr && (
-              <Btn
-                label="APPROVE"
+            <div style={{ display: "flex", gap: 18, width: 346, flexShrink: 0 }}>
+              {!(waitingForHr && stageNo === 1) && <Btn
+                label={mainLabel}
                 variant="approve"
-                onClick={() => setApproveConfirmOpen(true)}
+                onClick={() => (finalStep ? setApproveConfirmOpen(true) : void advanceStage())}
                 loading={actionLoading}
-                disabled={approveCombinedBlocked}
-                title={
-                  approveCombinedBlocked
-                    ? (approveReadiness?.detail ?? "Complete Driver and Compensation setup on this page before approving.")
-                    : undefined
-                }
-              />
-              )}
+                disabled={!hiring || finalBlocked}
+                title={finalBlocked ? hiring?.missing.join(" ") : undefined}
+              />}
               <Btn label="REJECT" variant="reject" onClick={() => setShowReject((current) => !current)} disabled={actionLoading} />
             </div>
           )}
         </div>
       </div>
 
-      <div style={{ maxWidth: 1060, margin: "0 auto", padding: "24px 20px 80px" }}>
-
-        {pageTab === "configure" && showCombinedSetupChrome && (
-          <>
-            <>
-              <Panel title="Employment" icon="🧾" defaultOpen>
-                <PersonEmploymentSetupPanel
-                  key={`emp-${application.id}-${application.status}`}
-                  mode="application"
-                  applicationId={application.id}
-                  editable={driverConfigurationEditable}
-                  onAfterPersist={bumpApproveReadiness}
-                  onEmploymentTypeChange={setSetupEmploymentType}
-                />
-              </Panel>
-              {isDriverDriverSetup && (
-                <Panel title="Driver Setup" icon="🚛" defaultOpen>
-                  {application.person_id != null ? (
-                    <PersonWorkDetailsPanel
-                      key={`dpe-${application.person_id}-${application.status}`}
-                      mode="onboarding"
-                      personId={application.person_id}
-                      editable={false}
-                    />
-                  ) : (
-                    <PersonWorkDetailsPanel
-                      key={`dpa-${application.id}-${application.status}`}
-                      mode="application"
-                      applicationId={application.id}
-                      editable={driverConfigurationEditable}
-                      lockedEmploymentType={setupEmploymentType}
-                      onAfterPersist={bumpApproveReadiness}
-                    />
-                  )}
-                </Panel>
-              )}
-              <Panel title="Compensation Setup" icon="💰" defaultOpen>
-                <PersonCompensationSetupAdminPanel
-                  key={`dcs-${application.id}-${application.person_id ?? "none"}-${setupEmploymentType ?? "none"}`}
-                  mode="application"
-                  applicationId={application.id}
-                  editable={driverConfigurationEditable}
-                  onAfterPersist={bumpApproveReadiness}
-                />
-              </Panel>
-            </>
-          </>
-        )}
+      <div style={{ maxWidth: 1290, margin: "30px auto 80px", paddingLeft: 20 }}>
 
         {pageTab === "application" && (
         <>
@@ -1571,10 +1567,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
           </div>
         )}
 
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 320px", gap: 10, alignItems: "start" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 860px) 400px", gap: 14, alignItems: "start" }}>
           <div>
             {reviewWorkspaceOpen && reviewDraft && (
-              <Panel title="Admin · Review corrections" icon="✏️" defaultOpen>
+              <Panel title="Admin · Review corrections" icon="✏️">
                 <div style={{ fontSize: 12, color: C.muted2, lineHeight: 1.55, marginBottom: 14 }}>
                   Correct structured fields before or after approval. Uploaded files, agreements, work history, and
                   references stay as the applicant submitted them. A frozen snapshot is kept when the applicant first
@@ -1868,12 +1864,12 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     onClick={() => openRequestDocumentsModal()}
                     style={{
                       fontFamily: "'Bebas Neue', sans-serif",
-                      fontSize: 13,
-                      letterSpacing: "0.08em",
-                      padding: "8px 14px",
-                      borderRadius: 8,
+                      fontSize: 15,
+                      letterSpacing: 1.5,
+                      padding: "9px 16px",
+                      borderRadius: 6,
                       border: `1px solid ${C.accent}`,
-                      background: `linear-gradient(135deg, rgba(245,166,35,0.2), rgba(245,166,35,0.08))`,
+                      background: "transparent",
                       color: C.accent,
                       cursor: "pointer",
                       whiteSpace: "nowrap",
@@ -1910,7 +1906,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               />
             </Panel>
 
-            <Panel title="Step 4 — Agreements & Certifications" icon="✍️">
+            <Panel title="Step 5 — Agreements & Certifications" icon="✍️">
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                 {[
                   { value: p.agree_info_accurate, label: "Certified all information is accurate and complete" },
@@ -1924,6 +1920,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 ))}
               </div>
             </Panel>
+
+            {showCombinedSetupChrome && hiring && (
+              <CompensationStep applicationId={application.id} state={hiring} onSaved={setHiring} />
+            )}
             </>
             )}
 
@@ -1935,10 +1935,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
           </div>
 
           <div style={{ position: "sticky", top: 76 }}>
-            <div style={{ background: C.surface, border: `1px solid ${cfg.color}44`, borderRadius: 12, padding: "16px 18px", marginBottom: 10, boxShadow: `0 0 28px ${cfg.glow}` }}>
-              <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 12, letterSpacing: 2, color: C.muted, marginBottom: 10 }}>Application Status</div>
-              <div style={{ marginBottom: 14 }}><StatusBadge status={application.status} /></div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "22px 24px", marginBottom: 12 }}>
+              <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 16, letterSpacing: 2, color: C.muted, marginBottom: 22 }}>Application Status</div>
+              <div style={{ marginBottom: 18, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 1.5, fontSize: 14, color: cfg.color }}>● {cfg.label.toUpperCase()}</div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                 <Field label="Application ID" value={`#${application.id}`} mono />
                 <Field label="Application Type" value={fmt(application.application_type) || "DRIVER"} />
                 <Field label="Requested Role" value={fmt(application.requested_role_code) || "DRIVER"} />
@@ -1948,6 +1948,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="Submitted" value={fmtDT(application.submitted_at)} />
                 <Field label="Last Updated" value={fmtDT(application.updated_at)} />
                 <Field label="Setup status" value={fmt(application.setup_status) || "—"} mono />
+                <Field label="Offer" value="— (not available yet)" />
               </div>
             </div>
 
@@ -1968,22 +1969,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
               <div style={{ fontSize: 12, color: C.muted, lineHeight: 1.6, marginBottom: isSubmitted ? 14 : 0 }}>
                 Review and approve this person application. Invite-link onboarding is the only intake path.
               </div>
-              {approveCombinedBlocked && approveReadiness?.detail && (
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "var(--trk-danger)",
-                    background: "rgba(232,56,13,0.12)",
-                    border: `1px solid ${C.red}44`,
-                    borderRadius: 8,
-                    padding: "10px 12px",
-                    marginBottom: 12,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  <strong style={{ color: C.text }}>Approve is blocked:</strong> {approveReadiness.detail} You can still save review corrections and setup cards.
-                </div>
-              )}
               {application.status === "APPROVED" && personSetupUiMode === "segmented" && (application.setup_status ?? "") === "pending_downstream" && (
                 <div style={{ fontSize: 12, color: C.muted2, marginBottom: 12, lineHeight: 1.5 }}>
                   <strong style={{ color: C.text }}>Downstream setup pending.</strong> HR/Payroll will finish onboarding later; this page does not own those fields in segmented mode.
@@ -2002,18 +1987,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
               )}
               {isSubmitted && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <Btn
-                    label="APPROVE APPLICATION"
-                    variant="approve"
-                    onClick={() => setApproveConfirmOpen(true)}
-                    loading={actionLoading}
-                    disabled={approveCombinedBlocked}
-                    title={
-                      approveCombinedBlocked
-                        ? (approveReadiness?.detail ?? "Complete Driver and Compensation setup before approving.")
-                        : undefined
-                    }
-                  />
                   <Btn label={showReject ? "CANCEL REJECT" : "REJECT APPLICATION"} variant={showReject ? "ghost" : "reject"} onClick={() => setShowReject((current) => !current)} disabled={actionLoading} />
                   {showReject && (
                     <>

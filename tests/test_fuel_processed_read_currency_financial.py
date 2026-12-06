@@ -129,7 +129,7 @@ def test_grouping_uses_canonical_currency_column_not_raw_alias_rules() -> None:
     ]
 
 
-def test_legacy_raw_token_compat_when_canonical_currency_missing() -> None:
+def test_row_without_iso_currency_is_not_grouped_under_its_raw_token() -> None:
     row = MagicMock()
     row.currency = None
     row.currency_raw = "US"
@@ -137,8 +137,7 @@ def test_legacy_raw_token_compat_when_canonical_currency_missing() -> None:
     row.provider_discount_amount = None
     row.card_or_account_id = "C1"
     lines = _currency_financial_summaries_from_transactions([row])
-    assert lines[0]["currency"] == "USD"
-    assert lines[0]["discount_amount"] is None
+    assert lines == []
 
 
 def test_summary_from_batch_includes_dynamic_financial_lines() -> None:

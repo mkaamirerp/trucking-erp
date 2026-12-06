@@ -44,6 +44,7 @@ import { formatMovementRouteSummary, isOperationalMovementJobType, OPERATIONAL_T
 import { canCompleteTrip } from "./custodyOperator";
 import {
   AddLoadPanel,
+  docsIndicator,
   LoadStackBlock,
   OperationalTripCloseoutPanel,
   SlimAssignmentPanel,

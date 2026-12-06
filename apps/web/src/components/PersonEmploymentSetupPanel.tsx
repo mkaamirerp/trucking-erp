@@ -21,7 +21,8 @@ const C = {
 };
 
 const EMPLOYMENT_TYPES = [
-  { value: "company_driver", label: "Company driver" },
+  { value: "employee", label: "Company driver" },
+  { value: "driver_inc", label: "Driver Inc." },
   { value: "owner_operator", label: "Owner-operator" },
 ] as const;
 

@@ -17,7 +17,7 @@ from app.core.storage import StoredFile, delete_toll_pdf_file, save_toll_pdf_fil
 from app.models.toll import (
     BATCH_STATUS_PARSED,
     FILE_FORMAT_PDF,
-    PDF_PROFILE_EZPASS_WVPA_MONTHLY,
+    PDF_PROFILE_NY_TOLLS_BY_MAIL,
     PDF_PROFILES,
     REVIEW_STATUS_NEEDS_REVIEW,
     REVIEW_STATUS_RECONCILIATION_FAILED,
@@ -27,6 +27,7 @@ from app.models.toll import (
     TollSourceBatch,
 )
 from app.services.toll_csv_intake import list_duplicate_batch_ids, sha256_hex
+from app.services.toll_ny_tolls_by_mail_pdf import parse_ny_tolls_by_mail_pdf
 from app.services.toll_wvpa_pdf import (
     TollPdfIntakeError,
     TollPdfParseResult,
@@ -156,13 +157,10 @@ async def persist_toll_pdf_file(
             "TOLL_PDF_PROFILE_NOT_IMPLEMENTED",
             f"Toll PDF profile {selected} is not implemented",
         )
-    if selected != PDF_PROFILE_EZPASS_WVPA_MONTHLY:
-        raise TollPdfIntakeError(
-            "TOLL_PDF_PROFILE_NOT_IMPLEMENTED",
-            f"Toll PDF profile {selected} is not implemented",
-        )
     validate_toll_pdf_file(filename=filename, body=body, content_type=content_type)
-    parsed = parse_wvpa_monthly_statement_pdf(body)
+    parse = (parse_ny_tolls_by_mail_pdf if selected == PDF_PROFILE_NY_TOLLS_BY_MAIL
+             else parse_wvpa_monthly_statement_pdf)
+    parsed = parse(body)
     source_hash = sha256_hex(body)
     duplicate_batch_ids = tuple(
         await list_duplicate_batch_ids(db, tenant_id=tenant_id, source_hash=source_hash)
@@ -485,6 +483,7 @@ async def get_toll_pdf_review(
         effective_all,
         source_total_trip_count=review.source_total_trip_count,
         source_total_trip_charge=review.source_total_trip_charge,
+        profile_code=review.profile_code,
     )
     effective_by_id = {int(row["row_id"]): row for row in effective_all}
     item["total_row_count"] = review.parsed_trip_count

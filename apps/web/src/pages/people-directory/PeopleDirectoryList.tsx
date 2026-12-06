@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { PEOPLE_DIR } from "./constants";
-import { lifecycleLabel, lifecyclePillClass, personDisplayName } from "./peopleDirectoryUtils";
+import { lifecycleLabel, lifecyclePillClass, personDisplayName, personTypeLabel } from "./peopleDirectoryUtils";
 import { usePeopleDirectoryList } from "./usePeopleDirectoryList";
 import { usePeopleDirectorySearch } from "./PeopleDirectorySearchContext";
 import type { PeopleListItem } from "../../api";
@@ -237,7 +237,7 @@ export default function PeopleDirectoryList() {
                     }
                   />
                 </td>
-                <td style={{ fontFamily: "var(--pd-mono)" }}>{p.employee_number ?? "—"}</td>
+                <td style={{ fontFamily: "var(--pd-mono)" }}>{p.employee_id ?? "—"}</td>
                 <td>
                   <b style={{ fontWeight: 600 }}>{personDisplayName(p)}</b>
                   <div className="pd-sub">{p.email || "—"}</div>
@@ -257,7 +257,7 @@ export default function PeopleDirectoryList() {
                     <span className="pd-sub">—</span>
                   ) : null}
                 </td>
-                <td className="pd-sub">—</td>
+                <td>{personTypeLabel(p.employment_relationship_type)}</td>
                 <td>
                   <span className={`pd-pill ${lifecyclePillClass(p.status)}`}>{lifecycleLabel(p.status)}</span>
                 </td>

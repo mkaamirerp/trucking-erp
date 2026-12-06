@@ -32,14 +32,6 @@ function recon(partial: Partial<FuelBvdSourceReconciliation>): FuelBvdSourceReco
   };
 }
 
-describe("displayBvdStatementCurrency", () => {
-  it("maps BVD US/CN codes for display", () => {
-    expect(displayBvdStatementCurrency("US")).toBe("USD");
-    expect(displayBvdStatementCurrency("CN")).toBe("CAD");
-    expect(displayBvdStatementCurrency("EUR")).toBe("EUR");
-  });
-});
-
 describe("buildBvdReviewCompactSummary", () => {
   it("builds reconciliation label from backend checks", () => {
     const rows = goldenRows();
@@ -85,14 +77,14 @@ describe("buildBvdReviewCompactSummary", () => {
         import_id: "x",
         row_type: "HEADER",
         invoice_number: "838710",
-        cur: "US",
+        cur: "USD",
       } as FuelBvdRow,
       {
         id: 2,
         import_id: "x",
         row_type: "TRANSACTION",
         card_number: "1",
-        cur: "US",
+        cur: "USD",
         qty: "10.50",
         disc_amt: "1.25",
         final_amt: "100.00",
@@ -102,7 +94,7 @@ describe("buildBvdReviewCompactSummary", () => {
         import_id: "x",
         row_type: "TRANSACTION",
         card_number: "2",
-        cur: "US",
+        cur: "USD",
         qty: "5.00",
         disc_amt: "2.75",
         final_amt: "50.00",
@@ -113,7 +105,7 @@ describe("buildBvdReviewCompactSummary", () => {
         row_type: "GRAND_TOTAL",
         row_label: "Grand Total",
         final_amount: "150.00",
-        cur: "US",
+        cur: "USD",
       } as FuelBvdRow,
     ];
     const model = buildBvdReviewCompactSummary(
@@ -121,7 +113,7 @@ describe("buildBvdReviewCompactSummary", () => {
       recon({
         passed: true,
         provider_grand_total: "150.00",
-        currencies_seen: ["US"],
+        currencies_seen: ["USD"],
       }),
     );
     expect(model.currencyBlocks[0].discountTotal).toBe("4.00");

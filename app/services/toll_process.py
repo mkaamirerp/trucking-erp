@@ -9,6 +9,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services.money_totals import totals_per_currency
+from app.services.toll_manual_entry import MANUAL_CURRENCIES
 from app.models.toll import (
     BATCH_STATUS_PROCESSED,
     MANUAL_STAGE_DISCARDED,
@@ -103,16 +105,16 @@ async def _existing_process_result(
             TollTransaction.batch_id == batch_id,
         )
     )
-    total = await db.scalar(
-        select(func.coalesce(func.sum(TollTransaction.amount), 0)).where(
+    posted = (await db.execute(
+        select(TollTransaction).where(
             TollTransaction.tenant_id == tenant_id,
             TollTransaction.batch_id == batch_id,
         )
-    )
+    )).scalars().all()
     return {
         "source_id": source_id,
         "processed_transaction_count": int(count or 0),
-        "processed_total": format(Decimal(str(total or 0)), "f"),
+        "processed_totals": totals_per_currency((t.currency, t.amount) for t in posted),
         "reconciliation": recon,
         "process_status": BATCH_STATUS_PROCESSED,
         "idempotent_replay": True,
@@ -159,6 +161,7 @@ async def process_toll_pdf_review(
         effective_rows,
         source_total_trip_count=review.source_total_trip_count,
         source_total_trip_charge=review.source_total_trip_charge,
+        profile_code=review.profile_code,
     )
     if review.review_status == REVIEW_STATUS_PROCESSED or batch.status == BATCH_STATUS_PROCESSED:
         return await _existing_process_result(
@@ -174,6 +177,9 @@ async def process_toll_pdf_review(
             "TOLL_RECONCILIATION_FAILED",
             "Effective PDF rows do not match source statement controls",
         )
+    # Only a profile that evidenced a currency on the document stores one (WVPA prints none).
+    metadata = review.source_metadata or {}
+    currency, currency_raw = metadata.get("currency"), metadata.get("currency_raw")
     try:
         for row, effective in zip(rows, effective_rows, strict=True):
             transponder = effective.get("transponder_number")
@@ -187,6 +193,7 @@ async def process_toll_pdf_review(
                     "pdf_review_row_id": int(row.id),
                     "profile_code": review.profile_code,
                     "processed_by": processed_by,
+                    **({"currency": currency, "currency_raw": currency_raw} if currency else {}),
                 },
             )
             db.add(
@@ -207,6 +214,8 @@ async def process_toll_pdf_review(
                     unit_number_snapshot=None,
                     toll_agency_code=effective.get("agency_raw"),
                     amount=effective["trip_charge_decimal"],
+                    currency=currency,
+                    plate_state=(row.provider_raw or {}).get("plate_state"),
                     transaction_type=TRANSACTION_TYPE_NORMAL,
                     read_type=_read_type(transponder, plate),
                     device_number=transponder,
@@ -238,7 +247,7 @@ async def process_toll_pdf_review(
     return {
         "source_id": str(batch_id),
         "processed_transaction_count": len(effective_rows),
-        "processed_total": recon["effective_total_trip_charge"],
+        "processed_totals": [{"currency": currency, "amount": recon["effective_total_trip_charge"]}],
         "reconciliation": recon,
         "process_status": BATCH_STATUS_PROCESSED,
         "idempotent_replay": False,
@@ -274,11 +283,10 @@ async def process_toll_manual_stage(
                 TollTransaction.manual_stage_id == stage_id,
             )
         )
-        amount = existing.amount if existing is not None else Decimal("0")
         return {
             "source_id": str(stage_id),
             "processed_transaction_count": 1 if existing is not None else 0,
-            "processed_total": format(amount, "f"),
+            "processed_totals": totals_per_currency([] if existing is None else [(existing.currency, existing.amount)]),
             "reconciliation": {"reconciliation_ok": True},
             "process_status": MANUAL_STAGE_PROCESSED,
             "idempotent_replay": True,
@@ -287,6 +295,8 @@ async def process_toll_manual_stage(
         raise TollProcessError("TOLL_MANUAL_NOT_READY", "Manual stage is not ready to Process")
     if stage.trip_charge is None:
         raise TollProcessError("TOLL_MANUAL_NOT_READY", "Manual stage has no trip charge")
+    if stage.currency not in MANUAL_CURRENCIES:
+        raise TollProcessError("TOLL_MANUAL_NOT_READY", "Manual stage has no currency")
     source_import_ref = f"manual-stage-{int(stage.id)}"
     try:
         batch = await db.scalar(
@@ -312,8 +322,8 @@ async def process_toll_manual_stage(
                 statement_end=None,
                 invoice_number=None,
                 invoice_date=None,
-                csv_raw_header_names=None,
-                csv_column_keys=None,
+                # csv_raw_header_names / csv_column_keys stay unset: None on JSONB stores JSON null,
+                # which ck_toll_source_batches_csv_column_keys_array rejects.
                 csv_parsed_row_count=None,
                 csv_skipped_blank_row_count=None,
                 csv_parser_name=None,
@@ -362,6 +372,7 @@ async def process_toll_manual_stage(
                 unit_number_snapshot=None,
                 toll_agency_code=stage.agency_raw,
                 amount=stage.trip_charge,
+                currency=stage.currency,
                 transaction_type=TRANSACTION_TYPE_NORMAL,
                 read_type=_read_type(stage.transponder_number, stage.plate_number),
                 device_number=stage.transponder_number,
@@ -391,7 +402,7 @@ async def process_toll_manual_stage(
     return {
         "source_id": str(stage_id),
         "processed_transaction_count": 1,
-        "processed_total": format(stage.trip_charge, "f"),
+        "processed_totals": totals_per_currency([(stage.currency, stage.trip_charge)]),
         "reconciliation": {"reconciliation_ok": True},
         "process_status": MANUAL_STAGE_PROCESSED,
         "idempotent_replay": False,

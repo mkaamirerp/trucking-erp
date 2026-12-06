@@ -270,7 +270,7 @@ async def test_10_11_pdf_process_creates_expected_count_and_total() -> None:
         batch_id = await _persist_pdf(db)
     result = await process_toll_pdf_review(db, tenant_id=7, batch_id=batch_id, processed_by="u1")
     assert result["processed_transaction_count"] == WVPA_SOURCE_TRIP_COUNT
-    assert Decimal(result["processed_total"]) == WVPA_SOURCE_TRIP_CHARGE
+    assert Decimal(result["processed_totals"][0]["amount"]) == WVPA_SOURCE_TRIP_CHARGE
     assert len(db.transactions) == 74
     assert sum((tx.amount for tx in db.transactions), Decimal("0")) == Decimal("854.47")
 
@@ -335,15 +335,17 @@ async def test_15_manual_needs_review_can_process() -> None:
             "event_date": "2026-03-01",
             "agency_raw": "ILTOLL",
             "trip_charge": "7.35",
+            "currency": "USD",
             "transponder_number": "02400000001",
         },
     )
     await validate_manual_stage(db, tenant_id=7, stage_id=int(stage.id), updated_by="u1")
     result = await process_toll_manual_stage(db, tenant_id=7, stage_id=int(stage.id), processed_by="u1")
     assert result["processed_transaction_count"] == 1
-    assert Decimal(result["processed_total"]) == Decimal("7.35")
+    assert Decimal(result["processed_totals"][0]["amount"]) == Decimal("7.35")
     assert db.stages[0].status == MANUAL_STAGE_PROCESSED
     assert db.transactions[0].manual_stage_id == stage.id
+    assert db.transactions[0].currency == "USD"
     assert db.transactions[0].pdf_review_row_id is None
     assert db.batches[-1].source_type == SOURCE_TYPE_MANUAL
     assert db.batches[-1].file_format is None
@@ -353,6 +355,8 @@ async def test_15_manual_needs_review_can_process() -> None:
     assert db.batches[-1].provider_code is None
     assert db.batches[-1].csv_parser_name is None
     assert db.batches[-1].source_import_ref == f"manual-stage-{stage.id}"
+    # Setting these to None would store JSON null and break the table CHECK (SQL NULL or array only).
+    assert not {"csv_raw_header_names", "csv_column_keys"} & set(db.batches[-1].__dict__)
     snapshot = db.transactions[0].accepted_effective_json
     assert snapshot["trip_charge"] == "7.35"
     assert snapshot["event_date"] == "2026-03-01"
@@ -368,7 +372,7 @@ async def test_16_draft_manual_cannot_process() -> None:
     stage = await create_manual_stage(
         db,
         tenant_id=7,
-        payload={"event_date": "2026-03-01", "trip_charge": "7.35", "agency_raw": "ILTOLL"},
+        payload={"event_date": "2026-03-01", "trip_charge": "7.35", "currency": "USD", "agency_raw": "ILTOLL"},
     )
     assert stage.status == MANUAL_STAGE_DRAFT
     with pytest.raises(TollProcessError) as err:
@@ -383,7 +387,7 @@ async def test_17_discarded_manual_cannot_process() -> None:
     stage = await create_manual_stage(
         db,
         tenant_id=7,
-        payload={"event_date": "2026-03-01", "trip_charge": "7.35", "agency_raw": "ILTOLL"},
+        payload={"event_date": "2026-03-01", "trip_charge": "7.35", "currency": "USD", "agency_raw": "ILTOLL"},
     )
     await discard_manual_stage(db, tenant_id=7, stage_id=int(stage.id))
     assert db.stages[0].status == MANUAL_STAGE_DISCARDED
@@ -417,6 +421,7 @@ async def test_18_repeated_manual_process_creates_no_duplicate() -> None:
         payload={
             "event_date": "2026-03-01",
             "trip_charge": "7.35",
+            "currency": "USD",
             "agency_raw": "ILTOLL",
             "transponder_number": "02400000001",
         },
@@ -467,6 +472,7 @@ async def test_20_processed_manual_is_read_only() -> None:
         payload={
             "event_date": "2026-03-01",
             "trip_charge": "7.35",
+            "currency": "USD",
             "agency_raw": "ILTOLL",
             "transponder_number": "02400000001",
         },
@@ -575,7 +581,7 @@ async def test_http_pdf_and_manual_process_endpoints() -> None:
     assert processed.status_code == 200, processed.text
     body = processed.json()
     assert body["processed_transaction_count"] == 74
-    assert body["processed_total"] == "854.47"
+    assert body["processed_totals"] == [{"currency": None, "amount": "854.47"}]
     assert body["process_status"] == "PROCESSED"
 
     stage = await create_manual_stage(
@@ -584,6 +590,7 @@ async def test_http_pdf_and_manual_process_endpoints() -> None:
         payload={
             "event_date": "2026-03-01",
             "trip_charge": "7.35",
+            "currency": "USD",
             "agency_raw": "ILTOLL",
             "transponder_number": "02400000001",
         },
@@ -664,6 +671,7 @@ async def test_manual_process_is_atomic() -> None:
         payload={
             "event_date": "2026-03-01",
             "trip_charge": "7.35",
+            "currency": "USD",
             "agency_raw": "ILTOLL",
             "transponder_number": "02400000001",
         },
@@ -710,7 +718,7 @@ async def test_http_discarded_manual_process_is_business_error() -> None:
     stage = await create_manual_stage(
         db,
         tenant_id=7,
-        payload={"event_date": "2026-03-01", "trip_charge": "7.35", "agency_raw": "ILTOLL"},
+        payload={"event_date": "2026-03-01", "trip_charge": "7.35", "currency": "USD", "agency_raw": "ILTOLL"},
     )
     await discard_manual_stage(db, tenant_id=7, stage_id=int(stage.id))
     client = TestClient(_app(db))

@@ -13,7 +13,7 @@ from app.services.fuel_provider_profile import assert_no_separate_provider_parse
 
 REPO = Path(__file__).resolve().parents[1]
 NW_PDF = REPO / "docs" / "fixtures" / "fuel" / "nationwide_fuel.pdf"
-PROFILE_VERSION = "2026-09-19"
+PROFILE_VERSION = "2026-12-05"
 
 
 def _sum_currency(transactions: list[dict], currency: str) -> Decimal:

@@ -32,6 +32,7 @@ const stage = {
   event_time: "10:15",
   agency_raw: "ILTOLL",
   trip_charge: "7.35",
+  currency: "USD",
   transponder_number: "02400000001",
   plate_number: null,
   plate_state: null,
@@ -108,11 +109,17 @@ describe("TollsManualEntryPage", () => {
       input.value = "7.35";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    const currency = host!.querySelector("select") as HTMLSelectElement;
+    expect(currency.required).toBe(true);
+    await act(async () => {
+      currency.value = "USD";
+      currency.dispatchEvent(new Event("change", { bubbles: true }));
+    });
     const create = Array.from(host!.querySelectorAll("button")).find((el) => el.textContent === "Create draft");
     await act(async () => {
       create!.click();
     });
-    expect(apiMocks.createTollManualStage).toHaveBeenCalled();
+    expect(apiMocks.createTollManualStage).toHaveBeenCalledWith(expect.objectContaining({ currency: "USD" }));
     expect(host?.textContent).toContain("source MANUAL");
     expect(host?.textContent).not.toContain("Tolls imported successfully");
     const save = Array.from(host!.querySelectorAll("button")).find((el) => el.textContent === "Save edits");

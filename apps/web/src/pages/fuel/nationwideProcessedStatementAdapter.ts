@@ -111,9 +111,6 @@ export function adaptNationwideImportRowsForProcessedStatement(
         { ...r, currency: effectiveCurrency || r.currency },
         { cardTax },
       );
-      const currency = effectiveCurrency.toUpperCase();
-      const quantity_unit =
-        currency === "CAD" || currency === "CN" ? "litres" : currency === "USD" || currency === "US" ? "gallons" : null;
       return {
         id: r.id,
         import_id: r.import_id,
@@ -125,7 +122,7 @@ export function adaptNationwideImportRowsForProcessedStatement(
         prov_st: r.prov_st,
         prod: r.product,
         qty: r.volume,
-        quantity_unit,
+        quantity_unit: r.quantity_unit ?? null,
         retail,
         billed,
         disc_amt,

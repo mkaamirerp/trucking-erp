@@ -1,13 +1,18 @@
 {
   "BVD": {
     "provider_code": "BVD",
-    "profile_version": "2026-09-19",
+    "profile_version": "2026-12-05",
     "display_name": "BVD fuel-card statement (invoice 972201 layout)",
     "evidence": {
       "source_pdf": "docs/fixtures/fuel/BVD_invoice_972201.pdf",
       "extracted_text": "docs/fixtures/fuel/BVD_invoice_972201.extracted_text.json",
       "invoice_number": "972201",
-      "notes": "First evidence-backed Fuel provider profile. Maps BVD source labels into generic Fuel canonical fields. Not a BVD parser engine."
+      "notes": "First evidence-backed Fuel provider profile. Maps BVD source labels into generic Fuel canonical fields. Not a BVD parser engine.",
+      "uom_fallback_evidence": [
+        "Owner-confirmed 2026-12-04: CN lines are litres, US lines are gallons.",
+        "Invoice 972201 (CN): 719.50 litres, Billed 2.2390 per litre.",
+        "Invoice 838710 (US): the 169.07 line prints Retail 3.5490 and Billed 3.0725 per gallon (gallons either way)."
+      ]
     },
     "layout_recognition": {
       "required_anchors": [
@@ -128,14 +133,28 @@
         "Billed": "BILLED"
       },
       "retail_is_provider_raw_not_unit_price_by_default": true,
+      "billed_tax_included_by_currency_raw": {
+        "CN": {
+          "billed_is_tax_included": true,
+          "final_amount_rule": "Final AMT = QTY x Billed",
+          "pre_tax_rule_on_hst": "Pre Tax AMT = Final AMT / 1.13 (Ontario HST only)",
+          "evidence": "Owner-confirmed. Invoice 972201: 719.50 x 2.2390 = 1,610.96."
+        }
+      },
       "quantity_unit": {
         "explicit_source_first": true,
-        "fallback_when_absent": null,
-        "notes": "BVD PDF sample does not print an explicit UOM column; do not invent litres/gallons without source evidence."
+        "notes": "BVD prints no UOM column. Unit comes from quantity_unit_by_currency_fallback (owner-confirmed)."
+      },
+      "quantity_unit_by_currency_fallback": {
+        "CAD": "litres",
+        "USD": "gallons"
       }
     },
     "currency_mappings": {
-      "CN": "CAD"
+      "CN": "CAD",
+      "US": "USD",
+      "CAD": "CAD",
+      "USD": "USD"
     },
     "tax_labels": {
       "HST": "hst_amount",
@@ -176,7 +195,7 @@
   },
   "NATIONWIDE": {
     "provider_code": "NATIONWIDE",
-    "profile_version": "2026-09-19",
+    "profile_version": "2026-12-05",
     "display_name": "Nationwide fuel invoice (20250522B-06142026 layout)",
     "evidence": {
       "source_pdf": "docs/fixtures/fuel/nationwide_fuel.pdf",
@@ -440,6 +459,8 @@
       ]
     },
     "currency_mappings": {
+      "CN": "CAD",
+      "US": "USD",
       "CAD": "CAD",
       "USD": "USD"
     },

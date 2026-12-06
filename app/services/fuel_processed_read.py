@@ -54,35 +54,13 @@ def _iso_datetime(value: datetime | None) -> str | None:
     return value.isoformat()
 
 
-# Pre-canonical persisted rows only (BVD CUR tokens). Not the TruckERP currency model.
-# Provider normalization happens at projection time (classify_currency / provider profiles).
-_LEGACY_READ_CURRENCY_ALIASES: Final[dict[str, str]] = {
-    "US": "USD",
-    "CN": "CAD",
-}
-
-
-def _legacy_read_currency_raw_compat(raw: str | None) -> str | None:
-    """Map legacy source tokens when canonical ``currency`` was not stored on old rows."""
-    cur = (raw or "").strip().upper()
-    if not cur:
-        return None
-    return _LEGACY_READ_CURRENCY_ALIASES.get(cur, cur)
-
-
 def _fuel_transaction_currency_key(row: FuelTransaction) -> str | None:
-    """Group key: canonical ISO on ``FuelTransaction.currency``; raw compat fallback only."""
-    canonical = (row.currency or "").strip()
-    if canonical:
-        return canonical.upper()
-    return _legacy_read_currency_raw_compat(row.currency_raw)
+    """Group key: the ISO column only. A provider's own code is never a currency."""
+    return (row.currency or "").strip().upper() or None
 
 
 def _fuel_control_currency_key(ctrl: FuelSourceControl) -> str | None:
-    canonical = (ctrl.currency or "").strip()
-    if canonical:
-        return canonical.upper()
-    return _legacy_read_currency_raw_compat(ctrl.currency_raw)
+    return (ctrl.currency or "").strip().upper() or None
 
 
 def _money_amounts_by_currency(rows: Sequence[FuelTransaction]) -> dict[str, Decimal]:

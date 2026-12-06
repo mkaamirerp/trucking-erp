@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import date, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -21,8 +22,8 @@ from app.models.platform import PlatformTenant
 from app.routers import application_onboarding as mod
 from app.routers import people_directory as people_mod
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
-from app.schemas.person_employment_setup import OoFuelPricingChoice, PersonEmploymentSetup
-from app.schemas.person_work_details import PersonWorkDetailsWrite
+from app.schemas.person_employment_setup import OoFuelPricingChoice
+from app.services.hiring_terms import HiringTerms
 
 pytestmark = [
     pytest.mark.asyncio,
@@ -33,14 +34,7 @@ pytestmark = [
 ]
 
 ADMIN = SimpleNamespace(role="TENANT_ADMIN", member_id=1)
-WD = PersonWorkDetailsWrite(
-    employment_relationship_type="company_driver", driver_operating_subtype="long_haul", is_team_driver=False,
-    team_role_type=None, provides_own_truck=False, provides_own_trailer=False,
-    equipment_contribution_type="company_equipment", insurance_commercial_approved=False,
-)
-PERCENT = PersonCompensationSetupWrite(gross_calc_type="PERCENT_REVENUE", percent_rate="0.75", settlement_frequency="BIWEEKLY")
-SALARY = PersonCompensationSetupWrite(gross_calc_type="SALARY", salary_amount="4200", settlement_frequency="BIWEEKLY")
-HOURLY = PersonCompensationSetupWrite(gross_calc_type="HOURLY", hourly_rate="31.5", settlement_frequency="WEEKLY")
+SALARY = PersonCompensationSetupWrite(gross_calc_type="SALARY", salary_amount="60000", settlement_frequency="BIWEEKLY")
 
 
 async def _tenant_id() -> int:
@@ -103,72 +97,121 @@ async def _facts(tdb, tid: int, email: str, app_type: str) -> dict:
     return {"person": p, "role_active": role, "payee": payee, "profiles": prof, "fuel": fuel}
 
 
+START = date.today() + timedelta(days=7)
+COMMON = {"driving_kind": "long_haul", "team": "no", "own_trailer": "no", "currency": "CAD", "hire_date": date.today(), "start_date": START, "frequency": "BIWEEKLY"}
+OO_LINES = [{"key": k, "payer": "company"} for k in ("park", "insurance", "plates", "eld", "ifta", "tolls")]
+
+
+def _terms(**kw) -> HiringTerms:
+    return HiringTerms(**{**COMMON, **kw})
+
+
+SALARY_TERMS = _terms(method="salary", salary="60000")
+OO_TERMS = _terms(
+    pay_type="oo", method="comm", commission_pct="25", payday=5, escrow="no",
+    deductions=[*OO_LINES, {"key": "fuel", "payer": "oo"}], fuel_option="pct", fuel_value="20",
+)
+
+
+async def _to_final(app_id: int, terms: HiringTerms, mode: str, kw: dict) -> None:
+    if mode == "segmented":
+        await mod.approve_person_application(app_id, tenant_slug="pytest", **kw)  # screening
+    else:
+        await mod.recommend_application(app_id, **{k: v for k, v in kw.items() if k != "platform_db"})
+    await mod.approve_application_as_draft(app_id, **kw)
+    await mod.put_application_hiring_terms(app_id, terms, **kw)
+
+
+async def _hire(app_id: int, mode: str, kw: dict):
+    approve = mod.approve_person_application if mode == "combined" else mod.hr_approve_person_application
+    return await approve(app_id, tenant_slug="pytest", **kw)
+
+
 CASES = [
-    # mode, application type, employment type, compensation, fuel option
-    ("combined", "DRIVER", "company_driver", PERCENT, None),
-    ("combined", "DISPATCHER", "company_driver", SALARY, None),
-    ("segmented", "MECHANIC", "company_driver", HOURLY, None),
-    ("segmented", "DRIVER", "owner_operator", PERCENT, OoFuelPricingChoice(pricing_mode="PERCENT_OF_PROVIDER_DISCOUNT", percent_of_provider_discount="0.20")),
-    ("combined", "OFFICE_ADMIN", "owner_operator", SALARY, OoFuelPricingChoice(pricing_mode="FIXED_DISCOUNT", fixed_discount_per_unit="0.05")),
+    # mode, application type, terms, calculation, worker type, fuel option
+    ("combined", "DRIVER", _terms(pay_type="payroll", method="mile", rate_per_mile="0.65", empty_miles="no",
+                                  escrow="no", detention_rate="25"), "CPM", "EMPLOYEE", None),
+    ("combined", "DISPATCHER", SALARY_TERMS, "SALARY", "EMPLOYEE", None),
+    ("segmented", "MECHANIC", _terms(method="hour", hourly_rate="31.5"), "HOURLY", "EMPLOYEE", None),
+    ("segmented", "DRIVER", OO_TERMS, "PERCENT_REVENUE", "OWNER_OPERATOR", "PERCENT_OF_PROVIDER_DISCOUNT"),
 ]
 
 
-@pytest.mark.parametrize("mode,app_type,employment,comp,fuel", CASES, ids=[f"{c[0]}-{c[1]}-{c[2]}" for c in CASES])
-async def test_compensation_is_saved_at_final_approval(monkeypatch, mode, app_type, employment, comp, fuel) -> None:
+@pytest.mark.parametrize("mode,app_type,terms,calc,worker,fuel", CASES, ids=[f"{c[0]}-{c[1]}-{c[3]}" for c in CASES])
+async def test_compensation_is_saved_at_final_approval(monkeypatch, mode, app_type, terms, calc, worker, fuel) -> None:
     tid = await _tenant_id()
     _patch_common(monkeypatch, mode)
     async for tdb in open_tenant_session_by_id(tid):
         app, email = await _new_application(tdb, tid, app_type)
+        app_id = app.id
         kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
 
-        if mode == "segmented":
-            screened = await mod.approve_person_application(app.id, tenant_slug="pytest", **kw)
-            assert (screened.status, screened.current_workflow_lane) == ("SUBMITTED", "hr_payroll")
-            assert (await _facts(tdb, tid, email, app_type))["person"] is None  # nobody in People yet
-            app = await tdb.get(PersonApplication, app.id)
-
-        await mod.put_application_setup_employment(
-            app.id, PersonEmploymentSetup(employment_relationship_type=employment, oo_fuel_pricing=fuel), **kw
-        )
-        if app_type == "DRIVER":
-            await mod.put_application_setup_work_details(app.id, WD, **kw)
-        await mod.put_application_compensation_setup(app.id, comp, **kw)
+        await _to_final(app_id, terms, mode, kw)
         assert (await _facts(tdb, tid, email, app_type))["person"] is None  # still nobody in People
 
-        final = await (mod.approve_person_application if mode == "combined" else mod.hr_approve_person_application)(
-            app.id, tenant_slug="pytest", **kw
-        )
+        final = await _hire(app_id, mode, kw)
         assert (final.status, final.setup_status, final.current_workflow_lane) == ("APPROVED", "complete", "complete")
 
         f = await _facts(tdb, tid, email, app_type)
         p = f["person"]
         assert p.status == "ACTIVE" and f["role_active"] is True
-        assert p.employee_number is not None  # every application type gets one at the final approval
-        assert p.employment_relationship_type == employment  # the column that used to stay empty
-        assert f["payee"] is not None
-        assert f["payee"][1] == ("EMPLOYEE_DRIVER" if employment == "company_driver" else "OWNER_OPERATOR_LEASED_ON")
-        assert len(f["profiles"]) == 1 and f["profiles"][0][0] == comp.gross_calc_type.value and f["profiles"][0][5] is None
-        if comp.gross_calc_type.value == "SALARY":
-            assert str(f["profiles"][0][2]) == "4200.00"
-        if fuel is None:
-            assert f["fuel"] == []
-        else:
-            assert len(f["fuel"]) == 1 and f["fuel"][0][0] == fuel.pricing_mode and f["fuel"][0][3] is None
+        assert p.employee_id == ("O" if terms.pay_type == "oo" else "E") + str(p.employee_number)
+        assert p.employment_relationship_type == ("owner_operator" if terms.pay_type == "oo" else "employee")
+        assert f["payee"][1] == worker
+        assert len(f["profiles"]) == 1 and f["profiles"][0][0] == calc and f["profiles"][0][5] is None
+        stored = (await tdb.execute(
+            text("select effective_from, percent_rate, agreed_terms from compensation_profiles where payee_id=:p"),
+            {"p": f["payee"][0]},
+        )).first()
+        assert stored[0] == START and stored[2]["hire_date"] == date.today().isoformat()
+        if calc == "PERCENT_REVENUE":
+            assert str(stored[1]) == "0.7500"  # the company keeps 25%
+        assert [r[0] for r in f["fuel"]] == ([fuel] if fuel else [])
         await tdb.rollback()
         break
 
 
-async def test_approval_is_refused_without_an_employment_type(monkeypatch) -> None:
+async def test_driver_incorporated_is_hired_with_an_o_series_id_and_own_pay_type(monkeypatch) -> None:
+    tid = await _tenant_id()
+    _patch_common(monkeypatch, "combined")
+    async for tdb in open_tenant_session_by_id(tid):
+        app, email = await _new_application(tdb, tid, "DRIVER")
+        app_id = app.id
+        kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
+        terms = _terms(pay_type="inc", corporation_legal_name="Costa Haulage Inc.", business_number="812345678", method="mile", rate_per_mile="0.7", empty_miles="no", escrow="no")
+        await _to_final(app_id, terms, "combined", kw)
+        with pytest.raises(Exception) as exc:  # payday is picked per person, as for an owner-operator
+            await _hire(app_id, "combined", kw)
+        assert getattr(exc.value, "status_code", None) == 409 and "payday" in str(exc.value.detail).lower()
+        await mod.put_application_hiring_terms(app_id, terms.model_copy(update={"payday": 5}), **kw)
+        await _hire(app_id, "combined", kw)
+        f = await _facts(tdb, tid, email, "DRIVER")
+        p = f["person"]
+        assert p.employment_relationship_type == "driver_inc"
+        assert p.employee_id == f"O{p.employee_number}"
+        assert f["payee"][1] == "DRIVER_INC" and f["fuel"] == []
+        assert f["payee"][2] == "BUSINESS"
+        assert (await tdb.execute(text("select incorporation_name, business_number from payees where person_id=:p"),
+                                  {"p": p.id})).one() == ("Costa Haulage Inc.", "812345678")
+        assert (p.driver_operating_subtype, p.is_team_driver, p.provides_own_truck) == ("long_haul", False, False)
+        from app.services.trips import person_assignment_block_reason
+        assert await person_assignment_block_reason(tdb, tid, p.id) is None  # a new hire can be put on a Trip
+        await tdb.rollback()
+        break
+
+
+async def test_compensation_does_not_open_before_the_application_is_approved(monkeypatch) -> None:
     tid = await _tenant_id()
     _patch_common(monkeypatch, "combined")
     async for tdb in open_tenant_session_by_id(tid):
         app, email = await _new_application(tdb, tid, "DISPATCHER")
+        app_id = app.id
         kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
         with pytest.raises(Exception) as exc:
-            await mod.put_application_compensation_setup(app.id, SALARY, **kw)  # needs the employment type first
-        assert getattr(exc.value, "status_code", None) == 400
+            await mod.put_application_hiring_terms(app_id, SALARY_TERMS, **kw)
+        assert getattr(exc.value, "status_code", None) == 409
         with pytest.raises(Exception) as exc:
-            await mod.approve_person_application(app.id, tenant_slug="pytest", **kw)
+            await _hire(app_id, "combined", kw)
         assert getattr(exc.value, "status_code", None) == 409
         assert (await _facts(tdb, tid, email, "DISPATCHER"))["person"] is None
         await tdb.rollback()
@@ -181,11 +224,9 @@ async def test_people_can_change_the_owner_operator_fuel_option_and_history_is_k
     async for tdb in open_tenant_session_by_id(tid):
         app, email = await _new_application(tdb, tid, "DRIVER")
         kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
-        first = OoFuelPricingChoice(pricing_mode="FULL_PROVIDER_DISCOUNT")
-        await mod.put_application_setup_employment(app.id, PersonEmploymentSetup(employment_relationship_type="owner_operator", oo_fuel_pricing=first), **kw)
-        await mod.put_application_setup_work_details(app.id, WD, **kw)
-        await mod.put_application_compensation_setup(app.id, PERCENT, **kw)
-        await mod.approve_person_application(app.id, tenant_slug="pytest", **kw)
+        app_id = app.id
+        await _to_final(app_id, OO_TERMS.model_copy(update={"fuel_option": "full", "fuel_value": None}), "combined", kw)
+        await _hire(app_id, "combined", kw)
         p = (await _facts(tdb, tid, email, "DRIVER"))["person"]
 
         request = SimpleNamespace(client=None, headers={}, state=SimpleNamespace())
@@ -211,11 +252,11 @@ async def test_saving_the_same_compensation_twice_keeps_one_open_version(monkeyp
     async for tdb in open_tenant_session_by_id(tid):
         app, email = await _new_application(tdb, tid, "DISPATCHER")
         kw = dict(tenant_id=tid, current_user=ADMIN, db=tdb, platform_db=AsyncMock())
-        await mod.put_application_setup_employment(app.id, PersonEmploymentSetup(employment_relationship_type="company_driver"), **kw)
-        await mod.put_application_compensation_setup(app.id, SALARY, **kw)
-        await mod.approve_person_application(app.id, tenant_slug="pytest", **kw)
+        app_id = app.id
+        await _to_final(app_id, SALARY_TERMS, "combined", kw)
+        await _hire(app_id, "combined", kw)
         p = (await _facts(tdb, tid, email, "DISPATCHER"))["person"]
-        await upsert_person_compensation_setup(tdb, tenant_id=tid, person_id=int(p.id), payload=SALARY)
+        await upsert_person_compensation_setup(tdb, tenant_id=tid, person_id=int(p.id), payload=SALARY.model_copy(update={"effective_from": START}))
         f = await _facts(tdb, tid, email, "DISPATCHER")
         assert len(f["profiles"]) == 1 and f["profiles"][0][5] is None
         await tdb.rollback()

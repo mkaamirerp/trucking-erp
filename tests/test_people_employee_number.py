@@ -99,7 +99,7 @@ async def test_mint_two_drivers_get_300_and_301(
             first_name=f"Emp{i}",
             last_name=f"Num{suffix}",
             email=f"emp.{suffix}@test.invalid",
-            employment_relationship_type="company_driver",
+            employment_relationship_type="employee",
         )
         app = PersonApplication(
             tenant_id=tenant_id,
@@ -107,7 +107,7 @@ async def test_mint_two_drivers_get_300_and_301(
             status=ApplicationOnboardingStatus.SUBMITTED.value,
             application_type="DRIVER",
             requested_role_code="DRIVER",
-            intake_payload={"employment_relationship_type": "company_driver"},
+            intake_payload={"employment_relationship_type": "employee"},
         )
         disposable_session.add(person)
         disposable_session.add(app)
@@ -182,7 +182,7 @@ async def test_combined_materialize_no_number_before_approve(
             "first_name": "Pre",
             "last_name": suffix,
             "email": f"pre.{suffix}@test.invalid",
-            "employment_relationship_type": "company_driver",
+            "employment_relationship_type": "employee",
         },
     )
     disposable_session.add(app)

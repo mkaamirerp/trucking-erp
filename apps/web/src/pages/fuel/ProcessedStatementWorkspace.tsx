@@ -31,7 +31,12 @@ import {
 } from "./fuelActivityCurrencyFinancial";
 import ProcessedStatementSummaryBar from "./ProcessedStatementSummaryBar";
 import ManualProcessedSourceDetails from "./ManualProcessedSourceDetails";
-import { formatProcessedMoneyTotal, sumProcessedChargeFinalAmount } from "./processedStatementMoney";
+import {
+  distinctProcessedChargeCurrencies,
+  formatProcessedChargeTotals,
+  formatProcessedMoneyTotal,
+  sumProcessedChargeFinalAmount,
+} from "./processedStatementMoney";
 
 type Props = {
   importId: string;
@@ -126,6 +131,8 @@ export default function ProcessedStatementWorkspace({
   const cardTotal = sumProcessedChargeFinalAmount(sections.cardTransactions);
   const expressTotal = sumProcessedChargeFinalAmount(sections.expressCharges);
   const combinedTotal = cardTotal + expressTotal;
+  const chargeRows = [...sections.cardTransactions, ...sections.expressCharges];
+  const mixedCurrencies = distinctProcessedChargeCurrencies(chargeRows).length > 1;
   const displayCurrency = (currency?.trim() || operationalCell(searchableRows[0] ?? ({} as FuelBvdRow), "cur") || "—").trim();
   const currencyLines: FuelCurrencyFinancialLine[] = fuelCurrencyFinancialFromApi(
     currencyFinancialSummaries,
@@ -133,7 +140,9 @@ export default function ProcessedStatementWorkspace({
   const processedInvoiceTotalLabel =
     currencyLines.length > 0
       ? formatFuelActivityInvoiceTotalFromCurrencySummaries(currencyLines)
-      : invoiceTotal?.trim()
+      : mixedCurrencies
+        ? formatProcessedChargeTotals(chargeRows)
+        : invoiceTotal?.trim()
         ? `${invoiceTotal.trim()}${currency ? ` ${currency}` : ""}`
         : `${formatProcessedMoneyTotal(combinedTotal)}${displayCurrency ? ` ${displayCurrency}` : ""}`;
 

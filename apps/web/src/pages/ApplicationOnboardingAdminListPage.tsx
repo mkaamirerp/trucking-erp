@@ -102,8 +102,8 @@ function formatInviteDay(iso?: string | null) {
   return iso.slice(0, 10);
 }
 
-function employeeIdLabel(n: number | null | undefined) {
-  return n != null ? `Employee ID ${n}` : "No Employee ID yet";
+function employeeIdLabel(id: string | null | undefined) {
+  return id ? `Employee ID ${id}` : "No Employee ID yet";
 }
 
 function InviteLookupBox({
@@ -139,7 +139,7 @@ function InviteLookupBox({
     return (
       <div className={boxClass}>
         <p>
-          Already in People: {p.name} · {employeeIdLabel(p.employee_number)} · {p.status}
+          Already in People: {p.name} · {employeeIdLabel(p.employee_id)} · {p.status}
         </p>
         {check.application && (
           <p className="mt-1">
@@ -167,7 +167,7 @@ function InviteLookupBox({
     return (
       <div className={boxClass}>
         <p>
-          A login already exists for this email: {p.name} · {employeeIdLabel(p.employee_number)} · {p.status}
+          A login already exists for this email: {p.name} · {employeeIdLabel(p.employee_id)} · {p.status}
         </p>
         <Link
           to={OPS.PEOPLE_DETAIL(p.id)}
@@ -203,7 +203,7 @@ function InviteLookupBox({
     return (
       <div className={boxClass}>
         <p>
-          Former employee: {p.name} · {employeeIdLabel(p.employee_number)} · left{" "}
+          Former employee: {p.name} · {employeeIdLabel(p.employee_id)} · left{" "}
           {formatInviteDay(p.termination_date)}. This goes to HR as a rehire.
         </p>
       </div>
@@ -217,7 +217,7 @@ function InviteLookupBox({
       <div className={boxClass}>
         {check.person && (
           <p className="mb-2">
-            Former employee: {check.person.name} · {employeeIdLabel(check.person.employee_number)} — a rehire
+            Former employee: {check.person.name} · {employeeIdLabel(check.person.employee_id)} — a rehire
             application is already open.
           </p>
         )}

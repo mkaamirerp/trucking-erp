@@ -24,9 +24,9 @@ const summary972201: FuelProcessedSummary = {
   batch_status: "FINALIZED",
   transaction_count: 2,
   control_count: 0,
-  currency_totals: [{ currency: "CN", amount: "3,421.01" }],
+  currency_totals: [{ currency: "CAD", amount: "3,421.01" }],
   currency_financial_summaries: [
-    { currency: "CN", total_amount: "3,421.01", discount_amount: "0.00" },
+    { currency: "CAD", total_amount: "3,421.01", discount_amount: "0.00" },
   ],
   provider_control_totals: [],
   cad_transaction_total: "3,421.01",
@@ -35,7 +35,7 @@ const summary972201: FuelProcessedSummary = {
   purchase_card_count: 1,
   purchase_card_numbers: ["4237111"],
   total_amount: "3,421.01",
-  currency: "CN",
+  currency: "CAD",
   read_only: true,
   review_status: "SOURCE_REVIEWED",
 };
@@ -81,7 +81,7 @@ describe("FuelRecentActivitySection invoice row columns", () => {
     expect(container.textContent).toContain("Not tracked");
     expect(container.textContent).toContain("0.00");
     expect(container.querySelector('[data-testid="fuel-activity-currency-line-CN"]')?.textContent).toBe(
-      "CN",
+      "CAD",
     );
     expect(
       container.querySelector('[data-testid="fuel-activity-invoice-total-line-CN"]')?.textContent,

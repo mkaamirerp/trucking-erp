@@ -261,12 +261,19 @@ class TollPdfRowCorrectionOut(BaseModel):
     review_status: str
 
 
+class CurrencyAmountOut(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    currency: str | None = None
+    amount: str
+
+
 class TollProcessOut(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     source_id: str
     processed_transaction_count: int
-    processed_total: str
+    processed_totals: list[CurrencyAmountOut]
     reconciliation: dict[str, Any] = Field(default_factory=dict)
     process_status: str
     idempotent_replay: bool = False

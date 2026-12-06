@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
   listTrucks: vi.fn(),
+  listTerminals: vi.fn(async () => ({ items: [] })),
   listTrailers: vi.fn(),
   createTruck: vi.fn(),
   createTrailer: vi.fn(),

@@ -47,6 +47,7 @@ class Person(Base):
     __tablename__ = "people"
     __table_args__ = (
         UniqueConstraint("tenant_id", "id", name="uq_people_tenant_id_id"),
+        CheckConstraint("employee_id_series IN ('E', 'O')", name="ck_people_employee_id_series"),
         CheckConstraint(
             "status IN ('ACTIVE', 'SUSPENDED', 'DISABLED')",
             name="ck_people_status_lifecycle",
@@ -64,6 +65,15 @@ class Person(Base):
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
     user_id: Mapped[str] = mapped_column(String(24), nullable=False, server_default=_sa.text("\"left\"(replace((gen_random_uuid())::text, '-'::text, ''::text), 24)"))
     employee_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # "E" employee, "O" owner-operator or Driver Inc./LLC; fixed when the number is issued (one running number).
+    employee_id_series: Mapped[str | None] = mapped_column(String(1), nullable=True)
+
+    @property
+    def employee_id(self) -> str | None:
+        """The ID as people see it, e.g. E305 or O306."""
+        if self.employee_number is None:
+            return None
+        return f"{self.employee_id_series or ''}{self.employee_number}"
     platform_user_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     status: Mapped[str] = mapped_column(
         String(16),

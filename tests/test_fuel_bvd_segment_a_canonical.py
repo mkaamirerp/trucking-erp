@@ -200,7 +200,7 @@ def test_bvd_972201_canonical_two_rows() -> None:
 
 
 @pytest.mark.skipif(not BVD_838710.is_file(), reason="838710 fixture missing")
-def test_bvd_purchase_price_basis_is_billed_and_quantity_unit_not_invented() -> None:
+def test_bvd_purchase_price_basis_is_billed_and_us_quantity_is_gallons() -> None:
     txns, _, _ = _project_fixture(BVD_838710)
 
     purchases = [
@@ -210,7 +210,9 @@ def test_bvd_purchase_price_basis_is_billed_and_quantity_unit_not_invented() -> 
 
     assert purchases
     assert all(t.unit_price_basis == "BILLED" for t in purchases)
-    assert all(t.quantity_unit is None for t in purchases)
+    assert all(t.quantity_unit == "gallons" for t in purchases if t.quantity is not None)
+    cad, _, _ = _project_fixture(BVD_972201)
+    assert [t.quantity_unit for t in cad] == ["litres", "litres"]
 
 
 @pytest.mark.skipif(not BVD_838710.is_file(), reason="838710 fixture missing")

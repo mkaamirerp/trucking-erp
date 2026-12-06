@@ -13,6 +13,7 @@ import {
   type FuelClassificationSummary,
   type FuelUnresolvedReasonGroup,
 } from "../../api";
+import { formatCurrencyTotals } from "../../utils/currencyTotals";
 
 type Props = {
   importId: string;
@@ -177,7 +178,7 @@ export default function FuelBvdCanonicalClassificationPanel({ importId, canManag
                       <td className="py-2 pr-2">{g.provider_section_raw}</td>
                       <td className="py-2 pr-2">{g.provider_reason_raw}</td>
                       <td className="py-2 pr-2">{g.transaction_count}</td>
-                      <td className="py-2 pr-2">{g.total_amount}</td>
+                      <td className="py-2 pr-2">{formatCurrencyTotals(g.totals)}</td>
                       <td className="py-2 pr-2">
                         {canManage ? (
                           <select

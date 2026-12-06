@@ -85,7 +85,7 @@ def test_fuel_bvd_row_out_includes_express_columns() -> None:
     assert out.express_tractor == "1103"
     assert out.amount_cashed == "200.00"
     assert out.express_fee == "3.00"
-    assert out.cur == "US"
+    assert (out.cur, out.currency_raw) == ("USD", "US")
     assert out.payee_raw == "lumper fee"
 
 
@@ -149,5 +149,5 @@ def test_stage_row_dict_and_permanent_serialization_survive_express_fields() -> 
     assert api_row.amount_cashed == "200.00"
     assert api_row.express_fee == "3.00"
     assert api_row.final_amt == "203.00"
-    assert api_row.cur == "US"
+    assert (api_row.cur, api_row.currency_raw) == ("USD", "US")
     assert api_row.payee_raw == "lumper fee"

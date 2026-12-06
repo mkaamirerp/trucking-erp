@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 1094 >>
+stream
+BT /F1 9 Tf 40 750 Td 13 TL (*** SAMPLE - TEST DOCUMENT - NOT A REAL BOOKING ***) Tj T* () Tj T* (RATE CONFIRMATION) Tj T* (TEST Sample Freight Brokerage Inc.) Tj T* (100 Example Street, Toronto, ON M5V 2T6) Tj T* (Phone: 416-555-0140    Email: dispatch@example.com) Tj T* (Contact: TEST Broker Contact) Tj T* () Tj T* (Load / Order Number: TEST-RC-1002) Tj T* (Date issued: 2026-12-04) Tj T* (Carrier: Demo carrier) Tj T* () Tj T* (Equipment: 53 ft Dry Van    Commodity: Paper rolls    Weight: 40000 lbs    Pallets: 22) Tj T* () Tj T* (PICKUP) Tj T* (  TEST Albany Shipper) Tj T* (  400 Specimen Drive) Tj T* (  Albany, NY 12205, USA) Tj T* (  Date: 2026-12-09    Time: 08:00) Tj T* (  Reference #: PU-1002) Tj T* () Tj T* (DELIVERY) Tj T* (  TEST Markham Receiver) Tj T* (  500 Fixture Parkway) Tj T* (  Markham, ON L3R 9Z7, Canada) Tj T* (  Date: 2026-12-10    Time: 09:00) Tj T* (  Reference #: DEL-1002) Tj T* () Tj T* (Total Carrier Rate: USD 2,400.00) Tj T* (Payment terms: 30 days from receipt of signed POD) Tj T* () Tj T* (*** SAMPLE - TEST DOCUMENT - NOT A REAL BOOKING ***) Tj T* ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000183 00000 n 
+0000000309 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1455
+%%EOF

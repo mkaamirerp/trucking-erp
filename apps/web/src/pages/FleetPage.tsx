@@ -28,6 +28,7 @@ import RegistrationNotice from "../components/fleet/RegistrationNotice";
 import FormField, { FORM_INPUT_CLS, FORM_LABEL_CLS } from "../components/fleet/FormField";
 import LessorFields from "../components/fleet/LessorFields";
 import AssetTypeInput from "../components/fleet/AssetTypeInput";
+import YardsPanel from "../components/fleet/YardsPanel";
 import FleetSearchBox from "../components/fleet/FleetSearchBox";
 import RegistrationFileLink from "../components/fleet/RegistrationFileLink";
 import { AxleConfigSelect, TrailerSizeSelect } from "../components/fleet/TrailerSpecFields";
@@ -151,7 +152,7 @@ function AssetRow({
   loadHistoryLoading,
   expanded,
   onToggle,
-  onEdit,
+  editor,
   onLoadHistory,
 }: {
   asset: Truck | Trailer;
@@ -160,7 +161,7 @@ function AssetRow({
   loadHistoryLoading: boolean;
   expanded: boolean;
   onToggle: () => void;
-  onEdit: () => void;
+  editor: React.ReactNode;
 }) {
   const nav = useNavigate();
 
@@ -214,7 +215,7 @@ function AssetRow({
         <td className="px-4 py-2 text-sm">
           <button
             type="button"
-            onClick={onEdit}
+            onClick={onToggle}
             className="text-[var(--trk-heading)] hover:underline text-xs font-medium"
           >
             Edit
@@ -223,7 +224,8 @@ function AssetRow({
       </tr>
       {expanded && (
         <tr className="border-t border-[var(--trk-border)] bg-[var(--trk-bg)]">
-          <td colSpan={8} className="px-4 py-3">
+          <td colSpan={8} className="px-4 py-3 space-y-3">
+            {editor}
             <div className="rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] overflow-hidden">
               <div className="px-4 py-2 border-b border-[var(--trk-border)] text-xs font-semibold text-[var(--trk-text-muted)]">
                 Assignment history — loads this {isTruck ? "truck" : "trailer"} was assigned to
@@ -279,8 +281,6 @@ export default function FleetPage() {
   const [showAddTruck, setShowAddTruck] = useState(false);
   const [showAddTrailer, setShowAddTrailer] = useState(false);
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [editTruck, setEditTruck] = useState<Truck | null>(null);
-  const [editTrailer, setEditTrailer] = useState<Trailer | null>(null);
 
   const [loadHistory, setLoadHistory] = useState<Load[]>([]);
   const [loadHistoryLoading, setLoadHistoryLoading] = useState(false);
@@ -341,6 +341,8 @@ export default function FleetPage() {
         </div>
       </div>
 
+      <YardsPanel />
+
       <div className="flex flex-wrap items-center gap-3">
         <FleetSearchBox onSearch={setSearch} />
         <select
@@ -398,8 +400,7 @@ export default function FleetPage() {
               onClick={() => {
                 setShowAddTruck(true);
                 setShowAddTrailer(false);
-                setEditTruck(null);
-                setEditTrailer(null);
+                setExpandedId(null);
                 setAddError(null);
               }}
               className="px-3 py-1.5 rounded bg-[var(--trk-heading)] text-[var(--trk-bg)] text-sm font-medium hover:bg-[var(--trk-heading)]"
@@ -446,12 +447,19 @@ export default function FleetPage() {
                       loadHistoryLoading={expandedId === t.id && loadHistoryLoading}
                       expanded={expandedId === t.id}
                       onToggle={() => handleToggleExpand(t.id)}
-                      onEdit={() => {
-                        setEditTruck(t);
-                        setEditTrailer(null);
-                        setAddError(null);
-                        setExpandedId(null);
-                      }}
+                      editor={expandedId === t.id ? (
+                        <EditTruckForm
+                          inline
+                          key={t.updated_at ?? t.id}
+                          truck={t}
+                          onSuccess={() => { setAddError(null); loadFleet(); }}
+                          onCancel={() => { setAddError(null); setExpandedId(null); }}
+                          onError={setAddError}
+                          error={addError}
+                          saving={saving}
+                          setSaving={setSaving}
+                        />
+                      ) : null}
                     />
                   ))}
                 </tbody>
@@ -470,8 +478,7 @@ export default function FleetPage() {
               onClick={() => {
                 setShowAddTrailer(true);
                 setShowAddTruck(false);
-                setEditTruck(null);
-                setEditTrailer(null);
+                setExpandedId(null);
                 setAddError(null);
               }}
               className="px-3 py-1.5 rounded bg-[var(--trk-heading)] text-[var(--trk-bg)] text-sm font-medium hover:bg-[var(--trk-heading)]"
@@ -517,12 +524,19 @@ export default function FleetPage() {
                       loadHistoryLoading={expandedId === tr.id && loadHistoryLoading}
                       expanded={expandedId === tr.id}
                       onToggle={() => handleToggleExpand(tr.id)}
-                      onEdit={() => {
-                        setEditTrailer(tr);
-                        setEditTruck(null);
-                        setAddError(null);
-                        setExpandedId(null);
-                      }}
+                      editor={expandedId === tr.id ? (
+                        <EditTrailerForm
+                          inline
+                          key={tr.updated_at ?? tr.id}
+                          trailer={tr}
+                          onSuccess={() => { setAddError(null); loadFleet(); }}
+                          onCancel={() => { setAddError(null); setExpandedId(null); }}
+                          onError={setAddError}
+                          error={addError}
+                          saving={saving}
+                          setSaving={setSaving}
+                        />
+                      ) : null}
                     />
                   ))}
                 </tbody>
@@ -549,20 +563,6 @@ export default function FleetPage() {
           setSaving={setSaving}
         />
       )}
-      {editTruck && (
-        <EditTruckForm
-          truck={editTruck}
-          onSuccess={() => {
-            setEditTruck(null);
-            loadFleet();
-          }}
-          onCancel={() => setEditTruck(null)}
-          onError={setAddError}
-          error={addError}
-          saving={saving}
-          setSaving={setSaving}
-        />
-      )}
       {showAddTrailer && (
         <AddTrailerForm
           onSuccess={() => {
@@ -574,20 +574,6 @@ export default function FleetPage() {
             setShowAddTrailer(false);
             setAddError(null);
           }}
-          onError={setAddError}
-          error={addError}
-          saving={saving}
-          setSaving={setSaving}
-        />
-      )}
-      {editTrailer && (
-        <EditTrailerForm
-          trailer={editTrailer}
-          onSuccess={() => {
-            setEditTrailer(null);
-            loadFleet();
-          }}
-          onCancel={() => setEditTrailer(null)}
           onError={setAddError}
           error={addError}
           saving={saving}
@@ -1253,6 +1239,7 @@ function EditTruckForm({
   error,
   saving,
   setSaving,
+  inline = false,
 }: {
   truck: Truck;
   onSuccess: () => void;
@@ -1261,6 +1248,7 @@ function EditTruckForm({
   error: string | null;
   saving: boolean;
   setSaving: (v: boolean) => void;
+  inline?: boolean;
 }) {
   const t = truck as Record<string, unknown>;
   const [unitNumber, setUnitNumber] = useState(String(truck.unit_number ?? ""));
@@ -1364,7 +1352,8 @@ function EditTruckForm({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className={inline ? "" : "fixed inset-0 z-50 flex"}>
+      {inline ? null : (
       <div
         className="absolute inset-0 z-0 bg-black/50"
         role="button"
@@ -1373,8 +1362,9 @@ function EditTruckForm({
         onKeyDown={(e) => e.key === "Escape" && onCancel()}
         aria-label="Close"
       />
+      )}
       <div
-        className="relative z-10 ml-auto w-full max-w-xl bg-[var(--trk-bg)] border-l border-[var(--trk-border)] shadow-xl flex flex-col h-full overflow-hidden"
+        className={inline ? "w-full rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] flex flex-col" : "relative z-10 ml-auto w-full max-w-xl bg-[var(--trk-bg)] border-l border-[var(--trk-border)] shadow-xl flex flex-col h-full overflow-hidden"}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--trk-border)] shrink-0">
@@ -1541,6 +1531,7 @@ function EditTrailerForm({
   error,
   saving,
   setSaving,
+  inline = false,
 }: {
   trailer: Trailer;
   onSuccess: () => void;
@@ -1549,6 +1540,7 @@ function EditTrailerForm({
   error: string | null;
   saving: boolean;
   setSaving: (v: boolean) => void;
+  inline?: boolean;
 }) {
   const t = trailer as Record<string, unknown>;
   const [unitNumber, setUnitNumber] = useState(String(trailer.unit_number ?? ""));
@@ -1648,10 +1640,12 @@ function EditTrailerForm({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex">
+    <div className={inline ? "" : "fixed inset-0 z-50 flex"}>
+      {inline ? null : (
       <div className="absolute inset-0 z-0 bg-black/50" role="button" tabIndex={0} onClick={onCancel} onKeyDown={(e) => e.key === "Escape" && onCancel()} aria-label="Close" />
+      )}
       <div
-        className="relative z-10 ml-auto w-full max-w-xl bg-[var(--trk-bg)] border-l border-[var(--trk-border)] shadow-xl flex flex-col h-full overflow-hidden"
+        className={inline ? "w-full rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] flex flex-col" : "relative z-10 ml-auto w-full max-w-xl bg-[var(--trk-bg)] border-l border-[var(--trk-border)] shadow-xl flex flex-col h-full overflow-hidden"}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-[var(--trk-border)] shrink-0">

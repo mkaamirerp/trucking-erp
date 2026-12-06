@@ -21,8 +21,8 @@ COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {
     "compensation_effective_from_in_past": "Compensation changes cannot start before today; earlier pay periods keep their rates.",
     "compensation_future_version_exists": "A later compensation change is already scheduled; edit that version's date instead.",
     "compensation_storage_unavailable": "Compensation cannot be saved yet: it needs the payroll tables, which are not built.",
-    "driver_classification_unknown": "The employment type must be company driver or owner-operator before compensation can be saved.",
-    "employment_type_required": "Choose the employment type (company driver or owner-operator) before saving compensation.",
+    "driver_classification_unknown": "The employment type must be company driver, Driver Inc. or owner-operator before compensation can be saved.",
+    "employment_type_required": "Choose the employment type (company driver, Driver Inc. or owner-operator) before saving compensation.",
     "person_not_found_for_compensation": "This person cannot receive compensation (not found or employment ended).",
 }
 
@@ -47,9 +47,11 @@ def _utc_today() -> date:
 def worker_type_for_employment_relationship(employment_relationship_type: str | None) -> WorkerType:
     ert = (employment_relationship_type or "").strip().lower()
     if ert == "owner_operator":
-        return WorkerType.OWNER_OPERATOR_LEASED_ON
-    if ert == "company_driver":
-        return WorkerType.EMPLOYEE_DRIVER
+        return WorkerType.OWNER_OPERATOR
+    if ert == "employee":
+        return WorkerType.EMPLOYEE
+    if ert == "driver_inc":
+        return WorkerType.DRIVER_INC
     raise ValueError("driver_classification_unknown")
 
 
@@ -111,7 +113,7 @@ async def _find_or_create_payee_for_person(
             raise ValueError("employment_type_required")
         payee = Payee(
             tenant_id=tenant_id,
-            payee_type=PayeeType.DRIVER,
+            payee_type=PayeeType.INDIVIDUAL,
             worker_type=worker_type,
             display_name=operational_driver_payee_display_name(person, person_id),
             person_id=person_id,
@@ -239,6 +241,8 @@ async def _apply_person_compensation_write(
         raise ValueError("compensation_future_version_exists")
     covering = next((v for v in versions if _profile_covers(v, start)), None)
 
+    values["currency"] = payload.currency or (covering.currency if covering is not None else None)
+
     if covering is not None and all(getattr(covering, k) == v for k, v in values.items()):
         return
     if covering is not None and covering.effective_from == start:
@@ -295,6 +299,7 @@ async def get_person_compensation_setup(
         payee_id=payee.id,
         worker_type=payee.worker_type.value,
         gross_calc_type=prof.gross_calc_type.value,
+        currency=prof.currency,
         percent_rate=prof.percent_rate,
         cpm_loaded=prof.cpm_loaded,
         cpm_empty=prof.cpm_empty,
@@ -392,6 +397,7 @@ def compensation_setup_audit_diff(
         "payee_id",
         "worker_type",
         "gross_calc_type",
+        "currency",
         "percent_rate",
         "cpm_loaded",
         "cpm_empty",
@@ -448,7 +454,7 @@ async def assert_combined_application_onboarding_ready(
     """
     from pydantic import ValidationError
 
-    from app.services.person_application_setup import parse_compensation, parse_employment, parse_work_details
+    from app.services.person_application_setup import parse_compensation, parse_employment
 
     try:
         emp = parse_employment(app)
@@ -456,14 +462,6 @@ async def assert_combined_application_onboarding_ready(
         emp = None
     if emp is None:
         raise ValueError("onboarding_employment_type_missing")
-
-    if str(app.application_type or "").strip().upper() == "DRIVER":
-        try:
-            wd = parse_work_details(app)
-        except ValidationError:
-            wd = None
-        if wd is None:
-            raise ValueError("onboarding_driver_configuration_incomplete")
 
     if not await compensation_storage_available(db):
         return  # no compensation tables yet: nothing to require (Onboarding MASTER §1.8)

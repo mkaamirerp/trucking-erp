@@ -71,6 +71,8 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('POST', '/api/v1/application-onboarding/applicant/dl-capture/{token}/confirm'),
     ('POST', '/api/v1/application-onboarding/applicant/dl-capture/{token}/upload'),
     ('POST', '/api/v1/application-onboarding/applications/{application_id}/approve'),
+    ('POST', '/api/v1/application-onboarding/applications/{application_id}/approve-application'),
+    ('POST', '/api/v1/application-onboarding/applications/{application_id}/recommend'),
     ('POST', '/api/v1/application-onboarding/applications/{application_id}/complete-onboarding'),
     ('POST', '/api/v1/application-onboarding/applications/{application_id}/dl-capture-link'),
     ('POST', '/api/v1/application-onboarding/applications/{application_id}/document-upload'),
@@ -119,6 +121,7 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('PUT', '/api/v1/admin/email-config/primary'),
     ('PUT', '/api/v1/application-onboarding/applicant/application'),
     ('PUT', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
+    ('PUT', '/api/v1/application-onboarding/applications/{application_id}/hiring-terms'),
     ('PUT', '/api/v1/terminals/{terminal_id}'),
 ))
 
@@ -160,6 +163,7 @@ _ACCOUNTED_UNMAPPED_OTHER = frozenset((
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/combined-approve-readiness'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/compensation-setup'),
     ('GET', '/api/v1/application-onboarding/applications/{application_id}/file'),
+    ('GET', '/api/v1/application-onboarding/applications/{application_id}/hiring-terms'),
     ('GET', '/api/v1/person-phones'),
     ('GET', '/api/v1/email-threads'),
     ('GET', '/api/v1/email-threads/{thread_id}'),

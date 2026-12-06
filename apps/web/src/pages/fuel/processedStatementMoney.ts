@@ -24,3 +24,13 @@ export function sumProcessedChargeFinalAmount(rows: FuelBvdRow[]): number {
 export function formatProcessedMoneyTotal(amount: number): string {
   return amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
+
+/** Charge totals per currency, e.g. "CAD 200.00 · USD 600.00". */
+export function formatProcessedChargeTotals(rows: FuelBvdRow[]): string {
+  return distinctProcessedChargeCurrencies(rows)
+    .map((code) => {
+      const own = rows.filter((r) => operationalCell(r, "cur").trim().toUpperCase() === code);
+      return `${code} ${formatProcessedMoneyTotal(sumProcessedChargeFinalAmount(own))}`;
+    })
+    .join(" · ");
+}

@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+from datetime import date, timedelta
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -16,6 +18,7 @@ from app.core.db_url import to_async_pg_url
 from app.models.person_application import PersonApplication
 from app.routers import application_onboarding as onboarding
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
+from app.services import hiring_terms
 from app.services import person_application_setup as setup
 
 pytestmark = pytest.mark.skipif(
@@ -23,8 +26,12 @@ pytestmark = pytest.mark.skipif(
 )
 
 TENANT = 1
-PAY = {"gross_calc_type": "PERCENT_REVENUE", "percent_rate": "0.75", "settlement_frequency": "WEEKLY"}
-LATE_PAY = {**PAY, "percent_rate": "0.50"}
+# The approved hiring design: the compensation step is saved after the application is approved, with currency, hire and
+# start dates and the pay frequency (Onboarding MASTER section 1.0). A non-driver role is paid hourly or by salary.
+TERMS = hiring_terms.HiringTerms(
+    method="salary", salary=Decimal("72000.00"), currency="CAD", frequency="BIWEEKLY",
+    hire_date=date.today(), start_date=date.today() + timedelta(days=14))
+LATE_PAY = {"gross_calc_type": "SALARY", "salary_amount": "90000.00", "currency": "CAD", "settlement_frequency": "BIWEEKLY"}
 
 
 @pytest.mark.asyncio
@@ -46,11 +53,11 @@ async def test_compensation_save_waits_for_the_approval_then_is_refused(monkeypa
         async with Session() as db:
             application = PersonApplication(
                 tenant_id=TENANT, status="SUBMITTED", application_type="OFFICE", requested_role_code="DISPATCHER",
+                intake_review_audit=[{"event": hiring_terms.EVENT_RECOMMENDED}, {"event": hiring_terms.EVENT_APPLICATION_APPROVED}],
                 intake_payload={
                     "first_name": "TEST-Lock", "last_name": suffix, "email": f"test-lock-{suffix}@example.com",
-                    setup.SETUP_EMPLOYMENT_KEY: {"employment_relationship_type": "company_driver"},
-                    setup.SETUP_COMPENSATION_KEY: PAY,
                 })
+            hiring_terms.save_terms(application, TERMS, date.today())
             db.add(application)
             await db.commit()
         admin = SimpleNamespace(role="TENANT_ADMIN", member_id=1)
@@ -72,7 +79,7 @@ async def test_compensation_save_waits_for_the_approval_then_is_refused(monkeypa
         async with Session() as db:
             saved = await db.get(PersonApplication, application.id)
             assert saved.status == "APPROVED"
-            assert saved.intake_payload[setup.SETUP_COMPENSATION_KEY]["percent_rate"] == "0.75"
+            assert saved.intake_payload[setup.SETUP_COMPENSATION_KEY]["salary_amount"] == "72000.00"
     finally:
         release.set()
         await engine.dispose()

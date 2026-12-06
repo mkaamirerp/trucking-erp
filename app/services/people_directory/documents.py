@@ -542,6 +542,7 @@ def build_people_hire_packet_json(
         "application_type": getattr(app, "application_type", None),
         "requested_role_code": getattr(app, "requested_role_code", None),
         "employee_number": person.employee_number,
+        "employee_id": person.employee_id,
     }
     return packet
 

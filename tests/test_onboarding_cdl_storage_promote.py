@@ -109,7 +109,7 @@ async def test_upload_rotate_confirm_promotes_only_confirmed_images(tmp_path: Pa
 
         person = SimpleNamespace(
             id=99, tax_id_last4=None, tax_id_type=None, tax_id_country=None,
-            employment_history=[], personal_references=[], employee_number=None,
+            employment_history=[], personal_references=[], employee_number=None, employee_id=None,
         )
         with patch("app.services.people_directory.documents.write_people_patch_audit", new_callable=AsyncMock):
             promotion = await promote_people_documents_from_application(

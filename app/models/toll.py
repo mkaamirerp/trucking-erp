@@ -58,7 +58,8 @@ BATCH_STATUS_PARSED: Final[str] = "PARSED"
 BATCH_STATUS_PROCESSED: Final[str] = "PROCESSED"
 
 PDF_PROFILE_EZPASS_WVPA_MONTHLY: Final[str] = "EZPASS_WVPA_MONTHLY_STATEMENT_PDF"
-PDF_PROFILES: Final[frozenset[str]] = frozenset({PDF_PROFILE_EZPASS_WVPA_MONTHLY})
+PDF_PROFILE_NY_TOLLS_BY_MAIL: Final[str] = "NY_TOLLS_BY_MAIL_BILL_PDF"
+PDF_PROFILES: Final[frozenset[str]] = frozenset({PDF_PROFILE_EZPASS_WVPA_MONTHLY, PDF_PROFILE_NY_TOLLS_BY_MAIL})
 
 MANUAL_STAGE_DRAFT: Final[str] = "DRAFT"
 MANUAL_STAGE_NEEDS_REVIEW: Final[str] = "NEEDS_REVIEW"
@@ -275,7 +276,7 @@ class TollPdfStatementReview(Base):
             ondelete="RESTRICT",
         ),
         CheckConstraint(
-            "profile_code IN ('EZPASS_WVPA_MONTHLY_STATEMENT_PDF')",
+            "profile_code IN ('EZPASS_WVPA_MONTHLY_STATEMENT_PDF', 'NY_TOLLS_BY_MAIL_BILL_PDF')",
             name="ck_toll_pdf_statement_review_profile_code",
         ),
         CheckConstraint(
@@ -434,6 +435,7 @@ class TollManualEntryStage(Base):
 
     __tablename__ = "toll_manual_entry_stages"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_toll_manual_entry_stages_currency_iso"),
         UniqueConstraint("tenant_id", "id", name="uq_toll_manual_entry_stages_tenant_id_id"),
         CheckConstraint(
             "source_type = 'MANUAL'",
@@ -503,6 +505,7 @@ class TollTransaction(Base):
 
     __tablename__ = "toll_transactions"
     __table_args__ = (
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_toll_transactions_currency_iso"),
         UniqueConstraint("tenant_id", "id", name="uq_toll_transactions_tenant_id_id"),
         UniqueConstraint(
             "tenant_id",

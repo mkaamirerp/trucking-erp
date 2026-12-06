@@ -91,6 +91,7 @@ VALID_DRAFT = {
     "exit_location": "I-94-EAST",
     "transponder_number": "02400000001",
     "trip_charge": "7.35",
+    "currency": "USD",
     "notes": "roadside receipt",
 }
 
@@ -173,6 +174,7 @@ async def test_transponder_and_plate_are_optional() -> None:
         payload={
             "event_date": "2026-03-01",
             "trip_charge": "4.00",
+            "currency": "CAD",
             "unresolved_vehicle_identity": True,
         },
     )
@@ -295,3 +297,15 @@ def test_manual_http_create_edit_validate_discard_and_isolation() -> None:
     gone = client.get(f"/api/v1/tolls/manual-entry/stages/{stage_id}")
     assert gone.status_code == 404
     assert db.transactions == []
+
+
+@pytest.mark.asyncio
+async def test_currency_is_required_and_limited_to_cad_or_usd() -> None:
+    db = FakeManualSession()
+    without = {k: v for k, v in VALID_DRAFT.items() if k != "currency"}
+    stage = await create_manual_stage(db, tenant_id=7, payload=without)
+    _, errors = await validate_manual_stage(db, tenant_id=7, stage_id=stage.id)
+    assert [e["code"] for e in errors] == ["TOLL_MANUAL_CURRENCY_REQUIRED"]
+    with pytest.raises(TollManualEntryError) as err:
+        await create_manual_stage(db, tenant_id=7, payload={**VALID_DRAFT, "currency": "EUR"})
+    assert err.value.code == "TOLL_MANUAL_INVALID_CURRENCY"

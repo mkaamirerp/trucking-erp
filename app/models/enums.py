@@ -4,15 +4,14 @@ from enum import Enum
 
 
 class WorkerType(str, Enum):
-    EMPLOYEE_DRIVER = "EMPLOYEE_DRIVER"
-    CONTRACTOR_COMPANY_DRIVER = "CONTRACTOR_COMPANY_DRIVER"
-    OWNER_OPERATOR_LEASED_ON = "OWNER_OPERATOR_LEASED_ON"
-    THIRD_PARTY_CARRIER = "THIRD_PARTY_CARRIER"
+    EMPLOYEE = "EMPLOYEE"
+    DRIVER_INC = "DRIVER_INC"  # screen label "Driver Inc."
+    OWNER_OPERATOR = "OWNER_OPERATOR"
 
 
 class PayeeType(str, Enum):
-    DRIVER = "DRIVER"
-    CARRIER = "CARRIER"
+    INDIVIDUAL = "INDIVIDUAL"
+    BUSINESS = "BUSINESS"
 
 
 class PayDocumentType(str, Enum):

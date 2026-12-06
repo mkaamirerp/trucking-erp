@@ -6,6 +6,7 @@ import re
 from datetime import datetime
 from typing import Any
 
+from app.services.fuel_canonical import ISO_CURRENCIES
 from app.services.fuel_bvd_effective import EFFECTIVE_BVD_FIELD_NAMES
 from app.services.fuel_bvd_source_reconciliation import parse_bvd_decimal
 
@@ -45,7 +46,6 @@ _DATE_FORMATS = (
     "%m/%d/%Y %H:%M:%S",
 )
 
-_CUR_RE = re.compile(r"^[A-Za-z]{2,4}$")
 
 
 class BvdCorrectionValidationError(ValueError):
@@ -89,8 +89,8 @@ def validate_reviewed_bvd_field(
     if field_name == "cur":
         if not stripped:
             raise BvdCorrectionValidationError(field_name, "Currency cannot be blank")
-        if not _CUR_RE.match(stripped):
-            raise BvdCorrectionValidationError(field_name, f"Invalid currency code: {stripped}")
+        if stripped not in ISO_CURRENCIES:
+            raise BvdCorrectionValidationError(field_name, "Currency must be CAD or USD")
         return
 
     if field_name == "unit_number" and row_type == "TRANSACTION":

@@ -12,7 +12,7 @@ import {
 import { PersonDetailView } from "./PersonDetailView";
 import { PEOPLE_DIR, PERSON_TABS, type PersonTabId } from "./constants";
 import { computePersonAttentionDots } from "./personAttentionDots";
-import { lifecycleLabel, lifecyclePillClass, personDisplayName } from "./peopleDirectoryUtils";
+import { lifecycleLabel, lifecyclePillClass, personDisplayName, personTypeLabel } from "./peopleDirectoryUtils";
 
 const RESERVED = new Set(PERSON_TABS.map((t) => t.id));
 
@@ -346,11 +346,11 @@ export default function PeopleDirectoryPersonPage() {
         >
           {(
             [
-              ["Employee ID", d.employee_number != null ? String(d.employee_number) : "—", true],
+              ["Employee ID", d.employee_id ?? "—", true],
               ["Mobile", d.mobile_phone || "—"],
               ["Terminal", "—"],
               ["Truck assigned", "—"],
-              ["Employment type", humanize(d.employment_relationship_type)],
+              ["Employment type", personTypeLabel(d.employment_relationship_type)],
               ["Start date", d.hire_date || "—"],
               ["Last sign-in", "—"],
               ["Created", dateOnly(d.created_at)],

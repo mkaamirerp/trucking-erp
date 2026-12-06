@@ -23,3 +23,10 @@ export function lifecycleLabel(status: PeopleStatus | string): string {
   if (u === "SUSPENDED") return "Suspended";
   return "Active";
 }
+
+export function personTypeLabel(kind: string | null | undefined) {
+  if (kind === "employee") return "Company";
+  if (kind === "driver_inc") return "Driver Inc.";
+  if (kind === "owner_operator") return "Owner-operator";
+  return "—";
+}

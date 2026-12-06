@@ -85,7 +85,7 @@ def test_unresolved_groups_exact_reason_only() -> None:
     groups = build_unresolved_reason_groups(txns)
     by_reason = {g["normalized_reason_key"]: g for g in groups}
     assert by_reason["load pay"]["transaction_count"] == 2
-    assert Decimal(by_reason["load pay"]["total_amount"]) == Decimal("300")
+    assert Decimal(by_reason["load pay"]["totals"][0]["amount"]) == Decimal("300")
     assert "lumper" in by_reason
     assert "lumper fee" in by_reason
     assert by_reason["lumper fee"]["transaction_count"] == 1

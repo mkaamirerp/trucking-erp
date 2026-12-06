@@ -59,6 +59,7 @@ from app.schemas.application_onboarding import (
 )
 from app.deps.admin import is_tenant_admin
 from app.deps.entitlements import require_tenant_subscription_active
+from app.services import hiring_terms
 from app.services.applicant_dl_pdf417 import (
     apply_stored_cdl_back_pdf417,
     clear_pdf417_extract_from_intake,
@@ -127,7 +128,7 @@ class CombinedDriverApproveReadinessOut(BaseModel):
 
 def _combined_approve_guard_http_detail(code: str) -> str:
     return {
-        "onboarding_employment_type_missing": "Choose the employment type (company driver or owner-operator) before approving.",
+        "onboarding_employment_type_missing": "Choose the employment type (company driver, Driver Inc. or owner-operator) before approving.",
         "onboarding_person_missing": "Driver Setup is not saved yet. Fill and save the Driver Setup card (kept on the application until you approve), then approve.",
         "onboarding_driver_configuration_incomplete": "Driver configuration is incomplete. Save the Driver setup card before approving.",
         "onboarding_compensation_incomplete": "Compensation setup is incomplete. Save the Compensation card before approving.",
@@ -175,7 +176,9 @@ def _public_request_base_url(request: Request) -> str:
 
 
 # Upload handlers write these. Applicant JSON must not create or replace them.
-_SERVER_OWNED_INTAKE_KEYS = frozenset({"files", "documents"})
+_SERVER_OWNED_INTAKE_KEYS = frozenset(
+    {"files", "documents", "setup_terms", "setup_employment", "setup_compensation", "setup_work_details"}
+)
 
 
 def _merge_applicant_intake_payload(existing: dict | None, incoming: dict) -> dict:
@@ -418,6 +421,14 @@ def _require_email_to_submit(app: PersonApplication) -> None:
     """Drafts may be saved without an email; a submitted application must have one (prefilled from the invite)."""
     if not intake_payload_scalar(workflow_intake_dict(app), "email"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email is required to submit the application.")
+    intake = workflow_intake_dict(app)
+    if intake_payload_scalar(intake, "driver_pay_type") == "inc" and not (
+        intake_payload_scalar(intake, "corporation_legal_name") and intake_payload_scalar(intake, "business_number")
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Driver Inc. needs the corporation legal name and business number.",
+        )
 
 
 def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
@@ -1419,7 +1430,7 @@ async def update_applicant_application(
         if data.get("license_region") is not None:
             intake["license_region"] = data["license_region"]
         if data.get("license_expiry") is not None:
-            intake["license_expiry"] = data["license_expiry"]
+            intake["license_expiry"] = data["license_expiry"].isoformat()  # JSONB: a date object is a 500
     if data.get("zip_code") is not None:
         intake["zip_code"] = data["zip_code"]
     await _guard_applicant_intake_email(db, app, intake)
@@ -2302,7 +2313,7 @@ async def list_person_applications(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     await reconcile_person_application_lanes_for_tenant_ui_mode(db, platform_db, tenant_id)
-    await db.flush()
+    await db.commit()
     stmt = select(PersonApplication).where(PersonApplication.tenant_id == tenant_id)
     # Post-submit queue only; unsubmitted invites stay in tenant DB but off this list.
     stmt = stmt.where(PersonApplication.status != ApplicationOnboardingStatus.DRAFT.value)
@@ -3404,6 +3415,112 @@ async def put_application_compensation_setup(
     await _write_compensation_setup_audit(db, app, current_user, body)
     await db.commit()
     return PersonCompensationSetupOut(**{**data, "employment_relationship_type": emp.get("employment_relationship_type")})
+
+
+async def _hiring_out(db: AsyncSession, app: PersonApplication) -> dict:
+    terms = hiring_terms.read_terms(app)
+    intake = dict(app.intake_payload or {})
+    hired = app.status == ApplicationOnboardingStatus.APPROVED.value
+    return {
+        "stage": hiring_terms.stage(app),
+        "terms": terms.model_dump(mode="json"),
+        "applicant_pick": intake.get(hiring_terms.APPLICANT_PICK_KEY),
+        "role": (app.requested_role_code or "").strip().upper() or None,
+        "corporation": hiring_terms.corporation(app, terms),
+        "applicant_name": " ".join(str(intake.get(k) or "").strip() for k in ("first_name", "last_name")).strip(),
+        "missing": [] if hired else [m for _, m in hiring_terms.missing(app, terms, _utcnow().date())],
+    }
+
+
+@router.get("/applications/{application_id}/hiring-terms")
+async def get_application_hiring_terms(
+    application_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Hiring stage and the compensation step of one application."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+    return await _hiring_out(db, app)
+
+
+@router.put("/applications/{application_id}/hiring-terms")
+async def put_application_hiring_terms(
+    application_id: int,
+    body: hiring_terms.HiringTerms,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    """Save the compensation step. Blanks are allowed; it opens once the application is approved (stage 3)."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
+    await _require_setup_cards_mode(platform_db, tenant_id, app, "Compensation setup")
+    _require_combined_setup_open(app)
+    if hiring_terms.stage(app) < 3:
+        raise HTTPException(status_code=409, detail="Compensation opens when the application is approved.")
+    hiring_terms.save_terms(app, body, _utcnow().date())
+    ensure_processing_lane_if_submitted_admin_engaged(app)
+    await _write_application_audit(
+        db, app, current_user, action="compensation_setup_saved",
+        context_json={"fields_saved": sorted(body.model_dump(exclude_none=True, exclude_unset=True))},
+        visibility="finance_sensitive",
+    )
+    await db.commit()
+    return await _hiring_out(db, app)
+
+
+async def _advance_hiring_stage(
+    application_id: int, tenant_id: int, current_user: CurrentUser, db: AsyncSession, *, from_stage: int, event: str
+) -> dict:
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
+    _require_combined_setup_open(app)
+    if hiring_terms.stage(app) != from_stage:  # stages are passed in order
+        raise HTTPException(status_code=409, detail="The application is not at that hiring stage.")
+    if not (app.requested_role_code or "").strip():
+        raise HTTPException(status_code=409, detail="Assign a role first.")
+    app.intake_review_audit = [
+        *list(app.intake_review_audit or []),
+        {"at": _utcnow().isoformat(), "by_user_id": current_user.member_id, "event": event},
+    ]
+    ensure_processing_lane_if_submitted_admin_engaged(app)
+    await _write_application_audit(db, app, current_user, action=event, context_json={"hiring_stage": from_stage + 1})
+    await db.commit()
+    return await _hiring_out(db, app)
+
+
+@router.post("/applications/{application_id}/recommend")
+async def recommend_application(
+    application_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Stage 2, screening completed: a recommendation, not an approval."""
+    return await _advance_hiring_stage(
+        application_id, tenant_id, current_user, db, from_stage=1, event=hiring_terms.EVENT_RECOMMENDED)
+
+
+@router.post("/applications/{application_id}/approve-application")
+async def approve_application_as_draft(
+    application_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    platform_db: AsyncSession = Depends(get_db),
+):
+    """Stage 3: the application is approved and still a draft (no Person); compensation opens."""
+    if is_tenant_admin(current_user.role):
+        app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
+        await _require_setup_cards_mode(platform_db, tenant_id, app, "Application approval")  # Segmented: HR
+    return await _advance_hiring_stage(
+        application_id, tenant_id, current_user, db, from_stage=2, event=hiring_terms.EVENT_APPLICATION_APPROVED)
 
 
 @router.post("/applications/{application_id}/complete-onboarding", response_model=ApplicantApplicationOut)

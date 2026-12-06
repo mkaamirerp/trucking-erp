@@ -18,6 +18,7 @@ import DeprecatedDispatchPage from "./pages/DeprecatedDispatchPage";
 import LoadInboxPage from "./pages/LoadInboxPage";
 import LoadWorkspacePageRoute from "./pages/LoadWorkspacePage";
 import TripWorkspacePage from "./pages/TripWorkspacePage";
+import PayRunsPage from "./pages/PayRunsPage";
 import TripContainerPage from "./pages/trip-container/TripContainerPage";
 import TripsListPage from "./pages/TripsListPage";
 import FutureMovementPlansPage from "./pages/FutureMovementPlansPage";
@@ -251,6 +252,16 @@ function App() {
           <Layout>
             <TripContainerPage />
           </Layout>
+        }
+      />
+      <Route
+        path="/payroll"
+        element={
+          <AdminRouteGuard>
+            <Layout>
+              <PayRunsPage />
+            </Layout>
+          </AdminRouteGuard>
         }
       />
       <Route
