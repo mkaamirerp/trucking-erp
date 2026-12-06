@@ -19,6 +19,8 @@ import LoadInboxPage from "./pages/LoadInboxPage";
 import LoadWorkspacePageRoute from "./pages/LoadWorkspacePage";
 import TripWorkspacePage from "./pages/TripWorkspacePage";
 import PayRunsPage from "./pages/PayRunsPage";
+import PayRunPage from "./pages/PayRunPage";
+import PayStatementPage from "./pages/PayStatementPage";
 import TripContainerPage from "./pages/trip-container/TripContainerPage";
 import TripsListPage from "./pages/TripsListPage";
 import FutureMovementPlansPage from "./pages/FutureMovementPlansPage";
@@ -260,6 +262,26 @@ function App() {
           <AdminRouteGuard>
             <Layout>
               <PayRunsPage />
+            </Layout>
+          </AdminRouteGuard>
+        }
+      />
+      <Route
+        path="/payroll/runs/:runId"
+        element={
+          <AdminRouteGuard>
+            <Layout>
+              <PayRunPage />
+            </Layout>
+          </AdminRouteGuard>
+        }
+      />
+      <Route
+        path="/payroll/runs/:runId/statements/:statementId"
+        element={
+          <AdminRouteGuard>
+            <Layout>
+              <PayStatementPage />
             </Layout>
           </AdminRouteGuard>
         }

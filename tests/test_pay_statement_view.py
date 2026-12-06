@@ -57,4 +57,4 @@ def test_a_commission_has_currency_columns_commission_and_one_conversion_line():
 def test_pay_run_page_shows_each_warning_once():
     run = {**RUN, "statements": [{**_st("EMPLOYEE", "HOURLY", []), "id": 1}, {**_st("DRIVER_INC", "CPM", []), "id": 2}]}
     html = render_run_html(run)
-    assert html.count("<div>Draft warning</div>") == 1 and "/pay-runs/3/statements/1/view" in html
+    assert html.count("<div>Draft warning</div>") == 1 and "/payroll/runs/3/statements/1" in html

@@ -100,6 +100,6 @@ export const addPodReview = (loadId: number, podId: number, decision: "cleared" 
 
 export const listPayRuns = () => call<{ items: PayRunSummary[] }>("/pay-runs");
 export const getPayRun = (id: number) => call<PayRun>(`/pay-runs/${id}`);
-export const createPayRun = (period_start: string, period_end: string) =>
-  call<PayRun>("/pay-runs", { period_start, period_end });
+export const createPayRun = (period_start: string, period_end: string, bank_rate_usd_cad?: string) =>
+  call<PayRun>("/pay-runs", { period_start, period_end, ...(bank_rate_usd_cad ? { bank_rate_usd_cad } : {}) });
 export const voidPayRun = (id: number) => call<PayRun>(`/pay-runs/${id}/void`, undefined, "POST");

@@ -417,9 +417,9 @@ def render_run_html(run: dict) -> str:
             gross = sum((_d(x["amount"]) for x in st["lines"] if x["kind"] == "earning"), Decimal(0))
             ded = sum((_d(x["amount"]) for x in st["lines"] if x["kind"] == "deduction"), Decimal(0))
             payout = _m(gross - ded)
-        link = f"/api/v1/pay-runs/{run['id']}/statements/{st['id']}/view"
+        link = f"/payroll/runs/{run['id']}/statements/{st['id']}"
         number = f"ST-{st['id']:04d}"
-        rows.append(f'<tr>{_td(f"<a class=lk href={link}>" + escape(st["name"]) + "</a>")}{_td(escape(_agreement(t)))}'
+        rows.append(f'<tr>{_td(f"<a class=lk target=_top href={link}>" + escape(st["name"]) + "</a>")}{_td(escape(_agreement(t)))}'
                     f'{_td(number)}{_td(payout, "r")}</tr>')
     status = "Voided" if run.get("voided") else "Draft"
     warn = ('<div class="c"><div class="l" style="margin-bottom:4px">Draft warnings</div>'
