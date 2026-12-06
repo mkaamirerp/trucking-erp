@@ -116,6 +116,14 @@ The owner's operator-workflow rules are **§0** below (moved here 2026-11-16 fro
 - **Provider: Geoapify**, car route (the shorter route, close to what drivers know as "Google miles"). Google Maps is **not** used for miles: its terms do not allow keeping route distances, and Payroll keeps miles permanently.
 - **Method is a company setting:** the owner/admin picks one of three in Settings — **city to city**, **ZIP/postal code to ZIP/postal code**, or **full address to address**. Every Trip uses the company's method.
 - Loaded miles (pickup → delivery) and empty miles (last drop → next pickup) are calculated **once**, when the Trip is created or its stops change, and **saved on the Trip** with their source (Geoapify), method and date. Dispatch may type over a value; it is then saved as manual with its reason.
+- **Company drivers and Driver Inc./LLC — how a Trip's miles are counted (owner 2026-12-06):**
+  1. Miles start at the person's **home terminal**, where the truck is.
+  2. Dispatch adds every stop in driving order — getting the trailer (a yard, a swap with another driver, wherever it is), the pickup, the delivery. Example: home terminal Kitchener → Mississauga (trailer and pickup) → Boston.
+  3. Miles are calculated **leg by leg** between consecutive stops and added up. A leg with **no freight on board** is **empty**; a leg after the pickup is **loaded**.
+  4. Driving **back to the home terminal without a load** is the last leg of the Trip and counts as **empty**.
+  5. Empty legs are paid at the empty-mile rate and loaded legs at the loaded rate agreed at onboarding.
+  6. If he gets **another load** on the way back, the empty miles to that pickup go on the **next** Trip (§4, empty miles 2026-12-04); only a return home with no load stays on this Trip.
+  Owner-operators follow different rules (paid by the Load, not by miles) and are not covered here.
 - **Changing the company setting applies to new Trips only.** Saved miles are never recalculated: they may already be on a pay statement.
 - Payroll reads only the saved miles; it never calls the provider ([Payroll MASTER §3E](../payroll_settlements/MASTER.md)).
 - Geoapify's free plan requires attribution: show a small "Miles by Geoapify · © OpenStreetMap" where calculated miles are shown.
