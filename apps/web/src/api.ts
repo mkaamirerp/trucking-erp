@@ -1598,6 +1598,7 @@ export type LoadDocumentParseExtracted = {
   broker_name_snapshot?: string | null;
   broker_contact_name_snapshot?: string | null;
   broker_contact_phone_snapshot?: string | null;
+  broker_contact_extension_snapshot?: string | null;
   broker_contact_email_snapshot?: string | null;
   broker_load_reference?: string | null;
   /** Digits as extracted from PDF — resolve tenant broker via /brokers/resolve-identity */

@@ -278,6 +278,7 @@ def test_field_rules_use_semantic_paths_not_storage_names() -> None:
     assert rules["broker_agent"]["product_fields"] == [
         "broker_agent.name",
         "broker_agent.direct_phone",
+        "broker_agent.extension",
         "broker_agent.email",
     ]
     assert rules["principal_load_identifier"]["product_fields"] == [

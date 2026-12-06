@@ -872,6 +872,7 @@ function LoadWorkspacePage() {
       setBrokerContactNameSnapshot,
       setBrokerContactPhoneSnapshot,
       setBrokerContactEmailSnapshot,
+      setBrokerContactExtensionSnapshot,
       setBrokerLoadReference,
       setLoadReferences,
       setFreightMode,

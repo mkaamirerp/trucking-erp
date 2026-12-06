@@ -529,26 +529,6 @@ export function LoadWorkspaceForm(p: LoadWorkspaceFormProps) {
               docFocusHandlers={bindFieldDoc(docFocusForBroker(p.brokerNameSnapshot))}
             />
           </ParseConfidenceField>
-          <div>
-            <label className={L}>Contact</label>
-            <select
-              className={I}
-              value={p.brokerContactId ?? ""}
-              onChange={(e) => {
-                const v = e.target.value;
-                p.setBrokerContactId(v === "" ? null : Number(v));
-              }}
-              disabled={!p.brokerId}
-              {...bindFieldDoc(
-                docFocusForBrokerContactName(p.brokerContactNameSnapshot),
-              )}
-            >
-              <option value="">— Select contact —</option>
-              {p.brokerContacts.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
-              ))}
-            </select>
-          </div>
           <ParseConfidenceField
             label="Contact name"
             labelClassName={L}

@@ -51,3 +51,16 @@ def test_draft_currency_blank_is_empty_and_bad_value_refused():
     assert _parse_optional_currency("usd") == "USD"
     with pytest.raises(DraftJsonMappingError):
         _parse_optional_currency("GBP")
+
+
+def test_phone_extension_is_returned_separately_digits_only():
+    sem = coerce_semantic_extracted({"broker_company": {}, "broker_agent": {"direct_phone": "555-123-4567", "extension": "x 123"}, "equipment": {}})
+    out = map_semantic_extracted_to_product(sem)
+    assert out.broker_contact_phone_snapshot == "555-123-4567" and out.broker_contact_extension_snapshot == "123"
+    none = map_semantic_extracted_to_product(coerce_semantic_extracted({"broker_company": {}, "broker_agent": {}, "equipment": {}}))
+    assert none.broker_contact_extension_snapshot is None
+
+
+def test_contract_has_extension_rule():
+    rules = get_load_rate_con_field_rules()["rules"]["broker_agent"]
+    assert "broker_agent.extension" in rules["product_fields"] and "digits only" in rules["extension_rule"]

@@ -51,6 +51,7 @@ export function clearParseOwnedCommercialFields(cbs: ApplyLoadDocumentParseCallb
   cbs.setBrokerContactNameSnapshot("");
   cbs.setBrokerContactPhoneSnapshot("");
   cbs.setBrokerContactEmailSnapshot("");
+  cbs.setBrokerContactExtensionSnapshot("");
   cbs.setBrokerLoadReference("");
   cbs.setLoadReferences([]);
   cbs.setFreightMode("");
@@ -106,6 +107,7 @@ export interface ApplyLoadDocumentParseCallbacks {
   setBrokerContactNameSnapshot: (v: string) => void;
   setBrokerContactPhoneSnapshot: (v: string) => void;
   setBrokerContactEmailSnapshot: (v: string) => void;
+  setBrokerContactExtensionSnapshot: (v: string) => void;
   setBrokerLoadReference: (v: string) => void;
   setLoadReferences: (v: LoadDocumentParseReference[]) => void;
   setFreightMode: (v: string) => void;
@@ -189,6 +191,12 @@ export function applyEmptyWorkspaceFieldsFromParseResponse(
     ex.broker_contact_phone_snapshot,
     cbs.setBrokerContactPhoneSnapshot,
     ["brokerContactPhoneSnapshot", "broker_contact_phone_snapshot"],
+  );
+  fillString(
+    fields.brokerContactExtensionSnapshot,
+    ex.broker_contact_extension_snapshot,
+    cbs.setBrokerContactExtensionSnapshot,
+    ["brokerContactExtensionSnapshot", "broker_contact_extension_snapshot"],
   );
   fillString(
     fields.brokerContactEmailSnapshot,
@@ -432,7 +440,7 @@ export function buildLoadPersistParamsFromParseResponse(
     brokerNameSnapshot: trimmedOrEmpty(ex.broker_name_snapshot),
     brokerContactNameSnapshot: trimmedOrEmpty(ex.broker_contact_name_snapshot),
     brokerContactPhoneSnapshot: trimmedOrEmpty(ex.broker_contact_phone_snapshot),
-    brokerContactExtensionSnapshot: "",
+    brokerContactExtensionSnapshot: trimmedOrEmpty(ex.broker_contact_extension_snapshot),
     brokerContactEmailSnapshot: trimmedOrEmpty(ex.broker_contact_email_snapshot),
     brokerLoadReference: trimmedOrEmpty(ex.broker_load_reference),
     loadReferences: workspaceReferencesFromParse(ex.references),

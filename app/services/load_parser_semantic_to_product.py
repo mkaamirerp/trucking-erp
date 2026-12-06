@@ -41,6 +41,7 @@ def map_semantic_extracted_to_product(
         broker_dot_number_snapshot=_opt_str(company.dot_number),
         broker_contact_name_snapshot=_opt_str(agent.name),
         broker_contact_phone_snapshot=_opt_str(agent.direct_phone),
+        broker_contact_extension_snapshot=_opt_extension(agent.extension),
         broker_contact_email_snapshot=_opt_str(agent.email),
         broker_load_reference=_opt_str(semantic.principal_load_identifier),
         mode=_opt_str(semantic.freight_mode),
@@ -67,6 +68,12 @@ def _opt_str(value: Any) -> str | None:
         return None
     stripped = value.strip()
     return stripped or None
+
+
+def _opt_extension(value: Any) -> str | None:
+    """Digits only; the Load column holds 20 characters."""
+    digits = "".join(ch for ch in value if ch.isdigit()) if isinstance(value, str) else ""
+    return digits[:20] or None
 
 
 def _opt_int(value: Any) -> int | None:

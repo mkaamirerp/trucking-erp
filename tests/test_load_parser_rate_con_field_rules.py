@@ -81,6 +81,7 @@ def test_semantic_product_fields() -> None:
     assert rules["broker_agent"]["product_fields"] == [
         "broker_agent.name",
         "broker_agent.direct_phone",
+        "broker_agent.extension",
         "broker_agent.email",
     ]
     assert rules["principal_load_identifier"]["product_fields"] == [

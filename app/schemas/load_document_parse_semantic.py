@@ -67,6 +67,14 @@ class BrokerAgent(BaseModel):
             "If no person-owned direct phone is supported, null."
         ),
     )
+    extension: Optional[str] = Field(
+        default=None,
+        title="Extension",
+        description=(
+            "Phone extension of the selected broker agent's direct phone, digits only, "
+            "returned separately and never left inside direct_phone. Null if not stated."
+        ),
+    )
     email: Optional[str] = Field(
         default=None,
         title="Email",

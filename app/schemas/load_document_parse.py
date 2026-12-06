@@ -68,6 +68,10 @@ class LoadParseExtractedFields(BaseModel):
             "If no person-owned direct phone is supported, null."
         ),
     )
+    broker_contact_extension_snapshot: Optional[str] = Field(
+        default=None,
+        description="Phone extension of the selected broker contact's direct phone, digits only. Null if not stated.",
+    )
     broker_contact_email_snapshot: Optional[str] = Field(
         default=None,
         description=(
