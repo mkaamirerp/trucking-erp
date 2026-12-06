@@ -124,3 +124,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-07-owner-operator-remaining-acceptance.md | onboarding, fleet, people, dispatch | PARTIAL 2026-12-07: remaining acceptance checks (regression baseline, Demo scenarios, Dispatch read-only checks, authz); owner acceptance pending. |
 
 | 2026-12-06-fleet-new-assets-pending-registration.md | Fleet / Onboarding handoff | OPEN 2026-12-06: owner approved New Assets box and pending registration workflow design; saved only, linkage investigation and implementation approval pending. Terminal Demo tests; owner visual acceptance. |
+| 2026-12-07-owner-operator-licence-and-hire-date-trace.md | people, onboarding | OPEN 2026-12-07: investigation only (licence missing from roster; hire date 6 vs 7 Dec). Report in terminal. |
