@@ -80,7 +80,6 @@ class Miles:
     load_number: str | None
     movement: str
     miles: Decimal
-    is_sample: bool
     pod_cleared: bool
 
 
@@ -90,7 +89,6 @@ class Hours:
     trip_number: str | None
     started_at: datetime
     ended_at: datetime
-    is_sample: bool
 
 
 @dataclass(frozen=True)
@@ -113,7 +111,6 @@ class Line:
     rate: Decimal | None
     amount: Decimal
     currency: str | None
-    is_sample: bool | None
 
 
 @dataclass
@@ -173,7 +170,7 @@ def build_statement(
                 out.blockers.append(f"POD not cleared for Load {m.load_number}; {label} held back.")
             else:
                 out.lines.append(
-                    Line("earning", "trip_miles", m.id, label, m.miles, rate, money(m.miles * rate), terms.currency, m.is_sample)
+                    Line("earning", "trip_miles", m.id, label, m.miles, rate, money(m.miles * rate), terms.currency)
                 )
     elif terms.method == "HOURLY":
         for trip in trip_numbers:
@@ -189,7 +186,7 @@ def build_statement(
             else:
                 out.lines.append(
                     Line("earning", "work_hours", h.id, label, worked, terms.hourly_rate,
-                         money(worked * terms.hourly_rate), terms.currency, h.is_sample)
+                         money(worked * terms.hourly_rate), terms.currency)
                 )
         if total > 40:
             out.blockers.append(f"{total} hours in the period: overtime is not calculated.")
@@ -205,7 +202,7 @@ def build_statement(
             else:
                 out.lines.append(
                     Line("deduction", "fuel_transaction", f.id, f.description, None, None,
-                         money(f.amount), f.currency, None)
+                         money(f.amount), f.currency)
                 )
         for t in tolls:
             out.blockers.append(f"{t.description} {t.currency or 'currency not recorded'} {money(t.amount)}: who pays tolls was not recorded at hiring; not deducted.")

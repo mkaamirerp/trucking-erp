@@ -35,13 +35,10 @@ export default function TripWorkPanel({ tripId }: { tripId: number }) {
   };
 
   const loadNumber = (id: number | null) => work?.loads.find((l) => l.id === id)?.load_number ?? "no Load";
-  const common = (data: Record<string, string>) => ({ is_sample: data.is_sample === "on", provenance: data.provenance });
+  const common = (data: Record<string, string>) => ({ provenance: data.provenance });
   const provenance = (
     <>
       <input className={input} name="provenance" aria-label="Where the figure came from" placeholder="Where the figure came from" required />
-      <label className={muted}>
-        <input type="checkbox" name="is_sample" /> Demo sample
-      </label>
     </>
   );
 
@@ -53,14 +50,14 @@ export default function TripWorkPanel({ tripId }: { tripId: number }) {
         {work?.miles.map((m) => (
           <li key={`m${m.id}`} className={muted}>
             {m.miles} {m.movement} miles, {m.origin} to {m.destination}, {loadNumber(m.load_id)}, manual
-            {m.is_sample ? " · DEMO SAMPLE" : ""} · {m.provenance}{" "}
+            {" "}· {m.provenance}{" "}
             <button type="button" className={button} disabled={busy} onClick={() => void run(() => voidTripMiles(m.id))}>Void</button>
           </li>
         ))}
         {work?.hours.map((h) => (
           <li key={`h${h.id}`} className={muted}>
             {new Date(h.started_at).toLocaleString()} to {new Date(h.ended_at).toLocaleString()}
-            {h.is_sample ? " · DEMO SAMPLE" : ""} · {h.provenance}{" "}
+            {" "}· {h.provenance}{" "}
             <button type="button" className={button} disabled={busy} onClick={() => void run(() => voidWorkHours(h.id))}>Void</button>
           </li>
         ))}

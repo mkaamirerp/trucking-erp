@@ -23,7 +23,7 @@ EMPLOYEE = Terms("EMPLOYEE", "HOURLY", hourly_rate=D("10.0000"))
 
 
 def _miles(id_=1, movement="loaded", miles="100.5", load="L-1", cleared=True) -> Miles:
-    return Miles(id_, "T-1", load, movement, D(miles), True, cleared)
+    return Miles(id_, "T-1", load, movement, D(miles), cleared)
 
 
 def _build(terms, **kw):
@@ -33,9 +33,9 @@ def _build(terms, **kw):
 
 def test_loaded_and_empty_miles_use_their_own_rates_and_keep_the_source() -> None:
     out = _build(OO, miles=[_miles(), _miles(2, "empty", "10.0", load=None, cleared=False)])
-    assert [(x.source_module, x.source_id, x.amount, x.is_sample) for x in out.lines] == [
-        ("trip_miles", 1, D("201.00"), True),
-        ("trip_miles", 2, D("10.00"), True),
+    assert [(x.source_module, x.source_id, x.amount) for x in out.lines] == [
+        ("trip_miles", 1, D("201.00")),
+        ("trip_miles", 2, D("10.00")),
     ]
 
 
@@ -66,7 +66,7 @@ def test_hourly_employee_is_paid_hours_and_never_charged_fuel() -> None:
     start = datetime(2030, 1, 1, 8, 0, tzinfo=timezone.utc)
     out = _build(
         EMPLOYEE,
-        hours=[Hours(3, "T-1", start, start.replace(hour=11, minute=20), True)],
+        hours=[Hours(3, "T-1", start, start.replace(hour=11, minute=20))],
         fuel=[Charge(5, "Diesel", D("200"), "CAD")],
     )
     assert [(x.source_module, x.quantity, x.amount) for x in out.lines] == [("work_hours", D("3.33"), D("33.30"))]

@@ -89,7 +89,7 @@ export default function PayRunsPage() {
                   {s.lines.map((l) => (
                     <tr key={`${l.source_module}-${l.source_id}`}>
                       <td className={cell}>{l.kind}</td>
-                      <td className={cell}>{l.description}{l.is_sample ? " · DEMO SAMPLE" : ""}</td>
+                      <td className={cell}>{l.description}</td>
                       <td className={cell}>{l.source_module} #{l.source_id}</td>
                       <td className={cell}>{l.quantity ?? ""}</td>
                       <td className={cell}>{l.rate ?? ""}</td>

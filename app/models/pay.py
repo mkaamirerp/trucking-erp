@@ -60,7 +60,6 @@ class TripMiles(Base):
     origin: Mapped[str] = mapped_column(Text, nullable=False)
     destination: Mapped[str] = mapped_column(Text, nullable=False)
     source: Mapped[str] = mapped_column(String(16), nullable=False)
-    is_sample: Mapped[bool] = mapped_column(Boolean, nullable=False)
     provenance: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -85,7 +84,6 @@ class WorkHours(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     source: Mapped[str] = mapped_column(String(16), nullable=False)
-    is_sample: Mapped[bool] = mapped_column(Boolean, nullable=False)
     provenance: Mapped[str] = mapped_column(Text, nullable=False)
     recorded_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -195,5 +193,4 @@ class PayStatementLine(Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     #: None when the source module does not record whether its row is a sample.
-    is_sample: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

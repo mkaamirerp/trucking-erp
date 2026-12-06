@@ -73,19 +73,19 @@ async def trip_work(db: AsyncSession, tenant_id: int, trip_id: int) -> dict:
         "loads": [{"id": i, "load_number": n} for i, n in loads],
         "miles": [
             {"id": m.id, "load_id": m.load_id, "movement": m.movement, "miles": m.miles, "origin": m.origin,
-             "destination": m.destination, "source": m.source, "is_sample": m.is_sample, "provenance": m.provenance}
+             "destination": m.destination, "source": m.source, "provenance": m.provenance}
             for m in miles
         ],
         "hours": [
             {"id": h.id, "started_at": h.started_at, "ended_at": h.ended_at, "source": h.source,
-             "is_sample": h.is_sample, "provenance": h.provenance}
+             "provenance": h.provenance}
             for h in hours
         ],
     }
 
 
 async def add_miles(db: AsyncSession, tenant_id: int, trip_id: int, *, load_id: int | None, movement: str,
-                    miles: Decimal, origin: str, destination: str, is_sample: bool, provenance: str,
+                    miles: Decimal, origin: str, destination: str, provenance: str,
                     actor: int | None, actor_label: str | None = None) -> None:
     trip = await _trip(db, tenant_id, trip_id)
     if movement == "loaded" and load_id is None:
@@ -97,17 +97,17 @@ async def add_miles(db: AsyncSession, tenant_id: int, trip_id: int, *, load_id: 
             raise _refuse(422, "LOAD_NOT_ON_TRIP", "That Load was never on this Trip")
     row = TripMiles(
         tenant_id=tenant_id, trip_id=trip_id, load_id=load_id, movement=movement, miles=miles, origin=origin,
-        destination=destination, source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor)
+        destination=destination, source="manual", provenance=provenance, recorded_by=actor)
     db.add(row)
     await db.flush()
     await _audit(db, tenant_id, entity_type="trip_miles", entity_id=row.id, action="trip_miles_recorded", actor=actor,
                  actor_label=actor_label, entity_label=str(trip.trip_number),
                  context={"trip_id": trip_id, "load_id": load_id, "movement": movement, "miles": str(miles),
-                          "origin": origin, "destination": destination, "is_sample": is_sample, "provenance": provenance})
+                          "origin": origin, "destination": destination, "provenance": provenance})
 
 
 async def add_hours(db: AsyncSession, tenant_id: int, trip_id: int, *, started_at: datetime, ended_at: datetime,
-                    is_sample: bool, provenance: str, actor: int | None, actor_label: str | None = None) -> None:
+                    provenance: str, actor: int | None, actor_label: str | None = None) -> None:
     trip = await _trip(db, tenant_id, trip_id)
     if trip.person_id is None:
         raise _refuse(422, "TRIP_HAS_NO_PERSON", "Nobody is assigned to this Trip")
@@ -120,13 +120,13 @@ async def add_hours(db: AsyncSession, tenant_id: int, trip_id: int, *, started_a
         raise _refuse(409, "HOURS_OVERLAP", "These hours overlap hours already recorded for this Person")
     row = WorkHours(
         tenant_id=tenant_id, person_id=trip.person_id, trip_id=trip_id, started_at=started_at, ended_at=ended_at,
-        source="manual", is_sample=is_sample, provenance=provenance, recorded_by=actor)
+        source="manual", provenance=provenance, recorded_by=actor)
     db.add(row)
     await db.flush()
     await _audit(db, tenant_id, entity_type="work_hours", entity_id=row.id, action="work_hours_recorded", actor=actor,
                  actor_label=actor_label, entity_label=str(trip.trip_number),
                  context={"trip_id": trip_id, "person_id": trip.person_id, "started_at": started_at.isoformat(),
-                          "ended_at": ended_at.isoformat(), "is_sample": is_sample, "provenance": provenance})
+                          "ended_at": ended_at.isoformat(), "provenance": provenance})
 
 
 async def void_work(db: AsyncSession, tenant_id: int, model: type[TripMiles] | type[WorkHours], row_id: int, *,
@@ -324,11 +324,11 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             trip_numbers=[t.trip_number for t in mine],
             miles=[
                 pay_calc.Miles(m.id, number[m.trip_id], load_numbers.get(m.load_id), m.movement, m.miles,
-                               m.is_sample, m.load_id in cleared)
+                               m.load_id in cleared)
                 for m in miles_rows
             ],
             hours=[
-                pay_calc.Hours(h.id, number.get(h.trip_id), h.started_at, h.ended_at, h.is_sample)
+                pay_calc.Hours(h.id, number.get(h.trip_id), h.started_at, h.ended_at)
                 for h in hours_rows
             ],
             fuel=fuel,
@@ -457,7 +457,7 @@ async def get_pay_run(db: AsyncSession, tenant_id: int, run_id: int) -> dict:
             "lines": [
                 {"kind": x.kind, "source_module": x.source_module, "source_id": x.source_id,
                  "description": x.description, "quantity": x.quantity, "rate": x.rate, "amount": x.amount,
-                 "currency": x.currency, "is_sample": x.is_sample}
+                 "currency": x.currency}
                 for x in lines
             ],
             "records": await _person_records(db, tenant_id, statement.person_id, run),

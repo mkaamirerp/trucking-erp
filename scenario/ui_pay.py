@@ -1,5 +1,5 @@
 """Miles and hours on each Trip, clear both PODs, create a draft pay run, print it.
-usage: ui_pay.py <trip id 1> <trip id 2> <trip id 3> <trip id 4>.  DEMO SAMPLE figures."""
+usage: ui_pay.py <trip id 1> <trip id 2> <trip id 3> <trip id 4>.  synthetic figures."""
 import datetime, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from browser import Screen
@@ -15,7 +15,6 @@ HOURS = [(t1, "08:00", "11:00"), (t4, "12:00", "14:00")]
 
 def save(s, p, form, button):
     form.get_by_label("Where the figure came from").fill(NOTE)
-    form.get_by_label("Demo sample").check()
     s.errors.clear()
     form.get_by_role("button", name=button).click()
     p.wait_for_timeout(3500)

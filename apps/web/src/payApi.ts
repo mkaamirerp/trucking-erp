@@ -11,10 +11,9 @@ export type TripWork = {
     miles: string;
     origin: string;
     destination: string;
-    is_sample: boolean;
     provenance: string;
   }[];
-  hours: { id: number; started_at: string; ended_at: string; is_sample: boolean; provenance: string }[];
+  hours: { id: number; started_at: string; ended_at: string; provenance: string }[];
 };
 
 export type PodReview = { id: number; pod_evidence_id: number; decision: "cleared" | "rejected"; reviewed_at: string };
@@ -38,7 +37,6 @@ export type PayStatement = {
     rate: string | null;
     amount: string;
     currency: string | null;
-    is_sample: boolean | null;
   }[];
   totals: { currency: string | null; earnings: string; deductions: string }[];
   records: {

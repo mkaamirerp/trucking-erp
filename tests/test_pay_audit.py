@@ -46,7 +46,7 @@ TRIP = SimpleNamespace(id=7, trip_number="T-7", person_id=3)
 async def test_miles_are_audited_with_the_central_writer_and_must_not_swallow_errors(audit):
     db = FakeDb(TRIP)
     await pay_runs.add_miles(db, 1, 7, load_id=None, movement="empty", miles=Decimal("12.5"), origin="A",
-                             destination="B", is_sample=False, provenance="odometer", actor=9, actor_label="Dana Admin")
+                             destination="B", provenance="odometer", actor=9, actor_label="Dana Admin")
     kw = audit.await_args.kwargs
     assert (kw["module"], kw["entity_type"], kw["action"]) == ("payroll", "trip_miles", "trip_miles_recorded")
     assert kw["tenant_id"] == 1 and kw["actor_user_id"] == 9 and kw["actor_label"] == "Dana Admin"
@@ -58,7 +58,7 @@ async def test_miles_are_audited_with_the_central_writer_and_must_not_swallow_er
 async def test_hours_are_audited(audit):
     db = FakeDb(TRIP, None)
     await pay_runs.add_hours(db, 1, 7, started_at=datetime(2026, 12, 1, 8, tzinfo=timezone.utc),
-                             ended_at=datetime(2026, 12, 1, 16, tzinfo=timezone.utc), is_sample=False,
+                             ended_at=datetime(2026, 12, 1, 16, tzinfo=timezone.utc),
                              provenance="dispatch clock", actor=9)
     kw = audit.await_args.kwargs
     assert kw["entity_type"] == "work_hours" and kw["action"] == "work_hours_recorded"

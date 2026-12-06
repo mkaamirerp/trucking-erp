@@ -34,14 +34,12 @@ class MilesBody(_Body):
     miles: Decimal = Field(gt=0, le=10000, max_digits=7, decimal_places=1)
     origin: Text
     destination: Text
-    is_sample: bool
     provenance: Text
 
 
 class HoursBody(_Body):
     started_at: AwareDatetime
     ended_at: AwareDatetime
-    is_sample: bool
     provenance: Text
 
 
