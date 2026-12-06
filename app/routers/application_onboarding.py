@@ -3085,6 +3085,14 @@ async def _approve_person_application_impl(
                 app,
                 people_fields_base=people_fields,
             )
+            # Licence and DOT medical go to person_credentials once, in this same transaction (this block runs only on
+            # the SUBMITTED -> APPROVED transition). The helper keeps the one-current-CDL rule.
+            await apply_credentials_from_intake(
+                db,
+                tenant_id=int(app.tenant_id),
+                person_id=int(person.id),
+                intake=workflow_intake_dict(app),  # HR's review corrections (the frozen snapshot keeps the original)
+            )
             try:
                 promo = await promote_people_documents_from_application(
                     db,

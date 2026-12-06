@@ -29,6 +29,34 @@ def _item(code: str, field: str, level: str, message: str) -> ApproveCheckItem:
     return ApproveCheckItem(code=code, field=field, level=level, message=message)
 
 
+def _licence_date_items(intake: dict, app: PersonApplication) -> list[ApproveCheckItem]:
+    """Driving applications: licence dates must be real dates, issued before they expire and not issued in the future.
+    HR corrects them in the review corrections before approving; the submitted snapshot is never rewritten."""
+    from app.models.person_application import DRIVING_APPLICATION_TYPES
+
+    if (app.application_type or "DRIVER") not in DRIVING_APPLICATION_TYPES:
+        return []
+    out: list[ApproveCheckItem] = []
+    parsed: dict[str, date | None] = {}
+    for key, label in (("license_issue_date", "issue date"), ("license_expiry", "expiry date")):
+        raw = (intake_payload_scalar(intake, key) or "").strip()
+        if not raw:
+            parsed[key] = None
+            continue
+        try:
+            parsed[key] = date.fromisoformat(raw[:10])
+        except ValueError:
+            parsed[key] = None
+            out.append(_item(f"license_date_invalid:{key}", key, MUST_FIX, f"The licence {label} is not a valid date."))
+    issue, expiry = parsed["license_issue_date"], parsed["license_expiry"]
+    if issue and issue > date.today():
+        out.append(_item("license_issue_in_future", "license_issue_date", MUST_FIX, "The licence issue date is in the future."))
+    if issue and expiry and issue > expiry:
+        out.append(_item("license_issue_after_expiry", "license_issue_date", MUST_FIX,
+                         "The licence issue date is after its expiry date (they may be swapped)."))
+    return out
+
+
 async def run_approve_check(
     db: AsyncSession,
     *,
@@ -67,6 +95,8 @@ async def run_approve_check(
     if is_rehire:
         items.append(_item("rehire_not_built", "rehire_person_id", MUST_FIX,
                            "This is a rehire of a former employee. Rehire approval is not built yet."))
+
+    items.extend(_licence_date_items(intake, app))
 
     if hiring_terms.stage(app) < 3:
         items.append(_item("application_not_approved", "hiring_stage", MUST_FIX, "Approve the application first."))

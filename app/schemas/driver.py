@@ -32,11 +32,8 @@ class DriverOperationalFields(BaseModel):
                 raise ValueError("termination_date cannot be before hire_date")
         if self.termination_date is not None and self.is_active:
             raise ValueError("Driver with termination_date cannot be active")
-        today = date.today()
-        if self.hire_date and self.hire_date > today:
-            raise ValueError("hire_date cannot be in the future")
-        if self.termination_date and self.termination_date > today:
-            raise ValueError("termination_date cannot be in the future")
+        # No "not in the future" rule here: this model is also the OUTPUT shape, and stored dates (an approved future
+        # hire date, a future termination) must be returned exactly as stored. Input-only rules live on DriverCreate.
         return self
 
 
@@ -62,6 +59,16 @@ class DriverBase(DriverOperationalFields):
 class DriverCreate(DriverOperationalFields):
     person_id: int = Field(..., gt=0)
 
+    @model_validator(mode="after")
+    def v_no_future_dates(self):
+        """Input rule (kept from the old shared validator): new roster dates are not in the future."""
+        today = date.today()
+        if self.hire_date and self.hire_date > today:
+            raise ValueError("hire_date cannot be in the future")
+        if self.termination_date and self.termination_date > today:
+            raise ValueError("termination_date cannot be in the future")
+        return self
+
 
 class DriverUpdate(BaseModel):
     first_name: Optional[str] = Field(default=None, min_length=1, max_length=100)
@@ -82,7 +89,6 @@ class DriverUpdate(BaseModel):
 
 def _driver_attrs_to_dict(obj: object) -> dict:
     """Build a dict from an ORM-like object for output coercion. No SQLAlchemy import."""
-    today = date.today()
     keys = (
         "id",
         "person_id",
@@ -117,11 +123,7 @@ def _driver_attrs_to_dict(obj: object) -> dict:
                 digits = re.sub(r"\D", "", v)
                 if len(digits) < 7 or len(digits) > 15:
                     v = None
-            # Coerce future dates so DriverBase.v_dates doesn't fail on output
-            if key in ("hire_date", "termination_date", "license_issue_date", "license_expiry_date") and v is not None:
-                if hasattr(v, "year") and v > today:
-                    v = today
-            out[key] = v
+            out[key] = v  # dates are returned exactly as stored (no clamping)
     # DriverBase requires first_name, last_name
     out.setdefault("first_name", " ")
     out.setdefault("last_name", " ")
