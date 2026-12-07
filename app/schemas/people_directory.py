@@ -250,6 +250,7 @@ class PersonCredentialOut(BaseModel):
     verified_by_user_id: Optional[int] = None  # CDL_TEMPORARY only
     verified_at: Optional[datetime] = None
     evidence_document_id: Optional[int] = None
+    verification_state: Optional[str] = None  # CDL_TEMPORARY: verified / unverified / invalidated / expired
     created_at: datetime
     updated_at: datetime
 

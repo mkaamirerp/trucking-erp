@@ -2828,6 +2828,7 @@ export type PersonCredentialOut = {
   verified_by_user_id?: number | null;
   verified_at?: string | null;
   evidence_document_id?: number | null;
+  verification_state?: "verified" | "unverified" | "invalidated" | "expired" | null;
   created_at: string;
   updated_at: string;
 };
@@ -6595,10 +6596,18 @@ export async function getDrivingAuthorization(personId: number): Promise<Driving
   return handle<DrivingAuthorization>(res);
 }
 
+export type IdentityFieldStatus = "match" | "similar" | "different" | "missing";
+export type IdentityComparison = {
+  outcome: "match" | "manual" | "blocked";
+  fields: Record<"first_name" | "last_name" | "date_of_birth", { stored: string | null; extracted: string | null; status: IdentityFieldStatus }>;
+};
+
 export type LicenceReadResult = {
   session: string;
   fields: Record<string, string>;
   extract_status: string;
+  extracted_identity: Record<string, string>;
+  identity: IdentityComparison;
   staged_front_token: string | null;
   staged_back_token: string | null;
 };
@@ -6627,6 +6636,7 @@ export type LicenceRenewalPayload = {
   conditions?: string | null;
   staged_front_token?: string | null;
   staged_back_token?: string | null;
+  manual_identity_verification_reason?: string | null;
 };
 
 export async function renewPersonLicence(personId: number, payload: LicenceRenewalPayload): Promise<PeoplePatchResult> {
@@ -6638,6 +6648,22 @@ export async function renewPersonLicence(personId: number, payload: LicenceRenew
   return handle<PeoplePatchResult>(res);
 }
 
+export type TemporaryLicenceStage = {
+  session: string;
+  staged_token: string;
+  extract_status: string;
+  extracted_identity: Record<string, string>;
+  identity: IdentityComparison;
+};
+
+/** Step 1 for a temporary licence: stage the document and compare any identity read from it. Saves nothing. */
+export async function stageTemporaryLicence(personId: number, file: File): Promise<TemporaryLicenceStage> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/licence/temporary/stage`, { method: "POST", body: form });
+  return handle<TemporaryLicenceStage>(res);
+}
+
 export type TemporaryLicencePayload = {
   licence_number: string;
   issuing_region: string;
@@ -6647,7 +6673,8 @@ export type TemporaryLicencePayload = {
   licence_class?: string | null;
   restrictions?: string | null;
   conditions?: string | null;
-  evidence_document_id: number;
+  staged_token: string;
+  manual_identity_verification_reason?: string | null;
 };
 
 export async function recordTemporaryLicence(personId: number, payload: TemporaryLicencePayload): Promise<PeoplePatchResult> {
@@ -6657,4 +6684,44 @@ export async function recordTemporaryLicence(personId: number, payload: Temporar
     body: JSON.stringify(payload),
   });
   return handle<PeoplePatchResult>(res);
+}
+
+export type LicenceHistoryDoc = {
+  id: number;
+  doc_type: string;
+  file_id: number | null;
+  is_active: boolean;
+  is_current: boolean;
+  created_at: string;
+  retired_at: string | null;
+  retired_reason: string | null;
+  link_basis: string | null;
+};
+
+export type LicenceHistoryEntry = {
+  credential_id: number;
+  credential_type: string;
+  is_current: boolean;
+  number: string | null;
+  region: string | null;
+  country: string | null;
+  class: string | null;
+  issue_date: string | null;
+  expiry_date: string | null;
+  front: LicenceHistoryDoc | null;
+  back: LicenceHistoryDoc | null;
+  temporary_evidence: LicenceHistoryDoc | null;
+  recorded_at: string | null;
+  recorded_basis: string | null;
+  replaced_at: string | null;
+  identity_verification: { outcome: string; manual_verification_reason: string | null; at: string } | null;
+  verified_by_user_id: number | null;
+  verified_at: string | null;
+};
+
+export type LicenceHistory = { entries: LicenceHistoryEntry[]; unlinked_documents: LicenceHistoryDoc[] };
+
+export async function getLicenceHistory(personId: number): Promise<LicenceHistory> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/licence/history`);
+  return handle<LicenceHistory>(res);
 }

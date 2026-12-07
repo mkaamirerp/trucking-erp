@@ -586,6 +586,9 @@ def credential_to_out(row: PersonCredential) -> dict[str, Any]:
         "issue_date": row.issue_date,
         "expiry_date": row.expiry_date,
         "is_current": bool(row.is_current),
+        "verified_by_user_id": row.verified_by_user_id,
+        "verified_at": row.verified_at,
+        "evidence_document_id": row.evidence_document_id,
         "created_at": row.created_at,
         "updated_at": row.updated_at,
     }
@@ -748,6 +751,24 @@ async def _verified_temporary_evidence_is_exact(db: AsyncSession, tenant_id: int
         PeopleDocumentFile.people_document_id == int(cred.evidence_document_id), PeopleDocumentFile.tenant_id == tenant_id,
         PeopleDocumentFile.is_active.is_(True), PeopleDocumentFile.id > int(seen["file_id"])).limit(1))
     return newer is None
+
+
+TEMP_VERIFIED = "verified"
+TEMP_UNVERIFIED = "unverified"
+TEMP_EXPIRED = "expired"
+TEMP_INVALIDATED = "invalidated"
+
+
+async def temporary_verification_state(db: AsyncSession, tenant_id: int, person_id: int, cred: PersonCredential,
+                                       today: date | None = None) -> str:
+    """What the screen may say about a temporary licence NOW: verified (the reviewed evidence is still the evidence on
+    file), unverified (never reviewed), invalidated (it was reviewed but the evidence has since been replaced or
+    removed) or expired. An old verification time alone is never proof."""
+    if cred.expiry_date is not None and cred.expiry_date < (today or date.today()):
+        return TEMP_EXPIRED
+    if cred.verified_at is None:
+        return TEMP_UNVERIFIED
+    return TEMP_VERIFIED if await _verified_temporary_evidence_is_exact(db, tenant_id, person_id, cred) else TEMP_INVALIDATED
 
 
 async def driving_authorization(

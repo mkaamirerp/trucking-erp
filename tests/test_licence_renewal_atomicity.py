@@ -59,7 +59,8 @@ async def test_failed_renewal_keeps_old_credential_and_cleans_staged_copies(monk
             body = pd.LicenceRenewalRequest(
                 driver_license_number="R1111-22222-44444", license_expiry=date(2031, 1, 1),
                 license_issue_date=date(2026, 12, 1), license_region="ON", cdl_class="AZ",
-                staged_front_token=staged["staged_front_token"], staged_back_token=staged["staged_back_token"])
+                staged_front_token=staged["staged_front_token"], staged_back_token=staged["staged_back_token"],
+                manual_identity_verification_reason="Checked the card against the employee file at the desk.")
             req = MagicMock()
             req.client.host = "127.0.0.1"
             req.headers = {}

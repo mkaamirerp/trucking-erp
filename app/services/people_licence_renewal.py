@@ -39,6 +39,7 @@ _FORMATS = {"JPEG": ("image/jpeg", ".jpg"), "PNG": ("image/png", ".png"), "WEBP"
 READ_KEYS = ("driver_license_number", "license_region", "license_issue_date", "license_expiry", "cdl_class",
              "endorsements", "restrictions", "conditions")
 SIDES = ("front", "back")
+IDENTITY_KEYS = ("first_name", "middle_name", "last_name", "date_of_birth")
 
 
 class StagingError(ValueError):
@@ -109,6 +110,56 @@ def validate_image_bytes(data: bytes) -> tuple[str, str]:
     return _FORMATS[fmt]
 
 
+def validate_evidence_bytes(data: bytes) -> tuple[str, str]:
+    """Temporary-licence evidence: a real image, or a PDF (checked by its header and trailer, not by the declared type)."""
+    if data[:5] == b"%PDF-":
+        if len(data) > MAX_IMAGE_BYTES or b"%%EOF" not in data[-2048:]:
+            raise StagingError("The PDF is damaged or over 12 MB.")
+        return "application/pdf", ".pdf"
+    return validate_image_bytes(data)
+
+
+async def read_identity_from_image(data: bytes, ext: str) -> tuple[dict[str, Any], str, dict[str, Any]]:
+    """Run the existing DL parser on one image: (identity for verification, extract status, all hydrated fields).
+    A picture without a readable licence barcode gives an empty identity (manual verification is then required)."""
+    from app.services.applicant_dl_preprocess import run_applicant_dl_opencv
+
+    tmp = _with_temp_file(data, ext)
+    try:
+        processed = await asyncio.to_thread(run_applicant_dl_opencv, str(tmp), "CDL_BACK")
+        raw, meta = await asyncio.to_thread(decode_pdf417_barcode_with_trace, tmp, mode="applicant_two_phase")
+        if not raw and processed.success and processed.jpeg_bytes:
+            tmp2 = _with_temp_file(processed.jpeg_bytes, ".jpg")
+            try:
+                raw, meta = await asyncio.to_thread(decode_pdf417_barcode_with_trace, tmp2, mode="applicant_two_phase")
+            finally:
+                tmp2.unlink(missing_ok=True)
+        hydrated = apply_pdf417_to_intake({}, raw_barcode_text=raw, decode_meta=meta)
+    finally:
+        tmp.unlink(missing_ok=True)
+    identity = {k: str(hydrated[k]) for k in IDENTITY_KEYS if hydrated.get(k) not in (None, "")}
+    return identity, hydrated.get("license_extract_status", "FAILED"), hydrated
+
+
+async def stage_temporary_evidence(*, tenant_id: int, tenant_slug: str, person_id: int, data: bytes) -> dict[str, Any]:
+    """Stage the temporary-licence document (image or PDF) under a signed token; identity is read from it when it carries
+    a licence barcode. No database writes."""
+    purge_expired_staging(tenant_slug, person_id)
+    ctype, ext = validate_evidence_bytes(data)
+    identity: dict[str, Any] = {}
+    status = "NOT_READ"
+    if ctype != "application/pdf":
+        identity, status, _ = await read_identity_from_image(data, ext)
+    now = int(time.time())
+    session = f"{now}-{uuid.uuid4().hex[:12]}"
+    stored = await get_durable_storage().save_bytes(
+        tenant_slug, _MODULE, "person", f"{int(person_id)}/licence_renewal_staging/{session}", data,
+        filename_hint=f"temporary{ext}", content_type=ctype)
+    token = sign_stage({"t": int(tenant_id), "p": int(person_id), "s": session, "side": "temporary", "k": stored.storage_key,
+                        "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS, "i": identity, "x": status})
+    return {"session": session, "staged_token": token, "extract_status": status, "extracted_identity": identity}
+
+
 def _with_temp_file(data: bytes, suffix: str) -> Path:
     fd, path = tempfile.mkstemp(suffix=suffix)
     os.write(fd, data)
@@ -146,7 +197,7 @@ async def read_licence_images(
     purge_expired_staging(tenant_slug, person_id)
     now = int(time.time())
     session = f"{now}-{uuid.uuid4().hex[:12]}"
-    out: dict[str, Any] = {"session": session, "fields": {}, "extract_status": "NOT_READ",
+    out: dict[str, Any] = {"session": session, "fields": {}, "extract_status": "NOT_READ", "extracted_identity": {},
                            "staged_front_token": None, "staged_back_token": None}
     for side, data in (("back", back), ("front", front)):
         if data is None:
@@ -155,9 +206,6 @@ async def read_licence_images(
         stored = await get_durable_storage().save_bytes(
             tenant_slug, _MODULE, "person", f"{int(person_id)}/licence_renewal_staging/{session}", data,
             filename_hint=f"{side}{ext}", content_type=ctype)
-        out[f"staged_{side}_token"] = sign_stage({
-            "t": int(tenant_id), "p": int(person_id), "s": session, "side": side, "k": stored.storage_key,
-            "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS})
         tmp = _with_temp_file(data, ext)
         try:
             cdl_side = "CDL_BACK" if side == "back" else "CDL_FRONT"
@@ -174,12 +222,19 @@ async def read_licence_images(
                 hydrated = apply_pdf417_to_intake({}, raw_barcode_text=raw, decode_meta=meta)
                 out["extract_status"] = hydrated.get("license_extract_status", "FAILED")
                 out["fields"] = {k: hydrated.get(k) for k in READ_KEYS if hydrated.get(k) not in (None, "")}
+                # Identity read by the server is bound into the signed token; later steps trust this, never form values.
+                out["extracted_identity"] = {k: str(hydrated[k]) for k in IDENTITY_KEYS if hydrated.get(k) not in (None, "")}
         finally:
             tmp.unlink(missing_ok=True)
+        out[f"staged_{side}_token"] = sign_stage({
+            "t": int(tenant_id), "p": int(person_id), "s": session, "side": side, "k": stored.storage_key,
+            "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS,
+            "i": out.get("extracted_identity", {}) if side == "back" else {},
+            "x": out.get("extract_status", "NOT_READ") if side == "back" else "NOT_READ"})
     return out
 
 
-def load_staged(token: dict[str, Any], tenant_slug: str) -> bytes:
+def load_staged(token: dict[str, Any], tenant_slug: str, *, evidence: bool = False) -> bytes:
     """Read a verified staged file and prove it is the exact bytes that were staged."""
     backend = get_durable_storage()
     try:
@@ -188,7 +243,7 @@ def load_staged(token: dict[str, Any], tenant_slug: str) -> bytes:
         raise StagingError("The staged licence image is no longer available (already used or expired); read the licence images again.")
     if hashlib.sha256(data).hexdigest() != token.get("h"):
         raise StagingError("The staged licence image changed after it was read; read the licence images again.")
-    validate_image_bytes(data)
+    (validate_evidence_bytes if evidence else validate_image_bytes)(data)
     return data
 
 

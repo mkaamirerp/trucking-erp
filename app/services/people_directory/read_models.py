@@ -386,6 +386,11 @@ async def build_people_detail_out(
     cdl_fields = cdl_state_from_credential(cdl)
     dot_expiry = dot_medical_expiry_from_credential(dot)
     credentials_out = [PersonCredentialOut.model_validate(row) for row in cred_rows]
+    from app.services.person_credentials import CREDENTIAL_TYPE_CDL_TEMPORARY, temporary_verification_state
+
+    for row, out in zip(cred_rows, credentials_out):
+        if row.credential_type == CREDENTIAL_TYPE_CDL_TEMPORARY and row.is_current:
+            out.verification_state = await temporary_verification_state(db, tenant_id, int(person.id), row)
 
     return PeopleDetailOut(
         id=int(person.id),

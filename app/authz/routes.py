@@ -305,6 +305,8 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("POST", f"{_API}/people/{{person_id}}/licence/renew", "people", "people.directory", "manage", "write", "admin_sensitive"),
             _bind("POST", f"{_API}/people/{{person_id}}/licence/renewal/read", "people", "people.directory", "manage", "write", "admin_sensitive"),
             _bind("POST", f"{_API}/people/{{person_id}}/licence/temporary", "people", "people.directory", "manage", "write", "admin_sensitive"),
+            _bind("POST", f"{_API}/people/{{person_id}}/licence/temporary/stage", "people", "people.directory", "manage", "write", "admin_sensitive"),
+            _bind("GET", f"{_API}/people/{{person_id}}/licence/history", "people", "people.directory", "view", "read", "admin_sensitive"),
             _bind("GET", f"{_API}/people/{{person_id}}/driving-authorization", "people", "people.directory", "view", "read", "admin_sensitive"),
             _bind("GET", f"{_API}/admin/company-profile", "admin", "tenant.company", "view", "admin", "admin_sensitive"),
             _bind("PATCH", f"{_API}/admin/person-setup-ui-mode", "admin", "tenant.company", "manage", "admin", "admin_sensitive"),

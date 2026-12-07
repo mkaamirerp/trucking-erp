@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  createPeopleDocument,
   getDrivingAuthorization,
+  getLicenceHistory,
   getPeopleDocumentFileObjectUrl,
   listPeopleDocumentFiles,
   listPeopleDocuments,
   readPersonLicenceImages,
   recordTemporaryLicence,
   renewPersonLicence,
-  uploadPeopleDocumentFile,
+  stageTemporaryLicence,
   type DrivingAuthorization,
+  type IdentityComparison,
+  type LicenceHistory,
+  type LicenceHistoryDoc,
   type LicenceReadResult,
   type PeopleDetail,
   type PeopleDocumentOut,
   type PersonCredentialOut,
+  type TemporaryLicenceStage,
 } from "../../api";
 
 const C = {
@@ -25,11 +29,11 @@ const C = {
 };
 
 const STATUS_LOOK: Record<DrivingAuthorization["status"], { label: string; color: string }> = {
-  valid: { label: "Authorized to drive", color: "#15803d" },
-  valid_temporary: { label: "Authorized on a temporary licence", color: "#b45309" },
-  expired: { label: "Not authorized: licence expired", color: "#b91c1c" },
-  missing: { label: "Not authorized: no licence on file", color: "#b91c1c" },
-  incomplete: { label: "Not authorized: licence record incomplete", color: "#b91c1c" },
+  valid: { label: "Driving licence valid", color: "#15803d" },
+  valid_temporary: { label: "Temporary driving licence valid", color: "#b45309" },
+  expired: { label: "Driving licence expired", color: "#b91c1c" },
+  missing: { label: "Driving licence missing", color: "#b91c1c" },
+  incomplete: { label: "Driving licence incomplete", color: "#b91c1c" },
 };
 
 /** The API sends FastAPI errors as JSON text; show the sentence the server wrote. */
@@ -94,6 +98,79 @@ function ImageSlot({ label, url }: { label: string; url: string | null }) {
   );
 }
 
+const IND: Record<string, { sym: string; text: string; color: string }> = {
+  match: { sym: "✓", text: "matches", color: "#15803d" },
+  similar: { sym: "≈", text: "similar — needs manual check", color: "#b45309" },
+  different: { sym: "✗", text: "different", color: "#b91c1c" },
+  missing: { sym: "?", text: "not read — needs manual check", color: "#b45309" },
+};
+const FIELD_LABEL: Record<string, string> = { first_name: "First name", last_name: "Last name", date_of_birth: "Date of birth" };
+
+/** Stored person vs what the server read from the licence. Display only: the server decides (and re-checks on save). */
+function IdentityCheck({
+  identity,
+  reason,
+  setReason,
+}: {
+  identity: IdentityComparison;
+  reason: string;
+  setReason: (v: string) => void;
+}) {
+  return (
+    <div className="mb-4 rounded-lg border p-3" style={{ borderColor: C.border }} data-testid="identity-check">
+      <h4 className="mb-2 font-semibold" style={{ color: C.text }}>Is this the right person’s licence?</h4>
+      <table className="w-full text-sm" style={{ color: C.text }}>
+        <thead>
+          <tr style={{ color: C.muted }}>
+            <th className="text-left font-normal"> </th>
+            <th className="text-left font-normal">On file for this person</th>
+            <th className="text-left font-normal">Read from the licence</th>
+            <th className="text-left font-normal">Result</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(Object.keys(identity.fields) as Array<keyof IdentityComparison["fields"]>).map((k) => {
+            const f = identity.fields[k];
+            const i = IND[f.status];
+            return (
+              <tr key={k} data-testid={`identity-${k}`}>
+                <td style={{ color: C.muted }}>{FIELD_LABEL[k]}</td>
+                <td>{f.stored ?? "—"}</td>
+                <td>{f.extracted ?? "—"}</td>
+                <td style={{ color: i.color }}>{i.sym} {i.text}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {identity.outcome === "match" ? (
+        <p className="mt-2 text-sm" style={{ color: "#15803d" }}>The licence matches this person.</p>
+      ) : null}
+      {identity.outcome === "blocked" ? (
+        <p className="mt-2 text-sm font-medium" style={{ color: "#b91c1c" }} data-testid="identity-blocked">
+          This licence does not belong to this person, so it cannot be saved. If their legal name has changed, correct the name in People first; otherwise upload the right licence. There is no override.
+        </p>
+      ) : null}
+      {identity.outcome === "manual" ? (
+        <div className="mt-2">
+          <p className="text-sm" style={{ color: "#b45309" }}>
+            The licence could not be matched automatically. Look at the uploaded document and this person’s file, then say what you checked. This is recorded under your name.
+          </p>
+          <textarea
+            className={`${inputCls} mt-2`}
+            style={inputStyle}
+            rows={2}
+            placeholder="e.g. Checked the card in person: name and date of birth agree with the employee file."
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            data-testid="identity-manual-reason"
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 type LicenceForm = {
   driver_license_number: string;
   license_region: string;
@@ -145,6 +222,10 @@ export default function PersonLicencePanel({
   const [form, setForm] = useState<LicenceForm>(EMPTY_FORM);
   // temporary licence
   const [tempFile, setTempFile] = useState<File | null>(null);
+  const [tempStage, setTempStage] = useState<TemporaryLicenceStage | null>(null);
+  const [reason, setReason] = useState("");
+  const [history, setHistory] = useState<LicenceHistory | null>(null);
+  const [histUrls, setHistUrls] = useState<Record<number, string | null>>({});
   const [tmp, setTmp] = useState({ number: "", region: "", country: "", cls: "", issue: "", expiry: "", restrictions: "", conditions: "" });
 
   const creds: PersonCredentialOut[] = detail.credentials ?? [];
@@ -155,8 +236,9 @@ export default function PersonLicencePanel({
 
   const refresh = useCallback(async () => {
     try {
-      const [a, ds] = await Promise.all([getDrivingAuthorization(personId), listPeopleDocuments(personId, true)]);
+      const [a, ds, h] = await Promise.all([getDrivingAuthorization(personId), listPeopleDocuments(personId, true), getLicenceHistory(personId)]);
       setAuth(a);
+      setHistory(h);
       setDocs(ds.filter((d) => d.doc_type === "CDL_FRONT" || d.doc_type === "CDL_BACK" || d.doc_type === "CDL_TEMPORARY"));
     } catch (e) {
       setMsg({ kind: "err", text: errorText(e) });
@@ -172,22 +254,47 @@ export default function PersonLicencePanel({
     let cancelled = false;
     (async () => {
       const next: Record<number, string | null> = {};
-      for (const d of docs) {
-        try {
-          const files = await listPeopleDocumentFiles(d.id, true);
-          const f = files.find((x) => (x as { is_active?: boolean }).is_active !== false) ?? files[0];
-          next[d.id] = f ? await getPeopleDocumentFileObjectUrl(d.id, f.id, true) : null;
-          if (next[d.id]) urlsRef.current.push(next[d.id] as string);
-        } catch {
-          next[d.id] = null;
-        }
-      }
+      await Promise.all(
+        docs.map(async (d) => {
+          try {
+            const files = await listPeopleDocumentFiles(d.id, true);
+            const f = files.find((x) => (x as { is_active?: boolean }).is_active !== false) ?? files[0];
+            next[d.id] = f ? await getPeopleDocumentFileObjectUrl(d.id, f.id, true) : null;
+            if (next[d.id]) urlsRef.current.push(next[d.id] as string);
+          } catch {
+            next[d.id] = null;
+          }
+        }),
+      );
       if (!cancelled) setUrls(next);
     })();
     return () => {
       cancelled = true;
     };
   }, [docs]);
+  useEffect(() => {
+    if (!history) return;
+    let cancelled = false;
+    (async () => {
+      const all: LicenceHistoryDoc[] = [...history.unlinked_documents];
+      history.entries.forEach((e) => [e.front, e.back, e.temporary_evidence].forEach((d) => d && all.push(d)));
+      const next: Record<number, string | null> = {};
+      await Promise.all(
+        all.map(async (d) => {
+          try {
+            next[d.id] = d.file_id ? await getPeopleDocumentFileObjectUrl(d.id, d.file_id, true) : null;
+            if (next[d.id]) urlsRef.current.push(next[d.id] as string);
+          } catch {
+            next[d.id] = null;
+          }
+        }),
+      );
+      if (!cancelled) setHistUrls(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [history]);
   useEffect(
     () => () => {
       urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
@@ -208,6 +315,7 @@ export default function PersonLicencePanel({
     setFront(null);
     setBack(null);
     setForm(EMPTY_FORM);
+    setReason("");
   };
 
   const doRead = async () => {
@@ -257,6 +365,7 @@ export default function PersonLicencePanel({
         conditions: form.conditions.trim() || null,
         staged_front_token: read.staged_front_token,
         staged_back_token: read.staged_back_token,
+        manual_identity_verification_reason: read.identity.outcome === "manual" ? reason.trim() : null,
       });
       onChanged(res.person);
       setMode("none");
@@ -270,16 +379,28 @@ export default function PersonLicencePanel({
     }
   };
 
-  const doTemp = async () => {
+  const doStageTemp = async () => {
     if (!tempFile) {
-      setMsg({ kind: "err", text: "Upload a photo or scan of the temporary licence first." });
+      setMsg({ kind: "err", text: "Choose a photo or scan of the temporary licence first." });
       return;
     }
     setBusy(true);
     setMsg(null);
     try {
-      const doc = await createPeopleDocument(personId, { doc_type: "CDL_TEMPORARY", title: "Temporary driving licence", is_current: true });
-      await uploadPeopleDocumentFile(doc.id, tempFile);
+      setTempStage(await stageTemporaryLicence(personId, tempFile));
+      setReason("");
+    } catch (e) {
+      setMsg({ kind: "err", text: errorText(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const doTemp = async () => {
+    if (!tempStage) return;
+    setBusy(true);
+    setMsg(null);
+    try {
       const res = await recordTemporaryLicence(personId, {
         licence_number: tmp.number,
         issuing_region: tmp.region,
@@ -289,11 +410,13 @@ export default function PersonLicencePanel({
         licence_class: tmp.cls.trim() || null,
         restrictions: tmp.restrictions.trim() || null,
         conditions: tmp.conditions.trim() || null,
-        evidence_document_id: doc.id,
+        staged_token: tempStage.staged_token,
+        manual_identity_verification_reason: tempStage.identity.outcome === "manual" ? reason.trim() : null,
       });
       onChanged(res.person);
       setMode("none");
       setTempFile(null);
+      setTempStage(null);
       setMsg({ kind: "ok", text: "Temporary licence verified and recorded under your name." });
       await refresh();
     } catch (e) {
@@ -303,7 +426,12 @@ export default function PersonLicencePanel({
     }
   };
 
-  const look = auth ? STATUS_LOOK[auth.status] : null;
+  const blockedOrIncomplete = (id: IdentityComparison | undefined) =>
+    !id || id.outcome === "blocked" || (id.outcome === "manual" && reason.trim().length < 10);
+
+  const tempNeedsVerification =
+    !!auth && !auth.authorized && !!currentTemp && (currentTemp.verification_state === "unverified" || currentTemp.verification_state === "invalidated");
+  const look = auth ? (tempNeedsVerification ? { label: "Temporary licence verification required", color: "#b45309" } : STATUS_LOOK[auth.status]) : null;
   const setF = (k: keyof LicenceForm) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const setT = (k: keyof typeof tmp) => (e: { target: { value: string } }) => setTmp((f) => ({ ...f, [k]: e.target.value }));
 
@@ -326,11 +454,11 @@ export default function PersonLicencePanel({
       ) : null}
       {auth?.authorized ? (
         <p className="text-sm" style={{ color: C.muted }}>
-          Valid until {d10(auth.valid_until)} ({auth.source === "temporary" ? "temporary licence" : "permanent licence"}). Worked out from the records below each time; it is not stored.
+          Valid until {d10(auth.valid_until)} ({auth.source === "temporary" ? "temporary licence" : "permanent licence"}). This is the general state of the licence, worked out from the records below each time; it is not stored.
         </p>
       ) : null}
       <p className="text-xs" style={{ color: C.muted }}>
-        Not yet checked by the system (Safety rules still to be defined by the owner): licence class against the truck, restrictions and conditions, and jurisdiction-specific rules.
+        This shows whether the licence itself is valid. It does not decide whether this person may drive a particular trip: licence class against the equipment, restrictions and conditions, and jurisdiction-specific rules are not checked yet (Safety rules still to be defined by the owner).
       </p>
 
       {msg ? (
@@ -395,6 +523,7 @@ export default function PersonLicencePanel({
           </div>
           {read ? (
             <div className="mt-5">
+              <IdentityCheck identity={read.identity} reason={reason} setReason={setReason} />
               <h4 className="mb-2 font-semibold" style={{ color: C.text }}>
                 Step 2 — check and correct what was read
               </h4>
@@ -412,7 +541,7 @@ export default function PersonLicencePanel({
               <p className="mt-3 text-xs" style={{ color: C.muted }}>
                 Saving replaces the current licence record and images in one step. Nothing is lost: the old licence stays in the history.
               </p>
-              <button type="button" className={`${btnCls} mt-2`} style={{ borderColor: C.border, color: C.text }} onClick={doRenew} disabled={busy}>
+              <button type="button" className={`${btnCls} mt-2`} style={{ borderColor: C.border, color: C.text }} onClick={doRenew} disabled={busy || blockedOrIncomplete(read.identity)}>
                 {busy ? "Saving…" : "Confirm and replace licence"}
               </button>
             </div>
@@ -425,70 +554,107 @@ export default function PersonLicencePanel({
         note="A paper licence issued while the permanent card is pending. It counts only after someone checks it against the uploaded document, and stops counting if that document is replaced or removed until it is checked again."
       >
         {currentTemp ? (
-          <p className="mb-3 text-sm" style={{ color: C.text }}>
-            Current: {currentTemp.number} · {[currentTemp.region, currentTemp.country].filter(Boolean).join(", ")} · {d10(currentTemp.issue_date)} to {d10(currentTemp.expiry_date)} · verified{" "}
-            {currentTemp.verified_at ? new Date(currentTemp.verified_at).toLocaleString() : "no"}
-          </p>
+          <div className="mb-3 text-sm" style={{ color: C.text }} data-testid="temp-licence-current">
+            Current: {currentTemp.number} · {[currentTemp.region, currentTemp.country].filter(Boolean).join(", ")} · {d10(currentTemp.issue_date)} to {d10(currentTemp.expiry_date)}
+            <div className="mt-1 font-medium" style={{ color: currentTemp.verification_state === "verified" ? "#15803d" : currentTemp.verification_state === "expired" ? "#b91c1c" : "#b45309" }} data-testid="temp-verification-state">
+              {currentTemp.verification_state === "verified" && `Verified ${currentTemp.verified_at ? new Date(currentTemp.verified_at).toLocaleString() : ""} against the document on file`}
+              {currentTemp.verification_state === "unverified" && "Not verified yet: it does not count until someone checks the document."}
+              {currentTemp.verification_state === "invalidated" && "Verification no longer applies: the document was replaced or removed after it was checked. Check it again."}
+              {currentTemp.verification_state === "expired" && "Expired."}
+            </div>
+          </div>
         ) : (
           <p className="mb-3 text-sm" style={{ color: C.muted }}>No temporary licence recorded.</p>
         )}
         {mode === "temp" ? (
           <>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="Photo or scan of the temporary licence">
-                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => setTempFile(e.target.files?.[0] ?? null)} />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Photo or scan of the temporary licence (image or PDF)">
+                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => { setTempFile(e.target.files?.[0] ?? null); setTempStage(null); }} />
               </Field>
-              <Field label="Licence number"><input className={inputCls} style={inputStyle} value={tmp.number} onChange={setT("number")} /></Field>
-              <Field label="Province / state code"><input className={inputCls} style={inputStyle} value={tmp.region} onChange={setT("region")} /></Field>
-              <Field label="Country (CA or US; blank = from region)"><input className={inputCls} style={inputStyle} value={tmp.country} onChange={setT("country")} /></Field>
-              <Field label="Class"><input className={inputCls} style={inputStyle} value={tmp.cls} onChange={setT("cls")} /></Field>
-              <Field label="Issue date"><input type="date" className={inputCls} style={inputStyle} value={tmp.issue} onChange={setT("issue")} /></Field>
-              <Field label="Expiry date"><input type="date" className={inputCls} style={inputStyle} value={tmp.expiry} onChange={setT("expiry")} /></Field>
-              <Field label="Restrictions"><input className={inputCls} style={inputStyle} value={tmp.restrictions} onChange={setT("restrictions")} /></Field>
-              <Field label="Conditions"><input className={inputCls} style={inputStyle} value={tmp.conditions} onChange={setT("conditions")} /></Field>
             </div>
             <div className="mt-3 flex gap-2">
-              <button type="button" className={btnCls} style={{ borderColor: C.border, color: C.text }} onClick={doTemp} disabled={busy}>
-                {busy ? "Saving…" : "I have checked this document — verify and record"}
+              <button type="button" className={btnCls} style={{ borderColor: C.border, color: C.text }} onClick={doStageTemp} disabled={busy}>
+                {busy && !tempStage ? "Reading…" : "Upload and check"}
               </button>
-              <button type="button" className={btnCls} style={{ borderColor: C.border, color: C.muted }} onClick={() => setMode("none")} disabled={busy}>
+              <button type="button" className={btnCls} style={{ borderColor: C.border, color: C.muted }} onClick={() => { setMode("none"); setTempStage(null); }} disabled={busy}>
                 Cancel
               </button>
             </div>
+            {tempStage ? (
+              <div className="mt-4">
+                <IdentityCheck identity={tempStage.identity} reason={reason} setReason={setReason} />
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <Field label="Licence number"><input className={inputCls} style={inputStyle} value={tmp.number} onChange={setT("number")} /></Field>
+                  <Field label="Province / state code"><input className={inputCls} style={inputStyle} value={tmp.region} onChange={setT("region")} /></Field>
+                  <Field label="Country (CA or US; blank = from region)"><input className={inputCls} style={inputStyle} value={tmp.country} onChange={setT("country")} /></Field>
+                  <Field label="Class"><input className={inputCls} style={inputStyle} value={tmp.cls} onChange={setT("cls")} /></Field>
+                  <Field label="Issue date"><input type="date" className={inputCls} style={inputStyle} value={tmp.issue} onChange={setT("issue")} /></Field>
+                  <Field label="Expiry date"><input type="date" className={inputCls} style={inputStyle} value={tmp.expiry} onChange={setT("expiry")} /></Field>
+                  <Field label="Restrictions"><input className={inputCls} style={inputStyle} value={tmp.restrictions} onChange={setT("restrictions")} /></Field>
+                  <Field label="Conditions"><input className={inputCls} style={inputStyle} value={tmp.conditions} onChange={setT("conditions")} /></Field>
+                </div>
+                <button type="button" className={`${btnCls} mt-3`} style={{ borderColor: C.border, color: C.text }} onClick={doTemp} disabled={busy || blockedOrIncomplete(tempStage.identity)}>
+                  {busy ? "Saving…" : "I have checked this document — verify and record"}
+                </button>
+                <p className="mt-2 text-xs" style={{ color: C.muted }}>The document, the licence record and the audit entry are saved together, or not at all.</p>
+              </div>
+            ) : null}
           </>
         ) : (
-          <button type="button" className={btnCls} style={{ borderColor: C.border, color: C.text }} onClick={() => { setMode("temp"); setMsg(null); }} disabled={busy}>
+          <button type="button" className={btnCls} style={{ borderColor: C.border, color: C.text }} onClick={() => { setMode("temp"); setMsg(null); setTempStage(null); }} disabled={busy}>
             Record temporary licence…
           </button>
         )}
       </Box>
 
-      <Box title="Licence history" note="Earlier licence records and images, kept for the record.">
-        {cdls.filter((c) => !c.is_current).length === 0 && temps.filter((c) => !c.is_current).length === 0 && retiredDocs.length === 0 ? (
-          <p className="text-sm" style={{ color: C.muted }}>No earlier licences.</p>
+      <Box title="Licence history" note="Each licence with its own images, as recorded. Images that cannot be tied to a licence by a recorded link are listed separately as unlinked historical evidence; nothing is matched by guesswork. The original application and its images are never changed.">
+        {!history || history.entries.length === 0 ? (
+          <p className="text-sm" style={{ color: C.muted }}>No licence records.</p>
         ) : (
-          <>
-            <ul className="space-y-1 text-sm" style={{ color: C.text }}>
-              {[...cdls, ...temps]
-                .filter((c) => !c.is_current)
-                .sort((a, b) => b.id - a.id)
-                .map((c) => (
-                  <li key={c.id}>
-                    {c.credential_type === "CDL_TEMPORARY" ? "Temporary" : "Licence"} {c.number ?? "—"} · {[c.region, c.country].filter(Boolean).join(", ")} · {d10(c.issue_date)} to {d10(c.expiry_date)} · replaced
-                  </li>
-                ))}
-            </ul>
-            <div className="mt-3 flex flex-wrap gap-4">
-              {retiredDocs
-                .concat(tempDocs.filter((d) => d.is_current && d.is_active))
-                .filter((d, i, a) => a.findIndex((x) => x.id === d.id) === i)
-                .sort((a, b) => b.id - a.id)
-                .map((d) => (
-                  <ImageSlot key={d.id} label={`${d.doc_type.replace("CDL_", "").toLowerCase()} · ${d.created_at ? d.created_at.slice(0, 10) : ""}${d.is_active ? "" : " (retired)"}`} url={urls[d.id] ?? null} />
-                ))}
-            </div>
-          </>
+          <div className="space-y-4">
+            {[...history.entries].sort((a, b) => b.credential_id - a.credential_id).map((e) => (
+              <div key={e.credential_id} className="rounded-lg border p-3" style={{ borderColor: C.border }} data-testid="licence-history-entry">
+                <div className="text-sm font-medium" style={{ color: C.text }}>
+                  {e.credential_type === "CDL_TEMPORARY" ? "Temporary licence" : "Licence"} {e.number ?? "—"}{" "}
+                  <span className="font-normal" style={{ color: e.is_current ? "#15803d" : C.muted }}>{e.is_current ? "(current)" : "(replaced)"}</span>
+                </div>
+                <div className="text-xs" style={{ color: C.muted }}>
+                  {[e.region, e.country].filter(Boolean).join(", ") || "—"} · class {e.class ?? "—"} · issued {d10(e.issue_date)} · expires {d10(e.expiry_date)}
+                  {e.replaced_at ? ` · replaced ${d10(e.replaced_at)}` : ""}
+                  {e.recorded_at ? ` · recorded ${d10(e.recorded_at)}` : ""}
+                </div>
+                {e.identity_verification ? (
+                  <div className="text-xs" style={{ color: C.muted }}>
+                    Identity check: {e.identity_verification.outcome}
+                    {e.identity_verification.manual_verification_reason ? ` — manual: “${e.identity_verification.manual_verification_reason}”` : ""}
+                  </div>
+                ) : null}
+                <div className="mt-2 flex flex-wrap gap-4">
+                  {e.credential_type === "CDL_TEMPORARY" ? (
+                    <ImageSlot label="Document" url={e.temporary_evidence ? histUrls[e.temporary_evidence.id] ?? null : null} />
+                  ) : (
+                    <>
+                      <ImageSlot label="Front" url={e.front ? histUrls[e.front.id] ?? null : null} />
+                      <ImageSlot label="Back" url={e.back ? histUrls[e.back.id] ?? null : null} />
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         )}
+        {history && history.unlinked_documents.length > 0 ? (
+          <div className="mt-4" data-testid="licence-unlinked">
+            <div className="text-sm font-medium" style={{ color: C.text }}>Unlinked historical evidence</div>
+            <p className="mb-2 text-xs" style={{ color: C.muted }}>Kept for the record; the system did not record which licence these belong to.</p>
+            <div className="flex flex-wrap gap-4">
+              {history.unlinked_documents.map((d) => (
+                <ImageSlot key={d.id} label={`${d.doc_type.replace("CDL_", "").toLowerCase()} · ${d.created_at.slice(0, 10)}${d.is_active ? "" : " (retired)"}`} url={histUrls[d.id] ?? null} />
+              ))}
+            </div>
+          </div>
+        ) : null}
       </Box>
     </section>
   );

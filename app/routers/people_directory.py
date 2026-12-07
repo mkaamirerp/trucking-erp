@@ -60,6 +60,7 @@ from app.services.person_compensation_setup import (
 from app.schemas.person_employment_setup import OoFuelPricingChoice
 from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing, oo_fuel_pricing_storage_available, set_oo_fuel_pricing
 from app.services.person_compensation_setup import compensation_storage_available, get_payee_id_for_person
+from app.services.licence_identity import OUTCOME_BLOCKED, OUTCOME_MANUAL, audit_summary, compare_identity
 from app.services.person_credentials import (
     CREDENTIAL_PATCH_KEYS,
     LicenceRuleError,
@@ -798,6 +799,38 @@ class LicenceRenewalRequest(BaseModel):
     conditions: Optional[str] = None
     staged_front_token: Optional[str] = None  # from POST /people/{id}/licence/renewal/read
     staged_back_token: Optional[str] = None
+    # Needed only when the identity could not be matched automatically (similar name, missing data, unreadable barcode):
+    # the reason an authorised person checked the uploaded licence against the Person. Never overrides a clear mismatch.
+    manual_identity_verification_reason: Optional[str] = None
+
+
+async def _identity_gate(
+    db: AsyncSession, *, tenant_id: int, person: Person, extracted: dict, reason: str | None,
+    actor_user_id: int | None, request: Request | None, action_rejected: str,
+) -> dict:
+    """Server-side identity check against the authoritative Person using the identity the SERVER read from the licence
+    (bound into the signed staging token). Returns the audit summary, or raises. A clear mismatch is recorded and refused
+    with no override."""
+    from datetime import timezone as _tz
+
+    comp = compare_identity(person, extracted)
+    now_iso = datetime.now(_tz.utc).isoformat()
+    clean = (reason or "").strip()
+    if comp["outcome"] == OUTCOME_BLOCKED:
+        summary = audit_summary(comp, manual_reason=None, actor_user_id=actor_user_id, at_iso=now_iso)
+        await _commit_people_maintenance(
+            db, tenant_id=tenant_id, person_id=int(person.id), actor_user_id=actor_user_id,
+            changed={"licence_identity_verification": {"before": None, "after": summary}}, request=request, action=action_rejected)
+        raise HTTPException(status_code=409, detail={
+            "code": "LICENCE_IDENTITY_MISMATCH", "identity": comp,
+            "detail": "The name or date of birth on this licence does not match this person. Nothing was saved. If the person's "
+                      "legal name has changed, correct their name in People first; otherwise this is another person's licence."})
+    if comp["outcome"] == OUTCOME_MANUAL and len(clean) < 10:
+        raise HTTPException(status_code=422, detail={
+            "code": "LICENCE_IDENTITY_MANUAL_VERIFICATION_REQUIRED", "identity": comp,
+            "detail": "The licence identity could not be matched automatically. Check the uploaded document against this "
+                      "person and record who you checked and what you saw (at least 10 characters)."})
+    return audit_summary(comp, manual_reason=clean or None, actor_user_id=actor_user_id, at_iso=now_iso)
 
 
 @router.post("/{person_id}/licence/renewal/read")
@@ -821,14 +854,18 @@ async def read_person_licence_images(
     for name, up in (("back", back), ("front", front)):
         data[name] = await up.read(plr.MAX_IMAGE_BYTES + 1) if up is not None else None
     try:
-        return await plr.read_licence_images(
+        out = await plr.read_licence_images(
             tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=person_id, back=data["back"], front=data["front"])
     except plr.StagingError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    out["identity"] = compare_identity(person, out.get("extracted_identity"))
+    return out
 
 
 class TemporaryLicenceRequest(BaseModel):
-    """A verified temporary (paper) licence. Verification is recorded as the signed-in user, now."""
+    """A temporary (paper) licence, saved from a staged upload in ONE controlled step: identity check, licence values,
+    document, credential and audit commit together or not at all. Verification is recorded as the signed-in user, now."""
 
     licence_number: str
     issuing_region: str
@@ -838,7 +875,8 @@ class TemporaryLicenceRequest(BaseModel):
     licence_class: Optional[str] = None
     restrictions: Optional[str] = None
     conditions: Optional[str] = None
-    evidence_document_id: int
+    staged_token: str  # from POST /people/{id}/licence/temporary/stage
+    manual_identity_verification_reason: Optional[str] = None
 
 
 @router.get("/{person_id}/driving-authorization")
@@ -855,6 +893,50 @@ async def get_driving_authorization(
     return (await driving_authorization(db, tenant_id=tenant_id, person_id=person_id)).as_dict()
 
 
+@router.get("/{person_id}/licence/history")
+async def get_person_licence_history(
+    person_id: int,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+):
+    """Every licence record with the images and audit facts that are provably linked to it; the rest is returned as
+    unlinked historical evidence (never matched by guesswork)."""
+    from app.services.licence_history import build_licence_history
+
+    _require_admin(current_user)
+    if not await db.scalar(select(Person.id).where(Person.tenant_id == tenant_id, Person.id == person_id)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    return await build_licence_history(db, tenant_id=tenant_id, person_id=person_id)
+
+
+@router.post("/{person_id}/licence/temporary/stage")
+async def stage_person_temporary_licence(
+    person_id: int,
+    tenant_id: int = Depends(require_tenant),
+    tenant_slug: str = Depends(require_tenant_slug),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+    file: UploadFile = File(...),
+):
+    """Step 1 for a temporary licence: stage the document (image or PDF) and compare any identity read from it with the
+    Person. Writes nothing to the database."""
+    from app.services import people_licence_renewal as plr
+
+    _require_admin(current_user)
+    person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
+    if not person:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    try:
+        out = await plr.stage_temporary_evidence(
+            tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=person_id,
+            data=await file.read(plr.MAX_IMAGE_BYTES + 1))
+    except plr.StagingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    out["identity"] = compare_identity(person, out.get("extracted_identity"))
+    return out
+
+
 @router.post("/{person_id}/licence/temporary", response_model=PeoplePatchResultOut)
 async def record_person_temporary_licence(
     person_id: int,
@@ -865,30 +947,100 @@ async def record_person_temporary_licence(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Record a verified temporary licence (document uploaded first as people document type CDL_TEMPORARY, with its
-    file). The permanent licence is untouched. Audited as people_temporary_licence_recorded with the exact evidence
-    file id and hash."""
+    """Step 2: verify and record a temporary licence from a staged upload. One transaction: identity re-checked against
+    the authoritative Person, the staged file promoted to the person's CDL_TEMPORARY document (the previous temporary
+    document is retired, kept as history), the credential saved and the audit event written. A failure leaves the
+    previous credential and documents untouched; repeating the same staged submission changes nothing."""
+    from sqlalchemy import cast, String
+
+    from app.models.people_document import REVIEW_STATUS_ACCEPTED, PeopleDocument
+    from app.models.people_document_file import PeopleDocumentFile
+    from app.models.tenant_audit_event import AuditEvent
+    from app.core.storage import get_durable_storage
+    from app.services import people_licence_renewal as plr
+    from app.services.person_credentials import CREDENTIAL_TYPE_CDL_TEMPORARY, current_credential
+
     _require_admin(current_user)
     person = await db.scalar(
         select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id).with_for_update()
     )
     if not person:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Person not found")
+    pid = int(person.id)
     try:
-        changed = await record_temporary_licence(
-            db, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=int(person.id),
-            licence={"number": payload.licence_number, "region": payload.issuing_region,
-                     "country": payload.issuing_country, "issue_date": payload.issue_date,
-                     "expiry_date": payload.expiry_date, "class_": payload.licence_class,
-                     "restrictions": payload.restrictions, "conditions": payload.conditions},
-            verified_by_user_id=int(current_user.member_id), evidence_document_id=payload.evidence_document_id,
+        tok = plr.open_stage(payload.staged_token, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=pid, side="temporary")
+    except plr.StagingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    session = tok["s"]
+    replay = await db.scalar(select(AuditEvent.id).where(
+        AuditEvent.tenant_id == tenant_id, AuditEvent.entity_type == "person", AuditEvent.entity_id == str(pid),
+        AuditEvent.action == "people_temporary_licence_recorded",
+        cast(AuditEvent.changed_fields["licence_temporary_session"]["after"], String) == f'"{session}"').limit(1))
+    if replay is not None:
+        detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
+        return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
+
+    identity_summary = await _identity_gate(
+        db, tenant_id=tenant_id, person=person, extracted=tok.get("i") or {},
+        reason=payload.manual_identity_verification_reason, actor_user_id=current_user.member_id, request=request,
+        action_rejected="people_temporary_licence_identity_rejected")
+    try:
+        blob = plr.load_staged(tok, tenant_slug, evidence=True)
+        ctype, ext = plr.validate_evidence_bytes(blob)
+    except plr.StagingError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    saved_keys: list[str] = []
+    try:
+        prev = await current_credential(db, tenant_id=tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
+        prev_doc_ids = [int(i) for i in (await db.scalars(select(PeopleDocument.id).where(
+            PeopleDocument.tenant_id == tenant_id, PeopleDocument.person_id == pid,
+            PeopleDocument.doc_type == "CDL_TEMPORARY", PeopleDocument.is_active.is_(True)))).all()]
+        doc = PeopleDocument(tenant_id=tenant_id, person_id=pid, doc_type="CDL_TEMPORARY", title="Temporary driving licence",
+                             status="ACTIVE", is_current=True, review_status=REVIEW_STATUS_ACCEPTED)
+        db.add(doc)
+        await db.flush()
+        stored = await get_durable_storage().save_bytes(
+            tenant_slug, "people_docs", "person", f"{pid}/doc/{int(doc.id)}", blob,
+            filename_hint=f"cdl_temporary{ext}", content_type=ctype)
+        saved_keys.append(stored.storage_key)
+        db.add(PeopleDocumentFile(
+            people_document_id=int(doc.id), storage_key=stored.storage_key, original_filename=stored.original_filename,
+            content_type=stored.content_type, file_size_bytes=stored.file_size_bytes, sha256=stored.sha256,
+            is_active=True, tenant_id=tenant_id))
+        await db.flush()
+        try:
+            changed = await record_temporary_licence(
+                db, tenant_id=tenant_id, tenant_slug=tenant_slug, person_id=pid,
+                licence={"number": payload.licence_number, "region": payload.issuing_region,
+                         "country": payload.issuing_country, "issue_date": payload.issue_date,
+                         "expiry_date": payload.expiry_date, "class_": payload.licence_class,
+                         "restrictions": payload.restrictions, "conditions": payload.conditions},
+                verified_by_user_id=int(current_user.member_id), evidence_document_id=int(doc.id))
+        except LicenceRuleError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        if prev_doc_ids:  # the previous temporary document is superseded (history), not left as a second current one
+            from datetime import timezone as _tz
+            from sqlalchemy import update
+            now = datetime.now(_tz.utc)
+            await db.execute(update(PeopleDocument).where(PeopleDocument.id.in_(prev_doc_ids)).values(
+                is_current=False, is_active=False, deactivated_at=now, deactivated_reason="temporary_licence_superseded"))
+            await db.execute(update(PeopleDocumentFile).where(PeopleDocumentFile.people_document_id.in_(prev_doc_ids)).values(
+                is_active=False, deactivated_at=now, deactivated_reason="temporary_licence_superseded"))
+        cur = await current_credential(db, tenant_id=tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
+        changed["licence_temporary_credential_id"] = {"before": int(prev.id) if prev else None, "after": int(cur.id) if cur else None}
+        changed["licence_temporary_documents"] = {"before": prev_doc_ids, "after": int(doc.id)}
+        changed["licence_identity_verification"] = {"before": None, "after": identity_summary}
+        changed["licence_temporary_session"] = {"before": None, "after": session}
+        await _commit_people_maintenance(
+            db, tenant_id=tenant_id, person_id=pid, actor_user_id=current_user.member_id,
+            changed=changed, request=request, action="people_temporary_licence_recorded",
         )
-    except LicenceRuleError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    await _commit_people_maintenance(
-        db, tenant_id=tenant_id, person_id=int(person.id), actor_user_id=current_user.member_id,
-        changed=changed, request=request, action="people_temporary_licence_recorded",
-    )
+    except BaseException:
+        await db.rollback()
+        plr.discard_staged(tenant_slug, saved_keys)
+        raise
+    plr.discard_staged(tenant_slug, [tok["k"]])
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
     return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
@@ -942,6 +1094,10 @@ async def renew_person_licence(
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
+    identity_summary = await _identity_gate(
+        db, tenant_id=tenant_id, person=person, extracted=(tokens.get("back") or {}).get("i") or {},
+        reason=payload.manual_identity_verification_reason, actor_user_id=current_user.member_id, request=request,
+        action_rejected="people_licence_identity_rejected")
     fields = {"driver_license_number": payload.driver_license_number, "license_region": payload.license_region,
               "license_issuing_country": payload.license_issuing_country, "license_issue_date": payload.license_issue_date,
               "license_expiry": payload.license_expiry, "cdl_class": payload.cdl_class,
@@ -958,12 +1114,25 @@ async def renew_person_licence(
 
     saved_keys: list[str] = []
     try:
+        from app.models.people_document import PeopleDocument as _PD
+        from app.services.person_credentials import CREDENTIAL_TYPE_CDL, current_credential
+
+        prev_cred = await current_credential(db, tenant_id=tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL)
+        prev_cred_id = int(prev_cred.id) if prev_cred is not None else None
+        prev_docs = {t: [int(i) for i in (await db.scalars(select(_PD.id).where(
+            _PD.tenant_id == tenant_id, _PD.person_id == pid, _PD.doc_type == t, _PD.is_active.is_(True)))).all()]
+            for t in ("CDL_FRONT", "CDL_BACK")}
         try:
             changed = await upsert_credentials_from_people_patch(
                 db, tenant_id=tenant_id, person_id=pid, patch=fields, renew=True)
         except LicenceRuleError as exc:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
         await db.flush()
+        new_cred = await current_credential(db, tenant_id=tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL)
+        # Exact links for the licence history screen (which credential, which images, what it replaced).
+        changed["licence_credential_id"] = {"before": prev_cred_id, "after": int(new_cred.id) if new_cred else None}
+        changed["licence_replaced"] = {"before": {"credential_id": prev_cred_id, "document_ids": prev_docs}, "after": None}
+        changed["licence_identity_verification"] = {"before": None, "after": identity_summary}
         for side, data in blobs.items():
             doc_type = "CDL_FRONT" if side == "front" else "CDL_BACK"
             ctype, ext = formats[side]
