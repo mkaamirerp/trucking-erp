@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Company Driver Agreement — owner-reviewed draft 2026-12-07</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&family=Inter:wght@400;600&display=swap">
+<style>
+/* VOICE: formal employment contract, calm and exact
+   IDEA: the actual letter-size page the applicant receives, with the signing box under it
+   PICTURE: the paper itself
+   COLOUR and TYPE: white paper on soft grey, black ink, yellow tint marks fields filled from TruckERP; Source Serif body, Inter for UI
+   LAYOUT: one centred letter page, toolbar above, sign panel below */
+:root{color-scheme:light;--desk:#e9ebef;--ink:#16181d;--mute:#5d6470;--rule:#d5d9e0;--f1:#fff4c7;--f1b:#e9c44a;--f2:#e2efff;--f2b:#8fb4ea;--f3:#e6f6ea;--f3b:#86c59a;--acc:#1f4fb8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.6 "Source Serif 4",Georgia,serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.ui{font-family:Inter,system-ui,sans-serif}
+.f{border-radius:3px;padding:0 3px;font-weight:600}
+.f.c{background:var(--f1);box-shadow:inset 0 -2px 0 var(--f1b)}
+.f.p{background:var(--f2);box-shadow:inset 0 -2px 0 var(--f2b)}
+.f.a{background:var(--f3);box-shadow:inset 0 -2px 0 var(--f3b)}
+body.plain .f{background:none;box-shadow:none;padding:0}
+</style></head><body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--rule);padding:10px max(4vw,14px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:13px}
+.bar b{font-size:14px}
+.key{display:flex;gap:12px;flex-wrap:wrap;color:var(--mute)}
+.key span{display:inline-flex;gap:6px;align-items:center}
+.key i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.bar label{margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer}
+.bar input{width:16px;height:16px}
+</style>
+<div class="bar ui">
+  <b>Draft for review: Company Driver</b>
+  <div class="key">
+    <span><i style="background:var(--f1);box-shadow:inset 0 -2px 0 var(--f1b)"></i>Compensation page</span>
+    <span><i style="background:var(--f2);box-shadow:inset 0 -2px 0 var(--f2b)"></i>Company profile</span>
+    <span><i style="background:var(--f3);box-shadow:inset 0 -2px 0 var(--f3b)"></i>Application / system</span>
+  </div>
+  <label><input type="checkbox" id="plain"> Show as the applicant sees it</label>
+</div>
+
+<style>
+.page{max-width:816px;margin:28px auto;background:#fff;padding:64px clamp(22px,8vw,84px) 56px;border:1px solid var(--rule)}
+.hd{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:2px solid var(--ink);padding-bottom:14px;margin-bottom:22px}
+.hd .co{font-size:21px;font-weight:600;line-height:1.2}
+.hd .meta{font:12px/1.6 Inter,system-ui,sans-serif;color:var(--mute);text-align:right}
+h1{font-size:30px;line-height:1.1;margin:0 0 4px;font-weight:600;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 26px}
+h2{font-size:17px;margin:26px 0 6px;font-weight:600}
+p{margin:0 0 10px}
+ol{margin:0 0 10px;padding-left:22px}ol li{margin-bottom:5px}
+table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:15px}
+td{padding:7px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+td:first-child{color:var(--mute);width:42%}
+.sig{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:34px}
+.sig div{border-top:1px solid var(--ink);padding-top:6px;font-size:14px}
+.ev{margin-top:30px;font:11px/1.6 Inter,system-ui,sans-serif;color:var(--mute);border-top:1px solid var(--rule);padding-top:10px;overflow-wrap:anywhere}
+@media(max-width:600px){.sig{grid-template-columns:1fr}.hd .meta{text-align:left}td:first-child{width:46%}}
+</style>
+<article class="page" id="doc">
+  <div class="hd">
+    <div class="co"><span class="f p">11036696 Canada Inc.</span><br><span style="font-size:14px;font-weight:400"><span class="f p">2450 Matheson Blvd E, Mississauga, ON L4W 4Y8</span><br><span class="f p">+1 905 555 0142</span> · <span class="f p">hr@example.com</span></span></div>
+    <div class="meta">Agreement <span class="f a">AG-0001</span>, version <span class="f a">1</span><br>Sent <span class="f a">December 7, 2026</span><br>Offer valid until <span class="f a">December 21, 2026</span></div>
+  </div>
+
+  <h1>Employment Agreement</h1>
+  <p class="sub">Company Driver</p>
+
+  <h2>1. Parties</h2>
+  <p>This agreement is between <span class="f p">11036696 Canada Inc.</span> (the "Company") and <span class="f a">Marisol Vega</span> (the "Employee").</p>
+
+  <h2>2. Position</h2>
+  <p>The Company employs the Employee as a Company Driver, operating Company trucks and trailers. The work is <span class="f c">long-haul</span>, driving <span class="f c">solo</span>. The province of employment is <span class="f c">Ontario</span>. The Employee takes direction from the Company's dispatch. The position requires a valid Class <span class="f c">AZ</span> licence.</p>
+
+  <h2>3. Start date and probation</h2>
+  <p>The hire date is <span class="f c">December 14, 2026</span>, and the first working day is <span class="f c">December 15, 2026</span>. The first <span class="f c">3 months</span> are a probation period.</p>
+
+  <h2>4. Pay</h2>
+  <table>
+    <tr><td>Pay method</td><td><span class="f c">Per mile</span></td></tr>
+    <tr><td>Rate per mile</td><td><span class="f c">$0.62</span> <span class="f c">CAD</span></td></tr>
+    <tr><td>Empty miles</td><td>Paid at <span class="f c">$0.40</span> per mile</td></tr>
+    <tr><td>Detention</td><td><span class="f c">$20.00</span> per hour</td></tr>
+    <tr><td>Extra stops</td><td><span class="f c">$25.00</span> per stop</td></tr>
+  </table>
+  <p>Miles are calculated by the Company's routing system for each trip, and the Employee can see them on every pay statement.</p>
+
+  <h2>5. Pay schedule</h2>
+  <p>The Employee is paid <span class="f c">every two weeks</span>, on <span class="f c">Friday</span>. Pay is held back <span class="f c">one week</span>: each pay covers work up to the end of the period one week earlier, so trip records and paperwork can be completed. The first pay date is shown on the Employee's first pay statement.</p>
+
+  <h2>6. Hours of work and overtime</h2>
+  <p>The Employee follows the hours-of-service rules and records all duty time on the electronic logging device. Overtime is paid at one and a half times the regular rate for hours worked over <span class="f c">60</span> in a week, as required by the employment standards law that applies to the Company.</p>
+
+  <h2>7. Vacation pay</h2>
+  <p>Vacation pay is <span class="f c">4%</span> of wages, <span class="f c">paid with each pay</span>.</p>
+
+  <h2>8. Deductions</h2>
+  <p>The Company deducts income tax<span class="f c">, Canada Pension Plan contributions and Employment Insurance premiums</span> as required by law. Income tax is based on the TD1 forms the Employee completes. The Company makes no other deduction from wages unless the law allows it or the Employee agrees to it in writing.</p>
+
+  <h2>9. Driver responsibilities</h2>
+  <ol>
+    <li>Hold a valid licence of the required class, and tell the Company right away if it is suspended, restricted or about to expire.</li>
+    <li>Follow hours-of-service rules, keep accurate logs, and comply with drug and alcohol testing requirements.</li>
+    <li>Complete pre-trip and post-trip inspections, and report defects, accidents and incidents immediately.</li>
+    <li>Carry no unauthorized passengers, and use Company equipment only for Company work.</li>
+    <li>Submit bills of lading, proof of delivery and receipts promptly.</li>
+  </ol>
+
+  <h2>10. Company property</h2>
+  <p>Trucks, trailers, logging devices, fuel cards and any other equipment the Company provides remain Company property. The Employee returns them in good order when employment ends.</p>
+
+  <h2>11. Confidentiality</h2>
+  <p>The Employee keeps customer, rate and shipment information confidential, during and after employment.</p>
+
+  <h2>12. Ending employment</h2>
+  <p>Either party may end employment by giving the notice required by the employment standards law that applies to the Company. Nothing in this agreement gives the Employee less than that law requires.</p>
+
+  <h2>13. General</h2>
+  <p>This agreement, together with the Company policies given to the Employee, is the whole agreement. Any change to pay or terms is made by a new written agreement that both parties sign. The laws of <span class="f c">Ontario</span> and the federal laws of Canada that apply govern this agreement.</p>
+
+  <div class="sig">
+    <div>For the Company<br><span class="f p">Amir</span>, <span class="f p">Owner</span></div>
+    <div>Employee<br><span class="f a">Marisol Vega</span><br><span style="color:var(--mute)">Signed electronically, see below</span></div>
+  </div>
+
+  <div class="ev">Electronic signature record: agreement AG-0001 v1 · template company-driver v1 · document fingerprint <span class="f a">3f9a…c21e</span> · signed <span class="f a">(time of signing)</span> · IP address recorded</div>
+</article>
+
+<style>
+.sign{max-width:816px;margin:0 auto 40px;background:#fff;border:1px solid var(--rule);padding:26px clamp(18px,5vw,40px);font:15px/1.5 Inter,system-ui,sans-serif}
+.sign h3{margin:0 0 4px;font-size:18px}
+.sign .note{color:var(--mute);margin:0 0 16px;font-size:14px}
+.chk{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;cursor:pointer}
+.chk input{width:20px;height:20px;margin-top:2px;flex:none}
+.sign label.t{display:block;font-size:13px;color:var(--mute);margin-bottom:4px}
+.sign input[type=text]{width:100%;font:22px "Source Serif 4",Georgia,serif;padding:10px 12px;border:1px solid #b9bfca;border-radius:6px}
+.sign input[type=text]:focus,.btn:focus-visible{outline:3px solid #9cc0ff;outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn{min-height:44px;padding:0 20px;border-radius:6px;border:1px solid #b9bfca;background:#fff;font:600 15px Inter,system-ui,sans-serif;cursor:pointer}
+.btn.go{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.go[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+.msg{margin-top:12px;font-size:14px;color:var(--mute);min-height:1.4em}
+</style>
+<section class="sign ui" aria-label="Sign">
+  <h3>Sign this agreement</h3>
+  <p class="note">Read the agreement above before you sign. Your typed name is your legal signature.</p>
+  <label class="chk"><input type="checkbox" id="c1"><span>I have read this agreement, and I agree to sign it electronically. I understand my electronic signature has the same effect as a handwritten one.</span></label>
+  <label class="t" for="nm">Type your full legal name</label>
+  <input type="text" id="nm" autocomplete="name" placeholder="Marisol Vega">
+  <div class="row">
+    <button class="btn go" id="sg" aria-disabled="true">Sign agreement</button>
+    <button class="btn" id="dl">Decline</button>
+    <button class="btn" id="dw">Draw signature instead</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+</section>
+
+<style>
+.map{max-width:816px;margin:0 auto 60px;background:#fff;border:1px solid var(--rule);padding:26px clamp(18px,5vw,40px);font:14px/1.5 Inter,system-ui,sans-serif}
+.map h3{margin:0 0 4px;font-size:18px}.map p{color:var(--mute);margin:0 0 14px}.map table{font-size:13px}.map td{padding:6px 8px}
+.map td:first-child{width:30%;color:var(--ink);font-family:ui-monospace,Consolas,monospace;font-size:12px}.map td:nth-child(2){color:var(--ink)}
+.map td:last-child{color:var(--mute);width:28%}.map tr.h td{background:#f3f5f8;font:600 12px Inter,system-ui,sans-serif;color:var(--mute)}
+.map .new{color:#a1560b;font-weight:600}body.plain .map{display:none}@media(max-width:600px){.map td:last-child{display:none}}
+</style>
+<section class="map ui" aria-label="Field map">
+  <h3>Field map</h3>
+  <p>Where every field comes from. Rows marked <span class="new">new</span> need a new field (owner-approved 2026-12-07).</p>
+  <table><tr class="h"><td>Field</td><td>Source</td><td>Shown when</td></tr>
+<tr><td>company.legal_name</td><td>company_profile.legal_name</td><td>always</td></tr>
+<tr><td>company.dba_name</td><td><span class="new">new</span>: company_profile.dba_name</td><td>if set: "DBA …" after the legal name</td></tr>
+<tr><td>company.address</td><td>company_profile.address_street, address_city, address_region, address_postal</td><td>always</td></tr>
+<tr><td>company.phone</td><td>company_profile.company_phone</td><td>always</td></tr>
+<tr><td>company.email</td><td>company_profile.company_email</td><td>always</td></tr>
+<tr><td>signer.name, signer.title</td><td>the sending user's People record (sent_by_user_id): full name and job title; if People has no job title, report, do not invent</td><td>always</td></tr>
+<tr><td>employee.full_name</td><td>application legal first and last name</td><td>always</td></tr>
+<tr><td>agreement.number, version</td><td>compensation_agreements.agreement_no</td><td>always</td></tr>
+<tr><td>agreement.sent_at, expires_at</td><td>compensation_agreements.sent_at, expires_at</td><td>always</td></tr>
+<tr class="h"><td colspan="3">From the compensation page (HiringTerms, frozen in terms_snapshot at send)</td></tr>
+<tr><td>terms.driving_kind</td><td>driving_kind: long_haul, city_local, shunt_yard</td><td>always</td></tr>
+<tr><td>terms.team</td><td>team: no (solo), primary, co_driver</td><td>always</td></tr>
+<tr><td>terms.province</td><td>province (also the governing-law line)</td><td>always</td></tr>
+<tr><td>terms.licence_class</td><td><span class="new">new</span>: HiringTerms.licence_class</td><td>driver roles</td></tr>
+<tr><td>terms.hire_date, start_date</td><td>hire_date, start_date</td><td>always</td></tr>
+<tr><td>terms.probation</td><td><span class="new">new</span>: HiringTerms.probation_months</td><td>if set</td></tr>
+<tr><td>terms.method</td><td>method: mile, hour (salary for non-drivers)</td><td>always</td></tr>
+<tr><td>terms.rate</td><td>rate_per_mile, or hourly_rate, or salary</td><td>by method</td></tr>
+<tr><td>terms.currency</td><td>currency: CAD, USD</td><td>always</td></tr>
+<tr><td>terms.empty_rate</td><td>empty_miles, empty_rate</td><td>method mile and empty_miles = paid</td></tr>
+<tr><td>terms.detention_rate</td><td>detention_rate</td><td>if set</td></tr>
+<tr><td>terms.stop_pay</td><td>stop_pay</td><td>if set</td></tr>
+<tr><td>terms.frequency, payday</td><td>frequency; payday (weekly/biweekly) or payday_first, payday_second (semi-monthly)</td><td>always</td></tr>
+<tr><td>terms.hold_weeks</td><td>hold_weeks: 0, 1, 2</td><td>0 = sentence removed</td></tr>
+<tr><td>terms.overtime</td><td>overtime: 40, 44, 50, 60, none</td><td>none = sentence changes</td></tr>
+<tr><td>terms.vacation</td><td>vacation_pct or vacation_weeks; vacation_method</td><td>always</td></tr>
+<tr><td>terms.cpp, terms.ei</td><td>cpp, ei: deduct or exempt</td><td>exempt = removed from sentence</td></tr>
+<tr class="h"><td colspan="3">Filled at signing</td></tr>
+<tr><td>signature.*</td><td>agreement_signatures: signer_name, signed_at, ip_address, signed_pdf_sha256</td><td>after signing</td></tr>
+  </table>
+</section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+$('plain').addEventListener('change',e=>document.body.classList.toggle('plain',e.target.checked));
+const ok=()=>{const v=$('c1').checked&&$('nm').value.trim().length>3;$('sg').setAttribute('aria-disabled',String(!v));return v};
+$('c1').addEventListener('change',ok);$('nm').addEventListener('input',ok);
+$('sg').addEventListener('click',()=>{$('msg').textContent=ok()?'Preview only: here the agreement would be signed and a signed PDF created.':'Tick the box and type your full legal name first.'});
+$('dl').addEventListener('click',()=>{$('msg').textContent='Preview only: here the applicant would be asked for an optional reason and the offer marked Declined.'});
+$('dw').addEventListener('click',()=>{$('msg').textContent='Preview only: a drawing pad would open here.'});
+}
+</script>
+</body></html>
