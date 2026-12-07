@@ -107,3 +107,7 @@ Built: `https://{tenant}.truckerp.me/dl-capture/{opaque-token}` (token purpose `
 
 - **Canadian dates:** `dl_pdf417._parse_date` still tries `YYYYMMDD`, then `MMDDYYYY`, then `DDMMYYYY`. Rule: Canadian issuer → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → empty for manual entry.
 - **Legacy endpoints:** `POST /api/v1/onboarding/driver-license/ocr` is a placeholder returning nothing, and `POST /api/v1/onboarding/driver-license/confirm` works on the legacy `drivers` row (the `driver_profiles` mirror it described is gone: table dropped 2026-11-18). Neither is called by the web app.
+
+## 9. Portrait and cropped-card integration checkpoint (2026-12-07)
+
+Owner visually approved five sandbox images; integration pending. See [dated sandbox handoff, code and acceptance evidence](sandbox_2026-12-07/README.md). This is the narrow exception authorizing local OCR for **front reading orientation only**, not field extraction or identity checking. Final portrait previews must retain 631×1000; landscape remains 1000×631. The existing sections describe the earlier baseline until integrated acceptance. Preserve newer geometry refinements; do not replace current source with an older sandbox snapshot. No private licence images in Git.
