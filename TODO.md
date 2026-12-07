@@ -43,6 +43,15 @@ Related: GPTMASTER durable decision 9 (2026-11-18: hired-driver pay is the O/O's
 
 ---
 
+## Onboarding DL tests leave rows on Demo (owner 2026-12-07; LATER — do not fix the whole suite now)
+
+- `tests/test_driver_onboarding_dl_extract.py` and `tests/test_domain_event_outbox_dl.py` create DRAFT `person_applications` (step `dl_upload`, email `evt.<hex>@test.invalid`), `application_access_tokens` and `domain_event_outbox` rows (`driver_licence.front_processed`) on Demo and never delete them. One run of those files: +5 applications, +6 tokens, +2 outbox events; `tools/run_tests.sh` reports "DEMO DATA CHANGED BY THIS RUN".
+- Happens with and without the parser change (checked 2026-12-07). The rows also break the Demo rule (no blank or test-named records).
+- 2026-12-07: the rows from two runs (applications 418–427, tokens 206–217, outbox 126/128/129/131) were deleted with owner approval.
+- Fix later: each test deletes the application, its tokens and its outbox events in teardown (or uses real-looking data and cleans up).
+
+---
+
 ## Delete when payroll is designed — legacy `pay_profiles` (second compensation model)
 
 Compensation is **ONE model per Person** (`docs/payroll_settlements/MASTER.md` §3A, `GPTMASTER.md` decision 8). The old driver-keyed `pay_profiles` table (`app/models/payroll.py` `PayProfile`, CRUD at `/payroll/pay-profiles` in `app/routers/payroll.py`, schemas `PayProfile*` in `app/schemas/payroll.py`, migration `b6f6bba0c1d3`, 0 rows, no web UI) is a second compensation logic. It stays untouched for now, but it must **not survive into the payroll work**.

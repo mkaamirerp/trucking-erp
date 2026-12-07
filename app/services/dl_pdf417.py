@@ -867,7 +867,15 @@ def _parse_structured(text: str) -> AamvaParse | None:
             shift = found - offset
             start = found
             notes.append("subfile_offset_adjusted")
-        end = min(start + length, len(t))
+        # The subfile ends at its segment terminator (CR). The stated length is only a cross-check: a wrong
+        # length must neither cut the last element nor run into the next subfile.
+        stated_end = start + length - 1
+        if length > 2 and t[stated_end:stated_end + 1] == "\r":
+            end = stated_end
+        else:
+            terminator = t.find("\r", start + 2)
+            end = terminator if terminator >= 0 else len(t)
+            notes.append("subfile_length_adjusted")
         for code, value in _elements_from_lines(t[start + 2:end]).items():
             elements.setdefault(code, value)
     if not elements:
@@ -1035,11 +1043,16 @@ def aamva_intake_from_pdf417_text(text: str) -> dict[str, Any]:
     put("address_street", fields.get("DAG"), confidence=0.88)
     put("address_city", fields.get("DAI"), confidence=0.88)
     put("address_region", residential_region, confidence=0.88)
+    # DCG is the country of ISSUE (AAMVA Annex D). The residential country comes only from DAJ, the state
+    # or province of the cardholder address; unknown when DAJ is not a US state or Canadian province.
+    from app.services.person_credentials import country_from_licence_region
+
+    residential_country = country_from_licence_region(residential_region)
     dak = fields.get("DAK")
     put("address_postal", dak, confidence=0.88)
-    if card_country == "US" and dak:
+    if residential_country == "US" and dak:
         put("zip_code", dak, confidence=0.88)
-    put("address_country", card_country, confidence=0.95)
+    put("address_country", residential_country, confidence=0.95)
 
     # Informational only: never blocks, never asks for confirmation, never compares identities.
     for code, key, message in _TRUNCATION_FLAGS:

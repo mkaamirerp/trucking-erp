@@ -6600,6 +6600,8 @@ export type LicenceReadResult = {
   session: string;
   fields: Record<string, string>;
   extract_status: string;
+  /** Informational notes from the licence barcode parser; never blocking. */
+  warnings?: { code?: string; message?: string; field?: string }[];
   staged_front_token: string | null;
   staged_back_token: string | null;
 };
@@ -6644,6 +6646,8 @@ export type TemporaryLicenceStage = {
   staged_token: string;
   extract_status: string;
   fields: Record<string, string>;
+  /** Informational notes from the licence barcode parser; never blocking. */
+  warnings?: { code?: string; message?: string; field?: string }[];
 };
 
 /** Step 1 for a temporary licence: stage the document and hydrate any fields its barcode gives. Saves nothing. */

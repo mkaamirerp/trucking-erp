@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import DlPreviewImage from "../../components/DlPreviewImage";
+import DlParserWarnings from "../../components/DlParserWarnings";
 import {
   getDrivingAuthorization,
   getLicenceHistory,
@@ -453,6 +454,7 @@ export default function PersonLicencePanel({
               <h4 className="mb-2 font-semibold" style={{ color: C.text }}>
                 Step 2 — check and correct what was read
               </h4>
+              <DlParserWarnings warnings={read.warnings} className="mb-3" />
               <div className="grid gap-3 sm:grid-cols-3">
                 <Field label="Licence number"><input className={inputCls} style={inputStyle} value={form.driver_license_number} onChange={setF("driver_license_number")} /></Field>
                 <Field label="Province / state code (e.g. ON, TX)"><input className={inputCls} style={inputStyle} value={form.license_region} onChange={setF("license_region")} /></Field>
@@ -509,6 +511,7 @@ export default function PersonLicencePanel({
             </div>
             {tempStage ? (
               <div className="mt-4">
+                <DlParserWarnings warnings={tempStage.warnings} className="mb-3" />
                 
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Field label="Licence number"><input className={inputCls} style={inputStyle} value={tmp.number} onChange={setT("number")} /></Field>

@@ -14,6 +14,7 @@ import {
   type PersonApplication,
 } from "../api";
 import DLUploadStep from "../components/DLUploadStep";
+import DlParserWarnings from "../components/DlParserWarnings";
 import PersonPhoneNumbersEditor from "../components/PersonPhoneNumbersEditor";
 import {
   applicantIntakePhonesFromRows,
@@ -1266,6 +1267,7 @@ export default function OnboardingApplicantPage() {
             />
             <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-6 mt-4">
               <SectionTitle>License Details</SectionTitle>
+              <DlParserWarnings warnings={(intake as Record<string, unknown>).license_extract_warnings} />
               <div className="grid grid-cols-2 gap-4">
 
                 {/* Country selector — always shown first */}

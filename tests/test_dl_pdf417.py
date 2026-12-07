@@ -638,3 +638,54 @@ def test_apply_debug_has_parse_method_no_pii_and_warnings_clear_on_new_photo() -
     cleared = clear_pdf417_extract_from_intake(out)
     assert "license_extract_warnings" not in cleared
     assert "license_region" not in cleared and "license_issuing_country" not in cleared
+
+
+# --- Follow-up 2026-12-07-parser-warnings-cleanup-deploy: subfile length, residential country -------
+
+
+def _with_dl_length(text: str, new_length: int) -> str:
+    m = re.search(r"DL(\d{4})(\d{4})", text)
+    return text[:m.start(2)] + f"{new_length:04d}" + text[m.end(2):]
+
+
+def test_short_subfile_length_does_not_cut_last_element() -> None:
+    # The address is the last element of the DL subfile.
+    good = _barcode("636012", 9, [e for e in _ON_ELEMENTS if e[0] != "DAG"] + [("DAG", "2300 SUNDAY CREEK ROAD")])
+    real = int(re.search(r"DL\d{4}(\d{4})", good).group(1))
+    for wrong in (real - 6, real - 1, 5):
+        parsed = parse_aamva_text(_with_dl_length(good, wrong))
+        assert parsed.method == "structured"
+        assert parsed.elements["DAG"] == "2300 SUNDAY CREEK ROAD"
+        assert "subfile_length_adjusted" in parsed.notes
+
+
+def test_long_subfile_length_does_not_run_into_next_subfile() -> None:
+    good = _barcode("636012", 9, _ON_ELEMENTS)
+    real = int(re.search(r"DL\d{4}(\d{4})", good).group(1))
+    parsed = parse_aamva_text(_with_dl_length(good, real + 6))
+    assert parsed.elements["DDG"] == "N"
+    assert "ZXA" not in parsed.elements
+    assert "subfile_length_adjusted" in parsed.notes
+    assert parse_aamva_text(good).notes == ()
+
+
+def test_residential_country_from_daj_not_from_issuing_country() -> None:
+    # Ontario licence, cardholder now living in New York: dates follow the issuer (Canada, CCYYMMDD).
+    elements = [e for e in _ON_ELEMENTS if e[0] not in ("DAG", "DAI", "DAJ", "DAK")] + [
+        ("DAG", "415 WEST 23RD STREET"), ("DAI", "NEW YORK"), ("DAJ", "NY"), ("DAK", "100110000"),
+    ]
+    payload = aamva_intake_from_pdf417_text(_barcode("636012", 9, elements))
+    assert payload["license_region"] == "ON"
+    assert payload["license_issuing_country"] == "CA"
+    assert payload["license_expiry"] == "2029-03-14"
+    assert payload["address_region"] == "NY"
+    assert payload["address_country"] == "US"
+    assert payload["zip_code"] == "100110000"
+    assert "license_extract_warnings" not in payload
+
+
+def test_residential_country_unknown_when_daj_not_us_or_canada() -> None:
+    elements = [e for e in _ON_ELEMENTS if e[0] != "DAJ"] + [("DAJ", "XX")]
+    payload = aamva_intake_from_pdf417_text(_barcode("636012", 9, elements))
+    assert payload.get("address_country") is None
+    assert payload["license_expiry"] == "2029-03-14"
