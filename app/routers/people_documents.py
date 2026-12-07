@@ -424,18 +424,19 @@ async def list_people_document_files(
 async def download_people_document_file(
     document_id: int,
     file_id: int,
+    include_inactive: bool = Query(False, description="History view: also serve a retired (replaced) file"),
     tenant_id: int = Depends(require_tenant),
     tenant_slug: str = Depends(require_tenant_slug),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    doc_file = await db.scalar(
-        select(PeopleDocumentFile).where(
-            PeopleDocumentFile.id == file_id,
-            PeopleDocumentFile.people_document_id == document_id,
-            PeopleDocumentFile.tenant_id == tenant_id,
-            PeopleDocumentFile.is_active.is_(True),
-        )
-    )
+    conds = [
+        PeopleDocumentFile.id == file_id,
+        PeopleDocumentFile.people_document_id == document_id,
+        PeopleDocumentFile.tenant_id == tenant_id,
+    ]
+    if not include_inactive:
+        conds.append(PeopleDocumentFile.is_active.is_(True))
+    doc_file = await db.scalar(select(PeopleDocumentFile).where(*conds))
     if not doc_file:
         raise HTTPException(status_code=404, detail="File not found")
     import mimetypes

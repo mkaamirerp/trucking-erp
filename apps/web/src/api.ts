@@ -2825,6 +2825,9 @@ export type PersonCredentialOut = {
   issue_date?: string | null;
   expiry_date?: string | null;
   is_current: boolean;
+  verified_by_user_id?: number | null;
+  verified_at?: string | null;
+  evidence_document_id?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -3040,6 +3043,9 @@ export type PeopleDocumentOut = {
   review_status: string;
   reviewed_at: string | null;
   is_active: boolean;
+  is_current?: boolean;
+  deactivated_reason?: string | null;
+  created_at?: string;
 };
 
 export type PeopleDocumentFileOut = {
@@ -3050,8 +3056,10 @@ export type PeopleDocumentFileOut = {
   content_type: string | null;
 };
 
-export async function listPeopleDocuments(personId: number): Promise<PeopleDocumentOut[]> {
-  const res = await fetchWithTenant(`${API_BASE}/people-documents/${personId}`);
+export async function listPeopleDocuments(personId: number, includeInactive = false): Promise<PeopleDocumentOut[]> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/people-documents/${personId}${includeInactive ? "?include_inactive=true" : ""}`,
+  );
   return handle<PeopleDocumentOut[]>(res);
 }
 
@@ -3077,8 +3085,13 @@ export async function uploadPeopleDocumentFile(documentId: number, file: File): 
   return handle<PeopleDocumentFileOut>(res);
 }
 
-export async function listPeopleDocumentFiles(documentId: number): Promise<PeopleDocumentFileOut[]> {
-  const res = await fetchWithTenant(`${API_BASE}/people-documents/${documentId}/files`);
+export async function listPeopleDocumentFiles(
+  documentId: number,
+  includeInactive = false,
+): Promise<PeopleDocumentFileOut[]> {
+  const res = await fetchWithTenant(
+    `${API_BASE}/people-documents/${documentId}/files${includeInactive ? "?include_inactive=true" : ""}`,
+  );
   return handle<PeopleDocumentFileOut[]>(res);
 }
 
@@ -3086,9 +3099,10 @@ export async function listPeopleDocumentFiles(documentId: number): Promise<Peopl
 export async function getPeopleDocumentFileObjectUrl(
   documentId: number,
   fileId: number,
+  includeInactive = false,
 ): Promise<string> {
   const res = await fetchWithTenant(
-    `${API_BASE}/people-documents/${documentId}/files/${fileId}/download`,
+    `${API_BASE}/people-documents/${documentId}/files/${fileId}/download${includeInactive ? "?include_inactive=true" : ""}`,
   );
   if (!res.ok) {
     throw new Error("File not found");
@@ -6563,3 +6577,84 @@ export const saveHiringTerms = (id: number, terms: HiringTerms) =>
   hiringCall(id, "hiring-terms", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(terms) });
 export const recommendApplication = (id: number) => hiringCall(id, "recommend", { method: "POST" });
 export const approveApplicationAsDraft = (id: number) => hiringCall(id, "approve-application", { method: "POST" });
+
+
+// ---- Driving licence (People): derived authorization, parser read, renewal, temporary licence -------------------------
+export type DrivingAuthorization = {
+  status: "valid" | "valid_temporary" | "expired" | "missing" | "incomplete";
+  authorized: boolean;
+  source: "permanent" | "temporary" | null;
+  valid_until: string | null;
+  reason: string | null;
+  problems: string[];
+  policy_not_enforced: string[];
+};
+
+export async function getDrivingAuthorization(personId: number): Promise<DrivingAuthorization> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/driving-authorization`);
+  return handle<DrivingAuthorization>(res);
+}
+
+export type LicenceReadResult = {
+  session: string;
+  fields: Record<string, string>;
+  extract_status: string;
+  staged_front_token: string | null;
+  staged_back_token: string | null;
+};
+
+/** Step 1 of a replacement: upload the new licence image(s); the existing DL parser reads the back. Saves nothing. */
+export async function readPersonLicenceImages(
+  personId: number,
+  files: { back?: File | null; front?: File | null },
+): Promise<LicenceReadResult> {
+  const form = new FormData();
+  if (files.back) form.append("back", files.back);
+  if (files.front) form.append("front", files.front);
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/licence/renewal/read`, { method: "POST", body: form });
+  return handle<LicenceReadResult>(res);
+}
+
+export type LicenceRenewalPayload = {
+  driver_license_number: string;
+  license_expiry: string;
+  license_issue_date: string;
+  license_region: string;
+  cdl_class: string;
+  license_issuing_country?: string | null;
+  endorsements?: string | null;
+  restrictions?: string | null;
+  conditions?: string | null;
+  staged_front_token?: string | null;
+  staged_back_token?: string | null;
+};
+
+export async function renewPersonLicence(personId: number, payload: LicenceRenewalPayload): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/licence/renew`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PeoplePatchResult>(res);
+}
+
+export type TemporaryLicencePayload = {
+  licence_number: string;
+  issuing_region: string;
+  issue_date: string;
+  expiry_date: string;
+  issuing_country?: string | null;
+  licence_class?: string | null;
+  restrictions?: string | null;
+  conditions?: string | null;
+  evidence_document_id: number;
+};
+
+export async function recordTemporaryLicence(personId: number, payload: TemporaryLicencePayload): Promise<PeoplePatchResult> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/licence/temporary`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handle<PeoplePatchResult>(res);
+}

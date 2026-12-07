@@ -84,7 +84,7 @@ Industry items agreed for HR from the start: tax setup, documents/compliance wit
 |---|---|---|
 | `people` | Every single-value fact about a person | Exists |
 | `person_roles` | What job(s) the person does | Exists |
-| `person_credentials` | Licences and certificates (any role) | Exists (built 2026-11-10) |
+| `person_credentials` | Licences and certificates (any role); `CDL_TEMPORARY` verified rows | Exists (built 2026-11-10). Driving authorization is derived (`driving_authorization`), People Compliance tab shows it with correction vs replace flows (built 2026-12-07, awaiting owner visual acceptance) |
 | `people_documents`, `people_document_files` | Files linked to `person_id` (renamed from `driver_documents`) | Exists |
 | `people_hire_packets` | Immutable copy of the application at approval | Exists |
 | `person_applications` | Onboarding workflow only (JSON) | Exists |

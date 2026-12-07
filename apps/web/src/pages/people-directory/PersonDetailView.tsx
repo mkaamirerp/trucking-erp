@@ -16,6 +16,7 @@ import { OPS } from "../../routes";
 import { showPersonDirectoryTab } from "./personTabVisibility";
 import { PEOPLE_DIR, type PersonTabId } from "./constants";
 import PersonComplianceChecklist from "./PersonComplianceChecklist";
+import PersonLicencePanel from "./PersonLicencePanel";
 import PersonPhoneNumbersEditor from "../../components/PersonPhoneNumbersEditor";
 import {
   fieldsFromPhoneRows,
@@ -869,6 +870,16 @@ export function PersonDetailView({
             {show(["compliance"]) ? (
               <PersonComplianceChecklist detail={detail} hasDriverRole={hasActiveDriverRole(detail)} />
             ) : null}
+            {show(["compliance", "classic"]) && hasActiveDriverRole(detail) ? (
+              <PersonLicencePanel
+                detail={detail}
+                onChanged={(person) => {
+                  setDetail(person);
+                  setForm(detailToForm(person));
+                  bumpPeopleDocs();
+                }}
+              />
+            ) : null}
             {show(["compliance", "documents", "classic"]) ? (
               <PeopleDocumentsPanel
                 key={`people-docs-license-${peopleDocsSync}`}
@@ -1112,7 +1123,7 @@ export function PersonDetailView({
                 License & driving experience
               </h2>
               <p className="mb-4 text-xs" style={{ color: C.muted }}>
-                Canonical on <span className="font-mono">people</span>; dispatch list reads these fields (with driver profile fallback).
+                Correction: edit a wrong or missing licence value here and Save; the same licence record is changed in place. If the driver was issued a new licence, use “Replace licence” in the Driving licence section above instead.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="License number">
