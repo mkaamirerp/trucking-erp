@@ -11,6 +11,9 @@ from app.models.people_document_file import PeopleDocumentFile
 from app.models.person import Person, PersonRole
 from app.models.company_profile import CompanyProfile
 from app.models.person_credential import PersonCredential
+from app.models.person_application import PersonApplication  # noqa: F401
+from app.models.application_access_token import ApplicationAccessToken  # noqa: F401  (agreement_signatures references it)
+from app.models.agreement import AgreementSignature, CompensationAgreement, PayeeBankAccount, PersonTaxClaim  # noqa: F401
 from app.models.people_document_upload_token import PeopleDocumentUploadToken  # noqa: F401
 from app.models.person_work_details import PersonWorkDetails
 from app.models.tenant_auth import TenantUser, TenantUserInvite

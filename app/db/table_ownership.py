@@ -38,6 +38,7 @@ PLATFORM_ACTIVE = frozenset({
     "platform_owner_profiles",
     "platform_security_events",
     "platform_subscriptions",
+    "platform_tax_form_templates",
     "platform_tenants",
     "platform_users",
     "platform_workspace_intake_requests",
@@ -59,7 +60,7 @@ PLATFORM_PROTECTED = {
     "slug_reservations": "no model; NO creating migration in the repo; old signup",
 }
 
-PLATFORM_TABLES = PLATFORM_ACTIVE | frozenset(PLATFORM_PROTECTED)  # tables that may exist in a Platform DB (35)
+PLATFORM_TABLES = PLATFORM_ACTIVE | frozenset(PLATFORM_PROTECTED)  # tables that may exist in a Platform DB (36)
 
 # ---- Platform DB: tables that historical migrations created and later dropped (not in the live database).
 # ---- Listed only so applied history stays classifiable; a NEW migration must never touch them.
@@ -74,6 +75,7 @@ PLATFORM_RETIRED = frozenset({
 
 # ---- Tenant DB: tables the tenant migration line creates ----
 TENANT_CREATED = frozenset({
+    "agreement_signatures",
     "application_access_tokens",
     "audit_events",
     "broker_aliases",
@@ -82,6 +84,7 @@ TENANT_CREATED = frozenset({
     "broker_known_senders",
     "brokers",
     "company_profile",
+    "compensation_agreements",
     "compensation_profiles",
     "customs_broker_contacts",
     "customs_brokers",
@@ -131,6 +134,7 @@ TENANT_CREATED = frozenset({
     "load_stops",
     "load_workspace_drafts",
     "loads",
+    "payee_bank_accounts",
     "payees",
     "people",
     "people_document_files",
@@ -140,6 +144,7 @@ TENANT_CREATED = frozenset({
     "person_applications",
     "person_credentials",
     "person_phones",
+    "person_tax_claims",
     "person_roles",
     "person_work_details",
     "rbac_member_limits",

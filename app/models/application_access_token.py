@@ -20,6 +20,12 @@ class ApplicationAccessToken(Base):
             name="fk_application_access_tokens_tenant_app_to_applications",
             ondelete="CASCADE",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "agreement_id"],
+            ["compensation_agreements.tenant_id", "compensation_agreements.id"],
+            name="fk_application_access_tokens_tenant_agreement",
+            ondelete="RESTRICT",
+        ),
         Index("ix_application_access_tokens_tenant_application_id", "tenant_id", "application_id"),
         Index("ix_application_access_tokens_token", "token", unique=True),
         Index("ix_application_access_tokens_token_hash", "token_hash", unique=True),
@@ -28,7 +34,9 @@ class ApplicationAccessToken(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    application_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    # Exactly one subject by purpose (DB CHECK): purpose 'agreement' -> agreement_id (the exact version); others -> application_id.
+    application_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    agreement_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -39,7 +47,7 @@ class ApplicationAccessToken(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
-    application: Mapped["PersonApplication"] = relationship(
+    application: Mapped["PersonApplication | None"] = relationship(
         "PersonApplication",
         back_populates="access_tokens",
     )

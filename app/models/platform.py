@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from enum import Enum
 
-from sqlalchemy import CHAR, BigInteger, Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CHAR, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -387,3 +387,32 @@ class PlatformGmailMailboxIndex(Base):
     gmail_address_norm: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+
+
+class PlatformTaxFormTemplate(Base):
+    """Official blank government tax form (TD1 etc.), maintained centrally by the platform administrator.
+
+    Published rows are never overwritten or deleted (database trigger); a revised form is a new row. Tenant tax-claim
+    rows record code, revision, year, jurisdiction and sha256 instead of referencing this table across databases."""
+
+    __tablename__ = "platform_tax_form_templates"
+    __table_args__ = (
+        UniqueConstraint("country_code", "jurisdiction", "tax_year", "form_code", "revision", name="uq_platform_tax_form_templates_revision"),
+        UniqueConstraint("sha256", name="uq_platform_tax_form_templates_sha256"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    country_code: Mapped[str] = mapped_column(String(2), nullable=False)
+    jurisdiction: Mapped[str] = mapped_column(String(3), nullable=False)
+    tax_year: Mapped[int] = mapped_column(Integer, nullable=False)
+    form_code: Mapped[str] = mapped_column(String(20), nullable=False)
+    revision: Mapped[str] = mapped_column(String(40), nullable=False)
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    field_map: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default="{}")
+    source_reference: Mapped[str | None] = mapped_column(Text)
+    published_by_platform_admin_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("platform_admins.id", ondelete="RESTRICT"), nullable=True)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")

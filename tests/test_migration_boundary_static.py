@@ -28,9 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # ---- registry -------------------------------------------------------------------------------------------------------
 def test_registry_has_no_overlap_and_expected_counts():
     assert not (reg.PLATFORM_HISTORY & reg.TENANT_HISTORY)
-    assert len(reg.PLATFORM_ACTIVE) == 28
+    assert len(reg.PLATFORM_ACTIVE) == 29  # + platform_tax_form_templates (pf02)
     assert len(reg.PLATFORM_PROTECTED) == 7
-    assert len(reg.PLATFORM_TABLES) == 35
+    assert len(reg.PLATFORM_TABLES) == 36
 
 
 def test_every_model_table_is_classified_and_foreign_keys_stay_inside_one_database():
@@ -245,7 +245,7 @@ def test_function_and_trigger_sql_is_analyzed_but_do_blocks_are_rejected(tmp_pat
 
 
 def test_platform_line_is_one_baseline_root_and_no_legacy_tree_exists():
-    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["pf01_offer_validity_days.py", "platform_baseline_0050.py"]
+    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["pf01_offer_validity_days.py", "pf02_tax_form_templates.py", "platform_baseline_0050.py"]
     assert sorted(p.name for p in (ROOT / "alembic_tenant/versions").glob("*.py")) == ["tenant_baseline.py"]
     for stray in ("alembic.ini", "alembic/versions", "alembic_platform/history"):
         assert not (ROOT / stray).exists(), stray
