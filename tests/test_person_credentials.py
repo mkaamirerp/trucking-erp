@@ -234,7 +234,7 @@ async def test_apply_credentials_from_intake(tenant_session: AsyncSession, demo_
     [
         (None, "ON", None, "CA"),   # empty country, Canadian province: derived
         (None, "TX", None, "US"),   # empty country, US state: derived
-        (None, "ZZ", None, None),   # unknown region: never guessed
+        (None, "ZZ", None, "CONFLICT"),   # unrecognised region is refused (owner 2026-12-07, item 2)
         (None, None, None, None),   # no region: nothing to derive from
         ("US", "ON", None, "CONFLICT"),   # conflicting country and region are refused, never overwritten
         ("Canada", "ON", None, "CA"),   # recognised spellings are stored as the one canonical code

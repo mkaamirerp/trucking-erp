@@ -623,3 +623,24 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [ ] **Agreement tables (approved: `compensation_agreements`, `agreement_signatures`, `payee_bank_accounts`); token table extension and TD1 storage awaiting owner review** (Onboarding MASTER §7A). No migration yet.
 - [ ] **Agreement workflow (rules approved, schema awaiting owner review):** Onboarding MASTER §7; no migration before review. Keep the idempotency checks (application 174 comparison) as regression coverage.
 - [ ] Applications 128 and 129 (persons 130, 131): licence numbers `TEST-A1234-56789` / `TEST-B1234-56789` are not valid; flagged for manual correction (not promoted).
+
+## Baseline test failures (recorded 2026-12-07, owner item 4) — not caused by the licence work
+
+Run with `tools/run_tests.sh` on Demo. Comparison evidence: the first 11 were run with my uncommitted licence changes stashed and again with them applied — the same 11 fail in both runs (`git stash` comparison, 2026-12-06). The 9 in `test_ome_f01_checkpoint1.py` fail on the same fixture error.
+
+Cause for 19 of 20: the fixtures create a driver with `POST /api/v1/drivers`, which returns 404 because the router was retired in commit `7b9b8e96` (2026-11-19, "row 1 Decision D"), before any licence work (`fff91e91`). The drivers create route is NOT to be restored; the fixtures must create a Person with the DRIVER role through the People/Onboarding path (GR-6). Cause for 1: `test_load_audit_events_unittest` sends `load_number` on create, which the API now rejects ("assigned automatically").
+
+- tests/test_load_audit_events_unittest.py::TestLoadAuditEvents::test_create_and_update_writes_audit_events (load_number rule)
+- tests/test_dispatch_cp4_operational_trip_execution.py::test_operational_trip_start_complete_preserves_trailer_and_equipment
+- tests/test_trip_assignment_issue15_issue16.py::TestTripAssignmentIssue15::{test_in_progress_swap_rejected, test_in_progress_same_assignment_idempotent}
+- tests/test_trip_assignment_issue15_issue16.py::TestTripAssignmentIssue16::{test_overlap_same_driver_blocked, test_missing_planned_start_does_not_overlap_block, test_non_overlapping_driver_allowed}
+- tests/test_load_stop_execution.py::TestStopExecution::{test_arrival_then_departure_preserves_history, test_required_audit_failure_rolls_back_arrival}
+- tests/test_load_stop_execution.py::TestUnloading::{test_unloading_sequence_leaves_other_load_unchanged, test_unloading_audit_failure_rolls_back_the_action}
+- tests/test_ome_f01_checkpoint1.py: TestF01CommittedAssignmentExclusivity (5 tests) and TestF01ConcurrentTransactions (4 tests)
+
+## Safety requirements outstanding (owner-defined policy needed; NOT enforced, NOT invented)
+
+- S-1 Which issuing countries/jurisdictions are supported beyond Canada (provinces/territories) and the US (states): Mexico and others are refused today.
+- S-2 Licence class versus the equipment a trip uses.
+- S-3 What each restriction and condition on a licence forbids.
+- S-4 Jurisdiction-specific operational rules (cross-border, local endorsements).

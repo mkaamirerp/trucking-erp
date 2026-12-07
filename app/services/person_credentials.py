@@ -71,15 +71,10 @@ class LicenceRuleError(ValueError):
 
 
 def canonical_country(value: str | None) -> str | None:
-    """One canonical issuing-country code: CA/CAN/Canada give CA, US/USA/United States give US, any other two-letter
-    code is kept upper-case; anything else is not a country code (None)."""
-    text = (value or "").strip()
-    if not text:
-        return None
-    known = normalise_country(text)
-    if known:
-        return known
-    return text.upper() if re.fullmatch(r"[A-Za-z]{2}", text) else None
+    """One canonical issuing-country code. Only the countries whose jurisdiction list we hold are recognised: CA/CAN/
+    Canada give CA, US/USA/United States give US. Any other value (including an arbitrary two-letter code) is NOT a
+    recognised country until the owner approves it together with its jurisdiction list (Safety requirement S-1)."""
+    return normalise_country(value)
 
 
 @dataclass(frozen=True)
@@ -121,8 +116,11 @@ def validate_cdl_fields(fields: dict[str, Any], today: date | None = None) -> li
     country = canonical_country(given)
     if given and country is None:
         out.append(LicenceProblem("license_country_invalid", "license_issuing_country",
-                                  f"'{given}' is not a recognised country code.", True))
+                                  f"'{given}' is not a supported issuing country (Canada or United States).", True))
     by_region = country_from_licence_region(region)
+    if region and by_region is None:
+        out.append(LicenceProblem("license_region_invalid", "license_region",
+                                  f"'{region}' is not a recognised Canadian province/territory or US state code.", True))
     if by_region and country and by_region != country:
         out.append(LicenceProblem("license_country_region_conflict", "license_issuing_country",
                                   f"Issuing country {given} does not match region {region} ({by_region}). Correct one of them.", True))
@@ -250,14 +248,14 @@ def _canonical_country_or_raise(value: str | None) -> str | None:
         return None
     c = canonical_country(value)
     if c is None:
-        raise LicenceRuleError(f"'{value}' is not a recognised country code.")
+        raise LicenceRuleError(f"'{value}' is not a supported issuing country (Canada or United States).")
     return c
 
 
 def _cdl_payload_from_api(data: dict[str, Any]) -> dict[str, Any]:
     return {
         "number": _clean_text(data.get("driver_license_number")),
-        "region": _clean_text(data.get("license_region")),
+        "region": (_clean_text(data.get("license_region")) or "").upper() or None,
         "country": _canonical_country_or_raise(_clean_text(data.get("license_issuing_country"))),
         "issue_date": data.get("license_issue_date"),
         "expiry_date": data.get("license_expiry"),
@@ -714,6 +712,38 @@ async def _document_has_stored_file(db: AsyncSession, tenant_id: int, person_id:
     return (await db.scalar(q)) is not None
 
 
+async def _verified_temporary_evidence_is_exact(db: AsyncSession, tenant_id: int, person_id: int,
+                                                cred: PersonCredential) -> bool:
+    """The verification belongs to the EXACT evidence that was reviewed. The latest ``people_temporary_licence_recorded``
+    audit event stores the document id, file id and SHA-256 that the reviewer saw; the verification holds only while
+    that same file is still the document's active file with the same hash. A replaced, deactivated or altered file
+    (or a document that is no longer active) makes the verification void until a person reviews and records it again.
+    Uses existing audit_events and people_document_files; no extra table."""
+    from app.models.people_document import PeopleDocument
+    from app.models.people_document_file import PeopleDocumentFile
+    from app.models.tenant_audit_event import AuditEvent
+
+    if cred.evidence_document_id is None or cred.verified_at is None:
+        return False
+    ev = await db.scalar(
+        select(AuditEvent.changed_fields).where(
+            AuditEvent.tenant_id == tenant_id, AuditEvent.entity_type == "person",
+            AuditEvent.entity_id == str(person_id), AuditEvent.action == "people_temporary_licence_recorded",
+        ).order_by(AuditEvent.id.desc()).limit(1))
+    seen = ((ev or {}).get("temporary_licence_verified") or {}).get("after") or {}
+    if int(seen.get("document_id") or 0) != int(cred.evidence_document_id) or not seen.get("file_id") or not seen.get("file_sha256"):
+        return False
+    row = await db.scalar(
+        select(PeopleDocumentFile.id).join(PeopleDocument, PeopleDocument.id == PeopleDocumentFile.people_document_id).where(
+            PeopleDocumentFile.id == int(seen["file_id"]), PeopleDocumentFile.tenant_id == tenant_id,
+            PeopleDocumentFile.people_document_id == int(cred.evidence_document_id),
+            PeopleDocumentFile.is_active.is_(True), PeopleDocumentFile.sha256 == seen["file_sha256"],
+            PeopleDocument.tenant_id == tenant_id, PeopleDocument.person_id == person_id,
+            PeopleDocument.doc_type == "CDL_TEMPORARY", PeopleDocument.is_active.is_(True),
+            PeopleDocument.status == "ACTIVE", PeopleDocument.review_status != "REJECTED"))
+    return row is not None
+
+
 async def driving_authorization(
     db: AsyncSession, *, tenant_id: int, person_id: int, today: date | None = None
 ) -> DrivingAuthorization:
@@ -724,8 +754,7 @@ async def driving_authorization(
         db, tenant_id=tenant_id, person_id=person_id, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
     perm_ev = permanent is not None and await _document_has_stored_file(
         db, tenant_id, person_id, ("CDL_FRONT", "CDL_BACK"))
-    temp_ev = temporary is not None and temporary.evidence_document_id is not None and await _document_has_stored_file(
-        db, tenant_id, person_id, ("CDL_TEMPORARY",), document_id=int(temporary.evidence_document_id), current_only=False)
+    temp_ev = temporary is not None and await _verified_temporary_evidence_is_exact(db, tenant_id, person_id, temporary)
     return evaluate_driving_authorization(
         permanent, temporary, today or date.today(), permanent_evidence_ok=perm_ev, temporary_evidence_ok=temp_ev)
 
@@ -755,6 +784,9 @@ async def record_temporary_licence(
         raise LicenceRuleError("A temporary licence needs its number, issuing jurisdiction, issue date and expiry date.")
     if expiry < issue:
         raise LicenceRuleError("The temporary licence expires before it was issued.")
+    if country_from_licence_region(region) is None:
+        raise LicenceRuleError(f"'{region}' is not a recognised Canadian province/territory or US state code.")
+    region = region.upper()
     country = _canonical_country_or_raise(_clean_text(licence.get("country"))) or country_from_licence_region(region)
     _require_country_matches_region({"license_region": region, "license_issuing_country": country})
     if not country:

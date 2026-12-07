@@ -73,7 +73,7 @@ def test_missing_and_temporary_alone():
 
 # ---- shared validation and canonical country ----------------------------------------------------------------------
 @pytest.mark.parametrize("raw,expected", [("CA", "CA"), ("can", "CA"), ("Canada", "CA"), ("USA", "US"), ("United States", "US"),
-                                          ("mx", "MX"), ("Narnia", None), ("", None), (None, None)])
+                                          ("mx", None), ("ZZ", None), ("Narnia", None), ("", None), (None, None)])
 def test_canonical_country(raw, expected):
     assert canonical_country(raw) == expected
 
@@ -93,6 +93,10 @@ def test_validation_accepts_a_good_licence_and_catches_each_rule():
     assert codes() == set()
     assert "license_country_region_conflict" in codes(license_issuing_country="US")
     assert "license_country_invalid" in codes(license_issuing_country="Narnia")
+    assert "license_country_invalid" in codes(license_issuing_country="ZZ")      # arbitrary two-letter code
+    assert "license_region_invalid" in codes(license_region="XX", license_issuing_country="CA")
+    assert "license_region_invalid" in codes(license_region="Ontario")          # full names are not codes
+    assert "license_region_invalid" not in codes(license_region="tx", license_issuing_country="US")
     assert "license_issue_in_future" in codes(license_issue_date="2027-01-01")
     assert "license_issue_after_expiry" in codes(license_issue_date="2028-01-01")
     assert "license_date_invalid:license_expiry" in codes(license_expiry="31/02/2027")
