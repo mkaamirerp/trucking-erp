@@ -243,6 +243,7 @@ APPLICATION_LOCKED_DETAIL = "application_locked"
 APPLICATION_CLOSED_MESSAGE = "This application is closed."
 # Approved = the applicant did submit it and the company has processed it: say that, never ask for a new invitation.
 APPLICATION_PROCESSED_MESSAGE = "Your application was submitted and has already been processed. No further action is needed from you."
+APPLICATION_SUBMITTED_MESSAGE = "Your application was submitted. The company will contact you."
 _CLOSED_APPLICATION_STATUSES = frozenset(
     {
         ApplicationOnboardingStatus.APPROVED.value,
@@ -768,15 +769,25 @@ async def _get_application_and_access_by_token(
         ]
         revoked_clauses.append(ApplicationAccessToken.purpose.in_(purposes))
         revoked_access = await db.scalar(select(ApplicationAccessToken).where(*revoked_clauses).limit(1))
-        if revoked_access is not None:
+        if revoked_access is not None and revoked_access.application_id is not None:
             closed_app = await db.get(PersonApplication, revoked_access.application_id)
             if closed_app and closed_app.tenant_id == tenant_id:
                 _raise_if_application_closed_for_applicant(closed_app)
+                if (
+                    (revoked_access.purpose or TOKEN_PURPOSE_INVITE) == TOKEN_PURPOSE_INVITE
+                    and closed_app.status == ApplicationOnboardingStatus.SUBMITTED.value
+                ):
+                    raise HTTPException(status_code=status.HTTP_410_GONE, detail=APPLICATION_SUBMITTED_MESSAGE)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     app = await db.get(PersonApplication, access.application_id)
     if not app or app.tenant_id != tenant_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     _raise_if_application_closed_for_applicant(app)
+    if (
+        (access.purpose or TOKEN_PURPOSE_INVITE) == TOKEN_PURPOSE_INVITE
+        and app.status == ApplicationOnboardingStatus.SUBMITTED.value
+    ):
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail=APPLICATION_SUBMITTED_MESSAGE)
     return app, access
 
 
@@ -1465,6 +1476,9 @@ async def update_applicant_application(
         app.submitted_at = _utcnow()
         set_submitted_lane_on_applicant_submit(app)
         freeze_intake_submitted_snapshot(app)
+        await _revoke_active_access_tokens_for_application(
+            db, tenant_id, int(app.id), purpose=TOKEN_PURPOSE_INVITE
+        )
     await db.commit()
     await db.refresh(app)
     return _person_application_to_out(app)
@@ -1504,6 +1518,9 @@ async def save_applicant_intake(
             app.submitted_at = _utcnow()
             set_submitted_lane_on_applicant_submit(app)
             freeze_intake_submitted_snapshot(app)
+            await _revoke_active_access_tokens_for_application(
+                db, tenant_id, int(app.id), purpose=TOKEN_PURPOSE_INVITE
+            )
     elif (
         app.status in _POST_SUBMIT_DOC_RESUME_STATUSES
         and purpose == TOKEN_PURPOSE_DOCUMENT_RESUME
