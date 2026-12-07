@@ -114,3 +114,31 @@ def test_admin_list_contact_unlinked_uses_intake() -> None:
     out = person_application_admin_list_contact(app, None)
     assert out["first_name"] == "Intake"
     assert out["email"] == "intake@example.test"
+
+
+def test_review_patch_licence_issuing_country_independent_of_address_country() -> None:
+    """Admin review edits the stored intake license_issuing_country; the address country is untouched."""
+    app = PersonApplication(
+        tenant_id=1,
+        application_type="DRIVER",
+        requested_role_code="DRIVER",
+        status="SUBMITTED",
+        intake_payload={
+            "first_name": "Margaret",
+            "last_name": "Holiday",
+            "email": "margaret.holiday@example.test",
+            "phone": "+15555550142",
+            "address_country": "US",
+            "address_region": "NY",
+            "license_region": "ON",
+            "license_state": "ON",
+            "license_issuing_country": "US",
+        },
+    )
+    changed = _apply_person_application_review_patch(
+        app, PersonApplicationReviewPatch(license_issuing_country="ca"), actor_member_id=99,
+    )
+    assert changed == ["license_issuing_country"]
+    assert app.intake_payload["license_issuing_country"] == "CA"
+    assert app.intake_payload["address_country"] == "US"
+    assert app.intake_payload["license_region"] == "ON"

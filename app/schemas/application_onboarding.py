@@ -71,6 +71,8 @@ class PersonApplicationReviewPatch(BaseModel):
     notes: Optional[str] = None
     driver_license_number: Optional[str] = Field(None, max_length=100)
     license_region: Optional[str] = Field(None, max_length=100)
+    #: Licence issuing country (US/CA), stored in intake_payload.license_issuing_country; independent of address_country.
+    license_issuing_country: Optional[str] = Field(None, max_length=10)
     license_expiry: Optional[date] = None
     middle_name: Optional[str] = Field(None, max_length=100)
     date_of_birth: Optional[date] = None

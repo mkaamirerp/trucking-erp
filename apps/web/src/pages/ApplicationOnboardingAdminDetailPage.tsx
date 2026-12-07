@@ -80,6 +80,7 @@ type IntakePayload = {
   tax_id_last4?: string;
   nationality?: string;
   license_issue_date?: string;
+  license_issuing_country?: string;
   sex?: string;
   height?: string;
   years_experience?: string;
@@ -122,6 +123,7 @@ function buildReviewDraft(a: ApplicantApplication): PersonApplicationReviewPatch
     notes: a.notes ?? "",
     driver_license_number: a.driver_license_number ?? "",
     license_region: a.license_region ?? "",
+    license_issuing_country: typeof p.license_issuing_country === "string" ? p.license_issuing_country : "",
     license_expiry: isoInputDate(a.license_expiry),
     middle_name: typeof p.middle_name === "string" ? p.middle_name : "",
     date_of_birth: isoInputDate(p.date_of_birth as string | undefined),
@@ -1648,6 +1650,10 @@ export default function ApplicationOnboardingAdminDetailPage() {
                         <input value={reviewDraft.license_region ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, license_region: e.target.value } : d))} style={ri} />
                       </label>
                       <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                        <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Issuing country (US or CA)</span>
+                        <input value={reviewDraft.license_issuing_country ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, license_issuing_country: e.target.value } : d))} style={ri} />
+                      </label>
+                      <label style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                         <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Expiry</span>
                         <input type="date" value={reviewDraft.license_expiry ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, license_expiry: e.target.value } : d))} style={ri} />
                       </label>
@@ -1752,6 +1758,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               <Grid>
                 <Field label="License Number" value={fmt(application.driver_license_number)} mono />
                 <Field label="Issuing Region" value={fmt(application.license_region)} />
+                <Field label="Issuing Country" value={fmt(p.license_issuing_country)} />
                 <Field label="Expiry Date" value={fmtDate(application.license_expiry)} />
                 <Field label="Issue Date" value={fmtDate(p.license_issue_date)} />
                 <Field label="CDL Class" value={p.cdl_class ? <Tag label={`Class ${p.cdl_class}`} variant="orange" /> : "—"} />

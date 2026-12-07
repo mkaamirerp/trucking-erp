@@ -2589,6 +2589,13 @@ def _apply_person_application_review_patch(
         if "license_expiry" in patch:
             intake["license_expiry"] = _date_to_intake(patch["license_expiry"])
             mark("license_expiry")
+        if "license_issuing_country" in patch:
+            v = _clean_text(patch["license_issuing_country"])
+            if v:
+                intake["license_issuing_country"] = v.upper()
+            else:
+                intake.pop("license_issuing_country", None)
+            mark("license_issuing_country")
 
         for ik in ("middle_name", "cdl_class", "endorsements", "restrictions", "conditions"):
             if ik not in patch:

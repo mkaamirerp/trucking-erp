@@ -2661,6 +2661,8 @@ export type PersonApplicationReviewPatchPayload = {
   notes?: string | null;
   driver_license_number?: string | null;
   license_region?: string | null;
+  /** Stored in intake_payload.license_issuing_country (US/CA); independent of address_country. */
+  license_issuing_country?: string | null;
   license_expiry?: string | null;
   middle_name?: string | null;
   date_of_birth?: string | null;
