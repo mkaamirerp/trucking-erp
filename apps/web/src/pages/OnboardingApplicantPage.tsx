@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   getPersonApplicationByOnboardingToken,
@@ -219,6 +219,15 @@ function dlReviewAccentAny(
   return "";
 }
 
+type SubmittedInfo = {
+  message: string;
+  applicant_name?: string | null;
+  application_number?: number | null;
+  company_name?: string | null;
+  company_email?: string | null;
+  company_phone?: string | null;
+};
+
 function parseApiDetailMessage(raw: string): string | null {
   if (!raw.trim()) return null;
   try {
@@ -360,6 +369,7 @@ export default function OnboardingApplicantPage() {
   const [loading, setLoading] = useState(true);
   const [applicationClosed, setApplicationClosed] = useState(false);
   const [closedMessage, setClosedMessage] = useState<string | null>(null);
+  const [submittedInfo, setSubmittedInfo] = useState<SubmittedInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [app, setApp] = useState<PersonApplication | null>(null);
   const [step, setStep] = useState<Step>(0);
@@ -510,7 +520,14 @@ export default function OnboardingApplicantPage() {
         if (!cancelled) {
           if (isApplicationClosedApiError(e)) {
             setApplicationClosed(true);
-            setClosedMessage(e instanceof Error ? e.message : null);
+            const rawErr = e instanceof Error ? e.message : "";
+            setClosedMessage(parseApiDetailMessage(rawErr) ?? (rawErr || null));
+            try {
+              const d = (JSON.parse(rawErr) as { detail?: { code?: string } & Record<string, unknown> }).detail;
+              setSubmittedInfo(d && typeof d === "object" && d.code === "application_submitted" ? (d as SubmittedInfo) : null);
+            } catch {
+              setSubmittedInfo(null);
+            }
             setApp(null);
             setError(null);
           } else {
@@ -1011,7 +1028,28 @@ export default function OnboardingApplicantPage() {
           {closedMessage && /already been processed/i.test(closedMessage) && (
             <h2 className="text-3xl font-black text-green-400 uppercase tracking-widest mb-4">Application Submitted</h2>
           )}
-          <p className="text-lg text-gray-200">{closedMessage || "This application is closed."}</p>
+          {submittedInfo ? (
+            <div className="text-left rounded-xl border border-gray-600 bg-gray-800 p-6 shadow-lg">
+              <h2 className="text-2xl font-black text-green-400 uppercase tracking-widest mb-2 text-center">Application Submitted</h2>
+              <p className="text-gray-200 text-center mb-5">{submittedInfo.message}</p>
+              <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-2 text-sm">
+                {([
+                  ["Applicant", submittedInfo.applicant_name],
+                  ["Application number", submittedInfo.application_number != null ? `#${submittedInfo.application_number}` : null],
+                  ["Company", submittedInfo.company_name],
+                  ["Company email", submittedInfo.company_email],
+                  ["Contact number", submittedInfo.company_phone],
+                ] as [string, string | null | undefined][]).filter(([, v]) => v).map(([k, v]) => (
+                  <Fragment key={k}>
+                    <dt className="text-gray-400">{k}</dt>
+                    <dd className="text-gray-100 font-medium break-words">{v}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </div>
+          ) : (
+            <p className="text-lg text-gray-200">{closedMessage || "This application is closed."}</p>
+          )}
         </div>
       </div>
     );

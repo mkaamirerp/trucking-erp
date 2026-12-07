@@ -734,6 +734,27 @@ def _raise_if_application_closed_for_applicant(app: PersonApplication) -> None:
         )
 
 
+async def _submitted_link_gone(db: AsyncSession, tenant_id: int, app: PersonApplication) -> HTTPException:
+    """410 for an invite link of a submitted application: the message plus the facts the applicant needs to follow up."""
+    from app.services.company_profile import get_company_profile_row
+
+    company = await get_company_profile_row(db, tenant_id)
+    intake = dict(app.intake_payload or {})
+    name = " ".join(str(intake.get(k) or "").strip() for k in ("first_name", "last_name")).strip()
+    return HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail={
+            "code": "application_submitted",
+            "message": APPLICATION_SUBMITTED_MESSAGE,
+            "applicant_name": name or None,
+            "application_number": int(app.id),
+            "company_name": getattr(company, "legal_name", None),
+            "company_email": getattr(company, "company_email", None),
+            "company_phone": getattr(company, "company_phone", None),
+        },
+    )
+
+
 async def _get_application_and_access_by_token(
     db: AsyncSession,
     tenant_id: int,
@@ -777,7 +798,7 @@ async def _get_application_and_access_by_token(
                     (revoked_access.purpose or TOKEN_PURPOSE_INVITE) == TOKEN_PURPOSE_INVITE
                     and closed_app.status == ApplicationOnboardingStatus.SUBMITTED.value
                 ):
-                    raise HTTPException(status_code=status.HTTP_410_GONE, detail=APPLICATION_SUBMITTED_MESSAGE)
+                    raise await _submitted_link_gone(db, tenant_id, closed_app)
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=detail)
     app = await db.get(PersonApplication, access.application_id)
     if not app or app.tenant_id != tenant_id:
@@ -787,7 +808,7 @@ async def _get_application_and_access_by_token(
         (access.purpose or TOKEN_PURPOSE_INVITE) == TOKEN_PURPOSE_INVITE
         and app.status == ApplicationOnboardingStatus.SUBMITTED.value
     ):
-        raise HTTPException(status_code=status.HTTP_410_GONE, detail=APPLICATION_SUBMITTED_MESSAGE)
+        raise await _submitted_link_gone(db, tenant_id, app)
     return app, access
 
 
