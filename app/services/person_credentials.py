@@ -741,7 +741,13 @@ async def _verified_temporary_evidence_is_exact(db: AsyncSession, tenant_id: int
             PeopleDocument.tenant_id == tenant_id, PeopleDocument.person_id == person_id,
             PeopleDocument.doc_type == "CDL_TEMPORARY", PeopleDocument.is_active.is_(True),
             PeopleDocument.status == "ACTIVE", PeopleDocument.review_status != "REJECTED"))
-    return row is not None
+    if row is None:
+        return False
+    # Replacement: a newer active file on the same document is a different evidence version than the one reviewed.
+    newer = await db.scalar(select(PeopleDocumentFile.id).where(
+        PeopleDocumentFile.people_document_id == int(cred.evidence_document_id), PeopleDocumentFile.tenant_id == tenant_id,
+        PeopleDocumentFile.is_active.is_(True), PeopleDocumentFile.id > int(seen["file_id"])).limit(1))
+    return newer is None
 
 
 async def driving_authorization(
