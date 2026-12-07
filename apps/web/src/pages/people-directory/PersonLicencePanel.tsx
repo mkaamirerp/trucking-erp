@@ -10,7 +10,6 @@ import {
   renewPersonLicence,
   stageTemporaryLicence,
   type DrivingAuthorization,
-  type IdentityComparison,
   type LicenceHistory,
   type LicenceHistoryDoc,
   type LicenceReadResult,
@@ -98,76 +97,15 @@ function ImageSlot({ label, url }: { label: string; url: string | null }) {
   );
 }
 
-const IND: Record<string, { sym: string; text: string; color: string }> = {
-  match: { sym: "✓", text: "matches", color: "#15803d" },
-  similar: { sym: "≈", text: "similar — needs manual check", color: "#b45309" },
-  different: { sym: "✗", text: "different", color: "#b91c1c" },
-  missing: { sym: "?", text: "not read — needs manual check", color: "#b45309" },
-};
-const FIELD_LABEL: Record<string, string> = { first_name: "First name", last_name: "Last name", date_of_birth: "Date of birth" };
+const OWNERSHIP_STATEMENT = "I confirm that this driving licence belongs to the selected person.";
 
-/** Stored person vs what the server read from the licence. Display only: the server decides (and re-checks on save). */
-function IdentityCheck({
-  identity,
-  reason,
-  setReason,
-}: {
-  identity: IdentityComparison;
-  reason: string;
-  setReason: (v: string) => void;
-}) {
+/** The administrator is responsible for the licence belonging to the person: no automatic matching (owner 2026-12-07). */
+function OwnershipConfirm({ confirmed, setConfirmed }: { confirmed: boolean; setConfirmed: (v: boolean) => void }) {
   return (
-    <div className="mb-4 rounded-lg border p-3" style={{ borderColor: C.border }} data-testid="identity-check">
-      <h4 className="mb-2 font-semibold" style={{ color: C.text }}>Is this the right person’s licence?</h4>
-      <table className="w-full text-sm" style={{ color: C.text }}>
-        <thead>
-          <tr style={{ color: C.muted }}>
-            <th className="text-left font-normal"> </th>
-            <th className="text-left font-normal">On file for this person</th>
-            <th className="text-left font-normal">Read from the licence</th>
-            <th className="text-left font-normal">Result</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(Object.keys(identity.fields) as Array<keyof IdentityComparison["fields"]>).map((k) => {
-            const f = identity.fields[k];
-            const i = IND[f.status];
-            return (
-              <tr key={k} data-testid={`identity-${k}`}>
-                <td style={{ color: C.muted }}>{FIELD_LABEL[k]}</td>
-                <td>{f.stored ?? "—"}</td>
-                <td>{f.extracted ?? "—"}</td>
-                <td style={{ color: i.color }}>{i.sym} {i.text}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      {identity.outcome === "match" ? (
-        <p className="mt-2 text-sm" style={{ color: "#15803d" }}>The licence matches this person.</p>
-      ) : null}
-      {identity.outcome === "blocked" ? (
-        <p className="mt-2 text-sm font-medium" style={{ color: "#b91c1c" }} data-testid="identity-blocked">
-          This licence does not belong to this person, so it cannot be saved. If their legal name has changed, correct the name in People first; otherwise upload the right licence. There is no override.
-        </p>
-      ) : null}
-      {identity.outcome === "manual" ? (
-        <div className="mt-2">
-          <p className="text-sm" style={{ color: "#b45309" }}>
-            The licence could not be matched automatically. Look at the uploaded document and this person’s file, then say what you checked. This is recorded under your name.
-          </p>
-          <textarea
-            className={`${inputCls} mt-2`}
-            style={inputStyle}
-            rows={2}
-            placeholder="e.g. Checked the card in person: name and date of birth agree with the employee file."
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            data-testid="identity-manual-reason"
-          />
-        </div>
-      ) : null}
-    </div>
+    <label className="mb-3 mt-3 flex items-start gap-2 text-sm" style={{ color: C.text }} data-testid="ownership-confirm">
+      <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="ownership-confirm-box" />
+      <span>{OWNERSHIP_STATEMENT}</span>
+    </label>
   );
 }
 
@@ -223,7 +161,7 @@ export default function PersonLicencePanel({
   // temporary licence
   const [tempFile, setTempFile] = useState<File | null>(null);
   const [tempStage, setTempStage] = useState<TemporaryLicenceStage | null>(null);
-  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
   const [history, setHistory] = useState<LicenceHistory | null>(null);
   const [histUrls, setHistUrls] = useState<Record<number, string | null>>({});
   const [tmp, setTmp] = useState({ number: "", region: "", country: "", cls: "", issue: "", expiry: "", restrictions: "", conditions: "" });
@@ -315,7 +253,7 @@ export default function PersonLicencePanel({
     setFront(null);
     setBack(null);
     setForm(EMPTY_FORM);
-    setReason("");
+    setConfirmed(false);
   };
 
   const doRead = async () => {
@@ -365,7 +303,7 @@ export default function PersonLicencePanel({
         conditions: form.conditions.trim() || null,
         staged_front_token: read.staged_front_token,
         staged_back_token: read.staged_back_token,
-        manual_identity_verification_reason: read.identity.outcome === "manual" ? reason.trim() : null,
+        confirm_licence_belongs_to_person: confirmed,
       });
       onChanged(res.person);
       setMode("none");
@@ -387,8 +325,15 @@ export default function PersonLicencePanel({
     setBusy(true);
     setMsg(null);
     try {
-      setTempStage(await stageTemporaryLicence(personId, tempFile));
-      setReason("");
+      const st = await stageTemporaryLicence(personId, tempFile);
+      setTempStage(st);
+      const f = st.fields ?? {};
+      setTmp({
+        number: f.driver_license_number ?? "", region: f.license_region ?? "", country: "", cls: f.cdl_class ?? "",
+        issue: (f.license_issue_date ?? "").slice(0, 10), expiry: (f.license_expiry ?? "").slice(0, 10),
+        restrictions: f.restrictions ?? "", conditions: f.conditions ?? "",
+      });
+      setConfirmed(false);
     } catch (e) {
       setMsg({ kind: "err", text: errorText(e) });
     } finally {
@@ -411,7 +356,7 @@ export default function PersonLicencePanel({
         restrictions: tmp.restrictions.trim() || null,
         conditions: tmp.conditions.trim() || null,
         staged_token: tempStage.staged_token,
-        manual_identity_verification_reason: tempStage.identity.outcome === "manual" ? reason.trim() : null,
+        confirm_licence_belongs_to_person: confirmed,
       });
       onChanged(res.person);
       setMode("none");
@@ -425,9 +370,6 @@ export default function PersonLicencePanel({
       setBusy(false);
     }
   };
-
-  const blockedOrIncomplete = (id: IdentityComparison | undefined) =>
-    !id || id.outcome === "blocked" || (id.outcome === "manual" && reason.trim().length < 10);
 
   const tempNeedsVerification =
     !!auth && !auth.authorized && !!currentTemp && (currentTemp.verification_state === "unverified" || currentTemp.verification_state === "invalidated");
@@ -523,7 +465,7 @@ export default function PersonLicencePanel({
           </div>
           {read ? (
             <div className="mt-5">
-              <IdentityCheck identity={read.identity} reason={reason} setReason={setReason} />
+              
               <h4 className="mb-2 font-semibold" style={{ color: C.text }}>
                 Step 2 — check and correct what was read
               </h4>
@@ -541,7 +483,8 @@ export default function PersonLicencePanel({
               <p className="mt-3 text-xs" style={{ color: C.muted }}>
                 Saving replaces the current licence record and images in one step. Nothing is lost: the old licence stays in the history.
               </p>
-              <button type="button" className={`${btnCls} mt-2`} style={{ borderColor: C.border, color: C.text }} onClick={doRenew} disabled={busy || blockedOrIncomplete(read.identity)}>
+              <OwnershipConfirm confirmed={confirmed} setConfirmed={setConfirmed} />
+              <button type="button" className={`${btnCls} mt-2`} style={{ borderColor: C.border, color: C.text }} onClick={doRenew} disabled={busy || !confirmed}>
                 {busy ? "Saving…" : "Confirm and replace licence"}
               </button>
             </div>
@@ -583,7 +526,7 @@ export default function PersonLicencePanel({
             </div>
             {tempStage ? (
               <div className="mt-4">
-                <IdentityCheck identity={tempStage.identity} reason={reason} setReason={setReason} />
+                
                 <div className="grid gap-3 sm:grid-cols-3">
                   <Field label="Licence number"><input className={inputCls} style={inputStyle} value={tmp.number} onChange={setT("number")} /></Field>
                   <Field label="Province / state code"><input className={inputCls} style={inputStyle} value={tmp.region} onChange={setT("region")} /></Field>
@@ -594,7 +537,8 @@ export default function PersonLicencePanel({
                   <Field label="Restrictions"><input className={inputCls} style={inputStyle} value={tmp.restrictions} onChange={setT("restrictions")} /></Field>
                   <Field label="Conditions"><input className={inputCls} style={inputStyle} value={tmp.conditions} onChange={setT("conditions")} /></Field>
                 </div>
-                <button type="button" className={`${btnCls} mt-3`} style={{ borderColor: C.border, color: C.text }} onClick={doTemp} disabled={busy || blockedOrIncomplete(tempStage.identity)}>
+                <OwnershipConfirm confirmed={confirmed} setConfirmed={setConfirmed} />
+                <button type="button" className={`${btnCls} mt-3`} style={{ borderColor: C.border, color: C.text }} onClick={doTemp} disabled={busy || !confirmed}>
                   {busy ? "Saving…" : "I have checked this document — verify and record"}
                 </button>
                 <p className="mt-2 text-xs" style={{ color: C.muted }}>The document, the licence record and the audit entry are saved together, or not at all.</p>
@@ -624,9 +568,13 @@ export default function PersonLicencePanel({
                   {e.replaced_at ? ` · replaced ${d10(e.replaced_at)}` : ""}
                   {e.recorded_at ? ` · recorded ${d10(e.recorded_at)}` : ""}
                 </div>
-                {e.identity_verification ? (
+                {e.ownership_confirmation ? (
                   <div className="text-xs" style={{ color: C.muted }}>
-                    Identity check: {e.identity_verification.outcome}
+                    Confirmed by the administrator that the licence belongs to this person · {d10(e.ownership_confirmation.at)}
+                  </div>
+                ) : e.identity_verification ? (
+                  <div className="text-xs" style={{ color: C.muted }}>
+                    Earlier identity check (recorded before 2026-12-07): {e.identity_verification.outcome}
                     {e.identity_verification.manual_verification_reason ? ` — manual: “${e.identity_verification.manual_verification_reason}”` : ""}
                   </div>
                 ) : null}

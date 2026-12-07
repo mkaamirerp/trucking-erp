@@ -6596,18 +6596,10 @@ export async function getDrivingAuthorization(personId: number): Promise<Driving
   return handle<DrivingAuthorization>(res);
 }
 
-export type IdentityFieldStatus = "match" | "similar" | "different" | "missing";
-export type IdentityComparison = {
-  outcome: "match" | "manual" | "blocked";
-  fields: Record<"first_name" | "last_name" | "date_of_birth", { stored: string | null; extracted: string | null; status: IdentityFieldStatus }>;
-};
-
 export type LicenceReadResult = {
   session: string;
   fields: Record<string, string>;
   extract_status: string;
-  extracted_identity: Record<string, string>;
-  identity: IdentityComparison;
   staged_front_token: string | null;
   staged_back_token: string | null;
 };
@@ -6636,7 +6628,8 @@ export type LicenceRenewalPayload = {
   conditions?: string | null;
   staged_front_token?: string | null;
   staged_back_token?: string | null;
-  manual_identity_verification_reason?: string | null;
+  /** The administrator's confirmation that the licence belongs to the selected person (required). */
+  confirm_licence_belongs_to_person: boolean;
 };
 
 export async function renewPersonLicence(personId: number, payload: LicenceRenewalPayload): Promise<PeoplePatchResult> {
@@ -6652,11 +6645,10 @@ export type TemporaryLicenceStage = {
   session: string;
   staged_token: string;
   extract_status: string;
-  extracted_identity: Record<string, string>;
-  identity: IdentityComparison;
+  fields: Record<string, string>;
 };
 
-/** Step 1 for a temporary licence: stage the document and compare any identity read from it. Saves nothing. */
+/** Step 1 for a temporary licence: stage the document and hydrate any fields its barcode gives. Saves nothing. */
 export async function stageTemporaryLicence(personId: number, file: File): Promise<TemporaryLicenceStage> {
   const form = new FormData();
   form.append("file", file);
@@ -6674,7 +6666,7 @@ export type TemporaryLicencePayload = {
   restrictions?: string | null;
   conditions?: string | null;
   staged_token: string;
-  manual_identity_verification_reason?: string | null;
+  confirm_licence_belongs_to_person: boolean;
 };
 
 export async function recordTemporaryLicence(personId: number, payload: TemporaryLicencePayload): Promise<PeoplePatchResult> {
@@ -6714,7 +6706,9 @@ export type LicenceHistoryEntry = {
   recorded_at: string | null;
   recorded_basis: string | null;
   replaced_at: string | null;
+  /** Evidence recorded before 2026-12-07 (automatic identity matching, since discontinued); shown as written. */
   identity_verification: { outcome: string; manual_verification_reason: string | null; at: string } | null;
+  ownership_confirmation: { confirmed: boolean; statement: string; confirmed_by_user_id: number | null; at: string } | null;
   verified_by_user_id: number | null;
   verified_at: string | null;
 };

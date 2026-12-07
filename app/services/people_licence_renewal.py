@@ -39,7 +39,6 @@ _FORMATS = {"JPEG": ("image/jpeg", ".jpg"), "PNG": ("image/png", ".png"), "WEBP"
 READ_KEYS = ("driver_license_number", "license_region", "license_issue_date", "license_expiry", "cdl_class",
              "endorsements", "restrictions", "conditions")
 SIDES = ("front", "back")
-IDENTITY_KEYS = ("first_name", "middle_name", "last_name", "date_of_birth")
 
 
 class StagingError(ValueError):
@@ -119,9 +118,9 @@ def validate_evidence_bytes(data: bytes) -> tuple[str, str]:
     return validate_image_bytes(data)
 
 
-async def read_identity_from_image(data: bytes, ext: str) -> tuple[dict[str, Any], str, dict[str, Any]]:
-    """Run the existing DL parser on one image: (identity for verification, extract status, all hydrated fields).
-    A picture without a readable licence barcode gives an empty identity (manual verification is then required)."""
+async def read_barcode_fields(data: bytes, ext: str) -> tuple[str, dict[str, Any]]:
+    """Run the existing DL parser (OpenCV preprocess + PDF417) on one image: (extract status, licence fields to review).
+    A picture without a readable licence barcode gives no fields; the administrator then types them."""
     from app.services.applicant_dl_preprocess import run_applicant_dl_opencv
 
     tmp = _with_temp_file(data, ext)
@@ -137,27 +136,27 @@ async def read_identity_from_image(data: bytes, ext: str) -> tuple[dict[str, Any
         hydrated = apply_pdf417_to_intake({}, raw_barcode_text=raw, decode_meta=meta)
     finally:
         tmp.unlink(missing_ok=True)
-    identity = {k: str(hydrated[k]) for k in IDENTITY_KEYS if hydrated.get(k) not in (None, "")}
-    return identity, hydrated.get("license_extract_status", "FAILED"), hydrated
+    fields = {k: hydrated.get(k) for k in READ_KEYS if hydrated.get(k) not in (None, "")}
+    return hydrated.get("license_extract_status", "FAILED"), fields
 
 
 async def stage_temporary_evidence(*, tenant_id: int, tenant_slug: str, person_id: int, data: bytes) -> dict[str, Any]:
-    """Stage the temporary-licence document (image or PDF) under a signed token; identity is read from it when it carries
-    a licence barcode. No database writes."""
+    """Stage the temporary-licence document (image or PDF) under a signed token; licence fields are read from it when it
+    carries a licence barcode. No database writes."""
     purge_expired_staging(tenant_slug, person_id)
     ctype, ext = validate_evidence_bytes(data)
-    identity: dict[str, Any] = {}
+    fields: dict[str, Any] = {}
     status = "NOT_READ"
     if ctype != "application/pdf":
-        identity, status, _ = await read_identity_from_image(data, ext)
+        status, fields = await read_barcode_fields(data, ext)
     now = int(time.time())
     session = f"{now}-{uuid.uuid4().hex[:12]}"
     stored = await get_durable_storage().save_bytes(
         tenant_slug, _MODULE, "person", f"{int(person_id)}/licence_renewal_staging/{session}", data,
         filename_hint=f"temporary{ext}", content_type=ctype)
     token = sign_stage({"t": int(tenant_id), "p": int(person_id), "s": session, "side": "temporary", "k": stored.storage_key,
-                        "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS, "i": identity, "x": status})
-    return {"session": session, "staged_token": token, "extract_status": status, "extracted_identity": identity}
+                        "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS})
+    return {"session": session, "staged_token": token, "extract_status": status, "fields": fields}
 
 
 def _with_temp_file(data: bytes, suffix: str) -> Path:
@@ -197,7 +196,7 @@ async def read_licence_images(
     purge_expired_staging(tenant_slug, person_id)
     now = int(time.time())
     session = f"{now}-{uuid.uuid4().hex[:12]}"
-    out: dict[str, Any] = {"session": session, "fields": {}, "extract_status": "NOT_READ", "extracted_identity": {},
+    out: dict[str, Any] = {"session": session, "fields": {}, "extract_status": "NOT_READ",
                            "staged_front_token": None, "staged_back_token": None}
     for side, data in (("back", back), ("front", front)):
         if data is None:
@@ -222,15 +221,11 @@ async def read_licence_images(
                 hydrated = apply_pdf417_to_intake({}, raw_barcode_text=raw, decode_meta=meta)
                 out["extract_status"] = hydrated.get("license_extract_status", "FAILED")
                 out["fields"] = {k: hydrated.get(k) for k in READ_KEYS if hydrated.get(k) not in (None, "")}
-                # Identity read by the server is bound into the signed token; later steps trust this, never form values.
-                out["extracted_identity"] = {k: str(hydrated[k]) for k in IDENTITY_KEYS if hydrated.get(k) not in (None, "")}
         finally:
             tmp.unlink(missing_ok=True)
         out[f"staged_{side}_token"] = sign_stage({
             "t": int(tenant_id), "p": int(person_id), "s": session, "side": side, "k": stored.storage_key,
-            "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS,
-            "i": out.get("extracted_identity", {}) if side == "back" else {},
-            "x": out.get("extract_status", "NOT_READ") if side == "back" else "NOT_READ"})
+            "h": stored.sha256, "e": now + TOKEN_TTL_SECONDS})
     return out
 
 
