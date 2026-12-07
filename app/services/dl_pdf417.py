@@ -1045,9 +1045,9 @@ def aamva_intake_from_pdf417_text(text: str) -> dict[str, Any]:
     put("address_region", residential_region, confidence=0.88)
     # DCG is the country of ISSUE (AAMVA Annex D). The residential country comes only from DAJ, the state
     # or province of the cardholder address; unknown when DAJ is not a US state or Canadian province.
-    from app.services.person_credentials import country_from_licence_region
+    from app.services.aamva_iin import country_of_us_or_canadian_jurisdiction
 
-    residential_country = country_from_licence_region(residential_region)
+    residential_country = country_of_us_or_canadian_jurisdiction(residential_region)
     dak = fields.get("DAK")
     put("address_postal", dak, confidence=0.88)
     if residential_country == "US" and dak:

@@ -689,3 +689,10 @@ def test_residential_country_unknown_when_daj_not_us_or_canada() -> None:
     payload = aamva_intake_from_pdf417_text(_barcode("636012", 9, elements))
     assert payload.get("address_country") is None
     assert payload["license_expiry"] == "2029-03-14"
+
+
+def test_residential_country_lookup_us_and_canada_only() -> None:
+    from app.services.aamva_iin import country_of_us_or_canadian_jurisdiction as c
+
+    assert (c("NY"), c("on"), c("NL"), c("CO"), c("DC"), c("HL"), c("XX"), c(None)) == (
+        "US", "CA", "CA", "US", "US", None, None, None)

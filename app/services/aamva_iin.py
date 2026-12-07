@@ -123,3 +123,13 @@ ISSUING_JURISDICTIONS: dict[str, IssuingJurisdiction] = {
 def issuing_jurisdiction_by_iin(iin: str | None) -> IssuingJurisdiction | None:
     """The jurisdiction for a 6-digit IIN, or None when the IIN is not in the AAMVA list."""
     return ISSUING_JURISDICTIONS.get((iin or "").strip())
+
+
+_COUNTRY_BY_ABBR: dict[str, str] = {j.abbr: j.country for j in ISSUING_JURISDICTIONS.values() if j.abbr}
+
+
+def country_of_us_or_canadian_jurisdiction(abbr: str | None) -> str | None:
+    """US or CA for a US state/territory/DC or Canadian province/territory code (e.g. NY -> US, ON -> CA); else None.
+    Used for the residential address country from DAJ. Mexican codes give None (the forms offer US and Canada only)."""
+    country = _COUNTRY_BY_ABBR.get((abbr or "").strip().upper())
+    return country if country in ("US", "CA") else None
