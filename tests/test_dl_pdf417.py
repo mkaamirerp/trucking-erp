@@ -696,3 +696,13 @@ def test_residential_country_lookup_us_and_canada_only() -> None:
 
     assert (c("NY"), c("on"), c("NL"), c("CO"), c("DC"), c("HL"), c("XX"), c(None)) == (
         "US", "CA", "CA", "US", "US", None, None, None)
+
+
+def test_people_licence_read_returns_pdf417_issuing_country() -> None:
+    """People replace / temporary licence screens fill the issuing country from the barcode IIN."""
+    from app.services import people_licence_renewal as plr
+
+    assert "license_issuing_country" in plr.READ_KEYS
+    out = apply_pdf417_to_intake({}, raw_barcode_text=_barcode("636012", 9, _ON_ELEMENTS), technical_error=None)
+    fields = {k: out.get(k) for k in plr.READ_KEYS if out.get(k) not in (None, "")}
+    assert (fields["license_region"], fields["license_issuing_country"]) == ("ON", "CA")

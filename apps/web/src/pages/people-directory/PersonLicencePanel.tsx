@@ -258,7 +258,7 @@ export default function PersonLicencePanel({
       setForm({
         driver_license_number: f.driver_license_number ?? "",
         license_region: f.license_region ?? "",
-        license_issuing_country: "",
+        license_issuing_country: f.license_issuing_country ?? "",
         cdl_class: f.cdl_class ?? "",
         license_issue_date: (f.license_issue_date ?? "").slice(0, 10),
         license_expiry: (f.license_expiry ?? "").slice(0, 10),
@@ -316,7 +316,7 @@ export default function PersonLicencePanel({
       setTempStage(st);
       const f = st.fields ?? {};
       setTmp({
-        number: f.driver_license_number ?? "", region: f.license_region ?? "", country: "", cls: f.cdl_class ?? "",
+        number: f.driver_license_number ?? "", region: f.license_region ?? "", country: f.license_issuing_country ?? "", cls: f.cdl_class ?? "",
         issue: (f.license_issue_date ?? "").slice(0, 10), expiry: (f.license_expiry ?? "").slice(0, 10),
         restrictions: f.restrictions ?? "", conditions: f.conditions ?? "",
       });

@@ -36,8 +36,8 @@ TOKEN_TTL_SECONDS = 60 * 60            # a staged licence must be saved within a
 STAGING_PURGE_AGE_SECONDS = 24 * 60 * 60
 _MODULE = "people_docs"
 _FORMATS = {"JPEG": ("image/jpeg", ".jpg"), "PNG": ("image/png", ".png"), "WEBP": ("image/webp", ".webp")}
-READ_KEYS = ("driver_license_number", "license_region", "license_issue_date", "license_expiry", "cdl_class",
-             "endorsements", "restrictions", "conditions")
+READ_KEYS = ("driver_license_number", "license_region", "license_issuing_country", "license_issue_date",
+             "license_expiry", "cdl_class", "endorsements", "restrictions", "conditions")
 SIDES = ("front", "back")
 
 

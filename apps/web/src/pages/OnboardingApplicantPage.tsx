@@ -61,7 +61,7 @@ const EMPTY_FORM = {
   first_name: "", middle_name: "", last_name: "", date_of_birth: "",
   ssn: "", nationality: "", email: "", phone: "", address_street: "",
   address_city: "", address_region: "", address_postal: "", zip_code: "", address_country: "US",
-  driver_license_number: "", license_region: "", license_expiry: "", license_issue_date: "",
+  driver_license_number: "", license_region: "", license_issuing_country: "", license_expiry: "", license_issue_date: "",
   cdl_class: "", endorsements: "", restrictions: "", conditions: "",
   sex: "", height: "",
   years_experience: "", total_miles: "",
@@ -91,6 +91,22 @@ const CA_PROVINCES: Record<string, string> = {
   NU:"Nunavut",ON:"Ontario",PE:"Prince Edward Island",QC:"Quebec",
   SK:"Saskatchewan",YT:"Yukon",
 };
+
+/** US for a US state code, CA for a Canadian province/territory code, "" otherwise. */
+function regionCountry(region: string | undefined): string {
+  const code = (region || "").trim().toUpperCase();
+  if (code && code in US_STATES) return "US";
+  if (code && code in CA_PROVINCES) return "CA";
+  return "";
+}
+
+/** The licence issuing country shown on the form: the saved/PDF417 value, else the one implied by the licence region. */
+function licenceIssuingCountryOf(issuingCountry: string | undefined, licenceRegion: string | undefined): string {
+  const cc = (issuingCountry || "").trim().toUpperCase();
+  if (cc === "US" || cc === "CA") return cc;
+  return regionCountry(licenceRegion);
+}
+
 
 function confidenceLabel(conf: unknown): "High" | "Med" | "Low" | null {
   const n = typeof conf === "number" ? conf : Number(conf);
@@ -1018,6 +1034,24 @@ export default function OnboardingApplicantPage() {
   }
 
   function setF(key: string, val: string) { setForm(f => ({ ...f, [key]: val })); }
+
+  // Licence issuing country/region and residential address country/region are independent.
+  // The licence country controls only the licence province/state list; the address country only the address fields.
+  const licenceCountry = licenceIssuingCountryOf(form.license_issuing_country, form.license_region);
+  function setLicenceCountry(cc: string) {
+    setForm(f => ({
+      ...f,
+      license_issuing_country: cc,
+      license_region: regionCountry(f.license_region) === cc ? f.license_region : "",
+    }));
+  }
+  function setLicenceRegion(region: string) {
+    setForm(f => ({
+      ...f,
+      license_region: region,
+      license_issuing_country: regionCountry(region) || f.license_issuing_country,
+    }));
+  }
   function setJob(i: number, key: keyof JobEntry, val: string) { setJobs(j => j.map((x, idx) => idx === i ? { ...x, [key]: val } : x)); }
   function setRef(i: number, key: keyof RefEntry, val: string) { setRefs(r => r.map((x, idx) => idx === i ? { ...x, [key]: val } : x)); }
 
@@ -1270,11 +1304,12 @@ export default function OnboardingApplicantPage() {
               <DlParserWarnings warnings={(intake as Record<string, unknown>).license_extract_warnings} />
               <div className="grid grid-cols-2 gap-4">
 
-                {/* Country selector — always shown first */}
+                {/* Licence issuing country — controls only the licence province/state list (not the address) */}
                 <div className="col-span-2">
-                  <Field label="Country">
-                    <select className={sel} value={form.address_country}
-                      onChange={e => { setF("address_country", e.target.value); setF("address_region", ""); setF("license_region", ""); setF("zip_code", ""); setF("address_postal", ""); }}>
+                  <Field label="Licence Issuing Country">
+                    <select className={`${sel} ${dlReviewAccent(sources.license_issuing_country, edited.license_issuing_country, licenceCountry)}`} value={licenceCountry}
+                      onChange={e => setLicenceCountry(e.target.value)}>
+                      <option value="">Select Country</option>
                       <option value="US">🇺🇸 United States</option>
                       <option value="CA">🇨🇦 Canada</option>
                     </select>
@@ -1285,18 +1320,26 @@ export default function OnboardingApplicantPage() {
                 <Field label="License Number">
                   <input className={`${inp} ${dlReviewAccent(sources.license_number, edited.license_number, form.driver_license_number)} ${showValidationStep0 && !(form.driver_license_number || "").trim() ? inpErr : ""}`} value={form.driver_license_number}
                     onChange={e => setF("driver_license_number", e.target.value)}
-                    placeholder={form.address_country === "CA" ? "e.g. K35587-56016-90112" : "e.g. DL12345678"} />
+                    placeholder={licenceCountry === "CA" ? "e.g. K35587-56016-90112" : "e.g. DL12345678"} />
                 </Field>
 
                 {/* Province/State Issued */}
-                <Field label={form.address_country === "CA" ? "Province Issued" : "State Issued"}>
+                <Field label={licenceCountry === "CA" ? "Province Issued" : licenceCountry === "US" ? "State Issued" : "State / Province Issued"}>
                   <select className={`${sel} ${dlReviewAccent(sources.license_state, edited.license_state, form.license_region)} ${showValidationStep0 && !(form.license_region || "").trim() ? inpErr : ""}`} value={form.license_region}
-                    onChange={e => setF("license_region", e.target.value)}>
-                    <option value="">{form.address_country === "CA" ? "Select Province" : "Select State"}</option>
-                    {form.address_country === "CA"
-                      ? Object.entries(CA_PROVINCES).map(([code, name]) => <option key={code} value={code}>{name}</option>)
-                      : Object.entries(US_STATES).map(([code, name]) => <option key={code} value={code}>{name}</option>)
-                    }
+                    onChange={e => setLicenceRegion(e.target.value)}>
+                    <option value="">{licenceCountry === "CA" ? "Select Province" : licenceCountry === "US" ? "Select State" : "Select State / Province"}</option>
+                    {licenceCountry === "CA" && Object.entries(CA_PROVINCES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                    {licenceCountry === "US" && Object.entries(US_STATES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                    {licenceCountry === "" && (
+                      <>
+                        <optgroup label="United States">
+                          {Object.entries(US_STATES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                        </optgroup>
+                        <optgroup label="Canada">
+                          {Object.entries(CA_PROVINCES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                        </optgroup>
+                      </>
+                    )}
                   </select>
                 </Field>
 
@@ -1313,17 +1356,17 @@ export default function OnboardingApplicantPage() {
                 </Field>
 
                 {/* Class — free text, prepopulated from extraction, applicant can correct */}
-                <Field label={form.address_country === "CA" ? "Licence Class (e.g. A, AC)" : "CDL Class (e.g. A, B, C)"}>
+                <Field label={licenceCountry === "CA" ? "Licence Class (e.g. A, AC)" : "CDL Class (e.g. A, B, C)"}>
                   <input className={`${inp} ${dlReviewAccent(sources.license_class, edited.license_class, form.cdl_class)} ${showValidationStep0 && !(form.cdl_class || "").trim() ? inpErr : ""}`} value={form.cdl_class}
                     onChange={e => setF("cdl_class", e.target.value)}
-                    placeholder={form.address_country === "CA" ? "e.g. A, AC, G" : "e.g. A, B, C"} />
+                    placeholder={licenceCountry === "CA" ? "e.g. A, AC, G" : "e.g. A, B, C"} />
                 </Field>
 
                 {/* Endorsements */}
-                <Field label={form.address_country === "CA" ? "Endorsements / Conditions Code" : "Endorsements"}>
+                <Field label={licenceCountry === "CA" ? "Endorsements / Conditions Code" : "Endorsements"}>
                   <input className={`${inp} ${dlReviewAccent(sources.endorsements, edited.endorsements, form.endorsements)}`} value={form.endorsements}
                     onChange={e => setF("endorsements", e.target.value)}
-                    placeholder={form.address_country === "CA" ? "e.g. Z (Air Brakes)" : "e.g. H, N, T, X"} />
+                    placeholder={licenceCountry === "CA" ? "e.g. Z (Air Brakes)" : "e.g. H, N, T, X"} />
                 </Field>
 
                 {/* Restrictions */}
@@ -1333,8 +1376,8 @@ export default function OnboardingApplicantPage() {
                     placeholder="e.g. B, Corrective Lenses" />
                 </Field>
 
-                {/* Conditions — Canadian only */}
-                {form.address_country === "CA" && (
+                {/* Conditions — Canadian licences only */}
+                {licenceCountry === "CA" && (
                   <Field label="Conditions (Canadian licences only)">
                     <input className={`${inp} ${dlReviewAccent(sources.conditions, edited.conditions, form.conditions)}`} value={form.conditions}
                       onChange={e => setF("conditions", e.target.value)}
@@ -1376,6 +1419,13 @@ export default function OnboardingApplicantPage() {
                 </Field>
                 <Field label="City">
                   <input className={`${inp} ${dlReviewAccent(sources.address_city, edited.address_city, form.address_city)}`} value={form.address_city} onChange={e => setF("address_city", e.target.value)} placeholder="City" />
+                </Field>
+                <Field label="Address Country">
+                  <select className={`${sel} ${dlReviewAccent(sources.address_country, edited.address_country, form.address_country)}`} value={form.address_country}
+                    onChange={e => { setF("address_country", e.target.value); setF("address_region", ""); setF("zip_code", ""); setF("address_postal", ""); }}>
+                    <option value="US">🇺🇸 United States</option>
+                    <option value="CA">🇨🇦 Canada</option>
+                  </select>
                 </Field>
                 <Field label={form.address_country === "CA" ? "Province / Postal Code" : "State / ZIP Code"}>
                   <div className="grid grid-cols-2 gap-3">

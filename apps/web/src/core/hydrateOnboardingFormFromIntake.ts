@@ -79,6 +79,8 @@ export function hydrateOnboardingFormFromIntake(
     phone: pickField("phone", prev, i, ["phone"], mode),
     driver_license_number: pickField("driver_license_number", prev, i, ["license_number", "driver_license_number"], mode),
     license_region: pickField("license_region", prev, i, ["license_region", "license_state"], mode),
+    // Issuing country of the licence (PDF417 IIN or the applicant's choice); independent of address_country.
+    license_issuing_country: pickField("license_issuing_country", prev, i, ["license_issuing_country"], mode),
     license_expiry: pickField("license_expiry", prev, i, ["license_expiry"], mode),
     license_issue_date: pickField("license_issue_date", prev, i, ["license_issue_date", "issue_date"], mode),
     cdl_class: pickField("cdl_class", prev, i, ["license_class", "cdl_class"], mode),
