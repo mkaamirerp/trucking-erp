@@ -808,6 +808,14 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const [actionLoading, setActionLoading] = useState(false);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
+  const rejectReasonRef = useRef<HTMLTextAreaElement | null>(null);
+  // The reason box sits in the Review Flow panel, below the header REJECT button: bring it into view.
+  useEffect(() => {
+    if (showReject) {
+      rejectReasonRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      rejectReasonRef.current?.focus({ preventScroll: true });
+    }
+  }, [showReject]);
   const [actionNotice, setActionNotice] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [fileViewer, setFileViewer] = useState<{ url: string; title: string; isPdf: boolean; isImage: boolean } | null>(null);
   const [personSetupUiMode, setPersonSetupUiMode] = useState<"combined" | "segmented" | null>(null);
@@ -2036,6 +2044,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                   {showReject && (
                     <>
                       <textarea
+                        ref={rejectReasonRef}
                         value={rejectReason}
                         onChange={(event) => setRejectReason(event.target.value)}
                         placeholder="Reason the applicant should see"
