@@ -798,25 +798,6 @@ class LicenceRenewalRequest(BaseModel):
     conditions: Optional[str] = None
     staged_front_token: Optional[str] = None  # from POST /people/{id}/licence/renewal/read
     staged_back_token: Optional[str] = None
-    # The administrator's confirmation that this licence belongs to the selected person (required; recorded in the audit).
-    confirm_licence_belongs_to_person: bool = False
-
-
-LICENCE_OWNERSHIP_STATEMENT = "I confirm that this driving licence belongs to the selected person."
-
-
-def _ownership_confirmation(confirmed: bool, *, actor_user_id: int | None) -> dict:
-    """The administrator is responsible for the licence belonging to the person (owner decision 2026-12-07): no automatic
-    identity matching. A save without the confirmation is refused; the confirmation goes into the audit event, which also
-    records the actor and time."""
-    from datetime import timezone as _tz
-
-    if confirmed is not True:
-        raise HTTPException(status_code=422, detail={
-            "code": "LICENCE_OWNERSHIP_CONFIRMATION_REQUIRED",
-            "detail": f"Tick the confirmation before saving: \"{LICENCE_OWNERSHIP_STATEMENT}\""})
-    return {"confirmed": True, "statement": LICENCE_OWNERSHIP_STATEMENT, "confirmed_by_user_id": actor_user_id,
-            "at": datetime.now(_tz.utc).isoformat()}
 
 
 @router.post("/{person_id}/licence/renewal/read")
@@ -848,7 +829,7 @@ async def read_person_licence_images(
 
 
 class TemporaryLicenceRequest(BaseModel):
-    """A temporary (paper) licence, saved from a staged upload in ONE controlled step: ownership confirmation, licence values,
+    """A temporary (paper) licence, saved from a staged upload in ONE controlled step: licence values,
     document, credential and audit commit together or not at all. Verification is recorded as the signed-in user, now."""
 
     licence_number: str
@@ -860,7 +841,6 @@ class TemporaryLicenceRequest(BaseModel):
     restrictions: Optional[str] = None
     conditions: Optional[str] = None
     staged_token: str  # from POST /people/{id}/licence/temporary/stage
-    confirm_licence_belongs_to_person: bool = False
 
 
 @router.get("/{person_id}/driving-authorization")
@@ -930,8 +910,7 @@ async def record_person_temporary_licence(
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    """Step 2: verify and record a temporary licence from a staged upload. One transaction: the administrator's ownership
-    confirmation recorded, the staged file promoted to the person's CDL_TEMPORARY document (the previous temporary
+    """Step 2: verify and record a temporary licence from a staged upload. One transaction: the staged file promoted to the person's CDL_TEMPORARY document (the previous temporary
     document is retired, kept as history), the credential saved and the audit event written. A failure leaves the
     previous credential and documents untouched; repeating the same staged submission changes nothing."""
     from sqlalchemy import cast, String
@@ -963,7 +942,6 @@ async def record_person_temporary_licence(
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
-    ownership = _ownership_confirmation(payload.confirm_licence_belongs_to_person, actor_user_id=current_user.member_id)
     try:
         blob = plr.load_staged(tok, tenant_slug, evidence=True)
         ctype, ext = plr.validate_evidence_bytes(blob)
@@ -1010,7 +988,6 @@ async def record_person_temporary_licence(
         cur = await current_credential(db, tenant_id=tenant_id, person_id=pid, credential_type=CREDENTIAL_TYPE_CDL_TEMPORARY)
         changed["licence_temporary_credential_id"] = {"before": int(prev.id) if prev else None, "after": int(cur.id) if cur else None}
         changed["licence_temporary_documents"] = {"before": prev_doc_ids, "after": int(doc.id)}
-        changed["licence_ownership_confirmation"] = {"before": None, "after": ownership}
         changed["licence_temporary_session"] = {"before": None, "after": session}
         await _commit_people_maintenance(
             db, tenant_id=tenant_id, person_id=pid, actor_user_id=current_user.member_id,
@@ -1074,7 +1051,6 @@ async def renew_person_licence(
         detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
         return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
 
-    ownership = _ownership_confirmation(payload.confirm_licence_belongs_to_person, actor_user_id=current_user.member_id)
     fields = {"driver_license_number": payload.driver_license_number, "license_region": payload.license_region,
               "license_issuing_country": payload.license_issuing_country, "license_issue_date": payload.license_issue_date,
               "license_expiry": payload.license_expiry, "cdl_class": payload.cdl_class,
@@ -1109,7 +1085,6 @@ async def renew_person_licence(
         # Exact links for the licence history screen (which credential, which images, what it replaced).
         changed["licence_credential_id"] = {"before": prev_cred_id, "after": int(new_cred.id) if new_cred else None}
         changed["licence_replaced"] = {"before": {"credential_id": prev_cred_id, "document_ids": prev_docs}, "after": None}
-        changed["licence_ownership_confirmation"] = {"before": None, "after": ownership}
         for side, data in blobs.items():
             doc_type = "CDL_FRONT" if side == "front" else "CDL_BACK"
             ctype, ext = formats[side]

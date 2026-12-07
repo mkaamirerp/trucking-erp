@@ -97,18 +97,6 @@ function ImageSlot({ label, url }: { label: string; url: string | null }) {
   );
 }
 
-const OWNERSHIP_STATEMENT = "I confirm that this driving licence belongs to the selected person.";
-
-/** The administrator is responsible for the licence belonging to the person: no automatic matching (owner 2026-12-07). */
-function OwnershipConfirm({ confirmed, setConfirmed }: { confirmed: boolean; setConfirmed: (v: boolean) => void }) {
-  return (
-    <label className="mb-3 mt-3 flex items-start gap-2 text-sm" style={{ color: C.text }} data-testid="ownership-confirm">
-      <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="ownership-confirm-box" />
-      <span>{OWNERSHIP_STATEMENT}</span>
-    </label>
-  );
-}
-
 type LicenceForm = {
   driver_license_number: string;
   license_region: string;
@@ -161,8 +149,7 @@ export default function PersonLicencePanel({
   // temporary licence
   const [tempFile, setTempFile] = useState<File | null>(null);
   const [tempStage, setTempStage] = useState<TemporaryLicenceStage | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
-  const [history, setHistory] = useState<LicenceHistory | null>(null);
+    const [history, setHistory] = useState<LicenceHistory | null>(null);
   const [histUrls, setHistUrls] = useState<Record<number, string | null>>({});
   const [tmp, setTmp] = useState({ number: "", region: "", country: "", cls: "", issue: "", expiry: "", restrictions: "", conditions: "" });
 
@@ -253,7 +240,6 @@ export default function PersonLicencePanel({
     setFront(null);
     setBack(null);
     setForm(EMPTY_FORM);
-    setConfirmed(false);
   };
 
   const doRead = async () => {
@@ -303,7 +289,6 @@ export default function PersonLicencePanel({
         conditions: form.conditions.trim() || null,
         staged_front_token: read.staged_front_token,
         staged_back_token: read.staged_back_token,
-        confirm_licence_belongs_to_person: confirmed,
       });
       onChanged(res.person);
       setMode("none");
@@ -333,8 +318,7 @@ export default function PersonLicencePanel({
         issue: (f.license_issue_date ?? "").slice(0, 10), expiry: (f.license_expiry ?? "").slice(0, 10),
         restrictions: f.restrictions ?? "", conditions: f.conditions ?? "",
       });
-      setConfirmed(false);
-    } catch (e) {
+      } catch (e) {
       setMsg({ kind: "err", text: errorText(e) });
     } finally {
       setBusy(false);
@@ -356,7 +340,6 @@ export default function PersonLicencePanel({
         restrictions: tmp.restrictions.trim() || null,
         conditions: tmp.conditions.trim() || null,
         staged_token: tempStage.staged_token,
-        confirm_licence_belongs_to_person: confirmed,
       });
       onChanged(res.person);
       setMode("none");
@@ -483,8 +466,7 @@ export default function PersonLicencePanel({
               <p className="mt-3 text-xs" style={{ color: C.muted }}>
                 Saving replaces the current licence record and images in one step. Nothing is lost: the old licence stays in the history.
               </p>
-              <OwnershipConfirm confirmed={confirmed} setConfirmed={setConfirmed} />
-              <button type="button" className={`${btnCls} mt-2`} style={{ borderColor: C.border, color: C.text }} onClick={doRenew} disabled={busy || !confirmed}>
+              <button type="button" className={`${btnCls} mt-2`} style={{ borderColor: C.border, color: C.text }} onClick={doRenew} disabled={busy}>
                 {busy ? "Saving…" : "Confirm and replace licence"}
               </button>
             </div>
@@ -537,8 +519,7 @@ export default function PersonLicencePanel({
                   <Field label="Restrictions"><input className={inputCls} style={inputStyle} value={tmp.restrictions} onChange={setT("restrictions")} /></Field>
                   <Field label="Conditions"><input className={inputCls} style={inputStyle} value={tmp.conditions} onChange={setT("conditions")} /></Field>
                 </div>
-                <OwnershipConfirm confirmed={confirmed} setConfirmed={setConfirmed} />
-                <button type="button" className={`${btnCls} mt-3`} style={{ borderColor: C.border, color: C.text }} onClick={doTemp} disabled={busy || !confirmed}>
+                  <button type="button" className={`${btnCls} mt-3`} style={{ borderColor: C.border, color: C.text }} onClick={doTemp} disabled={busy}>
                   {busy ? "Saving…" : "I have checked this document — verify and record"}
                 </button>
                 <p className="mt-2 text-xs" style={{ color: C.muted }}>The document, the licence record and the audit entry are saved together, or not at all.</p>
@@ -570,7 +551,7 @@ export default function PersonLicencePanel({
                 </div>
                 {e.ownership_confirmation ? (
                   <div className="text-xs" style={{ color: C.muted }}>
-                    Confirmed by the administrator that the licence belongs to this person · {d10(e.ownership_confirmation.at)}
+                    Recorded with a confirmation that the licence belongs to this person (earlier version of this screen) · {d10(e.ownership_confirmation.at)}
                   </div>
                 ) : e.identity_verification ? (
                   <div className="text-xs" style={{ color: C.muted }}>

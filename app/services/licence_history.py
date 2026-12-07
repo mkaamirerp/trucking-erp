@@ -117,7 +117,7 @@ async def build_licence_history(db: AsyncSession, *, tenant_id: int, person_id: 
             "temporary_evidence": next((doc_out(d) for d in reversed(mine) if d.doc_type == "CDL_TEMPORARY"), None),
             "recorded_at": ev[0].created_at if ev else None, "recorded_basis": ev[1] if ev else None,
             "replaced_at": rep.created_at if rep else None, "replaced_by_audit_event_id": int(rep.id) if rep else None,
-            # Evidence recorded before the owner decision of 2026-12-07 (automatic identity matching) is preserved as written.
+            # Evidence recorded earlier on 2026-12-07 (identity matching, then an ownership tick box; both since removed) is preserved as written.
             "identity_verification": _g(ev[0].changed_fields, "licence_identity_verification", "after") if ev else None,
             "ownership_confirmation": _g(ev[0].changed_fields, "licence_ownership_confirmation", "after") if ev else None,
             "verified_by_user_id": c.verified_by_user_id, "verified_at": c.verified_at,

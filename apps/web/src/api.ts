@@ -6628,8 +6628,6 @@ export type LicenceRenewalPayload = {
   conditions?: string | null;
   staged_front_token?: string | null;
   staged_back_token?: string | null;
-  /** The administrator's confirmation that the licence belongs to the selected person (required). */
-  confirm_licence_belongs_to_person: boolean;
 };
 
 export async function renewPersonLicence(personId: number, payload: LicenceRenewalPayload): Promise<PeoplePatchResult> {
@@ -6666,7 +6664,6 @@ export type TemporaryLicencePayload = {
   restrictions?: string | null;
   conditions?: string | null;
   staged_token: string;
-  confirm_licence_belongs_to_person: boolean;
 };
 
 export async function recordTemporaryLicence(personId: number, payload: TemporaryLicencePayload): Promise<PeoplePatchResult> {
