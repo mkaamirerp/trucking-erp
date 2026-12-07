@@ -140,10 +140,14 @@ def test_aamva_intake_from_pdf417_text_maps_license_fields() -> None:
     )
     payload = aamva_intake_from_pdf417_text(text)
     assert payload.get("driver_license_number") == "H010062911981"
-    assert payload.get("license_region") == "ON"
-    assert payload.get("license_expiry") == "2036-01-15"
-    assert payload.get("license_issue_date") == "2016-07-15"
-    assert payload.get("date_of_birth") == "1985-05-20"
+    # No header: no issuer number, so no issuing jurisdiction and no date format (never guessed).
+    assert payload.get("license_region") is None
+    assert payload.get("address_region") == "ON"
+    assert payload.get("license_expiry") is None
+    assert payload.get("license_issue_date") is None
+    assert payload.get("date_of_birth") is None
+    codes = {w["code"] for w in payload.get("license_extract_warnings", [])}
+    assert {"issuer_missing", "date_format_unverified"} <= codes
     assert payload.get("cdl_class") == "F"
     assert payload.get("last_name") == "MOTORISTSAMPLE"
     assert payload.get("first_name") == "JANEQA"
@@ -282,7 +286,10 @@ def test_multiline_fallback() -> None:
     )
     payload = aamva_intake_from_pdf417_text(text)
     assert payload.get("driver_license_number") == "12345678"
-    assert payload.get("license_region") == "ON"
+    # Broken header, but the loose ANSI IIN 636000 (Virginia) is still the issuer; DAJ is residential.
+    assert payload.get("license_region") == "VA"
+    assert payload.get("address_region") == "ON"
+    assert payload.get("last_name") == "PUBLIC"
 
 
 def test_global_histogram_precedes_local_average() -> None:
@@ -412,3 +419,222 @@ def test_frozen_img6446_zxx_truncates_dck_preserves_intake() -> None:
     assert payload.get("date_of_birth")
     assert payload.get("license_expiry")
     assert payload.get("license_issue_date")
+
+
+# --- Structured AAMVA parsing (owner instruction 2026-12-07-aamva-structured-parser-approved) ---------
+
+from app.services.aamva_iin import ISSUING_JURISDICTIONS, issuing_jurisdiction_by_iin  # noqa: E402
+from app.services.applicant_dl_pdf417 import clear_pdf417_extract_from_intake  # noqa: E402
+from app.services.dl_pdf417 import parse_aamva_text  # noqa: E402
+
+
+def _barcode(iin: str, version: int, elements: list[tuple[str, str]], *, escaped: bool = False,
+             offset_shift: int = 0) -> str:
+    """A well-formed AAMVA file: header, DL designator with true offset/length, DL subfile, ZX subfile."""
+    dl_body = "DL" + "\n".join(code + value for code, value in elements) + "\r"
+    z_body = "ZXZXA01\r"
+    header_len = 21 if version >= 2 else 19
+    first = header_len + 2 * 10
+    head = f"@\n\x1e\rANSI {iin}{version:02d}" + ("00" if version >= 2 else "") + "02"
+    designators = f"DL{first + offset_shift:04d}{len(dl_body):04d}ZX{first + len(dl_body):04d}{len(z_body):04d}"
+    text = head + designators + dl_body + z_body
+    if escaped:  # zxing-cpp text form
+        text = text.replace("\n", "<LF>").replace("\x1e", "<RS>").replace("\r", "<CR>")
+    return text
+
+
+_ON_ELEMENTS = [
+    ("DCA", "G"), ("DCB", "NONE"), ("DCD", "NONE"), ("DBA", "20290314"), ("DCS", "HOLIDAY"),
+    ("DAC", "MARGARET"), ("DAD", "ANNE"), ("DBD", "20240314"), ("DBB", "19860314"), ("DBC", "2"),
+    ("DAY", "BLU"), ("DAU", "165 cm"), ("DAG", "2300 SUNDAY CREEK ROAD"), ("DAI", "KITCHENER"),
+    ("DAJ", "ON"), ("DAK", "N2R0N4"), ("DAQ", "H4120-78516-60314"), ("DCF", "HN2034571"),
+    ("DCG", "CAN"), ("DDE", "N"), ("DDF", "N"), ("DDG", "N"),
+]
+
+
+def _codes(payload: dict) -> set[str]:
+    return {w["code"] for w in payload.get("license_extract_warnings", [])}
+
+
+def test_structured_holiday_and_sunday_creek_road_not_cut() -> None:
+    payload = aamva_intake_from_pdf417_text(_barcode("636012", 9, _ON_ELEMENTS))
+    assert payload["last_name"] == "HOLIDAY"
+    assert payload["address_street"] == "2300 SUNDAY CREEK ROAD"
+    assert payload["address_city"] == "KITCHENER"
+    assert payload["first_name"] == "MARGARET"
+
+
+def test_line_fallback_holiday_not_cut_when_header_is_broken() -> None:
+    text = _barcode("636012", 9, _ON_ELEMENTS).replace("@\n\x1e\rANSI", "@\nANSI", 1)
+    parsed = parse_aamva_text(text)
+    assert parsed.method == "lines"
+    payload = aamva_intake_from_pdf417_text(text)
+    assert payload["last_name"] == "HOLIDAY"
+    assert payload["address_street"] == "2300 SUNDAY CREEK ROAD"
+    assert payload["license_region"] == "ON"
+
+
+def test_new_york_sample_back_escaped_decoder_text() -> None:
+    text = (
+        "@<LF><RS><CR>ANSI 636001070002DL00410392ZN04330047DLDCANONE  <LF>DCBNONE        <LF>DCDNONE <LF>"
+        "DBA08312013<LF>DCSMichael                                 <LF>DACM                                       "
+        "<LF>DADMotorist                                <LF>DBD08312013<LF>DBB08312013<LF>DBC1<LF>DAYBRO<LF>"
+        "DAU064 in<LF>DAG2345 ANYWHERE STREET               <LF>DAIYOUR CITY           <LF>DAJNY<LF>"
+        "DAK123450000  <LF>DAQNONE                     <LF>DCFNONE                     <LF>DCGUSA<LF>DDEN<LF>"
+        "DDFN<LF>DDGN<LF><CR>ZNZNAMDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5<LF><CR>"
+    )
+    parsed = parse_aamva_text(text)
+    assert (parsed.method, parsed.iin, parsed.aamva_version) == ("structured", "636001", 7)
+    assert parsed.notes == ()
+    payload = aamva_intake_from_pdf417_text(text)
+    assert payload["license_region"] == "NY"
+    assert payload["license_issuing_country"] == "US"
+    assert payload["license_expiry"] == "2013-08-31"
+    assert payload["address_street"] == "2345 ANYWHERE STREET"
+    assert payload["address_city"] == "YOUR CITY"
+    assert "license_extract_warnings" not in payload
+
+
+def test_ontario_canadian_dates_ccyymmdd() -> None:
+    payload = aamva_intake_from_pdf417_text(_barcode("636012", 9, _ON_ELEMENTS, escaped=True))
+    assert payload["license_region"] == "ON"
+    assert payload["license_issuing_country"] == "CA"
+    assert payload["license_expiry"] == "2029-03-14"
+    assert payload["license_issue_date"] == "2024-03-14"
+    assert payload["date_of_birth"] == "1986-03-14"
+    assert payload["driver_license_number"] == "H4120-78516-60314"
+    assert "license_extract_warnings" not in payload
+
+
+def test_quebec_issuer_and_dates() -> None:
+    elements = [
+        ("DAQ", "L2563-140378-06"), ("DCS", "LAPOINTE"), ("DAC", "ANNE"), ("DAD", "MARIE"),
+        ("DBB", "19780314"), ("DBD", "20220601"), ("DBA", "20300314"), ("DBC", "2"),
+        ("DAG", "1450 RUE SAINT-DENIS"), ("DAI", "MONTREAL"), ("DAJ", "QC"), ("DAK", "H2X3K2"),
+        ("DCA", "5"), ("DCG", "CAN"),
+    ]
+    payload = aamva_intake_from_pdf417_text(_barcode("604428", 8, elements))
+    assert payload["license_region"] == "QC"
+    assert payload["license_issuing_country"] == "CA"
+    assert payload["license_expiry"] == "2030-03-14"
+    assert payload["date_of_birth"] == "1978-03-14"
+    assert payload["address_street"] == "1450 RUE SAINT-DENIS"
+
+
+def test_american_dates_mmddccyy_and_invalid_left_empty() -> None:
+    elements = [
+        ("DAQ", "T64235789"), ("DCS", "WALKER"), ("DAC", "DANIEL"), ("DBA", "12102029"),
+        ("DBD", "20250105"),  # CCYYMMDD on a US card: not valid as MMDDCCYY, so it stays empty
+        ("DBB", "06061986"), ("DAJ", "VA"), ("DCG", "USA"),
+    ]
+    payload = aamva_intake_from_pdf417_text(_barcode("636000", 10, elements))
+    assert payload["license_expiry"] == "2029-12-10"
+    assert payload["date_of_birth"] == "1986-06-06"
+    assert payload.get("license_issue_date") is None
+    warns = [w for w in payload["license_extract_warnings"] if w["code"] == "date_invalid"]
+    assert [w["field"] for w in warns] == ["license_issue_date"]
+
+
+def test_old_aamva_version_dates_not_guessed() -> None:
+    elements = [("DAQ", "S530-417-82-061-0"), ("DCS", "BRENNAN"), ("DAC", "PATRICK"),
+                ("DBA", "03142029"), ("DBB", "03141982"), ("DAJ", "NJ"), ("DCG", "USA")]
+    payload = aamva_intake_from_pdf417_text(_barcode("636036", 2, elements))
+    assert payload.get("license_expiry") is None
+    assert payload.get("date_of_birth") is None
+    assert "date_format_unverified" in _codes(payload)
+    assert payload["license_region"] == "NJ"
+
+
+def test_unknown_issuer_leaves_issuing_jurisdiction_empty() -> None:
+    elements = [("DAQ", "D4471-20983"), ("DCS", "OKAFOR"), ("DAC", "CHIDI"), ("DBA", "04182031"),
+                ("DAJ", "TX"), ("DAK", "75001"), ("DCG", "USA")]
+    payload = aamva_intake_from_pdf417_text(_barcode("636099", 9, elements))
+    assert payload.get("license_region") is None
+    assert payload.get("license_issuing_country") is None
+    assert payload["address_region"] == "TX"
+    assert payload["license_expiry"] == "2031-04-18"  # country from the card itself (DCG)
+    assert "issuer_unknown" in _codes(payload)
+
+
+def test_issuing_and_residential_jurisdictions_stay_separate() -> None:
+    elements = [("DAQ", "W43218765104283"), ("DCS", "ROSSI"), ("DAC", "VINCENT"), ("DBA", "09212030"),
+                ("DAG", "88 HUDSON STREET"), ("DAI", "HOBOKEN"), ("DAJ", "NJ"), ("DAK", "07030"),
+                ("DCG", "USA")]
+    payload = aamva_intake_from_pdf417_text(_barcode("636001", 10, elements))
+    assert payload["license_region"] == "NY"
+    assert payload["license_state"] == "NY"
+    assert payload["address_region"] == "NJ"
+
+
+def test_country_conflict_leaves_dates_empty() -> None:
+    elements = [("DAQ", "H4120-78516-60314"), ("DCS", "HOLIDAY"), ("DAC", "MARGARET"),
+                ("DBA", "20290314"), ("DAJ", "ON"), ("DCG", "USA")]
+    payload = aamva_intake_from_pdf417_text(_barcode("636012", 9, elements))
+    assert payload.get("license_expiry") is None
+    assert "country_conflict" in _codes(payload)
+    assert payload["license_region"] == "ON"
+
+
+def test_malformed_headers_fall_back_without_cutting_values() -> None:
+    good = _barcode("636012", 9, _ON_ELEMENTS)
+    # Designator garbage: structured refused, line mode reads the elements whole.
+    broken = good.replace("DL0041", "DLxx41", 1)
+    assert parse_aamva_text(broken).method == "lines"
+    assert aamva_intake_from_pdf417_text(broken)["address_street"] == "2300 SUNDAY CREEK ROAD"
+    # Offsets off by three characters: structured, realigned.
+    shifted = parse_aamva_text(_barcode("636012", 9, _ON_ELEMENTS, offset_shift=3))
+    assert shifted.method == "structured"
+    assert "subfile_offset_adjusted" in shifted.notes
+    assert shifted.elements["DCS"] == "HOLIDAY"
+    # No header at all.
+    bare = "DAQH4120-78516-60314\nDCSHOLIDAY\nDACMARGARET\nDBA20290314\n"
+    payload = aamva_intake_from_pdf417_text(bare)
+    assert payload["last_name"] == "HOLIDAY"
+    assert payload.get("license_expiry") is None
+    assert {"issuer_missing", "date_format_unverified"} <= _codes(payload)
+    # Empty / junk.
+    assert aamva_intake_from_pdf417_text("@\n\x1e\rANSI 63") == {}
+
+
+def test_compact_fallback_warns_names_may_be_cut() -> None:
+    payload = aamva_intake_from_pdf417_text("DLDAQH4120-78516-60314DCSHOLIDAYDACMARGARET")
+    assert payload["driver_license_number"] == "H4120-78516-60314"
+    assert payload["last_name"] == "HOLI"  # compact text cannot be split safely ...
+    assert "compact_barcode_unchecked" in _codes(payload)  # ... so it is never silent
+
+
+def test_name_truncation_flags_are_warnings_only() -> None:
+    elements = [e if e[0] not in ("DDE", "DDF") else (e[0], "T") for e in _ON_ELEMENTS]
+    text = _barcode("636012", 9, elements)
+    payload = aamva_intake_from_pdf417_text(text)
+    warns = [w for w in payload["license_extract_warnings"] if w["code"] == "name_truncated"]
+    assert sorted(w["field"] for w in warns) == ["first_name", "last_name"]
+    out = apply_pdf417_to_intake({}, raw_barcode_text=text, technical_error=None)
+    assert out["license_extract_status"] == "SUCCESS"
+    assert out["last_name"] == "HOLIDAY"
+
+
+def test_iin_table_corrections_and_size() -> None:
+    assert len(ISSUING_JURISDICTIONS) == 72
+    assert issuing_jurisdiction_by_iin("636020").abbr == "CO"
+    assert issuing_jurisdiction_by_iin("636016").abbr == "NL"
+    assert issuing_jurisdiction_by_iin("604428").abbr == "QC"
+    assert issuing_jurisdiction_by_iin("636012").country == "CA"
+    assert issuing_jurisdiction_by_iin("999999") is None
+
+
+def test_apply_debug_has_parse_method_no_pii_and_warnings_clear_on_new_photo() -> None:
+    import json
+
+    elements = [e if e[0] != "DDE" else ("DDE", "T") for e in _ON_ELEMENTS]
+    out = apply_pdf417_to_intake({}, raw_barcode_text=_barcode("636012", 9, elements), technical_error=None)
+    dbg = out["license_extract_debug"]
+    assert dbg["aamva_parse_method"] == "structured"
+    assert dbg["aamva_iin"] == "636012"
+    assert dbg["aamva_warning_codes"] == ["name_truncated"]
+    assert "HOLIDAY" not in json.dumps(dbg)
+    assert "aamva_parse_meta" not in out
+    assert out["license_extract_warnings"]
+    cleared = clear_pdf417_extract_from_intake(out)
+    assert "license_extract_warnings" not in cleared
+    assert "license_region" not in cleared and "license_issuing_country" not in cleared

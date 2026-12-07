@@ -67,7 +67,8 @@ Code: `applicant_dl_preprocess.py` (orchestrator), `applicant_dl_opencv.py` (geo
 - **No raw-photo fallback today:** the helper supports "processed first, then original", but the only caller passes the confirmed image as both, so the original is never tried. If decoding fails → manual entry. **Owner 2026-11-16: leave as is.**
 - One generic AAMVA parser for all of Canada (not 13 province parsers). Read the header (IIN, version, subfiles) — the **six-digit IIN** identifies the issuer; never infer the province from a `Z` prefix (`ZN` is shared by NB, NL, NS, NT, NU).
 - Standard fields hydrated: `DAQ` licence #, `DCS`/`DAC`/`DAD` names, `DBA`/`DBD`/`DBB` dates, `DBC` sex (`1→M`, `2→F`, `9→X`), `DAU` height, `DAG`/`DAI`/`DAJ`/`DAK` address, `DCG` country. `DCA`/`DCB`/`DCD` (class / restrictions / endorsements) captured raw — meaning is province-specific.
-- `DAY` (eye colour) and any `Z[A-Z0-9]{2}` element are **field boundaries** so they can't leak into the previous field; unknown `Zxx` values are never hydrated.
+- Since 2026-12-07 fields are read **structured**: header, subfile offsets, one element per line (section 10). Splitting at `DAY`/`Zxx` codes inside a line is only the controlled fallback for barcodes without line breaks; unknown `Zxx` values are never hydrated.
+- **Issuing jurisdiction = IIN** (`license_region`, `license_issuing_country`). `DAJ` is the **residential** address jurisdiction (`address_region`) and never fills the licence jurisdiction.
 - Only Ontario is proven with real fixtures. Add a province to the verified list only after a real card passes (record fixture id, size, SHA-256, IIN, AAMVA version, expected result).
 - Source trust: successful PDF417 > (future) front OCR/AI > manual entry. A later source never overwrites a trusted PDF417 field.
 
@@ -116,3 +117,21 @@ Canonical behaviour of `app/services/applicant_dl_opencv.py`, `applicant_dl_orie
 - **Final size:** landscape 1000 × 631, portrait 631 × 1000. `final_processed_dimensions` and `final_orientation` are recorded after OCR and after every manual rotate. Debug fields: `orientation_ocr_status`, `orientation_ocr_rotate_cw_deg`, `narrow_search_used`, `full_frame_fallback`, `ratio_refine_applied`.
 - **Display:** every licence image uses `DlPreviewImage` + `styles/dl-preview.css` (natural proportions, `object-fit: contain`, never stretched or cropped); Rotate (90/180/270) redraws the pixels so the box follows the new shape. Used by onboarding upload, phone capture, People licence panel (current, history, replacement) and admin thumbnails.
 - **Known limit:** a photo whose card edge sits in shadow (e.g. a card on dark wood) can pass the narrow search with a slightly skewed crop. No private licence images in Git.
+
+---
+
+## 10. Structured AAMVA parsing: BUILT 2026-12-07, awaiting owner acceptance
+
+Owner instruction `docs/owner_instructions/2026-12-07-aamva-structured-parser-approved.md`. Ideas and IIN data from aamva_barcode_library (MIT, Benjamin P.C. Hovinga; notice kept in `app/services/aamva_iin.py` and in `dl_pdf417.py`).
+
+- **One parser** (`dl_pdf417.parse_aamva_text` → `aamva_intake_from_pdf417_text` → `apply_pdf417_to_intake`) for Onboarding and People. No second parser.
+- **Structured first:** decoder tokens `<LF>` `<RS>` `<CR>` `<GS>` turned back into control characters, header `@ LF RS CR ANSI <IIN 6><version 2>[<jurisdiction version 2>]<entries 2>`, then 10-character designators, then each DL/ID subfile cut by offset and length and read one element per line (whole value, so `HOLIDAY` and `SUNDAY CREEK ROAD` stay whole). A subfile up to 8 characters away from its stated offset is realigned (note `subfile_offset_adjusted`).
+- **Controlled fallback** when the header is not valid: line mode (name and address lines kept whole; other lines may be split at codes, and if that yields a name or address the warning `compact_barcode_unchecked` is added); compact mode only for text without line breaks, always with that warning. Never silent.
+- **IIN table** `app/services/aamva_iin.py`: 72 rows, numbers and names checked against the AAMVA IIN page on 2026-12-07; owner corrections Colorado `CO` (AAMVA page says GM) and Newfoundland `NL` (library said NF). Unknown IIN → licence jurisdiction left empty, warning `issuer_unknown`; no IIN at all → `issuer_missing`.
+- **Dates, one format only:** AAMVA version ≥ 3: US `MMDDCCYY`, Canada `CCYYMMDD`. Country = IIN country; if the IIN is unknown, the card's `DCG`. IIN and `DCG` disagree → dates empty, `country_conflict`. Version < 3, no header, or Mexico → dates empty, `date_format_unverified` (the library's "imperial before version 3" rule was not adopted: not verified). Invalid date → empty, `date_invalid`.
+- **Name truncation** (`DDE`/`DDF`/`DDG` = `T`) → `name_truncated` warning only. No blocking, no confirmation, no identity matching.
+- Warnings are stored in the intake as `license_extract_warnings` (cleared with the other PDF417 values when a new back photo is uploaded). Debug gets `aamva_parse_method`, `aamva_iin`, `aamva_version`, `aamva_parse_notes`, `aamva_warning_codes` (no personal data). **The screens do not show the warnings yet** (not in scope).
+- Not changed: OpenCV, OCR orientation, ZXing scanning, database schema. Deferred (owner): version 1 fields (`DAR`/`DAS`/`DAT`), name suffix `DCU`, REAL ID `DDA`.
+- Verified on the Demo container 2026-12-07 (new files loaded from a temporary folder, running app not changed): NY sample back (IIN 636001, version 7) and both stored Ontario backs (apps 287 and 417; IIN 636012, version 9) read structured, no warnings, Ontario dates in the right order.
+- **Not yet deployed to Demo.**
+

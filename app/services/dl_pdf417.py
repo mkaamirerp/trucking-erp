@@ -35,7 +35,9 @@ _FIELD_DELIMITER_RE = re.compile(
     r"(?:%s|%s)" % ("|".join(re.escape(c) for c in _FIELD_CODES), _Z_EXTENSION_CODE)
 )
 
-PDF417_INTAKE_METADATA_KEYS: frozenset[str] = frozenset({"field_sources", "pdf417_text"})
+PDF417_INTAKE_METADATA_KEYS: frozenset[str] = frozenset(
+    {"field_sources", "pdf417_text", "license_extract_warnings", "aamva_parse_meta"}
+)
 
 _MAX_DEBUG_ATTEMPTS = 120
 # FAST (applicant): GlobalHistogram first (Ontario-back winner), LocalAverage after.
@@ -661,6 +663,11 @@ def apply_pdf417_to_intake(
 
     field_sources = extracted.pop("field_sources", None)
     extracted.pop("pdf417_text", None)
+    parse_meta = extracted.pop("aamva_parse_meta", None)
+    if isinstance(parse_meta, dict):
+        debug.update(parse_meta)
+    if not extracted.get("license_extract_warnings"):
+        out.pop("license_extract_warnings", None)
 
     for key, value in extracted.items():
         if value not in (None, ""):
@@ -680,24 +687,16 @@ def apply_pdf417_to_intake(
     return out
 
 
-def _parse_date(value: str | None) -> str | None:
-    if not value:
+def _parse_date(value: str | None, fmt: str | None) -> str | None:
+    """Parse one AAMVA date with exactly one format. No format, or an invalid date, gives None."""
+    if not value or not fmt:
         return None
-    digits = re.sub(r"\D", "", value)
-    if len(digits) == 8:
-        formats = ("%Y%m%d", "%m%d%Y", "%d%m%Y")
-        for fmt in formats:
-            try:
-                return datetime.strptime(digits, fmt).date().isoformat()
-            except ValueError:
-                continue
+    raw = value.strip()
+    if not re.fullmatch(r"\d{8}", raw):
         return None
-    if len(digits) == 6:
-        for fmt in ("%y%m%d", "%m%d%y", "%d%m%y"):
-            try:
-                return datetime.strptime(digits, fmt).date().isoformat()
-            except ValueError:
-                continue
+    try:
+        return datetime.strptime(raw, fmt).date().isoformat()
+    except ValueError:
         return None
 
 
@@ -762,46 +761,198 @@ def _extract_fields_with_delimiters(text: str) -> dict[str, str]:
     return fields
 
 
-def _extract_field_map_by_positions(text: str) -> dict[str, str]:
-    return _extract_fields_with_delimiters(text)
+# --- Structured AAMVA parsing --------------------------------------------------------------
+# Header, subfile designators and line-by-line element split follow aamva_barcode_library
+# (aamva/barcode.py, v0.6-beta, commit d37bc8d, https://github.com/benhovinga/aamva_barcode_library),
+# Copyright (c) 2025 Benjamin P.C. Hovinga, MIT licence; full notice in app/services/aamva_iin.py.
+# Adapted: decoder escape tokens, subfile offset realignment, controlled fallback, IIN and date rules.
+
+# zxing-cpp returns control characters as readable tokens; header offsets count the real characters.
+_DECODER_ESCAPES = (("<LF>", "\n"), ("<RS>", "\x1e"), ("<CR>", "\r"), ("<GS>", "\x1d"))
+_LINE_SPLIT_RE = re.compile(r"[\n\r\x1e\x1d]")
+_ELEMENT_CODE_RE = re.compile(r"[A-Z]{3}")
+_HEADER_RE = re.compile(r"@\n\x1e\r(?:ANSI |AAMVA)(\d{6})(\d{2})")
+_LOOSE_HEADER_RE = re.compile(r"(?:ANSI |AAMVA)(\d{6})(\d{2})")
+_DESIGNATOR_RE = re.compile(r"([A-Z]{2})(\d{4})(\d{4})")
+_ID_SUBFILE_TYPES = ("DL", "ID")
+# A subfile may start a few characters away from its designated offset (bad offsets on real cards).
+_MAX_OFFSET_SHIFT = 8
+
+_ISO_DATE = "%Y%m%d"
+_US_DATE = "%m%d%Y"
+
+# Name and address codes: in the compact fallback these can be cut short at a code inside the value.
+_NAME_ADDRESS_CODES = ("DCS", "DAC", "DAD", "DAA", "DAG", "DAI")
+_TRUNCATION_FLAGS = (
+    ("DDE", "last_name", "The barcode marks the last name as shortened. Check it against the card."),
+    ("DDF", "first_name", "The barcode marks the first name as shortened. Check it against the card."),
+    ("DDG", "middle_name", "The barcode marks the middle name as shortened. Check it against the card."),
+)
 
 
-def _extract_field_map_lines(text: str) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for raw_line in text.split("\n"):
-        line = raw_line.strip()
-        if not line:
+@dataclass(frozen=True)
+class AamvaParse:
+    """Elements of the DL/ID subfile plus what the header said. ``method`` records how it was read."""
+
+    elements: dict[str, str]
+    method: str  # structured | lines | compact | none
+    iin: str | None = None
+    aamva_version: int | None = None
+    notes: tuple[str, ...] = ()
+
+
+def _unescape_decoder_text(text: str) -> str:
+    out = text.replace("\0", "")
+    for token, char in _DECODER_ESCAPES:
+        out = out.replace(token, char)
+    return out
+
+
+def _elements_from_lines(body: str) -> dict[str, str]:
+    """One element per line: the first three letters are the code, the rest is the whole value."""
+    elements: dict[str, str] = {}
+    for line in _LINE_SPLIT_RE.split(body):
+        if len(line) < 3 or not _ELEMENT_CODE_RE.fullmatch(line[:3]):
             continue
+        value = _clean_value(line[3:])
+        if value:
+            elements.setdefault(line[:3], value)
+    return elements
 
-        if line.startswith(("DL", "ID")) and len(line) > 5 and line[2:5] in _FIELD_CODES_SET:
+
+def _parse_structured(text: str) -> AamvaParse | None:
+    """Header + subfile designators + DL/ID subfile split by lines. None when the header is not valid."""
+    at = text.find("@")
+    if at < 0:
+        return None
+    t = text[at:]
+    m = _HEADER_RE.match(t)
+    if not m:
+        return None
+    iin, version = m.group(1), int(m.group(2))
+    if version < 1:
+        return None
+    cursor = m.end()
+    if version >= 2:
+        if not re.fullmatch(r"\d{4}", t[cursor:cursor + 4]):
+            return None
+        entries = int(t[cursor + 2:cursor + 4])
+        cursor += 4
+    else:
+        if not re.fullmatch(r"\d{2}", t[cursor:cursor + 2]):
+            return None
+        entries = int(t[cursor:cursor + 2])
+        cursor += 2
+    if entries < 1:
+        return None
+    designators: list[tuple[str, int, int]] = []
+    for i in range(entries):
+        d = _DESIGNATOR_RE.fullmatch(t[cursor + i * 10:cursor + i * 10 + 10])
+        if not d:
+            return None
+        designators.append((d.group(1), int(d.group(2)), int(d.group(3))))
+    designators_end = cursor + entries * 10
+
+    notes: list[str] = []
+    elements: dict[str, str] = {}
+    shift: int | None = None
+    for subfile_type, offset, length in designators:
+        if subfile_type not in _ID_SUBFILE_TYPES:
+            continue
+        start = offset + (shift or 0)
+        if t[start:start + 2] != subfile_type:
+            found = t.find(subfile_type, max(designators_end, start - _MAX_OFFSET_SHIFT))
+            if found < 0 or abs(found - offset) > _MAX_OFFSET_SHIFT:
+                return None
+            shift = found - offset
+            start = found
+            notes.append("subfile_offset_adjusted")
+        end = min(start + length, len(t))
+        for code, value in _elements_from_lines(t[start + 2:end]).items():
+            elements.setdefault(code, value)
+    if not elements:
+        return None
+    return AamvaParse(elements, "structured", iin=iin, aamva_version=version, notes=tuple(notes))
+
+
+def _parse_fallback(text: str) -> AamvaParse:
+    """No valid header. Line mode when the text has element lines; compact split only without separators."""
+    loose = _LOOSE_HEADER_RE.search(text)
+    iin = loose.group(1) if loose else None
+    version = int(loose.group(2)) if loose else None
+
+    normalized = _normalize_text(text)
+    lines = [ln.strip() for ln in normalized.split("\n") if ln.strip()]
+    element_lines: list[str] = []
+    for line in lines:
+        if line.startswith(_ID_SUBFILE_TYPES) and line[2:5] in _FIELD_CODES_SET:
             line = line[2:]
+        elif not _ELEMENT_CODE_RE.fullmatch(line[:3]) or line[:3] not in _FIELD_CODES_SET:
+            embedded = re.search(r"(?:DL|ID)(D[A-Z]{2})", line)
+            if not embedded or embedded.group(1) not in _FIELD_CODES_SET:
+                continue
+            line = line[embedded.start(1):]
+        element_lines.append(line)
 
+    if len(element_lines) >= 2:
+        # Name/address lines are kept whole (HOLIDAY must not become HOLI). Other lines may hold several
+        # elements without a break; those are split, and any name/address found that way is flagged.
+        elements: dict[str, str] = {}
+        notes = ["header_not_valid"]
+        for line in element_lines:
+            if line[:3] in _NAME_ADDRESS_CODES:
+                found = _elements_from_lines(line)
+            else:
+                found = _extract_fields_with_delimiters(line)
+                if any(code in found for code in _NAME_ADDRESS_CODES if code != line[:3]):
+                    if "inline_split_name_address" not in notes:
+                        notes.append("inline_split_name_address")
+            for code, value in found.items():
+                elements.setdefault(code, value)
+        return AamvaParse(elements, "lines", iin=iin, aamva_version=version, notes=tuple(notes))
+
+    # Compact text: no separators between elements, so the only way in is splitting at element codes.
+    fields: dict[str, str] = {}
+    for line in lines:
+        if line.startswith(_ID_SUBFILE_TYPES) and line[2:5] in _FIELD_CODES_SET:
+            line = line[2:]
         for code, value in _extract_fields_with_delimiters(line).items():
             fields.setdefault(code, value)
+    method = "compact" if fields else "none"
+    return AamvaParse(fields, method, iin=iin, aamva_version=version, notes=("header_not_valid",))
 
-    return fields
 
-
-def _has_identity_fields(fields: dict[str, str]) -> bool:
-    if fields.get("DAQ"):
-        return True
-    return bool(fields.get("DCS") and fields.get("DAC"))
+def parse_aamva_text(text: str) -> AamvaParse:
+    """The single AAMVA text parser for Onboarding and People. Structured first, controlled fallback second."""
+    unescaped = _unescape_decoder_text(text or "")
+    return _parse_structured(unescaped) or _parse_fallback(unescaped)
 
 
 def _extract_field_map(text: str) -> dict[str, str]:
-    normalized = _normalize_text(text)
-    by_pos = _extract_field_map_by_positions(normalized)
-    if _has_identity_fields(by_pos):
-        return by_pos
-    by_lines = _extract_field_map_lines(normalized)
-    merged = dict(by_lines)
-    for k, v in by_pos.items():
-        merged.setdefault(k, v)
-    return merged
+    return parse_aamva_text(text).elements
+
+
+def _date_format(version: int | None, country: str | None) -> str | None:
+    """AAMVA version 3 and later: US dates MMDDCCYY, Canadian dates CCYYMMDD. Anything else is not verified."""
+    if version is None or version < 3:
+        return None
+    if country == "US":
+        return _US_DATE
+    if country == "CA":
+        return _ISO_DATE
+    return None
+
+
+def _warning(code: str, message: str, field: str | None = None) -> dict[str, str]:
+    out = {"code": code, "message": message}
+    if field:
+        out["field"] = field
+    return out
 
 
 def aamva_intake_from_pdf417_text(text: str) -> dict[str, Any]:
-    fields = _extract_field_map(text)
+    parsed = parse_aamva_text(text)
+    fields = parsed.elements
     first_name = fields.get("DAC")
     last_name = fields.get("DCS")
     full_name = fields.get("DAA")
@@ -818,6 +969,7 @@ def aamva_intake_from_pdf417_text(text: str) -> dict[str, Any]:
 
     payload: dict[str, Any] = {}
     source_fields: dict[str, dict[str, Any]] = {}
+    warnings: list[dict[str, str]] = []
 
     def put(key: str, value: str | None, source_key: str | None = None, confidence: float = 0.93) -> None:
         if not value:
@@ -825,19 +977,50 @@ def aamva_intake_from_pdf417_text(text: str) -> dict[str, Any]:
         payload[key] = value
         source_fields[source_key or key] = {"source": "pdf417", "confidence": confidence}
 
+    # Issuing jurisdiction comes from the IIN only; DAJ is the residential address jurisdiction.
+    from app.services.aamva_iin import issuing_jurisdiction_by_iin
+
+    issuer = issuing_jurisdiction_by_iin(parsed.iin)
+    if parsed.iin and issuer is None:
+        warnings.append(_warning("issuer_unknown",
+                                 f"The barcode issuer number {parsed.iin} is not in the AAMVA list. "
+                                 "Enter the issuing jurisdiction by hand.", "license_region"))
+    elif not parsed.iin and fields:
+        warnings.append(_warning("issuer_missing",
+                                 "The barcode has no issuer number. Enter the issuing jurisdiction by hand.",
+                                 "license_region"))
+    issuing_region = issuer.abbr if issuer else None
+    card_country = _parse_country(fields.get("DCG"))
+    issuing_country: str | None = issuer.country if issuer else card_country
+    if issuer and card_country and card_country != issuer.country:
+        warnings.append(_warning("country_conflict",
+                                 f"The issuer number says {issuer.country} but the card says {card_country}. "
+                                 "Dates were left empty.", "license_issuing_country"))
+        issuing_country = None
+
+    date_fmt = _date_format(parsed.aamva_version, issuing_country)
+    date_values = {"DBA": "license_expiry", "DBD": "license_issue_date", "DBB": "date_of_birth"}
+    present_dates = [code for code in date_values if fields.get(code)]
+    if present_dates and date_fmt is None:
+        warnings.append(_warning("date_format_unverified",
+                                 "The date format for this barcode is not verified. Enter the dates by hand."))
+    parsed_dates: dict[str, str | None] = {}
+    for code, key in date_values.items():
+        value = _parse_date(fields.get(code), date_fmt)
+        parsed_dates[key] = value
+        if fields.get(code) and date_fmt and value is None:
+            warnings.append(_warning("date_invalid", "This date in the barcode is not a valid date.", key))
+
     license_number = fields.get("DAQ")
-    region = fields.get("DAJ")
-    country = _parse_country(fields.get("DCG"))
-    expiry = _parse_date(fields.get("DBA"))
-    issue_date = _parse_date(fields.get("DBD"))
-    birth_date = _parse_date(fields.get("DBB"))
+    residential_region = fields.get("DAJ")
 
     put("driver_license_number", license_number, "license_number")
     put("license_number", license_number, "license_number")
-    put("license_region", region, "license_state")
-    put("license_state", region, "license_state")
-    put("license_expiry", expiry)
-    put("license_issue_date", issue_date)
+    put("license_region", issuing_region, "license_state")
+    put("license_state", issuing_region, "license_state")
+    put("license_issuing_country", issuing_country if issuer else None, confidence=0.95)
+    put("license_expiry", parsed_dates["license_expiry"])
+    put("license_issue_date", parsed_dates["license_issue_date"])
     put("license_class", fields.get("DCA"))
     put("cdl_class", fields.get("DCA"), "license_class")
     put("restrictions", fields.get("DCB"))
@@ -845,23 +1028,45 @@ def aamva_intake_from_pdf417_text(text: str) -> dict[str, Any]:
     put("first_name", first_name)
     put("middle_name", middle_name, confidence=0.88)
     put("last_name", last_name)
-    put("date_of_birth", birth_date)
+    put("date_of_birth", parsed_dates["date_of_birth"])
     put("sex", _parse_sex(fields.get("DBC")))
     put("height", fields.get("DAU"))
     put("address_line", fields.get("DAG"), confidence=0.88)
     put("address_street", fields.get("DAG"), confidence=0.88)
     put("address_city", fields.get("DAI"), confidence=0.88)
-    put("address_region", region, confidence=0.88)
+    put("address_region", residential_region, confidence=0.88)
     dak = fields.get("DAK")
     put("address_postal", dak, confidence=0.88)
-    if country == "US" and dak:
+    if card_country == "US" and dak:
         put("zip_code", dak, confidence=0.88)
-    put("address_country", country, confidence=0.95)
+    put("address_country", card_country, confidence=0.95)
+
+    # Informational only: never blocks, never asks for confirmation, never compares identities.
+    for code, key, message in _TRUNCATION_FLAGS:
+        if (fields.get(code) or "").upper() == "T":
+            warnings.append(_warning("name_truncated", message, key))
+    if parsed.method == "compact" or "inline_split_name_address" in parsed.notes:
+        for code in _NAME_ADDRESS_CODES:
+            if fields.get(code):
+                warnings.append(_warning("compact_barcode_unchecked",
+                                         "The barcode had no line breaks. Names and address may be cut short; "
+                                         "check them against the card."))
+                break
 
     if payload:
         payload["field_sources"] = source_fields
         payload["pdf417_text"] = text
-
+        if warnings:
+            payload["license_extract_warnings"] = warnings
+    payload_meta = {
+        "aamva_parse_method": parsed.method,
+        "aamva_iin": parsed.iin,
+        "aamva_version": parsed.aamva_version,
+        "aamva_parse_notes": list(parsed.notes),
+        "aamva_warning_codes": [w["code"] for w in warnings],
+    }
+    if payload:
+        payload["aamva_parse_meta"] = payload_meta
     return payload
 
 

@@ -19,6 +19,7 @@ _PDF417_EXTRACT_META_KEYS = (
     "license_extract_status",
     "license_extract_debug",
     "license_extract_error",
+    "license_extract_warnings",
 )
 
 
