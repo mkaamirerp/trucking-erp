@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
@@ -51,6 +52,58 @@ SHORT_SIDE_REPAIR_SEARCH_FRAC = 0.18
 SHORT_SIDE_REPAIR_SEARCH_MIN_PX = 24
 SHORT_SIDE_REPAIR_SEARCH_MAX_PX = 70
 SHORT_SIDE_REPAIR_VERSION = "2026-08-31-short-side-repair-v1"
+
+# Full-frame fallback (2026-12-07): an image that IS the card (a scan or a tight crop with no background) can never
+# pass the confirmer, which rejects any box that touches the photo border. Used ONLY when HSV and Canny both failed.
+# Set DL_FULL_FRAME_FALLBACK=0 to restore the original behaviour exactly.
+FULL_FRAME_MAX_RATIO_ERROR = 0.03  # image aspect within 3% of the ID-1 ratio (1.586); a 3:2 photo (1.5) is 5.4% off and stays refused
+FULL_FRAME_VERSION = "2026-12-07-full-frame-fallback-v1"
+
+
+def _full_frame_fallback_enabled() -> bool:
+    return os.environ.get("DL_FULL_FRAME_FALLBACK", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _full_frame_card_candidate(image_bgr: np.ndarray) -> Optional[dict[str, Any]]:
+    """Treat the whole image as the card when its own shape is the licence shape (ratio ~1.586, four 90-degree corners)."""
+    h, w = image_bgr.shape[:2]
+    if h < 200 or w < 200:
+        return None
+    orientation = "original" if w >= h else "cw90"
+    oriented = rotate_image(image_bgr, orientation)
+    oh, ow = oriented.shape[:2]
+    ratio = ow / float(oh)
+    ratio_error = abs(ratio - DL_ASPECT) / DL_ASPECT
+    if ratio_error > FULL_FRAME_MAX_RATIO_ERROR:
+        return None
+    if float(np.std(cv2.cvtColor(oriented, cv2.COLOR_BGR2GRAY))) < 8.0:  # blank / flat image is not a card
+        return None
+    corners = np.array([[0, 0], [ow - 1, 0], [ow - 1, oh - 1], [0, oh - 1]], dtype=np.float32)
+    diagnostics = {
+        "confirmed": True,
+        "full_frame_fallback": True,
+        "full_frame_version": FULL_FRAME_VERSION,
+        "ratio": ratio,
+        "ratio_error_percent": ratio_error * 100.0,
+        "area_percent": 100.0,
+        "corner_angles": [90.0, 90.0, 90.0, 90.0],
+        "max_angle_error_from_90": 0.0,
+        "edge_inliers": None,
+    }
+    return {
+        "score": float(ratio_error),
+        "orientation": orientation,
+        "oriented": oriented,
+        "seed_rank": 0,
+        "corners": corners,
+        "diagnostics": diagnostics,
+        "seed_mask": "full_frame",
+        "rough_locator": "FULL_FRAME",
+        "rough_area_ratio": 1.0,
+        "rough_ratio": float(ratio),
+        "source_frame_hits": 0,
+        "edge_repair_applied": False,
+    }
 
 @dataclass
 class CandidateResult:
@@ -1291,6 +1344,9 @@ def process_driver_license_image(
     # HSV normal never runs Canny. HSV-only repaired still allows Canny to
     # supply a normal confirm, which always outranks repair.
 
+    if best is None and _full_frame_fallback_enabled():
+        best = _full_frame_card_candidate(image_bgr)
+
     if best is None:
         report = {
             "four_edges_confirmed": False,
@@ -1315,11 +1371,14 @@ def process_driver_license_image(
         oriented, corners, apply_dark_pixel_180=apply_dark_pixel_180
     )
 
+    # Dimensions alone are always true after a warp; also require the confirmed geometry to be card-shaped.
     post_ok = bool(
         final is not None
         and final.size > 0
         and final.shape[1] == TARGET_W
         and final.shape[0] == TARGET_H
+        and 1.25 <= float(diagnostics.get("ratio") or 0.0) <= 1.95
+        and float(diagnostics.get("max_angle_error_from_90") if diagnostics.get("max_angle_error_from_90") is not None else 99.0) <= 20.0
     )
     post_report = {
         "pass": post_ok,
@@ -1354,6 +1413,7 @@ def process_driver_license_image(
         "max_angle_error": diagnostics.get("max_angle_error_from_90"),
         "confirm_diagnostics": diagnostics,
         "classification": "FOUR_CORNER_WARP",
+        "full_frame_fallback": bool(diagnostics.get("full_frame_fallback", False)),
         "correction_applied": "sandbox_four_corner_perspective_warp",
         "edge_repair_attempted": bool(diagnostics.get("edge_repair_attempted", False)),
         "edge_repair_applied": bool(best.get("edge_repair_applied")),

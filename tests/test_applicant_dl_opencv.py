@@ -411,3 +411,46 @@ def test_production_upright_front_is_not_auto_flipped_180() -> None:
     bot = float(arr[-40:].mean())
     # Upright Ontario header is the darker blue band at the top.
     assert top < bot
+
+
+# ---- full-frame fallback (2026-12-07): an image that is already just the card ----------------------------------------
+def _flat_card_image(w, h):
+    import cv2
+    import numpy as np
+
+    img = np.full((h, w, 3), (205, 230, 215), dtype=np.uint8)
+    cv2.rectangle(img, (int(w * 0.05), int(h * 0.1)), (int(w * 0.3), int(h * 0.7)), (90, 90, 90), -1)  # portrait block
+    for i in range(6):
+        cv2.putText(img, "SAMPLE LICENCE LINE %d" % i, (int(w * 0.35), int(h * (0.2 + i * 0.1))),
+                    cv2.FONT_HERSHEY_SIMPLEX, 1.4, (20, 20, 20), 3)
+    return img
+
+
+def test_full_frame_card_is_accepted_and_the_switch_restores_original_behaviour(monkeypatch):
+    from app.services import applicant_dl_opencv as m
+
+    img = _flat_card_image(1800, 1129)  # ratio 1.594: the image is the card
+    monkeypatch.setattr(m, "_search_confirmed_seed", lambda *a, **k: (None, None))  # both locators find nothing
+    result, final = m.process_driver_license_image(img)
+    assert result.post_validation_pass and result.report["full_frame_fallback"] is True
+    assert final.shape[1] == m.TARGET_W and final.shape[0] == m.TARGET_H
+    monkeypatch.setenv("DL_FULL_FRAME_FALLBACK", "0")
+    off, _ = m.process_driver_license_image(img)
+    assert not off.post_validation_pass and off.report["status"] == "FOUR_CORNERS_NOT_CONFIRMED"
+
+
+def test_full_frame_fallback_refuses_a_non_card_shape_and_a_blank_image():
+    from app.services import applicant_dl_opencv as m
+    import numpy as np
+
+    assert m._full_frame_card_candidate(_flat_card_image(1000, 1000)) is None  # square: not a licence shape
+    assert m._full_frame_card_candidate(np.full((1129, 1800, 3), 200, dtype=np.uint8)) is None  # flat: not a card
+    portrait = m._full_frame_card_candidate(_flat_card_image(1129, 1800))
+    assert portrait is not None and portrait["orientation"] == "cw90"
+
+
+def test_full_frame_fallback_refuses_a_three_by_two_photo():
+    from app.services import applicant_dl_opencv as m
+
+    assert m._full_frame_card_candidate(_flat_card_image(1800, 1200)) is None  # 3:2 camera photo, 5.4% off the card ratio
+    assert m._full_frame_card_candidate(_flat_card_image(1800, 1129)) is not None
