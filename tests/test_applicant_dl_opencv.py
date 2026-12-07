@@ -454,3 +454,44 @@ def test_full_frame_fallback_refuses_a_three_by_two_photo():
 
     assert m._full_frame_card_candidate(_flat_card_image(1800, 1200)) is None  # 3:2 camera photo, 5.4% off the card ratio
     assert m._full_frame_card_candidate(_flat_card_image(1800, 1129)) is not None
+
+
+# ---- card-ratio refinement (2026-12-07): a box locked onto inner print lines would cut the top/bottom of the card ----------
+def _card_with_inner_lines():
+    import cv2
+    import numpy as np
+    from app.services import applicant_dl_opencv as m
+
+    img = np.full((900, 1400, 3), 36, np.uint8)
+    x0, y0, w = 200, 150, 1000
+    h = int(round(w / m.DL_ASPECT))
+    cv2.rectangle(img, (x0, y0), (x0 + w, y0 + h), (225, 235, 220), -1)
+    cv2.line(img, (x0, y0 + 60), (x0 + w, y0 + 60), (40, 40, 40), 6)
+    cv2.line(img, (x0, y0 + h - 60), (x0 + w, y0 + h - 60), (40, 40, 40), 6)
+    rough = np.array([[x0, y0 + 40], [x0 + w, y0 + 40], [x0 + w, y0 + h - 40], [x0, y0 + h - 40]], np.float32)
+    return img, rough
+
+
+def test_ratio_refine_moves_edges_out_to_the_real_card_edges():
+    from app.services import applicant_dl_opencv as m
+
+    img, rough = _card_with_inner_lines()
+    corners, diag, support = m._confirm_all_four_corners(img, rough)
+    assert corners is not None and diag["ratio"] > 1.8  # locked onto the printed lines: too wide
+    refined = m._refine_to_card_ratio(img, corners, diag, support)
+    assert refined is not None
+    assert abs(refined["diagnostics"]["ratio"] - m.DL_ASPECT) / m.DL_ASPECT < 0.02
+    assert refined["diagnostics"]["ratio_refine_moved_sides"] == ["bottom", "top"]
+
+
+def test_ratio_refine_leaves_a_correct_box_alone_and_the_switch_turns_it_off(monkeypatch):
+    import numpy as np
+    from app.services import applicant_dl_opencv as m
+
+    img, _rough = _card_with_inner_lines()
+    h = int(round(1000 / m.DL_ASPECT))
+    good = np.array([[200, 150], [1200, 150], [1200, 150 + h], [200, 150 + h]], np.float32)
+    corners, diag, support = m._confirm_all_four_corners(img, good)
+    assert corners is not None and m._refine_to_card_ratio(img, corners, diag, support) is None  # already card-shaped
+    monkeypatch.setenv("DL_RATIO_REFINE", "0")
+    assert m._ratio_refine_enabled() is False

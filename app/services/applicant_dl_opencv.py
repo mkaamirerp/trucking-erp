@@ -59,6 +59,20 @@ SHORT_SIDE_REPAIR_VERSION = "2026-08-31-short-side-repair-v1"
 FULL_FRAME_MAX_RATIO_ERROR = 0.03  # image aspect within 3% of the ID-1 ratio (1.586); a 3:2 photo (1.5) is 5.4% off and stays refused
 FULL_FRAME_VERSION = "2026-12-07-full-frame-fallback-v1"
 
+# Card-ratio refinement (2026-12-07): a confirmed box whose ratio is more than 3.5% away from the ID-1 ratio (1.586) has
+# locked onto an inner print border or a glare line on one pair of edges, and the warp then cuts off the top/bottom (or
+# left/right) of the card. Search outward for the real physical edges; accept only a real edge that brings the ratio
+# back to the card. Never worse: if nothing better is found the original confirmed box is kept.
+# Set DL_RATIO_REFINE=0 to restore the original behaviour exactly.
+RATIO_REFINE_TRIGGER = 0.035
+RATIO_REFINE_ACCEPT = 0.04
+RATIO_REFINE_MAX_DEFICIT_FRAC = 0.35
+RATIO_REFINE_VERSION = "2026-12-07-ratio-refine-v1"
+
+
+def _ratio_refine_enabled() -> bool:
+    return os.environ.get("DL_RATIO_REFINE", "1").strip().lower() not in {"0", "false", "no", "off"}
+
 
 def _full_frame_fallback_enabled() -> bool:
     return os.environ.get("DL_FULL_FRAME_FALLBACK", "1").strip().lower() not in {"0", "false", "no", "off"}
@@ -1217,6 +1231,101 @@ def _attempt_short_side_edge_repair(
         "edge_points": edge_points,
     }
 
+def _refine_to_card_ratio(image_bgr, corners, diagnostics, support, is_closeup_seed: bool = False, trigger: float = RATIO_REFINE_TRIGGER, min_inliers: Optional[int] = None, second_pass: bool = False):
+    """Return {"corners","diagnostics","edge_lines"} when real outer edges restore the card ratio, else None."""
+    if not support or support[1] is None or len(support[1]) != 4:
+        return None
+    edge_lines = list(support[1])
+    inliers0 = list(diagnostics.get("edge_inliers") or [])
+    if len(inliers0) != 4:
+        return None
+    corners = np.asarray(corners, dtype=np.float32).reshape(4, 2)
+    tl, tr, br, bl = corners
+    top = float(np.linalg.norm(tr - tl)); bottom = float(np.linalg.norm(br - bl))
+    left = float(np.linalg.norm(bl - tl)); right = float(np.linalg.norm(br - tr))
+    long_len = (top + bottom) / 2.0
+    short_len = (left + right) / 2.0
+    if short_len < 1:
+        return None
+    ratio = long_len / short_len
+    err = abs(ratio - DL_ASPECT) / DL_ASPECT
+    if err <= trigger:
+        return None
+    mapping = _map_fitted_lines_to_ordered_sides(edge_lines, corners)
+    if ratio > DL_ASPECT:  # too wide: the top/bottom edges sit too close together
+        pair, deficit, base = ("top", "bottom"), long_len / DL_ASPECT - short_len, short_len
+    else:  # too tall: the left/right edges sit too close together
+        pair, deficit, base = ("left", "right"), short_len * DL_ASPECT - long_len, long_len
+    if deficit <= 0 or deficit > RATIO_REFINE_MAX_DEFICIT_FRAC * base:
+        return None
+    centroid = corners.mean(axis=0)
+    side_pts = {"top": (tl, tr), "right": (tr, br), "bottom": (br, bl), "left": (bl, tl)}
+    required_min = int(min_inliers) if min_inliers is not None else (CLOSEUP_MIN_EDGE_INLIERS if is_closeup_seed else 50)
+    # Second pass: the card may be foreshortened, so the real edge can be further out than the ratio alone predicts.
+    search_px = int(max(20, min(60, (2.5 if second_pass else 0.6) * deficit)))
+
+    def find_edge(side: str, shift: float):
+        idx = mapping[side]
+        p0, p1 = side_pts[side]
+        mid = (np.asarray(p0, dtype=np.float32) + np.asarray(p1, dtype=np.float32)) / 2.0
+        tangent = _line_unit_tangent(edge_lines[idx])
+        normal = np.array([-tangent[1], tangent[0]], dtype=np.float32)
+        if float(np.dot(normal, mid - centroid)) < 0:
+            normal = -normal
+        half = 0.5 * float(np.linalg.norm(np.asarray(p1) - np.asarray(p0)))
+        centre = mid + normal * float(shift)
+        pts = _sample_boundary_points(image_bgr, centre - tangent * half, centre + tangent * half, search_px)
+        line, inl = _ransac_edge_line(pts)
+        if line is None or len(inl) < required_min:
+            return None
+        return line, int(len(inl))
+
+    a, b = pair
+    options = [{a: deficit / 2.0, b: deficit / 2.0}, {a: deficit}, {b: deficit}]
+    found: dict[tuple[str, float], Any] = {}
+    best = None
+    for opt in options:
+        lines = list(edge_lines)
+        inl = list(inliers0)
+        ok = True
+        for side, shift in opt.items():
+            key = (side, round(float(shift), 1))
+            if key not in found:
+                found[key] = find_edge(side, shift)
+            res = found[key]
+            if res is None:
+                ok = False
+                break
+            lines[mapping[side]], inl[mapping[side]] = res
+        if not ok:
+            continue
+        raw = [
+            _intersect_fitted_lines(lines[mapping["left"]], lines[mapping["top"]]),
+            _intersect_fitted_lines(lines[mapping["top"]], lines[mapping["right"]]),
+            _intersect_fitted_lines(lines[mapping["right"]], lines[mapping["bottom"]]),
+            _intersect_fitted_lines(lines[mapping["bottom"]], lines[mapping["left"]]),
+        ]
+        if any(pt is None for pt in raw):
+            continue
+        new_corners = order_corners(np.vstack(raw).astype(np.float32))
+        confirmed, new_diag = _evaluate_four_edge_geometry(image_bgr, new_corners, inl, is_closeup_seed=is_closeup_seed)
+        new_err = abs(float(new_diag["ratio"]) - DL_ASPECT) / DL_ASPECT
+        if not confirmed or new_err > RATIO_REFINE_ACCEPT or new_err >= (err if second_pass else err * 0.6):
+            continue
+        if best is None or new_err < best["err"]:
+            new_diag.update(
+                {
+                    "ratio_refine_applied": True,
+                    "ratio_refine_version": RATIO_REFINE_VERSION,
+                    "ratio_refine_original_ratio": ratio,
+                    "ratio_refine_deficit_px": float(deficit),
+                    "ratio_refine_moved_sides": sorted(opt.keys()),
+                }
+            )
+            best = {"err": new_err, "corners": new_corners, "diagnostics": new_diag, "edge_lines": lines}
+    return best
+
+
 def _warp_confirmed_card(image_bgr, corners, *, apply_dark_pixel_180: bool = True):
     src = order_corners(corners).astype(np.float32)
     dst = np.array(
@@ -1344,6 +1453,32 @@ def process_driver_license_image(
     # HSV normal never runs Canny. HSV-only repaired still allows Canny to
     # supply a normal confirm, which always outranks repair.
 
+    if (
+        best is not None
+        and not best.get("edge_repair_applied")
+        and best.get("support")
+        and _ratio_refine_enabled()
+    ):
+        refined = _refine_to_card_ratio(
+            best["oriented"], best["corners"], best["diagnostics"], best["support"],
+            is_closeup_seed=bool(best.get("is_closeup_seed")),
+        )
+        if refined is not None:
+            # One side was found. If the other side is still short, a second pass (looser trigger) can move it too.
+            second = _refine_to_card_ratio(
+                best["oriented"], refined["corners"], refined["diagnostics"], (None, refined["edge_lines"]),
+                is_closeup_seed=bool(best.get("is_closeup_seed")), trigger=0.015, min_inliers=30, second_pass=True,
+            )
+            if second is not None:
+                second["diagnostics"]["ratio_refine_original_ratio"] = refined["diagnostics"]["ratio_refine_original_ratio"]
+                second["diagnostics"]["ratio_refine_moved_sides"] = sorted(
+                    set(refined["diagnostics"]["ratio_refine_moved_sides"]) | set(second["diagnostics"]["ratio_refine_moved_sides"])
+                )
+                refined = second
+            best = dict(best)
+            best["corners"] = refined["corners"]
+            best["diagnostics"] = refined["diagnostics"]
+
     if best is None and _full_frame_fallback_enabled():
         best = _full_frame_card_candidate(image_bgr)
 
@@ -1414,6 +1549,9 @@ def process_driver_license_image(
         "confirm_diagnostics": diagnostics,
         "classification": "FOUR_CORNER_WARP",
         "full_frame_fallback": bool(diagnostics.get("full_frame_fallback", False)),
+        "ratio_refine_applied": bool(diagnostics.get("ratio_refine_applied", False)),
+        "ratio_refine_original_ratio": diagnostics.get("ratio_refine_original_ratio"),
+        "ratio_refine_moved_sides": diagnostics.get("ratio_refine_moved_sides"),
         "correction_applied": "sandbox_four_corner_perspective_warp",
         "edge_repair_attempted": bool(diagnostics.get("edge_repair_attempted", False)),
         "edge_repair_applied": bool(best.get("edge_repair_applied")),
