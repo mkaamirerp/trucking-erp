@@ -1,0 +1,18 @@
+/* Driving licence previews: landscape (1000x631) and portrait (631x1000) at their natural proportions.
+   Never stretch, never crop. Front and back may differ in orientation. */
+.dl-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-width: 0;
+}
+
+.dl-preview img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 600px;
+    object-fit: contain;
+}

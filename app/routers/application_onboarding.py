@@ -937,6 +937,7 @@ def _replace_processed_file_meta(
     storage_key: str,
     original_filename: str | None,
     rotate_cw_deg: int,
+    final_dimensions: dict | None = None,
 ) -> dict:
     """Point FRONT/BACK processed keys at a new JPEG. Does not change original upload."""
     intake = dict(intake)
@@ -944,6 +945,16 @@ def _replace_processed_file_meta(
     side_meta = dict(files.get(side) or {})
     side_meta["enh_file_id"] = storage_key
     side_meta["dl_manual_rotate_cw_deg"] = int(rotate_cw_deg)
+    if final_dimensions:  # a 90/270 turn swaps landscape <-> portrait: keep the recorded size true
+        side_meta["final_processed_dimensions"] = dict(final_dimensions)
+        side_meta["final_orientation"] = "portrait" if final_dimensions["height"] > final_dimensions["width"] else "landscape"
+        debug_meta = side_meta.get("dl_preprocess_debug")
+        if isinstance(debug_meta, dict):
+            side_meta["dl_preprocess_debug"] = {
+                **debug_meta,
+                "final_processed_dimensions": dict(final_dimensions),
+                "final_orientation": side_meta["final_orientation"],
+            }
     files[side] = side_meta
     processed_key = f"{side}_PROCESSED"
     processed_meta = dict(files.get(processed_key) or {})
@@ -953,6 +964,8 @@ def _replace_processed_file_meta(
     if original_filename:
         processed_meta["original_filename"] = original_filename
     processed_meta["dl_manual_rotate_cw_deg"] = int(rotate_cw_deg)
+    if final_dimensions:
+        processed_meta["final_processed_dimensions"] = dict(final_dimensions)
     files[processed_key] = processed_meta
     intake["files"] = files
     return intake
@@ -994,12 +1007,18 @@ async def _bake_manual_rotate_into_processed(
         rotated,
         original_storage_key=processed_key,
     )
+    from PIL import Image as _PilImage
+    import io as _io
+
+    with _PilImage.open(_io.BytesIO(rotated)) as _img:
+        dims = {"width": int(_img.width), "height": int(_img.height)}
     return _replace_processed_file_meta(
         intake,
         doc_type,
         storage_key=stored.storage_key,
         original_filename=stored.original_filename,
         rotate_cw_deg=rotate_cw_deg,
+        final_dimensions=dims,
     )
 
 

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import DlPreviewImage from "../../components/DlPreviewImage";
 import {
   getDrivingAuthorization,
   getLicenceHistory,
@@ -86,7 +87,7 @@ function ImageSlot({ label, url }: { label: string; url: string | null }) {
       </div>
       {url ? (
         <a href={url} target="_blank" rel="noreferrer">
-          <img src={url} alt={`Driving licence ${label.toLowerCase()}`} className="h-36 w-auto rounded-lg border object-contain" style={{ borderColor: C.border }} />
+          <DlPreviewImage src={url} alt={`Driving licence ${label.toLowerCase()}`} maxHeight={220} />
         </a>
       ) : (
         <div className="flex h-36 w-56 items-center justify-center rounded-lg border border-dashed text-xs" style={{ borderColor: C.border, color: C.muted }}>

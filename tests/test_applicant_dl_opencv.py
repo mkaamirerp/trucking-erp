@@ -495,3 +495,83 @@ def test_ratio_refine_leaves_a_correct_box_alone_and_the_switch_turns_it_off(mon
     assert corners is not None and m._refine_to_card_ratio(img, corners, diag, support) is None  # already card-shaped
     monkeypatch.setenv("DL_RATIO_REFINE", "0")
     assert m._ratio_refine_enabled() is False
+
+
+# ---- narrow edge-search fallback + OCR orientation (owner 2026-12-07) --------------------------------------------------
+def test_narrow_search_runs_only_after_the_normal_path_fails(monkeypatch):
+    import numpy as np
+    from app.services import applicant_dl_opencv as m
+
+    calls: list = []
+
+    def fake_search(image, seed_fn, *, locator_name, search_px_override=None):
+        calls.append((locator_name, search_px_override))
+        return None, None
+
+    monkeypatch.setattr(m, "_search_confirmed_seed", fake_search)
+    monkeypatch.setenv("DL_FULL_FRAME_FALLBACK", "0")
+    img = np.zeros((900, 1400, 3), np.uint8)
+    result, _ = m.process_driver_license_image(img)
+    assert not result.post_validation_pass
+    # normal HSV, normal Canny first (no override), then the 10 px attempts
+    assert calls[:2] == [("HSV", None), ("CANNY", None)]
+    assert calls[2:] == [("HSV", 10), ("CANNY", 10)]
+    calls.clear()
+    monkeypatch.setenv("DL_NARROW_SEARCH", "0")
+    m.process_driver_license_image(img)
+    assert calls == [("HSV", None), ("CANNY", None)]  # switch off: original behaviour
+
+
+def _text_card(w=1000, h=631):
+    import cv2
+    import numpy as np
+
+    img = np.full((h, w, 3), 245, np.uint8)
+    for i, word in enumerate(["DRIVER LICENCE", "SAMPLE HOLDER", "ADDRESS STREET", "EXPIRES ISSUED", "CLASS RESTRICTIONS"]):
+        cv2.putText(img, word, (60, 100 + i * 100), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (10, 10, 10), 3, cv2.LINE_AA)
+    return img
+
+
+def _tesseract_present():
+    import shutil
+
+    return shutil.which("tesseract") is not None
+
+
+import pytest as _pytest_orient
+
+
+@_pytest_orient.mark.skipif(not _tesseract_present(), reason="tesseract not installed")
+def test_orientation_ocr_uprights_a_sideways_card_and_keeps_landscape_and_portrait_sizes():
+    import cv2
+    from app.services.applicant_dl_orientation import orient_dl_front
+
+    card = _text_card()
+    same, deg, status = orient_dl_front(card)
+    assert (deg, status) == (0, "already_upright") and same.shape[:2] == (631, 1000)
+    sideways = cv2.rotate(card, cv2.ROTATE_90_COUNTERCLOCKWISE)  # a portrait licence read sideways
+    fixed, deg, status = orient_dl_front(sideways)
+    assert status == "applied" and deg == 90
+    assert fixed.shape[:2] == (631, 1000)  # rotating the 631x1000 image back gives the landscape card
+    upside = cv2.rotate(card, cv2.ROTATE_180)
+    fixed, deg, status = orient_dl_front(upside)
+    assert (deg, status) == (180, "applied")
+
+
+def test_orientation_ocr_leaves_the_image_alone_when_unavailable_or_uncertain(monkeypatch):
+    import numpy as np
+    from app.services import applicant_dl_orientation as o
+
+    card = _text_card()
+
+    def boom(*a, **k):
+        raise FileNotFoundError("tesseract")
+
+    monkeypatch.setattr(o.subprocess, "run", boom)
+    out, deg, status = o.orient_dl_front(card)
+    assert (deg, status) == (0, "unavailable") and out is card
+    blank = np.full((631, 1000, 3), 200, np.uint8)
+    monkeypatch.undo()
+    if _tesseract_present():
+        out, deg, status = o.orient_dl_front(blank)
+        assert (deg, status) == (0, "uncertain") and out is blank

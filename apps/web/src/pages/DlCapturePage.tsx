@@ -7,6 +7,7 @@ import { useParams } from "react-router-dom";
 import { normalizeDlUpload } from "../lib/normalizeDlUpload";
 import { API_BASE, fetchWithTenant } from "../api";
 import { nextDlManualRotateCw } from "../lib/applicantDlConfirm";
+import DlPreviewImage from "../components/DlPreviewImage";
 import { applyNoReferrerPolicy } from "../lib/dlCaptureHandoff";
 
 type CaptureStep = "FRONT" | "BACK" | "COMPLETE";
@@ -411,17 +412,7 @@ export default function DlCapturePage() {
               </div>
             </div>
           ) : previewSrc ? (
-            <img
-              src={previewSrc}
-              alt="Licence preview"
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "contain",
-                maxHeight: 320,
-                transform: confirming ? `rotate(${rotateCw}deg)` : undefined,
-              }}
-            />
+            <DlPreviewImage src={previewSrc} alt="Licence preview" rotateCw={confirming ? rotateCw : 0} maxHeight={380} />
           ) : (
             <div style={{ padding: 24, textAlign: "center", color: "var(--trk-text-muted, #94a3b8)" }}>
               Take or choose a clear photo of the {session.step === "FRONT" ? "front" : "back"} of

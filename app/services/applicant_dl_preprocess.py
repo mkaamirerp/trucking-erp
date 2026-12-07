@@ -11,6 +11,12 @@ import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
+from app.services.applicant_dl_orientation import (
+    final_dimensions,
+    orient_dl_front,
+    orientation_name,
+    orientation_ocr_enabled,
+)
 from app.services.applicant_dl_opencv import (
     PREPROCESS_VERSION,
     encode_processed_jpeg,
@@ -169,6 +175,17 @@ def run_applicant_dl_opencv(image_path: str | Path, side: str = "CDL_FRONT") -> 
         except Exception as exc:
             debug["warp_from_original_error"] = type(exc).__name__
             debug["final_warp_source"] = "working_copy_pixels"
+
+    # Front only: upright the card by counting confident words at four rotations (orientation only; nothing is kept).
+    # A portrait licence ends up 631x1000, a landscape one 1000x631. The back keeps its existing barcode-based flow.
+    if str(side or "").upper() == "CDL_FRONT" and orientation_ocr_enabled():
+        warped, ocr_deg, ocr_status = orient_dl_front(warped)
+        debug["orientation_ocr_status"] = ocr_status
+        debug["orientation_ocr_rotate_cw_deg"] = int(ocr_deg)
+    else:
+        debug["orientation_ocr_status"] = "not_run"
+    debug["final_processed_dimensions"] = final_dimensions(warped)
+    debug["final_orientation"] = orientation_name(warped)
 
     return ApplicantDlPreprocessOutcome(
         success=True,

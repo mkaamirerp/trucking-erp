@@ -3,6 +3,7 @@ import QRCode from "react-qr-code";
 import { issueApplicantDlCaptureLink } from "../api";
 import { normalizeDlUpload } from "../lib/normalizeDlUpload";
 import { nextDlManualRotateCw } from "../lib/applicantDlConfirm";
+import DlPreviewImage from "./DlPreviewImage";
 import {
   copyTextToClipboard,
   NO_APPLICANT_EMAIL_MESSAGE,
@@ -380,12 +381,7 @@ export default function DLUploadStep({
               <p className="text-xs text-gray-400">{message || "Processing licence image…"}</p>
             </div>
           ) : preview ? (
-            <img
-              src={preview}
-              alt={`${label} preview`}
-              className="max-h-[140px] w-full rounded-md object-contain"
-              style={{ transform: `rotate(${rotateCw[side]}deg)` }}
-            />
+            <DlPreviewImage src={preview} alt={`${label} preview`} rotateCw={rotateCw[side]} maxHeight={260} />
           ) : (
             <>
               <IdCardIcon variant={side} />

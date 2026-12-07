@@ -69,6 +69,16 @@ RATIO_REFINE_ACCEPT = 0.04
 RATIO_REFINE_MAX_DEFICIT_FRAC = 0.35
 RATIO_REFINE_VERSION = "2026-12-07-ratio-refine-v1"
 
+# Narrow edge-search fallback (owner 2026-12-07): the first New York vertical licence failed the normal four-corner
+# detection but succeeded with a 10 px edge-search distance. Tried ONLY after the normal path (HSV then Canny) fails.
+# The normal search distance and every acceptance threshold are unchanged. DL_NARROW_SEARCH=0 turns it off.
+NARROW_SEARCH_PX = 10
+NARROW_SEARCH_VERSION = "2026-12-07-narrow-search-v1"
+
+
+def _narrow_search_enabled() -> bool:
+    return os.environ.get("DL_NARROW_SEARCH", "1").strip().lower() not in {"0", "false", "no", "off"}
+
 
 def _ratio_refine_enabled() -> bool:
     return os.environ.get("DL_RATIO_REFINE", "1").strip().lower() not in {"0", "false", "no", "off"}
@@ -650,6 +660,7 @@ def _search_confirmed_seed(
     seed_fn,
     *,
     locator_name: str,
+    search_px_override: Optional[int] = None,
 ) -> tuple[Optional[dict[str, Any]], Optional[dict[str, Any]]]:
     """Run orientation loop + confirmer for one rough locator.
 
@@ -701,6 +712,7 @@ def _search_confirmed_seed(
                 oriented,
                 seed["rough_box"],
                 is_closeup_seed=bool(seed.get("is_closeup_seed")),
+                search_px_override=search_px_override,
             )
             if corners is not None:
                 packed = _pack(
@@ -923,6 +935,7 @@ def _confirm_all_four_corners(
     image_bgr,
     rough_box,
     is_closeup_seed=False,
+    search_px_override: Optional[int] = None,
 ):
     """Four edge lines must independently succeed. Only their intersections become corners."""
     side_lengths = [
@@ -934,6 +947,8 @@ def _confirm_all_four_corners(
         max(side_lengths[1], side_lengths[3]),
     )
     search_px = int(max(30, min(110, 0.12 * short_side)))
+    if search_px_override is not None:  # narrow-search fallback only; the normal path never passes this
+        search_px = int(search_px_override)
 
     edge_lines = []
     edge_points = []
@@ -1482,6 +1497,22 @@ def process_driver_license_image(
     if best is None and _full_frame_fallback_enabled():
         best = _full_frame_card_candidate(image_bgr)
 
+    narrow_used = False
+    if best is None and _narrow_search_enabled():
+        n_hsv, n_hsv_rep = _search_confirmed_seed(
+            image_bgr, _rough_card_candidates, locator_name="HSV", search_px_override=NARROW_SEARCH_PX,
+        )
+        n_best = n_hsv
+        n_canny_rep = None
+        if n_best is None:
+            n_canny, n_canny_rep = _search_confirmed_seed(
+                image_bgr, _canny_rough_card_candidates, locator_name="CANNY", search_px_override=NARROW_SEARCH_PX,
+            )
+            n_best = n_canny or n_hsv_rep or n_canny_rep
+        if n_best is not None:
+            best = n_best
+            narrow_used = True
+
     if best is None:
         report = {
             "four_edges_confirmed": False,
@@ -1549,6 +1580,8 @@ def process_driver_license_image(
         "confirm_diagnostics": diagnostics,
         "classification": "FOUR_CORNER_WARP",
         "full_frame_fallback": bool(diagnostics.get("full_frame_fallback", False)),
+        "narrow_search_used": bool(narrow_used),
+        "narrow_search_px": NARROW_SEARCH_PX if narrow_used else None,
         "ratio_refine_applied": bool(diagnostics.get("ratio_refine_applied", False)),
         "ratio_refine_original_ratio": diagnostics.get("ratio_refine_original_ratio"),
         "ratio_refine_moved_sides": diagnostics.get("ratio_refine_moved_sides"),

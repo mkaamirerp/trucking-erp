@@ -524,7 +524,7 @@ function DlViewCard({
       <div
         style={{
           width: 140,
-          height: 88,
+          height: 140,
           borderRadius: 8,
           background: C.bg,
           display: "flex",
@@ -542,7 +542,7 @@ function DlViewCard({
           <img
             src={thumbUrl}
             alt={`CDL ${label}`}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+            style={{ maxWidth: "100%", maxHeight: "100%", width: "auto", height: "auto", objectFit: "contain" }}
           />
         )}
       </div>

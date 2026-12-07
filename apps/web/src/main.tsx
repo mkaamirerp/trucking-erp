@@ -9,6 +9,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./index.css";
 import "./styles/company-setup.css";
 import "./styles/login.css";
+import "./styles/dl-preview.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
