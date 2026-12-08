@@ -27,6 +27,28 @@ figcaption{font-size:13px;color:#4b5563;margin-top:4px}
 <header><b>Dev lab results</b><span>Claude's experiment results for the owner and for review. Not part of the product.</span></header>
 <main>
 
+<section id="2026-12-08_IMG_8820_outside_edge_check">
+<h2>IMG_8820: outside-edge check (does the card continue past a confirmed edge?)</h2>
+<div class="when">2026-12-08 · experiment only, no production change · files: <a href="2026-12-08_IMG_8820_outside_edge_check/">2026-12-08_IMG_8820_outside_edge_check/</a></div>
+<p><b>Why:</b> every existing geometry check passed on the wrong IMG_8820 crop: straight edges (RANSAC, 50+ points per side), corner angles within 3.1&deg; of 90&deg; (limit 20&deg;), and ratio 1.35, which the ratio refine then moved to 1.58. The printed panel is itself a clean rectangle. Nothing asked whether more card lies outside the box.</p>
+<p><b>Check tested:</b> for each confirmed side, a strip 5&ndash;15 px <i>outside</i> the edge is compared in Lab colour with a strip 5&ndash;15 px <i>inside</i> (the card) and with the photo background (median of a 12 px frame around the photo). If the outside looks more like the card than like the background, the card continues, so that side is not a real card edge and the box is rejected.</p>
+<table>
+<tr><th>Image</th><th>Box</th><th>Check</th><th>Right answer?</th></tr>
+<tr><td>IMG_8820 baseline</td><td>printed panel (wrong)</td><td>REJECT (top and left: card continues)</td><td class="good">Yes, caught</td></tr>
+<tr><td>IMG_8820 brightness 80 %</td><td>runs into the velvet (wrong)</td><td>PASS (two sides at the photo border, cannot judge)</td><td class="bad">No, missed</td></tr>
+<tr><td>IMG_8820 gamma 2.0</td><td>whole card (right)</td><td>PASS (four real edges)</td><td class="good">Yes</td></tr>
+<tr><td>IMG_0084, IMG_9083, IMG_9084, IMG_9086, front_on_wood, NY sample, 8 specimen fixtures</td><td>correct today</td><td>PASS</td><td class="good">Yes</td></tr>
+<tr><td>IMG_8789</td><td>confirmed today (96 % of the frame)</td><td>PASS (all sides at the photo border)</td><td>The battery expects an honest FAIL here; production now confirms it. Not caused by this check.</td></tr>
+<tr><td>IMG_6446</td><td>correct today</td><td>REJECT (top, right)</td><td class="bad">No: card on a silver laptop, so the laptop looks like the card and the border "background" is keyboard and cloth</td></tr>
+<tr><td>IMG_8788</td><td>correct today</td><td>REJECT (top)</td><td class="bad">No: card fills 75 % of the photo, so the photo border is not a fair background sample</td></tr>
+</table>
+<p><b>Verdict:</b> the check catches the IMG_8820 panel crop but wrongly rejects 2 of 17 good battery crops and misses the 80 % box. It is not ready for production in this form. Battery photos are private personal data and are not shown.</p>
+<p>Colours: red = card continues, green = real edge, yellow = edge at the photo border (cannot judge). The licence number and barcodes are blacked out; the check ran on the unedited photo.</p>
+<figure><img src="2026-12-08_IMG_8820_outside_edge_check/1_baseline_REJECT.jpg" alt="Baseline box rejected"><figcaption>1. Baseline (printed panel): REJECT, correct</figcaption></figure>
+<figure><img src="2026-12-08_IMG_8820_outside_edge_check/2_brightness_80_PASS_but_wrong.jpg" alt="80% box passes"><figcaption>2. Brightness 80 % (into the velvet): PASS, wrong box missed</figcaption></figure>
+<figure><img src="2026-12-08_IMG_8820_outside_edge_check/3_gamma_2.0_PASS.jpg" alt="Gamma box passes"><figcaption>3. Gamma 2.0 (whole card): PASS, correct</figcaption></figure>
+</section>
+
 <section id="2026-12-08_IMG_8820_brightness_gamma">
 <h2>IMG_8820 (application 416, licence back): brightness / gamma experiment</h2>
 <div class="when">2026-12-08 · files: <a href="2026-12-08_IMG_8820_brightness_gamma/">2026-12-08_IMG_8820_brightness_gamma/</a> · numbers: <a href="2026-12-08_IMG_8820_brightness_gamma/results.json">results.json</a></div>
