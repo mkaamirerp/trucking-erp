@@ -36,7 +36,7 @@ Code: `applicant_dl_preprocess.py` (orchestrator), `applicant_dl_opencv.py` (geo
 |---|---|
 | **2400** | Browser upload / stored source ceiling (`DL_UPLOAD_MAX_LONG_SIDE`) |
 | **1544** | Temporary OpenCV **detection** copy only (`WORKING_COPY_MAX_SIDE`); never stored, never the pixel source |
-| **1000×631** | Final confirmed card |
+| **1000×631 or 631×1000** | Final confirmed card after reading orientation |
 
 **Geometry may come from the 1544 copy; pixels never do.** Corners are mapped back and the warp is cut from the source pixels (this fixed a real PDF417 regression). Do not change 1544 without rerunning the full DL battery (incl. private IMG6446) — direct 2400 failed IMG6446 and was slower.
 
@@ -111,7 +111,7 @@ Built: `https://{tenant}.truckerp.me/dl-capture/{opaque-token}` (token purpose `
 
 ## 9. Portrait and cropped-card processing: ACCEPTED 2026-12-07 (commit c197804d, owner acceptance after Demo check)
 
-Canonical behaviour of `app/services/applicant_dl_opencv.py`, `applicant_dl_orientation.py`, `applicant_dl_preprocess.py` (evidence package: [sandbox handoff](sandbox_2026-12-07/README.md)):
+Canonical behaviour of `app/services/applicant_dl_opencv.py`, `applicant_dl_orientation.py`, `applicant_dl_preprocess.py` (evidence package: [historical accepted orientation handoff](https://github.com/mkaamirerp/trucking-erp/tree/cec69ea29bc6fe504d2c921e905052a65dcc3f2d/docs/dl_parser/sandbox_2026-12-07); [consolidated experiment and instructions](../dl/README.md)):
 - **Geometry order:** normal HSV then Canny (unchanged) → card-ratio refinement of a confirmed box more than 3.5% off 1.586 (`DL_RATIO_REFINE=0` disables) → if nothing confirmed: **full-frame fallback** for an image that is already the card (ratio within 3% of 1.586, not blank; `DL_FULL_FRAME_FALLBACK=0`) → **10 px narrow edge search** (HSV then Canny; `DL_NARROW_SEARCH=0`). Normal search distance and every acceptance threshold are unchanged.
 - **Orientation (front only):** local Tesseract, orientation only: 800 px grayscale copy, four clockwise rotations, PSM 11, words with confidence ≥ 60 and ≥ 3 letters, tie-break by confidence sum; rotate only with ≥ 3 words and a lead of ≥ 2; otherwise unchanged ("uncertain"/"unavailable") and manual Rotate remains (`DL_OCR_ORIENTATION=0`). Words are counted and discarded: nothing is stored, logged or compared. The back keeps its existing barcode flow and dark-pixel 180 rule; no back OCR.
 - **Final size:** landscape 1000 × 631, portrait 631 × 1000. `final_processed_dimensions` and `final_orientation` are recorded after OCR and after every manual rotate. Debug fields: `orientation_ocr_status`, `orientation_ocr_rotate_cw_deg`, `narrow_search_used`, `full_frame_fallback`, `ratio_refine_applied`.
@@ -140,3 +140,7 @@ Owner instruction `docs/owner_instructions/2026-12-07-aamva-structured-parser-ap
   - **Deployed to Demo 2026-12-07** (rollback images `rollback/truckerp-api:pre-aamva-1207-1855`, `rollback/truckerp-nginx:pre-aamva-1207-1855`). Awaiting owner visual acceptance.
   - ~~Known limit: the Onboarding "Country" selector drives both lists.~~ Fixed 2026-12-07 (`docs/owner_instructions/2026-12-07-separate-residential-and-issuing-country.md`). Onboarding licence step: a "Licence Issuing Country" selector (existing intake key `license_issuing_country`, filled from the PDF417 IIN) controls only the licence province/state list, the class labels and the Canadian-only Conditions field. With no country it lists both countries; choosing a province sets the country. The address block has its own "Address Country" (`address_country`, from `DAJ`) controlling only the address fields. People Replace licence and the temporary licence screen now fill the issuing country from the barcode (`READ_KEYS` gained `license_issuing_country`). Admin application review shows and edits **Issuing Country** (stored `intake_payload.license_issuing_country`; the review patch accepts `license_issuing_country`). No database change. Deployed to Demo 2026-12-07 (owner instruction `2026-12-07-admin-review-issuing-country-deploy.md`).
 
+
+## 11. Mixed-method geometry sandbox — 2026-12-07, experimental only
+
+The owner requested consolidation under [docs/dl](../dl/README.md) (complete technical report, four exact Python scripts, V3 measurements and [Claude integration instructions](../dl/INTEGRATION.md)). 20/20 met the sandbox >=93% boundary-IoU criterion (mean 97.46%, min 94.74%); not a production acceptance pass. The experiment used grayscale/LAB/HSV saturation, Otsu/adaptive/Canny proposals, inside/outside contrast ranking and angular edge refinement, without fixed gamma or brightness. No current runtime change. Section 9 remains authoritative for accepted orientation, final dimensions and shared preview behavior; preserve 1544 scale and original-pixel warp. Full-frame priority and lab gates are experimental and require negative testing. Independent holdout, barcode, OCR orientation, UI and latency verification remain open. Earlier standalone sandbox handoff is superseded in the current tree, with history retained; AAMVA and other established behavior unchanged.
