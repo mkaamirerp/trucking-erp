@@ -116,6 +116,9 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     # Production omits them. They are accounted here, not excluded as a business module.
     ('POST', '/api/v1/tools/send-test-email'),
     ('POST', '/api/v1/tools/unlock'),
+    # TEMPORARY dev lab page (owner 2026-12-08): public, access code; remove with app/routers/dev_lab.py.
+    ('POST', '/api/v1/dev-lab/enter'),
+    ('POST', '/api/v1/dev-lab/upload'),
     ('POST', '/api/v1/webhooks/gmail/pubsub'),
     ('POST', '/api/v1/webhooks/microsoft-graph'),
     ('PUT', '/api/v1/admin/dispatch-numbering'),

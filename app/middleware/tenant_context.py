@@ -93,6 +93,9 @@ PUBLIC_AUTH_PATHS: Set[str] = {
 
 # Prefix for applicant (invite-link token) routes: resolve tenant but skip membership (auth is token in query)
 APPLICANT_ROUTE_PREFIX = "/api/v1/application-onboarding/applicant/"
+# TEMPORARY dev lab page (owner 2026-12-08): tenant from host, no membership; access code checked in
+# app/routers/dev_lab.py. Remove with that router.
+DEV_LAB_ROUTE_PREFIX = "/api/v1/dev-lab/"
 
 # Apex/marketing host has no tenant subdomain; session probes must still work. Tenant id comes only from the
 # signed JWT issued at login (not from client headers), same trust model as subdomain requests.
@@ -447,7 +450,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                     return (int(row.id), row.slug)
 
                 # Applicant (invite-link token) routes: resolve tenant but skip membership; auth is token in query
-                if path.startswith(APPLICANT_ROUTE_PREFIX):
+                if path.startswith(APPLICANT_ROUTE_PREFIX) or path.startswith(DEV_LAB_ROUTE_PREFIX):
                     logger.info(
                         "tenant_context tenant_resolved membership_skipped_applicant path=%s tenant_id=%s request_id=%s",
                         redact_tokens_for_log(path)[:80],
