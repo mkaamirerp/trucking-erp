@@ -27,6 +27,45 @@ figcaption{font-size:13px;color:#4b5563;margin-top:4px}
 <header><b>Dev lab results</b><span>Claude's experiment results for the owner and for review. Not part of the product.</span></header>
 <main>
 
+<section id="2026-12-08_V3_mixed_detector_integration">
+<h2>V3 mixed detector (docs/dl handoff) integrated behind the existing engine: before / after</h2>
+<div class="when">2026-12-08 · code ready, <b>not deployed</b> · files: <a href="2026-12-08_V3_mixed_detector_integration/">2026-12-08_V3_mixed_detector_integration/</a></div>
+<p><b>What was done:</b> the frozen V3 sandbox code (<a href="../dl/code/">docs/dl/code</a>) was ported unchanged into <code>app/services/applicant_dl_mixed.py</code>. It keeps the same candidate finders (grayscale, LAB A/B, HSV saturation; Otsu, Canny, adaptive), the same inside/outside surface scoring, the same parallel, V2 and V3 angular edge refinement, and the same rank. On all 30 battery images it picks the same top box as the frozen scripts. The 1544 working copy and the warp from original pixels are unchanged, and there is no brightness or gamma step.</p>
+<p><b>How it is used:</b> the existing engine runs first, exactly as before. If the box it confirms has weak edges (inside/outside contrast below 30), V3 runs. V3's box replaces the existing one only when all of these hold:</p>
+<ul>
+<li>the existing box lies at least 80% inside the V3 box, and the V3 box is at least 1.3 times larger (an inner printed panel inside the card);</li>
+<li>the V3 box passes the existing gates: ratio 1.25&ndash;1.95, corners within 20&deg; of 90&deg;, area 8&ndash;65%;</li>
+<li>its edges are at least as strong as the existing box's.</li>
+</ul>
+<p>Two parts were <b>not</b> adopted:</p>
+<ul>
+<li>The V3 full-frame priority rule. The existing full-frame fallback keeps that job.</li>
+<li>Using V3 when the existing engine finds no card. This was tried and removed: on a tight scan it accepted the face-photo block, and no battery photo showed it rescuing a real card.</li>
+</ul>
+<p><code>DL_MIXED_DETECTOR=0</code> restores the old behaviour exactly.</p>
+<table>
+<tr><th>Battery (30 images, API image, OpenCV 4.11)</th><th>Before</th><th>After</th></tr>
+<tr><td>IMG_8820 back (velvet)</td><td class="bad">printed panel, 10 % of photo</td><td class="good">whole card, 25.1 %, ratio 1.607</td></tr>
+<tr><td>IMG_6446 (Canny), IMG_8788, 9083, 9084, 9086, 0084 back, front_on_wood</td><td>correct</td><td class="good">identical box</td></tr>
+<tr><td>4 specimen photos, 2 specimen flats, NY sample back</td><td>correct</td><td class="good">identical box</td></tr>
+<tr><td>9 holdout web images (several are scans with no card edge)</td><td>mixed</td><td>identical box (no change)</td></tr>
+<tr><td>No card: blank, wood, printed form</td><td>honest failure</td><td class="good">honest failure</td></tr>
+<tr><td>No card: wall photo shaped like a licence</td><td class="bad">accepted by the existing full-frame fallback</td><td class="bad">same (pre-existing, not changed)</td></tr>
+<tr><td>IMG_8789 (MASTER expects an honest failure)</td><td class="bad">accepted, 96 % of the frame</td><td class="bad">same (pre-existing, not changed)</td></tr>
+</table>
+<p><b>Barcode:</b> the production PDF417 decoder gives the same results before and after: the specimen backs read 22 fields and the NY sample reads 24. The new IMG_8820 crop shows the whole card, but upside down because of the existing back 180&deg; rule, and it does not decode that way. Turned 180&deg;, which is what manual Rotate does on Confirm, it decodes. Before the change it could not decode at all, because the crop held only the panel.</p>
+<p><b>Orientation:</b> landscape crops stay 1000&times;631, and the portrait holdout (Texas) stays 631&times;1000 before and after. The previews already keep each image's natural shape. Manual Rotate is unchanged.</p>
+<p><b>Time</b> (full pipeline including OCR): V3 ran on 7 of 30 images and added 1.5&ndash;3.8 s there; for example, IMG_6446 went from 3.4 s to 6.6 s and IMG_8820 from 2.0 s to 5.7 s. The other 23 images took the same time as before.</p>
+<p><b>Not verified:</b> GPT's 20-photo set is not on this server, apart from IMG_8820, IMG_6446 and different copies of IMG_9084 and IMG_9086. The pictures shown here are the synthetic specimens, the synthetic negatives and the redacted IMG_8820; the private battery photos appear only on the Demo lab page.</p>
+<p>The micro-printed name line on IMG_8820 is now also blacked out, in this section and in the two sections below (images replaced).</p>
+<figure><img src="2026-12-08_V3_mixed_detector_integration/1_IMG_8820_back_redacted.jpg" alt="IMG_8820 before and after"><figcaption>IMG_8820 back: red = before (printed panel), green = after (whole card). Licence number, barcodes, serial and micro-printed name blacked out.</figcaption></figure>
+<figure><img src="2026-12-08_V3_mixed_detector_integration/spec_alex_front_photo.jpg" alt="Specimen front photo"><figcaption>Specimen front photo: unchanged. V3 on its own would cut off the blue header band; the integration keeps the existing box because its edges are strong.</figcaption></figure>
+<figure><img src="2026-12-08_V3_mixed_detector_integration/spec_alex_back_photo.jpg" alt="Specimen back photo"><figcaption>Specimen back photo: unchanged, barcode 22 fields</figcaption></figure>
+<figure><img src="2026-12-08_V3_mixed_detector_integration/ny_sample_back.jpg" alt="NY sample back"><figcaption>NY sample back: unchanged, barcode 24 fields</figcaption></figure>
+<figure><img src="2026-12-08_V3_mixed_detector_integration/neg2_printed_form_boxes.jpg" alt="Printed form, no card"><figcaption>No card (printed form with boxes): honest failure before and after</figcaption></figure>
+<figure><img src="2026-12-08_V3_mixed_detector_integration/neg1_wall_licence_shaped_frame.jpg" alt="Wall photo shaped like a licence"><figcaption>No card, but the photo is licence-shaped: the existing full-frame fallback accepts it (pre-existing false accept, unchanged)</figcaption></figure>
+</section>
+
 <section id="2026-12-08_IMG_8820_outside_edge_check">
 <h2>IMG_8820: outside-edge check (does the card continue past a confirmed edge?)</h2>
 <div class="when">2026-12-08 · experiment only, no production change · files: <a href="2026-12-08_IMG_8820_outside_edge_check/">2026-12-08_IMG_8820_outside_edge_check/</a></div>
