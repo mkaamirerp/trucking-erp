@@ -1,6 +1,6 @@
 # DL mixed-method card detector — complete sandbox report and handoff
 
-**Status: experimental evidence, not production acceptance.** 2026-12-07 (owner local time; repository UTC rolls into 12-08). Owner authorized sandbox experiments and this documentation consolidation, not a production code change or deployment. Canonical currently accepted behavior remains in [DL MASTER](../dl_parser/MASTER.md), particularly section 9. This directory supersedes the old sandbox handoff; the previous accepted portrait/orientation implementation is retained, not reverted. Read [implementation instructions](INTEGRATION.md) first when implementing. Prior package is preserved in [Git history at cec69ea2](https://github.com/mkaamirerp/trucking-erp/tree/cec69ea29bc6fe504d2c921e905052a65dcc3f2d/docs/dl_parser/sandbox_2026-12-07).
+**Status:** sections 1-6 are the sandbox report (experimental evidence). Section 7 is the production integration (V3 primary engine, built 2026-12-08, not deployed, awaiting owner review). 2026-12-07 (owner local time; repository UTC rolls into 12-08). Owner authorized sandbox experiments and this documentation consolidation, not a production code change or deployment. Canonical currently accepted behavior remains in [DL MASTER](../dl_parser/MASTER.md), particularly section 9. This directory supersedes the old sandbox handoff; the previous accepted portrait/orientation implementation is retained, not reverted. Read [implementation instructions](INTEGRATION.md) first when implementing. Prior package is preserved in [Git history at cec69ea2](https://github.com/mkaamirerp/trucking-erp/tree/cec69ea29bc6fe504d2c921e905052a65dcc3f2d/docs/dl_parser/sandbox_2026-12-07).
 
 ## 1. Side-by-side technical comparison
 
@@ -141,3 +141,22 @@ The four source files are the original sandbox artifacts, not reconstructed pseu
 ## 6. Conclusion
 
 The breakthrough was combining candidate-generation methods with inside/outside boundary scoring and independent angular refinement, not brightness or gamma. The 1544 detection foundation remains locked. Preserve all currently working production paths and portrait/landscape behavior. The next gate is independent reproduction, negative testing, visual approval, orientation and barcode regression, and measured latency, not immediate replacement or deployment.
+
+## 7. Production integration: V3 as the primary engine (BUILT 2026-12-08, NOT deployed, awaiting owner review)
+
+Owner instruction [2026-12-08-v3-complete-engine-replacement](../owner_instructions/2026-12-08-v3-complete-engine-replacement.md) replaced the restricted inner-panel use (commit 01bf51ad). Code: `app/services/applicant_dl_mixed.py` (V3), `app/services/applicant_dl_opencv.py` (`process_driver_license_image`, `geometry_engine()`).
+
+- **V3 runs on every photo, alone.** The old HSV/Canny engine is not run and cannot influence V3 candidates or selection. `DL_GEOMETRY_ENGINE=legacy` is the rollback switch: the old engine (HSV, Canny, ratio refine, full-frame fallback, narrow search) runs instead, exactly as before. The 80% enclosure, 1.3x growth and weak-edge trigger of the earlier integration are removed.
+- **Candidate chain = frozen sandbox code** (run.py `generate` incl. its full-frame proposal, `refine`, rank.py `features`, refine2/refine3 `edgefit`, `rankval`), parameters unchanged, on the 1544 working copy. No brightness or gamma change. Corners are mapped to original pixels for the warp; front OCR orientation, back dark-pixel 180, manual Rotate, PDF417 and AAMVA are unchanged; final 1000x631 or 631x1000.
+- **Selection replaced (the sandbox's weak point).** refine3's "top rankval, or the full frame whenever the photo ratio is within 0.03 of 1.586" picked face photos (Texas, Utah, Tamil Nadu samples), the white body under a header band (specimen front), printed panels, a blank licence-shaped wall and a plain orange rectangle. `select_card` walks the same ranked rows and takes the first box with card evidence:
+
+| Evidence | Rule | What it stops |
+|---|---|---|
+| Card shape | ratio 1.46-1.76, corners within 20 deg, area >= 8% | face photos (1.16-1.45), header-less body (1.85), tiny boxes |
+| Edges | wide >= 12; each side has a colour step (> 8) on >= 60% of its 10 segments; one unconfirmed side only on the photo border (more only for a box >= 90% of the photo); a box touching the border must be >= 50% of the photo | boxes reaching into background (IMG_9086, IMG_8820 outer boxes), a face photo resting on the photo border |
+| Print | >= 1% Canny edge pixels inside | blank walls, boards, plain rectangles |
+| Outer boundary | a larger card box (>= 1.2x) holding >= 90% of it, ring with print, wins (repeated) | face photo -> card, panel -> card, body -> card with header |
+| Full frame | ratio within 0.03 of 1.586 AND print in all four quarters; used only when no card box exists, or for a flat scan (box >= 80% of the photo, its ratio off 1.586 by more than the frame's + 0.05, ring with print) | ratio-only acceptance (blank licence-shaped frame, wall) |
+
+- **Battery (37 photos, full upload pipeline, same bytes, sequential on the EC2 host):** V3 right on 32, old engine right on 23; no photo worse. Mean 2.68 s old / 3.35 s V3 per photo, V3 max 5.9 s (candidates ~2.2 s, selection ~0.01 s). Every back that decoded before still decodes (specimens 22 fields, NY 24); IMG_8820 now crops the whole card and decodes (22 fields) after one manual 180 Rotate. Still wrong with both engines: Texas sample (scan cut inside the card, no card edge exists), three UI screenshots (app window = printed rectangle), IMG_8789 (expected FAIL, both crop the visible card). Per-photo table and public sheets: [docs/lab](../lab/index.html#2026-12-08_V3_primary_engine); private sheets stay on the server.
+- **Not verified:** GPT's 20 sandbox photos (Florida, California, Saskatchewan, NY wood) are not on this server; Demo browser flow; deployment.

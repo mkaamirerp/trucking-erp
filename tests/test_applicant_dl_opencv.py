@@ -63,6 +63,8 @@ def _synthetic_cool_card(height: int = 900, width: int = 1400) -> np.ndarray:
     hsv[y0:y1, x0:x1] = (90, 180, 200)
     bgr = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
     cv2.rectangle(bgr, (x0, y0), (x1, y1), (15, 15, 15), 10)
+    for k in range(6):  # printed lines: a licence carries print (V3 refuses blank card-shaped objects)
+        cv2.putText(bgr, "DL 1234-56789 CLASS AZ EXP 2030", (x0 + 40, y0 + 80 + k * 70), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (40, 40, 40), 2)
     return bgr
 
 
@@ -236,8 +238,9 @@ def test_confirmed_synthetic_card_output_is_1000x631(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(_private_img6446() is None, reason=_PRIVATE_SKIP)
-def test_private_img6446_canny_working_scale_1544() -> None:
-    """Operator battery — not a hermetic CI gate. Requires private fixture."""
+def test_private_img6446_canny_working_scale_1544(monkeypatch) -> None:
+    """Operator battery — not a hermetic CI gate. Requires private fixture. Old engine (rollback switch)."""
+    monkeypatch.setenv("DL_GEOMETRY_ENGINE", "legacy")
     src = _private_img6446()
     assert src is not None
     _work, temp_path, meta = _prepare_working_copy(src)
@@ -427,6 +430,7 @@ def _flat_card_image(w, h):
 
 
 def test_full_frame_card_is_accepted_and_the_switch_restores_original_behaviour(monkeypatch):
+    monkeypatch.setenv("DL_GEOMETRY_ENGINE", "legacy")  # old engine's full-frame fallback (rollback switch)
     from app.services import applicant_dl_opencv as m
 
     img = _flat_card_image(1800, 1129)  # ratio 1.594: the image is the card
@@ -499,6 +503,7 @@ def test_ratio_refine_leaves_a_correct_box_alone_and_the_switch_turns_it_off(mon
 
 # ---- narrow edge-search fallback + OCR orientation (owner 2026-12-07) --------------------------------------------------
 def test_narrow_search_runs_only_after_the_normal_path_fails(monkeypatch):
+    monkeypatch.setenv("DL_GEOMETRY_ENGINE", "legacy")  # old engine's narrow search (rollback switch)
     import numpy as np
     from app.services import applicant_dl_opencv as m
 

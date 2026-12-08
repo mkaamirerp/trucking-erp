@@ -1,5 +1,7 @@
 # Claude — DL mixed detector implementation instructions
 
+> **2026-12-08:** implemented as the primary engine on owner instruction [2026-12-08-v3-complete-engine-replacement](../owner_instructions/2026-12-08-v3-complete-engine-replacement.md), which overrides the "keep accepted full-frame fallback ordering" and "use the original finder as a baseline" parts of section 2: V3 runs alone, the old engine is the rollback switch (`DL_GEOMETRY_ENGINE=legacy`) and regression benchmark. Selection rules and results: [README section 7](README.md#7-production-integration-v3-as-the-primary-engine-built-2026-12-08-not-deployed-awaiting-owner-review).
+
 Read [README.md](README.md), all four frozen scripts in code/, [DL MASTER](../dl_parser/MASTER.md) and AGENTS.md / CLAUDE.md / GPTMASTER.md and relevant Onboarding/People masters. The owner requested docs handoff, not immediate runtime edits. Treat this as a proposed bounded integration plan, subject to report-first approval. No new dependency, schema, API contract, tenant/RBAC, identity, AAMVA parser, agreement, Fleet, Dispatch or payroll change. No deployment without the applicable approval. No private licence images, filenames containing personal numbers, or unredacted screenshots in Git.
 
 ## 1. Protect the existing accepted pipeline

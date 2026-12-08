@@ -71,6 +71,12 @@ def _paint_id1_card(img, x0, y0, long_px, thickness=8):
     return np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], dtype=np.float32), short_px
 
 
+@pytest.fixture(autouse=True)
+def _legacy_engine(monkeypatch):
+    """Short-side repair belongs to the old HSV/Canny engine, kept behind DL_GEOMETRY_ENGINE=legacy (rollback)."""
+    monkeypatch.setenv("DL_GEOMETRY_ENGINE", "legacy")
+
+
 def test_1_normal_confirmed_geometry_does_not_call_repair():
     img = np.full((900, 1400, 3), 36, dtype=np.uint8)
     box, _ = _paint_id1_card(img, 240, 180, 720)

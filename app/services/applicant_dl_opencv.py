@@ -1436,32 +1436,39 @@ def _failure_result(image_bgr: np.ndarray, report: dict[str, Any]) -> tuple[Proc
     return result, image_bgr.copy()
 
 
-def _mixed_best(image_bgr: np.ndarray, top: dict[str, Any], used: str) -> dict[str, Any]:
-    """Turn a mixed-detector box (working-copy coordinates) into the same 'best' shape the existing engine returns."""
+def geometry_engine() -> str:
+    """'v3' (default): V3 mixed detector alone. 'legacy': the previous HSV/Canny engine (rollback switch only)."""
+    v = os.environ.get("DL_GEOMETRY_ENGINE", "v3").strip().lower()
+    return "legacy" if v in {"legacy", "old", "hsv", "hsv_canny"} else "v3"
+
+
+def _v3_best(image_bgr: np.ndarray, top: dict[str, Any]) -> dict[str, Any]:
+    """Turn a V3 card box (working-copy coordinates) into the 'best' shape the warp and report code expect."""
     h, w = image_bgr.shape[:2]
     orientation, q_or = mixed.to_oriented(top["q"], w, h)
     angles = mixed.corner_angles(q_or)
+    full_frame = top["name"] == "full-frame"
     diagnostics = {
         "confirmed": True,
-        "mixed_detector": used,
-        "mixed_method": top["name"],
+        "v3_method": top["name"],
         "ratio": float(top["ratio"]),
         "area_percent": float(top["area"]) * 100.0,
         "corner_angles": angles,
         "max_angle_error_from_90": max(abs(a - 90.0) for a in angles),
         "edge_inliers": None,
-        "mixed_wide": float(top["wide"]),
-        "mixed_near": float(top["near"]),
+        "v3_wide": float(top["wide"]),
+        "v3_near": float(top["near"]),
+        "full_frame_fallback": full_frame,
     }
     return {
-        "score": -mixed._rankval(top),
+        "score": -float(mixed._rankval(top)),
         "orientation": orientation,
         "oriented": rotate_image(image_bgr, orientation),
         "seed_rank": 0,
         "corners": order_corners(q_or),
         "diagnostics": diagnostics,
-        "seed_mask": "mixed:" + str(top["name"]),
-        "rough_locator": "MIXED",
+        "seed_mask": "v3:" + str(top["name"]),
+        "rough_locator": "V3_FULL_FRAME" if full_frame else "V3",
         "rough_area_ratio": float(top["area"]),
         "rough_ratio": float(top["ratio"]),
         "source_frame_hits": 0,
@@ -1469,55 +1476,8 @@ def _mixed_best(image_bgr: np.ndarray, top: dict[str, Any], used: str) -> dict[s
     }
 
 
-def _mixed_inner_panel_check(image_bgr: np.ndarray, best: dict[str, Any], check: dict[str, Any]) -> Optional[dict[str, Any]]:
-    """Existing box confirmed with weak edges: replace it only if the mixed box encloses it and is a stronger card."""
-    h, w = image_bgr.shape[:2]
-    existing = mixed.from_oriented(best["corners"], best["orientation"], w, h)
-    ef = mixed.box_features(image_bgr, existing)
-    check["existing_wide"] = None if ef is None else round(ef["wide"], 2)
-    if ef is not None and ef["wide"] >= mixed.MIXED_CHECK_MAX_WIDE:
-        check["result"] = "existing_edges_strong"
-        return None
-    top, info = mixed.detect_mixed(image_bgr)
-    check.update(ran=True, **info)
-    if top is None:
-        check["result"] = "no_mixed_box"
-        return None
-    contain = mixed.containment(existing, top["q"])
-    growth = float(top["area"]) / max(abs(cv2.contourArea(mixed._order(existing))) / float(w * h), 1e-6)
-    ok, why = mixed.passes_gates(top)
-    check.update(mixed_method=top["name"], mixed_wide=round(top["wide"], 2), containment=round(contain, 3), area_growth=round(growth, 2), gates=why)
-    if not ok:
-        check["result"] = "mixed_failed_gates"
-        return None
-    if contain < mixed.MIXED_CONTAIN_MIN or growth < mixed.MIXED_AREA_GROWTH_MIN:
-        check["result"] = "not_an_inner_panel"
-        return None
-    if ef is not None and top["wide"] < ef["wide"]:
-        check["result"] = "mixed_edges_weaker"
-        return None
-    check["result"] = "replaced"
-    return _mixed_best(image_bgr, top, "inner_panel_correction")
-
-
-def process_driver_license_image(
-    image_bgr: np.ndarray,
-    debug_dir: Optional[Path] = None,
-    *,
-    apply_dark_pixel_180: bool = True,
-) -> tuple[ProcessResult, np.ndarray]:
-    """
-    Production wrapper around the exact successful sandbox processor.
-
-    Exact sandbox decision:
-      no 4 confirmed corners -> FAILED
-      4 confirmed corners    -> exact sandbox four-corner perspective warp
-
-    Rough locators (proposals only):
-      1) HSV scene seeds (unchanged)
-      2) if HSV never confirms -> Canny external-contour seeds
-    Final authority remains _confirm_all_four_corners().
-    """
+def _legacy_best(image_bgr: np.ndarray) -> tuple[Optional[dict[str, Any]], bool]:
+    """The previous HSV/Canny engine, unchanged (rollback only). Returns (best, narrow_used)."""
     hsv_normal, hsv_repaired = _search_confirmed_seed(
         image_bgr,
         _rough_card_candidates,
@@ -1560,16 +1520,6 @@ def process_driver_license_image(
             best["corners"] = refined["corners"]
             best["diagnostics"] = refined["diagnostics"]
 
-    mixed_check: dict[str, Any] = {"enabled": mixed.mixed_detector_enabled(), "ran": False, "result": None}
-    if best is not None and mixed_check["enabled"]:
-        try:
-            replaced = _mixed_inner_panel_check(image_bgr, best, mixed_check)
-        except Exception as exc:  # never let the extra check break an upload: keep the existing result
-            mixed_check["result"] = "error:" + type(exc).__name__
-            replaced = None
-        if replaced is not None:
-            best = replaced
-
     if best is None and _full_frame_fallback_enabled():
         best = _full_frame_card_candidate(image_bgr)
 
@@ -1588,15 +1538,43 @@ def process_driver_license_image(
         if n_best is not None:
             best = n_best
             narrow_used = True
+    return best, narrow_used
+
+
+def process_driver_license_image(
+    image_bgr: np.ndarray,
+    debug_dir: Optional[Path] = None,
+    *,
+    apply_dark_pixel_180: bool = True,
+) -> tuple[ProcessResult, np.ndarray]:
+    """
+    Card geometry on the 1544 working copy, then the unchanged four-corner perspective warp.
+
+      no card -> FAILED (honest failure, retry)
+      card    -> four-corner perspective warp (the caller re-warps from original pixels)
+
+    Engine (owner instruction 2026-12-08): V3 mixed detector (applicant_dl_mixed.detect_card) on every photo,
+    independent of the old engine. DL_GEOMETRY_ENGINE=legacy is the rollback switch: the previous HSV/Canny engine
+    (HSV seeds, Canny seeds, ratio refine, full-frame fallback, narrow search) runs instead, exactly as before.
+    """
+    engine = geometry_engine()
+    v3_info: dict[str, Any] = {}
+    narrow_used = False
+    if engine == "v3":
+        top, v3_info = mixed.detect_card(image_bgr)
+        best = _v3_best(image_bgr, top) if top is not None else None
+    else:
+        best, narrow_used = _legacy_best(image_bgr)
 
     if best is None:
         report = {
-            "mixed_detector_check": mixed_check,
+            "geometry_engine": engine,
+            "v3": v3_info,
             "four_edges_confirmed": False,
             "status": "FOUR_CORNERS_NOT_CONFIRMED",
             "rough_locator_used": None,
-            "hsv_locator_attempted": True,
-            "canny_locator_attempted": True,
+            "hsv_locator_attempted": engine == "legacy",
+            "canny_locator_attempted": engine == "legacy",
             "source_frame_rejected": False,
             "source_frame_margin_px": SOURCE_FRAME_MARGIN_PX,
             "preprocess_version": PREPROCESS_VERSION,
@@ -1644,7 +1622,7 @@ def process_driver_license_image(
         "closeup_mode_used": bool(
             best.get("is_closeup_seed", False)
         ),
-        "geometry_engine_version": GEOMETRY_ENGINE_VERSION,
+        "geometry_engine_version": mixed.MIXED_VERSION if engine == "v3" else GEOMETRY_ENGINE_VERSION,
         "corners_tl_tr_br_bl": corners.tolist(),
         "edge_inliers": diagnostics.get("edge_inliers"),
         "confirmed_polygon_area": (
@@ -1658,8 +1636,8 @@ def process_driver_license_image(
         "classification": "FOUR_CORNER_WARP",
         "full_frame_fallback": bool(diagnostics.get("full_frame_fallback", False)),
         "narrow_search_used": bool(narrow_used),
-        "mixed_detector_used": diagnostics.get("mixed_detector"),
-        "mixed_detector_check": mixed_check,
+        "geometry_engine": engine,
+        "v3": v3_info,
         "narrow_search_px": NARROW_SEARCH_PX if narrow_used else None,
         "ratio_refine_applied": bool(diagnostics.get("ratio_refine_applied", False)),
         "ratio_refine_original_ratio": diagnostics.get("ratio_refine_original_ratio"),

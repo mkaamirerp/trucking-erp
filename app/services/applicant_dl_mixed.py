@@ -1,51 +1,64 @@
-"""Mixed-method DL card detector (V3 handoff, docs/dl, commit a84a8024), integrated behind the existing engine.
+"""V3 mixed-method DL card detector: the primary card geometry engine (owner instruction 2026-12-08).
 
-Port of the frozen sandbox scripts docs/dl/code/{run,rank,refine2,refine3}.py. Every parameter and formula below is
-copied from them unchanged: candidate generation (grayscale, LAB A/B, HSV saturation; Otsu both polarities, Canny,
-adaptive thresholds; morphology; contours, hulls, approxPolyDP, minAreaRect), inside/outside LAB strip scoring, the
-first parallel edge refinement (+/-24 px), the V2 endpoint/angle refinement (+/-75 px samples, +/-60 px endpoints,
-step 4) and the V3 one (+/-175 px samples, +/-160 px endpoints, step 8), and the final rank
-(wide + 0.4*near + 0.15*old) * sqrt(area). No brightness or gamma change. Works on the same 1544 working copy.
+Source: the frozen sandbox scripts docs/dl/code/{run,rank,refine2,refine3}.py (handoff a84a8024). Every candidate
+parameter and formula is copied from them unchanged: candidate generation (grayscale, LAB A/B, HSV saturation; Otsu both
+polarities, Canny, adaptive thresholds; morphology; contours, hulls, approxPolyDP, minAreaRect, and the run.py
+full-frame proposal), inside/outside LAB strip features, the first parallel edge refinement (+/-24 px), the V2
+endpoint/angle refinement (+/-75 px samples, +/-60 px endpoints, step 4) and the V3 one (+/-175 px samples, +/-160 px
+endpoints, step 8), and the rank (wide + 0.4*near + 0.15*old) * sqrt(area). It runs on every photo, on the same 1544
+working copy, with no brightness or gamma change. The old HSV/Canny engine is not consulted (rollback switch only:
+DL_GEOMETRY_ENGINE=legacy in applicant_dl_opencv).
 
-What is NOT taken from the sandbox (docs/dl/INTEGRATION.md 2.3-2.4, owner instruction 2026-12-08 item 12):
-  * the V3 full-frame priority rule and the full-frame candidate itself: the existing full-frame fallback and its
-    guards stay in charge of tight scans;
-  * area-weighted ranking as an acceptance rule: a mixed box is accepted only through the existing geometry gates
-    (ratio 1.25-1.95, corners within 20 degrees of 90, area 8%-65%) plus a minimum inside/outside edge contrast.
+What replaces the sandbox's last step (refine3: "take the top-ranked box, or the full frame whenever the photo's
+ratio is within 0.03 of 1.586") is an evidence check, because on the photo battery that step picked face photos,
+the white body of a card under its header band, printed panels, blank licence-shaped frames and a plain rectangle:
 
-How it is used (applicant_dl_opencv.process_driver_license_image):
-  1. Inner-panel correction. The existing engine confirmed a box, but its four edges show weak inside/outside
-     contrast (wide < MIXED_CHECK_MAX_WIDE). The mixed detector runs; its box replaces the existing one only if the
-     existing box lies inside it (>= 80% of its area), the mixed box is clearly larger (>= 1.3x), passes the gates,
-     and its edges are at least as strong as the existing ones. This is the IMG_8820 case (printed panel confirmed
-     instead of the card). In every other case the existing result is kept exactly.
-  2. Not used when the existing engine finds no card. A 'last resort' use was tried and removed: on a tight scan it
-     accepted the face-photo block (owner battery 2026-12-08, holdout Texas and the flat-card test), and no
-     battery photo showed it rescuing a real card. Honest failure stays honest.
-Set DL_MIXED_DETECTOR=0 to restore the previous behaviour exactly.
+  A box is a CARD only if all of these hold (select_card):
+    1. card shape: ratio of mean opposite sides 1.46-1.76 (ID-1 card 1.586, about -8%/+11% for camera tilt), every
+       corner within 20 degrees of 90, at least 8% of the photo;
+    2. edges: inside/outside contrast wide >= 12 (sandbox feature), and each of the four sides is supported along
+       its length (>= 60% of its 10 segments show a colour step > 8); one side may be unconfirmed only where it runs
+       along the photo border (outside not visible), more than one only for a scan-like box covering >= 90% of the
+       photo, and a box touching the border must cover >= 50% of the photo
+       (a card cut by the frame fills the frame; a 15% face photo resting on the border is not a card);
+    3. print: >= 1% of the inside is printed detail (Canny edges), so blank boards, walls and plain rectangles fail.
+  The ranked rows are walked in the sandbox order; the first card is taken. Then the OUTER BOUNDARY rule: if another
+  card box holds >= 90% of it, is >= 1.2x larger and the ring between them carries print, the outer box is the card
+  (face photo -> whole card; printed panel -> card; white body -> card with its header band). Repeated while it holds.
+  FULL FRAME needs the photo's ratio within 0.03 of 1.586 (the sandbox priority tolerance) AND print in each of
+  its four quarters, and then is used only (a) when no card box exists at all, or (b) for a flat scan: the card box
+  already covers >= 80% of the photo, its ratio is off 1.586 by more than the frame's plus 0.05, and the margin
+  between them carries print (the white body under a header band). Ratio alone never accepts a photo.
+  Nothing passes -> no card (existing honest failure and retry).
 """
 from __future__ import annotations
 
-import os
 import time
 from typing import Any, Optional
 
 import cv2
 import numpy as np
 
-MIXED_VERSION = "2026-12-08-mixed-v3-port-1"
-MIXED_CHECK_MAX_WIDE = 30.0  # existing box with weaker edges than this is checked against the mixed detector
-MIXED_MIN_WIDE = 20.0  # a mixed box needs at least this inside/outside contrast to be used
-MIXED_CONTAIN_MIN = 0.80  # share of the existing box inside the mixed box (IMG_8820: 0.85, its ratio refine pushed one side into the velvet; next battery case 0.68)
-MIXED_AREA_GROWTH_MIN = 1.30  # mixed box must be at least this much larger than the existing box
-GATE_RATIO = (1.25, 1.95)  # existing post-validation ratio window
-GATE_MAX_ANGLE_ERROR = 20.0  # existing post-validation angle limit
-GATE_AREA = (0.08, 0.65)  # existing normal polygon area window
+MIXED_VERSION = "2026-12-08-v3-primary-1"
 DL_ASPECT_SANDBOX = 1.586  # the sandbox constant (kept as written there)
 
-
-def mixed_detector_enabled() -> bool:
-    return os.environ.get("DL_MIXED_DETECTOR", "1").strip().lower() not in {"0", "false", "no", "off"}
+# Card evidence (select_card). Measured on the 2026-12-08 battery; see docs/dl/README.md section 7.
+CARD_RATIO = (1.46, 1.76)
+CARD_MAX_ANGLE_ERROR = 20.0
+CARD_MIN_AREA = 0.08
+CARD_MIN_WIDE = 12.0
+EDGE_SEGMENT_STEP = 8.0
+EDGE_MIN_SUPPORTED = 0.6
+BORDER_COVERAGE = 0.5  # side whose outside strip is < 50% inside the photo = side on the photo border
+BORDER_MIN_AREA = 0.5
+BORDER_SCAN_AREA = 0.9  # flat scan with a thin margin: sides on the photo border cannot show an outside
+PRINT_MIN = 0.01
+OUTER_CONTAIN = 0.9
+OUTER_GROWTH = 1.2
+OUTER_RING_PRINT = 0.01
+FULL_FRAME_TOL = 0.03
+SCAN_BOX_MIN_AREA = 0.8
+SCAN_RATIO_MARGIN = 0.05
 
 
 # ---------------------------------------------------------------- frozen sandbox functions (run.py)
@@ -130,7 +143,8 @@ def _generate(a):
             z = cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, sign, bs, 5)
             z = cv2.morphologyEx(z, cv2.MORPH_CLOSE, np.ones((21, 21), np.uint8))
             add(z, f"adaptive/{bs}/{sign}")
-    # The sandbox appends a 'full-frame' candidate here. Not taken: the existing full-frame fallback owns that case.
+    if abs(max(w, h) / min(w, h) - DL_ASPECT_SANDBOX) < 0.05:  # run.py: full-frame proposal (absolute ratio difference)
+        out.append((_order([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]]), "full-frame"))
     return out, lab
 
 
@@ -291,15 +305,16 @@ def _inside(p, w, h) -> bool:
     return bool(_geom(p, w, h)) and p.min() >= -5 and p[:, 0].max() < w + 5 and p[:, 1].max() < h + 5
 
 
-def detect_mixed(image_bgr: np.ndarray) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
-    """Frozen V3 chain (rank.get -> refine2.trial -> refine3.trial) on the working image. Returns (top, info)."""
-    t0 = time.monotonic()
+def v3_candidates(image_bgr: np.ndarray) -> tuple[list[dict[str, Any]], np.ndarray]:
+    """Frozen V3 chain (rank.get -> refine2.trial -> refine3.trial) on the working image: every ranked row, best first."""
     h, w = image_bgr.shape[:2]
     cand, lab = _generate(image_bgr)
     rows: list[dict[str, Any]] = []
     for q, n in cand:  # rank.get: each candidate and its parallel refinement
         for p, m in [(q, n), (_refine_parallel(lab, q), n + " refined")]:
             if _geom(p, w, h) is None or np.min(p) < -5 or p[:, 0].max() > w + 5 or p[:, 1].max() > h + 5:
+                continue
+            if m == "full-frame refined":
                 continue
             rows.append(dict(q=p, name=m, **_features(lab, p)))
     for sample_px, endpoint_px, step in ((75, 60, 4), (175, 160, 8)):  # refine2.trial, then refine3.trial
@@ -310,17 +325,144 @@ def detect_mixed(image_bgr: np.ndarray) -> tuple[Optional[dict[str, Any]], dict[
                 new.append(dict(q=p, name=r["name"] + " angular", **_features(lab, p)))
         rows = new
     rows.sort(key=_rankval, reverse=True)
-    info = {"mixed_version": MIXED_VERSION, "mixed_candidates": len(rows), "mixed_seconds": round(time.monotonic() - t0, 3)}
-    return (rows[0] if rows else None), info
+    return rows, lab
 
 
-def box_features(image_bgr: np.ndarray, quad) -> Optional[dict[str, float]]:
-    """Sandbox inside/outside features of any box on the working image (None if the box fails the sandbox shape)."""
-    q = _order(quad)
+def _print_map(image_bgr: np.ndarray) -> np.ndarray:
+    g = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
+    return cv2.Canny(cv2.GaussianBlur(g, (3, 3), 0), 60, 160) > 0
+
+
+def _poly_mask(shape, q, shrink: float) -> np.ndarray:
+    q = _order(q)
+    c = q.mean(0)
+    q = c + (q - c) * (1.0 - shrink)
+    mk = np.zeros(shape[:2], np.uint8)
+    cv2.fillConvexPoly(mk, np.round(q).astype(np.int32), 1)
+    return mk > 0
+
+
+def _print_share(pm: np.ndarray, q, shrink: float = 0.06) -> float:
+    mk = _poly_mask(pm.shape, q, shrink)
+    return float(pm[mk].mean()) if mk.any() else 0.0
+
+
+def _ring_print(pm: np.ndarray, inner, outer) -> float:
+    ring = _poly_mask(pm.shape, outer, 0.03) & ~_poly_mask(pm.shape, inner, -0.04)
+    return float(pm[ring].mean()) if ring.sum() > 200 else 0.0
+
+
+def edge_support(lab, q) -> dict[str, np.ndarray]:
+    """Per side: share of its 10 segments with a wide inside/outside colour step (rank.features' segment step), and
+    how much of its outside strip lies inside the photo."""
+    q = _order(q)
+    z, valid = _samples(lab, q, [-44, -30, -20, -12, -6, -3, 3, 6, 12, 20, 30, 44])
+    iwide = z[:, :, 6:, :][:, :, 2:, :].mean(2)
+    owide = z[:, :, :6, :][:, :, :4, :].mean(2)
+    delta = (iwide - owide).reshape(4, 10, 10, 3).mean(2)
+    seg = np.linalg.norm(delta * np.array([0.45, 1.5, 1.5]), axis=2)
+    return {"supported": (seg > EDGE_SEGMENT_STEP).mean(1), "outside_coverage": valid[:, :, :6].mean(axis=(1, 2))}
+
+
+def card_check(r: dict[str, Any], lab: np.ndarray, pm: np.ndarray) -> str:
+    """'ok' or the first failed evidence (cheap checks first)."""
+    if r["name"] == "full-frame":
+        return "full_frame"
+    if not CARD_RATIO[0] <= r["ratio"] <= CARD_RATIO[1]:
+        return "ratio"
+    if r["area"] < CARD_MIN_AREA:
+        return "small"
+    if max(abs(a - 90.0) for a in corner_angles(r["q"])) > CARD_MAX_ANGLE_ERROR:
+        return "angle"
+    if r["wide"] < CARD_MIN_WIDE:
+        return "weak_edges"
+    es = edge_support(lab, r["q"])
+    sup = es["supported"] >= EDGE_MIN_SUPPORTED
+    border = es["outside_coverage"] < BORDER_COVERAGE
+    unconfirmed_border = int((~sup & border).sum())
+    if (~sup & ~border).any() or (unconfirmed_border > 1 and r["area"] < BORDER_SCAN_AREA):
+        return "edge_support"
+    if border.any() and r["area"] < BORDER_MIN_AREA:
+        return "small_at_border"
+    if _print_share(pm, r["q"]) < PRINT_MIN:
+        return "no_print"
+    return "ok"
+
+
+def _frame_has_print(pm: np.ndarray) -> bool:
+    h, w = pm.shape[:2]
+    quarters = [pm[:h // 2, :w // 2], pm[:h // 2, w // 2:], pm[h // 2:, :w // 2], pm[h // 2:, w // 2:]]
+    return all(float(x.mean()) >= PRINT_MIN for x in quarters)
+
+
+def select_card(rows: list[dict[str, Any]], image_bgr: np.ndarray, lab: np.ndarray) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+    """Evidence-based choice among the ranked V3 rows (best rankval first). Returns (card or None, info)."""
     h, w = image_bgr.shape[:2]
-    if _geom(q, w, h) is None:
-        return None
-    return _features(cv2.cvtColor(image_bgr, cv2.COLOR_BGR2LAB), q)
+    pm = _print_map(image_bgr)
+    cache: dict[int, str] = {}
+    rejected: dict[str, int] = {}
+
+    def check(k: int) -> str:
+        if k not in cache:
+            cache[k] = card_check(rows[k], lab, pm)
+            rejected[cache[k]] = rejected.get(cache[k], 0) + 1
+        return cache[k]
+
+    best_k = next((k for k in range(len(rows)) if check(k) == "ok"), None)
+    path: list[str] = []
+    if best_k is not None:
+        path.append("ranked")
+        for _ in range(4):
+            b = rows[best_k]
+            outer = next(
+                (
+                    k for k, y in enumerate(rows)
+                    if y["name"] != "full-frame"
+                    and y["area"] >= OUTER_GROWTH * b["area"]
+                    and containment(b["q"], y["q"]) >= OUTER_CONTAIN
+                    and check(k) == "ok"
+                    and _ring_print(pm, b["q"], y["q"]) >= OUTER_RING_PRINT
+                ),
+                None,
+            )
+            if outer is None:
+                break
+            best_k = outer
+            path.append("outer_boundary")
+    best = rows[best_k] if best_k is not None else None
+    ff = next((r for r in rows if r["name"] == "full-frame"), None)
+    frame_ratio = max(w, h) / max(1, min(w, h))
+    frame_ok = ff is not None and abs(frame_ratio - DL_ASPECT_SANDBOX) < FULL_FRAME_TOL and _frame_has_print(pm)
+    if frame_ok and best is None:
+        best = ff
+        path.append("full_frame")
+    elif (
+        frame_ok
+        and best["area"] >= SCAN_BOX_MIN_AREA
+        and abs(best["ratio"] - DL_ASPECT_SANDBOX) > abs(frame_ratio - DL_ASPECT_SANDBOX) + SCAN_RATIO_MARGIN
+        and _ring_print(pm, best["q"], ff["q"]) >= OUTER_RING_PRINT
+    ):
+        best = ff  # flat scan: the photo is the card; the box inside it is a printed band (e.g. body under the header)
+        path.append("full_frame_scan")
+    rejected.pop("ok", None)
+    return best, {"selection_path": path, "rejected": rejected}
+
+
+def detect_card(image_bgr: np.ndarray) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
+    """V3 on the working copy: frozen candidate chain, then select_card. Returns (card or None, diagnostics)."""
+    t0 = time.monotonic()
+    rows, lab = v3_candidates(image_bgr)
+    t1 = time.monotonic()
+    card, info = select_card(rows, image_bgr, lab)
+    info.update(
+        v3_version=MIXED_VERSION,
+        v3_candidates=len(rows),
+        v3_candidate_seconds=round(t1 - t0, 3),
+        v3_select_seconds=round(time.monotonic() - t1, 3),
+    )
+    if card is not None:
+        info.update(v3_method=card["name"], v3_wide=round(float(card["wide"]), 2), v3_rank=round(float(_rankval(card)), 2))
+    return card, info
 
 
 def corner_angles(q) -> list[float]:
@@ -332,21 +474,6 @@ def corner_angles(q) -> list[float]:
         c = float(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-6))
         out.append(float(np.degrees(np.arccos(np.clip(c, -1.0, 1.0)))))
     return out
-
-
-def passes_gates(top: dict[str, Any]) -> tuple[bool, str]:
-    """Existing acceptance gates applied to a mixed box. Area weighting is never an acceptance rule."""
-    ratio, area = float(top["ratio"]), float(top["area"])
-    max_err = max(abs(a - 90.0) for a in corner_angles(top["q"]))
-    if not GATE_RATIO[0] <= ratio <= GATE_RATIO[1]:
-        return False, "ratio"
-    if max_err > GATE_MAX_ANGLE_ERROR:
-        return False, "angle"
-    if not GATE_AREA[0] <= area <= GATE_AREA[1]:
-        return False, "area"
-    if float(top["wide"]) < MIXED_MIN_WIDE:
-        return False, "weak_edges"
-    return True, "ok"
 
 
 def to_oriented(q, width: int, height: int) -> tuple[str, np.ndarray]:
