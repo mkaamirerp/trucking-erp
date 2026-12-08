@@ -321,6 +321,10 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("POST", f"{_API}/people/{{person_id}}/account/reactivate", "people", "people.account", "reactivate", "admin", "admin_sensitive"),
             _bind("POST", f"{_API}/people/{{person_id}}/account/remove-workspace-access", "people", "people.account", "remove", "admin", "admin_sensitive"),
             _bind("PATCH", f"{_API}/people/{{person_id}}/account/access-level", "people", "people.access_level", "update_access_level", "admin", "admin_sensitive"),
+            # TEMPORARY dev lab page on Demo (owner instruction 2026-12-08); remove with app/routers/dev_lab.py.
+            _bind("GET", f"{_API}/dev-lab/", "admin", "tenant.admin", "access", "admin", None, "Temporary experiment page."),
+            _bind("GET", f"{_API}/dev-lab/file/{{area}}/{{rel:path}}", "admin", "tenant.admin", "access", "admin", None, "Temporary experiment page."),
+            _bind("POST", f"{_API}/dev-lab/upload", "admin", "tenant.admin", "access", "admin", None, "Temporary experiment page."),
             _bind("GET", f"{_API}/admin/broker-intake-settings", "admin", "tenant.broker_intake", "view", "admin", "admin_sensitive"),
             _bind("PATCH", f"{_API}/admin/broker-intake-settings", "admin", "tenant.broker_intake", "manage", "admin", "admin_sensitive"),
             _bind("POST", f"{_API}/trucks", "assets", "assets.trucks", "manage", "write", None),
