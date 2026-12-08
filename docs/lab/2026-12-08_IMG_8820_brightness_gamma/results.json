@@ -1,0 +1,92 @@
+[
+  {
+    "trial": "baseline",
+    "status": "FOUR_CORNERS_CONFIRMED",
+    "method": "HSV",
+    "seed_mask": "strict_cool",
+    "full_frame_fallback": false,
+    "narrow_search_used": false,
+    "ratio_refine_applied": true,
+    "ratio_before_refine": 1.3457831913698333,
+    "final_ratio": 1.5790194319827622,
+    "area_pct": 9.97,
+    "orientation": "cw90",
+    "warp_source": "original_pixels",
+    "crop_size": {
+      "width": 1000,
+      "height": 631
+    }
+  },
+  {
+    "trial": "bright_80",
+    "status": "FOUR_CORNERS_CONFIRMED",
+    "method": "HSV",
+    "seed_mask": "chromatic_cool",
+    "full_frame_fallback": false,
+    "narrow_search_used": false,
+    "ratio_refine_applied": false,
+    "ratio_before_refine": null,
+    "final_ratio": 1.5492789634133082,
+    "area_pct": 46.98,
+    "orientation": "cw90",
+    "warp_source": "original_pixels",
+    "crop_size": {
+      "width": 1000,
+      "height": 631
+    }
+  },
+  {
+    "trial": "bright_60",
+    "status": "FOUR_CORNERS_CONFIRMED",
+    "method": "HSV",
+    "seed_mask": "strict_cool",
+    "full_frame_fallback": false,
+    "narrow_search_used": false,
+    "ratio_refine_applied": true,
+    "ratio_before_refine": 1.346614677113385,
+    "final_ratio": 1.584428070209273,
+    "area_pct": 10.0,
+    "orientation": "cw90",
+    "warp_source": "original_pixels",
+    "crop_size": {
+      "width": 1000,
+      "height": 631
+    }
+  },
+  {
+    "trial": "bright_40",
+    "status": "FOUR_CORNERS_CONFIRMED",
+    "method": "HSV",
+    "seed_mask": "strict_cool",
+    "full_frame_fallback": false,
+    "narrow_search_used": false,
+    "ratio_refine_applied": true,
+    "ratio_before_refine": 1.3456101887959273,
+    "final_ratio": 1.5679404025362411,
+    "area_pct": 9.91,
+    "orientation": "cw90",
+    "warp_source": "original_pixels",
+    "crop_size": {
+      "width": 1000,
+      "height": 631
+    }
+  },
+  {
+    "trial": "gamma",
+    "status": "FOUR_CORNERS_CONFIRMED",
+    "method": "HSV",
+    "seed_mask": "legacy_cool",
+    "full_frame_fallback": false,
+    "narrow_search_used": false,
+    "ratio_refine_applied": false,
+    "ratio_before_refine": null,
+    "final_ratio": 1.6082838027502517,
+    "area_pct": 24.99,
+    "orientation": "cw90",
+    "warp_source": "original_pixels",
+    "crop_size": {
+      "width": 1000,
+      "height": 631
+    }
+  }
+]

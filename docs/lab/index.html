@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dev lab results (temporary)</title>
+<!--
+  ONE page for all lab results (owner instruction 2026-12-08-use-demo-page-and-docs-lab).
+  Update this file in place: add each new result as a new <section> at the top of <main>, files in docs/lab/<folder>/.
+  Never create a new HTML file per result. Licence numbers, barcodes and other personal data are blacked out:
+  this repository is public. Unredacted originals stay on the Demo page only (https://demo.truckerp.me/api/v1/dev-lab/).
+-->
+<style>
+body{font:15px/1.45 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1d2430}
+header{background:#1d2430;color:#fff;padding:14px 22px} header b{font-size:18px} header span{opacity:.7;margin-left:10px}
+main{max-width:1500px;margin:0 auto;padding:18px 22px}
+section{background:#fff;border:1px solid #dde1e7;border-radius:8px;padding:16px 18px;margin-bottom:18px}
+h2{margin:0 0 4px;font-size:17px} .when{color:#6b7380;font-size:13px;margin-bottom:10px}
+p{margin:6px 0}
+table{border-collapse:collapse;margin:10px 0;font-size:14px} th,td{border:1px solid #dde1e7;padding:5px 10px;text-align:left}
+th{background:#f7f8fa} td.bad{color:#b42318;font-weight:600} td.good{color:#067647;font-weight:600}
+figure{margin:12px 0 18px} figure img{max-width:100%;border:1px solid #dde1e7;border-radius:4px}
+figcaption{font-size:13px;color:#4b5563;margin-top:4px}
+</style>
+</head>
+<body>
+<header><b>Dev lab results</b><span>Claude's experiment results for the owner and for review. Not part of the product.</span></header>
+<main>
+
+<section id="2026-12-08_IMG_8820_brightness_gamma">
+<h2>IMG_8820 (application 416, licence back): brightness / gamma experiment</h2>
+<div class="when">2026-12-08 · files: <a href="2026-12-08_IMG_8820_brightness_gamma/">2026-12-08_IMG_8820_brightness_gamma/</a> · numbers: <a href="2026-12-08_IMG_8820_brightness_gamma/results.json">results.json</a></div>
+<p><b>Photo:</b> Ontario licence back, sideways on black velvet, stored source 1800×2400. The production crop was wrong: it cut only the blue/green printed panel.</p>
+<p><b>Method:</b> the OpenCV engine and all detection thresholds were unchanged. Each adjustment was applied to the existing 1544-pixel detection copy, before HSV conversion and corner detection. The confirmed corners were mapped onto the untouched original and cut with the existing perspective correction (1000×631). Gamma 2.0 means each pixel becomes (value/255)<sup>2.0</sup>, which darkens the velvet far more than the white card.</p>
+<p><b>Each image, left to right:</b> the detection working image, the four detected corners, and the actual final crop. The licence number, barcodes and serial are blacked out for this public page. The detection ran on the unredacted photo; the black boxes were added only to these pictures.</p>
+<table>
+<tr><th>Trial</th><th>Detection method (HSV mask)</th><th>Ratio</th><th>Card area</th><th>Result</th></tr>
+<tr><td>1 Baseline</td><td>HSV strict_cool</td><td>1.35 → 1.58 after refine</td><td>9.97 %</td><td class="bad">Wrong: printed panel only</td></tr>
+<tr><td>2 Brightness 80 %</td><td>HSV chromatic_cool</td><td>1.55</td><td>46.98 %</td><td class="bad">Wrong: box runs into the velvet</td></tr>
+<tr><td>3 Brightness 60 %</td><td>HSV strict_cool</td><td>1.35 → 1.58 after refine</td><td>10.00 %</td><td class="bad">Wrong: printed panel only</td></tr>
+<tr><td>4 Brightness 40 %</td><td>HSV strict_cool</td><td>1.35 → 1.57 after refine</td><td>9.91 %</td><td class="bad">Wrong: printed panel only</td></tr>
+<tr><td>5 Gamma 2.0</td><td>HSV legacy_cool</td><td>1.61</td><td>24.99 %</td><td class="good">Correct: four corners on the card edges</td></tr>
+</table>
+<p>The gamma crop comes out upside down (barcode at the top) because of the existing back-orientation rule, which this experiment did not touch. No production code was changed and nothing was saved to the application.</p>
+<figure><img src="2026-12-08_IMG_8820_brightness_gamma/1_baseline.jpg" alt="Trial 1 baseline"><figcaption>1. Baseline: wrong (printed panel)</figcaption></figure>
+<figure><img src="2026-12-08_IMG_8820_brightness_gamma/2_brightness_80.jpg" alt="Trial 2 brightness 80%"><figcaption>2. Brightness 80 %: wrong (into the velvet)</figcaption></figure>
+<figure><img src="2026-12-08_IMG_8820_brightness_gamma/3_brightness_60.jpg" alt="Trial 3 brightness 60%"><figcaption>3. Brightness 60 %: wrong (printed panel)</figcaption></figure>
+<figure><img src="2026-12-08_IMG_8820_brightness_gamma/4_brightness_40.jpg" alt="Trial 4 brightness 40%"><figcaption>4. Brightness 40 %: wrong (printed panel)</figcaption></figure>
+<figure><img src="2026-12-08_IMG_8820_brightness_gamma/5_gamma_2.0.jpg" alt="Trial 5 gamma 2.0"><figcaption>5. Gamma 2.0: correct (whole card)</figcaption></figure>
+</section>
+
+</main>
+</body>
+</html>
