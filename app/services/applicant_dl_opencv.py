@@ -23,6 +23,8 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
+from app.services import applicant_dl_mixed as mixed
+
 PREPROCESS_VERSION = "2026-08-29-hsv-canny-rough-v1"
 GEOMETRY_ENGINE_VERSION = "2026-08-28-sandbox-exact"
 SANDBOX_BASE_SHA256 = "ac008e5b3583dee103d975fd08c61dacc2076a768ed10fa39ab737ff2c097d8a"
@@ -1434,6 +1436,70 @@ def _failure_result(image_bgr: np.ndarray, report: dict[str, Any]) -> tuple[Proc
     return result, image_bgr.copy()
 
 
+def _mixed_best(image_bgr: np.ndarray, top: dict[str, Any], used: str) -> dict[str, Any]:
+    """Turn a mixed-detector box (working-copy coordinates) into the same 'best' shape the existing engine returns."""
+    h, w = image_bgr.shape[:2]
+    orientation, q_or = mixed.to_oriented(top["q"], w, h)
+    angles = mixed.corner_angles(q_or)
+    diagnostics = {
+        "confirmed": True,
+        "mixed_detector": used,
+        "mixed_method": top["name"],
+        "ratio": float(top["ratio"]),
+        "area_percent": float(top["area"]) * 100.0,
+        "corner_angles": angles,
+        "max_angle_error_from_90": max(abs(a - 90.0) for a in angles),
+        "edge_inliers": None,
+        "mixed_wide": float(top["wide"]),
+        "mixed_near": float(top["near"]),
+    }
+    return {
+        "score": -mixed._rankval(top),
+        "orientation": orientation,
+        "oriented": rotate_image(image_bgr, orientation),
+        "seed_rank": 0,
+        "corners": order_corners(q_or),
+        "diagnostics": diagnostics,
+        "seed_mask": "mixed:" + str(top["name"]),
+        "rough_locator": "MIXED",
+        "rough_area_ratio": float(top["area"]),
+        "rough_ratio": float(top["ratio"]),
+        "source_frame_hits": 0,
+        "edge_repair_applied": False,
+    }
+
+
+def _mixed_inner_panel_check(image_bgr: np.ndarray, best: dict[str, Any], check: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """Existing box confirmed with weak edges: replace it only if the mixed box encloses it and is a stronger card."""
+    h, w = image_bgr.shape[:2]
+    existing = mixed.from_oriented(best["corners"], best["orientation"], w, h)
+    ef = mixed.box_features(image_bgr, existing)
+    check["existing_wide"] = None if ef is None else round(ef["wide"], 2)
+    if ef is not None and ef["wide"] >= mixed.MIXED_CHECK_MAX_WIDE:
+        check["result"] = "existing_edges_strong"
+        return None
+    top, info = mixed.detect_mixed(image_bgr)
+    check.update(ran=True, **info)
+    if top is None:
+        check["result"] = "no_mixed_box"
+        return None
+    contain = mixed.containment(existing, top["q"])
+    growth = float(top["area"]) / max(abs(cv2.contourArea(mixed._order(existing))) / float(w * h), 1e-6)
+    ok, why = mixed.passes_gates(top)
+    check.update(mixed_method=top["name"], mixed_wide=round(top["wide"], 2), containment=round(contain, 3), area_growth=round(growth, 2), gates=why)
+    if not ok:
+        check["result"] = "mixed_failed_gates"
+        return None
+    if contain < mixed.MIXED_CONTAIN_MIN or growth < mixed.MIXED_AREA_GROWTH_MIN:
+        check["result"] = "not_an_inner_panel"
+        return None
+    if ef is not None and top["wide"] < ef["wide"]:
+        check["result"] = "mixed_edges_weaker"
+        return None
+    check["result"] = "replaced"
+    return _mixed_best(image_bgr, top, "inner_panel_correction")
+
+
 def process_driver_license_image(
     image_bgr: np.ndarray,
     debug_dir: Optional[Path] = None,
@@ -1494,6 +1560,16 @@ def process_driver_license_image(
             best["corners"] = refined["corners"]
             best["diagnostics"] = refined["diagnostics"]
 
+    mixed_check: dict[str, Any] = {"enabled": mixed.mixed_detector_enabled(), "ran": False, "result": None}
+    if best is not None and mixed_check["enabled"]:
+        try:
+            replaced = _mixed_inner_panel_check(image_bgr, best, mixed_check)
+        except Exception as exc:  # never let the extra check break an upload: keep the existing result
+            mixed_check["result"] = "error:" + type(exc).__name__
+            replaced = None
+        if replaced is not None:
+            best = replaced
+
     if best is None and _full_frame_fallback_enabled():
         best = _full_frame_card_candidate(image_bgr)
 
@@ -1515,6 +1591,7 @@ def process_driver_license_image(
 
     if best is None:
         report = {
+            "mixed_detector_check": mixed_check,
             "four_edges_confirmed": False,
             "status": "FOUR_CORNERS_NOT_CONFIRMED",
             "rough_locator_used": None,
@@ -1581,6 +1658,8 @@ def process_driver_license_image(
         "classification": "FOUR_CORNER_WARP",
         "full_frame_fallback": bool(diagnostics.get("full_frame_fallback", False)),
         "narrow_search_used": bool(narrow_used),
+        "mixed_detector_used": diagnostics.get("mixed_detector"),
+        "mixed_detector_check": mixed_check,
         "narrow_search_px": NARROW_SEARCH_PX if narrow_used else None,
         "ratio_refine_applied": bool(diagnostics.get("ratio_refine_applied", False)),
         "ratio_refine_original_ratio": diagnostics.get("ratio_refine_original_ratio"),
