@@ -30,16 +30,23 @@ the white body of a card under its header band, printed panels, blank licence-sh
   already covers >= 80% of the photo, its ratio is off 1.586 by more than the frame's plus 0.05, and the margin
   between them carries print (the white body under a header band). Ratio alone never accepts a photo.
   Nothing passes -> no card (existing honest failure and retry).
+
+CARD-RATIO EDGE SEARCH (owner instruction 2026-12-09, refine_to_card_ratio): a chosen box more than 3.5% off 1.586 has
+usually stopped on strong print (the barcode of a licence back) because the real card edge against a light background is
+faint. Search outward, on the pair of sides that is too close together, for a faint but continuous edge. The box moves
+only when such an edge exists and brings the ratio back within 4%; it is never stretched by arithmetic alone.
+DL_RATIO_REFINE=0 turns it off.
 """
 from __future__ import annotations
 
+import os
 import time
 from typing import Any, Optional
 
 import cv2
 import numpy as np
 
-MIXED_VERSION = "2026-12-08-v3-primary-1"
+MIXED_VERSION = "2026-12-09-v3-primary-2"
 DL_ASPECT_SANDBOX = 1.586  # the sandbox constant (kept as written there)
 
 # Card evidence (select_card). Measured on the 2026-12-08 battery; see docs/dl/README.md section 7.
@@ -59,6 +66,13 @@ OUTER_RING_PRINT = 0.01
 FULL_FRAME_TOL = 0.03
 SCAN_BOX_MIN_AREA = 0.8
 SCAN_RATIO_MARGIN = 0.05
+
+# Card-ratio edge search (refine_to_card_ratio).
+REFINE_TRIGGER = 0.035  # ratio error that starts the search (same as the old engine)
+REFINE_ACCEPT = 0.04  # the moved box must be this close to 1.586
+REFINE_REACH = (0.5, 1.6)  # search window outward, as multiples of the missing length
+REFINE_MIN_STEP = 4.0  # median LAB step of the faint edge
+REFINE_MIN_CONTINUITY = 0.75  # share of the side showing the step, all in the same colour direction
 
 
 # ---------------------------------------------------------------- frozen sandbox functions (run.py)
@@ -448,12 +462,98 @@ def select_card(rows: list[dict[str, Any]], image_bgr: np.ndarray, lab: np.ndarr
     return best, {"selection_path": path, "rejected": rejected}
 
 
+def _outer_edge(lab: np.ndarray, a, b, outward, deficit: float) -> Optional[tuple[float, np.ndarray, np.ndarray]]:
+    """Best continuous edge outside side a-b: (score, new a, new b), or None. Each end moves on its own (tilt)."""
+    h, w = lab.shape[:2]
+    t = np.linspace(0.08, 0.92, 80)
+    p = a + t[:, None] * (b - a)
+    reach = np.arange(max(6, int(REFINE_REACH[0] * deficit)), int(REFINE_REACH[1] * deficit) + 1, 2, dtype=np.float32)
+    if not len(reach):
+        return None
+    x = p[:, None, :] + reach[None, :, None] * outward
+    # Signed colour step at two widths: a card edge shows at both, a thin line or shadow streak does not.
+    steps = [_remap(lab, x - k * outward) - _remap(lab, x + k * outward) for k in (3, 9)]
+    seen = (x[..., 0] >= 0) & (x[..., 0] <= w - 1) & (x[..., 1] >= 0) & (x[..., 1] <= h - 1)
+    best = None
+    tilt = max(4, int(0.25 * deficit))
+    for i, da in enumerate(reach):
+        for j, db in enumerate(reach):
+            if abs(float(da - db)) > tilt:
+                continue
+            idx = np.clip(np.rint((da + (db - da) * t - reach[0]) / 2).astype(int), 0, len(reach) - 1)
+            rows = np.arange(len(t))
+            if seen[rows, idx].mean() < 0.9:
+                continue
+            near, wide = steps[0][rows, idx], steps[1][rows, idx]
+            direction = np.median(near, axis=0)
+            size = float(np.linalg.norm(direction))
+            if size < REFINE_MIN_STEP:
+                continue
+            u = direction / size
+            continuity = float(np.mean((near @ u > REFINE_MIN_STEP / 2) & (wide @ u > REFINE_MIN_STEP / 2)))
+            if continuity < REFINE_MIN_CONTINUITY:
+                continue
+            off = abs((float(da) + float(db)) / 2 - deficit) / deficit
+            score = continuity * min(size, 30.0) * (1.0 - 0.5 * min(off, 1.0))
+            if best is None or score > best[0]:
+                best = (score, a + da * outward, b + db * outward)
+    return best
+
+
+def refine_to_card_ratio(lab: np.ndarray, q) -> Optional[dict[str, Any]]:
+    """For a box whose ratio is off the card's: move one side out to a real faint edge. None = keep the box."""
+    q = _order(q)
+    lengths = np.linalg.norm(np.roll(q, -1, axis=0) - q, axis=1)
+    pair = (lengths[0] + lengths[2]) / 2, (lengths[1] + lengths[3]) / 2
+    long_len, short_len = max(pair), max(1.0, min(pair))
+    ratio = long_len / short_len
+    err = abs(ratio - DL_ASPECT_SANDBOX) / DL_ASPECT_SANDBOX
+    if err <= REFINE_TRIGGER:
+        return None
+    long_first = pair[0] >= pair[1]  # sides 0 and 2 are the long ones
+    if ratio > DL_ASPECT_SANDBOX:  # short dimension missing: one of the LONG sides has to move out
+        deficit, sides = long_len / DL_ASPECT_SANDBOX - short_len, (0, 2) if long_first else (1, 3)
+    else:
+        deficit, sides = short_len * DL_ASPECT_SANDBOX - long_len, (1, 3) if long_first else (0, 2)
+    cen = q.mean(0)
+    best = None
+    for i in sides:
+        j = (i + 1) % 4
+        a, b = q[i], q[j]
+        v = b - a
+        n = np.array([-v[1], v[0]], np.float32) / np.linalg.norm(v)
+        if np.dot(n, (a + b) / 2 - cen) < 0:
+            n = -n
+        found = _outer_edge(lab, a, b, n, float(deficit))
+        if found is None:
+            continue
+        score, a2, b2 = found
+        # The two neighbouring sides keep their lines and are extended to meet the new edge.
+        lines = [(q[k], q[(k + 1) % 4] - q[k]) for k in range(4)]
+        lines[i] = (a2, b2 - a2)
+        new = _intersect_lines(lines, q)
+        ls = np.linalg.norm(np.roll(new, -1, axis=0) - new, axis=1)
+        m = (ls[0] + ls[2]) / 2, (ls[1] + ls[3]) / 2
+        new_ratio = float(max(m) / max(1.0, min(m)))
+        if abs(new_ratio - DL_ASPECT_SANDBOX) / DL_ASPECT_SANDBOX > REFINE_ACCEPT:
+            continue
+        if best is None or score > best["score"]:
+            best = {"q": new, "ratio": new_ratio, "score": score, "original_ratio": float(ratio)}
+    return best
+
+
 def detect_card(image_bgr: np.ndarray) -> tuple[Optional[dict[str, Any]], dict[str, Any]]:
     """V3 on the working copy: frozen candidate chain, then select_card. Returns (card or None, diagnostics)."""
     t0 = time.monotonic()
     rows, lab = v3_candidates(image_bgr)
     t1 = time.monotonic()
     card, info = select_card(rows, image_bgr, lab)
+    if card is not None and card["name"] != "full-frame" and os.environ.get("DL_RATIO_REFINE", "1") != "0":
+        moved = refine_to_card_ratio(lab, card["q"])
+        if moved is not None:
+            h, w = image_bgr.shape[:2]
+            card = {**card, "q": moved["q"], "ratio": moved["ratio"], "area": float(cv2.contourArea(moved["q"]) / (w * h))}
+            info.update(v3_ratio_refine_applied=True, v3_ratio_refine_original_ratio=round(moved["original_ratio"], 4))
     info.update(
         v3_version=MIXED_VERSION,
         v3_candidates=len(rows),

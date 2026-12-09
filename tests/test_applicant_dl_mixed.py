@@ -133,6 +133,39 @@ def test_rollback_switch_runs_the_old_engine_only(monkeypatch):
     assert mixed.polygon_iou(a, b) > 0.95  # same card; corners are in each engine's own rotated frame
 
 
+def _back_on_light_background() -> tuple[np.ndarray, np.ndarray]:
+    """Licence back 800x504 on a light desk, white margin under the barcode. Returns (photo, box stopped at the barcode)."""
+    rng = np.random.default_rng(11)
+    p = np.full((900, 1200, 3), 218, np.float32)
+    p[200:704, 200:1000] = 238
+    for x in range(230, 970, 9):
+        p[560:668, x:x + 5] = 20  # barcode ending 36 px above the card's bottom edge
+    p = (p + rng.normal(0, 1.5, p.shape)).clip(0, 255).astype(np.uint8)
+    return p, np.float32([[200, 200], [999, 200], [999, 668], [200, 668]])
+
+
+def test_ratio_refine_finds_the_faint_bottom_edge_below_the_barcode():
+    img, short_box = _back_on_light_background()
+    moved = mixed.refine_to_card_ratio(cv2.cvtColor(img, cv2.COLOR_BGR2LAB), short_box)
+    assert moved is not None
+    assert abs(float(moved["q"][:, 1].max()) - 704) <= 4
+    assert abs(float(moved["q"][:, 1].min()) - 200) <= 1  # the good top edge does not move
+    assert abs(moved["ratio"] - mixed.DL_ASPECT_SANDBOX) < 0.03
+
+
+def test_ratio_refine_never_stretches_without_a_real_edge():
+    img, short_box = _back_on_light_background()
+    img[668:, :] = 238  # nothing below: no edge to find
+    img[:200, :] = 238
+    assert mixed.refine_to_card_ratio(cv2.cvtColor(img, cv2.COLOR_BGR2LAB), short_box) is None
+
+
+def test_ratio_refine_leaves_a_card_shaped_box_alone():
+    img, _ = _back_on_light_background()
+    good = np.float32([[200, 200], [999, 200], [999, 703], [200, 703]])
+    assert mixed.refine_to_card_ratio(cv2.cvtColor(img, cv2.COLOR_BGR2LAB), good) is None
+
+
 def test_card_check_rejects_bad_shapes():
     img = np.full((800, 1200, 3), 200, np.uint8)
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
