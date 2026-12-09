@@ -48,6 +48,7 @@ from app.routers.trailers import router as trailers_router
 from app.routers.dashboard import router as dashboard_router
 from app.routers.dev_tools import router as dev_tools_router
 from app.routers.dev_tools_db import router as dev_tools_db_router
+from app.tools.dev_tools_auth import tools_configured
 from app.routers.rbac_admin import router as rbac_admin_router
 from app.routers.tenant_admin import router as tenant_admin_router
 from app.routers.dispatch_numbering_admin import router as dispatch_numbering_admin_router
@@ -194,8 +195,9 @@ app.include_router(dispatch_router, prefix="/api/v1")
 app.include_router(trucks_router, prefix="/api/v1")
 app.include_router(trailers_router, prefix="/api/v1")
 app.include_router(dashboard_router, prefix="/api/v1")
-# Dev-only: password + cookie auth; no tenant RBAC. Omitted in production/staging (routes do not exist → 404).
-if settings.allows_tenant_resolution_shortcuts():
+# Password + cookie auth; no tenant RBAC. In production/staging mounted only when a private tools password is set on the
+# server, and then limited to the Demo company (app/routers/dev_tools*.py).
+if settings.allows_tenant_resolution_shortcuts() or tools_configured():
     app.include_router(dev_tools_router)
     app.include_router(dev_tools_db_router)
 app.include_router(tenant_admin_router)

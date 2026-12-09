@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
+from app.tools.dev_tools_auth import tools_configured
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
@@ -66,14 +67,10 @@ def tenant_middleware_allow_paths() -> Set[str]:
     Settings.allows_tenant_resolution_shortcuts() is true, matching main.py mounting of dev_tools routers.
     """
     paths = set(DEFAULT_ALLOW_PATHS)
+    if settings.allows_tenant_resolution_shortcuts() or tools_configured():
+        paths.update({"/api/v1/tools/unlock", "/api/v1/tools/ping"})
     if settings.allows_tenant_resolution_shortcuts():
-        paths.update(
-            {
-                "/api/v1/tools/unlock",
-                "/api/v1/tools/ping",
-                "/api/v1/tools/send-test-email",
-            }
-        )
+        paths.add("/api/v1/tools/send-test-email")
     return paths
 
 REQUEST_ID_HEADER = "X-Request-ID"

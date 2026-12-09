@@ -7,12 +7,28 @@ from fastapi import APIRouter, Request, HTTPException, Depends
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.tools.dev_tools_auth import require_tools_unlocked
 from app.deps.tenant_db import get_tenant_db_for_tools
 
 TABLE_NAME_RE = re.compile(r"^[a-z_][a-z0-9_]*$")
 
-router = APIRouter(prefix="/api/v1/tools/db", tags=["Dev Tools DB"])
+# Never shown: credentials, tokens, tax and bank details.
+SENSITIVE_COLUMN_RE = re.compile(
+    r"password|hash|token|secret|otp|salt|credential_ref|encrypted|cipher|tax_id|(^|_)(sin|ssn)(_|$)|"
+    r"bank|transit|institution|routing|iban|account_number|card_number"
+)
+
+
+def _demo_only(request: Request) -> None:
+    """Outside development, only the Demo company can be viewed."""
+    if settings.allows_tenant_resolution_shortcuts():
+        return
+    if getattr(request.state, "tenant_slug", None) != "demo":
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
+router = APIRouter(prefix="/api/v1/tools/db", tags=["Dev Tools DB"], dependencies=[Depends(_demo_only)])
 
 
 def _validate_table(table: str) -> None:
@@ -92,7 +108,9 @@ async def list_tables(
 def _row_to_json_safe(row: dict) -> dict:
     out = {}
     for k, v in row.items():
-        if v is None or isinstance(v, (bool, int, float, str)):
+        if v is not None and SENSITIVE_COLUMN_RE.search(k.lower()):
+            out[k] = "(hidden)"
+        elif v is None or isinstance(v, (bool, int, float, str)):
             out[k] = v
         elif hasattr(v, "isoformat"):
             out[k] = v.isoformat()
