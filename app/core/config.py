@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     app_name: str = "Trucking ERP API"
     environment: str = "production"
 
-    # Opt-in: JWT-without-subdomain resolution, TOOLS_DEFAULT_*, tools routes, TEST_BYPASS_AUTH.
+    # Opt-in: JWT-without-subdomain resolution, TEST_BYPASS_AUTH.
     # Must also set ENVIRONMENT to a value in TENANT_RESOLUTION_SHORTCUT_SAFE_ENVIRONMENTS.
     allow_tenant_resolution_shortcuts: bool = False
 
@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     def allows_tenant_resolution_shortcuts(self) -> bool:
         """
         Explicit allow flag AND environment allowlist only. Never implicit “not prod”.
-        Used for: /api/v1/tools routes, JWT tenant without host slug, TOOLS_DEFAULT_TENANT_*,
+        Used for: JWT tenant without host slug,
         and TEST_BYPASS_AUTH (middleware) together with startup checks.
         """
         if not self.allow_tenant_resolution_shortcuts:

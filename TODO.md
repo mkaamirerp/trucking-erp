@@ -511,10 +511,8 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ---
 
-## Security — dev DB inspector password (found 2026-11-16, URGENT)
+## CI config guard
 
-- [x] **Check EC2 (done 2026-12-09):** not exposed. Demo runs `ENVIRONMENT=production` with the shortcuts flag off; no `/api/v1/tools` routes are mounted.
-- [x] **Default password and secret removed (2026-12-09, owner approved):** tools stay locked unless both `TOOLS_DEV_PASSWORD` and `TOOLS_DEV_SECRET` are set. The old values remain in public git history: never reuse them.
 - [ ] **CI:** `.github/workflows/config_guard.yml` accepts an update to `docs/CONFIG_CHANGE_APPROVAL.md` as config-change approval — that file does not exist (deleted). Remove that option; keep PR title / commit message `CONFIG-CHANGE:`.
 
 ---

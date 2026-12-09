@@ -114,8 +114,6 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('POST', '/api/v1/trips/{trip_id}/loads/{load_id}/stops/{stop_id}/unloading-started'),
     # Dev-tools writes exist only while tenant-resolution shortcuts mount those routers.
     # Production omits them. They are accounted here, not excluded as a business module.
-    ('POST', '/api/v1/tools/send-test-email'),
-    ('POST', '/api/v1/tools/unlock'),
     # TEMPORARY dev lab page (owner 2026-12-08): public, access code; remove with app/routers/dev_lab.py.
     ('POST', '/api/v1/dev-lab/enter'),
     ('POST', '/api/v1/dev-lab/upload'),
@@ -188,11 +186,6 @@ _ACCOUNTED_UNMAPPED_OTHER = frozenset((
     ('GET', '/api/v1/terminals'),
     ('GET', '/api/v1/terminals/{terminal_id}'),
     # Same shortcut-only dev-tools reads. Not a coverage exclusion.
-    ('GET', '/api/v1/tools/db/count'),
-    ('GET', '/api/v1/tools/db/describe'),
-    ('GET', '/api/v1/tools/db/sample'),
-    ('GET', '/api/v1/tools/db/tables'),
-    ('GET', '/api/v1/tools/ping'),
     ('GET', '/api/v1/webhooks/microsoft-graph'),
 ))
 

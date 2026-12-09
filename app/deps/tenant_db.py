@@ -118,35 +118,3 @@ async def get_tenant_db(request: Request) -> AsyncGenerator[AsyncSession, None]:
 
     async with SessionLocal() as tenant_db:
         yield tenant_db
-
-
-async def get_tenant_db_for_tools(request: Request) -> AsyncGenerator[AsyncSession, None]:
-    """
-    Same as get_tenant_db but only requires tenant to exist and have db_name.
-    Used by DB Inspector so you can view a tenant DB even if status != ACTIVE or db_status != READY.
-    """
-    tenant_id = getattr(request.state, "tenant_id", None)
-    if tenant_id is None:
-        raise HTTPException(status_code=400, detail="Tenant context missing")
-
-    async with AsyncSessionLocal() as platform_db:
-        tenant = await platform_db.scalar(
-            select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)).limit(1)
-        )
-
-    if not tenant:
-        raise HTTPException(status_code=403, detail="Tenant not found")
-
-    if not tenant.db_name:
-        raise HTTPException(status_code=403, detail="Tenant DB not provisioned")
-
-    tenant_url = _tenant_url_for_db_name(tenant.db_name)
-    if "localhost" in tenant_url or "127.0.0.1" in tenant_url:
-        raise RuntimeError(f"Tenant DB URL resolved to localhost: {tenant_url}")
-
-    engine = _get_or_create_tenant_engine(tenant_url)
-
-    SessionLocal = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-
-    async with SessionLocal() as tenant_db:
-        yield tenant_db

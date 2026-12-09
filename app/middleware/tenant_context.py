@@ -12,7 +12,6 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 
-from app.tools.dev_tools_auth import tools_configured
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
@@ -56,22 +55,12 @@ DEFAULT_ALLOW_PATHS: Set[str] = {
     "/api/v1/webhooks/microsoft-graph",
     "/api/v1/auth/logout",  # no tenant/token needed; just clear cookies
     "/api/v1/auth/signup/plan-options",
-    # /api/v1/tools/*: see tenant_middleware_allow_paths() — only in dev-like envs when routers are mounted
-    # /api/v1/tools/db/* intentionally not allowed — requires tenant context
 }
 
 
 def tenant_middleware_allow_paths() -> Set[str]:
-    """
-    Paths that skip tenant resolution. Dev-only /api/v1/tools/* (no tenant) is allowlisted only when
-    Settings.allows_tenant_resolution_shortcuts() is true, matching main.py mounting of dev_tools routers.
-    """
-    paths = set(DEFAULT_ALLOW_PATHS)
-    if settings.allows_tenant_resolution_shortcuts() or tools_configured():
-        paths.update({"/api/v1/tools/unlock", "/api/v1/tools/ping"})
-    if settings.allows_tenant_resolution_shortcuts():
-        paths.add("/api/v1/tools/send-test-email")
-    return paths
+    """Paths that skip tenant resolution."""
+    return set(DEFAULT_ALLOW_PATHS)
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
@@ -387,25 +376,10 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 elif settings.allows_tenant_resolution_shortcuts() and jwt_tenant_id is not None:
                     tenant_id_from_request = int(jwt_tenant_id)
                 else:
-                    default_tid = os.environ.get("TOOLS_DEFAULT_TENANT_ID")
-                    default_slug = os.environ.get("TOOLS_DEFAULT_TENANT_SLUG")
-                    if (
-                        settings.allows_tenant_resolution_shortcuts()
-                        and path.startswith("/api/v1/tools/db/")
-                        and (default_tid or default_slug)
-                    ):
-                        if default_tid:
-                            try:
-                                tenant_id_from_request = int(default_tid)
-                            except ValueError:
-                                tenant_id_from_request = None
-                        if tenant_id_from_request is None and default_slug:
-                            tenant_slug_from_request = default_slug.strip()
-                    if tenant_id_from_request is None and tenant_slug_from_request is None:
-                        raise HTTPException(
-                            status_code=status.HTTP_400_BAD_REQUEST,
-                            detail="Tenant context required: open the app from your workspace subdomain (e.g. https://demo.truckerp.me).",
-                        )
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Tenant context required: open the app from your workspace subdomain (e.g. https://demo.truckerp.me).",
+                    )
 
         # Lookup in platform tenant registry and enforce membership gate
         try:
@@ -424,10 +398,6 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 if not row:
                     detail = "Tenant not found in registry (check workspace subdomain or provisioning)."
                     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
-
-                # Dev tools DB: only require tenant to exist; skip ACTIVE/READY and membership
-                if path.startswith("/api/v1/tools/db/"):
-                    return (int(row.id), row.slug)
 
                 if row.status != "ACTIVE" or row.db_status != "READY":
                     raise HTTPException(

@@ -2,7 +2,7 @@
 
 **Branch:** `people-slice-1`  
 **Status:** OPEN / VERIFY / DESIGN — documentation only; **not** implementation approval  
-**Related:** [Assessment](RBAC_ASSESSMENT_CLAUDE_REVIEW_2026-11-19.md) · [Route classification](ROUTE_CLASSIFICATION_REPORT_2026-11-19.md) · [MASTER](MASTER.md) · [Existing issue register](CASBIN_ISSUE_REGISTER.md) · [Dev tools](DEV_TOOLS_ACCESS_NOTE.md)
+**Related:** [Assessment](RBAC_ASSESSMENT_CLAUDE_REVIEW_2026-11-19.md) · [Route classification](ROUTE_CLASSIFICATION_REPORT_2026-11-19.md) · [MASTER](MASTER.md) · [Existing issue register](CASBIN_ISSUE_REGISTER.md)
 
 > This TODO supplements—not replaces—the existing `CASBIN_ISSUE_REGISTER.md`, which remains the issue source of truth. Match these tasks to existing issue IDs and update that register **in place** in a later owner-approved reconciliation. No remediation, activation, deployment, migration or operational testing is authorized by creating this list.
 
@@ -16,7 +16,7 @@
 - [ ] **RBAC-NEW-06 | SECURITY / VERIFY:** Verify operational authorization and record/field safeguards for every sensitive read, list, export, search, report, PDF and download. Include payroll/compensation and customer/carrier rates. Define who may view own People records. Track related SEC- and PERM- issues.
 - [ ] **RBAC-NEW-07 | BEHAVIOR / CONFLICT:** Resolve contradiction: November 19 report calls `DELETE /loads/{id}` a hard delete while existing issue register `DEFER-01` says physical deletion unconditionally raises `LOAD_PHYSICAL_DELETE_TEMPORARILY_DISABLED`. Inspect current handler/service path before labelling a current deletion vulnerability; use only owner-approved safe tests.
 - [ ] **RBAC-NEW-08 | SAFETY / VERIFY:** Establish a non-destructive full-route shadow comparison approach and cutover test plan; retain legacy checks until expressly approved; verify switch state per environment read-only. Do **not** switch enforcement ON or create test business transactions without approval.
-- [ ] **RBAC-NEW-09 | SECURITY / VERIFY:** Preserve explicit separation of tenant public/auth, self-service, applicant-token, platform-session, verified webhooks and dev tools. Confirm developer diagnostics are excluded from production and subject to Admin/System-only security design in permitted environments; link `DEV_TOOLS_ACCESS_NOTE.md`.
+- [ ] **RBAC-NEW-09 | SECURITY / VERIFY:** Preserve explicit separation of tenant public/auth, self-service, applicant-token, platform-session, verified webhooks.
 
 ## P1 — Authorization model before UI or backend changes
 

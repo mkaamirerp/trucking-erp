@@ -24,7 +24,6 @@ DENIED_PREFIXES = (
     "/api/v1/email-threads",
     "/api/v1/load-workspace-drafts",
     "/api/v1/terminals",
-    "/api/v1/tools/",
     "/api/v1/platform/",
     "/api/v1/person-phones",
 )

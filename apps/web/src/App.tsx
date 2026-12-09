@@ -30,7 +30,6 @@ import PeopleWorkspacePage from "./pages/PeopleWorkspacePage";
 import OnboardingApplicantPage from "./pages/OnboardingApplicantPage";
 import PeopleDocumentUploadPage from "./pages/PeopleDocumentUploadPage";
 const DlCapturePage = lazy(() => import("./pages/DlCapturePage"));
-import ToolsDiagnosticsPage from "./pages/ToolsDiagnosticsPage";
 import AdminLayout from "./components/AdminLayout";
 import AdminCompanyProfilePage from "./pages/AdminCompanyProfilePage";
 import AccessPoliciesPage from "./pages/AccessPoliciesPage";
@@ -434,7 +433,6 @@ function App() {
         <Route path="onboarding" element={<AdminPlaceholderPage title="Onboarding Settings" description="Onboarding workflow and invite defaults." />} />
         <Route path="documents" element={<AdminPlaceholderPage title="Document Rules" description="Required documents and expiry rules." />} />
       </Route>
-      <Route path="/tools/diagnostics" element={<ToolsDiagnosticsPage />} />
       <Route
         path="/platform"
         element={

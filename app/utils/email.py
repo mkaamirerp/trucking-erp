@@ -253,19 +253,6 @@ async def send_onboarding_document_request_email(*, to: str, subject: str, body:
     await send_email(to=to, subject=subject.strip()[:500], body=body)
 
 
-async def send_test_email(to: Optional[str] = None, subject: Optional[str] = None, body: Optional[str] = None) -> None:
-    _config.validate_basic()
-
-    recipient = to or _config.from_address
-    if not recipient:
-        raise RuntimeError("No recipient for test email and SMTP_FROM_ADDRESS is unset")
-
-    subject = subject or "TruckERP SMTP connectivity test"
-    body = body or "If you received this email, the TruckERP SMTP configuration is working."
-
-    await send_email(to=recipient, subject=subject, body=body)
-
-
 async def send_signup_failure_alert(
     *,
     first_name: Optional[str],

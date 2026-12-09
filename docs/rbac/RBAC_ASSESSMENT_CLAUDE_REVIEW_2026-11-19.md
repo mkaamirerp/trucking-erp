@@ -3,7 +3,7 @@
 **Date:** 2026-11-19  
 **Status:** Design review and code-inspection findings; **not** an implementation authorization  
 **Branch:** `people-slice-1`  
-**References:** [MASTER.md](MASTER.md), [ROUTE_CLASSIFICATION_REPORT_2026-11-19.md](ROUTE_CLASSIFICATION_REPORT_2026-11-19.md), [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md), [TODO.md](TODO.md), [DEV_TOOLS_ACCESS_NOTE.md](DEV_TOOLS_ACCESS_NOTE.md).
+**References:** [MASTER.md](MASTER.md), [ROUTE_CLASSIFICATION_REPORT_2026-11-19.md](ROUTE_CLASSIFICATION_REPORT_2026-11-19.md), [CASBIN_ISSUE_REGISTER.md](CASBIN_ISSUE_REGISTER.md), [TODO.md](TODO.md).
 
 ## Executive position
 

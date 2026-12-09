@@ -4,7 +4,6 @@
 > **Branch:** `people-slice-1`  
 > **Purpose:** Evidence and design foundation for People → Roles & access / Casbin. **Report only — not an approved permission policy or implementation.**  
 > **Source limitation:** The detailed 426-row route CSV is referenced as a temporary Claude scratchpad file but was **not included** with this report. This Markdown preserves the supplied summary, module breakdown, counts, gaps, and owner decision questions.  
-> **Developer tools owner rule:** See [DEV_TOOLS_ACCESS_NOTE.md](DEV_TOOLS_ACCESS_NOTE.md); exclude from business permissions, deny by default, restrict to explicitly authorized Admin/System in approved environments.
 
 ---
 
