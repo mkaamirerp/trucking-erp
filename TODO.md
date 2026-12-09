@@ -513,8 +513,8 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ## Security — dev DB inspector password (found 2026-11-16, URGENT)
 
-- [ ] **Check EC2 now:** does `/api/v1/tools/…` (DB inspector, `/tools/diagnostics`) answer on `demo.truckerp.me`? It is only mounted when `allow_tenant_resolution_shortcuts` is on in an allowed environment. If it answers, set a private `TOOLS_DEV_PASSWORD` (and `TOOLS_DEV_SECRET`) in SSM or turn the flag off.
-- [ ] **Code (report-first):** `app/tools/dev_tools_auth.py` hard-codes `DEFAULT_PASSWORD` / `DEFAULT_SECRET`; the same password was printed in the deleted `ENGINEERING_CHECKLIST.md` and is in git history of this **public** repo. Remove the defaults (refuse to mount the tools when no env password is set) and rotate.
+- [x] **Check EC2 (done 2026-12-09):** not exposed. Demo runs `ENVIRONMENT=production` with the shortcuts flag off; no `/api/v1/tools` routes are mounted.
+- [x] **Default password and secret removed (2026-12-09, owner approved):** tools stay locked unless both `TOOLS_DEV_PASSWORD` and `TOOLS_DEV_SECRET` are set. The old values remain in public git history: never reuse them.
 - [ ] **CI:** `.github/workflows/config_guard.yml` accepts an update to `docs/CONFIG_CHANGE_APPROVAL.md` as config-change approval — that file does not exist (deleted). Remove that option; keep PR title / commit message `CONFIG-CHANGE:`.
 
 ---

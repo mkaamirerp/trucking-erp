@@ -60,7 +60,7 @@ export default function ToolsDiagnosticsPage() {
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (res.status === 503) {
-          setUnlockError("Server returned 503 — API is running old code. Deploy latest code and restart the API, then use password: devtools123");
+          setUnlockError("Server returned 503 — API is running old code. Deploy latest code and restart the API.");
           setWrong(false);
           return;
         }

@@ -12,21 +12,20 @@ from fastapi import HTTPException
 
 COOKIE_NAME = "truckerp_tools_unlocked"
 
-# Simple default — no env required. Override with TOOLS_DEV_PASSWORD / TOOLS_DEV_SECRET if you want.
-DEFAULT_PASSWORD = "devtools123"
-DEFAULT_SECRET = "devtools-secret-123"
+# No default password or secret (the repo is public). Both TOOLS_DEV_PASSWORD and TOOLS_DEV_SECRET must be set in the
+# environment; if either is missing the tools stay locked.
 
 
 def _get_secret() -> str:
-    v = os.environ.get("TOOLS_DEV_SECRET")
-    return v.strip() if v and str(v).strip() else DEFAULT_SECRET
+    return os.environ.get("TOOLS_DEV_SECRET", "").strip()
 
 
 def _get_password() -> str:
-    v = os.environ.get("TOOLS_DEV_PASSWORD")
-    if v is not None and (not isinstance(v, str) or v.strip()):
-        return v.strip() if isinstance(v, str) else str(v)
-    return DEFAULT_PASSWORD
+    return os.environ.get("TOOLS_DEV_PASSWORD", "").strip()
+
+
+def _configured() -> bool:
+    return bool(_get_password() and _get_secret())
 
 
 def _get_max_age() -> int:
@@ -34,7 +33,7 @@ def _get_max_age() -> int:
 
 
 def verify_tools_password(password: str) -> bool:
-    return hmac.compare_digest(password, _get_password())
+    return _configured() and hmac.compare_digest(password.encode(), _get_password().encode())
 
 
 def _serializer() -> URLSafeTimedSerializer:
@@ -47,7 +46,7 @@ def make_cookie_value() -> str:
 
 def require_tools_unlocked(request: Request) -> None:
     raw = request.cookies.get(COOKIE_NAME)
-    if not raw:
+    if not raw or not _configured():
         raise HTTPException(status_code=401, detail="TOOLS_LOCKED")
     try:
         _serializer().loads(raw, max_age=_get_max_age())
