@@ -639,3 +639,12 @@ Cause for 19 of 20: the fixtures create a driver with `POST /api/v1/drivers`, wh
 - S-2 Licence class versus the equipment a trip uses.
 - S-3 What each restriction and condition on a licence forbids.
 - S-4 Jurisdiction-specific operational rules (cross-border, local endorsements).
+
+## Demo cleanup (recorded 2026-12-10, not yet done; needs owner go-ahead)
+
+Left on tenant_demo by a run of the older licence tests on 2026-12-10 at 05:24 UTC:
+
+- `person_applications` ids 449–460 (12 rows)
+- `application_access_tokens` ids 253–275 (23 rows)
+
+The test that leaves them (among `tests/test_*dl*.py`) also needs to clean up after itself.

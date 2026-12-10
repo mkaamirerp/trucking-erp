@@ -463,6 +463,9 @@ SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
         ("GET", f"{_API}/me"),
         ("PATCH", f"{_API}/me/preferences"),
         ("POST", f"{_API}/auth/workspaces"),
+        # TEMPORARY scanner review page (owner 2026-12-10); the handler also requires a Demo tenant admin.
+        ("GET", f"{_API}/dev-review/"),
+        ("GET", f"{_API}/dev-review/{{name}}"),
     }
 )
 

@@ -160,6 +160,8 @@ app.add_middleware(
 app.include_router(health_router, prefix="/api/v1")
 from app.routers.dev_lab import router as dev_lab_router  # noqa: E402  TEMPORARY (2026-12-08)
 app.include_router(dev_lab_router)
+from app.routers.dev_review import router as dev_review_router  # noqa: E402  TEMPORARY (2026-12-10)
+app.include_router(dev_review_router)
 app.include_router(public_signup_router)
 app.include_router(workspace_intake_router, prefix="/api/v1/public")
 app.include_router(platform_tenants_router)
