@@ -20,7 +20,9 @@ V4 on all three: faint print readable; highlights, stamps and signatures kept. T
 
 ## Driving licences (20 real or sample photos)
 
-- 18 cropped, 2 failed (10 and 18). On all 20 the `dl` profile output is identical to the existing pipeline. The existing DL code is unchanged.
+- Checked by eye: 16 cropped correctly, 10 and 18 found no card, **08 returns almost the whole photo** and **14 is clipped on the left**. The program reports 08 and 14 as successful. (An earlier version of this report said 18 cropped.)
+- 08: the correct box is picked first, then the V3 "outer boundary" rule replaces it with a box covering 82% of the photo. With that rule switched off for a test, 08 crops correctly. Nothing changed. 14 not investigated.
+- On all 20 the `dl` profile output is identical to the existing pipeline. The existing DL code is unchanged.
 - The photos came out of a comparison page and may have been resized or recompressed.
 - Enhancement is off by default until the owner picks: A none, B `dl_ontario_lighting`, C `dl_usa_detail`.
 

@@ -580,3 +580,22 @@ def test_orientation_ocr_leaves_the_image_alone_when_unavailable_or_uncertain(mo
     if _tesseract_present():
         out, deg, status = o.orient_dl_front(blank)
         assert (deg, status) == (0, "uncertain") and out is blank
+
+
+@_pytest_orient.mark.parametrize("side,deg,turned", [("CDL_BACK", 180, True), ("CDL_BACK", 90, False), ("CDL_FRONT", 90, True)])
+def test_ocr_orients_both_sides_but_never_turns_a_back_sideways(tmp_path, monkeypatch, side, deg, turned):
+    from app.services import applicant_dl_preprocess as pre
+
+    src = tmp_path / "card.jpg"
+    cv2.imwrite(str(src), _synthetic_cool_card())
+    seen = []
+
+    def fake(image):
+        seen.append(image)
+        return np.rot90(image, -deg // 90).copy(), deg, "applied"
+
+    monkeypatch.setenv("DL_OCR_ORIENTATION", "1")
+    monkeypatch.setattr(pre, "orient_dl_front", fake)
+    outcome = pre.run_applicant_dl_opencv(src, side)
+    assert outcome.success and len(seen) == 1
+    assert outcome.debug["orientation_ocr_rotate_cw_deg"] == (deg if turned else 0)

@@ -176,10 +176,16 @@ def run_applicant_dl_opencv(image_path: str | Path, side: str = "CDL_FRONT") -> 
             debug["warp_from_original_error"] = type(exc).__name__
             debug["final_warp_source"] = "working_copy_pixels"
 
-    # Front only: upright the card by counting confident words at four rotations (orientation only; nothing is kept).
-    # A portrait licence ends up 631x1000, a landscape one 1000x631. The back keeps its existing barcode-based flow.
-    if str(side or "").upper() == "CDL_FRONT" and orientation_ocr_enabled():
-        warped, ocr_deg, ocr_status = orient_dl_front(warped)
+    # Both sides: upright the card by counting confident words at four rotations (orientation only; nothing is kept).
+    # A portrait licence ends up 631x1000, a landscape one 1000x631. Layouts differ across North America, so no
+    # per-jurisdiction rule. On the back the dark-pixel 180 above still stands when OCR cannot decide, and OCR may only
+    # flip it 180: the back is already landscape, and a sideways turn only happened on a badly cut-off image.
+    if orientation_ocr_enabled():
+        oriented, ocr_deg, ocr_status = orient_dl_front(warped)
+        if str(side or "").upper() == "CDL_BACK" and ocr_deg not in (0, 180):
+            ocr_deg, ocr_status = 0, "uncertain"
+        else:
+            warped = oriented
         debug["orientation_ocr_status"] = ocr_status
         debug["orientation_ocr_rotate_cw_deg"] = int(ocr_deg)
     else:
