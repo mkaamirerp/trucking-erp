@@ -270,7 +270,7 @@ export default function FuelManualEntryModal({ open, onClose, onProcessed }: Pro
           <input
             ref={receiptInputRef}
             type="file"
-            accept="image/*,.pdf,application/pdf"
+            accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp"
             className="hidden"
             onChange={(e) => {
               const f = e.target.files?.[0];

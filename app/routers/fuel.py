@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.upload_gate import MAX_BYTES, UploadRejected, check_upload
 from app.core.database import get_db
 from app.core.storage import PROJECT_ROOT, serve_file
 from app.deps.auth import CurrentUser
@@ -1117,7 +1118,10 @@ async def create_manual_entry_receipt_stage(
     import json
 
     uploaded_by = str(user.user_id) if user.user_id is not None else (user.email or "unknown")
-    body = await file.read()
+    try:
+        body, receipt_name, _ = check_upload(await file.read(MAX_BYTES + 1), file.filename or "receipt.pdf", allow_pdf=True)
+    except UploadRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     extraction: dict[str, Any] | None = None
     if extraction_json and extraction_json.strip():
         extraction = json.loads(extraction_json)
@@ -1128,7 +1132,7 @@ async def create_manual_entry_receipt_stage(
             tenant_slug=tenant_slug,
             created_by=uploaded_by,
             file_bytes=body,
-            filename=file.filename or "receipt.pdf",
+            filename=receipt_name,
             extraction=extraction,
         )
         await db.commit()

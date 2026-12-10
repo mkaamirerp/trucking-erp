@@ -434,10 +434,10 @@ export default function PersonLicencePanel({
         <Box title="Replace licence: step 1 — upload the new licence" note="Back image is read by the same licence reader used on applications. Add the front too if you have it. A side you do not upload will show as missing.">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Back of licence (barcode side)">
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { setBack(e.target.files?.[0] ?? null); setRead(null); }} />
+              <input type="file" accept=".jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp" onChange={(e) => { setBack(e.target.files?.[0] ?? null); setRead(null); }} />
             </Field>
             <Field label="Front of licence">
-              <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { setFront(e.target.files?.[0] ?? null); setRead(null); }} />
+              <input type="file" accept=".jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp" onChange={(e) => { setFront(e.target.files?.[0] ?? null); setRead(null); }} />
             </Field>
           </div>
           <div className="mt-3 flex gap-2">
@@ -498,7 +498,7 @@ export default function PersonLicencePanel({
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Photo or scan of the temporary licence (image or PDF)">
-                <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(e) => { setTempFile(e.target.files?.[0] ?? null); setTempStage(null); }} />
+                <input type="file" accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp" onChange={(e) => { setTempFile(e.target.files?.[0] ?? null); setTempStage(null); }} />
               </Field>
             </div>
             <div className="mt-3 flex gap-2">

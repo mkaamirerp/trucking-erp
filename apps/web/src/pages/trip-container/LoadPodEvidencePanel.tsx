@@ -21,7 +21,7 @@ const defaultApi: LoadPodEvidencePanelApi = {
 const btn =
   "rounded border border-[var(--trk-border)] bg-[var(--trk-surface)] px-2 py-0.5 text-[10px] font-semibold text-[var(--trk-text-muted)] hover:bg-[var(--trk-border)] disabled:opacity-45";
 
-const ACCEPT = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
+const ACCEPT = ".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp";
 
 function formatPodApiError(err: unknown): string {
   if (err && typeof err === "object" && "message" in err && typeof (err as { message: string }).message === "string") {

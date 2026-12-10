@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { readRegistration, type RegistrationKind, type RegistrationReadResult } from "../../api";
 
 const STEPS = ["Reading your registration…", "Checking the VIN…", "Filling in your details…"] as const;
-const ACCEPT = "application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png";
+const ACCEPT = ".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp";
 
 /** "Start with your registration": upload box with progress; never blocks the manual form. */
 export default function RegistrationUpload({

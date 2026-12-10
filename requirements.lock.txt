@@ -10,7 +10,7 @@ annotated-doc==0.0.4
     # via fastapi
 annotated-types==0.7.0
     # via pydantic
-anyio==4.12.1
+anyio==4.14.2
     # via
     #   httpx
     #   starlette
@@ -30,7 +30,7 @@ botocore==1.42.69
     #   s3transfer
 casbin==1.41.0
     # via -r requirements.in
-certifi==2026.1.4
+certifi==2026.10.18
     # via
     #   httpcore
     #   httpx
@@ -45,11 +45,11 @@ click==8.3.3
     # via uvicorn
 colorama==0.4.6
     # via awscli
-cryptography==48.0.0
+cryptography==50.0.0
     # via
     #   -r requirements.in
     #   google-auth
-dnspython==2.8.0
+dnspython==2.9.2
     # via email-validator
 docutils==0.19
     # via awscli
@@ -83,7 +83,7 @@ jmespath==1.1.0
     # via
     #   boto3
     #   botocore
-mako==1.3.10
+mako==1.4.2
     # via alembic
 markupsafe==3.0.3
     # via mako
@@ -95,7 +95,8 @@ opencv-python-headless==4.11.0.86
     # via -r requirements.in
 packaging==26.2
     # via pytest
-pillow==12.2.0
+pillow==13.0.0
+pillow-heif==1.9.0
     # via -r requirements.in
 pdfminer.six==20251230
     # via -r requirements.in
@@ -105,7 +106,7 @@ psutil==7.2.2
     # via -r requirements.in
 psycopg2-binary==2.9.12
     # via -r requirements.in
-pyasn1==0.6.3
+pyasn1==0.6.5
     # via
     #   pyasn1-modules
     #   rsa
@@ -123,9 +124,9 @@ pydantic-settings==2.14.1
     # via -r requirements.in
 pygments==2.20.0
     # via pytest
-pyjwt==2.12.0
+pyjwt==2.15.1
     # via -r requirements.in
-pypdf==6.10.2
+pypdf==6.21.4
     # via -r requirements.in
 pytest==9.0.2
     # via
@@ -137,7 +138,7 @@ python-dateutil==2.9.0.post0
     # via botocore
 python-dotenv==1.2.1
     # via pydantic-settings
-python-multipart==0.0.22
+python-multipart==0.0.31
     # via -r requirements.in
 pyyaml==6.0.3
     # via awscli
@@ -159,7 +160,7 @@ sqlalchemy==2.0.49
     # via
     #   -r requirements.in
     #   alembic
-starlette==1.0.0
+starlette==1.3.1
     # via fastapi
 typing-extensions==4.15.0
     # via
@@ -174,7 +175,7 @@ typing-inspection==0.4.2
     #   fastapi
     #   pydantic
     #   pydantic-settings
-urllib3==2.6.3
+urllib3==2.8.0
     # via
     #   botocore
     #   requests

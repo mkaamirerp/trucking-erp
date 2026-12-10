@@ -677,7 +677,7 @@ function DocsGrid({
                   >
                     <input
                       type="file"
-                      accept=".pdf,image/*"
+                      accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp"
                       className="sr-only"
                       style={{ position: "absolute", width: 0, height: 0, opacity: 0 }}
                       disabled={uploadingKey === key}

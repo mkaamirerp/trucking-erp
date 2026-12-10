@@ -9,6 +9,7 @@ from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.upload_gate import UploadRejected, check_upload, sniff
 from app.core.storage import get_storage
 from app.models.load import Load
 from app.models.load_pod_evidence import LoadPodEvidence
@@ -34,9 +35,11 @@ def classify_pod_bytes(data: bytes) -> tuple[str, str]:
         return "image/jpeg", ".jpg"
     if len(data) >= 8 and data[:8] == b"\x89PNG\r\n\x1a\n":
         return "image/png", ".png"
+    if sniff(data) == "webp":
+        return "image/webp", ".webp"
     raise PodEvidenceError(
         "INVALID_POD_FILE_TYPE",
-        "Proof of delivery must be a PDF, JPEG, or PNG file",
+        "Proof of delivery must be a PDF or a photo (JPEG, PNG, HEIC or WebP)",
         status.HTTP_400_BAD_REQUEST,
     )
 
@@ -79,8 +82,14 @@ async def upload_load_pod_evidence(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Load not found")
 
     data = await read_bounded_pod_upload(file)
+    filename = file.filename
+    if sniff(data) not in (None, "pdf"):
+        try:
+            data, filename, _ = check_upload(data, filename, allow_pdf=False)
+        except UploadRejected as exc:
+            raise PodEvidenceError("INVALID_POD_FILE_TYPE", str(exc)) from exc
     content_type, _ext = classify_pod_bytes(data)
-    filename_hint = file.filename or f"pod{_ext}"
+    filename_hint = filename or f"pod{_ext}"
     sha256 = hashlib.sha256(data).hexdigest()
 
     stored = await get_storage().save_bytes(

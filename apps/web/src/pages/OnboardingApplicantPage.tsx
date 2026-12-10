@@ -809,7 +809,7 @@ export default function OnboardingApplicantPage() {
         <div className="font-semibold text-white mb-1">{kind === "truck" ? "Truck" : "Trailer"} registration (optional)</div>
         <div className="mb-2 text-gray-400">Upload it and we will read the year, make and model for you. Check what we fill in; you can always type the details yourself.</div>
         <label className={`inline-flex items-center gap-2 rounded-lg border px-3 py-2 font-medium cursor-pointer ${docUploaded[slot] ? "border-green-500/40 text-green-400" : "border-gray-600 text-gray-300 hover:border-orange-500"} ${busy ? "opacity-70 pointer-events-none" : ""}`}>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="sr-only" aria-label={`${kind} registration file`}
+          <input type="file" accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp" className="sr-only" aria-label={`${kind} registration file`}
             onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f || !app) return;
@@ -857,7 +857,7 @@ export default function OnboardingApplicantPage() {
       <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-700 bg-gray-800/60 px-3 py-2 text-xs text-gray-300">
         <span>{label}</span>
         <label className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 font-medium cursor-pointer ${docUploaded[slot] ? "border-green-500/40 text-green-400" : "border-gray-600 text-gray-300 hover:border-orange-500"} ${docUploading === slot ? "opacity-70 pointer-events-none" : ""}`}>
-          <input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" className="sr-only" aria-label={label}
+          <input type="file" accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp" className="sr-only" aria-label={label}
             onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f || !app) return;
@@ -1828,7 +1828,7 @@ export default function OnboardingApplicantPage() {
                   <div className="font-semibold text-white text-sm mb-1">{doc.label}</div>
                   <div className="text-xs text-gray-400 mb-3">{doc.desc}</div>
                   <label className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium cursor-pointer transition-all ${docUploaded[doc.key] ? "border-green-500/40 text-green-400" : "border-gray-600 text-gray-400 hover:border-orange-500 hover:text-orange-400"} ${docUploading === doc.key ? "opacity-70 pointer-events-none" : ""}`}>
-                    <input type="file" accept=".pdf,image/*" className="sr-only"
+                    <input type="file" accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp" className="sr-only"
                       onChange={async (e) => {
                         const f = e.target.files?.[0];
                         if (!f || !app) return;

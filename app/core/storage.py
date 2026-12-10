@@ -17,10 +17,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Iterator, Literal
 
-from fastapi import UploadFile
+from fastapi import HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
 from app.core.config import settings
+from app.core.upload_gate import MAX_BYTES, UploadRejected, check_upload
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 STORAGE_ROOT = PROJECT_ROOT / "storage"
@@ -689,18 +690,34 @@ def readable_path(storage_key: str, module: str, tenant_slug: str | None = None)
         Path(path_str).unlink(missing_ok=True)
 
 
+async def _save_checked_upload(
+    backend: StorageBackend, tenant_slug: str, module: str, entity_type: str, entity_id: str | int,
+    file: UploadFile, *, allow_pdf: bool = True,
+) -> StoredFile:
+    """Every person, applicant and company upload passes the upload gate before anything is written."""
+    try:
+        body, name, content_type = check_upload(
+            await file.read(MAX_BYTES + 1), file.filename, allow_pdf=allow_pdf
+        )
+    except UploadRejected as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return await backend.save_bytes(
+        tenant_slug, module, entity_type, entity_id, body, filename_hint=name, content_type=content_type
+    )
+
+
 async def save_driver_doc_upload(tenant_slug: str, document_id: int, file: UploadFile) -> StoredFile:
     """Legacy name; stores under ``people_docs``."""
-    return await get_storage().save_upload(
-        tenant_slug, "people_docs", "document", document_id, file
+    return await _save_checked_upload(
+        get_storage(), tenant_slug, "people_docs", "document", document_id, file
     )
 
 
 async def save_person_doc_upload(
     tenant_slug: str, person_id: int, document_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_storage().save_upload(
-        tenant_slug, "people_docs", "person", f"{person_id}/doc/{document_id}", file
+    return await _save_checked_upload(
+        get_storage(), tenant_slug, "people_docs", "person", f"{person_id}/doc/{document_id}", file
     )
 
 
@@ -734,8 +751,8 @@ async def copy_storage_blob_to_person_document(
 async def save_applicant_dl_upload(
     tenant_slug: str, application_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_staging_storage().save_upload(
-        tenant_slug, "applicant_dl", "application", application_id, file
+    return await _save_checked_upload(
+        get_staging_storage(), tenant_slug, "applicant_dl", "application", application_id, file, allow_pdf=False
     )
 
 
@@ -838,14 +855,14 @@ def purge_applicant_dl_application(
 async def save_applicant_doc_upload(
     tenant_slug: str, application_id: int, file: UploadFile
 ) -> StoredFile:
-    return await get_staging_storage().save_upload(
-        tenant_slug, "applicant_docs", "application", application_id, file
+    return await _save_checked_upload(
+        get_staging_storage(), tenant_slug, "applicant_docs", "application", application_id, file
     )
 
 
 async def save_company_doc_upload(tenant_slug: str, company_id: int, file: UploadFile) -> StoredFile:
-    return await get_storage().save_upload(
-        tenant_slug, "company_docs", "company", company_id, file
+    return await _save_checked_upload(
+        get_storage(), tenant_slug, "company_docs", "company", company_id, file
     )
 
 

@@ -413,6 +413,9 @@ async def upload_pdf_to_intake_thread(
     fn = (file.filename or "").strip()
     if not fn.lower().endswith(".pdf"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be a PDF")
+    if await file.read(5) != b"%PDF-":
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="File must be a PDF")
+    await file.seek(0)
 
     stored = await get_storage().save_upload(tenant_slug, "email_intake", "thread", thread_id, file)
 

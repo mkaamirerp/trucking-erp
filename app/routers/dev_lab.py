@@ -30,6 +30,7 @@ from pathlib import Path
 from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
+from app.core.upload_gate import DOCUMENT_MESSAGE, sniff
 from app.core.config import settings
 
 DEMO_SLUG = "demo"
@@ -205,6 +206,8 @@ async def dev_lab_upload(request: Request, file: UploadFile = File(...)) -> Redi
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="File too large (max 9 MB)")
+    if sniff(data) is None:
+        raise HTTPException(status_code=422, detail=DOCUMENT_MESSAGE)
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(file.filename or "upload").name).strip("._") or "upload"
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     (_root() / "uploads" / f"{stamp}_{name}").write_bytes(data)

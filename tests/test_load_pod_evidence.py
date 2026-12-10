@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from PIL import Image
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -173,7 +174,9 @@ class TestLoadPodEvidenceApi:
         assert pod1["original_filename"]
         assert pod1["file_sha256"]
 
-        png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 8
+        buf = io.BytesIO()
+        Image.new("RGB", (64, 64), (200, 200, 200)).save(buf, "PNG")
+        png = buf.getvalue()
         up2 = await _upload(client, load_id, png, "receiver-two.png", "image/png")
         assert up2.status_code == 201
 

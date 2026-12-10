@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import HTTPException, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.upload_gate import UploadRejected, check_upload, sniff, webp_to_jpeg
 from app.services import fleet_registration_read as reader
 from app.services.fleet_registration_document import save_registration_document
 
@@ -12,8 +13,12 @@ from app.services.fleet_registration_document import save_registration_document
 async def _read_limited(file: UploadFile) -> bytes:
     data = await file.read(reader.MAX_UPLOAD_BYTES + 1)
     try:
+        if len(data) <= reader.MAX_UPLOAD_BYTES and sniff(data) in ("heic", "webp"):
+            data = check_upload(data, file.filename, allow_pdf=False)[0]
+            if sniff(data) == "webp":
+                data = webp_to_jpeg(data)
         reader.validate_upload(data)
-    except reader.UploadRejected as exc:
+    except (reader.UploadRejected, UploadRejected) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return data
 

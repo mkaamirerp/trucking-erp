@@ -430,7 +430,7 @@ export default function DlCapturePage() {
         <input
           ref={takeInputRef}
           type="file"
-          accept="image/*"
+          accept=".jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp"
           capture="environment"
           style={{ display: "none" }}
           disabled={busy}
@@ -439,7 +439,7 @@ export default function DlCapturePage() {
         <input
           ref={uploadInputRef}
           type="file"
-          accept="image/*"
+          accept=".jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp"
           style={{ display: "none" }}
           disabled={busy}
           onChange={onInputFile}

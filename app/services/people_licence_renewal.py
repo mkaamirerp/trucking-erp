@@ -28,6 +28,7 @@ from typing import Any
 
 from app.core.config import settings
 from app.core.storage import get_durable_storage
+from app.core.upload_gate import UploadRejected, heic_to_jpeg
 from app.services.dl_pdf417 import apply_pdf417_to_intake, decode_pdf417_barcode_with_trace
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
@@ -89,6 +90,14 @@ def open_stage(token: str | None, *, tenant_id: int, tenant_slug: str, person_id
     return p
 
 
+def _from_phone(data: bytes) -> bytes:
+    """iPhone / Android HEIC photos are converted to JPEG before the usual checks."""
+    try:
+        return heic_to_jpeg(data)
+    except UploadRejected as exc:
+        raise StagingError(str(exc)) from exc
+
+
 def validate_image_bytes(data: bytes) -> tuple[str, str]:
     """Decode the real content (not the declared type): returns (content_type, extension)."""
     from PIL import Image, UnidentifiedImageError
@@ -96,7 +105,7 @@ def validate_image_bytes(data: bytes) -> tuple[str, str]:
     if not data or len(data) > MAX_IMAGE_BYTES:
         raise StagingError("The image must be under 12 MB.")
     try:
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=list(_FORMATS)) as im:
             fmt = im.format
             w, h = im.size
             im.verify()
@@ -145,6 +154,7 @@ async def stage_temporary_evidence(*, tenant_id: int, tenant_slug: str, person_i
     """Stage the temporary-licence document (image or PDF) under a signed token; licence fields are read from it when it
     carries a licence barcode. No database writes."""
     purge_expired_staging(tenant_slug, person_id)
+    data = _from_phone(data)
     ctype, ext = validate_evidence_bytes(data)
     fields: dict[str, Any] = {}
     warnings: list[dict[str, str]] = []
@@ -204,6 +214,7 @@ async def read_licence_images(
     for side, data in (("back", back), ("front", front)):
         if data is None:
             continue
+        data = _from_phone(data)
         ctype, ext = validate_image_bytes(data)
         stored = await get_durable_storage().save_bytes(
             tenant_slug, _MODULE, "person", f"{int(person_id)}/licence_renewal_staging/{session}", data,

@@ -74,7 +74,7 @@ export default function PeopleDocumentUploadPage() {
             <label className="mt-3 block cursor-pointer rounded-lg border border-dashed px-3 py-2 text-center text-xs font-semibold">
               <input
                 type="file"
-                accept=".pdf,image/*"
+                accept=".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp"
                 className="sr-only"
                 disabled={busyId === item.document_id}
                 onChange={async (e) => {
