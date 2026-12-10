@@ -528,12 +528,9 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 ## Onboarding — code vs owner rules (2026-11-16; see `docs/application_onboarding/MASTER.md` §1, §4)
 
-- [ ] **HARD RULE (owner 2026-11-20, `docs/owner_instructions/2026-11-20-onboarding-people-hard-rule.md`):** no Person before the final approval, both modes; a role must be assigned to approve; Combined = one Approve → People ACTIVE; Segmented = hiring admin Approve → application to HR (People → New hire, not All users) → HR decides compensation, deductions, assignments (ELD/truck/trailer/computer/devices) → HR Approve → Person ACTIVE; application stays in Onboarding as history. **Done 2026-11-20:** early Person creation removed, `role_required` guard on approve, Combined Approve is final, Configure-tab setup kept in application JSON. **Done 2026-11-20 (c):** Segmented hiring Approve = screening only, People → New hire list + HR Approve (`hr-approve`), Onboarding History tab. **Still open:** correct demo Person 5;  compensation saved today shows nowhere (bug); asset assignment at HR step not built. Report-first; no code until approved.
+- [ ] **Left over from the hard rule (owner 2026-11-20, `docs/owner_instructions/2026-11-20-onboarding-people-hard-rule.md`):** (1) correct Demo Person 5 (created before approval by the old code; owner: not yet); (2) deduction terms are captured at the compensation step but not processed; (3) assigning ELD, computer and devices at the HR step is not built (truck/trailer belong to Dispatch, owner 2026-12-06). Report-first; no code until approved.
 
-- [ ] **Combined final approval:** approval must complete onboarding (one click, Person ACTIVE; the extra `complete-onboarding` click goes away); today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
-- [ ] **Segmented HR final approval on People:** first approval = screening only (nothing goes to People; the application waits under People → New hire); HR final approval from the People page does not exist yet. It saves the logged-in user and the time, like the Onboarding approval does.
-- [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, all 8 roles.
-- [ ] **All 8 roles:** only one application type works; the other 7 are refused (role-specific forms come later, Onboarding MASTER §1.7).
+- [ ] **Application forms for the other roles:** only Driver and Owner-Operator can be invited; Dispatcher, HR, Mechanic, Payroll, Safety, Office Admin and Other are disabled until their forms are built (Onboarding MASTER §1.7).
 - [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
 
 ## People — code notes from the docs cleanup (2026-11-16)
