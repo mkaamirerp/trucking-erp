@@ -521,7 +521,6 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [ ] **Combined final approval:** approval must complete onboarding (one click, Person ACTIVE; the extra `complete-onboarding` click goes away); today `setup_status_after_approval` sets `pending_downstream` in both modes and needs the extra `complete-onboarding` click.
 - [ ] **Segmented HR final approval on People:** first approval = screening only (nothing goes to People; the application waits under People → New hire); HR final approval from the People page does not exist yet. It saves the logged-in user and the time, like the Onboarding approval does.
 - [ ] **Employee ID:** `assign_employee_number_on_first_approve` mints at the first approval, DRIVER only (`company_driver`/`owner_operator`). Rule: once, at the final approval, all 8 roles.
-- [ ] **Screened-only people get operational access:** e.g. dispatch eligibility accepts any `APPROVED` application; must require the final approval.
 - [ ] **All 8 roles:** only one application type works; the other 7 are refused (role-specific forms come later, Onboarding MASTER §1.7).
 - [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
 
