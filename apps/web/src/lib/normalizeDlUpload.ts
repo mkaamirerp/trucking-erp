@@ -37,9 +37,18 @@ export async function normalizeDlUpload(file: File): Promise<File> {
     return file;
   }
 
-  const bitmap = await createImageBitmap(file, {
-    imageOrientation: "from-image",
-  });
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, {
+      imageOrientation: "from-image",
+    });
+  } catch (err) {
+    // Only Safari can open HEIC. Elsewhere send it as it is; the server converts it.
+    if (/\.hei[cf]$/i.test(file.name) || /^image\/hei[cf]/i.test(file.type)) {
+      return file;
+    }
+    throw err;
+  }
 
   try {
     const sourceWidth = bitmap.width;
