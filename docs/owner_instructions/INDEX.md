@@ -179,4 +179,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-10-no-payroll-on-people-page.md | People; Payroll | DONE: 1 pay panel removed from People; 2 "Pay is behind by" added to the profile pay terms; 3 payroll already reads hold_weeks; saving from the profile now keeps the agreed terms |
 | 2026-12-10-update-libraries-strict-uploads.md | Dependencies; every upload route | DONE: 1 server libraries updated; 2 upload gate app/core/upload_gate.py (JPEG, PNG, HEIC, WebP; PDF for documents), decided by file content. Website build tools not updated. |
 | 2026-12-10-report-38-warnings.md | Website dependencies | DONE: docs/reports/ec2/2026-12-10-website-security-warnings.md (report only, nothing upgraded) |
-| 2026-12-10-small-updates-and-click-through.md | Website dependencies; Demo check | OPEN |
+| 2026-12-10-small-updates-and-click-through.md | Website dependencies; Demo check | PARTIAL: React Router answer given; 21 updates deployed; signed-in click-through NOT DONE (dev admin has no password, waiting for owner OK). Report file kept: owner asked for it. |
