@@ -555,7 +555,6 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 **Checklist (priority order):**
 
 - [ ] **HSTS** — The site does not send the HSTS header (hard to undo once browsers have seen it).
-- [ ] **A2 (P1)** — Password-reset token consumption atomicity (concurrent reset; `session_version`)
 - [ ] **A3 (P1)** — Credential sync / authority (tenant vs platform mirror) per identity lock
 - [ ] **A4 (P2)** — Workspace reset routing / `tenant_id=null` on public allowlist path
 - [ ] **A5 (P2)** — Logout vs JWT/refresh revocation policy

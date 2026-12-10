@@ -366,6 +366,8 @@ async def reset_password(payload: ResetPasswordRequest, request: Request, db=Dep
                     TenantUser.password_reset_token_hash == token_hash,
                     TenantUser.password_reset_expires_at > now,
                 )
+                # One link, one use: a second request waits here until the first commits, then no longer matches.
+                .with_for_update()
             )
             if tu:
                 await apply_password_and_session_version_tenant_primary(
