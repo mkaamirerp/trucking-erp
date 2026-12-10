@@ -560,7 +560,7 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [ ] **A5 (P2)** — Logout vs JWT/refresh revocation policy
 - [ ] **A6 (P2)** — bcrypt 72-byte truncation; compatibility-preserving fix
 - [ ] **A7 (P3)** — JWT decode required claims (`exp`, `sub`, type, `sv`, tenant binding)
-- [ ] **A8** — Invite acceptance may reactivate suspended users
+- [ ] **A8** — Invite acceptance may reactivate suspended users. **Do this with the invite work (owner 2026-12-10).** Confirmed in code 2026-12-10: `accept_invite` (`app/routers/auth.py`) sets `workspace_status` ACTIVE without checking for suspension and signs the user in; it also reads the invite without a row lock (same double-use flaw fixed for password reset). Not exploitable today: nothing creates invites.
 
 ---
 
