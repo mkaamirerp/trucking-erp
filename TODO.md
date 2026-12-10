@@ -606,6 +606,10 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 - [ ] **Agreement workflow (rules approved, schema awaiting owner review):** Onboarding MASTER §7; no migration before review. Keep the idempotency checks (application 174 comparison) as regression coverage.
 - [ ] Applications 128 and 129 (persons 130, 131): licence numbers `TEST-A1234-56789` / `TEST-B1234-56789` are not valid; flagged for manual correction (not promoted).
 
+## Driver assignment eligibility tests are outdated (found 2026-12-10)
+
+- [ ] All 10 tests in `tests/test_driver_assignment_eligibility.py` fail: they send `driver_id` (the API requires `person_id`) and expect the old "application not approved" rule. Cleanup is fixed (they no longer leave data on Demo).
+
 ## Baseline test failures (recorded 2026-12-07, owner item 4) — not caused by the licence work
 
 Run with `tools/run_tests.sh` on Demo. Comparison evidence: the first 11 were run with my uncommitted licence changes stashed and again with them applied — the same 11 fail in both runs (`git stash` comparison, 2026-12-06). The 9 in `test_ome_f01_checkpoint1.py` fail on the same fixture error.

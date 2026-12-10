@@ -152,7 +152,7 @@ class _Fixtures:
         await self.s.rollback()
         if self.trip_ids:
             await self.s.execute(
-                text("UPDATE trips SET driver_id = NULL WHERE tenant_id = :t AND id = ANY(:ids)"),
+                text("DELETE FROM trips WHERE tenant_id = :t AND id = ANY(:ids)"),  # the empty trips this test made
                 {"t": self.tenant_id, "ids": self.trip_ids},
             )
         if self.person_ids:
