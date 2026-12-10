@@ -364,7 +364,10 @@ async def _carried_forward(db: AsyncSession, tenant_id: int, person_id: int, run
 
 async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date, period_end: date,
                          actor: int | None, actor_label: str | None = None,
-                         bank_rate_usd_cad: Decimal | None = None, company_country: str | None = None) -> int:
+                         bank_rate_usd_cad: Decimal | None = None, company_country: str | None = None,
+                         only_person_id: int | None = None) -> int:
+    """``only_person_id`` builds that Person's statement even for a period with no completed Trip (deductions still
+    apply). Used by the upcoming-pay preview (pay_upcoming), which rolls the run back."""
     if period_end < period_start:
         raise _refuse(422, "BAD_PERIOD", "Period end is before period start")
     first = datetime.combine(period_start, time.min, tzinfo=timezone.utc)
@@ -373,7 +376,9 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
     trips = (await db.scalars(select(Trip).where(
         Trip.tenant_id == tenant_id, func.lower(Trip.status) == "completed", Trip.person_id.is_not(None),
         Trip.completed_at >= first, Trip.completed_at <= last).order_by(Trip.id))).all()
-    if not trips:
+    if only_person_id is not None:
+        trips = [t for t in trips if t.person_id == only_person_id]
+    elif not trips:
         raise _refuse(422, "NOTHING_TO_PAY", "No completed Trips in this period")
 
     applied = set((await db.execute(select(PayStatementLine.source_module, PayStatementLine.source_id).where(
@@ -391,7 +396,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
     }
 
     # A refusal below raises, so the request's transaction keeps no partial run.
-    for person_id in sorted({t.person_id for t in trips}):
+    for person_id in [only_person_id] if only_person_id is not None else sorted({t.person_id for t in trips}):
         who = f"{names.get(person_id, 'Person')} (Person {person_id})"
         mine = [t for t in trips if t.person_id == person_id]
         payee = await db.scalar(select(Payee).where(Payee.tenant_id == tenant_id, Payee.person_id == person_id))
@@ -416,12 +421,19 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             work += [(f"Trip {t.trip_number}", _utc_date(at)) for at in (t.assigned_at, t.completed_at)]
         for h in hours_rows:
             work += [(f"work hours #{h.id}", _utc_date(at)) for at in (h.started_at, h.ended_at)]
-        try:
-            agreement = pay_calc.agreement_for_work_dates(
-                [pay_calc.Agreement(v.id, v.effective_from, v.effective_to) for v in versions], work)
-        except ValueError as exc:
-            raise _refuse(422, "AGREEMENT_NOT_APPLICABLE", f"No draft: {who}, {exc}") from exc
-        profile = next(v for v in versions if v.id == agreement.id)
+        if work:
+            try:
+                agreement = pay_calc.agreement_for_work_dates(
+                    [pay_calc.Agreement(v.id, v.effective_from, v.effective_to) for v in versions], work)
+            except ValueError as exc:
+                raise _refuse(422, "AGREEMENT_NOT_APPLICABLE", f"No draft: {who}, {exc}") from exc
+            profile = next(v for v in versions if v.id == agreement.id)
+        else:  # no work in the period: the agreement in force during it
+            in_force = [v for v in versions if v.effective_from <= period_end
+                        and (v.effective_to is None or v.effective_to >= period_start)]
+            if not in_force:
+                raise _refuse(422, "AGREEMENT_NOT_APPLICABLE", f"No draft: {who}, no pay agreement covers this period")
+            profile = max(in_force, key=lambda v: (v.effective_from, v.id))
         worker_type, method = _value(profile.worker_type_snapshot), _value(profile.gross_calc_type)
         # Pay currency: the agreement's, else the company currency (its country's). Never guessed beyond that.
         pay_currency = pay_calc.company_currency(company_country)  # earnings currency is never read from the agreement

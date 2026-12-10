@@ -3408,9 +3408,11 @@ export type PersonCompensationSetupOut = {
   dispatch_fee_rate: string;
   dispatch_fee_basis: string;
   employment_relationship_type: string | null;
+  effective_from?: string | null;
 };
 
 export type PersonCompensationSetupWrite = {
+  effective_from?: string | null;
   gross_calc_type: "CPM" | "PERCENT_REVENUE" | "FLAT_PER_LOAD" | "HOURLY" | "SALARY";
   percent_rate?: string | null;
   cpm_loaded?: string | null;
@@ -3447,6 +3449,24 @@ export async function putApplicationCompensationSetup(
     },
   );
   return handle<PersonCompensationSetupOut>(res);
+}
+
+export type PersonPayPeriod = {
+  period_start: string;
+  period_end: string;
+  payday: string | null;
+  status: "not_started" | "in_progress" | "upcoming" | "pay_date_passed";
+  lines: { kind: "earning" | "deduction"; description: string; amount: string; currency: string | null }[];
+  net: Record<string, string>;
+  shortfall: Record<string, string>;
+  notes: string[];
+};
+
+export type PersonPayPeriods = { periods: PersonPayPeriod[]; message: string | null };
+
+export async function getPersonPayPeriods(personId: number): Promise<PersonPayPeriods> {
+  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/pay-periods`);
+  return handle<PersonPayPeriods>(res);
 }
 
 /** People workspace: same payload/read model as onboarding compensation (payees + compensation_profiles). */

@@ -258,9 +258,9 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                       ) : null}
                       {t.frequency === "SEMI_MONTHLY" ? <><F label="First payday of month">{select("payday_first", dates, "Date…")}</F><F label="Second payday of month">{select("payday_second", dates, "Date…")}</F></> : null}
                       {t.frequency === "MONTHLY" ? <F label="Payday">{select("payday_first", dates, "Date…")}</F> : null}
-                      <F label="Hold (pay in arrears)">
+                      <F label="Pay is behind by">
                         <select aria-label="hold_weeks" value={t.hold_weeks ?? 1} onChange={(e) => set({ hold_weeks: Number(e.target.value) })}>
-                          <option value={0}>No hold</option><option value={1}>1 week</option><option value={2}>2 weeks</option>
+                          <option value={0}>Not behind</option><option value={1}>One week</option><option value={2}>Two weeks</option>
                         </select>
                       </F>
                       {weekly ? <F label="First payday">{setup === "emp" ? calc("Company payday setting not built yet", true) : firstPayday(t)}</F> : null}

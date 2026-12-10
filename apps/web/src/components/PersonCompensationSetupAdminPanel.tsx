@@ -51,9 +51,15 @@ function labelModel(m: string) {
   }
 }
 
+function startsLater(row: PersonCompensationSetupOut | null): boolean {
+  return !!row?.effective_from && row.effective_from > new Date().toLocaleDateString("en-CA");
+}
+
 function outToForm(row: PersonCompensationSetupOut): PersonCompensationSetupWrite {
   const g = (row.gross_calc_type || "CPM") as PersonCompensationSetupWrite["gross_calc_type"];
   return {
+    // Terms that have not started yet are corrected on their own start date, not "from today".
+    ...(startsLater(row) ? { effective_from: row.effective_from } : {}),
     gross_calc_type: GROSS_MODELS.includes(g) ? g : "CPM",
     percent_rate: row.percent_rate ?? null,
     cpm_loaded: row.cpm_loaded ?? null,
@@ -184,6 +190,11 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
   return (
     <div style={{ ...cardStyle, borderColor: `${C.accent}55`, boxShadow: `0 0 20px rgba(91,159,212,0.08)` }}>
       <div style={{ ...labelStyle, color: C.accent }}>Compensation setup</div>
+      {startsLater(out) ? (
+        <div style={{ fontSize: 13, fontWeight: 600, color: C.accent, marginBottom: 8 }}>
+          These pay terms start {out!.effective_from}.
+        </div>
+      ) : null}
       <div style={{ fontSize: 12, color: C.muted2, marginBottom: 14, lineHeight: 1.5 }}>
         Choose the pay method that applies to this hire and fill only its fields. Terms are stored on the person's{" "}
         <strong style={{ color: C.text }}>payee</strong> and <strong style={{ color: C.text }}>compensation profile</strong>.

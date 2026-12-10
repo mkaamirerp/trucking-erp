@@ -287,6 +287,11 @@ async def get_person_compensation_setup(
 
     prof = await _select_current_profile_for_payee(db, tenant_id=tenant_id, payee_id=payee.id)
     scheduled = await _next_scheduled_effective_from(db, tenant_id=tenant_id, payee_id=payee.id)
+    if not prof and scheduled:
+        # Nothing in force yet (new hire): show the terms that start later, with their start date (owner 2026-12-10).
+        prof = await db.scalar(select(CompensationProfile).where(
+            CompensationProfile.tenant_id == tenant_id, CompensationProfile.payee_id == payee.id,
+            CompensationProfile.effective_from == scheduled).order_by(CompensationProfile.id.desc()).limit(1))
     if not prof:
         return PersonCompensationSetupOut(
             payee_id=payee.id,

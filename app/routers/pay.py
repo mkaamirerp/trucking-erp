@@ -22,6 +22,7 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.pay import TripMiles, WorkHours
 from app.models.platform import PlatformTenant
 from app.services import pay_runs as service
+from app.services import pay_upcoming
 from app.services.pay_statement_view import render_run_html, render_statement_html
 
 router = APIRouter(tags=["pay"], dependencies=[Depends(require_tenant_admin)])
@@ -111,6 +112,18 @@ async def post_pod_review(load_id: int, pod_id: int, body: PodReviewBody, tenant
     await service.add_pod_review(db, tenant_id, load_id, pod_id, decision=body.decision, note=body.note, **_actor(user))
     await db.commit()
     return {"items": await service.pod_reviews(db, tenant_id, load_id)}
+
+
+@router.get("/people/{person_id}/pay-periods")
+async def get_person_pay_periods(person_id: int, tenant_id: int = Depends(require_tenant),
+                                 db: AsyncSession = Depends(get_tenant_db), platform_db: AsyncSession = Depends(get_db)):
+    """Every pay period from the Person's first week, with its pay date. Read only: nothing is saved."""
+    tenant = await platform_db.scalar(select(PlatformTenant).where(PlatformTenant.id == tenant_id))
+    try:
+        return await pay_upcoming.person_pay_periods(
+            db, tenant_id, person_id, company_country=tenant.country_code if tenant else None, today=date.today())
+    finally:
+        await db.rollback()
 
 
 @router.get("/pay-runs")
