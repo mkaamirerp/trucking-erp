@@ -22,7 +22,7 @@ from app.deps.tenant_db import get_tenant_db
 from app.models.pay import TripMiles, WorkHours
 from app.models.platform import PlatformTenant
 from app.services import pay_runs as service
-from app.services import pay_upcoming
+from app.services import pay_charges, pay_upcoming
 from app.services.pay_statement_view import render_run_html, render_statement_html
 
 router = APIRouter(tags=["pay"], dependencies=[Depends(require_tenant_admin)])
@@ -170,3 +170,53 @@ async def post_void_pay_run(run_id: int, tenant_id: int = Depends(require_tenant
     await service.void_pay_run(db, tenant_id, run_id, **_actor(user))
     await db.commit()
     return await service.get_pay_run(db, tenant_id, run_id)
+
+
+class ChargeBody(_Body):
+    person_id: int
+    type_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    reason: Text
+    total: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    per_pay: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    currency: Literal["CAD", "USD"]
+    start_date: date
+
+
+class CancelChargeBody(_Body):
+    reason: Text
+
+
+async def _charges(db: AsyncSession, tenant_id: int) -> dict:
+    return {"items": await pay_charges.list_charges(db, tenant_id), "types": await pay_charges.list_types(db, tenant_id)}
+
+
+def _charge_refusal(exc: pay_charges.ChargeError) -> HTTPException:
+    return HTTPException(status_code=exc.status, detail={"detail": exc.message, "code": exc.code})
+
+
+@router.get("/pay-charges")
+async def get_pay_charges(tenant_id: int = Depends(require_tenant), db: AsyncSession = Depends(get_tenant_db)):
+    """Every charge with total, paid, left and the pays that took it."""
+    return await _charges(db, tenant_id)
+
+
+@router.post("/pay-charges", status_code=status.HTTP_201_CREATED)
+async def post_pay_charge(body: ChargeBody, tenant_id: int = Depends(require_tenant),
+                          user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        await pay_charges.add_charge(db, tenant_id, **_actor(user), **body.model_dump())
+    except pay_charges.ChargeError as exc:
+        raise _charge_refusal(exc) from exc
+    await db.commit()
+    return await _charges(db, tenant_id)
+
+
+@router.post("/pay-charges/{charge_id}/cancel")
+async def post_cancel_pay_charge(charge_id: int, body: CancelChargeBody, tenant_id: int = Depends(require_tenant),
+                                 user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        await pay_charges.cancel_charge(db, tenant_id, charge_id, reason=body.reason, **_actor(user))
+    except pay_charges.ChargeError as exc:
+        raise _charge_refusal(exc) from exc
+    await db.commit()
+    return await _charges(db, tenant_id)

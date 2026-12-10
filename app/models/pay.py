@@ -162,6 +162,57 @@ class PayStatement(Base):
     settlement_reason: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class PayChargeType(Base):
+    """Name of a kind of charge, per company (migration pc02_pay_charges)."""
+
+    __tablename__ = "pay_charge_types"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_pay_charge_types_tenant_id_id"),
+        Index("uq_pay_charge_types_name", "tenant_id", text("lower(name)"), unique=True),
+    )
+
+    id: Mapped[int] = _id()
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class PayCharge(Base):
+    """One amount a Person owes, taken from pay in instalments. Paid and balance come from the statement lines."""
+
+    __tablename__ = "pay_charges"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_pay_charges_tenant_id_id"),
+        ForeignKeyConstraint(
+            ["tenant_id", "person_id"], ["people.tenant_id", "people.id"], name="fk_pay_charges_person_tenant", ondelete="RESTRICT"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "charge_type_id"], ["pay_charge_types.tenant_id", "pay_charge_types.id"],
+            name="fk_pay_charges_type_tenant", ondelete="RESTRICT",
+        ),
+        CheckConstraint("total > 0", name="ck_pay_charges_total_positive"),
+        CheckConstraint("per_pay > 0 AND per_pay <= total", name="ck_pay_charges_per_pay"),
+        CheckConstraint("currency IN ('CAD', 'USD')", name="ck_pay_charges_currency_iso"),
+        Index("ix_pay_charges_tenant_person", "tenant_id", "person_id"),
+    )
+
+    id: Mapped[int] = _id()
+    tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    person_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    charge_type_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    per_pay: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cancelled_by: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
 class PayStatementLine(Base):
     __tablename__ = "pay_statement_lines"
     __table_args__ = (
@@ -172,6 +223,11 @@ class PayStatementLine(Base):
             name="fk_pay_statement_lines_statement_tenant",
             ondelete="RESTRICT",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "charge_id"], ["pay_charges.tenant_id", "pay_charges.id"],
+            name="fk_pay_statement_lines_charge_tenant", ondelete="RESTRICT",
+        ),
+        Index("ix_pay_statement_lines_charge", "tenant_id", "charge_id"),
         CheckConstraint("kind IN ('earning', 'deduction')", name="ck_pay_statement_lines_kind"),
         Index(
             "uq_pay_statement_lines_source_once",
@@ -196,3 +252,4 @@ class PayStatementLine(Base):
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
     #: None when the source module does not record whether its row is a sample.
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    charge_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

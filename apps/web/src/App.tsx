@@ -19,6 +19,7 @@ import LoadInboxPage from "./pages/LoadInboxPage";
 import LoadWorkspacePageRoute from "./pages/LoadWorkspacePage";
 import TripWorkspacePage from "./pages/TripWorkspacePage";
 import PayRunsPage from "./pages/PayRunsPage";
+import PayChargesPage from "./pages/PayChargesPage";
 import PayRunPage from "./pages/PayRunPage";
 import PayStatementPage from "./pages/PayStatementPage";
 import TripContainerPage from "./pages/trip-container/TripContainerPage";
@@ -261,6 +262,16 @@ function App() {
           <AdminRouteGuard>
             <Layout>
               <PayRunsPage />
+            </Layout>
+          </AdminRouteGuard>
+        }
+      />
+      <Route
+        path="/payroll/charges"
+        element={
+          <AdminRouteGuard>
+            <Layout>
+              <PayChargesPage />
             </Layout>
           </AdminRouteGuard>
         }

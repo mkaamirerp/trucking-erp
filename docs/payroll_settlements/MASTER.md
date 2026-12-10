@@ -272,7 +272,9 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ---
 
-## 3G-1. Charges added by Payroll, with balances (owner 2026-12-10, [record](../owner_instructions/2026-12-10-payroll-expenses-and-cash-advance.md); **NOT BUILT**)
+## 3G-1. Charges added by Payroll, with balances (owner 2026-12-10, [record](../owner_instructions/2026-12-10-payroll-expenses-and-cash-advance.md); **BUILT 2026-12-10, on Demo**)
+
+> Tables `pay_charge_types`, `pay_charges`, `pay_statement_lines.charge_id` (migration `pc02_pay_charges`); `app/services/pay_charges.py`; screen Pay runs → Charges. Instalments are taken by a pay run that is not voided (there is no finalize step yet), only from pay left in the charge's currency (no conversion), and only for Persons the run includes (those with a completed Trip). Not built: paying back money wrongly taken.
 
 - Payroll can charge a Person for anything, at any time: cash advance, lost key, lost phone, long-distance phone bill, hotel, car rental, accident deductible, and so on. The list is open: **a new kind of charge is a new row, never a new column**.
 - Three lists: (1) **expense types** (§3G); (2) **one row per charge** on a Person: type, total, amount per pay; (3) **one row per amount actually taken** on a pay statement, linked to its charge.

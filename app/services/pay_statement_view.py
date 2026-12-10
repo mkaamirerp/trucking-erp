@@ -248,7 +248,13 @@ def _gross_table(statement: dict, hourly: bool) -> tuple[str, Decimal]:
 # ---- 3 · Deductions ----------------------------------------------------------------------------------------------
 
 _SOURCE = {"fuel_transaction": ("Fuel", "Fuel card"), "toll_transaction": ("Tolls", "Tolls"), "agreement": ("", "Agreement"),
-           "escrow": ("Escrow", "Agreement"), "carry_forward": ("Carried forward", "Earlier statement")}
+           "escrow": ("Escrow", "Agreement"), "carry_forward": ("Carried forward", "Earlier statement"),
+           "charge": ("", "Payroll charge")}
+
+
+def _charge_name(line: dict) -> str:
+    """A Payroll charge is listed under its own type name ("Lost phone: ...")."""
+    return escape(line["description"].split(":", 1)[0])
 
 
 def _deductions_owner(statement: dict, currencies: list[str]) -> tuple[str, dict]:
@@ -258,7 +264,7 @@ def _deductions_owner(statement: dict, currencies: list[str]) -> tuple[str, dict
         if line["kind"] != "deduction":
             continue
         module = line["source_module"]
-        item = _SOURCE[module][0] or next((x for x in ("ELD", "Parking", "Insurance") if line["description"].startswith(x)), "Agreement")
+        item = _charge_name(line) if module == "charge" else _SOURCE[module][0] or next((x for x in ("ELD", "Parking", "Insurance") if line["description"].startswith(x)), "Agreement")
         g = groups.setdefault((module, item, line["currency"]), {"amount": Decimal(0), "n": 0, "days": []})
         g["amount"] += _d(line["amount"])
         g["n"] += 1
@@ -304,15 +310,18 @@ def _deductions_owner(statement: dict, currencies: list[str]) -> tuple[str, dict
     return html, totals
 
 
-def _deductions_company_driver(statement: dict) -> tuple[str, Decimal]:
+def _deductions_company_driver(statement: dict, *, tax_row: bool = True) -> tuple[str, Decimal]:
     """Mockup B: Item / Source / Amount. Payroll tax tables are not built, so no tax figure is invented."""
     rows, total = [], Decimal(0)
     for line in statement["lines"]:
         if line["kind"] == "deduction":
             item, src = _SOURCE.get(line["source_module"], ("Deduction", "Agreement"))
+            if line["source_module"] == "charge":
+                item = _charge_name(line)
             rows.append(f'<tr>{_td(item or "Agreement")}{_td(src, "lk")}{_td(_neg(line["amount"]), "r neg")}</tr>')
             total += _d(line["amount"])
-    rows.append(f'<tr>{_td("CPP, EI and income tax")}{_td("Payroll · tax tables not built yet", "lk")}{_td(_DASH, "r")}</tr>')
+    if tax_row:
+        rows.append(f'<tr>{_td("CPP, EI and income tax")}{_td("Payroll · tax tables not built yet", "lk")}{_td(_DASH, "r")}</tr>')
     rows.append(f'<tr><td colspan="2" class="b">Total deductions</td><td class="r neg b">{_neg(total) if total else _DASH}</td></tr>')
     return ('<div class="h">3 · Deductions</div><div class="c"><table><tr><th style="width:35%">Item</th>'
             '<th style="width:45%">Source</th><th class="r" style="width:20%">Amount</th></tr>' + "".join(rows)
@@ -386,9 +395,14 @@ def render_statement_html(statement: dict, run: dict) -> str:
     else:
         html, gross = _gross_table(statement, hourly=False)
         corporation = escape(terms.get("corporation") or statement["name"])
-        parts += [html, '<div class="h">3 · Deductions</div><div class="c" style="color:#8ea3bf">'
-                        "None · Driver Inc./LLC agreement has no deductions</div>",
-                  _payout_single(f"Payout to {corporation}", gross, None)]
+        parts.append(html)
+        ded = None
+        if any(x["kind"] == "deduction" for x in statement["lines"]):  # only a charge Payroll added; the agreement has none
+            html, ded = _deductions_company_driver(statement, tax_row=False)
+        else:
+            html = ('<div class="h">3 · Deductions</div><div class="c" style="color:#8ea3bf">'
+                    "None · Driver Inc./LLC agreement has no deductions</div>")
+        parts += [html, _payout_single(f"Payout to {corporation}", gross, ded)]
     parts.append(f'<div class="foot">{_FOOT}</div>')
     return _page(f"Pay statement {number}", '<div class="tx">' + "".join(parts) + "</div>")
 

@@ -21,7 +21,7 @@ from app.models.trip import Trip, TripLoad
 from app.models.trailer import Trailer
 from app.models.truck import Truck
 from app.models.truck_history import TruckOwnershipHistory, TruckUnitNumberHistory
-from app.services import pay_calc, pay_schedule
+from app.services import pay_calc, pay_charges, pay_schedule
 from app.services.audit_events import write_audit_event
 from app.services.person_oo_fuel_pricing import get_current_oo_fuel_pricing
 
@@ -519,6 +519,11 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             recurring=recurring,
             bank_rate=bank_rate_usd_cad,
         )
+        # Charges Payroll added (any kind of Person), taken from what this pay has left (MASTER 3G-1).
+        short_notes: list[str] = []
+        charged = await pay_charges.charge_lines(
+            db, tenant_id, person_id, run.id, payday or period_end,
+            [x for x in result.lines if (x.source_module, x.source_id) not in applied], bank_rate_usd_cad, short_notes)
         statement = PayStatement(
             tenant_id=tenant_id, pay_run_id=run.id, person_id=person_id, payee_id=payee.id,
             compensation_profile_id=profile.id,
@@ -535,7 +540,7 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
                 "percent_paid": None if terms.percent_paid is None else str(terms.percent_paid),
                 "tolls_payer": terms.tolls_payer,
             },
-            blockers=result.blockers + unlinked,
+            blockers=result.blockers + unlinked + short_notes,
             settlement_status=result.settlement_status,
             settlement_reason=result.settlement_reason,
         )
@@ -545,6 +550,8 @@ async def create_pay_run(db: AsyncSession, tenant_id: int, *, period_start: date
             if (line.source_module, line.source_id) in applied:
                 continue  # already on another run that was not voided
             db.add(PayStatementLine(tenant_id=tenant_id, statement_id=statement.id, **vars(line)))
+        for charge_id, line in charged:
+            db.add(PayStatementLine(tenant_id=tenant_id, statement_id=statement.id, charge_id=charge_id, **vars(line)))
         await db.flush()
 
     statements = (await db.scalars(select(PayStatement).where(

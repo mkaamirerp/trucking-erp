@@ -103,3 +103,26 @@ export const getPayRun = (id: number) => call<PayRun>(`/pay-runs/${id}`);
 export const createPayRun = (period_start: string, period_end: string, bank_rate_usd_cad?: string) =>
   call<PayRun>("/pay-runs", { period_start, period_end, ...(bank_rate_usd_cad ? { bank_rate_usd_cad } : {}) });
 export const voidPayRun = (id: number) => call<PayRun>(`/pay-runs/${id}/void`, undefined, "POST");
+
+export type PayCharge = {
+  id: number;
+  person_id: number;
+  person_name: string;
+  type: string;
+  reason: string;
+  total: string;
+  per_pay: string;
+  currency: "CAD" | "USD";
+  start_date: string;
+  paid: string;
+  left: string;
+  status: "open" | "paid" | "cancelled";
+  cancel_reason: string | null;
+  history: { pay_run_id: number; period_start: string; period_end: string; amount: string }[];
+};
+
+export type PayCharges = { items: PayCharge[]; types: string[] };
+
+export const listPayCharges = () => call<PayCharges>("/pay-charges");
+export const addPayCharge = (body: unknown) => call<PayCharges>("/pay-charges", body);
+export const cancelPayCharge = (id: number, reason: string) => call<PayCharges>(`/pay-charges/${id}/cancel`, { reason });

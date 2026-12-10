@@ -210,6 +210,9 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("GET", f"{_API}/pay-runs/{{run_id}}", "payroll", "payroll.runs", "view", "read", "admin_sensitive"),
             _bind("POST", f"{_API}/pay-runs", "payroll", "payroll.runs", "manage", "admin", "admin_sensitive"),
             _bind("POST", f"{_API}/pay-runs/{{run_id}}/void", "payroll", "payroll.runs", "manage", "admin", "admin_sensitive"),
+            _bind("GET", f"{_API}/pay-charges", "payroll", "payroll.runs", "view", "read", "admin_sensitive"),
+            _bind("POST", f"{_API}/pay-charges", "payroll", "payroll.runs", "manage", "admin", "admin_sensitive"),
+            _bind("POST", f"{_API}/pay-charges/{{charge_id}}/cancel", "payroll", "payroll.runs", "manage", "admin", "admin_sensitive"),
             _bind(
                 "GET",
                 f"{_API}/audit-events/by-entity",

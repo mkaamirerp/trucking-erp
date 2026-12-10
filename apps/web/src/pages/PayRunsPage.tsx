@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useScrollMemory } from "@/lib/screenState";
 import { createPayRun, listPayRuns, type PayRunSummary } from "@/payApi";
 
@@ -44,7 +44,10 @@ export default function PayRunsPage() {
 
   return (
     <div ref={rootRef} className="mx-auto w-full max-w-[900px] space-y-4 px-4 py-6">
-      <h1 className="text-lg font-semibold text-[var(--trk-text)]">Pay runs</h1>
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold text-[var(--trk-text)]">Pay runs</h1>
+        <Link to="/payroll/charges" className={button}>Charges</Link>
+      </div>
       {error ? <div className="text-sm text-[var(--trk-danger)]">{error}</div> : null}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => void create(e)}>
         <label className="text-xs text-[var(--trk-text-muted)]">Period start <input className={input} type="date" name="start" required /></label>
