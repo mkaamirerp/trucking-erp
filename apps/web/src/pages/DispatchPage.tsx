@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { listLoads, type Load, type LoadStop } from "@/api";
 import DispatchUnassignedLoadAssignRow from "@/components/dispatch/DispatchUnassignedLoadAssignRow";
 import { useDispatchHomeDashboard, type DriverAvailabilityRow } from "@/hooks/useDispatchHomeDashboard";
+import { useScreenState, useScrollMemory, useUserSetting } from "@/lib/screenState";
 import { deriveOperatorLoadStatus, type OperatorLoadStatusLabel } from "@/loads/operatorLoadStatus";
 import { loadToDirectoryRow } from "@/loadWorkspace/draftListPresentation";
 import { OPS } from "@/routes";
@@ -267,8 +268,8 @@ function LoadCard({
 }
 
 function DriverCard({ row }: { row: DriverAvailabilityRow }) {
-  const [open, setOpen] = useState(false);
   const d = row.driver;
+  const [open, setOpen] = useScreenState(`dispatch.driverOpen.${d.id}`, false);
   const tone =
     row.status === "available" ? { c: "blue", label: "AVAILABLE" }
     : row.status === "executing" ? { c: "", label: "ON TRIP" }
@@ -324,14 +325,21 @@ export default function DispatchPage() {
   const home = useDispatchHomeDashboard();
   const [loads, setLoads] = useState<Load[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<FilterKey>("all");
-  const [openId, setOpenId] = useState<number | null>(null);
-  const [q, setQ] = useState("");
-  const [zoom, setZoom] = useState(1);
+  const [loadsShown, setLoadsShown] = useState(false);
+  const [filter, setFilter] = useScreenState<FilterKey>("dispatch.filter", "all");
+  const [openId, setOpenId] = useScreenState<number | null>("dispatch.openId", null);
+  const [q, setQ] = useScreenState("dispatch.q", "");
+  const [zoom, setZoom] = useUserSetting("dispatch.zoom", 1);
+  const loadsRef = useRef<HTMLDivElement>(null);
+  const driversRef = useRef<HTMLDivElement>(null);
+  // The drivers panel and the assign row change the page height, so wait for both fetches.
+  useScrollMemory("dispatch.loads", loadsRef, loadsShown && !home.loading);
+  useScrollMemory("dispatch.drivers", driversRef, !home.loading && home.drivers.length > 0);
 
   const fetchLoads = useCallback(async () => {
     try {
       setLoads((await listLoads({ size: 200 })).items);
+      setLoadsShown(true);
       setLoadError(null);
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : "Could not load loads.");
@@ -372,8 +380,8 @@ export default function DispatchPage() {
         <h1>Dispatch</h1>
         <input className="search" placeholder="Search loads, drivers…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="spacer" />
-        <button className="btn" type="button" onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.1).toFixed(2)))}>A−</button>
-        <button className="btn" type="button" onClick={() => setZoom((z) => Math.min(1.4, +(z + 0.1).toFixed(2)))}>A+</button>
+        <button className="btn" type="button" onClick={() => setZoom(Math.max(0.8, +(zoom - 0.1).toFixed(2)))}>A−</button>
+        <button className="btn" type="button" onClick={() => setZoom(Math.min(1.4, +(zoom + 0.1).toFixed(2)))}>A+</button>
         <button className="btn" type="button" onClick={() => void document.documentElement.requestFullscreen?.()}>⛶ Full screen</button>
         <button className="btn primary" type="button" onClick={() => navigate(OPS.LOAD_NEW)}>New load</button>
       </div>
@@ -382,7 +390,7 @@ export default function DispatchPage() {
         <aside>
           <div className="panel">
             <div className="ph">Drivers <span className="badge">{home.drivers.length}</span></div>
-            <div className="scroll" style={{ maxHeight: 520, paddingBottom: 6 }}>
+            <div className="scroll" ref={driversRef} style={{ maxHeight: 520, paddingBottom: 6 }}>
               {home.loading && !home.drivers.length ? <div className="inb muted">Loading drivers…</div> : null}
               {!home.loading && !home.drivers.length ? <div className="inb muted">No active drivers.</div> : null}
               {home.drivers.map((r) => <DriverCard key={r.driver.id} row={r} />)}
@@ -421,7 +429,7 @@ export default function DispatchPage() {
               ))}
             </div>
           </div>
-          <div style={{ padding: "8px 10px 2px" }}>
+          <div ref={loadsRef} style={{ padding: "8px 10px 2px" }}>
             {shown.length === 0 ? <div className="muted" style={{ padding: "10px 2px" }}>No loads in this view.</div> : null}
             {shown.map(({ load }) => (
               <LoadCard

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { listPeopleForWorkspace, type PeopleListItem } from "../../api";
+import { useScreenState } from "../../lib/screenState";
 import { usePeopleDirectorySearch } from "./PeopleDirectorySearchContext";
 
 const PEOPLE_LIST_ROLE_FILTER_NONE = "__none_active__";
@@ -13,12 +14,19 @@ export function usePeopleDirectoryList(options?: { includeDisabledDefault?: bool
   const urlStatus = (new URLSearchParams(useLocation().search).get("status") || "").toUpperCase();
   const initialStatus = ["ACTIVE", "SUSPENDED", "DISABLED"].includes(urlStatus) ? urlStatus : "";
   const [items, setItems] = useState<PeopleListItem[]>([]);
-  const [roleFilter, setRoleFilter] = useState(PEOPLE_LIST_ROLE_FILTER_ALL);
-  const [onboardingFilter, setOnboardingFilter] = useState(PEOPLE_LIST_ONBOARDING_FILTER_ALL);
-  const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
-  const [includeDisabled, setIncludeDisabled] = useState(
+  const [roleFilter, setRoleFilter] = useScreenState("people.role", PEOPLE_LIST_ROLE_FILTER_ALL);
+  const [onboardingFilter, setOnboardingFilter] = useScreenState("people.application", PEOPLE_LIST_ONBOARDING_FILTER_ALL);
+  const [statusFilter, setStatusFilter] = useScreenState<string>("people.status", initialStatus);
+  const [includeDisabled, setIncludeDisabled] = useScreenState(
+    "people.includeDisabled",
     (options?.includeDisabledDefault ?? false) || initialStatus === "DISABLED",
   );
+  // A link with ?status= (Overview tiles) wins over the remembered filter.
+  useEffect(() => {
+    if (!initialStatus) return;
+    setStatusFilter(initialStatus);
+    if (initialStatus === "DISABLED") setIncludeDisabled(true);
+  }, [initialStatus, setStatusFilter, setIncludeDisabled]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 

@@ -33,6 +33,7 @@ import LessorFields from "../components/fleet/LessorFields";
 import AssetTypeInput from "../components/fleet/AssetTypeInput";
 import YardsPanel from "../components/fleet/YardsPanel";
 import FleetSearchBox from "../components/fleet/FleetSearchBox";
+import { useScreenState, useScrollMemory } from "../lib/screenState";
 import RegistrationFileLink from "../components/fleet/RegistrationFileLink";
 import { AxleConfigSelect, TrailerSizeSelect } from "../components/fleet/TrailerSpecFields";
 import { initialOpenSections, openFilledSections } from "../lib/fleetPanel";
@@ -275,7 +276,7 @@ function AssetRow({
 }
 
 export default function FleetPage() {
-  const [tab, setTab] = useState<Tab>("trucks");
+  const [tab, setTab] = useScreenState<Tab>("fleet.tab", "trucks");
   const [trucks, setTrucks] = useState<Truck[]>([]);
   const [trailers, setTrailers] = useState<Trailer[]>([]);
   const [loading, setLoading] = useState(true);
@@ -283,7 +284,7 @@ export default function FleetPage() {
 
   const [showAddTruck, setShowAddTruck] = useState(false);
   const [showAddTrailer, setShowAddTrailer] = useState(false);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useScreenState<number | null>("fleet.openId", null);
 
   const [loadHistory, setLoadHistory] = useState<Load[]>([]);
   const [loadHistoryLoading, setLoadHistoryLoading] = useState(false);
@@ -291,9 +292,11 @@ export default function FleetPage() {
   const [addError, setAddError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
+  const [search, setSearch] = useScreenState("fleet.search", "");
+  const [statusFilter, setStatusFilter] = useScreenState("fleet.status", "");
   const latestRequest = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useScrollMemory("fleet", rootRef, !loading);
 
   const loadFleet = useCallback(() => {
     const request = ++latestRequest.current;
@@ -334,7 +337,7 @@ export default function FleetPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div ref={rootRef} className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold text-[var(--trk-text)]">Fleet</h1>
@@ -347,7 +350,7 @@ export default function FleetPage() {
       <YardsPanel />
 
       <div className="flex flex-wrap items-center gap-3">
-        <FleetSearchBox onSearch={setSearch} />
+        <FleetSearchBox onSearch={setSearch} initialText={search} />
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}

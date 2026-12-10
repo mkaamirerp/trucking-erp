@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useScreenState, useScrollMemory } from "../../lib/screenState";
 import { PEOPLE_DIR } from "./constants";
 import { lifecycleLabel, lifecyclePillClass, personDisplayName, personTypeLabel } from "./peopleDirectoryUtils";
 import { usePeopleDirectoryList } from "./usePeopleDirectoryList";
@@ -44,8 +45,10 @@ export default function PeopleDirectoryList() {
     onboardingFilterNone,
   } = usePeopleDirectoryList();
 
-  const [sort, setSort] = useState<SortKey>("name");
-  const [dir, setDir] = useState(1);
+  const [sort, setSort] = useScreenState<SortKey>("people.sort", "name");
+  const [dir, setDir] = useScreenState("people.sortDir", 1);
+  const tableRef = useRef<HTMLDivElement>(null);
+  useScrollMemory("people.list", tableRef, !loading);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const sorted = useMemo(
@@ -177,7 +180,7 @@ export default function PeopleDirectoryList() {
         </div>
       ) : null}
 
-      <div className="pd-tablewrap">
+      <div className="pd-tablewrap" ref={tableRef}>
         <table className="pd-table">
           <thead>
             <tr>

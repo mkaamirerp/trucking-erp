@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, type ReactNode } from "react";
+import { useScreenState } from "../../lib/screenState";
 import { fuelReviewBatchDocumentUrl, type FuelProcessedSummary } from "../../api";
 import { OPS } from "../../routes";
 import { fuelActivityRowFromProcessed, type FuelActivityRow } from "./fuelActivityRow";
@@ -275,7 +276,7 @@ export default function FuelRecentActivitySection({
   onOpenProcessed,
   highlightBatchId = null,
 }: Props) {
-  const [expandedBatchId, setExpandedBatchId] = useState<number | null>(null);
+  const [expandedBatchId, setExpandedBatchId] = useScreenState<number | null>("fuel.openBatchId", null);
 
   const rows: FuelActivityRow[] = activityItems.map((item) => fuelActivityRowFromProcessed(item.summary));
 
@@ -285,11 +286,11 @@ export default function FuelRecentActivitySection({
     if (inGroup) {
       setExpandedBatchId(MANUAL_ENTRY_ACTIVITY_GROUP_BATCH_ID);
     }
-  }, [activityItems, highlightBatchId]);
+  }, [activityItems, highlightBatchId, setExpandedBatchId]);
 
   const toggleInvoice = useCallback((batchId: number) => {
     setExpandedBatchId((prev) => (prev === batchId ? null : batchId));
-  }, []);
+  }, [setExpandedBatchId]);
 
   return (
     <section

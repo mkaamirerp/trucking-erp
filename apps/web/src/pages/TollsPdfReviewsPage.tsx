@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useScreenState, useScrollMemory } from "../lib/screenState";
 import {
   getTollPdfReview,
   listTollPdfReviews,
@@ -49,12 +50,13 @@ function money(value: string | null | undefined): string {
 }
 
 export default function TollsPdfReviewsPage() {
-  const [query, setQuery] = useState("");
-  const [appliedQuery, setAppliedQuery] = useState("");
+  const [query, setQuery] = useScreenState("tolls.query", "");
+  const [appliedQuery, setAppliedQuery] = useScreenState("tolls.appliedQuery", "");
   const [items, setItems] = useState<TollPdfReviewListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useScreenState<number | null>("tolls.openId", null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [detail, setDetail] = useState<TollPdfReviewDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -65,6 +67,8 @@ export default function TollsPdfReviewsPage() {
   const [uploadNote, setUploadNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [rowLoadingMore, setRowLoadingMore] = useState(false);
+  // An open row adds height, so wait for its rows too.
+  useScrollMemory("tolls", rootRef, !loading && (expandedId == null || detail != null || detailError != null));
 
   const loadList = useCallback(async (search: string, preferBatchId?: number) => {
     setLoading(true);
@@ -80,7 +84,7 @@ export default function TollsPdfReviewsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setExpandedId]);
 
   useEffect(() => {
     void loadList(appliedQuery);
@@ -163,7 +167,7 @@ export default function TollsPdfReviewsPage() {
   }
 
   return (
-    <div className="trk-page trk-page--dense space-y-4" data-testid="tolls-upload">
+    <div ref={rootRef} className="trk-page trk-page--dense space-y-4" data-testid="tolls-upload">
       <div>
         <h1 className="text-lg font-semibold text-[var(--trk-text)]">Tolls</h1>
         <p className="mt-1 text-sm text-[var(--trk-text-muted)]">
@@ -399,7 +403,7 @@ function PdfReviewRows({
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const [sort, setSort] = useState<TollReviewSortState | null>(null);
+  const [sort, setSort] = useScreenState<TollReviewSortState | null>(`tolls.sort.${detail.batch_id}`, null);
   const displayRows = useMemo(() => sortTollReviewRows(detail.rows, sort), [detail.rows, sort]);
 
   const sortHeaders: { key: TollReviewSortColumn; label: string }[] = [

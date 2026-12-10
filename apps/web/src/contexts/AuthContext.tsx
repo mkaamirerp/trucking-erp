@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { checkSession, clearAuthStorage, logoutAndClearTraces, SessionData } from "../utils/sessionCheck";
 import { refreshSession } from "../api";
 import { getTenantSlugFromHost } from "../tenant";
+import { clearScreenState } from "../lib/screenState";
 import { forceWorkspaceRelogin, shouldForceReloginFrom403Body } from "../utils/forceWorkspaceRelogin";
 
 type AuthContextValue = {
@@ -139,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (result.status === 401 || result.status === 403) {
+        clearScreenState();
         clearAuthStorage();
       }
     }
@@ -148,6 +150,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearSession = useCallback(() => {
+    clearScreenState();
     setSession(null);
     setIsValid(false);
     setError(null);
@@ -158,6 +161,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     authValidationGenerationRef.current += 1;
     setIsLoggingOut(true);
+    clearScreenState();
     try {
       await logoutAndClearTraces();
     } finally {

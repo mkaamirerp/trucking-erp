@@ -3,8 +3,14 @@ import { FLEET_SEARCH_DELAY_MS } from "../../lib/fleetForm";
 import { FORM_INPUT_CLS } from "./FormField";
 
 /** Search box for the Fleet lists: calls onSearch with the trimmed text a moment after typing stops. */
-export default function FleetSearchBox({ onSearch }: { onSearch: (q: string) => void }) {
-  const [text, setText] = useState("");
+export default function FleetSearchBox({
+  onSearch,
+  initialText = "",
+}: {
+  onSearch: (q: string) => void;
+  initialText?: string;
+}) {
+  const [text, setText] = useState(initialText);
   const latest = useRef(onSearch);
   latest.current = onSearch;
   useEffect(() => {

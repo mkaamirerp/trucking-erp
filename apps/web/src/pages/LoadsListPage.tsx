@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import OperatorLoadStatusChip from "@/components/OperatorLoadStatusChip";
 import {
@@ -8,6 +8,7 @@ import {
   type LoadWorkspaceDraft,
 } from "@/api";
 import { useMe } from "@/hooks/useMe";
+import { useScreenState, useScrollMemory } from "@/lib/screenState";
 import {
   associatedTripDriverLabel,
   associatedTripNumber,
@@ -42,9 +43,12 @@ export default function LoadsListPage() {
   const [loads, setLoads] = useState<Load[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [searchInput, setSearchInput] = useState("");
-  const [searchApplied, setSearchApplied] = useState("");
-  const [listTab, setListTab] = useState<"loads" | "drafts" | "cancelled">("loads");
+  const [searchInput, setSearchInput] = useScreenState("loads.searchInput", "");
+  const [searchApplied, setSearchApplied] = useScreenState("loads.searchApplied", "");
+  const [listTab, setListTab] = useScreenState<"loads" | "drafts" | "cancelled">("loads.tab", "loads");
+  const rootRef = useRef<HTMLDivElement>(null);
+  const openingSearch = useRef(searchApplied);
+  useScrollMemory("loads", rootRef, !loading);
   const [workspaceDrafts, setWorkspaceDrafts] = useState<LoadWorkspaceDraft[]>([]);
   const [cancelledLoads, setCancelledLoads] = useState<Load[]>([]);
   const [draftLoads, setDraftLoads] = useState<Load[]>([]);
@@ -83,7 +87,7 @@ export default function LoadsListPage() {
   }, []);
 
   useEffect(() => {
-    runQuery("");
+    runQuery(openingSearch.current);
   }, [runQuery]);
 
   useOperationalRefresh({
@@ -153,7 +157,7 @@ export default function LoadsListPage() {
     "rounded-md border border-[var(--trk-border)] bg-[var(--trk-surface)] px-3 py-1.5 text-[11px] font-semibold text-[var(--trk-text-muted)] hover:border-[var(--trk-border-strong)] hover:bg-[var(--trk-border)] disabled:opacity-50";
 
   return (
-    <div className="space-y-4">
+    <div ref={rootRef} className="space-y-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-[var(--trk-text)]">Loads</h1>

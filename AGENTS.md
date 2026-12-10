@@ -32,6 +32,13 @@ That file is the **sole** canonical Load/Trip architecture and remediation track
 
 People tables and wording: [`docs/people/MASTER.md`](docs/people/MASTER.md) §1.
 
+## Web screens — remembered view, fresh data (owner rule 2026-12-09)
+
+- **VIEW** (filter, search, open row, open driver card, tabs, scroll) is remembered only while moving between screens. A browser refresh or logout resets it. Zoom (A-/A+) is a personal setting and is kept.
+- **DATA** is always reloaded from the server when a screen opens and on refresh. Never keep fetched data in the remembered view (e.g. change an RC rate 2100 -> 2000, come back: same load open, shows 2000).
+
+Use `apps/web/src/lib/screenState.ts`: `useScreenState` and `useScrollMemory` for view, `useUserSetting` for personal settings.
+
 ## STOP / REPORT / INVESTIGATE / WAIT
 **STOP before making a change** if the task requires, or unexpectedly causes, any of the following outside the approved module scope:
 - Changing an existing table, column, foreign key, relationship, constraint, enum, or migration owned by another module.

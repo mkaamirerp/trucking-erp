@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { useScrollMemory } from "@/lib/screenState";
 import { createPayRun, listPayRuns, type PayRunSummary } from "@/payApi";
 
 const input = "rounded border border-[var(--trk-border)] bg-[var(--trk-surface)] px-2 py-1 text-sm text-[var(--trk-text)]";
@@ -11,6 +12,8 @@ export default function PayRunsPage() {
   const [runs, setRuns] = useState<PayRunSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useScrollMemory("payruns", rootRef, runs.length > 0);
 
   const load = useCallback(async () => {
     try {
@@ -40,7 +43,7 @@ export default function PayRunsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[900px] space-y-4 px-4 py-6">
+    <div ref={rootRef} className="mx-auto w-full max-w-[900px] space-y-4 px-4 py-6">
       <h1 className="text-lg font-semibold text-[var(--trk-text)]">Pay runs</h1>
       {error ? <div className="text-sm text-[var(--trk-danger)]">{error}</div> : null}
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => void create(e)}>

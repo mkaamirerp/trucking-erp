@@ -30,6 +30,7 @@ import FuelBvdProcessingWorkspace from "./fuelBvdReview/FuelBvdProcessingWorkspa
 import FuelNationwideProcessingWorkspace from "./fuelNationwideReview/FuelNationwideProcessingWorkspace";
 import FuelManualEntryModal from "./fuel/FuelManualEntryModal";
 import { getProcessedFuelRecordOverlay } from "./fuel/processedFuelProviderRenderers";
+import { useScreenState, useScrollMemory } from "../lib/screenState";
 import "./fuel/fuel-home.css";
 
 export default function FuelMainPage() {
@@ -46,7 +47,8 @@ export default function FuelMainPage() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [apiModalOpen, setApiModalOpen] = useState(false);
   const [manualEntryOpen, setManualEntryOpen] = useState(false);
-  const [showAllActivity, setShowAllActivity] = useState(false);
+  const [showAllActivity, setShowAllActivity] = useScreenState("fuel.showAll", false);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [hasMoreCompleted, setHasMoreCompleted] = useState(false);
   const [processNotice, setProcessNotice] = useState<string | null>(null);
   const [processingImportId, setProcessingImportId] = useState<string | null>(null);
@@ -56,6 +58,7 @@ export default function FuelMainPage() {
   const [processedSourceImportRef, setProcessedSourceImportRef] = useState<string | null>(null);
   const [highlightBatchId, setHighlightBatchId] = useState<number | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
+  useScrollMemory("fuel", rootRef, !loading);
 
   const refresh = useCallback(async () => {
     const processedLimit = showAllActivity
@@ -205,7 +208,7 @@ export default function FuelMainPage() {
   }, [overlayOpen]);
 
   return (
-    <div className="trk-page trk-page--dense" data-testid="fuel-home">
+    <div ref={rootRef} className="trk-page trk-page--dense" data-testid="fuel-home">
       {processNotice ? (
         <p className="mb-2 text-xs font-medium text-[var(--trk-success)]" role="status">{processNotice}</p>
       ) : null}

@@ -1,4 +1,5 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useMemo, type ReactNode } from "react";
+import { useScreenState } from "../../lib/screenState";
 
 type Ctx = {
   query: string;
@@ -8,8 +9,8 @@ type Ctx = {
 const PeopleDirectorySearchContext = createContext<Ctx | null>(null);
 
 export function PeopleDirectorySearchProvider({ children }: { children: ReactNode }) {
-  const [query, setQuery] = useState("");
-  const value = useMemo(() => ({ query, setQuery }), [query]);
+  const [query, setQuery] = useScreenState("people.q", "");
+  const value = useMemo(() => ({ query, setQuery }), [query, setQuery]);
   return (
     <PeopleDirectorySearchContext.Provider value={value}>{children}</PeopleDirectorySearchContext.Provider>
   );
