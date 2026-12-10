@@ -17,7 +17,7 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-qr-code": "^2.0.15",
-    "react-router-dom": "^6.22.3",
+    "react-router-dom": "^6.30.6",
     "zxcvbn": "^4.4.2"
   },
   "devDependencies": {
@@ -27,14 +27,14 @@
     "@vitejs/plugin-react": "^4.2.1",
     "autoprefixer": "^10.4.16",
     "jsdom": "^25.0.1",
-    "postcss": "^8.4.31",
+    "postcss": "^8.5.34",
     "tailwindcss": "^3.3.5",
     "typescript": "^5.3.3",
     "vite": "^5.0.12",
-    "vitest": "^3.0.5"
+    "vitest": "~3.2.6"
   },
   "overrides": {
-    "@remix-run/router": "^1.23.2",
+    "@remix-run/router": "^1.23.3",
     "esbuild": "^0.25.0"
   }
 }
