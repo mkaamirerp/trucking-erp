@@ -2,6 +2,18 @@
 
 Open work only. Finished items are removed (owner 2026-12-10); git history keeps them.
 
+## Website security warnings: 17 left, all need major upgrades (owner 2026-12-10)
+
+The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `apps/web`:
+
+- [ ] **React Router 6 → 7 (4 warnings; visitors load this library).** Needs every screen clicked through.
+  - [ ] High: slow path matching. Would only slow the visitor's own browser tab.
+  - [ ] Medium: open redirect with a backslash. No page found that redirects to an address taken from the link.
+  - [ ] Medium: open redirect with a tab character. Same.
+  - [ ] Medium: server-rendering injection. Does not apply: the website does not use server rendering.
+- [ ] **Vite 5 → 6.4.4 (8 warnings: 1 high, 6 medium, 1 low).** Build tool only; mostly Windows or development-server issues.
+- [ ] **Vitest 3 → 4 (5 warnings: tinypool 2 critical, @vitest/mocker 2 medium, vitest 1 medium).** Test runner only.
+
 # 🔴🔴 REVISIT — TOLLS (owner 2026-12-05) 🔴🔴
 
 > **Parked during Scenario 01; must be revisited.** Findings from the code on `foundation/scenario-01` (2026-12-05):
