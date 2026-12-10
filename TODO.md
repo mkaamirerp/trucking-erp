@@ -576,7 +576,7 @@ Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
 
 **Checklist (priority order — all unchecked):**
 
-- [ ] **A1 (P1)** — Production cookie `Secure` / `SECURE_COOKIES` effective config; reset-token URL logging exposure
+- [x] **A1 (P1)** — Production cookie `Secure` / `SECURE_COOKIES` effective config; reset-token URL logging exposure (checked and fixed 2026-12-10; HSTS header still not set)
 - [ ] **A2 (P1)** — Password-reset token consumption atomicity (concurrent reset; `session_version`)
 - [ ] **A3 (P1)** — Credential sync / authority (tenant vs platform mirror) per identity lock
 - [ ] **A4 (P2)** — Workspace reset routing / `tenant_id=null` on public allowlist path

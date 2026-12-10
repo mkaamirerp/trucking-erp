@@ -44,7 +44,7 @@ services:
       SSM_ENV: prod
       BASE_DOMAIN: truckerp.me
       COOKIE_DOMAIN: .truckerp.me
-      SECURE_COOKIES: "false"
+      SECURE_COOKIES: "true"
       # Persist tenant uploads (DL, docs) across container recreate; mirrors paths under ./storage layout.
       LOCAL_STORAGE_DIR: /app/storage_persistent
     tmpfs:
