@@ -68,6 +68,7 @@ function outToForm(row: PersonCompensationSetupOut): PersonCompensationSetupWrit
     salary_amount: row.salary_amount ?? null,
     flat_amount: row.flat_amount ?? null,
     settlement_frequency: row.settlement_frequency || "",
+    ...(row.pay_weeks_behind != null ? { pay_weeks_behind: row.pay_weeks_behind } : {}),
     participates_in_fuel_discount_program: row.participates_in_fuel_discount_program ?? false,
     dispatch_fee_enabled: row.dispatch_fee_enabled ?? false,
     dispatch_fee_rate: row.dispatch_fee_rate ?? "0",
@@ -331,6 +332,22 @@ export default function PersonCompensationSetupAdminPanel(props: PersonCompensat
           </select>
           {frequencyError && <span style={{ color: C.red, fontSize: 12 }}>Select a pay frequency.</span>}
         </Field>
+
+        {props.mode === "person" && (
+          <Field>
+            <span>Pay is behind by</span>
+            <select
+              disabled={!editable}
+              value={form.pay_weeks_behind ?? 1}
+              onChange={(e) => setForm((f) => (f ? { ...f, pay_weeks_behind: Number(e.target.value) } : f))}
+              style={selectStyle}
+            >
+              <option value={0}>Not behind</option>
+              <option value={1}>One week</option>
+              <option value={2}>Two weeks</option>
+            </select>
+          </Field>
+        )}
 
         <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: C.text, cursor: editable ? "pointer" : "default" }}>
           <input

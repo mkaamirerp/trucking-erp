@@ -242,6 +242,11 @@ async def _apply_person_compensation_write(
     covering = next((v for v in versions if _profile_covers(v, start)), None)
 
     values["currency"] = payload.currency or (covering.currency if covering is not None else None)
+    # What was agreed at hiring (pay schedule, deductions) stays with a new version; Payroll reads it from there.
+    agreed = covering.agreed_terms if covering is not None else None
+    if payload.pay_weeks_behind is not None:
+        agreed = {**(agreed or {}), "hold_weeks": payload.pay_weeks_behind}
+    values["agreed_terms"] = agreed
 
     if covering is not None and all(getattr(covering, k) == v for k, v in values.items()):
         return
@@ -312,6 +317,7 @@ async def get_person_compensation_setup(
         salary_amount=prof.salary_amount,
         flat_amount=prof.flat_amount,
         settlement_frequency=prof.settlement_frequency.value,
+        pay_weeks_behind=(prof.agreed_terms or {}).get("hold_weeks"),
         participates_in_fuel_discount_program=bool(
             getattr(prof, "participates_in_fuel_discount_program", False)
         ),
@@ -410,6 +416,7 @@ def compensation_setup_audit_diff(
         "salary_amount",
         "flat_amount",
         "settlement_frequency",
+        "pay_weeks_behind",
         "participates_in_fuel_discount_program",
         "dispatch_fee_enabled",
         "dispatch_fee_rate",

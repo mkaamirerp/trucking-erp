@@ -8,7 +8,6 @@ import {
 } from "../../api";
 import PersonCompensationSetupAdminPanel from "../../components/PersonCompensationSetupAdminPanel";
 import PersonEmploymentSetupPanel from "../../components/PersonEmploymentSetupPanel";
-import PersonPayPanel from "../../components/PersonPayPanel";
 import PersonWorkDetailsPanel from "../../components/PersonWorkDetailsPanel";
 import PeopleDocumentsPanel from "../../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../../components/PeopleHireApplicationPanel";
@@ -1749,7 +1748,6 @@ export function PersonDetailView({
                 <span className="font-mono">people</span>. A change starts on the date you choose; earlier pay periods keep their
                 rates.
               </p>
-              <PersonPayPanel key={`people-pay-${id}`} personId={id} />
               <PersonEmploymentSetupPanel key={`people-emp-${id}`} mode="person" personId={id} editable />
               <PersonCompensationSetupAdminPanel
                 key={`people-comp-${id}`}

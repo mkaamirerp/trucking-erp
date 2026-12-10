@@ -3403,6 +3403,7 @@ export type PersonCompensationSetupOut = {
   salary_amount: string | null;
   flat_amount: string | null;
   settlement_frequency: string | null;
+  pay_weeks_behind?: number | null;
   participates_in_fuel_discount_program: boolean;
   dispatch_fee_enabled: boolean;
   dispatch_fee_rate: string;
@@ -3421,6 +3422,7 @@ export type PersonCompensationSetupWrite = {
   salary_amount?: string | null;
   flat_amount?: string | null;
   settlement_frequency: string;
+  pay_weeks_behind?: number | null;
   participates_in_fuel_discount_program: boolean;
   dispatch_fee_enabled: boolean;
   dispatch_fee_rate: string;
@@ -3449,24 +3451,6 @@ export async function putApplicationCompensationSetup(
     },
   );
   return handle<PersonCompensationSetupOut>(res);
-}
-
-export type PersonPayPeriod = {
-  period_start: string;
-  period_end: string;
-  payday: string | null;
-  status: "not_started" | "in_progress" | "upcoming" | "pay_date_passed";
-  lines: { kind: "earning" | "deduction"; description: string; amount: string; currency: string | null }[];
-  net: Record<string, string>;
-  shortfall: Record<string, string>;
-  notes: string[];
-};
-
-export type PersonPayPeriods = { periods: PersonPayPeriod[]; message: string | null };
-
-export async function getPersonPayPeriods(personId: number): Promise<PersonPayPeriods> {
-  const res = await fetchWithTenant(`${API_BASE}/people/${personId}/pay-periods`);
-  return handle<PersonPayPeriods>(res);
 }
 
 /** People workspace: same payload/read model as onboarding compensation (payees + compensation_profiles). */

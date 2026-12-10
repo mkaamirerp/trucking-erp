@@ -37,6 +37,7 @@ class PersonCompensationSetupOut(BaseModel):
     salary_amount: Decimal | None = None
     flat_amount: Decimal | None = None
     settlement_frequency: str | None = None
+    pay_weeks_behind: int | None = None
     participates_in_fuel_discount_program: bool = False
     dispatch_fee_enabled: bool = False
     dispatch_fee_rate: Decimal = Field(default=Decimal("0"))
@@ -67,6 +68,8 @@ class PersonCompensationSetupWrite(BaseModel):
     salary_amount: Decimal | None = Field(default=None, decimal_places=2)
     flat_amount: Decimal | None = Field(default=None, decimal_places=2)
     settlement_frequency: SettlementFrequency
+    #: How many weeks pay runs behind (Payroll MASTER 3D). None keeps what the current agreement says.
+    pay_weeks_behind: int | None = Field(default=None, ge=0, le=2)
     participates_in_fuel_discount_program: bool = False
     dispatch_fee_enabled: bool = False
     dispatch_fee_rate: Decimal = Field(
