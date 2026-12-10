@@ -272,6 +272,15 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ---
 
+## 3G-1. Charges added by Payroll, with balances (owner 2026-12-10, [record](../owner_instructions/2026-12-10-payroll-expenses-and-cash-advance.md); **NOT BUILT**)
+
+- Payroll can charge a Person for anything, at any time: cash advance, lost key, lost phone, long-distance phone bill, hotel, car rental, accident deductible, and so on. The list is open: **a new kind of charge is a new row, never a new column**.
+- Three lists: (1) **expense types** (§3G); (2) **one row per charge** on a Person: type, total, amount per pay; (3) **one row per amount actually taken** on a pay statement, linked to its charge.
+- **Paid** and **balance left** are calculated from list 3, never typed. A charge can be taken at once or in instalments (e.g. a $5,000 accident deductible) and stops when the balance is zero. If a pay is too small, the rest stays owing.
+- Cash advance is added by Payroll, not on the hiring form.
+
+---
+
 ## 3H. Pay currency and conversion (owner 2026-12-05, [record](../owner_instructions/2026-12-06-owner-operator-pay-currency-answers.md); **NOT BUILT**)
 
 **Company currency**

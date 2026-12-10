@@ -183,4 +183,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-10-router-heic-front-report-to-todo.md | Website; TODO.md | DONE: 1 answered; 2 HEIC fix 2e3a939b, front HEIC verified end to end on Demo; 3 list moved to TODO.md, report file deleted |
 | 2026-12-10-screens-remember-view.md | Web: view state across screens | DONE and DEPLOYED to Demo 2026-12-10: 1-4 done; 5a-5e work in a headless browser (load 135 rate 2100 -> 2000 -> 2100). Rollback image truckerp-nginx:pre-screen-state-1210. |
 | 2026-12-10-todo-onboarding-check.md | TODO.md (onboarding items) | DONE: checked against code (not run on Demo). Removed Combined one-click, Segmented HR approval, Employee ID; narrowed the hard-rule and role-forms items; People page RBAC kept. No code change. |
-| 2026-12-10-payroll-expenses-and-cash-advance.md | Payroll: expenses, cash advance, balances | OPEN: design answer given in chat (rows, not columns); not approved, not built. |
+| 2026-12-10-payroll-expenses-and-cash-advance.md | Payroll: charges, cash advance, balances | OPEN: design agreed ("yes"), written in Payroll MASTER §3G-1; not built. |
