@@ -3097,6 +3097,9 @@ async def _approve_person_application_impl(
                 status_code=status.HTTP_409_CONFLICT,
                 detail={
                     "code": "approval_document_copy_failed",
+                    "message": "Upload and confirm the "
+                    + " and ".join({"CDL_FRONT": "front", "CDL_BACK": "back"}[side] for side in incomplete)
+                    + " of the driver's licence before continuing.",
                     "files": [
                         {"doc_type": side, "reason": "not_confirmed", "filename": side}
                         for side in incomplete
@@ -3174,6 +3177,8 @@ async def _approve_person_application_impl(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={
                         "code": "approval_document_copy_failed",
+                        "message": "Some of the applicant's documents could not be copied, so nothing was approved. "
+                        "Check that the documents are uploaded and try again.",
                         "files": exc.failures,
                     },
                 ) from exc
