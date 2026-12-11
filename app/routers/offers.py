@@ -50,7 +50,8 @@ async def send_offer(
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Send offer")
     tenant = await platform_db.get(PlatformTenant, tenant_id)
-    await _write_application_audit(db, app, current_user, action="offer_sent")
+    await _write_application_audit(db, app, current_user, action="offer_sent",
+                                   context_json={"application_id": application_id})
     await offer.send(db, app, tenant=tenant, sender=current_user.person, sender_user_id=current_user.member_id,
                      base_url=_base_url(request))
     await db.refresh(app)
@@ -68,7 +69,8 @@ async def resend_offer(
     """Email a new link for the same offer; the old link stops working."""
     _require_admin(current_user)
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    await _write_application_audit(db, app, current_user, action="offer_resent")
+    await _write_application_audit(db, app, current_user, action="offer_resent",
+                                   context_json={"application_id": application_id})
     await offer.resend(db, tenant_id, application_id, base_url=_base_url(request))
     await db.refresh(app)
     return await _hiring_out(db, app)
@@ -85,7 +87,8 @@ async def withdraw_offer(
     _require_admin(current_user)
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await offer.withdraw(db, tenant_id, application_id, user_id=current_user.member_id)
-    await _write_application_audit(db, app, current_user, action="offer_withdrawn")
+    await _write_application_audit(db, app, current_user, action="offer_withdrawn",
+                                   context_json={"application_id": application_id})
     await db.commit()
     await db.refresh(app)
     return await _hiring_out(db, app)
