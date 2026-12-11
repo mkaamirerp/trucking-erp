@@ -8,6 +8,7 @@ import { normalizeDlUpload } from "../lib/normalizeDlUpload";
 import { API_BASE, fetchWithTenant } from "../api";
 import { nextDlManualRotateCw } from "../lib/applicantDlConfirm";
 import DlPreviewImage from "../components/DlPreviewImage";
+import UploadTimer, { type UploadTiming } from "../components/UploadTimer";
 import { applyNoReferrerPolicy } from "../lib/dlCaptureHandoff";
 
 type CaptureStep = "FRONT" | "BACK" | "COMPLETE";
@@ -77,6 +78,7 @@ export default function DlCapturePage() {
   const [error, setError] = useState<string | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [rotateCw, setRotateCw] = useState(0);
+  const [timing, setTiming] = useState<UploadTiming | null>(null);
   const takeInputRef = useRef<HTMLInputElement>(null);
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const sessionRef = useRef<CaptureSession | null>(null);
@@ -142,6 +144,8 @@ export default function DlCapturePage() {
     if (!token || !current || current.step === "COMPLETE") return;
     setError(null);
     setRotateCw(0);
+    const startedAt = performance.now();
+    setTiming({ startedAt });
     let normalized: File;
     try {
       normalized = await normalizeDlUpload(file);
@@ -151,6 +155,7 @@ export default function DlCapturePage() {
           ? `Could not prepare this image for upload (${err.message}). Please try again.`
           : "Could not prepare this image for upload. Please try again.",
       );
+      setTiming(null);
       return;
     }
 
@@ -232,6 +237,7 @@ export default function DlCapturePage() {
     } finally {
       window.clearTimeout(scanningTimer);
       window.clearTimeout(abortTimer);
+      if (!isStale()) setTiming({ startedAt, endedAt: performance.now() });
     }
   };
 
@@ -420,6 +426,8 @@ export default function DlCapturePage() {
             </div>
           )}
         </div>
+
+        <UploadTimer timing={timing} />
 
         {(error || failed) && (
           <p style={{ color: "var(--trk-danger, #f87171)", fontSize: "0.9rem", lineHeight: 1.5 }}>

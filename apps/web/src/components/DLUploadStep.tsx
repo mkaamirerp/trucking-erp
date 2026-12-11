@@ -4,6 +4,7 @@ import { issueApplicantDlCaptureLink } from "../api";
 import { normalizeDlUpload } from "../lib/normalizeDlUpload";
 import { nextDlManualRotateCw } from "../lib/applicantDlConfirm";
 import DlPreviewImage from "./DlPreviewImage";
+import UploadTimer, { type UploadTiming } from "./UploadTimer";
 import {
   copyTextToClipboard,
   NO_APPLICANT_EMAIL_MESSAGE,
@@ -141,6 +142,7 @@ export default function DLUploadStep({
   const [emailNote, setEmailNote] = useState<string | null>(null);
   const [emailFailed, setEmailFailed] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState<Side | null>(null);
+  const [timing, setTiming] = useState<Record<Side, UploadTiming | null>>({ front: null, back: null });
   const [rotateCw, setRotateCw] = useState<{ front: number; back: number }>({ front: 0, back: 0 });
 
   useEffect(() => {
@@ -215,6 +217,8 @@ export default function DLUploadStep({
   const backConfirmed = dlUserConfirmed(intake, "CDL_BACK");
 
   const handleFileSelect = async (side: Side, file: File) => {
+    const startedAt = performance.now();
+    setTiming((prev) => ({ ...prev, [side]: { startedAt } }));
     let normalizedFile: File;
     try {
       normalizedFile = await normalizeDlUpload(file);
@@ -224,6 +228,7 @@ export default function DLUploadStep({
           ? `Could not prepare this image for upload (${err.message}). Please try again.`
           : "Could not prepare this image for upload. Please try again.";
       onNormalizeError?.(message);
+      setTiming((prev) => ({ ...prev, [side]: null }));
       return;
     }
 
@@ -233,7 +238,11 @@ export default function DLUploadStep({
       if (old) URL.revokeObjectURL(old);
       return side === "front" ? { ...prev, front: url } : { ...prev, back: url };
     });
-    await onUploadSide(side, normalizedFile);
+    try {
+      await onUploadSide(side, normalizedFile);
+    } finally {
+      setTiming((prev) => ({ ...prev, [side]: { startedAt, endedAt: performance.now() } }));
+    }
   };
 
   const openFilePicker = (side: Side) => {
@@ -390,6 +399,8 @@ export default function DLUploadStep({
             </>
           )}
         </div>
+
+        <UploadTimer timing={timing[side]} />
 
         {state === "FAILED" && (
           <p className="mb-2 text-xs text-rose-400">{message || "Upload failed. Please try again."}</p>
