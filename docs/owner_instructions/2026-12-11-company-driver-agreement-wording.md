@@ -160,3 +160,11 @@ hst_number    value / empty    Driver Inc. (Canada): “HST registration number:
 currency    CAD / USD    CAD / USD
 province    stored name or code    full province name (Ontario)
 ````
+
+## Follow-up, same day: who signs for the company (verbatim)
+
+> signed by who sends the form on the behalf of company who ever is a logged in user to send a form yes company signer and operating name
+
+## Follow-up, same day: real send test (verbatim)
+
+> once we are done we have to click send right so use any applicant but try to by pass or change there emaill address to check it you can use attiaamir@gmail.com we have to be creative it a real test only thing we are manupulating is email

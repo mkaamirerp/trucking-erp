@@ -3482,6 +3482,15 @@ export async function patchPersonSetupUiMode(person_setup_ui_mode: PersonSetupUi
   return handle<{ person_setup_ui_mode: string }>(res);
 }
 
+export async function patchOperatingName(operating_name: string): Promise<{ operating_name: string | null }> {
+  const res = await fetchWithTenant(`${API_BASE}/admin/operating-name`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ operating_name }),
+  });
+  return handle<{ operating_name: string | null }>(res);
+}
+
 export async function patchDocRequestLinkExpiryDays(days: number): Promise<{ doc_request_link_expiry_days: number }> {
   const res = await fetchWithTenant(`${API_BASE}/admin/doc-request-link-expiry`, {
     method: "PATCH",
@@ -3946,6 +3955,7 @@ export type CompanyProfile = {
   base_currency: string;
   country_code: string | null;
   legal_name: string | null;
+  operating_name?: string | null;
   street: string | null;
   city: string | null;
   region: string | null;

@@ -17,6 +17,8 @@ class CompanyProfile(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     tenant_id: Mapped[int] = mapped_column(Integer, nullable=False)
     legal_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    #: "DBA" name, printed after the legal name on agreements when set.
+    operating_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     address_street: Mapped[str | None] = mapped_column(String(255), nullable=True)
     address_city: Mapped[str | None] = mapped_column(String(100), nullable=True)
     address_region: Mapped[str | None] = mapped_column(String(100), nullable=True)

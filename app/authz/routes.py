@@ -314,6 +314,7 @@ def _rows() -> tuple[RouteBinding, ...]:
             _bind("GET", f"{_API}/admin/company-profile", "admin", "tenant.company", "view", "admin", "admin_sensitive"),
             _bind("PATCH", f"{_API}/admin/person-setup-ui-mode", "admin", "tenant.company", "manage", "admin", "admin_sensitive"),
             _bind("PATCH", f"{_API}/admin/doc-request-link-expiry", "admin", "tenant.company", "manage", "admin", "admin_sensitive"),
+            _bind("PATCH", f"{_API}/admin/operating-name", "admin", "tenant.company", "manage", "admin", "admin_sensitive"),
             _bind("PATCH", f"{_API}/admin/offer-validity", "admin", "tenant.company", "manage", "admin", "admin_sensitive"),
             _bind("GET", f"{_API}/admin/offer-validity", "admin", "tenant.company", "view", "admin", "admin_sensitive"),
             _bind("GET", f"{_API}/people/resolve-login-user/{{platform_user_id}}", "people", "people.account", "list", "read", "admin_sensitive"),

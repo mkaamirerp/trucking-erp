@@ -23,7 +23,7 @@ from app.deps.auth import CurrentUser, get_current_user
 from app.deps.entitlements import require_entitlement
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.services.company_profile import get_company_profile_row
+from app.services.company_profile import ensure_company_profile, get_company_profile_row
 from app.models.platform import (
     PlatformTenant,
 )
@@ -55,6 +55,7 @@ class CompanyProfileOut(BaseModel):
     base_currency: str
     country_code: str | None
     legal_name: str | None = None
+    operating_name: str | None = None
     street: str | None = None
     city: str | None = None
     region: str | None = None
@@ -133,6 +134,7 @@ async def get_company_profile(
         base_currency=tenant.base_currency or "USD",
         country_code=tenant.country_code,
         legal_name=_s(profile.legal_name) if profile else None,
+        operating_name=_s(profile.operating_name) if profile else None,
         street=_s(profile.address_street) if profile else None,
         city=_s(profile.address_city) if profile else None,
         region=_s(profile.address_region) if profile else None,
@@ -247,6 +249,32 @@ async def patch_offer_validity(
     tenant.offer_validity_days = body.offer_validity_days
     await db.commit()
     return OfferValidityOut(offer_validity_days=body.offer_validity_days)
+
+
+class OperatingNameBody(BaseModel):
+    operating_name: str | None = Field(default=None, max_length=255)
+
+
+@router.patch("/operating-name", response_model=OperatingNameBody)
+async def patch_operating_name(
+    body: OperatingNameBody,
+    tenant_id: int = Depends(require_tenant),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """The company's operating (DBA) name. Blank clears it. Stored in the company database."""
+    if not is_tenant_admin(current_user.role):
+        raise HTTPException(status_code=403, detail="Admin role required")
+    tenant = await db.get(PlatformTenant, int(tenant_id))
+    if not tenant:
+        raise HTTPException(status_code=404, detail="Tenant not found")
+    name = (body.operating_name or "").strip() or None
+    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        row = await ensure_company_profile(tdb, int(tenant_id), tenant.name)
+        row.operating_name = name
+        await tdb.commit()
+        break
+    return OperatingNameBody(operating_name=name)
 
 
 class BrokerIntakeSettingsOut(BaseModel):

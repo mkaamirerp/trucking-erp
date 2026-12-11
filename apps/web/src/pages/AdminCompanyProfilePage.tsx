@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { getCompanyProfile, patchDocRequestLinkExpiryDays, patchPersonSetupUiMode, type CompanyProfile, type PersonSetupUiMode } from "../api";
+import { getCompanyProfile, patchDocRequestLinkExpiryDays, patchOperatingName, patchPersonSetupUiMode, type CompanyProfile, type PersonSetupUiMode } from "../api";
 
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
   if (value == null || value === "") return null;
@@ -7,6 +7,53 @@ function Field({ label, value }: { label: string; value: string | null | undefin
     <div>
       <dt className="text-xs font-medium uppercase tracking-wider text-[var(--trk-text-muted)]">{label}</dt>
       <dd className="mt-1 text-sm text-[var(--trk-text)]">{value}</dd>
+    </div>
+  );
+}
+
+function OperatingName({ saved }: { saved: string }) {
+  const [value, setValue] = useState(saved);
+  const [stored, setStored] = useState(saved);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const next = (await patchOperatingName(value)).operating_name ?? "";
+      setValue(next);
+      setStored(next);
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Could not save.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div>
+      <dt className="text-xs font-medium uppercase tracking-wider text-[var(--trk-text-muted)]">Operating name (DBA)</dt>
+      <dd className="mt-1 flex flex-wrap items-center gap-2">
+        <input
+          aria-label="Operating name"
+          value={value}
+          maxLength={255}
+          placeholder="Leave empty if none"
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") void save(); }}
+          className="min-w-0 flex-1 rounded-lg border border-[var(--trk-border)] bg-[var(--trk-surface)] px-3 py-2 text-sm text-[var(--trk-text)] focus:border-amber-500/50 focus:outline-none"
+        />
+        <button
+          type="button"
+          disabled={saving || value.trim() === stored}
+          onClick={() => void save()}
+          className="rounded-lg border border-amber-500/70 bg-amber-500/15 px-4 py-2 text-sm font-semibold text-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {saving ? "Saving…" : "Save"}
+        </button>
+        {error && <span className="text-xs text-red-400">{error}</span>}
+      </dd>
     </div>
   );
 }
@@ -233,6 +280,7 @@ export default function AdminCompanyProfilePage() {
           <dl className="space-y-4">
             <Field label="Company Name" value={profile.tenant_name} />
             <Field label="Legal Name" value={profile.legal_name} />
+            <OperatingName saved={profile.operating_name ?? ""} />
             <Field label="Company Phone" value={profile.company_phone} />
             <Field label="Company Email" value={profile.company_email} />
           </dl>

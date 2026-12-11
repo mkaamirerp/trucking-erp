@@ -22,6 +22,7 @@ from reportlab.lib.units import inch
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.models.company_profile import CompanyProfile
+from app.models.person import Person
 from app.models.person_application import PersonApplication
 from app.services.hiring_terms import HiringTerms, read_terms
 
@@ -34,6 +35,11 @@ CONSENT_TEXT = ("I have read this agreement, and I agree to sign it electronical
 
 DRIVING_KIND = {"long_haul": "long-haul", "city_local": "local city", "shunt_yard": "yard shunting"}
 TEAM = {"no": "driving solo", "primary": "as the lead driver of a team", "co_driver": "as a co-driver on a team"}
+# The signer's title is their job role (person_roles.role_code). OTHER has no wording, so it cannot sign.
+JOB_TITLE = {
+    "DIRECTOR": "Director", "HR": "HR", "PAYROLL": "Payroll", "OFFICE_ADMIN": "Office Administrator",
+    "DISPATCHER": "Dispatcher", "SAFETY": "Safety", "MECHANIC": "Mechanic", "DRIVER": "Driver",
+}
 METHOD = {"mile": "Per mile", "hour": "Hourly", "comm": "Commission"}
 ARREARS_WEEKS = {1: "one week", 2: "two weeks"}  # 0: the arrears sentences are removed
 GROSS_LOAD_PAY = ("Gross Load Pay is the amount the Company sets for each load, excluding HST, and is shown on every "
@@ -86,18 +92,21 @@ def offer_expiry(sent_on: date, validity_days: int, hire_date: date) -> date:
 
 
 def from_application(
-    app: PersonApplication, profile: CompanyProfile, *, signer_name: str, signer_title: str,
-    operating_name: str | None = None, number: int, version: int, sent_on: date, validity_days: int,
+    app: PersonApplication, profile: CompanyProfile, *, sender: Person, sender_role_code: str | None,
+    number: int, version: int, sent_on: date, validity_days: int,
 ) -> CompanyDriverAgreement:
-    """Fill the template from the stored records. Signer and operating name have no database column yet."""
+    """Fill the template from the stored records. Whoever is logged in and sends the offer signs for the company
+    (owner 2026-12-11): ``sender`` is that login's Person, ``sender_role_code`` their primary job role."""
     terms = read_terms(app)
     intake = app.intake_payload or {}
     company = Company(
         legal_name=profile.legal_name or "", address_street=profile.address_street or "",
         address_city=profile.address_city or "", address_region=profile.address_region or "",
         address_postal=profile.address_postal or "", phone=profile.company_phone or "",
-        email=profile.company_email or "", signer_name=signer_name, signer_title=signer_title,
-        operating_name=operating_name,
+        email=profile.company_email or "",
+        signer_name=" ".join(x.strip() for x in (sender.first_name, sender.last_name) if x and x.strip()),
+        signer_title=JOB_TITLE.get(sender_role_code or "", ""),
+        operating_name=profile.operating_name,
     )
     name = " ".join(str(intake.get(k) or "").strip() for k in ("first_name", "last_name")).strip()
     expires = offer_expiry(sent_on, validity_days, terms.hire_date) if terms.hire_date else sent_on
@@ -163,8 +172,8 @@ def problems(a: CompanyDriverAgreement) -> list[str]:
         (c.legal_name, "Company legal name"), (c.address_street, "Company street address"),
         (c.address_city, "Company city"), (c.address_region, "Company province"),
         (c.address_postal, "Company postal code"), (c.phone, "Company phone"), (c.email, "Company email"),
-        (c.signer_name, "Name of the person signing for the company"),
-        (c.signer_title, "Title of the person signing for the company"),
+        (c.signer_name, "Your name (you sign for the company)"),
+        (c.signer_title, "Your job role (it is printed as your title)"),
     ):
         need((value or "").strip(), f"{label} is missing.")
     name = (a.employee_name or "").strip()
