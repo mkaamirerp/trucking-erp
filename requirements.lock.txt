@@ -63,8 +63,6 @@ fastapi==0.136.1
     # via -r requirements.in
 google-auth==2.52.0
     # via -r requirements.in
-greenlet==3.3.1
-    # via sqlalchemy
 h11==0.16.0
     # via
     #   httpcore
@@ -166,7 +164,7 @@ simpleeval==1.0.8
     # via casbin
 six==1.17.0
     # via python-dateutil
-sqlalchemy==2.0.49
+sqlalchemy==2.1.10
     # via
     #   -r requirements.in
     #   alembic
