@@ -190,3 +190,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-10-scanner-performance-optimization.md | Scanner speed: optimize in a separate container, 12 items; no Demo deploy without approval | OPEN |
 | 2026-12-10-scanner-eliminate-unnecessary-work.md | Scanner speed: keep V3, remove unnecessary work first, target under 2 s; no deploy until approved | OPEN |
 | 2026-12-10-scanner-finish-benchmarks.md | Scanner speed: finish benchmarks (singles then combined), report min/median/max and crops; no further changes, no deploy | DONE: 9 individual + 2 combined run and reported 2026-12-10. Combined median 4.4 s to 3.6 s; 2 s target not met. Waiting for owner review; nothing deployed. |
+| 2026-12-11-deploy-optimized-scanner-demo.md | Scanner runs 3-6: temporary Demo test deployment with verified rollback; not final approval | OPEN: in progress. |
