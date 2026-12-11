@@ -15,6 +15,7 @@ import {
 } from "@/api";
 import { OPS } from "@/routes";
 import Button from "@/components/Button";
+import { formatPhone } from "../lib/formatPhone";
 
 // ─── Shared style tokens ────────────────────────────────────────────────────
 
@@ -316,10 +317,10 @@ function FirmSections({
               <p className="mt-1 text-[11px] text-[var(--trk-text-muted)]">Updates the display title and directory name. Legal/display names follow this value.</p>
             </div>
           )}
-          <Field label="Phone primary" editing={editing} readValue={form.phone}>
+          <Field label="Phone primary" editing={editing} readValue={formatPhone(form.phone)}>
             <input className={INPUT} value={form.phone} onChange={set("phone")} />
           </Field>
-          <Field label="Phone secondary" editing={editing} readValue={form.phone_secondary}>
+          <Field label="Phone secondary" editing={editing} readValue={formatPhone(form.phone_secondary)}>
             <input className={INPUT} value={form.phone_secondary} onChange={set("phone_secondary")} />
           </Field>
           <Field label="Email primary" editing={editing} readValue={form.email}>
@@ -537,7 +538,7 @@ function ContactsSection({
                 <td className="whitespace-nowrap px-3 py-2 font-medium text-[var(--trk-text)]">{c.name}</td>
                 <td className="px-3 py-2 text-[var(--trk-text-muted)]">{c.role ?? "—"}</td>
                 <td className="px-3 py-2 text-[var(--trk-text-muted)]">{c.department ?? "—"}</td>
-                <td className="whitespace-nowrap px-3 py-2 text-[var(--trk-text-muted)]">{c.phone ?? "—"}</td>
+                <td className="whitespace-nowrap px-3 py-2 text-[var(--trk-text-muted)]">{formatPhone(c.phone) || "—"}</td>
                 <td className="px-3 py-2 text-[var(--trk-text-muted)]">{c.extension ?? "—"}</td>
                 <td className="px-3 py-2 text-[var(--trk-text-muted)]">{c.fax ?? "—"}</td>
                 <td className="px-3 py-2 text-[var(--trk-text-muted)]">{c.email ?? "—"}</td>

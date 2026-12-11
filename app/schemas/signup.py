@@ -5,6 +5,8 @@ from typing import Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator, constr
 
+from app.services.text_normalize import postal_code
+
 
 class SlugAvailabilityResponse(BaseModel):
     available: bool
@@ -74,16 +76,9 @@ class SignupOwnerAddress(BaseModel):
 
     @model_validator(mode="after")
     def postal_follows_country(self):
-        from app.services.owner_profile_sync import normalize_postal_for_country
-
-        try:
-            self.postal_code = normalize_postal_for_country(self.country, self.postal_code) or ""
-        except ValueError as exc:
-            raise ValueError(
-                "Postal code must look like A1A 1A1."
-                if str(exc) == "postal_code_invalid_ca"
-                else "ZIP code must be 12345 or 12345-6789."
-            ) from exc
+        # The one place that calls a rule itself: this signup step writes nothing to the database (the address waits
+        # in a signed cookie until the OTP step), so the listener cannot tell the person about a bad code here.
+        self.postal_code = postal_code(self.postal_code, self.country) or ""
         if not self.postal_code:
             raise ValueError("Postal / ZIP code is required")
         return self
@@ -240,21 +235,6 @@ class CompanyAddress(BaseModel):
         if value and value not in {"CA", "US"}:
             raise ValueError("Unsupported country for company address")
         return value
-
-    @model_validator(mode="after")
-    def postal_follows_country(self):
-        from app.services.owner_profile_sync import normalize_postal_for_country
-
-        if self.postal and self.country:
-            try:
-                self.postal = normalize_postal_for_country(self.country, self.postal) or ""
-            except ValueError as exc:
-                raise ValueError(
-                    "Postal code must look like A1A 1A1."
-                    if str(exc) == "postal_code_invalid_ca"
-                    else "ZIP code must be 12345 or 12345-6789."
-                ) from exc
-        return self
 
 
 class CompanySetupRequest(BaseModel):

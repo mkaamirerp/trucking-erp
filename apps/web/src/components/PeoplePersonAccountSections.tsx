@@ -22,6 +22,7 @@ import {
 } from "../api/rbacAdmin";
 import { hasFullAccess, useMe } from "../hooks/useMe";
 import UserHubAccessTab from "../pages/adminUserHub/UserHubAccessTab";
+import { formatPhone } from "../lib/formatPhone";
 
 type TabId = "account" | "access";
 
@@ -201,7 +202,7 @@ export default function PeoplePersonAccountSections({ personId }: Props) {
             <dt className="text-[var(--trk-text-muted)]">Email</dt>
             <dd>{user.email}</dd>
             <dt className="text-[var(--trk-text-muted)]">Phone</dt>
-            <dd>{user.phone ?? "—"}</dd>
+            <dd>{formatPhone(user.phone) || "—"}</dd>
             <dt className="text-[var(--trk-text-muted)]">Status</dt>
             <dd className="capitalize">{user.membership_status}</dd>
             <dt className="text-[var(--trk-text-muted)]">Workspace access</dt>

@@ -8,6 +8,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.services import text_normalize
 from app.utils.auth_identity import normalize_auth_email
 from app.models.person import Person
 from app.models.person_application import PersonApplication
@@ -273,6 +274,7 @@ async def resolve_person_for_application_materialization(
     people_fields: dict[str, Any],
 ) -> Person:
     """Load linked Person or create a new row. Never match or merge by contact email (People SoT §3)."""
+    text_normalize.system_write(db)  # copied from the application: never block approval on an old value
     if app.person_id is not None:
         person = await db.scalar(
             select(Person).where(

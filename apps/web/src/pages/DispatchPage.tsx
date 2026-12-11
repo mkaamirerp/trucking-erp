@@ -8,6 +8,7 @@ import { deriveOperatorLoadStatus, type OperatorLoadStatusLabel } from "@/loads/
 import { loadToDirectoryRow } from "@/loadWorkspace/draftListPresentation";
 import { OPS } from "@/routes";
 import { formatStopCityState, sortedStops } from "@/utils/loadStops";
+import { formatPhone } from "../lib/formatPhone";
 import "./dispatch-v28.css";
 
 /**
@@ -159,7 +160,7 @@ function LoadCard({
                   {driver ? (
                     <>
                       {driver}
-                      {load.driver?.phone ? (<><br /><span className="muted">{load.driver.phone}</span></>) : null}
+                      {load.driver?.phone ? (<><br /><span className="muted">{formatPhone(load.driver.phone)}</span></>) : null}
                     </>
                   ) : (
                     <span className="muted">Not assigned</span>

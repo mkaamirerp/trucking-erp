@@ -12,6 +12,7 @@ import {
   type OnboardingInviteLinkResponse,
 } from "../api";
 import { OPS } from "../routes";
+import { formatPhone } from "../lib/formatPhone";
 
 /** Matches API person_applications.current_workflow_lane. COMPLETE rows are the history (finished, hired). */
 type QueueTab = "ALL" | "SUBMITTED" | "PROCESSING" | "HR_PAYROLL" | "REJECTED" | "HISTORY";
@@ -84,7 +85,7 @@ function displayName(item: PersonApplicationListItem) {
 }
 
 function secondaryLine(item: PersonApplicationListItem) {
-  return item.email || item.phone || "Invite not yet claimed";
+  return item.email || formatPhone(item.phone) || "Invite not yet claimed";
 }
 
 function initials(item: PersonApplicationListItem) {

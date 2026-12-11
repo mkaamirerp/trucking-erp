@@ -3,6 +3,9 @@ from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.core.config import settings
 from app.core.db_url import to_async_pg_url
+from app.services import text_normalize
+
+text_normalize.register()  # one before_flush listener for the platform and every company database
 
 # Canonical async engine (DO NOT change elsewhere)
 engine = create_async_engine(

@@ -21,6 +21,7 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.services import text_normalize
 from app.models.company_profile import CompanyProfile
 from app.models.person import Person
 from app.models.person_application import PersonApplication
@@ -46,11 +47,7 @@ GROSS_LOAD_PAY = ("Gross Load Pay is the amount the Company sets for each load, 
                   "pay statement.")
 WEEKDAY = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
 VACATION_METHOD = {"every_pay": "paid with each pay", "accrue": "saved and paid when vacation is taken"}
-PROVINCES = {
-    "AB": "Alberta", "BC": "British Columbia", "MB": "Manitoba", "NB": "New Brunswick",
-    "NL": "Newfoundland and Labrador", "NS": "Nova Scotia", "NT": "Northwest Territories", "NU": "Nunavut",
-    "ON": "Ontario", "PE": "Prince Edward Island", "QC": "Quebec", "SK": "Saskatchewan", "YT": "Yukon",
-}
+PROVINCES = text_normalize.CA_PROVINCES
 
 
 class AgreementIncomplete(ValueError):
@@ -235,8 +232,9 @@ def render_pdf(a: CompanyDriverAgreement, *, signature: Signature | None = None)
 
     story = [
         p(company_name, company_style),
-        p(f"{c.address_street}, {c.address_city}, {c.address_region} {c.address_postal}", small),
-        p(f"{c.phone} · {c.email}", small),
+        p(f"{c.address_street}, {c.address_city}, {text_normalize.region_name(c.address_region)} "
+          f"{c.address_postal}", small),
+        p(f"{text_normalize.format_phone(c.phone)} · {c.email}", small),
         Spacer(1, 6),
         p(f"Agreement {number}, version {a.version}", small),
         p(f"Sent {long_date(a.sent_on)}", small),

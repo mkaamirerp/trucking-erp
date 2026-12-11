@@ -9,6 +9,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import text_normalize
 from app.core.concurrency.draft_conflicts import workspace_draft_version_conflict_exception
 from app.models.load_commercial_evidence import LoadCommercialEvidence
 from app.models.load_workspace_draft import LoadWorkspaceDraft
@@ -258,6 +259,7 @@ async def promote_workspace_draft(
     audit_actor_user_id: int | None = None,
     audit_actor_label: str | None = None,
 ) -> PromotionResult:
+    text_normalize.system_write(db)  # values read from the rate confirmation: never refused
     draft = await db.scalar(
         select(LoadWorkspaceDraft)
         .where(LoadWorkspaceDraft.tenant_id == tenant_id, LoadWorkspaceDraft.id == draft_id)

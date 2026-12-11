@@ -29,6 +29,7 @@ import {
 } from "../core/hydrateOnboardingFormFromIntake";
 import { confirmPersonApplicationDlSide } from "../lib/applicantDlConfirm";
 import { applyNoReferrerPolicy } from "../lib/dlCaptureHandoff";
+import { formatPhone } from "../lib/formatPhone";
 
 type Step = 0 | 1 | 2 | 3;
 type DlUiState = "IDLE" | "UPLOADING" | "SCANNING" | "SUCCESS" | "FAILED";
@@ -376,6 +377,17 @@ function TypedDateInput({
       value={value}
       onChange={(e) => onChange(formatDateAsTyped(e.target.value))}
     />
+  );
+}
+
+/** Values read from the licence that could not be accepted as read (intake_payload.needs_fix). */
+function NeedsFixNotice({ intake }: { intake: unknown }) {
+  const marks = Object.values((intake as { needs_fix?: Record<string, string> } | null | undefined)?.needs_fix ?? {});
+  if (!marks.length) return null;
+  return (
+    <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">
+      Please correct your address: {[...new Set(marks)].join(" ")}
+    </div>
   );
 }
 
@@ -1073,7 +1085,7 @@ export default function OnboardingApplicantPage() {
                   ["Application number", submittedInfo.application_number != null ? `#${submittedInfo.application_number}` : null],
                   ["Company", submittedInfo.company_name],
                   ["Company email", submittedInfo.company_email],
-                  ["Contact number", submittedInfo.company_phone],
+                  ["Contact number", formatPhone(submittedInfo.company_phone)],
                 ] as [string, string | null | undefined][]).filter(([, v]) => v).map(([k, v]) => (
                   <Fragment key={k}>
                     <dt className="text-gray-400">{k}</dt>
@@ -1194,6 +1206,7 @@ export default function OnboardingApplicantPage() {
             <p className="text-gray-500 text-sm mt-1">Complete your application details</p>
           </div>
           {error && <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-400">{error}</div>}
+          <NeedsFixNotice intake={app?.intake_payload} />
           <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-6">
             <SectionTitle>Contact &amp; Address</SectionTitle>
             <div className="grid grid-cols-2 gap-4">
@@ -1278,6 +1291,7 @@ export default function OnboardingApplicantPage() {
         )}
 
         {error && <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-400">{error}</div>}
+          <NeedsFixNotice intake={app?.intake_payload} />
 
         {/* ── STEP 1: LICENSE UPLOAD ── */}
         {!resumeDocsOnly && step === 0 && (

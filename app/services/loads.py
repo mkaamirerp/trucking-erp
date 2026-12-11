@@ -351,6 +351,7 @@ async def _sync_load_stops_on_update(
             before = before_by_id[int(row.id)]
             for k, v in data.items():
                 setattr(row, k, v)
+            await db.flush()  # the audit records the value as saved
             after = _stop_commercial_snapshot(row)
             if before != after:
                 updated.append({"stop_id": int(row.id), "before": before, "after": after})

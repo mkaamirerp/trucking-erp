@@ -72,14 +72,18 @@ const F = ({ label, children }: { label: ReactNode; children: ReactNode }) => (
   <div className="f"><label>{label}</label>{children}</div>
 );
 
+/** Terms saved before the province was stored as its code. */
+const withProvinceCode = (terms: HiringTerms): HiringTerms =>
+  terms.province === "Ontario" ? { ...terms, province: "ON" } : terms;
+
 export default function CompensationStep({ applicationId, state, onSaved }: {
   applicationId: number; state: HiringState; onSaved: (next: HiringState) => void;
 }) {
-  const [t, setT] = useState<HiringTerms>(state.terms);
+  const [t, setT] = useState<HiringTerms>(withProvinceCode(state.terms));
   const [open, setOpen] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => setT(state.terms), [state]);
+  useEffect(() => setT(withProvinceCode(state.terms)), [state]);
 
   const set = (patch: Partial<HiringTerms>) => { setT((old) => ({ ...old, ...patch })); setNote(null); };
   const driver = state.role === "DRIVER";
@@ -328,7 +332,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                   <div className="grid">
                     <F label="Overtime">{select("overtime", [["none", "No overtime"], ["40", "After 40 h / week"], ["44", "After 44 h / week"], ["50", "After 50 h / week"], ["60", "After 60 h / week"]])}</F>
                     <F label="Overtime rate"><input value="1.5 ×" disabled /></F>
-                    <F label="Province of employment">{select("province", [["Ontario", "Ontario"], ["Federal", "Federal (Canada Labour Code)"], ["Other", "Other province…"]])}</F>
+                    <F label="Province of employment">{select("province", [["ON", "Ontario"], ["Federal", "Federal (Canada Labour Code)"], ["Other", "Other province…"]])}</F>
                     <F label="Vacation pay"><div className="suf">{input("vacation_pct", "4")}<span>% of wages</span></div></F>
                     <F label="Vacation time"><div className="suf">{input("vacation_weeks", "2")}<span>weeks per year</span></div></F>
                     {t.vacation_pct ? <F label="Vacation pay method">{select("vacation_method", [["accrue", "Accrue — pay when taken"], ["every_pay", "Pay every pay"]])}</F> : null}

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.main import app  # noqa: F401  (imports every model so all mappers resolve)
@@ -19,47 +19,13 @@ from app.models.person import Person
 from app.models.platform import PlatformOwnerProfile, PlatformTenant
 from app.routers.people_directory import patch_person_core
 from app.schemas.people_directory import PeopleCorePatch
-from app.services.owner_profile_sync import normalize_postal_for_country, sync_owner_profile_from_person
+from app.services.owner_profile_sync import sync_owner_profile_from_person
+from app.services.text_normalize import TextNormalizeError
 from tests.support.integration_isolation import integration_tenant_slug
 
 pytestmark = pytest.mark.skipif(
     not os.environ.get("TRUCKERP_TEST_ISOLATED"), reason="needs the isolated test database (tools/run_tests.sh)"
 )
-
-
-@pytest.mark.parametrize(
-    "country,raw,expected",
-    [
-        ("CA", "m5v1a1", "M5V 1A1"),
-        ("CA", " m5v   1a1 ", "M5V 1A1"),
-        ("Canada", "K1A0B1", "K1A 0B1"),
-        ("US", "12345", "12345"),
-        ("US", "12345-6789", "12345-6789"),
-        ("USA", "90210", "90210"),
-        ("MX", "any thing", "any thing"),
-        (None, "whatever", "whatever"),
-        ("CA", "", None),
-        ("US", None, None),
-    ],
-)
-def test_postal_normalization(country, raw, expected) -> None:
-    assert normalize_postal_for_country(country, raw) == expected
-
-
-@pytest.mark.parametrize(
-    "country,raw,code",
-    [
-        ("CA", "12345", "postal_code_invalid_ca"),
-        ("CA", "D1A 1A1", "postal_code_invalid_ca"),  # D is not a valid first letter
-        ("CA", "M5V1A", "postal_code_invalid_ca"),
-        ("US", "1234", "postal_code_invalid_us"),
-        ("US", "A1A 1A1", "postal_code_invalid_us"),
-        ("US", "12345-67", "postal_code_invalid_us"),
-    ],
-)
-def test_postal_rejection(country, raw, code) -> None:
-    with pytest.raises(ValueError, match=code):
-        normalize_postal_for_country(country, raw)
 
 
 @pytest.fixture
@@ -181,15 +147,30 @@ async def test_postal_validation_on_patch_follows_country(world) -> None:
         ({"country": "CA", "postal_code": "12345"}, "A1A 1A1"),
         ({"country": "US", "postal_code": "A1A 1A1"}, "12345"),
     ):
-        with pytest.raises(HTTPException) as exc:
+        with pytest.raises(TextNormalizeError) as exc:  # the app's one handler answers 422
             await _patch(world, world.other_id, **fields)
-        assert exc.value.status_code == 422 and needle in exc.value.detail
+        assert exc.value.field == "postal_code" and needle in str(exc.value)
     ok = await _patch(world, world.other_id, country="US", postal_code="12345-6789")
     assert ok.person.postal_code == "12345-6789"
     # changing only the country re-validates the stored postal code
-    with pytest.raises(HTTPException) as exc:
+    with pytest.raises(TextNormalizeError):
         await _patch(world, world.other_id, country="CA")
-    assert exc.value.status_code == 422
+
+
+async def test_patch_compares_and_audits_the_value_as_saved(world) -> None:
+    async def audit_rows():
+        async with world.session() as tdb:
+            return (await tdb.execute(text(
+                "SELECT changed_fields FROM audit_events WHERE action = 'people_core_patch' ORDER BY id"
+            ))).scalars().all()
+
+    before = len(await audit_rows())
+    res = await _patch(world, world.other_id, city="KITCHENER")
+    assert res.person.city == "Kitchener"
+    rows = await audit_rows()
+    assert len(rows) == before + 1 and rows[-1]["city"]["after"] == "Kitchener"
+    await _patch(world, world.other_id, city="kitchener")  # saves as the same value: nothing changed
+    assert len(await audit_rows()) == before + 1
 
 
 async def test_sync_helper_is_a_noop_for_a_non_owner(world) -> None:

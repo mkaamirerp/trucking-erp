@@ -26,6 +26,7 @@ import { useWorkspaceLayout } from "@/hooks/useWorkspaceLayout";
 import { useOperationalRefresh } from "@/core/concurrency/useOperationalRefresh";
 import { useMe } from "@/hooks/useMe";
 import { formatRouteFromStops, sortedStops, firstPickupStop, lastDropStop, formatStopCityState } from "@/utils/loadStops";
+import { formatPhone } from "../lib/formatPhone";
 
 const RIBBON_TABS = [
   { key: "active", label: "Active", statuses: ["unassigned", "assigned", "dispatched"] },
@@ -456,7 +457,7 @@ function DriverCard({ item }: { item: DriverWithLoad }) {
       {(driver.phone || truckUnit) && (
         <div className="mt-1 flex items-center gap-2">
           {driver.phone && (
-            <span className="text-[11px] text-[var(--trk-text-muted)]">{driver.phone}</span>
+            <span className="text-[11px] text-[var(--trk-text-muted)]">{formatPhone(driver.phone)}</span>
           )}
           {truckUnit && (
             <span className="font-mono text-[11px] text-[var(--trk-text-muted)]">{truckUnit}</span>
@@ -823,7 +824,7 @@ export default function DeprecatedDispatchPage() {
                             : "Unassigned"}
                         </p>
                         {selectedLoad.driver?.phone && (
-                          <p className="text-[10px] text-[var(--trk-text-muted)]">{selectedLoad.driver.phone}</p>
+                          <p className="text-[10px] text-[var(--trk-text-muted)]">{formatPhone(selectedLoad.driver.phone)}</p>
                         )}
                       </div>
                     </div>

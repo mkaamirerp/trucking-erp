@@ -26,6 +26,7 @@ import {
 import CompensationStep from "../components/hiring/CompensationStep";
 import DeclinedOfferNotice from "../components/hiring/DeclinedOfferNotice";
 import { PEOPLE_DIR } from "./people-directory/constants";
+import { formatPhone } from "../lib/formatPhone";
 
 type WorkHistoryEntry = {
   company_name?: string;
@@ -776,7 +777,7 @@ function WorkCard({ e, i }: { e: WorkHistoryEntry; i: number }) {
         <Field label="Reason for Leaving" value={fmt(e.reason_for_leaving)} />
         <Field label="Equipment" value={fmt(e.equipment_operated)} />
         <Field label="Supervisor" value={fmt(e.supervisor_name)} />
-        <Field label="Contact Phone" value={fmt(e.supervisor_phone)} mono />
+        <Field label="Contact Phone" value={fmt(formatPhone(e.supervisor_phone))} mono />
         <Field label="City / State" value={fmt(e.city_state)} />
         <Field label="FMCSA Regulated" value={yesNoTag(e.subject_to_fmcsa)} />
       </Grid>
@@ -794,7 +795,7 @@ function RefCard({ e, i }: { e: ReferenceEntry; i: number }) {
         <Field label="Name" value={fmt(e.full_name)} />
         <Field label="Relationship" value={fmt(e.relationship)} />
         <Field label="Company" value={fmt(e.company)} />
-        <Field label="Phone" value={fmt(e.phone)} mono />
+        <Field label="Phone" value={fmt(formatPhone(e.phone))} mono />
         <Field label="Email" value={fmt(e.email)} />
         <Field label="Known Duration" value={fmt(e.known_duration)} />
       </Grid>
@@ -1827,7 +1828,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               )}
               <Grid>
                 <Field label="Email" value={fmt(application.email)} />
-                <Field label="Phone" value={fmt(application.phone)} mono />
+                <Field label="Phone" value={fmt(formatPhone(application.phone))} mono />
                 <Field label="Street" value={fmt(application.address_street)} />
                 <Field label="City" value={fmt(application.address_city)} />
                 <Field label="Province/State" value={fmt(application.address_region)} />
@@ -1852,7 +1853,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               <Grid>
                 <Field label="Name" value={fmt(p.emergency_contact_name)} />
                 <Field label="Relationship" value={fmt(p.emergency_contact_relationship)} />
-                <Field label="Phone" value={fmt(p.emergency_contact_phone)} mono />
+                <Field label="Phone" value={fmt(formatPhone(p.emergency_contact_phone))} mono />
               </Grid>
               </>
               )}

@@ -1,17 +1,17 @@
 export type PostalRule = { label: string; regionLabel: string; placeholder: string; error: string; valid: (v: string) => boolean };
 
-const CA_POSTAL = /^[ABCEGHJ-NPRSTVXY]\d[A-Z] ?\d[A-Z]\d$/;
+const CA_POSTAL = /^[A-Z]\d[A-Z]\d[A-Z]\d$/;
 const US_ZIP = /^\d{5}(-\d{4})?$/;
 
-// Mirrors app/services/owner_profile_sync.normalize_postal_for_country (the server is the authority).
+// Mirrors app/services/text_normalize.postal_code (the server is the authority).
 export function postalRule(country: string): PostalRule {
   if (country === "CA") {
     return {
       label: "Postal code",
       regionLabel: "Province",
       placeholder: "A1A 1A1",
-      error: "Postal code must look like A1A 1A1.",
-      valid: (v) => CA_POSTAL.test(v.replace(/\s+/g, "").toUpperCase().replace(/^(.{3})(.{3})$/, "$1 $2")),
+      error: "Enter a valid postal code (A1A 1A1)",
+      valid: (v) => CA_POSTAL.test(v.replace(/[\s-]+/g, "").toUpperCase()),
     };
   }
   if (country === "US") {

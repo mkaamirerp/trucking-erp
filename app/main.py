@@ -14,6 +14,7 @@ from app.core.config import (
     settings,
 )
 from app.routers.health import router as health_router
+from app.services.text_normalize import TextNormalizeError
 from app.routers.people_roster import router as people_roster_router
 from app.routers.people_directory import router as people_directory_router
 from app.routers.person_assignment_hints import router as person_assignment_hints_router
@@ -95,6 +96,12 @@ def _startup_banner() -> None:
 
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+
+
+@app.exception_handler(TextNormalizeError)
+async def _text_normalize_error(request: Request, exc: TextNormalizeError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc), "field": exc.field})
+
 logging.getLogger("uvicorn.access").addFilter(AccessLogTokenRedactionFilter())
 logger = logging.getLogger("trucking_erp")
 

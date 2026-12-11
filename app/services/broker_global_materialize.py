@@ -8,6 +8,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import text_normalize
 from app.models.broker import Broker
 from app.models.global_booking_broker import GlobalBookingBroker
 from app.models.platform import PlatformTenant
@@ -30,6 +31,7 @@ async def ensure_tenant_broker_from_global(
     match_method: str | None,
 ) -> tuple[int, str]:
     """Return existing or new tenant broker id + display label for intake snapshot."""
+    text_normalize.system_write(tenant_db)  # imported from the global directory
     existing = await tenant_db.scalar(
         select(Broker).where(
             Broker.tenant_id == tenant_id,

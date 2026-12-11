@@ -14,6 +14,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from app.services import text_normalize
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.core.db_url import to_async_pg_url
@@ -215,6 +216,13 @@ async def _seed_tenant_creator(
         person_id = res.scalar_one_or_none()
         if person_id is None:
             email_trim = (email or "").strip() or None
+            # Raw SQL skips the before_flush listener, so the same FIELD_RULES are applied here.
+            person, _ = text_normalize.normalize_row("people", {
+                "first_name": first_name, "last_name": last_name, "email": email_trim,
+                "street_address": (address or {}).get("street"), "city": (address or {}).get("city"),
+                "region": (address or {}).get("region"), "postal_code": (address or {}).get("postal_code"),
+                "country": (address or {}).get("country"),
+            })
             try:
                 result = await conn.execute(
                     text(
@@ -236,14 +244,7 @@ async def _seed_tenant_creator(
                     ),
                     {
                         "tenant_id": tenant_id,
-                        "first_name": first_name,
-                        "last_name": last_name,
-                        "email": email_trim,
-                        "street_address": (address or {}).get("street"),
-                        "city": (address or {}).get("city"),
-                        "region": (address or {}).get("region"),
-                        "postal_code": (address or {}).get("postal_code"),
-                        "country": (address or {}).get("country"),
+                        **person,
                         "mobile_phone": mobile_phone,
                         "work_phone": work_phone,
                     },
@@ -315,7 +316,8 @@ async def _seed_company_profile(tenant_db_url: str, tenant_id: int, legal_name: 
                     "INSERT INTO company_profile (tenant_id, legal_name) VALUES (:tid, :name) "
                     "ON CONFLICT (tenant_id) DO NOTHING"
                 ),
-                {"tid": tenant_id, "name": legal_name},
+                {"tid": tenant_id,
+                 "name": text_normalize.normalize_row("company_profile", {"legal_name": legal_name})[0]["legal_name"]},
             )
     finally:
         await engine.dispose()

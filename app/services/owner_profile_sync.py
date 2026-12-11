@@ -12,6 +12,8 @@ from typing import Any
 
 from sqlalchemy import select
 
+from app.services import text_normalize
+
 logger = logging.getLogger(__name__)
 
 # people column -> platform_owner_profiles column
@@ -28,8 +30,6 @@ SYNCED_FIELDS: dict[str, str] = {
 PHONE_SOURCE_FIELDS = ("mobile_phone", "work_phone")
 _PLATFORM_MAX_LEN = {"first_name": 100, "last_name": 100, "phone": 32, "address_city": 100,
                      "address_region": 100, "address_postal_code": 20, "address_country": 10}
-_CA_POSTAL = re.compile(r"^[ABCEGHJ-NPRSTVXY]\d[A-Z] ?\d[A-Z]\d$")
-_US_ZIP = re.compile(r"^\d{5}(-\d{4})?$")
 
 
 def to_e164(raw: str | None) -> str | None:
@@ -65,38 +65,6 @@ async def is_owner_person(*, tenant_id: int, person_user_id: str | None) -> bool
         return False
 
 
-def _country_code(country: str | None) -> str:
-    c = re.sub(r"[.\s]+", " ", (country or "").strip().upper()).strip()
-    if c in ("CA", "CAN", "CANADA"):
-        return "CA"
-    if c in ("US", "USA", "U S", "U S A", "UNITED STATES", "UNITED STATES OF AMERICA"):
-        return "US"
-    return c
-
-
-def normalize_postal_for_country(country: str | None, postal: str | None) -> str | None:
-    """Validate/normalize a postal code for CA/US; other countries (or no country) pass through unchanged.
-
-    Raises ValueError("postal_code_invalid_ca" | "postal_code_invalid_us").
-    """
-    if postal is None:
-        return None
-    value = str(postal).strip()
-    if not value:
-        return None
-    c = _country_code(country)
-    if c == "CA":
-        up = re.sub(r"\s+", "", value).upper()
-        if not _CA_POSTAL.match(up):
-            raise ValueError("postal_code_invalid_ca")
-        return f"{up[:3]} {up[3:]}"
-    if c == "US":
-        if not _US_ZIP.match(value):
-            raise ValueError("postal_code_invalid_us")
-        return value
-    return value
-
-
 async def sync_owner_profile_from_person(*, tenant_id: int, person: Any, changed_keys: set[str]) -> bool:
     """Push the owner's synced fields to platform_owner_profiles. Returns True when a platform row was updated.
 
@@ -107,6 +75,7 @@ async def sync_owner_profile_from_person(*, tenant_id: int, person: Any, changed
         from app.models.platform import PlatformOwnerProfile, PlatformTenant
 
         async with AsyncSessionLocal() as pdb:
+            text_normalize.system_write(pdb)  # a copy of what the company database already holds
             tenant = await pdb.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
             if tenant is None or not tenant.owner_person_user_id:
                 return False

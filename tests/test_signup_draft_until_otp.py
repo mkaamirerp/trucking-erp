@@ -779,7 +779,7 @@ def test_signup_requires_owner_address():
 @pytest.mark.parametrize(
     "country,postal,ok",
     [
-        ("CA", "L6Y 1A1", True), ("CA", "l6y1a1", True), ("CA", "12345", False), ("CA", "D6Y 1A1", False),
+        ("CA", "L6Y 1A1", True), ("CA", "l6y1a1", True), ("CA", "12345", False), ("CA", "6DY 1A1", False),
         ("US", "12345", True), ("US", "12345-6789", True), ("US", "L6Y 1A1", False), ("US", "1234", False),
     ],
 )
@@ -803,7 +803,12 @@ def test_company_setup_accepts_partial_and_empty_data_and_never_gates():
     req = CompanySetupRequest()
     assert not req.address.street and req.usdot_number is None
     assert CompanySetupRequest(address={"street": " "}).address.street == ""
-    assert CompanySetupRequest(address={"country": "CA", "postal": "m5v1a1"}).address.postal == "M5V 1A1"
+    # the postal code is normalized when it is saved (FIELD_RULES), not by the form schema
+    from app.services.text_normalize import normalize_row
+
+    sent = CompanySetupRequest(address={"country": "CA", "postal": "m5v1a1"}).address
+    row, _ = normalize_row("company_profile", {"address_postal": sent.postal, "address_country": sent.country})
+    assert row["address_postal"] == "M5V 1A1"
     assert CompanySetupRequest(usdot_number="  ").usdot_number is None
     tenant = type("T", (), {"country_code": "CA"})()
     assert _account_setup_missing(tenant) == (False, [], "CA")

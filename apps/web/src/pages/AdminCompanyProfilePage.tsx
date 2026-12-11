@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { getCompanyProfile, patchDocRequestLinkExpiryDays, patchOperatingName, patchPersonSetupUiMode, type CompanyProfile, type PersonSetupUiMode } from "../api";
+import { formatPhone } from "../lib/formatPhone";
 
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
   if (value == null || value === "") return null;
@@ -281,7 +282,7 @@ export default function AdminCompanyProfilePage() {
             <Field label="Company Name" value={profile.tenant_name} />
             <Field label="Legal Name" value={profile.legal_name} />
             <OperatingName saved={profile.operating_name ?? ""} />
-            <Field label="Company Phone" value={profile.company_phone} />
+            <Field label="Company Phone" value={formatPhone(profile.company_phone)} />
             <Field label="Company Email" value={profile.company_email} />
           </dl>
         </section>

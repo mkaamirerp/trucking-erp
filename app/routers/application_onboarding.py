@@ -60,6 +60,7 @@ from app.schemas.application_onboarding import (
 )
 from app.deps.admin import is_tenant_admin
 from app.deps.entitlements import require_tenant_subscription_active
+from app.services import text_normalize
 from app.services import hiring_terms
 from app.services import offer as offer_service
 from app.services.applicant_dl_pdf417 import (
@@ -1114,6 +1115,7 @@ async def _confirm_applicant_dl_side(
     rotate_cw_deg: int = 0,
 ) -> PersonApplication:
     """Confirm the processed image and prune obsolete staging only after commit."""
+    text_normalize.system_write(db)  # barcode / OCR values: converted when possible, never refused
     intake = dict(app.intake_payload or {})
     if _dl_side_status(intake, doc_type) != "PROCESSED":
         raise HTTPException(
@@ -1661,6 +1663,7 @@ async def upload_applicant_dl(
     db: AsyncSession = Depends(get_tenant_db),
 ):
     """Upload driver license front or back for applicant (token auth). Stores file and updates intake_payload.files."""
+    text_normalize.system_write(db)
     if doc_type not in ("CDL_FRONT", "CDL_BACK"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="doc_type must be CDL_FRONT or CDL_BACK")
     app = await _get_application_by_token(db, tenant_id, token)

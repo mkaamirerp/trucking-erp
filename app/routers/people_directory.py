@@ -71,7 +71,6 @@ from app.services.person_credentials import (
 )
 from app.services.owner_profile_sync import (
     is_owner_person,
-    normalize_postal_for_country,
     sync_owner_profile_from_person,
     to_e164,
 )
@@ -1181,20 +1180,6 @@ async def patch_person_core(
     if not data and not credential_patch:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No fields to update")
 
-    if "postal_code" in data or "country" in data:
-        effective_country = data["country"] if "country" in data else person.country
-        effective_postal = data["postal_code"] if "postal_code" in data else person.postal_code
-        try:
-            normalized_postal = normalize_postal_for_country(effective_country, effective_postal)
-        except ValueError as exc:
-            is_ca = str(exc) == "postal_code_invalid_ca"
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Postal code must look like A1A 1A1." if is_ca else "ZIP code must be 12345 or 12345-6789.",
-            ) from exc
-        if "postal_code" in data:
-            data["postal_code"] = normalized_postal
-
     if any(data.get(k) for k in ("mobile_phone", "work_phone", "home_phone")) and await is_owner_person(
         tenant_id=tenant_id, person_user_id=person.user_id
     ):
@@ -1203,8 +1188,9 @@ async def patch_person_core(
                 data[k] = to_e164(data[k]) or data[k]  # the owner's numbers are stored E.164
 
     changed: dict[str, Any] = {}
+    previous = {key: getattr(person, key) for key in data}
     for key, new_val in data.items():
-        old = getattr(person, key)
+        old = previous[key]
         try:
             validate_people_core_patch_field_value(key, new_val)
         except ValueError as exc:
@@ -1249,8 +1235,29 @@ async def patch_person_core(
                     ) from exc
                 raise
         if old != new_val:
-            changed[key] = {"before": old, "after": new_val}
             setattr(person, key, new_val)
+
+    # Flush first: the text rules run there, and "did anything change" and the audit use the value as saved.
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        orig = str(exc.orig or exc).lower()
+        if "uq_people_tenant_email_norm" in orig:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Another person in this company already uses this email.",
+            ) from exc
+        if "not-null" in orig or "null value" in orig or "violates not-null" in orig:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Invalid value: a required field cannot be empty.",
+            ) from exc
+        raise
+    for key, old in previous.items():
+        saved = getattr(person, key)
+        if old != saved:
+            changed[key] = {"before": old, "after": saved}
 
     credential_changed: dict[str, Any] = {}
     if credential_patch:
@@ -1274,23 +1281,6 @@ async def patch_person_core(
         if await person_has_active_driver_role(db, tenant_id=tenant_id, person_id=int(person.id))
         else []
     )
-
-    try:
-        await db.flush()
-    except IntegrityError as exc:
-        await db.rollback()
-        orig = str(exc.orig or exc).lower()
-        if "uq_people_tenant_email_norm" in orig:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="Another person in this company already uses this email.",
-            ) from exc
-        if "not-null" in orig or "null value" in orig or "violates not-null" in orig:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Invalid value: a required field cannot be empty.",
-            ) from exc
-        raise
 
     await _commit_people_maintenance(
         db,
