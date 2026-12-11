@@ -48,7 +48,7 @@ click==8.3.3
     # via uvicorn
 colorama==0.4.6
     # via awscli
-cryptography==50.0.0
+cryptography==51.0.1
     # via
     #   -r requirements.in
     #   google-auth
