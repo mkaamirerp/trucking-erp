@@ -8,7 +8,7 @@
 
 
 
-**Status:** Completed module. Checked against code on `people-slice-1` (2026-11-16). Replaces every other doc in `docs/dl_parser/` (git history only).
+**Status:** Completed module. Checked against code on `people-slice-1` (2026-11-16). Canonical specification in `docs/dl/`; historical reports and owner decisions are supporting evidence, not competing specifications.
 
 **Scope:** licence image capture, cropping, deskewing, PDF417 decoding, field extraction, validation, confirmation and image retention. DL Parser is a **component of Onboarding**, not a separate app module; the onboarding workflow (applications, approvals, applicant documents, hand-off to People) is owned by the Onboarding MASTER ([`../application_onboarding/MASTER.md`](../application_onboarding/MASTER.md)), which references this file instead of repeating it. Licences are stored as `person_credentials` ([`../people/MASTER.md`](../people/MASTER.md)). Test fixture rules: `tests/fixtures/dl/README.md` (real licence photos never go in the repo).
 
@@ -150,3 +150,7 @@ The owner requested consolidation under [docs/dl](README.md) (complete technical
 ## Scanner engine: DL and Document profiles (owner 2026-12-10; built, not connected to any upload)
 
 `app/services/scanner/`: `scan(data, profile, corners=None, crop=True)`. The upload field decides the profile (`profile_for_purpose`: licence uploads are `dl`, everything else `document`). `dl` runs the pipeline above unchanged; enhancement is off until the owner picks one. `document` finds the page (`paper_detect.py`, reuses `applicant_dl_mixed` helpers, no card ratio), crops only when confident, otherwise returns suggested corners for the user; then the approved V4 (`reference_profiles.py`, unchanged). The original bytes are never modified. Results: [test report](SCANNER_TEST_REPORT.md).
+
+## Demo performance trial — 2026-12-11
+
+Owner-authorized temporary Demo trial only; see [verbatim approval and rollback record](OWNER_INSTRUCTIONS.md#2026-12-11-deploy-optimized-scanner-demo). This does not establish production deployment or final acceptance. Historical V3 reports describe their own dated checkpoints. The separate universal document profile status above must not be inferred from the licence optimization trial.

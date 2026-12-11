@@ -32,3 +32,5 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Shared Product | [`shared/product/`](./shared/product/) | includes [`DOCUMENTATION_MASTER_INDEX.md`](./shared/product/DOCUMENTATION_MASTER_INDEX.md) |
 
 **Fixtures still at:** [`fixtures/fuel/`](./fixtures/fuel/), [`fixtures/load_lab/`](./fixtures/load_lab/) (module-owned later).
+
+**Documentation precedence:** module MASTER files govern current approved requirements; dated reports and owner instruction records preserve evidence and decisions. See the [existing detailed precedence index](./shared/product/DOCUMENTATION_MASTER_INDEX.md). RBAC has one active [issue register](./rbac/CASBIN_ISSUE_REGISTER.md).
