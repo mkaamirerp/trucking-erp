@@ -128,6 +128,8 @@ These were raised in the **earlier** 430-route scan and helper audit. Keep them 
 
 ## November 19 supplemental backlog (consolidated from TODO.md)
 
+**Reading rule:** the original supplemental document below is retained verbatim, including its historical title and self-references. Its instruction to reconcile against the issue register refers to this document's earlier sections. No issue is closed or reclassified by this move.
+
 The following original task text is preserved without changing IDs, decisions or closure status. Reconciliation of overlapping IDs with the earlier register remains open; do not count overlapping tasks as separate confirmed defects.
 
 # TruckERP RBAC — TODO: November 19 Design and Security Findings

@@ -44,7 +44,7 @@ Code: `applicant_dl_preprocess.py` (orchestrator), `applicant_dl_opencv.py` (geo
 
 ## 3. Card detection (OpenCV)
 
-> **2026-12-08, BUILT, NOT deployed, awaiting owner review:** the primary engine is the V3 mixed detector (`applicant_dl_mixed.detect_card`), run on every photo without the engine below; see [docs/dl/README.md section 7](README.md#7-production-integration-v3-as-the-primary-engine-built-2026-12-08-not-deployed-awaiting-owner-review). The text below describes the old HSV/Canny engine, now the rollback switch (`DL_GEOMETRY_ENGINE=legacy`) and regression benchmark. Until deployment, Demo still runs the old engine.
+> **Historical checkpoint — 2026-12-08 (built, not yet deployed at that date):** the primary engine is the V3 mixed detector (`applicant_dl_mixed.detect_card`), run on every photo without the engine below; see [docs/dl/README.md section 7](README.md#7-production-integration-v3-as-the-primary-engine-built-2026-12-08-not-deployed-awaiting-owner-review). The text below describes the old HSV/Canny engine, now the rollback switch (`DL_GEOMETRY_ENGINE=legacy`) and regression benchmark. At that checkpoint Demo still ran the old engine. The owner instruction index records V3 deployment on 2026-12-09; see the later Demo trial section below.
 
 - Tries the image at 0 / 90 / 180 / 270 to find card geometry (not reading direction).
 - Rough locators in order: **HSV** (scene-adaptive background masks; guarded close-up mode) → **Canny** external contours if HSV fails. Canny only proposes a location; it is not a second crop engine.
@@ -106,7 +106,7 @@ Built: `https://{tenant}.truckerp.me/dl-capture/{opaque-token}` (token purpose `
 
 ---
 
-## 8. Known code issues (tracked in `TODO.md`, report-first)
+## 8. Known code issues (tracked in [repository TODO](../../TODO.md), report-first)
 
 - **Canadian dates:** `dl_pdf417._parse_date` still tries `YYYYMMDD`, then `MMDDYYYY`, then `DDMMYYYY`. Rule: Canadian issuer → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → empty for manual entry.
 - **Legacy endpoints:** `POST /api/v1/onboarding/driver-license/ocr` is a placeholder returning nothing, and `POST /api/v1/onboarding/driver-license/confirm` works on the legacy `drivers` row (the `driver_profiles` mirror it described is gone: table dropped 2026-11-18). Neither is called by the web app.
@@ -153,4 +153,4 @@ The owner requested consolidation under [docs/dl](README.md) (complete technical
 
 ## Demo performance trial — 2026-12-11
 
-Owner-authorized temporary Demo trial only; see [verbatim approval and rollback record](OWNER_INSTRUCTIONS.md#2026-12-11-deploy-optimized-scanner-demo). This does not establish production deployment or final acceptance. Historical V3 reports describe their own dated checkpoints. The separate universal document profile status above must not be inferred from the licence optimization trial.
+The [owner instruction index](../owner_instructions/INDEX.md) records Demo deployment of scanner optimization `25383526` and timer `f5c900c3`, with rollback baseline `061fa2e5`. Upload workflow acceptance remains with the owner. Owner-authorized temporary Demo trial only; see [verbatim approval and rollback record](OWNER_INSTRUCTIONS.md#2026-12-11-deploy-optimized-scanner-demo). This does not establish production deployment or final acceptance. Historical V3 reports describe their own dated checkpoints. The separate universal document profile status above must not be inferred from the licence optimization trial.
