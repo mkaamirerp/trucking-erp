@@ -1,6 +1,12 @@
 # 2026-12-11 — Company Driver agreement wording, field map and wording rules (from the owner)
 
-Verbatim:
+Current version: the owner's second paste, same day (adds commission wording and the Business Number / HST rules; the first is in git history, commit 77e6233e).
+
+Owner's words with it, verbatim:
+
+> Pay week in arreaers comes from comensation setup you need to undersatnd this this agrrement is a template most of the fields come from DB compensation form i think this was in my instructions any way here is the new form
+
+Form, verbatim:
 
 ````text
 11036696 Canada Inc.
@@ -135,7 +141,7 @@ team    no    driving solo
 primary    as the lead driver of a team
 co_driver    as a co-driver on a team
 method    mile / hour / salary    Per mile / Hourly / Salary
-comm    Commission (company driver use pending owner decision)
+comm    Commission: <commission_pct>% of the Gross Load Pay. Contract sentence: “Gross Load Pay is the amount the Company sets for each load, excluding HST, and is shown on every pay statement.” Source: the load's customer_rate (not the rate confirmation / broker rate). Example: RC $2,300, customer rate $2,100 → commission is on $2,100. Applies to any role whose form uses commission.
 empty_miles    paid / no    row shown with the empty-mile rate / row removed
 frequency    WEEKLY    every week, on <payday>
 BIWEEKLY    every two weeks, on <payday>
@@ -149,6 +155,8 @@ none    overtime sentence replaced by: “Overtime is paid as required by the em
 vacation_method    every_pay / accrue    paid with each pay / saved and paid when vacation is taken
 vacation    vacation_pct / vacation_weeks    <n>% of wages / <n> weeks of paid vacation per year
 cpp, ei    deduct / exempt    named in the deductions sentence / left out of it
+business_number (Federal ID)    value / empty    contractor agreements (inc, oo): the corporation's Business Number; if empty print XXXXXXX (exception to the no-blanks rule; does not stop the send)
+hst_number    value / empty    Driver Inc. (Canada): “HST registration number: <n>” and the HST clause; if empty print XXXXXXX. Owner-operator: no HST line or clause (owner rule 2026-12-10). US rules not handled yet.
 currency    CAD / USD    CAD / USD
 province    stored name or code    full province name (Ontario)
 ````

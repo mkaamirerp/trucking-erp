@@ -197,6 +197,8 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                   <div className="grid">
                     <F label="Kind of driving">{select("driving_kind", [["long_haul", "Long haul"], ["city_local", "City / local"], ["shunt_yard", "Shunt / yard"]])}</F>
                     <F label="Team">{select("team", [["no", "Single driver"], ["primary", "Team — primary"], ["co_driver", "Team — co-driver"]])}</F>
+                    <F label="Licence class">{input("licence_class", "AZ")}</F>
+                    <F label="Probation"><div className="suf"><input type="number" min={1} max={24} aria-label="probation_months" placeholder="none" value={t.probation_months ?? ""} onChange={(e) => set({ probation_months: e.target.value ? Number(e.target.value) : null })} /><span>months</span></div></F>
                     {setup === "oo" ? <F label="Brings own trailer">{select("own_trailer", [["no", "No"], ["yes", "Yes"]])}</F> : null}
                   </div>
                 </div>
@@ -248,22 +250,22 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                   {t.frequency ? (
                     <div className="paybox">
                       {weekly ? (
-                        <F label={setup === "emp" ? "Payday (company setting)" : "Payday"}>
-                          <div className={setup === "emp" ? "days ro" : "days"}>
+                        <F label="Payday">
+                          <div className="days">
                             {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-                              <b key={i} className={setup !== "emp" && t.payday === i + 1 ? "on" : ""} onClick={() => setup !== "emp" && editable && set({ payday: i + 1 })}>{d}</b>
+                              <b key={i} className={t.payday === i + 1 ? "on" : ""} onClick={() => editable && set({ payday: i + 1 })}>{d}</b>
                             ))}
                           </div>
                         </F>
                       ) : null}
                       {t.frequency === "SEMI_MONTHLY" ? <><F label="First payday of month">{select("payday_first", dates, "Date…")}</F><F label="Second payday of month">{select("payday_second", dates, "Date…")}</F></> : null}
                       {t.frequency === "MONTHLY" ? <F label="Payday">{select("payday_first", dates, "Date…")}</F> : null}
-                      <F label="Pay is behind by">
+                      <F label="Paid in arrears">
                         <select aria-label="hold_weeks" value={t.hold_weeks ?? 1} onChange={(e) => set({ hold_weeks: Number(e.target.value) })}>
                           <option value={0}>Not behind</option><option value={1}>One week</option><option value={2}>Two weeks</option>
                         </select>
                       </F>
-                      {weekly ? <F label="First payday">{setup === "emp" ? calc("Company payday setting not built yet", true) : firstPayday(t)}</F> : null}
+                      {weekly ? <F label="First payday">{firstPayday(t)}</F> : null}
                     </div>
                   ) : null}
                 </div>

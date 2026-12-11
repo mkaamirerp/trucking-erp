@@ -1,6 +1,7 @@
 """Agreement PDF from the frozen hiring terms (Onboarding MASTER §7). Company Driver template.
 
-Wording, field map and writing rules are the owner's, verbatim:
+This is a template: the values come from the company profile, the application and the saved compensation setup
+(``from_application``). Wording, field map and writing rules are the owner's, verbatim:
 docs/owner_instructions/2026-12-11-company-driver-agreement-wording.md. Do not reword.
 
 Rules: no raw code is ever printed (a code without wording stops the document), a required field that is empty stops
@@ -20,7 +21,9 @@ from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from app.services.hiring_terms import HiringTerms
+from app.models.company_profile import CompanyProfile
+from app.models.person_application import PersonApplication
+from app.services.hiring_terms import HiringTerms, read_terms
 
 TEMPLATE_CODE = "company-driver"
 TEMPLATE_VERSION = "1"
@@ -31,7 +34,10 @@ CONSENT_TEXT = ("I have read this agreement, and I agree to sign it electronical
 
 DRIVING_KIND = {"long_haul": "long-haul", "city_local": "local city", "shunt_yard": "yard shunting"}
 TEAM = {"no": "driving solo", "primary": "as the lead driver of a team", "co_driver": "as a co-driver on a team"}
-METHOD = {"mile": "Per mile", "hour": "Hourly"}  # commission for a company driver: owner decision pending
+METHOD = {"mile": "Per mile", "hour": "Hourly", "comm": "Commission"}
+ARREARS_WEEKS = {1: "one week", 2: "two weeks"}  # 0: the arrears sentences are removed
+GROSS_LOAD_PAY = ("Gross Load Pay is the amount the Company sets for each load, excluding HST, and is shown on every "
+                  "pay statement.")
 WEEKDAY = {1: "Monday", 2: "Tuesday", 3: "Wednesday", 4: "Thursday", 5: "Friday", 6: "Saturday", 7: "Sunday"}
 VACATION_METHOD = {"every_pay": "paid with each pay", "accrue": "saved and paid when vacation is taken"}
 PROVINCES = {
@@ -68,17 +74,35 @@ class CompanyDriverAgreement:
     company: Company
     employee_name: str  # legal first and last name as confirmed on the application
     terms: HiringTerms
-    licence_class: str
     number: int
     version: int
     sent_on: date
     expires_on: date
-    probation_months: int | None = None
 
 
 def offer_expiry(sent_on: date, validity_days: int, hire_date: date) -> date:
     """Sent date + company offer validity, or the day before the hire date, whichever is earlier."""
     return min(sent_on + timedelta(days=validity_days), hire_date - timedelta(days=1))
+
+
+def from_application(
+    app: PersonApplication, profile: CompanyProfile, *, signer_name: str, signer_title: str,
+    operating_name: str | None = None, number: int, version: int, sent_on: date, validity_days: int,
+) -> CompanyDriverAgreement:
+    """Fill the template from the stored records. Signer and operating name have no database column yet."""
+    terms = read_terms(app)
+    intake = app.intake_payload or {}
+    company = Company(
+        legal_name=profile.legal_name or "", address_street=profile.address_street or "",
+        address_city=profile.address_city or "", address_region=profile.address_region or "",
+        address_postal=profile.address_postal or "", phone=profile.company_phone or "",
+        email=profile.company_email or "", signer_name=signer_name, signer_title=signer_title,
+        operating_name=operating_name,
+    )
+    name = " ".join(str(intake.get(k) or "").strip() for k in ("first_name", "last_name")).strip()
+    expires = offer_expiry(sent_on, validity_days, terms.hire_date) if terms.hire_date else sent_on
+    return CompanyDriverAgreement(company=company, employee_name=name, terms=terms, number=number, version=version,
+                                  sent_on=sent_on, expires_on=expires)
 
 
 def long_date(d: date) -> str:
@@ -150,10 +174,11 @@ def problems(a: CompanyDriverAgreement) -> list[str]:
     need(t.driving_kind in DRIVING_KIND, "Kind of driving is missing.")
     need(t.team in TEAM, "Single or team driver is missing.")
     need(province_name(t.province), "Province of employment must be a province or territory.")
-    need((a.licence_class or "").strip(), "Licence class is missing.")
+    need((t.licence_class or "").strip(), "Licence class is missing.")
     need(t.hire_date, "Hire date is missing.")
     need(t.start_date, "Start date is missing.")
-    need(t.method in METHOD, "Pay method must be per mile or hourly.")
+    need(t.method in METHOD, "Pay method must be per mile, hourly or commission.")
+    need(t.method != "comm" or t.commission_pct, "Commission percentage is missing.")
     need(t.currency, "Pay currency is missing.")
     if t.method == "mile":
         need(t.rate_per_mile, "Rate per mile is missing.")
@@ -162,7 +187,6 @@ def problems(a: CompanyDriverAgreement) -> list[str]:
     if t.method == "hour":
         need(t.hourly_rate, "Rate per hour is missing.")
     need(_pay_frequency(t), "Pay frequency or payday is missing.")
-    need(t.hold_weeks in (0, 1), "There is no approved wording yet for pay two weeks in arrears.")
     need(t.overtime, "Overtime is missing.")
     need(t.vacation_pct or t.vacation_weeks, "Vacation is missing.")
     need(not t.vacation_pct or t.vacation_method in VACATION_METHOD, "Vacation pay method is missing.")
@@ -215,18 +239,22 @@ def render_pdf(a: CompanyDriverAgreement) -> bytes:
            f"The work is {DRIVING_KIND[t.driving_kind]}, {TEAM[t.team]}. The province of employment is {province}. "
            "The Employee reports to the Company and follows lawful directions from Company dispatch and management. "
            "No dispatch instruction changes this agreement.",
-           f"The Employee must hold and keep a valid Class {a.licence_class} licence, a satisfactory driving abstract, "
+           f"The Employee must hold and keep a valid Class {t.licence_class} licence, a satisfactory driving abstract, "
            "a valid medical certificate, and any documents required to cross the border (such as a passport or FAST "
            "card) when assigned to cross-border work.")
     start = f"The hire date is {long_date(t.hire_date)}, and the first working day is {long_date(t.start_date)}."
-    if a.probation_months:
-        start += (f" The first {a.probation_months} months are a probation period. Nothing in this clause reduces the "
+    if t.probation_months:
+        start += (f" The first {t.probation_months} months are a probation period. Nothing in this clause reduces the "
                   "Employee's minimum rights under the employment standards law that applies to the Company.")
-    clause("3. Start date and probation" if a.probation_months else "3. Start date", start)
+    clause("3. Start date and probation" if t.probation_months else "3. Start date", start)
 
-    rate = t.rate_per_mile if t.method == "mile" else t.hourly_rate
-    rows = [("Pay method", METHOD[t.method]),
-            ("Rate per mile" if t.method == "mile" else "Rate per hour", f"{money(rate)} {t.currency}")]
+    rows = [("Pay method", METHOD[t.method])]
+    if t.method == "mile":
+        rows.append(("Rate per mile", f"{money(t.rate_per_mile)} {t.currency}"))
+    if t.method == "hour":
+        rows.append(("Rate per hour", f"{money(t.hourly_rate)} {t.currency}"))
+    if t.method == "comm":
+        rows.append(("Commission", f"{percent(t.commission_pct)} of the Gross Load Pay ({t.currency})"))
     if t.method == "mile" and t.empty_miles == "paid":
         rows.append(("Empty miles", f"Paid at {money(t.empty_rate)} per mile"))
     if t.detention_rate:
@@ -243,15 +271,18 @@ def render_pdf(a: CompanyDriverAgreement) -> bytes:
     if t.method == "mile":
         story.append(p("Miles are calculated by the Company's routing system for each trip, and the Employee can see "
                        "them on every pay statement."))
+    if t.method == "comm":
+        story.append(p(GROSS_LOAD_PAY))
     story.append(p("The Company reimburses approved work expenses (such as lumper fees, scale tickets and parking) when "
                    "the Employee submits receipts. The Company may give a cash advance at the Employee's request; an "
                    "advance is repaid from the Employee's pay only as the Employee agrees in writing when the advance "
                    "is given."))
 
     arrears = ""
-    if t.hold_weeks == 1:
-        arrears = (" Pay is paid one week in arrears: each pay day pays for work up to the end of the previous week, so "
-                   "trip records and paperwork can be completed. The first pay day is one week after the end of the "
+    if t.hold_weeks:
+        weeks = ARREARS_WEEKS[t.hold_weeks]
+        arrears = (f" Pay is paid {weeks} in arrears: each pay day pays for work up to the end of the previous week, so "
+                   f"trip records and paperwork can be completed. The first pay day is {weeks} after the end of the "
                    "first week of work.")
     clause("5. Pay schedule", f"The Employee is paid {_pay_frequency(t)}.{arrears}")
 

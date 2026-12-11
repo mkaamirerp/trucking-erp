@@ -62,6 +62,8 @@ class HiringTerms(BaseModel):
     business_number: str | None = Field(default=None, max_length=30)
     hst_number: str | None = Field(default=None, max_length=30)
     driving_kind: Literal["long_haul", "city_local", "shunt_yard"] | None = None
+    licence_class: str | None = Field(default=None, max_length=20)  # printed in the agreement
+    probation_months: int | None = Field(default=None, ge=1, le=24)
     team: Literal["no", "primary", "co_driver"] | None = None
     own_trailer: Literal["no", "yes"] | None = None  # owner-operator only; his truck is given by the type
     currency: Literal["CAD", "USD"] | None = None
@@ -187,7 +189,7 @@ def missing(app: PersonApplication, terms: HiringTerms, today: date) -> list[tup
     need(terms.start_date, "start_date", "Enter the start date.")
     need(not terms.start_date or terms.start_date >= today, "start_date", "The start date has passed.")
     need(terms.frequency, "frequency", "Choose the pay frequency.")
-    if terms.frequency in ("WEEKLY", "BIWEEKLY") and setup in ("inc", "oo"):  # picked per person
+    if terms.frequency in ("WEEKLY", "BIWEEKLY"):  # picked per person
         need(terms.payday, "payday", "Pick the payday.")
     if terms.frequency == "SEMI_MONTHLY":
         need(terms.payday_first and terms.payday_second, "payday_first", "Choose both pay dates.")
