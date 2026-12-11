@@ -1,5 +1,5 @@
 """TEMPORARY picture review page on Demo, signed-in tenant admin only (owner instruction
-2026-12-10-universal-scanner-two-profiles, follow-up item 6: the pictures hold personal information).
+2026-12-10-universal-scanner-two-profiles in docs/dl/OWNER_INSTRUCTIONS.md, follow-up item 6: the pictures hold personal information).
 
 Remove this file, its include in app/main.py and its SELF_SERVICE_ROUTES rows in app/authz/routes.py after the review.
 

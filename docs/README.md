@@ -14,6 +14,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Load / Trip | [`load_trip/`](./load_trip/) | Canonical: [`load_trip/MASTER.md`](./load_trip/MASTER.md) |
 | Load Parser | [`load_parser/`](./load_parser/) | — |
 | DL Parser | [`dl_parser/`](./dl_parser/) | |
+| Scanner / licence detection, OCR, benchmarks | [`dl/`](./dl/) | Owner instructions: [`dl/OWNER_INSTRUCTIONS.md`](./dl/OWNER_INSTRUCTIONS.md) |
 | Fuel | [`fuel/`](./fuel/) | |
 | Tolls | [`tolls/`](./tolls/) | Canonical: [`tolls/MASTER.md`](./tolls/MASTER.md) |
 | People | [`people/MASTER.md`](./people/MASTER.md) | — |

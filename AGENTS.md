@@ -26,6 +26,15 @@ Before changing code, schema, APIs, UI, migrations, or business rules that touch
 
 That file is the **sole** canonical Load/Trip architecture and remediation tracker. Do not reintroduce competing Decision/Phase/index MDs for this domain.
 
+## Documentation — organized, one source of truth (owner rule 2026-12-11, permanent, whole project)
+
+Documentation is encouraged. Unorganized and duplicated documentation is not.
+
+1. Save documentation in the existing folder responsible for the module ([docs map](docs/README.md)). Inspect that structure **before** creating any document.
+2. If the subject is already covered, update that document. One source of truth per subject.
+3. No miscellaneous Markdown files directly under `docs/`, and no new folders without a stated justification.
+4. Scanner, driver licence detection, OCR, performance benchmarks and their owner instructions go under [`docs/dl/`](docs/dl/) using its existing files (instructions: append to [`docs/dl/OWNER_INSTRUCTIONS.md`](docs/dl/OWNER_INSTRUCTIONS.md)).
+
 ## People / workforce vocabulary (all modules and docs)
 
 **Canonical rule:** Golden Rule GR-6 — *driver is a role, not a person* ([GOLDEN_RULES.md](docs/architecture/GOLDEN_RULES.md)).

@@ -10,7 +10,7 @@ Read `AGENTS.md` first; it still applies.
 
 ## Owner instructions survive chat disconnects
 
-Chat history is lost between sessions; the repo is the only memory. **Before any work, read `docs/owner_instructions/INDEX.md`** and every OPEN instruction file it lists. When the owner gives a new instruction (or re-sends one), first save it verbatim as `docs/owner_instructions/<YYYY-MM-DD>-<name>.md` and add an INDEX row, then work. Update the INDEX status in the same commit as the work. The final report must list every numbered item of the instruction with DONE / PARTIAL / NOT DONE. If you find the owner referring to an instruction you cannot find there, say so and ask for it; never reconstruct it.
+Chat history is lost between sessions; the repo is the only memory. **Before any work, read `docs/owner_instructions/INDEX.md`** and every OPEN instruction file it lists. When the owner gives a new instruction (or re-sends one), first save it verbatim and add an INDEX row, then work. Where to save it follows the documentation rule in `AGENTS.md`: in the module's own instruction file where one exists (scanner / driver licence / OCR: append to `docs/dl/OWNER_INSTRUCTIONS.md`), otherwise as `docs/owner_instructions/<YYYY-MM-DD>-<name>.md`. Update the INDEX status in the same commit as the work. The final report must list every numbered item of the instruction with DONE / PARTIAL / NOT DONE. If you find the owner referring to an instruction you cannot find there, say so and ask for it; never reconstruct it.
 
 ## Final report (only when the owner asks)
 

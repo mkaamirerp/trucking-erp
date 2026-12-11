@@ -1,6 +1,6 @@
 # Scanner test report, 2026-12-10
 
-Instruction: [record](../owner_instructions/2026-12-10-universal-scanner-two-profiles.md). The scanner (`app/services/scanner/`) is built and tested in a container. It is **not** connected to any upload and not in the running application. Photos and pictures are personal data and are not in git.
+Instruction: [record](OWNER_INSTRUCTIONS.md#2026-12-10-universal-scanner-two-profiles). The scanner (`app/services/scanner/`) is built and tested in a container. It is **not** connected to any upload and not in the running application. Photos and pictures are personal data and are not in git.
 
 ## Real PODs (3)
 
