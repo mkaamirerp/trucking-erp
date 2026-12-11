@@ -6600,9 +6600,24 @@ export type HiringState = {
   missing: string[];
 };
 
+/** The server's refusal as a sentence a person can read, never the raw JSON. */
+function hiringErrorText(body: string): string {
+  try {
+    const detail = JSON.parse(body).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      if (detail.some((d) => d.type === "extra_forbidden")) return "This page is out of date. Refresh it and try again.";
+      const fields = detail.map((d) => String(d.loc?.[d.loc.length - 1] ?? "a field").replace(/_/g, " "));
+      return `Check what you entered in: ${[...new Set(fields)].join(", ")}.`;
+    }
+    if (typeof detail?.message === "string") return detail.message;
+  } catch { /* not JSON */ }
+  return "Something went wrong. Refresh the page and try again.";
+}
+
 async function hiringCall(id: number, path: string, init?: RequestInit): Promise<HiringState> {
   const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/${path}`, init);
-  if (!res.ok) throw new Error(await res.text());
+  if (!res.ok) throw new Error(hiringErrorText(await res.text()));
   return res.json();
 }
 export const getHiringState = (id: number) => hiringCall(id, "hiring-terms");

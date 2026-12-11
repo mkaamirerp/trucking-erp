@@ -10,11 +10,13 @@ setting, expense-line list or legal-minimum refusal; pay terms take effect on th
 """
 from __future__ import annotations
 
+import re
+
 from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from app.models.person_application import PersonApplication
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
@@ -42,8 +44,19 @@ _Money = Decimal | None
 _Per = Literal["per month", "per quarter", "per year"] | None
 
 
+_GROUPED_NUMBER = re.compile(r"\d{1,3}(,\d{3})+(\.\d+)?")
+
+
+def _without_thousands_commas(value: object) -> object:
+    """"1,500" and "60,000" are how people type amounts."""
+    if isinstance(value, str) and _GROUPED_NUMBER.fullmatch(value.strip()):
+        return value.strip().replace(",", "")
+    return value
+
+
 class DeductionLine(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    _commas = field_validator("*", mode="before")(_without_thousands_commas)
     key: Literal["park", "insurance", "plates", "eld", "ifta", "tolls", "fuel"]
     payer: Literal["company", "oo"] | None = None
     amount: _Money = Field(default=None, gt=0)
@@ -55,6 +68,7 @@ class DeductionLine(BaseModel):
 
 class HiringTerms(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    _commas = field_validator("*", mode="before")(_without_thousands_commas)
     pay_type: Literal["payroll", "inc", "oo"] | None = None
     method: Literal["mile", "hour", "salary", "comm"] | None = None
     # Driver Inc.: taken from the application; the hiring admin fills them when the application lacks them.
