@@ -1009,7 +1009,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const finalStep = stageNo >= 3;
   const finalBlocked = finalStep && (!hiring || hiring.missing.length > 0);
   const mainLabel = finalStep ? "FINAL APPROVE — HIRED" : stageNo === 2 ? "APPROVE APPLICATION" : "RECOMMEND";
-  const stageLabel = ["", "RECEIVED", "SCREENING COMPLETED — RECOMMENDED", "APPLICATION APPROVED — DRAFT", "OFFER PREPARED"][stageNo] ?? "";
+  const stageLabel = ["", "RECEIVED", "SCREENING COMPLETED — RECOMMENDED", "APPLICATION APPROVED — DRAFT", "OFFER PREPARED", "OFFER SENT — WAITING FOR SIGNATURE", "OFFER SIGNED"][stageNo] ?? "";
   const approveCombinedBlocked =
     Boolean(
       isSubmitted &&
@@ -1549,9 +1549,13 @@ export default function ApplicationOnboardingAdminDetailPage() {
               {!(waitingForHr && stageNo === 1) && <Btn
                 label={mainLabel}
                 variant="approve"
-                onClick={() => (finalStep ? setApproveConfirmOpen(true) : void advanceStage())}
+                onClick={() => {
+                  if (!finalStep) void advanceStage();
+                  else if (hiring?.approve_blocked) window.alert(hiring.approve_blocked);
+                  else setApproveConfirmOpen(true);
+                }}
                 loading={actionLoading}
-                disabled={!hiring || finalBlocked}
+                disabled={!hiring || (finalBlocked && !hiring.approve_blocked)}
                 title={finalBlocked ? hiring?.missing.join(" ") : undefined}
               />}
               <Btn label="REJECT" variant="reject" onClick={() => setShowReject((current) => !current)} disabled={actionLoading} />

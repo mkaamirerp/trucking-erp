@@ -180,3 +180,9 @@ province    stored name or code    full province name (Ontario)
 ## Follow-up, same day: reason when an offer is declined (verbatim)
 
 > Ok i do that we need explanation from Harpreet or applicant so we will know what is the reason we need to see his right side column on top we need to see it is rejected by and the reason on resend it should dispaaper may be admin pt the wrong hourly rate
+
+## Follow-up, same day: no approval without the offer (verbatim)
+
+> without sending the offer approval button works it should not if clicked it show have a pop up please send the offer to applicant before you can approve the application and I also get this message when i Click on approve without sending the agreement
+>
+> [pasted screen: "Cannot approve: Another person in this company already uses this email"]

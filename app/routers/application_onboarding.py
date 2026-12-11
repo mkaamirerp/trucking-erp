@@ -3067,6 +3067,12 @@ async def _approve_person_application_impl(
             detail={"code": "waiting_for_hr", "message": "Already approved by the hiring admin. HR gives the final approval in People."},
         )
     final_stage = ui_mode == PERSON_SETUP_UI_COMBINED or stage == APPROVAL_STAGE_HR
+    if final_stage:
+        blocked = await offer_service.approval_block(db, app)
+        if blocked:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail={"code": "offer_not_signed", "message": blocked}
+            )
     ignored: list[str] = []
     auto_ignored: list[str] = []
     if final_stage:
@@ -3145,6 +3151,7 @@ async def _approve_person_application_impl(
                 status_code=status.HTTP_409_CONFLICT,
                 detail=COMPENSATION_CONFLICT_DETAILS.get(code, code),
             ) from exc
+        await offer_service.mark_applied(db, app, person)
 
         people_fields = _payload_to_people_fields(_person_application_canonical_data(app))
         if should_promote_intake_from_application_on_approve(app, activate=True):
@@ -3550,6 +3557,7 @@ async def _hiring_out(db: AsyncSession, app: PersonApplication) -> dict:
     return {
         "stage": stage,
         "offer": sent_offer,
+        "approve_blocked": None if hired else await offer_service.approval_block(db, app),
         "terms": terms.model_dump(mode="json"),
         "applicant_pick": intake.get(hiring_terms.APPLICANT_PICK_KEY),
         "role": (app.requested_role_code or "").strip().upper() or None,

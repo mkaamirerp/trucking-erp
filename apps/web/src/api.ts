@@ -6594,6 +6594,7 @@ export type OfferSummary = {
 export type HiringState = {
   stage: number;
   offer?: OfferSummary | null;
+  approve_blocked?: string | null;
   terms: HiringTerms;
   applicant_pick: "payroll" | "inc" | "oo" | null;
   role: string | null;

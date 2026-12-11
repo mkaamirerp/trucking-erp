@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.storage import put_bytes_at_storage_key
 from app.models.agreement import AgreementSignature, CompensationAgreement
 from app.models.application_access_token import ApplicationAccessToken
+from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person, PersonRole
 from app.models.person_application import PersonApplication
 from app.models.platform import PlatformTenant
@@ -72,6 +73,38 @@ async def terms_are_locked(db: AsyncSession, tenant_id: int, application_id: int
     """Pay terms cannot change while an offer is waiting for a signature or is signed."""
     row = await latest(db, tenant_id, application_id)
     return bool(row and row.status in LIVE_STATUSES and not is_expired(row))
+
+
+async def approval_block(db: AsyncSession, app: PersonApplication) -> str | None:
+    """Why final approval must wait for the offer, or None. Only the Company Driver agreement exists so far, so only
+    company drivers must have signed one (owner 2026-12-11)."""
+    if not hiring_terms.is_driver(app) or hiring_terms.read_terms(app).pay_type in ("inc", "oo"):
+        return None
+    row = await latest(db, int(app.tenant_id), int(app.id))
+    if row is not None and row.status == "accepted":
+        return None
+    if row is not None and row.status == "sent" and not is_expired(row):
+        return "The offer has been sent. You can approve the application once the applicant signs it."
+    if row is not None and row.status == "declined":
+        return "The applicant declined the offer. Please send a new offer before you can approve the application."
+    return "Please send the offer to the applicant before you can approve the application."
+
+
+async def mark_applied(db: AsyncSession, app: PersonApplication, person: Person) -> None:
+    """Inside the final approval: the signed agreement now belongs to the Person, and its link stops working."""
+    row = await latest(db, int(app.tenant_id), int(app.id), lock=True)
+    if row is None or row.status != "accepted" or row.applied_at is not None:
+        return
+    await db.flush()  # the database checks the person against the application
+    row.person_id = person.id
+    profile_id = await db.scalar(
+        select(CompensationProfile.id)
+        .join(Payee, Payee.id == CompensationProfile.payee_id)
+        .where(Payee.tenant_id == app.tenant_id, Payee.person_id == person.id, CompensationProfile.effective_to.is_(None)))
+    if profile_id is not None:
+        row.applied_at, row.applied_profile_id = _now(), profile_id
+    await revoke_links(db, int(app.tenant_id), row.id)
+    await db.flush()
 
 
 async def summary(db: AsyncSession, tenant_id: int, application_id: int) -> dict | None:
