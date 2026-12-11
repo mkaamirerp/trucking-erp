@@ -6,7 +6,7 @@
 <title>Dev lab results (temporary)</title>
 <!--
   ONE page for all lab results (owner instruction 2026-12-08-use-demo-page-and-docs-lab).
-  Update this file in place: add each new result as a new <section> at the top of <main>, files in docs/lab/<folder>/.
+  Update this file in place: add each new result as a new <section> at the top of <main>, files in docs/dl/lab/<folder>/.
   Never create a new HTML file per result. Licence numbers, barcodes and other personal data are blacked out:
   this repository is public. Unredacted originals stay on the Demo page only (https://demo.truckerp.me/api/v1/dev-lab/).
 -->
@@ -30,7 +30,7 @@ figcaption{font-size:13px;color:#4b5563;margin-top:4px}
 <section id="2026-12-08_V3_primary_engine">
 <h2>V3 as the complete primary geometry engine: full battery, old engine vs V3</h2>
 <div class="when">2026-12-08 · owner instruction 2026-12-08-v3-complete-engine-replacement · code ready, <b>not deployed</b> · files: <a href="2026-12-08_V3_primary_engine/">2026-12-08_V3_primary_engine/</a></div>
-<p><b>What changed:</b> V3 (<code>app/services/applicant_dl_mixed.py</code>, frozen <a href="../dl/code/">docs/dl/code</a> candidate chain incl. its full-frame proposal) now runs on <b>every</b> licence photo on its own. The old HSV/Canny engine is not consulted; it stays behind <code>DL_GEOMETRY_ENGINE=legacy</code> (rollback only). The earlier restricted "inner-panel correction" (80% enclosure, 1.3&times; growth, weak-edge trigger) is removed. 1544 detection copy, original-pixel warp, 1000&times;631 / 631&times;1000, front OCR orientation, back dark-pixel 180, manual Rotate, PDF417 and AAMVA are unchanged. No brightness or gamma change.</p>
+<p><b>What changed:</b> V3 (<code>app/services/applicant_dl_mixed.py</code>, frozen <a href="../code/">docs/dl/code</a> candidate chain incl. its full-frame proposal) now runs on <b>every</b> licence photo on its own. The old HSV/Canny engine is not consulted; it stays behind <code>DL_GEOMETRY_ENGINE=legacy</code> (rollback only). The earlier restricted "inner-panel correction" (80% enclosure, 1.3&times; growth, weak-edge trigger) is removed. 1544 detection copy, original-pixel warp, 1000&times;631 / 631&times;1000, front OCR orientation, back dark-pixel 180, manual Rotate, PDF417 and AAMVA are unchanged. No brightness or gamma change.</p>
 <p><b>V3 improved where it failed:</b> the sandbox's last step ("top score, or the full frame whenever the photo's ratio is near 1.586") chose face photos, the white body under a card's header band, printed panels, a blank licence-shaped wall and a plain rectangle. It is replaced by an evidence check on the same ranked boxes:</p>
 <ul>
 <li><b>card shape</b>: ratio 1.46&ndash;1.76, corners within 20&deg;, &ge; 8% of the photo;</li>
@@ -84,7 +84,7 @@ figcaption{font-size:13px;color:#4b5563;margin-top:4px}
 <section id="2026-12-08_V3_mixed_detector_integration">
 <h2>V3 mixed detector (docs/dl handoff) integrated behind the existing engine: before / after (SUPERSEDED by the section above: owner did not approve the restricted use)</h2>
 <div class="when">2026-12-08 · code ready, <b>not deployed</b> · files: <a href="2026-12-08_V3_mixed_detector_integration/">2026-12-08_V3_mixed_detector_integration/</a></div>
-<p><b>What was done:</b> the frozen V3 sandbox code (<a href="../dl/code/">docs/dl/code</a>) was ported unchanged into <code>app/services/applicant_dl_mixed.py</code>. It keeps the same candidate finders (grayscale, LAB A/B, HSV saturation; Otsu, Canny, adaptive), the same inside/outside surface scoring, the same parallel, V2 and V3 angular edge refinement, and the same rank. On all 30 battery images it picks the same top box as the frozen scripts. The 1544 working copy and the warp from original pixels are unchanged, and there is no brightness or gamma step.</p>
+<p><b>What was done:</b> the frozen V3 sandbox code (<a href="../code/">docs/dl/code</a>) was ported unchanged into <code>app/services/applicant_dl_mixed.py</code>. It keeps the same candidate finders (grayscale, LAB A/B, HSV saturation; Otsu, Canny, adaptive), the same inside/outside surface scoring, the same parallel, V2 and V3 angular edge refinement, and the same rank. On all 30 battery images it picks the same top box as the frozen scripts. The 1544 working copy and the warp from original pixels are unchanged, and there is no brightness or gamma step.</p>
 <p><b>How it is used:</b> the existing engine runs first, exactly as before. If the box it confirms has weak edges (inside/outside contrast below 30), V3 runs. V3's box replaces the existing one only when all of these hold:</p>
 <ul>
 <li>the existing box lies at least 80% inside the V3 box, and the V3 box is at least 1.3 times larger (an inner printed panel inside the card);</li>

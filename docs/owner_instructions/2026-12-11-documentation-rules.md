@@ -19,3 +19,9 @@ Verbatim:
 > This is a permanent documentation rule for the entire TruckERP project, not just the scanner.
 >
 > Documentation is encouraged. Unorganized and duplicated documentation is not.
+
+---
+
+## Follow-up (same day), verbatim
+
+> check all of them indocs and put them in their respected folder

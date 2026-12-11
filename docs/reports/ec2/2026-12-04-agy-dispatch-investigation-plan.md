@@ -47,7 +47,7 @@ To ensure full fidelity and clean Claude continuity if context limits are reache
   - Read completely:
     - Primary: `GPTMASTER.md`, `docs/architecture/GOLDEN_RULES.md`, `docs/load_trip/MASTER.md` (all 1,873 lines incl. appendices), `docs/reports/db-integrity/MASTER.md`, `TODO.md`.
     - Related modules: `docs/load_parser/MASTER.md`, `docs/email_intake/MASTER.md`, `docs/people/MASTER.md`, `docs/application_onboarding/MASTER.md`, `docs/assets_fleet/README.md`, `docs/rbac/MASTER.md`, `docs/auth/MASTER.md`, `docs/messaging/MASTER.md`, `docs/payroll_settlements/MASTER.md`, `docs/fuel/MASTER.md`, `docs/tolls/MASTER.md`, `docs/finance_accounting/MASTER.md`.
-    - Additional docs discovered: `docs/dl_parser/MASTER.md`, `docs/db/DATABASE_ARCHITECTURE.md`, `docs/integrations/`, `docs/ca_certificate/`, `docs/verification/`, `docs/mockups/Dispatch_Mockup_v31.html` (plus `git log --all` search for v30).
+    - Additional docs discovered: `docs/dl/MASTER.md`, `docs/db/DATABASE_ARCHITECTURE.md`, `docs/integrations/`, `docs/ca_certificate/`, `docs/verification/`, `docs/mockups/Dispatch_Mockup_v31.html` (plus `git log --all` search for v30).
     - Prior investigations & owner instructions: `docs/reports/ec2/2026-12-04-dispatch-investigation.md`, `docs/reports/ec2/RENAME_SHEET.md`, `docs/bugs/AGY_PRIORITY_1_AUDIT_20261128.md`, `docs/owner_instructions/INDEX.md`, linked owner instructions, and relevant Git history absorbed into `docs/load_trip/MASTER.md`.
   - Populate Report §3 ("Documentation and authority inventory") and seed Report §25 ("Documentation contradiction register").
   - *Checkpoint commit & push + progress update.*

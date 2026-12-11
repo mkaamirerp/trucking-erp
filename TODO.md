@@ -260,7 +260,7 @@ Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists 
 
 **Status:** AUDIT / PLAN SAVED; code changes, migrations, deployment and implementation commits remain **not started** in this documentation update. AGY quota was exhausted before its revised security plan could be executed.
 
-**Implementation handoff / prioritized work register:** [docs/AGY_AUDIT_IMPLEMENTATION_HANDOFF.md](docs/AGY_AUDIT_IMPLEMENTATION_HANDOFF.md)  
+**Implementation handoff / prioritized work register:** [docs/bugs/AGY_AUDIT_IMPLEMENTATION_HANDOFF.md](docs/bugs/AGY_AUDIT_IMPLEMENTATION_HANDOFF.md)  
 **Original AGY audit (historical evidence):** [docs/module_onboarding_audit.md](docs/module_onboarding_audit.md) — [frozen publication](https://github.com/mkaamirerp/trucking-erp/blob/19822b3a9b95ab7f842b6112ce9d9149ab70ff9d/docs/module_onboarding_audit.md)
 
 **Next ordered work (one bounded slice at a time):**
@@ -519,7 +519,7 @@ On a tenant-scoped broker load number or optional barcode match, pause import an
 
 ## DL parser — code notes from the docs cleanup (2026-11-16)
 
-Report-first, no code until approved. Details: `docs/dl_parser/MASTER.md` §8.
+Report-first, no code until approved. Details: `docs/dl/MASTER.md` §8.
 
 - [ ] **Canadian AAMVA dates:** `app/services/dl_pdf417.py` `_parse_date` tries `%Y%m%d`, `%m%d%Y`, `%d%m%Y`. Rule: Canadian issuer (IIN / `DCG`) → `YYYYMMDD` only; US → US order; never `DDMMYYYY`; invalid → `None` (manual entry).
 - [ ] **Legacy endpoints:** `app/routers/onboarding.py` — `POST /api/v1/onboarding/driver-license/ocr` (placeholder, empty) and `/driver-license/confirm` (legacy `drivers` row + `driver_profiles` mirror). Not used by the web app; remove with the legacy driver tables (Identity item 8a).
