@@ -16,13 +16,13 @@ anyio==4.14.2
     #   starlette
 asyncpg==0.31.0
     # via -r requirements.in
-awscli==1.44.59
+awscli==1.45.28
     # via -r requirements.in
 bcrypt==3.2.2
     # via -r requirements.in
-boto3==1.42.68
+boto3==1.43.28
     # via -r requirements.in
-botocore==1.42.69
+botocore==1.43.28
     # via
     #   -r requirements.in
     #   awscli
@@ -40,7 +40,10 @@ cffi==2.0.0
     #   bcrypt
     #   cryptography
 charset-normalizer==3.4.4
-    # via requests
+    # via
+    #   pdfminer-six
+    #   reportlab
+    #   requests
 click==8.3.3
     # via uvicorn
 colorama==0.4.6
@@ -49,6 +52,7 @@ cryptography==50.0.0
     # via
     #   -r requirements.in
     #   google-auth
+    #   pdfminer-six
 dnspython==2.9.2
     # via email-validator
 docutils==0.19
@@ -69,7 +73,7 @@ httpcore==1.0.9
     # via httpx
 httpx==0.28.1
     # via -r requirements.in
-idna==3.11
+idna==3.15
     # via
     #   anyio
     #   email-validator
@@ -95,10 +99,14 @@ opencv-python-headless==4.11.0.86
     # via -r requirements.in
 packaging==26.2
     # via pytest
-pillow==13.0.0
-pillow-heif==1.9.0
+pdfminer-six==20251230
     # via -r requirements.in
-pdfminer.six==20251230
+pillow==13.0.0
+    # via
+    #   -r requirements.in
+    #   pillow-heif
+    #   reportlab
+pillow-heif==1.9.0
     # via -r requirements.in
 pluggy==1.6.0
     # via pytest
@@ -120,7 +128,7 @@ pydantic==2.12.5
     #   pydantic-settings
 pydantic-core==2.41.5
     # via pydantic
-pydantic-settings==2.14.1
+pydantic-settings==2.14.2
     # via -r requirements.in
 pygments==2.20.0
     # via pytest
@@ -128,7 +136,7 @@ pyjwt==2.15.1
     # via -r requirements.in
 pypdf==6.21.4
     # via -r requirements.in
-pytest==9.0.2
+pytest==9.0.3
     # via
     #   -r requirements.in
     #   pytest-asyncio
@@ -136,7 +144,7 @@ pytest-asyncio==1.3.0
     # via -r requirements.in
 python-dateutil==2.9.0.post0
     # via botocore
-python-dotenv==1.2.1
+python-dotenv==1.2.2
     # via pydantic-settings
 python-multipart==0.0.31
     # via -r requirements.in
@@ -145,11 +153,12 @@ pyyaml==6.0.3
 pyzbar==0.1.9
     # via -r requirements.in
 reportlab==5.1.3
+    # via -r requirements.in
 requests==2.33.1
     # via -r requirements.in
 rsa==4.7.2
     # via awscli
-s3transfer==0.16.1
+s3transfer==0.18.0
     # via
     #   awscli
     #   boto3
