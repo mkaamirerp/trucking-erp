@@ -22,6 +22,11 @@ OCR_MIN_CONFIDENCE = 60.0
 OCR_MIN_ALPHA_CHARS = 3
 OCR_MIN_WORDS = 3
 OCR_MIN_LEAD_WORDS = 2
+# One read with this many words settles the direction (a turned card never read more than 7 words in testing).
+OCR_EARLY_ACCEPT_WORDS = 10
+# Upright and upside-down both below that: accept the better one only with this many words and a 3x lead.
+OCR_PAIR_ACCEPT_WORDS = 8
+OCR_PAIR_ACCEPT_RATIO = 3
 OCR_TIMEOUT_S = 4
 
 
@@ -73,8 +78,17 @@ def orient_dl_front(image: np.ndarray) -> tuple[np.ndarray, int, str]:
     variants = _rotations(image)
     scores: list[tuple[int, float]] = []
     try:
-        for variant in variants:
-            scores.append(_reliable_word_score(variant))
+        # As is, then upside down; only an unclear card also gets the two sideways reads.
+        first = _reliable_word_score(variants[0])
+        if first[0] >= OCR_EARLY_ACCEPT_WORDS:
+            return image, 0, "already_upright"
+        flipped = _reliable_word_score(variants[2])
+        if flipped[0] >= OCR_EARLY_ACCEPT_WORDS:
+            return variants[2], 180, "applied"
+        win, lose = (first, flipped) if first >= flipped else (flipped, first)
+        if win[0] >= OCR_PAIR_ACCEPT_WORDS and win[0] >= OCR_PAIR_ACCEPT_RATIO * max(1, lose[0]):
+            return (image, 0, "already_upright") if win is first else (variants[2], 180, "applied")
+        scores = [first, _reliable_word_score(variants[1]), flipped, _reliable_word_score(variants[3])]
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         return image, 0, "unavailable"
 

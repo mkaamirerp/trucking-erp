@@ -28,3 +28,9 @@ Verbatim:
 
 - Git commit: `061fa2e5` (working tree was clean). Scanner code is the same as `b8793698`, which Demo is running.
 - Demo API image: `sha256:e531b6c77c86…`, to be tagged `trucking_erp-truckerp-api:pre-scanopt-1211`.
+
+---
+
+## Addition (same day), verbatim
+
+> at the same time where I uoload can also have a timer

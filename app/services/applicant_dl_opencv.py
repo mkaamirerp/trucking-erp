@@ -1546,6 +1546,7 @@ def process_driver_license_image(
     debug_dir: Optional[Path] = None,
     *,
     apply_dark_pixel_180: bool = True,
+    warp: bool = True,
 ) -> tuple[ProcessResult, np.ndarray]:
     """
     Card geometry on the 1544 working copy, then the unchanged four-corner perspective warp.
@@ -1588,9 +1589,12 @@ def process_driver_license_image(
     diagnostics = best["diagnostics"]
 
     # Exact historical sandbox final correction. Do not classify/reinterpret.
-    final = _warp_confirmed_card(
-        oriented, corners, apply_dark_pixel_180=apply_dark_pixel_180
-    )
+    if warp or debug_dir:
+        final = _warp_confirmed_card(
+            oriented, corners, apply_dark_pixel_180=apply_dark_pixel_180
+        )
+    else:  # caller warps from the original pixels; only the output size is needed here
+        final = np.zeros((TARGET_H, TARGET_W, 3), dtype=np.uint8)
 
     # Dimensions alone are always true after a warp; also require the confirmed geometry to be card-shaped.
     post_ok = bool(
@@ -1721,6 +1725,7 @@ def process_applicant_dl_image_path(
     debug_dir: Optional[Path] = None,
     *,
     apply_dark_pixel_180: bool = True,
+    warp: bool = True,
 ) -> tuple[ProcessResult, np.ndarray]:
     image = cv2.imread(str(image_path))
     if image is None:
@@ -1734,7 +1739,7 @@ def process_applicant_dl_image_path(
         }
         return _failure_result(blank, report)
     return process_driver_license_image(
-        image, debug_dir, apply_dark_pixel_180=apply_dark_pixel_180
+        image, debug_dir, apply_dark_pixel_180=apply_dark_pixel_180, warp=warp
     )
 
 

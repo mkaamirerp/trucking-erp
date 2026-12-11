@@ -19,8 +19,11 @@ from app.services.applicant_dl_orientation import (
 )
 from app.services.applicant_dl_opencv import (
     PREPROCESS_VERSION,
+    _warp_confirmed_card,
     encode_processed_jpeg,
     process_applicant_dl_image_path,
+    process_driver_license_image,
+    rotate_image,
     warp_confirmed_card_from_original,
 )
 
@@ -93,6 +96,30 @@ def _prepare_working_copy(image_path: Path) -> tuple[Path, Path | None, dict[str
     return temp_path, temp_path, meta
 
 
+def _working_copy_in_memory(image: np.ndarray) -> tuple[np.ndarray, dict[str, Any]]:
+    """Same pixels as _prepare_working_copy + imread, from an already decoded photo, without touching disk."""
+    height, width = image.shape[:2]
+    meta: dict[str, Any] = {
+        "working_copy_prep_version": WORKING_COPY_PREP_VERSION,
+        "original_input_shape": {"width": int(width), "height": int(height)},
+        "working_copy_downscaled": False,
+    }
+    long_side = max(height, width)
+    if long_side > WORKING_COPY_MAX_SIDE:
+        scale = WORKING_COPY_MAX_SIDE / long_side
+        width = max(1, int(width * scale))
+        height = max(1, int(height * scale))
+        image = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
+        meta["working_copy_downscaled"] = True
+        meta["working_copy_max_side"] = WORKING_COPY_MAX_SIDE
+    meta["opencv_input_shape"] = {"width": int(width), "height": int(height)}
+    # The detector has always seen a JPEG round trip of the working copy; keep it, in memory.
+    ok, buf = cv2.imencode(".jpg", image)
+    if not ok:
+        raise ValueError("jpeg_encode_failed")
+    return cv2.imdecode(buf, cv2.IMREAD_COLOR), meta
+
+
 def _source_shape(image_bgr: np.ndarray | None) -> dict[str, int] | None:
     if image_bgr is None or image_bgr.size == 0:
         return None
@@ -122,16 +149,23 @@ def run_applicant_dl_opencv(image_path: str | Path, side: str = "CDL_FRONT") -> 
     apply_dark_pixel_180 = str(side or "").upper() == "CDL_BACK"
     source_path = Path(image_path)
     original_bgr = _load_bgr_with_exif(source_path)
-    work_path, temp_path, prep_meta = _prepare_working_copy(source_path)
     working_bgr: np.ndarray | None = None
-    try:
-        working_bgr = cv2.imread(str(work_path), cv2.IMREAD_COLOR)
-        result, working_warp = process_applicant_dl_image_path(
-            work_path, apply_dark_pixel_180=apply_dark_pixel_180
+    # warp=False: the picture is warped once, from the original pixels, further down.
+    if original_bgr is not None:
+        working_bgr, prep_meta = _working_copy_in_memory(original_bgr)
+        result, working_warp = process_driver_license_image(
+            working_bgr, apply_dark_pixel_180=apply_dark_pixel_180, warp=False
         )
-    finally:
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
+    else:
+        work_path, temp_path, prep_meta = _prepare_working_copy(source_path)
+        try:
+            working_bgr = cv2.imread(str(work_path), cv2.IMREAD_COLOR)
+            result, working_warp = process_applicant_dl_image_path(
+                work_path, apply_dark_pixel_180=apply_dark_pixel_180, warp=False
+            )
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
 
     debug = dict(result.report)
     debug.update(prep_meta)
@@ -162,6 +196,7 @@ def run_applicant_dl_opencv(image_path: str | Path, side: str = "CDL_FRONT") -> 
     }
     corners = result.report.get("corners_tl_tr_br_bl")
     orientation = str(result.report.get("orientation_used") or "original")
+    warped_from_original = False
     if original_bgr is not None and working_bgr is not None and corners is not None:
         try:
             warped, warp_meta = warp_confirmed_card_from_original(
@@ -172,9 +207,17 @@ def run_applicant_dl_opencv(image_path: str | Path, side: str = "CDL_FRONT") -> 
                 apply_dark_pixel_180=apply_dark_pixel_180,
             )
             debug.update(warp_meta)
+            warped_from_original = True
         except Exception as exc:
             debug["warp_from_original_error"] = type(exc).__name__
             debug["final_warp_source"] = "working_copy_pixels"
+
+    if not warped_from_original:  # the skipped working-copy warp is only needed as the fallback
+        warped = _warp_confirmed_card(
+            rotate_image(working_bgr, orientation),
+            np.asarray(corners, dtype=np.float32),
+            apply_dark_pixel_180=apply_dark_pixel_180,
+        )
 
     # Both sides: upright the card by counting confident words at four rotations (orientation only; nothing is kept).
     # A portrait licence ends up 631x1000, a landscape one 1000x631. Layouts differ across North America, so no

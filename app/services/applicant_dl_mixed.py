@@ -333,7 +333,12 @@ def v3_candidates(image_bgr: np.ndarray) -> tuple[list[dict[str, Any]], np.ndarr
             rows.append(dict(q=p, name=m, **_features(lab, p)))
     for sample_px, endpoint_px, step in ((75, 60, 4), (175, 160, 8)):  # refine2.trial, then refine3.trial
         new = rows[:]
+        top: list[dict[str, Any]] = []
         for r in sorted(rows, key=_rankval, reverse=True)[:20]:
+            # do not edge-fit the same box again and again
+            if not any(polygon_iou(_order(r["q"]), _order(u["q"])) > 0.985 for u in top):
+                top.append(r)
+        for r in top:
             p = _edgefit(lab, np.float32(r["q"]), sample_px, endpoint_px, step)
             if _inside(p, w, h):
                 new.append(dict(q=p, name=r["name"] + " angular", **_features(lab, p)))
