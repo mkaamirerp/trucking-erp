@@ -99,7 +99,7 @@ opencv-python-headless==4.11.0.86
     # via -r requirements.in
 packaging==26.2
     # via pytest
-pdfminer-six==20251230
+pdfminer-six==20260107
     # via -r requirements.in
 pillow==13.0.0
     # via
