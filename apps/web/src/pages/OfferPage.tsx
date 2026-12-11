@@ -21,17 +21,18 @@ export default function OfferPage() {
   const [agreed, setAgreed] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
 
   useEffect(() => {
     getApplicantOffer(token).then(setOffer).catch((e) => setError(message(e)));
   }, [token]);
 
   async function answer(action: "sign" | "decline") {
-    if (action === "decline" && !window.confirm("Decline this offer?")) return;
     setBusy(true);
     setError(null);
     try {
-      await answerApplicantOffer(token, action, action === "sign" ? { signer_name: name, consent: agreed } : {});
+      await answerApplicantOffer(token, action, action === "sign" ? { signer_name: name, consent: agreed } : { reason });
       setOffer(await getApplicantOffer(token));
     } catch (e) {
       setError(message(e));
@@ -58,6 +59,23 @@ export default function OfferPage() {
               <p className="rounded-lg bg-green-100 p-6 font-semibold text-green-900">You signed this agreement. Open the PDF above to keep a copy.</p>
             ) : offer.status === "declined" ? (
               <p className="rounded-lg bg-white p-6 font-semibold">You declined this offer.</p>
+            ) : declining ? (
+              <div className="space-y-3 rounded-lg bg-white p-6">
+                <h2 className="text-lg font-bold">Decline this offer</h2>
+                <label className="block">
+                  <span className="text-sm font-semibold">Why are you declining?</span>
+                  <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={4} maxLength={1000} placeholder="For example: the pay rate is not what we agreed." className="mt-1 w-full rounded-lg border border-slate-400 bg-white px-3 py-2 text-slate-900" />
+                </label>
+                {error ? <p className="text-red-700">{error}</p> : null}
+                <div className="flex gap-3">
+                  <button type="button" disabled={busy || !reason.trim()} onClick={() => void answer("decline")} className="rounded-lg bg-slate-900 px-5 py-2 font-semibold text-white disabled:opacity-40">
+                    Decline offer
+                  </button>
+                  <button type="button" disabled={busy} onClick={() => setDeclining(false)} className="rounded-lg border border-slate-400 px-5 py-2 font-semibold">
+                    Back
+                  </button>
+                </div>
+              </div>
             ) : (
               <div className="space-y-3 rounded-lg bg-white p-6">
                 <h2 className="text-lg font-bold">Sign this agreement</h2>
@@ -75,7 +93,7 @@ export default function OfferPage() {
                   <button type="button" disabled={busy || !agreed || !name.trim()} onClick={() => void answer("sign")} className="rounded-lg bg-slate-900 px-5 py-2 font-semibold text-white disabled:opacity-40">
                     Sign agreement
                   </button>
-                  <button type="button" disabled={busy} onClick={() => void answer("decline")} className="rounded-lg border border-slate-400 px-5 py-2 font-semibold">
+                  <button type="button" disabled={busy} onClick={() => setDeclining(true)} className="rounded-lg border border-slate-400 px-5 py-2 font-semibold">
                     Decline
                   </button>
                 </div>

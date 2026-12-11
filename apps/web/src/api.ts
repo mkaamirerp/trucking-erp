@@ -6587,6 +6587,8 @@ export type OfferSummary = {
   signer_name: string | null;
   signed_at: string | null;
   declined_reason: string | null;
+  declined_by?: string | null;
+  declined_at?: string | null;
 };
 
 export type HiringState = {

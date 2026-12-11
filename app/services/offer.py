@@ -94,6 +94,8 @@ async def summary(db: AsyncSession, tenant_id: int, application_id: int) -> dict
         "signer_name": signature.signer_name if signature else None,
         "signed_at": signature.signed_at.isoformat() if signature else None,
         "declined_reason": row.declined_reason,
+        "declined_by": snap.get("employee_name") if row.status == "declined" else None,
+        "declined_at": row.responded_at.isoformat() if row.status == "declined" and row.responded_at else None,
     }
 
 
@@ -310,10 +312,14 @@ async def sign(
 
 
 async def decline(db: AsyncSession, tenant_id: int, token: str, *, reason: str | None) -> None:
+    """The applicant says why, so the company can fix a mistake and send a new offer (owner 2026-12-11)."""
     row, _access = await by_token(db, tenant_id, token, lock=True)
     if row.status != "sent":
         raise _refuse("This offer has already been answered.")
+    why = (reason or "").strip()
+    if not why:
+        raise _refuse("Tell us why you are declining.", 422)
     row.status = "declined"
     row.responded_at = _now()
-    row.declined_reason = (reason or "").strip()[:1000] or None
+    row.declined_reason = why[:1000]
     await db.commit()

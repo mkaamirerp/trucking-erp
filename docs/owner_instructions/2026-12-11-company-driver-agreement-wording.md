@@ -176,3 +176,7 @@ province    stored name or code    full province name (Ontario)
 ## Follow-up, same day: fields appear based on the selection (verbatim)
 
 > OK here is the thing When I select city driver then team driver is unessary there is no need for that so what we can do is show the field based on selection once we select then next field should show check how fields show up based on selection make a change but dont deploy yet check and test at yourself before deploy I ma check now decline offer see how it goes
+
+## Follow-up, same day: reason when an offer is declined (verbatim)
+
+> Ok i do that we need explanation from Harpreet or applicant so we will know what is the reason we need to see his right side column on top we need to see it is rejected by and the reason on resend it should dispaaper may be admin pt the wrong hourly rate

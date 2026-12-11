@@ -24,6 +24,7 @@ import {
   type PersonApplicationReviewPatchPayload,
 } from "../api";
 import CompensationStep from "../components/hiring/CompensationStep";
+import DeclinedOfferNotice from "../components/hiring/DeclinedOfferNotice";
 import { PEOPLE_DIR } from "./people-directory/constants";
 
 type WorkHistoryEntry = {
@@ -1995,6 +1996,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
           </div>
 
           <div style={{ position: "sticky", top: 76 }}>
+            <DeclinedOfferNotice offer={hiring?.offer} />
             <div style={{ background: C.surface, border: `1px solid ${C.border}`, borderRadius: 12, padding: "22px 24px", marginBottom: 12 }}>
               <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 16, letterSpacing: 2, color: C.muted, marginBottom: 22 }}>Application Status</div>
               <div style={{ marginBottom: 18, fontFamily: "'Bebas Neue', sans-serif", letterSpacing: 1.5, fontSize: 14, color: cfg.color }}>● {cfg.label.toUpperCase()}</div>
