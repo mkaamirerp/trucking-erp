@@ -2008,7 +2008,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="Submitted" value={fmtDT(application.submitted_at)} />
                 <Field label="Last Updated" value={fmtDT(application.updated_at)} />
                 <Field label="Setup status" value={fmt(application.setup_status) || "—"} mono />
-                <Field label="Offer" value="— (not available yet)" />
+                <Field label="Offer" value={hiring?.offer ? `${hiring.offer.number} v${hiring.offer.version} — ${hiring.offer.status}` : "—"} />
               </div>
             </div>
 

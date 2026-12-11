@@ -58,6 +58,7 @@ const PUBLIC_PATHS = [
   "/reset-password",
   "/accept-invite",
   "/onboarding",
+  "/offer",
   "/create-workspace",
 ];
 

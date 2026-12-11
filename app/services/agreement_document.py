@@ -76,6 +76,13 @@ class Company:
 
 
 @dataclass(frozen=True)
+class Signature:
+    name: str  # typed by the applicant
+    when: str
+    fingerprint: str  # sha256 of the PDF the applicant was shown
+
+
+@dataclass(frozen=True)
 class CompanyDriverAgreement:
     company: Company
     employee_name: str  # legal first and last name as confirmed on the application
@@ -203,8 +210,9 @@ def problems(a: CompanyDriverAgreement) -> list[str]:
     return out
 
 
-def render_pdf(a: CompanyDriverAgreement) -> bytes:
-    """The unsigned agreement. Raises AgreementIncomplete instead of printing a blank or a code."""
+def render_pdf(a: CompanyDriverAgreement, *, signature: Signature | None = None) -> bytes:
+    """The agreement, unsigned or with the signature record. Raises AgreementIncomplete instead of printing a blank
+    or a code."""
     found = problems(a)
     if found:
         raise AgreementIncomplete(found)
@@ -350,13 +358,15 @@ def render_pdf(a: CompanyDriverAgreement) -> bytes:
     signatures = Table(
         [[p("For the Company"), p("Employee")],
          [p(f"{c.signer_name}, {c.signer_title}"), p(a.employee_name)],
-         [p(""), p("Signed electronically, see below", small)]],
+         [p(""), p("Signed electronically, see below", small)]]
+        + ([[p(""), p(signature.name)]] if signature else []),
         colWidths=[3.25 * inch, 3.25 * inch], hAlign="LEFT")
     signatures.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     story.append(KeepTogether([
         Spacer(1, 12), signatures, Spacer(1, 6),
         p(f"Electronic signature record: agreement {number} v{a.version} · template {TEMPLATE_CODE} v{TEMPLATE_VERSION}"
-          " · not signed yet", small),
+          + (f" · document fingerprint {signature.fingerprint[:4]}…{signature.fingerprint[-4:]} · signed "
+             f"{signature.when} · IP address recorded" if signature else " · not signed yet"), small),
     ]))
 
     out = io.BytesIO()

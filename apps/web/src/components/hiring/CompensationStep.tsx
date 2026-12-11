@@ -1,6 +1,6 @@
 /** Step 6 — Compensation, as in docs/application_onboarding/compensation_mockup.html. Calculates no pay. */
 import { useEffect, useState, type ReactNode } from "react";
-import { saveHiringTerms, type HiringState, type HiringTerms, type DeductionLine } from "../../api";
+import { saveHiringTerms, sendOffer, resendOffer, withdrawOffer, offerPdfUrl, type HiringState, type HiringTerms, type DeductionLine } from "../../api";
 import "./compensationStep.css";
 
 const STAGES = ["Received", "Screening completed", "Application approved", "Offer prepared", "Offer sent", "Offer accepted", "Hired"];
@@ -88,7 +88,9 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
   const method = methods.length === 1 ? methods[0] : t.method && methods.includes(t.method) ? t.method : null;
   const paid = !!(setup && method);
   const corp = setup === "inc" || setup === "oo";
-  const editable = state.stage >= 3 && state.stage < 7;
+  const editable = state.stage >= 3 && state.stage < 5;  // an offer that is out or signed locks the terms
+  const offer = state.offer ?? null;
+  const offerOut = offer && (offer.status === "sent" || offer.status === "accepted") && state.stage < 7;
   let n = 0;
   const head = (title: string, hint?: ReactNode) => (
     <div className="sh"><span className="num">{++n}</span><span className="st">{title}</span>{hint ? <span className="hint">{hint}</span> : null}</div>
@@ -158,6 +160,37 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
     }
   }
 
+  async function offerAction(run: () => Promise<HiringState>, done: (next: HiringState) => string) {
+    setBusy(true);
+    setNote(null);
+    try {
+      const next = await run();
+      onSaved(next);
+      setNote({ ok: next.offer?.email_status !== "failed", text: done(next) });
+    } catch (err) {
+      let text = err instanceof Error ? err.message : "That did not work.";
+      try { const d = JSON.parse(text).detail; if (typeof d === "string") text = d; } catch { /* plain text */ }
+      setNote({ ok: false, text });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const sentText = (next: HiringState) => next.offer?.email_status === "failed"
+    ? "The offer is saved but the email could not be sent. Press RESEND."
+    : `Offer emailed to ${next.offer?.sent_to}.`;
+
+  async function viewAgreement() {
+    const tab = window.open("", "_blank");
+    try {
+      const url = await offerPdfUrl(applicationId);
+      if (tab) tab.location.href = url;
+    } catch {
+      tab?.close();
+      setNote({ ok: false, text: "Could not open the agreement." });
+    }
+  }
+
   const header = (
     <button type="button" className="ph" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="ic">💰</span><span className="t">Step 6 — Compensation</span><span className="ch">▼</span>
@@ -171,7 +204,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
         <div className="pb">
           <div className="stages">
             {STAGES.map((label, i) => (
-              <span key={label} className={i === 4 || i === 5 ? "" : i + 1 < state.stage ? "done" : i + 1 === state.stage ? "now" : ""} title={i === 4 || i === 5 ? "Not available yet" : undefined}>{i + 1} · {label}</span>
+              <span key={label} className={i + 1 < state.stage ? "done" : i + 1 === state.stage ? "now" : ""}>{i + 1} · {label}</span>
             ))}
           </div>
           {state.stage < 3 ? (
@@ -369,15 +402,31 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                 </div>
               ) : null}
 
-              {paid ? (
+              {paid && !offerOut ? (
                 <div className="save">
-                  <span className="dim" style={{ marginRight: 14, alignSelf: "center" }}>Send offer: not available yet (offer page and signature are not built).</span>
                   <button type="button" className="plain" onClick={() => void save()} disabled={!editable || busy}>SAVE</button>
-                  <button type="button" disabled>SEND OFFER</button>
+                  <button type="button" disabled={!editable || busy} onClick={() => void offerAction(async () => { await saveHiringTerms(applicationId, { ...t, method }); return sendOffer(applicationId); }, sentText)}>SEND OFFER</button>
                 </div>
               ) : null}
             </fieldset>
           )}
+          {offer ? (
+            <div className="step">
+              <div>
+                <b>Offer {offer.number} v{offer.version}</b>{" — "}
+                {offer.status === "sent" ? `sent to ${offer.sent_to}, waiting for signature (valid until ${offer.expires_on})`
+                  : offer.status === "accepted" ? `signed by ${offer.signer_name} on ${offer.signed_at ? new Date(offer.signed_at).toLocaleString("en-CA") : ""}`
+                  : offer.status === "declined" ? `declined${offer.declined_reason ? `: ${offer.declined_reason}` : ""}`
+                  : offer.status}
+                {offer.status === "sent" && offer.email_status === "failed" ? " · email failed" : ""}
+              </div>
+              <div className="save">
+                <button type="button" className="plain" onClick={() => void viewAgreement()}>VIEW AGREEMENT</button>
+                {offer.status === "sent" ? <button type="button" className="plain" disabled={busy} onClick={() => void offerAction(() => resendOffer(applicationId), sentText)}>RESEND</button> : null}
+                {offerOut ? <button type="button" className="plain" disabled={busy} onClick={() => window.confirm("Withdraw this offer? The link will stop working.") && void offerAction(() => withdrawOffer(applicationId), () => "Offer withdrawn. The pay terms can be edited again.")}>WITHDRAW</button> : null}
+              </div>
+            </div>
+          ) : null}
           {note ? <div className="note" role="status" style={{ color: note.ok ? "var(--green)" : "var(--red)" }}>{note.text}</div> : null}
         </div>
       ) : null}

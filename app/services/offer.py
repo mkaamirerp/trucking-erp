@@ -1,0 +1,319 @@
+"""Offer: send the agreement, resend, withdraw, sign, decline (Onboarding MASTER §7).
+
+One ``compensation_agreements`` row is one version. At send the template data and the unsigned PDF are frozen; the
+applicant link is a hashed, version-specific ``application_access_tokens`` row (purpose 'agreement'). Signing adds the
+signed PDF and one append-only ``agreement_signatures`` row. Nothing here creates a Person or applies pay terms.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import secrets
+import uuid
+from dataclasses import asdict
+from datetime import date, datetime, time, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from fastapi import HTTPException
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.storage import put_bytes_at_storage_key
+from app.models.agreement import AgreementSignature, CompensationAgreement
+from app.models.application_access_token import ApplicationAccessToken
+from app.models.person import Person, PersonRole
+from app.models.person_application import PersonApplication
+from app.models.platform import PlatformTenant
+from app.services import agreement_document as doc
+from app.services import hiring_terms
+from app.services.company_profile import get_company_profile_row
+from app.utils.email import send_email
+
+logger = logging.getLogger(__name__)
+
+TOKEN_PURPOSE = "agreement"
+STORAGE_MODULE = "agreements"
+LIVE_STATUSES = ("sent", "accepted")
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _sha(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _zone(tenant: PlatformTenant) -> ZoneInfo:
+    return ZoneInfo(tenant.timezone or "America/Toronto")
+
+
+def _refuse(message: str, status_code: int = 409) -> HTTPException:
+    return HTTPException(status_code=status_code, detail=message)
+
+
+def is_expired(row: CompensationAgreement) -> bool:
+    return row.status == "sent" and row.expires_at is not None and row.expires_at <= _now()
+
+
+async def latest(db: AsyncSession, tenant_id: int, application_id: int, *, lock: bool = False) -> CompensationAgreement | None:
+    query = (
+        select(CompensationAgreement)
+        .where(CompensationAgreement.tenant_id == tenant_id, CompensationAgreement.application_id == application_id)
+        .order_by(CompensationAgreement.agreement_no.desc())
+        .limit(1)
+    )
+    return await db.scalar(query.with_for_update() if lock else query)
+
+
+async def terms_are_locked(db: AsyncSession, tenant_id: int, application_id: int) -> bool:
+    """Pay terms cannot change while an offer is waiting for a signature or is signed."""
+    row = await latest(db, tenant_id, application_id)
+    return bool(row and row.status in LIVE_STATUSES and not is_expired(row))
+
+
+async def summary(db: AsyncSession, tenant_id: int, application_id: int) -> dict | None:
+    """What the hiring screen shows about the newest offer."""
+    row = await latest(db, tenant_id, application_id)
+    if row is None or row.status == "draft":
+        return None
+    signature = await db.scalar(
+        select(AgreementSignature).where(
+            AgreementSignature.tenant_id == tenant_id, AgreementSignature.agreement_id == row.id))
+    snap = row.terms_snapshot or {}
+    return {
+        "number": f"AG-{snap.get('number', row.id):04d}",
+        "version": row.agreement_no,
+        "status": "expired" if is_expired(row) else row.status,
+        "sent_to": snap.get("sent_to"),
+        "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+        "expires_on": snap.get("expires_on"),
+        "email_status": row.email_status,
+        "signer_name": signature.signer_name if signature else None,
+        "signed_at": signature.signed_at.isoformat() if signature else None,
+        "declined_reason": row.declined_reason,
+    }
+
+
+def from_snapshot(snap: dict) -> doc.CompanyDriverAgreement:
+    return doc.CompanyDriverAgreement(
+        company=doc.Company(**snap["company"]), employee_name=snap["employee_name"],
+        terms=hiring_terms.HiringTerms(**snap["terms"]), number=snap["number"], version=snap["version"],
+        sent_on=date.fromisoformat(snap["sent_on"]), expires_on=date.fromisoformat(snap["expires_on"]),
+    )
+
+
+async def _issue_link(db: AsyncSession, row: CompensationAgreement) -> str:
+    """A new token for this version; any earlier one stops working."""
+    await revoke_links(db, row.tenant_id, row.id)
+    token = secrets.token_urlsafe(32)
+    db.add(ApplicationAccessToken(
+        tenant_id=row.tenant_id, application_id=None, agreement_id=row.id, token=None,
+        token_hash=_sha(token.encode()), expires_at=row.expires_at, purpose=TOKEN_PURPOSE,
+    ))
+    return token
+
+
+async def revoke_links(db: AsyncSession, tenant_id: int, agreement_id: int) -> None:
+    await db.execute(
+        update(ApplicationAccessToken)
+        .where(ApplicationAccessToken.tenant_id == tenant_id, ApplicationAccessToken.agreement_id == agreement_id,
+               ApplicationAccessToken.revoked_at.is_(None))
+        .values(revoked_at=_now())
+    )
+
+
+async def _email_link(db: AsyncSession, row: CompensationAgreement, token: str, base_url: str) -> None:
+    """After the offer is committed. A failed email is recorded, never rolls the offer back (§7.6)."""
+    snap = row.terms_snapshot or {}
+    company = snap["company"]["legal_name"]
+    expires = doc.long_date(date.fromisoformat(snap["expires_on"]))
+    body = "\n".join([
+        f"Hi {snap['employee_name']},",
+        "",
+        f"{company} has sent you an employment offer. Open this link to read the agreement and sign it:",
+        "",
+        f"{base_url}/offer?token={token}",
+        "",
+        f"The offer is valid until {expires}.",
+        "If you didn't expect this email, you can ignore it.",
+    ])
+    row.email_attempts = (row.email_attempts or 0) + 1
+    row.last_email_at = _now()
+    try:
+        await send_email(to=snap["sent_to"], subject=f"Your offer from {company}", body=body)
+        row.email_status, row.last_email_error = "sent", None
+    except Exception as exc:  # recorded for the Resend button
+        logger.exception("offer_email_failed agreement_id=%s", row.id)
+        row.email_status, row.last_email_error = "failed", type(exc).__name__
+    await db.commit()
+
+
+async def send(
+    db: AsyncSession, app: PersonApplication, *, tenant: PlatformTenant, sender: Person | None,
+    sender_user_id: int | None, base_url: str,
+) -> CompensationAgreement:
+    """Freeze the saved terms, write the PDF, record the offer and email the link. Caller locked ``app``."""
+    tenant_id = int(app.tenant_id)
+    if app.status != "SUBMITTED" or app.person_id is not None:
+        raise _refuse("An offer can be sent only before the person is hired.")
+    if hiring_terms.stage(app) < 3:
+        raise _refuse("Approve the application first.")
+    previous = await latest(db, tenant_id, int(app.id), lock=True)
+    if previous and previous.status in LIVE_STATUSES:
+        if not is_expired(previous):
+            raise _refuse("An offer is already out. Resend it, or withdraw it to send a new one.")
+        previous.status = "expired"
+        await revoke_links(db, tenant_id, previous.id)
+        await db.flush()
+
+    terms = hiring_terms.read_terms(app)
+    if terms.pay_type != "payroll":
+        raise _refuse("Only the Company Driver agreement is written so far.")
+    today = _now().astimezone(_zone(tenant)).date()
+    recipient = str((app.intake_payload or {}).get("email") or "").strip()
+    if sender is None:
+        raise _refuse("Your login is not linked to a person record, so you cannot sign for the company.")
+    role_code = await db.scalar(
+        select(PersonRole.role_code)
+        .where(PersonRole.tenant_id == tenant_id, PersonRole.person_id == sender.id, PersonRole.is_active.is_(True))
+        .order_by(PersonRole.is_primary.desc(), PersonRole.id)
+        .limit(1))
+    profile = await get_company_profile_row(db, tenant_id)
+    if profile is None:
+        raise _refuse("Company Profile is not set up.")
+
+    row = CompensationAgreement(
+        tenant_id=tenant_id, kind="initial_hire", application_id=app.id, status="draft",
+        agreement_no=(previous.agreement_no + 1) if previous else 1,
+        supersedes_agreement_id=previous.id if previous else None, created_by_user_id=sender_user_id,
+    )
+    db.add(row)
+    await db.flush()
+    number = (previous.terms_snapshot or {}).get("number", previous.id) if previous else row.id
+    agreement = doc.from_application(
+        app, profile, sender=sender, sender_role_code=role_code, number=number, version=row.agreement_no,
+        sent_on=today, validity_days=int(tenant.offer_validity_days or 14),
+    )
+    found = [message for _, message in hiring_terms.missing(app, terms, today)]
+    found += [m for m in doc.problems(agreement) if m not in found]
+    if not recipient:
+        found.append("The application has no email address.")
+    if found:
+        raise _refuse("The offer cannot be sent yet: " + " ".join(found))
+
+    pdf = doc.render_pdf(agreement)
+    key = f"{tenant.slug}/{STORAGE_MODULE}/{row.id}/unsigned-{uuid.uuid4().hex}.pdf"
+    await put_bytes_at_storage_key(key, pdf, content_type="application/pdf", module=STORAGE_MODULE, tenant_slug=tenant.slug)
+
+    snapshot = {
+        "terms": terms.model_dump(mode="json"), "company": asdict(agreement.company),
+        "employee_name": agreement.employee_name, "number": number, "version": row.agreement_no,
+        "sent_on": agreement.sent_on.isoformat(), "expires_on": agreement.expires_on.isoformat(), "sent_to": recipient,
+    }
+    row.terms_snapshot = snapshot
+    row.terms_sha256 = _sha(json.dumps(snapshot["terms"], sort_keys=True).encode())
+    row.effective_from = terms.start_date
+    row.template_code = doc.TEMPLATE_CODE
+    row.template_version = doc.TEMPLATE_VERSION
+    row.template_sha256 = _sha(Path(doc.__file__).read_bytes())
+    row.unsigned_pdf_key, row.unsigned_pdf_sha256 = key, _sha(pdf)
+    row.sent_at, row.sent_by_user_id = _now(), sender_user_id
+    row.expires_at = datetime.combine(agreement.expires_on, time(23, 59, 59), tzinfo=_zone(tenant))
+    row.status = "sent"
+    await db.flush()
+    token = await _issue_link(db, row)
+    await db.commit()
+    await db.refresh(row)
+    await _email_link(db, row, token, base_url)
+    return row
+
+
+async def resend(db: AsyncSession, tenant_id: int, application_id: int, *, base_url: str) -> None:
+    row = await latest(db, tenant_id, application_id, lock=True)
+    if row is None or row.status != "sent" or is_expired(row):
+        raise _refuse("There is no open offer to resend.")
+    token = await _issue_link(db, row)
+    await db.commit()
+    await db.refresh(row)
+    await _email_link(db, row, token, base_url)
+
+
+async def withdraw(db: AsyncSession, tenant_id: int, application_id: int, *, user_id: int | None) -> None:
+    row = await latest(db, tenant_id, application_id, lock=True)
+    if row is None or row.status not in LIVE_STATUSES:
+        raise _refuse("There is no offer to withdraw.")
+    row.status = "withdrawn"
+    row.withdrawn_at, row.withdrawn_by_user_id = _now(), user_id
+    row.withdraw_reason = "Withdrawn from the hiring screen"
+    await revoke_links(db, tenant_id, row.id)
+
+
+async def by_token(
+    db: AsyncSession, tenant_id: int, token: str, *, lock: bool = False
+) -> tuple[CompensationAgreement, ApplicationAccessToken]:
+    """The applicant's offer. Unknown, expired, revoked and closed all give the same answer."""
+    gone = HTTPException(status_code=404, detail="This offer link is not valid any more. Ask the company for a new one.")
+    raw = (token or "").strip()
+    if not raw:
+        raise gone
+    access = await db.scalar(select(ApplicationAccessToken).where(
+        ApplicationAccessToken.tenant_id == tenant_id, ApplicationAccessToken.purpose == TOKEN_PURPOSE,
+        ApplicationAccessToken.token_hash == _sha(raw.encode()), ApplicationAccessToken.revoked_at.is_(None),
+        ApplicationAccessToken.expires_at > _now()))
+    if access is None:
+        raise gone
+    query = select(CompensationAgreement).where(
+        CompensationAgreement.tenant_id == tenant_id, CompensationAgreement.id == access.agreement_id)
+    row = await db.scalar(query.with_for_update() if lock else query)
+    if row is None or row.status not in ("sent", "accepted", "declined"):
+        raise gone
+    app = await db.get(PersonApplication, row.application_id)
+    if app is None or app.status == "REJECTED":
+        raise gone
+    return row, access
+
+
+async def sign(
+    db: AsyncSession, tenant: PlatformTenant, token: str, *, signer_name: str, consent: bool,
+    ip_address: str | None, user_agent: str | None,
+) -> None:
+    row, access = await by_token(db, int(tenant.id), token, lock=True)
+    if row.status != "sent":
+        raise _refuse("This offer has already been answered.")
+    name = " ".join(signer_name.split())
+    if not name:
+        raise _refuse("Type your full legal name.", 422)
+    if not consent:
+        raise _refuse("Tick the box to agree to sign electronically.", 422)
+    now = _now()
+    signed_local = now.astimezone(_zone(tenant))
+    signature = doc.Signature(
+        name=name, when=f"{doc.long_date(signed_local.date())} at {signed_local:%H:%M %Z}",
+        fingerprint=row.unsigned_pdf_sha256)
+    pdf = doc.render_pdf(from_snapshot(row.terms_snapshot), signature=signature)
+    key = f"{tenant.slug}/{STORAGE_MODULE}/{row.id}/signed-{uuid.uuid4().hex}.pdf"
+    await put_bytes_at_storage_key(key, pdf, content_type="application/pdf", module=STORAGE_MODULE, tenant_slug=tenant.slug)
+    row.status = "accepted"
+    row.accepted_at = row.responded_at = now
+    row.signed_pdf_key, row.signed_pdf_sha256 = key, _sha(pdf)
+    await db.flush()  # the database only accepts a signature for an accepted agreement with matching hashes
+    db.add(AgreementSignature(
+        tenant_id=row.tenant_id, agreement_id=row.id, access_token_id=access.id, signer_name=name[:200], method="typed",
+        consent_text_version=doc.CONSENT_VERSION, consent_text_sha256=_sha(doc.CONSENT_TEXT.encode()), signed_at=now,
+        ip_address=(ip_address or "")[:64] or None, user_agent=user_agent,
+        presented_pdf_sha256=row.unsigned_pdf_sha256, signed_pdf_sha256=row.signed_pdf_sha256,
+    ))
+    await db.commit()
+
+
+async def decline(db: AsyncSession, tenant_id: int, token: str, *, reason: str | None) -> None:
+    row, _access = await by_token(db, tenant_id, token, lock=True)
+    if row.status != "sent":
+        raise _refuse("This offer has already been answered.")
+    row.status = "declined"
+    row.responded_at = _now()
+    row.declined_reason = (reason or "").strip()[:1000] or None
+    await db.commit()

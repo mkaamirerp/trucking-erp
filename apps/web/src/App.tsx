@@ -29,6 +29,7 @@ import ApplicationOnboardingAdminListPage from "./pages/ApplicationOnboardingAdm
 import ApplicationOnboardingAdminDetailPage from "./pages/ApplicationOnboardingAdminDetailPage";
 import PeopleWorkspacePage from "./pages/PeopleWorkspacePage";
 import OnboardingApplicantPage from "./pages/OnboardingApplicantPage";
+import OfferPage from "./pages/OfferPage";
 import PeopleDocumentUploadPage from "./pages/PeopleDocumentUploadPage";
 const DlCapturePage = lazy(() => import("./pages/DlCapturePage"));
 import AdminLayout from "./components/AdminLayout";
@@ -154,6 +155,7 @@ function App() {
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />
       <Route path="/onboarding" element={<OnboardingApplicantPage />} />
+      <Route path="/offer" element={<OfferPage />} />
       <Route path="/people-document-upload" element={<PeopleDocumentUploadPage />} />
       <Route
         path="/dl-capture/:token"

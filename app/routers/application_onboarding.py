@@ -61,6 +61,7 @@ from app.schemas.application_onboarding import (
 from app.deps.admin import is_tenant_admin
 from app.deps.entitlements import require_tenant_subscription_active
 from app.services import hiring_terms
+from app.services import offer as offer_service
 from app.services.applicant_dl_pdf417 import (
     apply_stored_cdl_back_pdf417,
     clear_pdf417_extract_from_intake,
@@ -3537,8 +3538,13 @@ async def _hiring_out(db: AsyncSession, app: PersonApplication) -> dict:
     terms = hiring_terms.read_terms(app)
     intake = dict(app.intake_payload or {})
     hired = app.status == ApplicationOnboardingStatus.APPROVED.value
+    sent_offer = await offer_service.summary(db, int(app.tenant_id), int(app.id))
+    stage = hiring_terms.stage(app)
+    if not hired and sent_offer and sent_offer["status"] in ("sent", "accepted"):
+        stage = 5 if sent_offer["status"] == "sent" else 6
     return {
-        "stage": hiring_terms.stage(app),
+        "stage": stage,
+        "offer": sent_offer,
         "terms": terms.model_dump(mode="json"),
         "applicant_pick": intake.get(hiring_terms.APPLICANT_PICK_KEY),
         "role": (app.requested_role_code or "").strip().upper() or None,
@@ -3579,6 +3585,8 @@ async def put_application_hiring_terms(
     _require_combined_setup_open(app)
     if hiring_terms.stage(app) < 3:
         raise HTTPException(status_code=409, detail="Compensation opens when the application is approved.")
+    if await offer_service.terms_are_locked(db, tenant_id, application_id):
+        raise HTTPException(status_code=409, detail="An offer is out with these terms. Withdraw it to change them.")
     hiring_terms.save_terms(app, body, _utcnow().date())
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await _write_application_audit(

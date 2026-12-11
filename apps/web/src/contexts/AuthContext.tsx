@@ -202,7 +202,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return;
       }
 
-      if (pathname === "/onboarding" || pathname.startsWith("/onboarding/")) {
+      if (pathname === "/offer" || pathname === "/onboarding" || pathname.startsWith("/onboarding/")) {
         prevPathnameRef.current = pathname;
         setSession(null);
         setIsValid(false);

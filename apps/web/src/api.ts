@@ -6576,8 +6576,22 @@ export type HiringTerms = {
   fuel_option: "retail" | "full" | "fixed" | "pct" | null; fuel_value: string | null; fuel_unit: string | null;
 };
 
+export type OfferSummary = {
+  number: string;
+  version: number;
+  status: "sent" | "accepted" | "declined" | "withdrawn" | "expired" | "superseded";
+  sent_to: string | null;
+  sent_at: string | null;
+  expires_on: string | null;
+  email_status: "pending" | "sent" | "failed";
+  signer_name: string | null;
+  signed_at: string | null;
+  declined_reason: string | null;
+};
+
 export type HiringState = {
   stage: number;
+  offer?: OfferSummary | null;
   terms: HiringTerms;
   applicant_pick: "payroll" | "inc" | "oo" | null;
   role: string | null;
@@ -6594,6 +6608,37 @@ async function hiringCall(id: number, path: string, init?: RequestInit): Promise
 export const getHiringState = (id: number) => hiringCall(id, "hiring-terms");
 export const saveHiringTerms = (id: number, terms: HiringTerms) =>
   hiringCall(id, "hiring-terms", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(terms) });
+export const sendOffer = (id: number) => hiringCall(id, "offer", { method: "POST" });
+export const resendOffer = (id: number) => hiringCall(id, "offer/resend", { method: "POST" });
+export const withdrawOffer = (id: number) => hiringCall(id, "offer/withdraw", { method: "POST" });
+export async function offerPdfUrl(id: number): Promise<string> {
+  const res = await fetchWithTenant(`${API_BASE}/application-onboarding/applications/${id}/offer/pdf`);
+  if (!res.ok) throw new Error(await res.text());
+  return URL.createObjectURL(await res.blob());
+}
+
+export type ApplicantOffer = {
+  status: "sent" | "accepted" | "declined";
+  company: string;
+  name: string;
+  expires_on: string;
+  consent_text: string;
+};
+const applicantOfferUrl = (path: string, token: string) =>
+  `${API_BASE}/application-onboarding/applicant/offer${path}?token=${encodeURIComponent(token)}`;
+export const applicantOfferPdfUrl = (token: string) => applicantOfferUrl("/pdf", token);
+export async function getApplicantOffer(token: string) {
+  return handle<ApplicantOffer>(await fetchWithTenant(applicantOfferUrl("", token)));
+}
+export async function answerApplicantOffer(token: string, action: "sign" | "decline", body: object) {
+  const res = await fetchWithTenant(applicantOfferUrl(`/${action}`, token), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handle<{ status: string }>(res);
+}
+
 export const recommendApplication = (id: number) => hiringCall(id, "recommend", { method: "POST" });
 export const approveApplicationAsDraft = (id: number) => hiringCall(id, "approve-application", { method: "POST" });
 
