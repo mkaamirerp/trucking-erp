@@ -260,10 +260,10 @@ def render_pdf(a: CompanyDriverAgreement, *, signature: Signature | None = None)
            "a valid medical certificate, and any documents required to cross the border (such as a passport or FAST "
            "card) when assigned to cross-border work.")
     start = f"The hire date is {long_date(t.hire_date)}, and the first working day is {long_date(t.start_date)}."
-    if t.probation_months:
-        start += (f" The first {t.probation_months} months are a probation period. Nothing in this clause reduces the "
+    if t.probation_days:
+        start += (f" The first {t.probation_days} days are a probation period. Nothing in this clause reduces the "
                   "Employee's minimum rights under the employment standards law that applies to the Company.")
-    clause("3. Start date and probation" if t.probation_months else "3. Start date", start)
+    clause("3. Start date and probation" if t.probation_days else "3. Start date", start)
 
     rows = [("Pay method", METHOD[t.method])]
     if t.method == "mile":

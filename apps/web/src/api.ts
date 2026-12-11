@@ -6558,7 +6558,7 @@ export type HiringTerms = {
   hst_number?: string | null;
   driving_kind?: "long_haul" | "city_local" | "shunt_yard" | null;
   licence_class?: string | null;
-  probation_months?: number | null;
+  probation_days?: 30 | 60 | 90 | null;
   team?: "no" | "primary" | "co_driver" | null;
   own_trailer?: "no" | "yes" | null;
   currency?: "CAD" | "USD" | null;

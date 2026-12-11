@@ -168,3 +168,7 @@ province    stored name or code    full province name (Ontario)
 ## Follow-up, same day: real send test (verbatim)
 
 > once we are done we have to click send right so use any applicant but try to by pass or change there emaill address to check it you can use attiaamir@gmail.com we have to be creative it a real test only thing we are manupulating is email
+
+## Follow-up, same day: probation choices (verbatim)
+
+> ok probation should have select able field 30 days 60 Days 90 Days

@@ -231,7 +231,11 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                     <F label="Kind of driving">{select("driving_kind", [["long_haul", "Long haul"], ["city_local", "City / local"], ["shunt_yard", "Shunt / yard"]])}</F>
                     <F label="Team">{select("team", [["no", "Single driver"], ["primary", "Team — primary"], ["co_driver", "Team — co-driver"]])}</F>
                     <F label="Licence class">{input("licence_class", "AZ")}</F>
-                    <F label="Probation"><div className="suf"><input type="number" min={1} max={24} aria-label="probation_months" placeholder="none" value={t.probation_months ?? ""} onChange={(e) => set({ probation_months: e.target.value ? Number(e.target.value) : null })} /><span>months</span></div></F>
+                    <F label="Probation">
+                      <select aria-label="probation_days" value={t.probation_days ?? ""} onChange={(e) => set({ probation_days: e.target.value ? (Number(e.target.value) as 30 | 60 | 90) : null })}>
+                        <option value="">No probation</option><option value={30}>30 days</option><option value={60}>60 days</option><option value={90}>90 days</option>
+                      </select>
+                    </F>
                     {setup === "oo" ? <F label="Brings own trailer">{select("own_trailer", [["no", "No"], ["yes", "Yes"]])}</F> : null}
                   </div>
                 </div>

@@ -63,7 +63,7 @@ class HiringTerms(BaseModel):
     hst_number: str | None = Field(default=None, max_length=30)
     driving_kind: Literal["long_haul", "city_local", "shunt_yard"] | None = None
     licence_class: str | None = Field(default=None, max_length=20)  # printed in the agreement
-    probation_months: int | None = Field(default=None, ge=1, le=24)
+    probation_days: Literal[30, 60, 90] | None = None
     team: Literal["no", "primary", "co_driver"] | None = None
     own_trailer: Literal["no", "yes"] | None = None  # owner-operator only; his truck is given by the type
     currency: Literal["CAD", "USD"] | None = None
