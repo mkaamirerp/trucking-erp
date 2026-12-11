@@ -172,3 +172,7 @@ province    stored name or code    full province name (Ontario)
 ## Follow-up, same day: probation choices (verbatim)
 
 > ok probation should have select able field 30 days 60 Days 90 Days
+
+## Follow-up, same day: fields appear based on the selection (verbatim)
+
+> OK here is the thing When I select city driver then team driver is unessary there is no need for that so what we can do is show the field based on selection once we select then next field should show check how fields show up based on selection make a change but dont deploy yet check and test at yourself before deploy I ma check now decline offer see how it goes

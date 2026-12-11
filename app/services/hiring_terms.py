@@ -16,7 +16,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.models.person_application import PersonApplication
 from app.schemas.person_compensation_setup import PersonCompensationSetupWrite
@@ -79,6 +79,13 @@ class HiringTerms(BaseModel):
     licence_class: str | None = Field(default=None, max_length=20)  # printed in the agreement
     probation_days: Literal[30, 60, 90] | None = None
     team: Literal["no", "primary", "co_driver"] | None = None
+
+    @model_validator(mode="after")
+    def _only_long_haul_has_teams(self):
+        if self.driving_kind in ("city_local", "shunt_yard"):
+            self.team = "no"
+        return self
+
     own_trailer: Literal["no", "yes"] | None = None  # owner-operator only; his truck is given by the type
     currency: Literal["CAD", "USD"] | None = None
     rate_per_mile: _Money = Field(default=None, gt=0, decimal_places=4)

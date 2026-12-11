@@ -86,7 +86,13 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
   const setup = !driver ? "emp" : t.pay_type === "payroll" ? "emp" : t.pay_type ?? null;
   const methods: (keyof typeof METHODS)[] = setup === "emp" ? (driver ? ["mile", "hour"] : ["hour", "salary"]) : setup === "inc" ? ["mile"] : setup === "oo" ? ["mile", "comm"] : [];
   const method = methods.length === 1 ? methods[0] : t.method && methods.includes(t.method) ? t.method : null;
-  const paid = !!(setup && method);
+  // Each part appears once the choice before it is made. Only long haul has teams.
+  const detailsReady = !driver || !!(t.driving_kind && (t.driving_kind !== "long_haul" || t.team));
+  const paid = !!(setup && method && detailsReady);
+  const setDrivingKind = (kind: HiringTerms["driving_kind"]) => set({
+    driving_kind: kind,
+    team: !kind ? null : kind !== "long_haul" ? "no" : t.driving_kind === "long_haul" ? t.team : null,
+  });
   const corp = setup === "inc" || setup === "oo";
   const editable = state.stage >= 3 && state.stage < 5;  // an offer that is out or signed locks the terms
   const offer = state.offer ?? null;
@@ -228,20 +234,28 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                 <div className="step">
                   {head("Driver details", "Drivers only")}
                   <div className="grid">
-                    <F label="Kind of driving">{select("driving_kind", [["long_haul", "Long haul"], ["city_local", "City / local"], ["shunt_yard", "Shunt / yard"]])}</F>
-                    <F label="Team">{select("team", [["no", "Single driver"], ["primary", "Team — primary"], ["co_driver", "Team — co-driver"]])}</F>
-                    <F label="Licence class">{input("licence_class", "AZ")}</F>
-                    <F label="Probation">
-                      <select aria-label="probation_days" value={t.probation_days ?? ""} onChange={(e) => set({ probation_days: e.target.value ? (Number(e.target.value) as 30 | 60 | 90) : null })}>
-                        <option value="">No probation</option><option value={30}>30 days</option><option value={60}>60 days</option><option value={90}>90 days</option>
+                    <F label="Kind of driving">
+                      <select aria-label="driving_kind" value={t.driving_kind ?? ""} onChange={(e) => setDrivingKind((e.target.value || null) as HiringTerms["driving_kind"])}>
+                        <option value="">Choose…</option><option value="long_haul">Long haul</option><option value="city_local">City / local</option><option value="shunt_yard">Shunt / yard</option>
                       </select>
                     </F>
-                    {setup === "oo" ? <F label="Brings own trailer">{select("own_trailer", [["no", "No"], ["yes", "Yes"]])}</F> : null}
+                    {t.driving_kind === "long_haul" ? <F label="Team">{select("team", [["no", "Single driver"], ["primary", "Team — primary"], ["co_driver", "Team — co-driver"]])}</F> : null}
+                    {detailsReady ? (
+                      <>
+                        <F label="Licence class">{input("licence_class", "AZ")}</F>
+                        <F label="Probation">
+                          <select aria-label="probation_days" value={t.probation_days ?? ""} onChange={(e) => set({ probation_days: e.target.value ? (Number(e.target.value) as 30 | 60 | 90) : null })}>
+                            <option value="">No probation</option><option value={30}>30 days</option><option value={60}>60 days</option><option value={90}>90 days</option>
+                          </select>
+                        </F>
+                        {setup === "oo" ? <F label="Brings own trailer">{select("own_trailer", [["no", "No"], ["yes", "Yes"]])}</F> : null}
+                      </>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
 
-              {setup ? (
+              {setup && detailsReady ? (
                 <div className="step">
                   {head("How is he paid")}
                   <div className="chips">
@@ -317,7 +331,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                     <F label="Province of employment">{select("province", [["Ontario", "Ontario"], ["Federal", "Federal (Canada Labour Code)"], ["Other", "Other province…"]])}</F>
                     <F label="Vacation pay"><div className="suf">{input("vacation_pct", "4")}<span>% of wages</span></div></F>
                     <F label="Vacation time"><div className="suf">{input("vacation_weeks", "2")}<span>weeks per year</span></div></F>
-                    <F label="Vacation pay method">{select("vacation_method", [["accrue", "Accrue — pay when taken"], ["every_pay", "Pay every pay"]])}</F>
+                    {t.vacation_pct ? <F label="Vacation pay method">{select("vacation_method", [["accrue", "Accrue — pay when taken"], ["every_pay", "Pay every pay"]])}</F> : null}
                     <F label="CPP">{select("cpp", [["deduct", "Deduct"], ["exempt", "Exempt"]], null)}</F>
                     <F label="EI">{select("ei", [["deduct", "Deduct"], ["exempt", "Exempt"]], null)}</F>
                   </div>
