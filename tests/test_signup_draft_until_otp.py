@@ -779,7 +779,7 @@ def test_signup_requires_owner_address():
 @pytest.mark.parametrize(
     "country,postal,ok",
     [
-        ("CA", "L6Y 1A1", True), ("CA", "l6y1a1", True), ("CA", "12345", False), ("CA", "6DY 1A1", False),
+        ("CA", "L6Y 1A1", True), ("CA", "l6y1a1", True), ("CA", "12345", False), ("CA", "D6Y 1A1", False),
         ("US", "12345", True), ("US", "12345-6789", True), ("US", "L6Y 1A1", False), ("US", "1234", False),
     ],
 )

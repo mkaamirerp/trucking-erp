@@ -47,9 +47,21 @@ def test_nine_digit_zip_gets_its_hyphen():
     assert tn.postal_code("123456789", "US") == "12345-6789"
 
 
-def test_documents_print_the_full_province_name():
-    assert tn.region_name("ON") == "Ontario"
-    assert tn.region_name("NY") == "New York"
+@pytest.mark.parametrize("raw", [
+    "D6Y 1A1", "F1A 1A1", "I1A 1A1", "O1A 1A1", "Q1A 1A1", "U1A 1A1", "W1A 1A1", "Z1A 1A1",  # first letter
+    "A1D 1A1", "A1A 1O1", "A1U 1A1", "A1A 1Q1",  # D F I O Q U in the other places
+])
+def test_letters_canada_post_does_not_use(raw):
+    for country in ("CA", ""):
+        if country:
+            with pytest.raises(tn.TextNormalizeError):
+                tn.postal_code(raw, country)
+        else:
+            assert tn.postal_code(raw, country) == raw  # no country: never re-formatted
+
+
+def test_w_and_z_are_allowed_after_the_first_letter():
+    assert tn.postal_code("a1w1z1", "CA") == "A1W 1Z1"
 
 
 @pytest.mark.parametrize("raw,expected", [

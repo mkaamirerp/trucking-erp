@@ -1,6 +1,6 @@
 export type PostalRule = { label: string; regionLabel: string; placeholder: string; error: string; valid: (v: string) => boolean };
 
-const CA_POSTAL = /^[A-Z]\d[A-Z]\d[A-Z]\d$/;
+export const CA_POSTAL = /^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d$/;
 const US_ZIP = /^\d{5}(-\d{4})?$/;
 
 // Mirrors app/services/text_normalize.postal_code (the server is the authority).

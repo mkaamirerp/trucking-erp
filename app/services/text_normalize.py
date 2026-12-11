@@ -34,7 +34,8 @@ logger = logging.getLogger(__name__)
 POSTAL_CA_MESSAGE = "Enter a valid postal code (A1A 1A1)"
 ZIP_US_MESSAGE = "ZIP code must be 12345 or 12345-6789."
 
-_CA_POSTAL = re.compile(r"[A-Z]\d[A-Z]\d[A-Z]\d")
+# Canada Post: no D F I O Q U anywhere, and no W or Z first. Matched after spaces and hyphens are removed.
+_CA_POSTAL = re.compile(r"[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z]\d[ABCEGHJ-NPRSTV-Z]\d")
 _US_ZIP = re.compile(r"\d{5}(-\d{4})?")
 
 CA_PROVINCES = {
@@ -131,12 +132,6 @@ def province(value: Any) -> Any:
     if value.upper() in _REGIONS:
         return value.upper()
     return _REGION_CODES.get(value.lower(), value)
-
-
-def region_name(value: str | None) -> str:
-    """The full name for documents; an unknown value is printed as stored."""
-    code = province(value)
-    return _REGIONS.get(code, code or "")
 
 
 def _one_case(text: str) -> bool:

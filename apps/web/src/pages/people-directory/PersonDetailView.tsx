@@ -13,6 +13,7 @@ import PeopleDocumentsPanel from "../../components/PeopleDocumentsPanel";
 import PeopleHireApplicationPanel from "../../components/PeopleHireApplicationPanel";
 import PeoplePersonAccountSections from "../../components/PeoplePersonAccountSections";
 import { OPS } from "../../routes";
+import { CA_POSTAL } from "../../utils/addressCountry";
 import { showPersonDirectoryTab } from "./personTabVisibility";
 import { PEOPLE_DIR, type PersonTabId } from "./constants";
 import PersonComplianceChecklist from "./PersonComplianceChecklist";
@@ -56,7 +57,7 @@ function normalizePostalForCountry(country: string, postal: string): { value: st
   const c = countryCodeOf(country);
   if (c === "CA") {
     const up = v.replace(/\s+/g, "").toUpperCase();
-    if (!/^[ABCEGHJ-NPRSTVXY]\d[A-Z]\d[A-Z]\d$/.test(up)) return { value: null, error: "Postal code must look like A1A 1A1." };
+    if (!CA_POSTAL.test(up)) return { value: null, error: "Postal code must look like A1A 1A1." };
     return { value: `${up.slice(0, 3)} ${up.slice(3)}` };
   }
   if (c === "US") {

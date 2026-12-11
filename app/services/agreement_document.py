@@ -232,7 +232,7 @@ def render_pdf(a: CompanyDriverAgreement, *, signature: Signature | None = None)
 
     story = [
         p(company_name, company_style),
-        p(f"{c.address_street}, {c.address_city}, {text_normalize.region_name(c.address_region)} "
+        p(f"{c.address_street}, {c.address_city}, {text_normalize.province(c.address_region) or ''} "
           f"{c.address_postal}", small),
         p(f"{text_normalize.format_phone(c.phone)} · {c.email}", small),
         Spacer(1, 6),

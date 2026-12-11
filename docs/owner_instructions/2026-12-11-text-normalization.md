@@ -101,3 +101,12 @@ W3C (never force personal-name casing).
 You are authorized to run git commit and git push. Push to main; short report: commit hash, dry-run
 list (counts per field), test results, the Demo check.
 ````
+
+## Follow-up 2026-12-11 (verbatim)
+
+```text
+Two fixes: (1) postal pattern -> ^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTV-Z] ?\d[ABCEGHJ-NPRSTV-Z]\d$
+(no D F I O Q U; no W/Z first), D6Y 1A1 must be rejected again; re-run the dry run on Demo data with it.
+(2) In the agreement's address lines use the province code (Kitchener, ON N2R 0N4); full name only in sentences.
+Then tell me which of the 27 GitHub vulnerabilities are new since TODO.md (one line each).
+```
