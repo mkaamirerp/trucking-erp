@@ -1,4 +1,6 @@
-# Claude — DL mixed detector implementation instructions
+# Claude — historical DL mixed detector implementation instructions
+
+> Historical handoff only; not a current work order. Current requirements and subsequent approvals are governed by [MASTER](MASTER.md) and [OWNER_INSTRUCTIONS](OWNER_INSTRUCTIONS.md).
 
 > **2026-12-08:** implemented as the primary engine on owner instruction [2026-12-08-v3-complete-engine-replacement](OWNER_INSTRUCTIONS.md#2026-12-08-v3-complete-engine-replacement), which overrides the "keep accepted full-frame fallback ordering" and "use the original finder as a baseline" parts of section 2: V3 runs alone, the old engine is the rollback switch (`DL_GEOMETRY_ENGINE=legacy`) and regression benchmark. Selection rules and results: [README section 7](README.md#7-production-integration-v3-as-the-primary-engine-built-2026-12-08-not-deployed-awaiting-owner-review).
 
