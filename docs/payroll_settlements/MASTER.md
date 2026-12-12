@@ -327,6 +327,10 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ---
 
+## 3I. Payroll emails (owner 2026-12-12: approved as the starting base; **NOT BUILT**)
+
+Mockup: TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Layout, safety and wording rules for every HR and Payroll email are in [Onboarding MASTER §8](../application_onboarding/MASTER.md) (one source; not repeated here). Payroll emails: TD1 request, direct deposit request, pay statement ready. They are sent from "company legal name – Payroll" and the Payroll mailbox. No SIN, bank details or pay amounts in any email.
+
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 
 - **Entry-driven:** `pay_periods`, `pay_entries` (types `MILES`, `HOURS`, `GROSS`, `ADJUSTMENT`, `DEDUCTION`; amount or quantity × rate), `pay_runs` / `pay_run_items` (`app/routers/payroll.py`, `app/routers/pay_runs.py`).
