@@ -517,11 +517,11 @@ async def send_rate_change_notice(
     db: AsyncSession, *, person: Person, change: CompensationChange, actor_user_id: int | None
 ) -> None:
     """After the change is committed: tell the person the new rate and date (owner 2026-12-12). A failed email never
-    undoes the change; the outcome is one audit row, so the admin can see it was or was not sent."""
+    undoes the change; it goes from the company's own mailbox, never the system sender; the outcome is one audit row, so the admin can see it was or was not sent."""
     import logging
 
     from app.services.audit_events import write_audit_event
-    from app.utils.email import send_email
+    from app.utils.email import CompanyMailNotConfigured, send_company_email
 
     recipient = (person.email or "").strip()
     if not recipient:
@@ -541,8 +541,10 @@ async def send_rate_change_notice(
             "Thank you.",
         ])
         try:
-            await send_email(to=recipient, subject="Your compensation rate has been updated", body=body)
+            await send_company_email(to=recipient, subject="Your compensation rate has been updated", body=body)
             outcome = "sent"
+        except CompanyMailNotConfigured:
+            outcome = "company_email_not_configured"
         except Exception as exc:  # recorded below
             logging.getLogger(__name__).exception("compensation_notice_failed person_id=%s", person.id)
             outcome = f"failed:{type(exc).__name__}"

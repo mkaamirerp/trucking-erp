@@ -72,7 +72,7 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
     async def capture(*, to, subject, body):
         mails.append({"to": to, "subject": subject, "body": body})
 
-    monkeypatch.setattr(email_module, "send_email", capture)
+    monkeypatch.setattr(email_module, "send_company_email", capture)
     path = f"/api/v1/people/{ids['person_id']}/compensation-setup"
     pay = {"gross_calc_type": "CPM", "cpm_loaded": "0.70", "cpm_empty": "0", "currency": "CAD", "settlement_frequency": "BIWEEKLY"}
     try:

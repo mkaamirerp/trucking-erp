@@ -31,7 +31,7 @@ from app.models.platform import PlatformTenant
 from app.services import agreement_document as doc
 from app.services import hiring_terms
 from app.services.company_profile import get_company_profile_row
-from app.utils.email import send_email
+from app.utils.email import send_company_email
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +250,7 @@ async def _email_link(db: AsyncSession, row: CompensationAgreement, token: str, 
     row.email_attempts = (row.email_attempts or 0) + 1
     row.last_email_at = _now()
     try:
-        await send_email(to=snap["sent_to"], subject=f"Your offer from {company}", body=body)
+        await send_company_email(to=snap["sent_to"], subject=f"Your offer from {company}", body=body)
         row.email_status, row.last_email_error = "sent", None
     except Exception as exc:  # recorded for the Resend button
         logger.exception("offer_email_failed agreement_id=%s", row.id)

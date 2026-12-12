@@ -22,7 +22,7 @@ import logging
 import os
 import smtplib
 from email.message import EmailMessage
-from email.utils import parseaddr
+from email.utils import formataddr, parseaddr
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,7 @@ class SMTPConfig:
         self.username: Optional[str] = _get_env_stripped("SMTP_USERNAME")
         self.password: Optional[str] = _get_env_stripped("SMTP_PASSWORD")
         self.from_address: Optional[str] = _get_env_stripped("SMTP_FROM_ADDRESS")
+        self.from_name: Optional[str] = None
         self.use_tls: bool = _get_bool_env("SMTP_USE_TLS", True)
         self.use_ssl: bool = _get_bool_env("SMTP_USE_SSL", False)
 
@@ -59,6 +60,42 @@ class SMTPConfig:
 
 
 _config = SMTPConfig()
+
+
+class CompanyMailNotConfigured(RuntimeError):
+    """The company's own mailbox is not configured. Company mail never falls back to the system sender."""
+
+
+class CompanySMTPConfig(SMTPConfig):
+    """The company's own mailbox (compensation notices, offers, ...), read from COMPANY_SMTP_* (SSM, same path as the
+    system SMTP_* values). Independent of the system sender (AWS SES, OTP and security mail), which it never touches.
+    COMPANY_SMTP_ENCRYPTION: starttls (default), ssl or none. Later this comes from Company Settings per tenant."""
+
+    def __init__(self) -> None:  # noqa: D107 (deliberately not calling the system __init__)
+        self.host = _get_env_stripped("COMPANY_SMTP_HOST")
+        self.port = int((os.getenv("COMPANY_SMTP_PORT") or "587").strip())
+        self.username = _get_env_stripped("COMPANY_SMTP_USERNAME")
+        self.password = _get_env_stripped("COMPANY_SMTP_PASSWORD")
+        self.from_address = _get_env_stripped("COMPANY_SMTP_FROM_ADDRESS")
+        self.from_name = _get_env_stripped("COMPANY_SMTP_FROM_NAME")
+        encryption = (_get_env_stripped("COMPANY_SMTP_ENCRYPTION") or "starttls").lower()
+        self.use_ssl = encryption == "ssl"
+        self.use_tls = encryption == "starttls"
+
+    def validate_basic(self) -> None:
+        missing = [name for name, value in (("COMPANY_SMTP_HOST", self.host), ("COMPANY_SMTP_USERNAME", self.username),
+                                            ("COMPANY_SMTP_PASSWORD", self.password),
+                                            ("COMPANY_SMTP_FROM_ADDRESS", self.from_address)) if not value]
+        if missing:
+            raise CompanyMailNotConfigured("Company email is not configured: " + ", ".join(missing))
+
+
+def company_mail_configured() -> bool:
+    try:
+        CompanySMTPConfig().validate_basic()
+    except CompanyMailNotConfigured:
+        return False
+    return True
 
 
 def _public_url(path: str) -> str:
@@ -90,8 +127,10 @@ def _validate_recipient(to: str) -> None:
 
 
 def _send_email_sync(
-    to: str, subject: str, body: str, from_address: Optional[str] = None, category: str = "required"
+    to: str, subject: str, body: str, from_address: Optional[str] = None, category: str = "required",
+    config: Optional[SMTPConfig] = None, footer: bool = True,
 ) -> None:
+    _config = config or globals()["_config"]  # the system sender unless a configuration is given
     _config.validate_basic()
     # Log which env source is used and credential lengths (never log secret values)
     logger.info(
@@ -106,8 +145,10 @@ def _send_email_sync(
     from_addr = from_address or _config.from_address
     if not from_addr:
         raise RuntimeError("From address is not configured")
+    if _config.from_name:
+        from_addr = formataddr((_config.from_name, from_addr))
 
-    full_body = body + _email_footer(category)
+    full_body = body + _email_footer(category) if footer else body
 
     msg = EmailMessage()
     msg["From"] = from_addr
@@ -151,6 +192,16 @@ async def send_email(
     """Send a plain-text email. category: 'required' (no preferences link), 'operational' or 'product' (include preferences link)."""
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, _send_email_sync, to, subject, body, from_address, category)
+
+
+async def send_company_email(to: str, subject: str, body: str) -> None:
+    """Company business mail (compensation notices, employment offers, ...) from the company's own mailbox. Raises
+    CompanyMailNotConfigured when it is not set up: it never falls back to the system noreply sender. No TruckERP
+    footer: the message is the company's own."""
+    config = CompanySMTPConfig()
+    config.validate_basic()
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(None, _send_email_sync, to, subject, body, None, "required", config, False)
 
 
 async def send_otp_email(to: str, otp: str) -> None:
