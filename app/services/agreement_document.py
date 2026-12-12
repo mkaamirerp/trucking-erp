@@ -372,3 +372,50 @@ def render_pdf(a: CompanyDriverAgreement, *, signature: Signature | None = None)
                       bottomMargin=0.6 * inch, title=f"Employment Agreement {number}", author=company_name,
                       invariant=1).build(story)
     return out.getvalue()
+
+
+def render_signature_page(
+    *, company_name: str, number: int, version: int, employee_name: str, signature: Signature,
+    template_code: str, template_version: str, consent_version: str, consent_text: str,
+) -> bytes:
+    """One page of signature evidence. It is added after the original pages; the agreement wording is never redrawn,
+    so an offer signed after a template change still carries exactly the wording that was sent."""
+    base = getSampleStyleSheet()["Normal"]
+    body = ParagraphStyle("body", parent=base, fontName="Helvetica", fontSize=10, leading=14, spaceAfter=6)
+    head = ParagraphStyle("head", parent=body, fontName="Helvetica-Bold", fontSize=15, leading=19, spaceAfter=10)
+    small = ParagraphStyle("small", parent=body, fontSize=8.5, leading=11, textColor=colors.HexColor("#555555"))
+    rows = [
+        ("Agreement", f"AG-{number:04d} version {version}"),
+        ("Company", company_name),
+        ("Employee", employee_name),
+        ("Signed electronically by", signature.name),
+        ("Signed on", signature.when),
+        ("Template", f"{template_code} v{template_version}"),
+        ("Consent wording", f"version {consent_version}"),
+        ("IP address", "recorded with the signature"),
+    ]
+    table = Table([[Paragraph(f"<b>{k}</b>", body), Paragraph(escape(v), body)] for k, v in rows],
+                  colWidths=[1.9 * inch, 4.6 * inch], hAlign="LEFT")
+    table.setStyle(TableStyle([("LINEBELOW", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
+    story = [
+        Paragraph("Electronic signature record", head), table, Spacer(1, 10),
+        Paragraph(f"<b>Consent given:</b> {escape(consent_text)}", body), Spacer(1, 6),
+        Paragraph(f"Fingerprint (SHA-256) of the agreement pages that were sent and signed: {signature.fingerprint}", small),
+    ]
+    out = io.BytesIO()
+    SimpleDocTemplate(out, pagesize=LETTER, leftMargin=inch, rightMargin=inch, topMargin=inch, bottomMargin=inch,
+                      title=f"Signature record AG-{number:04d}", author=company_name, invariant=1).build(story)
+    return out.getvalue()
+
+
+def attach_signature_page(original_pdf: bytes, page_pdf: bytes) -> bytes:
+    """The original pages unchanged, then the signature record page."""
+    from pypdf import PdfReader, PdfWriter
+
+    writer = PdfWriter()
+    for source in (original_pdf, page_pdf):
+        for page in PdfReader(io.BytesIO(source)).pages:
+            writer.add_page(page)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()

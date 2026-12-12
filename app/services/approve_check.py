@@ -5,13 +5,14 @@ Checks the owner has not classified yet (marked below) keep blocking, so they ar
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.person_application import PersonApplication
 from app.schemas.application_onboarding import ApproveCheckItem
 from app.services import hiring_terms
+from app.services.load_numbering import company_timezone_for_tenant
 from app.services.people_directory.approval import (
     assert_people_email_unique_within_tenant,
     intake_payload_scalar,
@@ -103,7 +104,8 @@ async def run_approve_check(
     if hiring_terms.stage(app) < 3:
         items.append(_item("application_not_approved", "hiring_stage", MUST_FIX, "Approve the application first."))
     # Hiring stages (Onboarding MASTER §1.0): compensation is complete before the final approval.
-    gaps = hiring_terms.missing(app, hiring_terms.read_terms(app), date.today())
+    gaps = hiring_terms.missing(app, hiring_terms.read_terms(app),
+                                datetime.now(await company_timezone_for_tenant(tenant_id)).date())
     if not gaps and (parse_employment(app) is None or parse_compensation(app) is None):
         gaps = [("save", "Save the compensation step.")]
     for field, message in gaps:

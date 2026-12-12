@@ -20,7 +20,6 @@ from app.routers.application_onboarding import (
     _require_setup_cards_mode,
     _write_application_audit,
 )
-from app.services import agreement_document as doc
 from app.services import offer
 
 router = APIRouter(prefix="/api/v1/application-onboarding", tags=["offers"])
@@ -125,7 +124,7 @@ async def applicant_offer(
         "company": snap["company"]["legal_name"],
         "name": snap["employee_name"],
         "expires_on": snap["expires_on"],
-        "consent_text": doc.CONSENT_TEXT,
+        "consent_text": offer.consent_for(row)[1],
     }
 
 

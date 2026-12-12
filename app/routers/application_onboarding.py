@@ -85,6 +85,7 @@ from app.constants.person_onboarding import (
 from app.schemas.person_compensation_setup import PersonCompensationSetupOut, PersonCompensationSetupWrite
 from app.schemas.person_employment_setup import PersonEmploymentSetup
 from app.schemas.person_work_details import PersonWorkDetailsWrite
+from app.services.load_numbering import company_timezone_for_tenant
 from app.services.approve_check import auto_ignored_pre_8b, open_items, run_approve_check
 from app.services.person_application_setup import (
     SETUP_COMPENSATION_KEY,
@@ -3549,6 +3550,11 @@ async def put_application_compensation_setup(
     return PersonCompensationSetupOut(**{**data, "employment_relationship_type": emp.get("employment_relationship_type")})
 
 
+async def _company_today(tenant_id: int) -> date:
+    """Today's date at the company, the same business date the offer uses."""
+    return datetime.now(await company_timezone_for_tenant(tenant_id)).date()
+
+
 async def _hiring_out(db: AsyncSession, app: PersonApplication) -> dict:
     terms = hiring_terms.read_terms(app)
     intake = dict(app.intake_payload or {})
@@ -3566,7 +3572,7 @@ async def _hiring_out(db: AsyncSession, app: PersonApplication) -> dict:
         "role": (app.requested_role_code or "").strip().upper() or None,
         "corporation": hiring_terms.corporation(app, terms),
         "applicant_name": " ".join(str(intake.get(k) or "").strip() for k in ("first_name", "last_name")).strip(),
-        "missing": [] if hired else [m for _, m in hiring_terms.missing(app, terms, _utcnow().date())],
+        "missing": [] if hired else [m for _, m in hiring_terms.missing(app, terms, await _company_today(int(app.tenant_id)))],
     }
 
 
@@ -3603,7 +3609,7 @@ async def put_application_hiring_terms(
         raise HTTPException(status_code=409, detail="Compensation opens when the application is approved.")
     if await offer_service.terms_are_locked(db, tenant_id, application_id):
         raise HTTPException(status_code=409, detail="An offer is out with these terms. Withdraw it to change them.")
-    hiring_terms.save_terms(app, body, _utcnow().date())
+    hiring_terms.save_terms(app, body, await _company_today(tenant_id))
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await _write_application_audit(
         db, app, current_user, action="compensation_setup_saved",

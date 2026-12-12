@@ -6,6 +6,7 @@ signed PDF and one append-only ``agreement_signatures`` row. Nothing here create
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
@@ -20,7 +21,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.storage import put_bytes_at_storage_key
+from app.core.storage import get_durable_storage, put_bytes_at_storage_key
 from app.models.agreement import AgreementSignature, CompensationAgreement
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.payee import CompensationProfile, Payee
@@ -57,6 +58,12 @@ def _refuse(message: str, status_code: int = 409) -> HTTPException:
 
 def is_expired(row: CompensationAgreement) -> bool:
     return row.status == "sent" and row.expires_at is not None and row.expires_at <= _now()
+
+
+def consent_for(row: CompensationAgreement) -> tuple[str, str]:
+    """(version, text) frozen with the offer at send. Offers sent before this was frozen use the wording in force then."""
+    frozen = (row.terms_snapshot or {}).get("consent") or {}
+    return frozen.get("version") or doc.CONSENT_VERSION, frozen.get("text") or doc.CONSENT_TEXT
 
 
 async def latest(db: AsyncSession, tenant_id: int, application_id: int, *, lock: bool = False) -> CompensationAgreement | None:
@@ -161,7 +168,17 @@ async def revoke_links(db: AsyncSession, tenant_id: int, agreement_id: int) -> N
 
 
 async def _email_link(db: AsyncSession, row: CompensationAgreement, token: str, base_url: str) -> None:
-    """After the offer is committed. A failed email is recorded, never rolls the offer back (§7.6)."""
+    """After the offer is committed. A failed email is recorded, never rolls the offer back (§7.6). The agreement is
+    locked while the email goes out, and a link that a newer resend already replaced is not emailed, so the newest
+    email in the inbox always holds the working link."""
+    row = await db.scalar(select(CompensationAgreement).where(CompensationAgreement.id == row.id)
+                          .with_for_update().execution_options(populate_existing=True))
+    still_valid = await db.scalar(select(ApplicationAccessToken.id).where(
+        ApplicationAccessToken.agreement_id == row.id, ApplicationAccessToken.token_hash == _sha(token.encode()),
+        ApplicationAccessToken.revoked_at.is_(None)).execution_options(populate_existing=True))
+    if row.status != "sent" or still_valid is None:
+        await db.rollback()
+        return
     snap = row.terms_snapshot or {}
     company = snap["company"]["legal_name"]
     expires = doc.long_date(date.fromisoformat(snap["expires_on"]))
@@ -247,6 +264,7 @@ async def send(
         "terms": terms.model_dump(mode="json"), "company": asdict(agreement.company),
         "employee_name": agreement.employee_name, "number": number, "version": row.agreement_no,
         "sent_on": agreement.sent_on.isoformat(), "expires_on": agreement.expires_on.isoformat(), "sent_to": recipient,
+        "consent": {"version": doc.CONSENT_VERSION, "text": doc.CONSENT_TEXT},
     }
     row.terms_snapshot = snapshot
     row.terms_sha256 = _sha(json.dumps(snapshot["terms"], sort_keys=True).encode())
@@ -280,6 +298,11 @@ async def withdraw(db: AsyncSession, tenant_id: int, application_id: int, *, use
     row = await latest(db, tenant_id, application_id, lock=True)
     if row is None or row.status not in LIVE_STATUSES:
         raise _refuse("There is no offer to withdraw.")
+    app = await db.get(PersonApplication, application_id)
+    if row.applied_at is not None or row.person_id is not None or app is None or app.person_id is not None \
+            or app.status == "APPROVED":
+        raise _refuse("The person is already hired, so this agreement cannot be withdrawn. "
+                      "A change of pay is a new agreement.")
     row.status = "withdrawn"
     row.withdrawn_at, row.withdrawn_by_user_id = _now(), user_id
     row.withdraw_reason = "Withdrawn from the hiring screen"
@@ -302,9 +325,16 @@ async def by_token(
         raise gone
     query = select(CompensationAgreement).where(
         CompensationAgreement.tenant_id == tenant_id, CompensationAgreement.id == access.agreement_id)
-    row = await db.scalar(query.with_for_update() if lock else query)
+    row = await db.scalar(query.with_for_update().execution_options(populate_existing=True) if lock else query)
     if row is None or row.status not in ("sent", "accepted", "declined"):
         raise gone
+    if lock:
+        # The lock may have been waited for while HR resent (revoking this link) or the offer expired: check again.
+        access = await db.scalar(select(ApplicationAccessToken).where(
+            ApplicationAccessToken.id == access.id, ApplicationAccessToken.revoked_at.is_(None),
+            ApplicationAccessToken.expires_at > _now()).execution_options(populate_existing=True))
+        if access is None or is_expired(row):
+            raise gone
     app = await db.get(PersonApplication, row.application_id)
     if app is None or app.status == "REJECTED":
         raise gone
@@ -325,10 +355,20 @@ async def sign(
         raise _refuse("Tick the box to agree to sign electronically.", 422)
     now = _now()
     signed_local = now.astimezone(_zone(tenant))
-    signature = doc.Signature(
-        name=name, when=f"{doc.long_date(signed_local.date())} at {signed_local:%H:%M %Z}",
-        fingerprint=row.unsigned_pdf_sha256)
-    pdf = doc.render_pdf(from_snapshot(row.terms_snapshot), signature=signature)
+    # The signed PDF is the exact PDF that was sent, plus one signature-record page: the wording is never redrawn.
+    original = await asyncio.to_thread(get_durable_storage().read_bytes, row.unsigned_pdf_key, STORAGE_MODULE, tenant.slug)
+    if _sha(original) != row.unsigned_pdf_sha256:
+        logger.error("offer_unsigned_pdf_mismatch agreement_id=%s", row.id)
+        raise _refuse("This agreement cannot be signed right now. Ask the company to send it again.")
+    consent_version, consent_text = consent_for(row)
+    snap = row.terms_snapshot
+    page = doc.render_signature_page(
+        company_name=snap["company"]["legal_name"], number=snap["number"], version=row.agreement_no,
+        employee_name=snap["employee_name"], template_code=row.template_code, template_version=row.template_version,
+        consent_version=consent_version, consent_text=consent_text,
+        signature=doc.Signature(name=name, when=f"{doc.long_date(signed_local.date())} at {signed_local:%H:%M %Z}",
+                                fingerprint=row.unsigned_pdf_sha256))
+    pdf = doc.attach_signature_page(original, page)
     key = f"{tenant.slug}/{STORAGE_MODULE}/{row.id}/signed-{uuid.uuid4().hex}.pdf"
     await put_bytes_at_storage_key(key, pdf, content_type="application/pdf", module=STORAGE_MODULE, tenant_slug=tenant.slug)
     row.status = "accepted"
@@ -337,7 +377,7 @@ async def sign(
     await db.flush()  # the database only accepts a signature for an accepted agreement with matching hashes
     db.add(AgreementSignature(
         tenant_id=row.tenant_id, agreement_id=row.id, access_token_id=access.id, signer_name=name[:200], method="typed",
-        consent_text_version=doc.CONSENT_VERSION, consent_text_sha256=_sha(doc.CONSENT_TEXT.encode()), signed_at=now,
+        consent_text_version=consent_version, consent_text_sha256=_sha(consent_text.encode()), signed_at=now,
         ip_address=(ip_address or "")[:64] or None, user_agent=user_agent,
         presented_pdf_sha256=row.unsigned_pdf_sha256, signed_pdf_sha256=row.signed_pdf_sha256,
     ))
