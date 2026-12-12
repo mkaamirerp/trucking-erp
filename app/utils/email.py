@@ -69,7 +69,9 @@ class CompanyMailNotConfigured(RuntimeError):
 class CompanySMTPConfig(SMTPConfig):
     """The company's own mailbox (compensation notices, offers, ...), read from COMPANY_SMTP_* (SSM, same path as the
     system SMTP_* values). Independent of the system sender (AWS SES, OTP and security mail), which it never touches.
-    COMPANY_SMTP_ENCRYPTION: starttls (default), ssl or none. Later this comes from Company Settings per tenant."""
+    COMPANY_SMTP_ENCRYPTION: starttls (default), ssl or none. COMPANY_SMTP_TENANT_IDS lists the companies (tenant ids)
+    that may send from this mailbox: the SSM path is shared by every company the API serves, so no other company can
+    send as this mailbox. Later this comes from Company Settings per tenant."""
 
     def __init__(self) -> None:  # noqa: D107 (deliberately not calling the system __init__)
         self.host = _get_env_stripped("COMPANY_SMTP_HOST")
@@ -78,6 +80,7 @@ class CompanySMTPConfig(SMTPConfig):
         self.password = _get_env_stripped("COMPANY_SMTP_PASSWORD")
         self.from_address = _get_env_stripped("COMPANY_SMTP_FROM_ADDRESS")
         self.from_name = _get_env_stripped("COMPANY_SMTP_FROM_NAME")
+        self.tenant_ids = {int(x) for x in (_get_env_stripped("COMPANY_SMTP_TENANT_IDS") or "").replace(" ", "").split(",") if x.isdigit()}
         encryption = (_get_env_stripped("COMPANY_SMTP_ENCRYPTION") or "starttls").lower()
         self.use_ssl = encryption == "ssl"
         self.use_tls = encryption == "starttls"
@@ -85,17 +88,19 @@ class CompanySMTPConfig(SMTPConfig):
     def validate_basic(self) -> None:
         missing = [name for name, value in (("COMPANY_SMTP_HOST", self.host), ("COMPANY_SMTP_USERNAME", self.username),
                                             ("COMPANY_SMTP_PASSWORD", self.password),
-                                            ("COMPANY_SMTP_FROM_ADDRESS", self.from_address)) if not value]
+                                            ("COMPANY_SMTP_FROM_ADDRESS", self.from_address),
+                                            ("COMPANY_SMTP_TENANT_IDS", self.tenant_ids)) if not value]
         if missing:
             raise CompanyMailNotConfigured("Company email is not configured: " + ", ".join(missing))
 
 
-def company_mail_configured() -> bool:
+def company_mail_configured(tenant_id: int | None = None) -> bool:
     try:
-        CompanySMTPConfig().validate_basic()
+        config = CompanySMTPConfig()
+        config.validate_basic()
     except CompanyMailNotConfigured:
         return False
-    return True
+    return tenant_id is None or int(tenant_id) in config.tenant_ids
 
 
 def _public_url(path: str) -> str:
@@ -194,12 +199,14 @@ async def send_email(
     await loop.run_in_executor(None, _send_email_sync, to, subject, body, from_address, category)
 
 
-async def send_company_email(to: str, subject: str, body: str) -> None:
+async def send_company_email(to: str, subject: str, body: str, *, tenant_id: int) -> None:
     """Company business mail (compensation notices, employment offers, ...) from the company's own mailbox. Raises
-    CompanyMailNotConfigured when it is not set up: it never falls back to the system noreply sender. No TruckERP
-    footer: the message is the company's own."""
+    CompanyMailNotConfigured when it is not set up, or not enabled for this company (tenant): it never falls back to
+    the system noreply sender. No TruckERP footer: the message is the company's own."""
     config = CompanySMTPConfig()
     config.validate_basic()
+    if int(tenant_id) not in config.tenant_ids:
+        raise CompanyMailNotConfigured("Company email is not enabled for this company")
     loop = asyncio.get_running_loop()
     await loop.run_in_executor(None, _send_email_sync, to, subject, body, None, "required", config, False)
 

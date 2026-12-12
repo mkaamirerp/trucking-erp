@@ -250,7 +250,7 @@ async def _email_link(db: AsyncSession, row: CompensationAgreement, token: str, 
     row.email_attempts = (row.email_attempts or 0) + 1
     row.last_email_at = _now()
     try:
-        await send_company_email(to=snap["sent_to"], subject=f"Your offer from {company}", body=body)
+        await send_company_email(to=snap["sent_to"], subject=f"Your offer from {company}", body=body, tenant_id=int(row.tenant_id))
         row.email_status, row.last_email_error = "sent", None
     except Exception as exc:  # recorded for the Resend button
         logger.exception("offer_email_failed agreement_id=%s", row.id)

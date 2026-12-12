@@ -56,3 +56,22 @@ After successful verification, rebuild and restart Demo and check container heal
 Save this owner instruction in the repository and update the INDEX so it is not lost again.
 
 No RBAC changes, no database migrations and no production deployment.
+
+
+---
+
+## Follow-up (owner, verbatim, same day)
+
+Use info@zayanlogistics.com with the display name "Zayan Logistics".
+
+Before proceeding:
+
+1. Verify that COMPANY_SMTP_* settings under /truckerp/prod/shared/ cannot cause other tenants or production to send emails from Zayan Logistics.
+2. Isolate this configuration to Demo.
+3. Keep the existing AWS SES system email configuration unchanged.
+4. Do not switch application invitations, driver-licence capture links or document requests yet. We will review those separately.
+5. Never expose the mailbox password in logs, Git or documentation.
+
+For now, complete compensation notifications and employment offer emails only.
+
+We will configure the mailbox password securely and confirm the test recipient before sending any actual email.

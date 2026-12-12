@@ -541,7 +541,7 @@ async def send_rate_change_notice(
             "Thank you.",
         ])
         try:
-            await send_company_email(to=recipient, subject="Your compensation rate has been updated", body=body)
+            await send_company_email(to=recipient, subject="Your compensation rate has been updated", body=body, tenant_id=int(person.tenant_id))
             outcome = "sent"
         except CompanyMailNotConfigured:
             outcome = "company_email_not_configured"

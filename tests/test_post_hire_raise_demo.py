@@ -69,7 +69,7 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
         get_tenant_db: tenant_db})
     mails: list[dict] = []
 
-    async def capture(*, to, subject, body):
+    async def capture(*, to, subject, body, tenant_id):
         mails.append({"to": to, "subject": subject, "body": body})
 
     monkeypatch.setattr(email_module, "send_company_email", capture)

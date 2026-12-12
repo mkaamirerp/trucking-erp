@@ -7,7 +7,7 @@ from app.utils import email as mail
 
 COMPANY = {"COMPANY_SMTP_HOST": "smtp.company.test", "COMPANY_SMTP_PORT": "587", "COMPANY_SMTP_USERNAME": "hr@company.test",
            "COMPANY_SMTP_PASSWORD": "pw-company", "COMPANY_SMTP_FROM_ADDRESS": "hr@company.test",
-           "COMPANY_SMTP_FROM_NAME": "Company HR", "COMPANY_SMTP_ENCRYPTION": "starttls"}
+           "COMPANY_SMTP_FROM_NAME": "Company HR", "COMPANY_SMTP_ENCRYPTION": "starttls", "COMPANY_SMTP_TENANT_IDS": "1"}
 
 
 class FakeSMTP:
@@ -50,7 +50,7 @@ def fake_smtp(monkeypatch):
 async def test_company_mail_never_falls_back_to_the_system_sender():
     assert not mail.company_mail_configured()
     with pytest.raises(mail.CompanyMailNotConfigured):
-        await mail.send_company_email("daniel@example.com", "Rate", "Hello")
+        await mail.send_company_email("daniel@example.com", "Rate", "Hello", tenant_id=1)
     assert FakeSMTP.sent == []  # the system SMTP (SES) was not used either
 
 
@@ -59,7 +59,7 @@ async def test_company_mail_comes_from_the_company_mailbox(monkeypatch):
     for key, value in COMPANY.items():
         monkeypatch.setenv(key, value)
     assert mail.company_mail_configured()
-    await mail.send_company_email("daniel@example.com", "Your compensation rate has been updated", "Hi Daniel,\n\nThank you.")
+    await mail.send_company_email("daniel@example.com", "Your compensation rate has been updated", "Hi Daniel,\n\nThank you.", tenant_id=1)
     (connection,) = FakeSMTP.sent
     assert (connection["host"], connection["port"]) == ("smtp.company.test", 587)
     assert connection["log"][0] == "starttls" and connection["log"][1] == ("login", "hr@company.test", "pw-company")
@@ -77,3 +77,17 @@ async def test_system_mail_still_uses_the_system_sender_and_footer(monkeypatch):
     (connection,) = FakeSMTP.sent
     assert connection["host"] == "email-smtp.system.test" and connection["log"][1] == ("login", "ses-user", "ses-pw")
     assert connection["log"][2][1] == "noreply@truckerp.test" and "Terms:" in connection["log"][2][4]
+
+
+@pytest.mark.asyncio
+async def test_only_the_enabled_company_can_send_from_the_company_mailbox(monkeypatch):
+    for key, value in COMPANY.items():
+        monkeypatch.setenv(key, value)
+    assert mail.company_mail_configured(1) and not mail.company_mail_configured(2)
+    with pytest.raises(mail.CompanyMailNotConfigured):
+        await mail.send_company_email("x@example.com", "Rate", "Hello", tenant_id=2)  # another company: refused
+    assert FakeSMTP.sent == []
+    monkeypatch.delenv("COMPANY_SMTP_TENANT_IDS")
+    with pytest.raises(mail.CompanyMailNotConfigured):  # no company enabled: nobody sends
+        await mail.send_company_email("x@example.com", "Rate", "Hello", tenant_id=1)
+    assert FakeSMTP.sent == []
