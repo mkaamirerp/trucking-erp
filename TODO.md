@@ -648,3 +648,13 @@ Left on tenant_demo by a run of the older licence tests on 2026-12-10 at 05:24 U
 - `application_access_tokens` ids 253–275 (23 rows)
 
 The test that leaves them (among `tests/test_*dl*.py`) also needs to clean up after itself.
+
+## Website dependency upgrades — PARKED (recorded 2026-12-12; owner: do later)
+
+GitHub Dependabot shows 17 open alerts, all in `apps/web/package-lock.json`. Nothing has been changed. Plan, in this order:
+
+1. **Test and build tooling together:** `vitest` 3.2.7 → 4.1.12 (brings `tinypool` 2.1.2 and the fixed `@vitest/mocker`) and `vite` 5.4.21 → 6.4.4 or later (7 is an option). Clears 13 alerts, including both critical `tinypool` ones. Dev and test only; does not change the shipped site. Check `vite.config`, `npm run build`, `tsc` and the Vitest suite.
+2. **React Router 7:** `react-router-dom` 6.30.6 → 7.18.3 or later (no patched 6.x exists). Clears 4 medium alerts; this is the only production-facing group. Keep the v6 APIs, then run `tsc`, the Vitest suite and a **browser check** of the main routes.
+3. Shipping step 2 needs `npm run build` + `docker compose build --no-cache truckerp-nginx` + `up -d` (a deploy: owner approval first; `docker image prune -f` after).
+
+Keep the lockfile change in its own commit, with explicit file paths.
