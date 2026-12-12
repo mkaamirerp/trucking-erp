@@ -82,6 +82,13 @@ async def terms_are_locked(db: AsyncSession, tenant_id: int, application_id: int
     return bool(row and row.status in LIVE_STATUSES and not is_expired(row))
 
 
+async def assert_terms_editable(db: AsyncSession, tenant_id: int, application_id: int) -> None:
+    """The one lock on contractual terms (hiring terms, compensation setup, employment, work details). While an offer
+    is out or signed, the terms are what was sent; to correct them HR withdraws the offer and sends a new version."""
+    if await terms_are_locked(db, tenant_id, application_id):
+        raise _refuse("An offer is out with these terms. Withdraw it to change them.")
+
+
 async def approval_block(db: AsyncSession, app: PersonApplication) -> str | None:
     """Why final approval must wait for the offer, or None. Only the Company Driver agreement exists so far, so only
     company drivers must have signed one (owner 2026-12-11)."""
@@ -89,6 +96,10 @@ async def approval_block(db: AsyncSession, app: PersonApplication) -> str | None
         return None
     row = await latest(db, int(app.tenant_id), int(app.id))
     if row is not None and row.status == "accepted":
+        has_signature = await db.scalar(select(AgreementSignature.id).where(
+            AgreementSignature.tenant_id == row.tenant_id, AgreementSignature.agreement_id == row.id))
+        if has_signature is None:
+            return "The signed agreement has no signature record. Please send the offer again."
         return None
     if row is not None and row.status == "sent" and not is_expired(row):
         return "The offer has been sent. You can approve the application once the applicant signs it."
@@ -97,19 +108,63 @@ async def approval_block(db: AsyncSession, app: PersonApplication) -> str | None
     return "Please send the offer to the applicant before you can approve the application."
 
 
+def _evidence_refused(message: str) -> HTTPException:
+    return HTTPException(status_code=409, detail={"code": "agreement_evidence_invalid", "message": message})
+
+
+async def verified_signed_agreement(db: AsyncSession, app: PersonApplication, tenant_slug: str) -> CompensationAgreement | None:
+    """Final approval, first step. None when this application has no signed agreement (worker types whose agreement is
+    not written yet). Otherwise the accepted agreement, after its evidence is checked: terms hash, the one signature
+    record with matching PDF hashes, and both stored PDFs against their hashes."""
+    row = await latest(db, int(app.tenant_id), int(app.id), lock=True)
+    if row is None or row.status != "accepted":
+        return None
+    if row.applied_at is not None or row.person_id is not None:
+        raise _evidence_refused("This agreement was already applied to a person.")
+    snap = row.terms_snapshot or {}
+    if not snap.get("terms") or _sha(json.dumps(snap["terms"], sort_keys=True).encode()) != row.terms_sha256:
+        raise _evidence_refused("The signed terms do not match their recorded fingerprint, so nothing was approved.")
+    signature = await db.scalar(select(AgreementSignature).where(
+        AgreementSignature.tenant_id == row.tenant_id, AgreementSignature.agreement_id == row.id))
+    if signature is None:
+        raise _evidence_refused("The signed agreement has no signature record, so nothing was approved.")
+    if signature.presented_pdf_sha256 != row.unsigned_pdf_sha256 or signature.signed_pdf_sha256 != row.signed_pdf_sha256:
+        raise _evidence_refused("The signature record does not match the stored agreement, so nothing was approved.")
+    storage = get_durable_storage()
+    for key, expected in ((row.unsigned_pdf_key, row.unsigned_pdf_sha256), (row.signed_pdf_key, row.signed_pdf_sha256)):
+        try:
+            data = await asyncio.to_thread(storage.read_bytes, key, STORAGE_MODULE, tenant_slug)
+        except Exception:  # missing or unreadable file
+            logger.exception("agreement_pdf_unreadable agreement_id=%s", row.id)
+            raise _evidence_refused("A stored copy of the signed agreement cannot be read, so nothing was approved.")
+        if _sha(data) != expected:
+            raise _evidence_refused("A stored copy of the signed agreement was changed, so nothing was approved.")
+    return row
+
+
+def apply_signed_terms(app: PersonApplication, row: CompensationAgreement) -> None:
+    """Replace the application's editable pay setup with the signed terms; everything approval applies to People, the
+    Payee and the CompensationProfile is derived from this, never from what was typed after signing."""
+    hiring_terms.save_terms(app, hiring_terms.HiringTerms(**row.terms_snapshot["terms"]), _now().date(), signed=True)
+
+
 async def mark_applied(db: AsyncSession, app: PersonApplication, person: Person) -> None:
-    """Inside the final approval: the signed agreement now belongs to the Person, and its link stops working."""
+    """Inside the final approval: the signed agreement now belongs to the Person, and its link stops working. The
+    CompensationProfile must exist and carry exactly the signed terms, or the whole approval fails."""
     row = await latest(db, int(app.tenant_id), int(app.id), lock=True)
     if row is None or row.status != "accepted" or row.applied_at is not None:
         return
     await db.flush()  # the database checks the person against the application
-    row.person_id = person.id
-    profile_id = await db.scalar(
-        select(CompensationProfile.id)
+    profile = await db.scalar(
+        select(CompensationProfile)
         .join(Payee, Payee.id == CompensationProfile.payee_id)
         .where(Payee.tenant_id == app.tenant_id, Payee.person_id == person.id, CompensationProfile.effective_to.is_(None)))
-    if profile_id is not None:
-        row.applied_at, row.applied_profile_id = _now(), profile_id
+    if profile is None:
+        raise _evidence_refused("The pay profile was not created, so nothing was approved.")
+    if (profile.agreed_terms or {}) != (row.terms_snapshot or {}).get("terms"):
+        raise _evidence_refused("The pay profile does not match the signed agreement, so nothing was approved.")
+    row.person_id = person.id
+    row.applied_at, row.applied_profile_id = _now(), profile.id
     await revoke_links(db, int(app.tenant_id), row.id)
     await db.flush()
 

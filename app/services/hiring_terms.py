@@ -276,15 +276,18 @@ def _work_details(terms: HiringTerms, kind: str) -> dict:
     ).model_dump(mode="json")
 
 
-def save_terms(app: PersonApplication, terms: HiringTerms, today: date) -> None:
-    terms = terms.model_copy(update=corporation(app, terms))
+def save_terms(app: PersonApplication, terms: HiringTerms, today: date, *, signed: bool = False) -> None:
+    """Save the step and derive the setup rows from it. ``signed``: the terms are a signed agreement's snapshot and are
+    written exactly as signed (no merge from the application, no completeness skip)."""
+    if not signed:
+        terms = terms.model_copy(update=corporation(app, terms))
     write_setup_json(app, SETUP_TERMS_KEY, terms.model_dump(mode="json"))
     intake = dict(app.intake_payload or {})
     intake.pop(SETUP_EMPLOYMENT_KEY, None)
     intake.pop(SETUP_COMPENSATION_KEY, None)
     intake.pop(SETUP_WORK_DETAILS_KEY, None)
     app.intake_payload = intake
-    if missing(app, terms, today):
+    if not signed and missing(app, terms, today):
         return
     setup = pay_setup(app, terms)
     employment = PersonEmploymentSetup(

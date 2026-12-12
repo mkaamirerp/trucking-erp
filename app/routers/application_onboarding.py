@@ -3136,6 +3136,10 @@ async def _approve_person_application_impl(
     written_files: list[tuple[str, str, str]] = []
     commit_started = False
     try:
+        # A signed agreement is the source of the pay terms: its snapshot replaces the editable setup first.
+        signed_agreement = await offer_service.verified_signed_agreement(db, app, tenant_slug)
+        if signed_agreement is not None:
+            offer_service.apply_signed_terms(app, signed_agreement)
         copy_work_details_into_intake(app)  # saved Driver Setup feeds the people fields and the Employee ID rule
         person = await _ensure_person_entities_for_application(
             db,
@@ -3235,7 +3239,8 @@ async def _approve_person_application_impl(
             current_user,
             action="application_approved",
             changed_fields={"status": {"before": status_before_approval, "after": app.status}},
-            context_json={"person_id": int(person.id), "approval_stage": stage, "ignored_codes": ignored, "auto_ignored_pre_8b": auto_ignored},
+            context_json={"person_id": int(person.id), "approval_stage": stage, "ignored_codes": ignored, "auto_ignored_pre_8b": auto_ignored,
+                          **({"agreement_id": int(signed_agreement.id)} if signed_agreement is not None else {})},
         )
         staging_cleanup: list[tuple[str, str, str | None]] = []
         if "promo" in locals():
@@ -3409,6 +3414,7 @@ async def put_application_setup_employment(
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Employment setup")
     _require_combined_setup_open(app)
+    await offer_service.assert_terms_editable(db, tenant_id, application_id)
     before = read_setup_json(app, SETUP_EMPLOYMENT_KEY) or {}
     write_setup_json(app, SETUP_EMPLOYMENT_KEY, body.model_dump(mode="json"))
     ensure_processing_lane_if_submitted_admin_engaged(app)
@@ -3471,6 +3477,7 @@ async def put_application_setup_work_details(
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver setup")
     _require_driver_workflow(app)
     _require_combined_setup_open(app)
+    await offer_service.assert_terms_editable(db, tenant_id, application_id)
     before = read_setup_json(app, SETUP_WORK_DETAILS_KEY)
     write_setup_json(app, SETUP_WORK_DETAILS_KEY, body.model_dump(mode="json"))
     ensure_processing_lane_if_submitted_admin_engaged(app)
@@ -3539,6 +3546,7 @@ async def put_application_compensation_setup(
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Compensation setup")
     _require_combined_setup_open(app)
+    await offer_service.assert_terms_editable(db, tenant_id, application_id)
     emp = read_setup_json(app, SETUP_EMPLOYMENT_KEY)
     if emp is None:
         raise HTTPException(status_code=400, detail=COMPENSATION_CONFLICT_DETAILS["employment_type_required"])
@@ -3607,8 +3615,7 @@ async def put_application_hiring_terms(
     _require_combined_setup_open(app)
     if hiring_terms.stage(app) < 3:
         raise HTTPException(status_code=409, detail="Compensation opens when the application is approved.")
-    if await offer_service.terms_are_locked(db, tenant_id, application_id):
-        raise HTTPException(status_code=409, detail="An offer is out with these terms. Withdraw it to change them.")
+    await offer_service.assert_terms_editable(db, tenant_id, application_id)
     hiring_terms.save_terms(app, body, await _company_today(tenant_id))
     ensure_processing_lane_if_submitted_admin_engaged(app)
     await _write_application_audit(
