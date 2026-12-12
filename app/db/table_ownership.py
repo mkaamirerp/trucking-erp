@@ -151,7 +151,9 @@ TENANT_CREATED = frozenset({
     "rbac_member_policies",
     "rbac_policies",
     "rbac_policy_cells",
-    "tenant_company_email_settings",
+    "tenant_company_email_mappings",
+    "tenant_company_mailbox_access",
+    "tenant_company_mailboxes",
     "tenant_dispatch_numbering",
     "tenant_email_accounts",
     "tenant_email_mailboxes",
@@ -197,6 +199,7 @@ TENANT_RETIRED = frozenset({
     "driver_phones", "driver_phones_old", "driver_profiles", "drivers", "employee_roles", "employees",
     "load_lab_extraction_runs", "load_lab_field_learning_events", "load_lab_promote_audits",
     "tenant_workspace_members", "tenants", "user_roles", "users",
+    "tenant_company_email_settings",  # renamed tenant_company_mailboxes by em02 (2026-12-12)
     "permissions", "role_permissions", "roles",  # old seed tables (tenant_id=1), not in tenant_baseline
     "pay_runs", "pay_run_items", "pay_periods", "pay_profiles", "pay_entries",  # removed 2026-11-21 with the payroll routers; payroll is being redesigned
 })

@@ -63,24 +63,12 @@ _config = SMTPConfig()
 
 
 class CompanyMailNotConfigured(RuntimeError):
-    """The company's own mailbox is not configured. Company mail never falls back to the system sender."""
+    """The company's own mailbox cannot be used (not assigned, disabled, untested or changed since its test, no password).
+    Company mail never falls back to the system sender, to another purpose or to another company. ``code`` names why."""
 
-
-class CompanySMTPConfig(SMTPConfig):
-    """One company's own outgoing mailbox (owner 2026-12-12), built from that company's saved and tested Company email
-    settings (app.services.company_email_settings). Never read from environment or shared secrets, so no company can
-    send as another. Independent of the system sender (AWS SES: OTP, password reset, security mail)."""
-
-    def __init__(self, *, host: str, port: int, username: str, password: str, from_address: str,
-                 from_name: str | None, encryption: str) -> None:  # noqa: D107 (deliberately not calling the system __init__)
-        self.host, self.port, self.username, self.password = host, int(port), username, password
-        self.from_address, self.from_name = from_address, from_name
-        self.use_ssl = encryption == "ssl"
-        self.use_tls = encryption == "starttls"
-
-    def validate_basic(self) -> None:
-        if not (self.host and self.username and self.password and self.from_address):
-            raise CompanyMailNotConfigured("Company email is not configured")
+    def __init__(self, message: str = "Company email is not configured", code: str = "not_configured") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def _public_url(path: str) -> str:
@@ -179,15 +167,16 @@ async def send_email(
     await loop.run_in_executor(None, _send_email_sync, to, subject, body, from_address, category)
 
 
-async def send_company_email(to: str, subject: str, body: str, *, tenant_id: int) -> None:
-    """Company business mail (compensation notices, employment offers, ...) from the company's own mailbox, set up and
-    tested in that company's Settings. Raises CompanyMailNotConfigured when it is missing, untested, failed its test or
-    changed since: it never falls back to the system noreply sender or to another company. No TruckERP footer."""
-    from app.services.company_email_settings import load_ready_config
+async def send_company_email(to: str, subject: str, body: str, *, tenant_id: int, purpose: str = "general",
+                             event: str = "company_email", actor=None) -> None:
+    """Company business mail (compensation notices, employment offers, ...) from the company's own mailbox, resolved by
+    tenant and purpose (module). Thin entry point to app.services.tenant_email.send_tenant_email, which does the work.
+    Raises CompanyMailNotConfigured when no usable mailbox is assigned: never the system noreply sender, never another
+    company's mailbox. No TruckERP footer."""
+    from app.services.tenant_email import EmailActor, send_tenant_email
 
-    config = await load_ready_config(int(tenant_id))
-    loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, _send_email_sync, to, subject, body, None, "required", config, False)
+    await send_tenant_email(tenant_id=int(tenant_id), purpose=purpose, to=to, subject=subject, body=body, event=event,
+                            actor=actor or EmailActor.system("system"))
 
 
 async def send_otp_email(to: str, otp: str) -> None:

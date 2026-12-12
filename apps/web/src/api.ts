@@ -3482,55 +3482,77 @@ export async function patchPersonSetupUiMode(person_setup_ui_mode: PersonSetupUi
   return handle<{ person_setup_ui_mode: string }>(res);
 }
 
-// ---- Company email: the company's own outgoing mailbox (owner 2026-12-12) ----
+// ---- Company email: the company's own mailboxes, module mapping, access (owner 2026-12-12) ----
 
-export type CompanyEmail = {
+export type CompanyMailbox = {
+  id: number;
   sender_name: string | null;
   sender_email: string;
+  description: string | null;
+  provider: string | null;
   smtp_host: string;
   smtp_port: number;
   smtp_username: string;
-  encryption: "starttls" | "ssl" | "none";
+  encryption: "starttls" | "ssl";
   has_password: boolean;
+  config_version: number;
   status: "NOT_TESTED" | "READY" | "FAILED";
-  ready: boolean;
+  verified: boolean;
+  is_active: boolean;
+  usable: boolean;
   last_tested_at: string | null;
+  last_success_at: string | null;
   last_test_recipient: string | null;
   last_test_error: string | null;
 };
 
-export type CompanyEmailInput = {
+export type CompanyMailboxInput = {
   sender_name: string | null;
   sender_email: string;
+  description: string | null;
   smtp_host: string;
   smtp_port: number;
   smtp_username: string;
   encryption: string;
   smtp_password: string | null;
+  expected_version?: number | null;
 };
 
-export async function getCompanyEmail(): Promise<CompanyEmail | null> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/company-email`);
-  return handle<CompanyEmail | null>(res);
+export type CompanyEmailOverview = {
+  mailboxes: CompanyMailbox[];
+  purposes: { code: string; label: string }[];
+  mappings: Record<string, number>;
+};
+
+export type MailboxAccessPerson = { person_id: number; name: string; granted_at: string };
+
+const COMPANY_EMAIL = `${API_BASE}/admin/company-email`;
+
+async function companyEmailCall<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetchWithTenant(`${COMPANY_EMAIL}${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  return handle<T>(res);
 }
 
-export async function saveCompanyEmail(body: CompanyEmailInput): Promise<CompanyEmail> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/company-email`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  return handle<CompanyEmail>(res);
-}
-
-export async function testCompanyEmail(recipient: string): Promise<CompanyEmail> {
-  const res = await fetchWithTenant(`${API_BASE}/admin/company-email/test`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ recipient }),
-  });
-  return handle<CompanyEmail>(res);
-}
+export const getCompanyEmailOverview = () => companyEmailCall<CompanyEmailOverview>("/overview", "GET");
+export const createCompanyMailbox = (body: CompanyMailboxInput) => companyEmailCall<CompanyMailbox>("/mailboxes", "POST", body);
+export const updateCompanyMailbox = (id: number, body: CompanyMailboxInput) => companyEmailCall<CompanyMailbox>(`/mailboxes/${id}`, "PUT", body);
+export const testCompanyMailbox = (id: number, recipient: string, expected_version: number) =>
+  companyEmailCall<CompanyMailbox>(`/mailboxes/${id}/test`, "POST", { recipient, expected_version });
+export const activateCompanyMailbox = (id: number) => companyEmailCall<CompanyMailbox>(`/mailboxes/${id}/activate`, "POST");
+export const disableCompanyMailbox = (id: number) => companyEmailCall<CompanyMailbox>(`/mailboxes/${id}/disable`, "POST");
+export const saveCompanyEmailMappings = (assignments: Record<string, number | null>) =>
+  companyEmailCall<Record<string, number>>("/mappings", "PUT", { assignments });
+export const getMailboxAccess = (id: number) => companyEmailCall<MailboxAccessPerson[]>(`/mailboxes/${id}/access`, "GET");
+export const grantMailboxAccess = (id: number, personId: number) => companyEmailCall<void>(`/mailboxes/${id}/access/${personId}`, "PUT");
+export const revokeMailboxAccess = (id: number, personId: number) => companyEmailCall<void>(`/mailboxes/${id}/access/${personId}`, "DELETE");
+export const getPersonMailboxAccess = (personId: number) => companyEmailCall<CompanyMailbox[]>(`/people/${personId}/access`, "GET");
+export const searchMailboxPeople = (q: string) =>
+  companyEmailCall<{ person_id: number; name: string }[]>(`/people?q=${encodeURIComponent(q)}`, "GET");
 
 export async function patchOperatingName(operating_name: string): Promise<{ operating_name: string | null }> {
   const res = await fetchWithTenant(`${API_BASE}/admin/operating-name`, {

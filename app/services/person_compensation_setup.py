@@ -521,6 +521,7 @@ async def send_rate_change_notice(
     import logging
 
     from app.services.audit_events import write_audit_event
+    from app.services.tenant_email import EmailActor
     from app.utils.email import CompanyMailNotConfigured, send_company_email
 
     recipient = (person.email or "").strip()
@@ -541,7 +542,10 @@ async def send_rate_change_notice(
             "Thank you.",
         ])
         try:
-            await send_company_email(to=recipient, subject="Your compensation rate has been updated", body=body, tenant_id=int(person.tenant_id))
+            await send_company_email(
+                to=recipient, subject="Your compensation rate has been updated", body=body, tenant_id=int(person.tenant_id),
+                purpose="hr", event="compensation_rate_notice",
+                actor=EmailActor.system("compensation_service", initiated_by_user_id=str(actor_user_id) if actor_user_id is not None else None))
             outcome = "sent"
         except CompanyMailNotConfigured:
             outcome = "company_email_not_configured"

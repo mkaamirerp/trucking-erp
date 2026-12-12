@@ -75,7 +75,7 @@ async def test_signed_terms_are_what_gets_applied(monkeypatch: pytest.MonkeyPatc
     })
     sent_mail: list[str] = []
 
-    async def capture_mail(*, to, subject, body, tenant_id):
+    async def capture_mail(*, to, subject, body, tenant_id, **_):
         sent_mail.append(body)
 
     monkeypatch.setattr(offer, "send_company_email", capture_mail)
