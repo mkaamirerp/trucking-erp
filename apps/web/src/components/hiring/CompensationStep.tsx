@@ -265,20 +265,20 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                   <div className="chips">
                     {methods.map((m) => <button type="button" key={m} className={method === m ? "chip on" : "chip"} onClick={() => set({ method: m })}>{METHODS[m]}</button>)}
                   </div>
-                  {method ? <div className="grid"><F label="Pay currency">{select("currency", [["CAD", "CAD"], ["USD", "USD"]])}</F></div> : null}
                   {method === "mile" ? (
                     <div className="grid">
+                      <F label="Pay currency">{select("currency", [["CAD", "CAD"], ["USD", "USD"]])}</F>
                       <F label="Rate per mile">{money$("rate_per_mile", "0.65")}</F>
                       <F label="Empty miles">{select("empty_miles", [["paid", "Paid"], ["no", "Not paid"]])}</F>
                       {t.empty_miles === "paid" ? <F label="Empty mile rate">{money$("empty_rate", "same or different")}</F> : null}
                       <F label="Miles counted by"><input value="Google miles" disabled /></F>
                     </div>
                   ) : null}
-                  {method === "hour" ? <div className="grid"><F label="Rate per hour">{money$("hourly_rate", "25.00")}</F></div> : null}
-                  {method === "salary" ? <div className="grid"><F label="Yearly salary">{money$("salary", "60,000")}</F></div> : null}
+                  {method === "hour" ? <div className="grid"><F label="Pay currency">{select("currency", [["CAD", "CAD"], ["USD", "USD"]])}</F><F label="Rate per hour">{money$("hourly_rate", "25.00")}</F></div> : null}
+                  {method === "salary" ? <div className="grid"><F label="Pay currency">{select("currency", [["CAD", "CAD"], ["USD", "USD"]])}</F><F label="Yearly salary">{money$("salary", "60,000")}</F></div> : null}
                   {method === "comm" ? (
                     <>
-                      <div className="grid"><F label="Company Commission (%)"><div className="suf">{input("commission_pct", "10")}<span>% of customer rate</span></div></F></div>
+                      <div className="grid"><F label="Pay currency">{select("currency", [["CAD", "CAD"], ["USD", "USD"]])}</F><F label="Company Commission (%)"><div className="suf">{input("commission_pct", "10")}<span>% of customer rate</span></div></F></div>
                       <div className="note">Gross = <b>customer rate</b> on the load, not the RC (broker) rate.</div>
                     </>
                   ) : null}

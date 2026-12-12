@@ -64,3 +64,6 @@
 .hc fieldset{border:0;padding:0;margin:0;min-width:0}
 .hc .esc input,.hc .esc select{width:100%;background:var(--surface);color:var(--text);border:1px solid var(--strong);border-radius:7px;padding:8px 10px;font:inherit}
 .hc .esc .pre input{padding-left:22px}
+
+/* Fields in one row line up at the bottom, so a long label never pushes one input lower than its neighbours */
+.hc .grid>.f,.hc .paybox>.f{display:flex;flex-direction:column;justify-content:flex-end}
