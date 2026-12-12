@@ -123,7 +123,6 @@ function buildReviewDraft(a: ApplicantApplication): PersonApplicationReviewPatch
     address_postal: a.address_postal ?? "",
     zip_code: a.zip_code ?? "",
     address_country: a.address_country ?? "",
-    notes: a.notes ?? "",
     driver_license_number: a.driver_license_number ?? "",
     license_region: a.license_region ?? "",
     license_issuing_country: typeof p.license_issuing_country === "string" ? p.license_issuing_country : "",
@@ -1655,10 +1654,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Country</span>
                     <input value={reviewDraft.address_country ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, address_country: e.target.value } : d))} style={ri} />
                   </label>
-                  <label style={{ display: "flex", flexDirection: "column", gap: 4, gridColumn: "1 / -1" }}>
-                    <span style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em" }}>Internal notes</span>
-                    <input value={reviewDraft.notes ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, notes: e.target.value } : d))} style={ri} />
-                  </label>
                 </Grid>
                 {!noLicence && (
                   <>
@@ -2022,11 +2017,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
               );
             })()}
 
-            {application.notes && (
-              <Panel title="Internal Notes" icon="📝">
-                <div style={{ fontSize: 13, color: C.text, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>{application.notes}</div>
-              </Panel>
-            )}
           </div>
 
           <div style={{ position: "sticky", top: 76 }}>

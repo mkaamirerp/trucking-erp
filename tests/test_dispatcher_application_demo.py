@@ -98,7 +98,7 @@ async def _invite(session: AsyncSession, tenant_id: int, application_type: str, 
         application_type=application_type,
         intake_payload={
             "email": email,
-            "step": "dl_upload" if application_type in ("DRIVER", "DISPATCHER") else "common",
+            "step": "dl_upload",
             "form_country_default": "CA",
             "form_region_default": "ON",
         },
@@ -227,3 +227,14 @@ async def test_driver_submit_checks_are_unchanged(client, session, tenant_id) ->
     r = await _save(client, tok, {**PERSON, "address_country": "US", "address_region": "TX", "address_postal": "75001", "zip_code": "75001"}, submit=True)
     assert r.status_code == 200, r.text  # no licence check at submit for DRIVER, and the US address is allowed
     assert r.json()["intake_payload"].get("driver_pay_type") in (None, "")  # not forced for DRIVER
+
+
+@pytest.mark.parametrize("role", ["HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER"])
+async def test_other_roles_open_and_save_the_general_experience_section(client, session, tenant_id, role) -> None:
+    _, tok = await _invite(session, tenant_id, role, "morgan.ellis@dispatch-test.example")
+    cfg = (await client.get(f"{BASE}?token={tok}", headers=AUTH_HEADERS)).json()["role_config"]
+    assert cfg["application_type"] == role and cfg["extra_sections"][0]["title"] == "Experience"
+    r = await _save(client, tok, {"first_name": "Morgan", "last_name": "Ellis", "role_years_experience": "1-2", "role_skills_used": "Sage 50, WSIB"}, submit=False)
+    assert r.status_code == 200, r.text
+    body = (await client.get(f"{BASE}?token={tok}", headers=AUTH_HEADERS)).json()
+    assert body["intake_payload"]["role_years_experience"] == "1-2"

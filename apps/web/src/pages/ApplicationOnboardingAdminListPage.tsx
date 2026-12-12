@@ -49,7 +49,28 @@ function queueBucketFromLane(item: PersonApplicationListItem): QueueBucket {
 
 // Application type = which application workflow the invite starts (not an occupational role). Exactly the types that
 // have an entry in APPLICATION_ROLE_FIELDS (app/constants/application_role_fields.py); the server refuses any other.
-const APPLICATION_TYPES = ["DRIVER", "OWNER_OPERATOR", "DISPATCHER"] as const;
+const APPLICATION_TYPES = [
+  "DRIVER",
+  "OWNER_OPERATOR",
+  "DISPATCHER",
+  "HR",
+  "MECHANIC",
+  "PAYROLL",
+  "SAFETY",
+  "OFFICE_ADMIN",
+  "OTHER",
+] as const;
+const APPLICATION_TYPE_LABELS: Record<(typeof APPLICATION_TYPES)[number], string> = {
+  DRIVER: "DRIVER (Company Driver or Driver Inc.)",
+  OWNER_OPERATOR: "OWNER-OPERATOR (own truck, own company)",
+  DISPATCHER: "DISPATCHER (Canada: Ontario)",
+  HR: "HR (Canada: Ontario)",
+  MECHANIC: "MECHANIC (Canada: Ontario)",
+  PAYROLL: "PAYROLL (Canada: Ontario)",
+  SAFETY: "SAFETY (Canada: Ontario)",
+  OFFICE_ADMIN: "OFFICE ADMIN (Canada: Ontario)",
+  OTHER: "OTHER (Canada: Ontario)",
+};
 
 function formatIsoDay(value?: string | null) {
   if (!value) return "—";
@@ -707,16 +728,12 @@ export default function ApplicationOnboardingAdminListPage() {
                 >
                   {APPLICATION_TYPES.map((t) => (
                     <option key={t} value={t}>
-                      {t === "DRIVER"
-                        ? "DRIVER (Company Driver or Driver Inc.)"
-                        : t === "OWNER_OPERATOR"
-                          ? "OWNER-OPERATOR (own truck, own company)"
-                          : "DISPATCHER (Canada: Ontario)"}
+                      {APPLICATION_TYPE_LABELS[t]}
                     </option>
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-[var(--trk-text-muted)]">
-                  Driver, Owner-Operator and Dispatcher onboarding are available.
+                  Every role has an application. Roles other than Driver and Owner-Operator use the Canada (Ontario) application.
                 </p>
               </div>
               <div>

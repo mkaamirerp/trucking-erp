@@ -73,7 +73,7 @@ const EMPTY_FORM = {
   equipment_supplies_trailer: "", equipment_trailer_year: "", equipment_trailer_make: "", equipment_trailer_model: "", emergency_contact_name: "",
   emergency_contact_relationship: "", emergency_contact_phone: "",
   no_drivers_licence: "", photo_id_type: "", photo_id_issued_by: "", photo_id_number: "", photo_id_expiry: "",
-  dispatch_years_experience: "", dispatch_systems_used: "",
+  dispatch_years_experience: "", dispatch_systems_used: "", role_years_experience: "", role_skills_used: "",
 };
 
 const US_STATES: Record<string, string> = {

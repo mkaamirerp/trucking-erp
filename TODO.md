@@ -530,7 +530,7 @@ Report-first, no code until approved. Details: `docs/dl/MASTER.md` §8.
 
 - [ ] **Left over from the hard rule (owner 2026-11-20, `docs/owner_instructions/2026-11-20-onboarding-people-hard-rule.md`):** (1) correct Demo Person 5 (created before approval by the old code; owner: not yet); (2) deduction terms are captured at the compensation step but not processed; (3) assigning ELD, computer and devices at the HR step is not built (truck/trailer belong to Dispatch, owner 2026-12-06). Report-first; no code until approved.
 
-- [ ] **Application forms for the other roles:** only Driver, Owner-Operator and Dispatcher can be invited; HR, Mechanic, Payroll, Safety, Office Admin and Other cannot until each gets an entry in `APPLICATION_ROLE_FIELDS` (Onboarding MASTER §1.7).
+- [ ] **Role-specific tweaks to the HR, Mechanic, Payroll, Safety, Office Admin and Other applications:** all six are invitable now (copy of the Dispatcher config with a general Experience section, owner 2026-12-12); the owner tweaks each role after a browser test (edit its entry in `APPLICATION_ROLE_FIELDS`).
 - [ ] **People page RBAC:** every section (compensation etc.) is shown to anyone who can open People; sections must follow RBAC permissions.
 
 ## People — code notes from the docs cleanup (2026-11-16)

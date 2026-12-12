@@ -40,7 +40,6 @@ class ApplicantApplicationUpdate(BaseModel):
     driver_license_number: Optional[str] = None
     license_region: Optional[str] = None
     license_expiry: Optional[date] = None
-    notes: Optional[str] = None
     submit: bool = False
 
     @field_validator("phone")
@@ -68,7 +67,6 @@ class PersonApplicationReviewPatch(BaseModel):
     address_postal: Optional[str] = Field(None, max_length=20)
     zip_code: Optional[str] = Field(None, max_length=20)
     address_country: Optional[str] = Field(None, max_length=10)
-    notes: Optional[str] = None
     driver_license_number: Optional[str] = Field(None, max_length=100)
     license_region: Optional[str] = Field(None, max_length=100)
     #: Licence issuing country (US/CA), stored in intake_payload.license_issuing_country; independent of address_country.
@@ -137,7 +135,6 @@ class ApplicantApplicationOut(BaseModel):
     driver_license_number: Optional[str] = None
     license_region: Optional[str] = None
     license_expiry: Optional[date] = None
-    notes: Optional[str] = None
     submitted_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime

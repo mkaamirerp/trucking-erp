@@ -2647,7 +2647,6 @@ export type ApplicantApplication = {
   driver_license_number?: string | null;
   license_region?: string | null;
   license_expiry?: string | null;
-  notes?: string | null;
   submitted_at?: string | null;
   created_at: string;
   updated_at: string;
@@ -2681,7 +2680,6 @@ export type PersonApplicationReviewPatchPayload = {
   address_postal?: string | null;
   zip_code?: string | null;
   address_country?: string | null;
-  notes?: string | null;
   driver_license_number?: string | null;
   license_region?: string | null;
   /** Stored in intake_payload.license_issuing_country (US/CA); independent of address_country. */
@@ -2710,7 +2708,6 @@ export type ApplicantApplicationUpdatePayload = {
   driver_license_number?: string;
   license_region?: string;
   license_expiry?: string;
-  notes?: string;
   submit?: boolean;
 };
 

@@ -128,6 +128,8 @@ export function hydrateOnboardingFormFromIntake(
     photo_id_expiry: pickField("photo_id_expiry", prev, i, ["photo_id_expiry"], mode),
     dispatch_years_experience: pickField("dispatch_years_experience", prev, i, ["dispatch_years_experience"], mode),
     dispatch_systems_used: pickField("dispatch_systems_used", prev, i, ["dispatch_systems_used"], mode),
+    role_years_experience: pickField("role_years_experience", prev, i, ["role_years_experience"], mode),
+    role_skills_used: pickField("role_skills_used", prev, i, ["role_skills_used"], mode),
   };
 
   const country = cleanIntakeText(

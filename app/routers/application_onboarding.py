@@ -348,7 +348,6 @@ def _payload_to_people_fields(data: dict) -> dict:
         "postal_code": data.get("address_postal"),
         "zip_code": data.get("zip_code"),
         "country": data.get("address_country"),
-        "notes": data.get("notes"),
     }
 
 
@@ -426,7 +425,6 @@ def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
         ("address_postal", "address_postal"),
         ("zip_code", "zip_code"),
         ("address_country", "address_country"),
-        ("notes", "notes"),
     )
     for intake_key, data_key in pairs:
         if data_key not in data:
@@ -453,7 +451,6 @@ def _person_application_canonical_data(app: PersonApplication) -> dict:
         "address_postal": _clean_text(intake_payload_scalar(intake, "address_postal")),
         "zip_code": _clean_text(intake_payload_scalar(intake, "zip_code")),
         "address_country": _clean_text(intake_payload_scalar(intake, "address_country")),
-        "notes": _clean_text(intake_payload_scalar(intake, "notes")),
         "driver_license_number": _clean_text(intake.get("driver_license_number")) or _clean_text(intake.get("license_number")),
         "license_region": _clean_text(intake.get("license_region")) or _clean_text(intake.get("license_state")),
         "license_expiry": _coerce_optional_date(intake.get("license_expiry")),
@@ -1314,7 +1311,6 @@ def _person_application_to_out(
     address_postal = intake_payload_scalar(intake, "address_postal")
     zip_code = intake_payload_scalar(intake, "zip_code")
     address_country = intake_payload_scalar(intake, "address_country")
-    notes = intake_payload_scalar(intake, "notes")
     ap_norm, z_norm = _normalize_postal_zip_for_country(address_country, address_postal, zip_code)
     address_postal, zip_code = ap_norm, z_norm
     if (_clean_text(address_country) or "").upper() == "CA":
@@ -1352,7 +1348,6 @@ def _person_application_to_out(
         driver_license_number=intake.get("driver_license_number") or intake.get("license_number"),
         license_region=intake.get("license_region") or intake.get("license_state"),
         license_expiry=license_expiry,
-        notes=notes,
         submitted_at=app.submitted_at,
         created_at=app.created_at,
         updated_at=app.updated_at,
@@ -2514,7 +2509,6 @@ def _apply_person_application_review_patch(
         "address_postal",
         "zip_code",
         "address_country",
-        "notes",
     )
     for pk in intake_contact_keys:
         if pk not in patch:

@@ -2,8 +2,8 @@
 
 The invite link's application type picks the config. The backend validates with it and sends the resolved config to the
 applicant page and to the admin review page with the application (``role_config``), so there is no second copy in the
-frontend. The DRIVER config is today's behaviour, unchanged. Adding a role = adding a dict here, not a new page. An application
-type without an entry here cannot be invited (there is no second, simpler form).
+frontend. The DRIVER config is today's behaviour, unchanged. Adding a role = adding a dict here, not a new page. Every invitable application type has
+an entry here (there is no second, simpler form).
 
 Keys (all optional unless stated):
 - ``driving``: the role uses the driving application checks (licence parser, driver documents, driver checks).
@@ -115,10 +115,46 @@ _DISPATCHER_CONFIG: dict[str, Any] = {
     "submit_required": ["identity_or_licence"],
 }
 
+# The other roles (owner 2026-12-12): a copy of the Dispatcher config with a general "Experience" section instead of
+# "Dispatch experience" and a position placeholder / page title per role. No role-specific extras yet.
+_GENERAL_EXPERIENCE_SECTION: dict[str, Any] = {
+    "key": "role_experience",
+    "title": "Experience",
+    "fields": [
+        {
+            "key": "role_years_experience",
+            "label": "Years of experience in this role",
+            "type": "select",
+            "options": ["None", "Less than 1", "1-2", "3-5", "More than 5"],
+        },
+        {"key": "role_skills_used", "label": "Skills / tools used", "type": "text", "placeholder": "e.g. software, tools, certifications"},
+    ],
+}
+
+# role -> (position placeholder, page title)
+_GENERAL_ROLES: dict[str, tuple[str, str]] = {
+    "HR": ("e.g. HR coordinator", "HR Application"),
+    "MECHANIC": ("e.g. Mechanic", "Mechanic Application"),
+    "PAYROLL": ("e.g. Payroll administrator", "Payroll Application"),
+    "SAFETY": ("e.g. Safety coordinator", "Safety Application"),
+    "OFFICE_ADMIN": ("e.g. Office administrator", "Office Admin Application"),
+    "OTHER": ("e.g. your position", "Application"),
+}
+
+
+def _general_role_config(placeholder: str, page_title: str) -> dict[str, Any]:
+    cfg = copy.deepcopy(_DISPATCHER_CONFIG)
+    cfg["labels"]["job_position_placeholder"] = placeholder
+    cfg["labels"]["page_title"] = page_title
+    cfg["extra_sections"] = [copy.deepcopy(_GENERAL_EXPERIENCE_SECTION)]
+    return cfg
+
+
 APPLICATION_ROLE_FIELDS: dict[str, dict[str, Any]] = {
     "DRIVER": _DRIVER_CONFIG,
     "OWNER_OPERATOR": _DRIVER_CONFIG,  # reuses the driving application (owner 2026-12-07)
     "DISPATCHER": _DISPATCHER_CONFIG,
+    **{role: _general_role_config(*texts) for role, texts in _GENERAL_ROLES.items()},
 }
 
 # Document slots that exist only on some roles' configs; they are accepted by the upload endpoint only when listed there.

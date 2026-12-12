@@ -28,10 +28,22 @@ from tests.support.integration_auth import (
     clear_current_user_and_tenant_overrides,
     install_host_aligned_current_user_and_tenant,
 )
+from tests.support.integration_isolation import integration_tenant_slug
 from tests.support.tenant_test_ids import platform_tenant_id_for_slug
 
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
-JPEG = b"\xff\xd8\xff\xd9"
+def _make_jpeg() -> bytes:
+    """A real, readable photo (uploads are now decoded and rejected when damaged)."""
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (320, 200), (210, 214, 220)).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+JPEG = _make_jpeg()
 PDF = b"%PDF-1.4\n%applicant-doc\n"
 VICTIM_BYTES = b"VICTIM-APPLICATION-FILE"
 OTHER_TENANT_BYTES = b"OTHER-TENANT-FILE"
@@ -80,30 +92,31 @@ def test_merge_ignores_server_owned_files_and_documents() -> None:
 
 
 def test_storage_key_must_match_tenant_and_application() -> None:
+    slug = integration_tenant_slug()
     bound = onboarding._storage_key_bound_to_application
     ok = bound(
-        "pytest/applicant_dl/application/4/abc.jpg",
-        tenant_slug=integration_tenant_slug(),
+        f"{slug}/applicant_dl/application/4/abc.jpg",
+        tenant_slug=slug,
         application_id=4,
         module="applicant_dl",
     )
-    assert ok == "pytest/applicant_dl/application/4/abc.jpg"
+    assert ok == f"{slug}/applicant_dl/application/4/abc.jpg"
     flat_uuid = "a" * 32 + ".jpg"
-    assert bound(flat_uuid, tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
-    assert bound("old-license.jpg", tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
+    assert bound(flat_uuid, tenant_slug=slug, application_id=4, module="applicant_dl") is None
+    assert bound("old-license.jpg", tenant_slug=slug, application_id=4, module="applicant_dl") is None
     refused = [
-        "pytest/applicant_dl/application/5/abc.jpg",
+        f"{slug}/applicant_dl/application/5/abc.jpg",
         "acme/applicant_dl/application/4/abc.jpg",
-        "pytest/applicant_docs/application/4/abc.pdf",
+        f"{slug}/applicant_docs/application/4/abc.pdf",
         "../secret.txt",
         "/etc/passwd",
-        "pytest/applicant_dl/application/4/../../secret.txt",
-        "pytest/applicant_dl/application/4/extra/abc.jpg",
+        f"{slug}/applicant_dl/application/4/../../secret.txt",
+        f"{slug}/applicant_dl/application/4/extra/abc.jpg",
         "",
     ]
     for key in refused:
         assert (
-            bound(key, tenant_slug=integration_tenant_slug(), application_id=4, module="applicant_dl") is None
+            bound(key, tenant_slug=slug, application_id=4, module="applicant_dl") is None
         ), key
 
 
@@ -240,7 +253,8 @@ async def test_dl_capture_cannot_upload_step4_document(
     monkeypatch.setattr(storage_mod.settings, "local_storage_dir", str(storage_root))
     monkeypatch.setattr(storage_mod.settings, "company_docs_dir", None)
     monkeypatch.setattr(storage_mod.settings, "storage_provider", "local")
-    monkeypatch.setattr(storage_mod, "_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_durable_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_staging_engine", storage_mod.LocalStorageBackend(storage_root=tmp_path / "storage"))
 
     created: list[int] = []
     try:
@@ -330,7 +344,8 @@ async def test_applicant_file_exploit_is_blocked_and_owned_downloads_work(
     monkeypatch.setattr(storage_mod.settings, "local_storage_dir", str(storage_root))
     monkeypatch.setattr(storage_mod.settings, "company_docs_dir", None)
     monkeypatch.setattr(storage_mod.settings, "storage_provider", "local")
-    monkeypatch.setattr(storage_mod, "_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_durable_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_staging_engine", storage_mod.LocalStorageBackend(storage_root=tmp_path / "storage"))
     backend = storage_mod.get_storage()
 
     created: list[int] = []
@@ -659,7 +674,8 @@ async def test_general_applicant_routes_require_invite_or_resume_purpose(
     monkeypatch.setattr(storage_mod.settings, "local_storage_dir", str(storage_root))
     monkeypatch.setattr(storage_mod.settings, "company_docs_dir", None)
     monkeypatch.setattr(storage_mod.settings, "storage_provider", "local")
-    monkeypatch.setattr(storage_mod, "_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_durable_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_staging_engine", storage_mod.LocalStorageBackend(storage_root=tmp_path / "storage"))
     base = "/api/v1/application-onboarding/applicant/application"
     invalid = "Invalid or expired invite link"
 
@@ -812,7 +828,7 @@ async def test_new_invite_stores_hash_only_and_legacy_plaintext_still_resolves(
         resp = await client.post(
             "/api/v1/admin/onboarding/invite-link",
             headers=headers,
-            json={"phone": "+15555550100", "application_type": "DRIVER"},
+            json={"email": f"applicant.{uuid.uuid4().hex[:8]}@example.com", "phone": "+15555550100", "application_type": "DRIVER"},
         )
         assert resp.status_code == 200, resp.text
         body = resp.json()
@@ -933,15 +949,17 @@ def _s3_backend() -> S3StorageBackend:
 
 
 @pytest.mark.asyncio
-async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:
     """Applicant A never issues GetObject/HeadObject for B or another tenant, including a legacy key."""
     import app.core.storage as storage_mod
 
     backend = _s3_backend()
-    monkeypatch.setattr(storage_mod, "get_storage", lambda: backend)
+    monkeypatch.setattr(storage_mod, "_durable_engine", backend)
+    monkeypatch.setattr(storage_mod, "_staging_engine", storage_mod.LocalStorageBackend(storage_root=tmp_path / "staging"))
+    slug = integration_tenant_slug()
     application_id = 4
     other_id = 9
-    victim = f"pytest/applicant_dl/application/{other_id}/" + ("b" * 32) + ".jpg"
+    victim = f"{slug}/applicant_dl/application/{other_id}/" + ("b" * 32) + ".jpg"
     foreign = f"acme/applicant_dl/application/{application_id}/" + ("c" * 32) + ".jpg"
     legacy = "d" * 32 + ".jpg"
     document_legacy = "e" * 32 + ".pdf"
@@ -987,7 +1005,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
     async for chunk in allowed.body_iterator:
         payload += chunk
     assert payload == b"owned-bytes"
-    expected = f"pytest/applicant_dl/legacy/0/{legacy}"
+    expected = f"{slug}/applicant_dl/legacy/0/{legacy}"
     assert backend._client.head_object.call_args.kwargs["Key"] == expected
     assert backend._client.get_object.call_args.kwargs["Key"] == expected
     assert "acme/" not in expected
@@ -1003,7 +1021,7 @@ async def test_mocked_s3_cannot_read_other_applicant_or_tenant(monkeypatch: pyte
         include_documents=True,
     )
     assert doc is not None
-    assert backend._client.head_object.call_args.kwargs["Key"] == f"pytest/applicant_docs/legacy/0/{document_legacy}"
+    assert backend._client.head_object.call_args.kwargs["Key"] == f"{slug}/applicant_docs/legacy/0/{document_legacy}"
 
 
 @pytest.mark.asyncio
@@ -1025,7 +1043,8 @@ async def test_reset_removes_only_own_applicant_uploads_and_retries_after_partia
     monkeypatch.setattr(storage_mod.settings, "local_storage_dir", str(storage_root))
     monkeypatch.setattr(storage_mod.settings, "company_docs_dir", None)
     monkeypatch.setattr(storage_mod.settings, "storage_provider", "local")
-    monkeypatch.setattr(storage_mod, "_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_durable_engine", storage_mod.LocalStorageBackend())
+    monkeypatch.setattr(storage_mod, "_staging_engine", storage_mod.LocalStorageBackend(storage_root=tmp_path / "storage"))
 
     created: list[int] = []
     try:

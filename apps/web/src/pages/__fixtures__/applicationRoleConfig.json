@@ -1,67 +1,20 @@
 {
   "DISPATCHER": {
-    "address_countries": [
-      "CA"
-    ],
-    "application_type": "DISPATCHER",
-    "documents": [
-      {
-        "desc": "Your current résumé",
-        "icon": "📄",
-        "key": "resume",
-        "label": "Résumé",
-        "required": false
-      },
-      {
-        "desc": "Social Insurance Number card or confirmation letter",
-        "icon": "🪪",
-        "key": "ss_card",
-        "label": "SIN card or letter",
-        "required": false
-      },
-      {
-        "desc": "T4s or verification letters",
-        "icon": "📋",
-        "key": "employment_verification",
-        "label": "Employment verification",
-        "required": false
-      },
-      {
-        "desc": "For payroll setup",
-        "icon": "📜",
-        "key": "void_cheque",
-        "label": "Void Cheque / Direct Deposit",
-        "required": false
-      }
-    ],
-    "extra_sections": [
-      {
-        "fields": [
-          {
-            "key": "dispatch_years_experience",
-            "label": "Years of dispatch experience",
-            "options": [
-              "None",
-              "Less than 1",
-              "1-2",
-              "3-5",
-              "More than 5"
-            ],
-            "type": "select"
-          },
-          {
-            "key": "dispatch_systems_used",
-            "label": "Systems used",
-            "placeholder": "e.g. TMS, load boards",
-            "type": "text"
-          }
-        ],
-        "key": "dispatch_experience",
-        "title": "Dispatch experience"
-      }
-    ],
-    "forced": {
-      "driver_pay_type": "payroll"
+    "driving": false,
+    "labels": {
+      "page_title": "Dispatcher Application",
+      "step1_title": "Driver's licence or photo ID",
+      "step1_help": "Upload clear photos of both sides of your driver's licence, or tick the box below if you do not have one and use a photo ID.",
+      "dl_details_heading": "Applicant details from ID",
+      "tax_id_label": "SIN",
+      "tax_id_placeholder": "XXX-XXX-XXX",
+      "job_position_placeholder": "e.g. Dispatcher",
+      "job_location_label": "City, province",
+      "job_location_placeholder": "City, province",
+      "docs_employment_verification_label": "Employment verification",
+      "docs_employment_verification_desc": "T4s or verification letters",
+      "docs_ss_card_label": "SIN card or letter",
+      "docs_ss_card_desc": "Social Insurance Number card or confirmation letter"
     },
     "hidden": [
       "section.driving_experience",
@@ -72,129 +25,299 @@
       "job.equipment_operated",
       "job.subject_to_fmcsa"
     ],
-    "labels": {
-      "dl_details_heading": "Applicant details from ID",
-      "docs_employment_verification_desc": "T4s or verification letters",
-      "docs_employment_verification_label": "Employment verification",
-      "docs_ss_card_desc": "Social Insurance Number card or confirmation letter",
-      "docs_ss_card_label": "SIN card or letter",
-      "job_location_label": "City, province",
-      "job_location_placeholder": "City, province",
-      "job_position_placeholder": "e.g. Dispatcher",
-      "page_title": "Dispatcher Application",
-      "step1_help": "Upload clear photos of both sides of your driver's licence, or tick the box below if you do not have one and use a photo ID.",
-      "step1_title": "Driver's licence or photo ID",
-      "tax_id_label": "SIN",
-      "tax_id_placeholder": "XXX-XXX-XXX"
+    "extra_sections": [
+      {
+        "key": "dispatch_experience",
+        "title": "Dispatch experience",
+        "fields": [
+          {
+            "key": "dispatch_years_experience",
+            "label": "Years of dispatch experience",
+            "type": "select",
+            "options": [
+              "None",
+              "Less than 1",
+              "1-2",
+              "3-5",
+              "More than 5"
+            ]
+          },
+          {
+            "key": "dispatch_systems_used",
+            "label": "Systems used",
+            "type": "text",
+            "placeholder": "e.g. TMS, load boards"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "key": "resume",
+        "label": "Résumé",
+        "desc": "Your current résumé",
+        "required": false,
+        "icon": "📄"
+      },
+      {
+        "key": "ss_card",
+        "label": "SIN card or letter",
+        "desc": "Social Insurance Number card or confirmation letter",
+        "required": false,
+        "icon": "🪪"
+      },
+      {
+        "key": "employment_verification",
+        "label": "Employment verification",
+        "desc": "T4s or verification letters",
+        "required": false,
+        "icon": "📋"
+      },
+      {
+        "key": "void_cheque",
+        "label": "Void Cheque / Direct Deposit",
+        "desc": "For payroll setup",
+        "required": false,
+        "icon": "📜"
+      }
+    ],
+    "required": {
+      "tax_id": true,
+      "licence_class": false
     },
     "licence_countries": [
+      "CA"
+    ],
+    "address_countries": [
       "CA"
     ],
     "no_licence_option": true,
     "photo_id_types": [
       {
-        "label": "Ontario Photo Card",
-        "value": "ontario_photo_card"
+        "value": "ontario_photo_card",
+        "label": "Ontario Photo Card"
       },
       {
-        "label": "Other provincial photo card",
-        "value": "other_provincial_photo_card"
+        "value": "other_provincial_photo_card",
+        "label": "Other provincial photo card"
       },
       {
-        "label": "Passport",
-        "value": "passport"
+        "value": "passport",
+        "label": "Passport"
       },
       {
-        "label": "Permanent resident card",
-        "value": "permanent_resident_card"
+        "value": "permanent_resident_card",
+        "label": "Permanent resident card"
       },
       {
-        "label": "Health card with photo (Quebec)",
-        "value": "health_card_photo_qc"
+        "value": "health_card_photo_qc",
+        "label": "Health card with photo (Quebec)"
       }
     ],
-    "required": {
-      "licence_class": false,
-      "tax_id": true
+    "forced": {
+      "driver_pay_type": "payroll"
     },
     "submit_required": [
       "identity_or_licence"
     ],
-    "driving": false
+    "application_type": "DISPATCHER"
   },
   "DRIVER": {
-    "address_countries": [],
-    "application_type": "DRIVER",
+    "driving": true,
+    "labels": {},
+    "hidden": [],
+    "extra_sections": [],
     "documents": [
       {
-        "desc": "Current DOT physical exam card",
-        "icon": "🏥",
         "key": "dot_medical",
         "label": "DOT Medical Certificate",
-        "required": true
+        "desc": "Current DOT physical exam card",
+        "required": true,
+        "icon": "🏥"
       },
       {
-        "desc": "From your state DMV, within 30 days",
-        "icon": "🚛",
         "key": "mvr",
         "label": "MVR (Motor Vehicle Record)",
-        "required": true
+        "desc": "From your state DMV, within 30 days",
+        "required": true,
+        "icon": "🚛"
       },
       {
-        "desc": "Pre-employment test results",
-        "icon": "🧪",
         "key": "drug_test",
         "label": "Drug & Alcohol Test",
-        "required": true
+        "desc": "Pre-employment test results",
+        "required": true,
+        "icon": "🧪"
       },
       {
-        "desc": "Pre-Employment Screening from FMCSA",
-        "icon": "🔍",
         "key": "psp_report",
         "label": "PSP Report",
-        "required": true
+        "desc": "Pre-Employment Screening from FMCSA",
+        "required": true,
+        "icon": "🔍"
       },
       {
-        "desc": "For I-9 verification",
-        "icon": "🪪",
         "key": "ss_card",
         "label": "Social Security Card",
-        "required": false
+        "desc": "For I-9 verification",
+        "required": false,
+        "icon": "🪪"
       },
       {
-        "desc": "W-2s or verification letters",
-        "icon": "📋",
         "key": "employment_verification",
         "label": "Employment Verification",
-        "required": false
+        "desc": "W-2s or verification letters",
+        "required": false,
+        "icon": "📋"
       },
       {
-        "desc": "HAZMAT, tanker, safety certs",
-        "icon": "🏆",
         "key": "certificates",
         "label": "Certificates & Training",
-        "required": false
+        "desc": "HAZMAT, tanker, safety certs",
+        "required": false,
+        "icon": "🏆"
       },
       {
-        "desc": "For payroll setup",
-        "icon": "📜",
         "key": "void_cheque",
         "label": "Void Cheque / Direct Deposit",
-        "required": false
+        "desc": "For payroll setup",
+        "required": false,
+        "icon": "📜"
       }
     ],
-    "extra_sections": [],
-    "forced": {},
-    "hidden": [],
-    "labels": {},
+    "required": {
+      "tax_id": true,
+      "licence_class": true
+    },
     "licence_countries": [],
+    "address_countries": [],
     "no_licence_option": false,
     "photo_id_types": [],
-    "required": {
-      "licence_class": true,
-      "tax_id": true
-    },
+    "forced": {},
     "submit_required": [],
-    "driving": true
+    "application_type": "DRIVER"
+  },
+  "MECHANIC": {
+    "driving": false,
+    "labels": {
+      "page_title": "Mechanic Application",
+      "step1_title": "Driver's licence or photo ID",
+      "step1_help": "Upload clear photos of both sides of your driver's licence, or tick the box below if you do not have one and use a photo ID.",
+      "dl_details_heading": "Applicant details from ID",
+      "tax_id_label": "SIN",
+      "tax_id_placeholder": "XXX-XXX-XXX",
+      "job_position_placeholder": "e.g. Mechanic",
+      "job_location_label": "City, province",
+      "job_location_placeholder": "City, province",
+      "docs_employment_verification_label": "Employment verification",
+      "docs_employment_verification_desc": "T4s or verification letters",
+      "docs_ss_card_label": "SIN card or letter",
+      "docs_ss_card_desc": "Social Insurance Number card or confirmation letter"
+    },
+    "hidden": [
+      "section.driving_experience",
+      "section.company_information",
+      "section.your_truck",
+      "section.trailer",
+      "section.pay_type",
+      "job.equipment_operated",
+      "job.subject_to_fmcsa"
+    ],
+    "extra_sections": [
+      {
+        "key": "role_experience",
+        "title": "Experience",
+        "fields": [
+          {
+            "key": "role_years_experience",
+            "label": "Years of experience in this role",
+            "type": "select",
+            "options": [
+              "None",
+              "Less than 1",
+              "1-2",
+              "3-5",
+              "More than 5"
+            ]
+          },
+          {
+            "key": "role_skills_used",
+            "label": "Skills / tools used",
+            "type": "text",
+            "placeholder": "e.g. software, tools, certifications"
+          }
+        ]
+      }
+    ],
+    "documents": [
+      {
+        "key": "resume",
+        "label": "Résumé",
+        "desc": "Your current résumé",
+        "required": false,
+        "icon": "📄"
+      },
+      {
+        "key": "ss_card",
+        "label": "SIN card or letter",
+        "desc": "Social Insurance Number card or confirmation letter",
+        "required": false,
+        "icon": "🪪"
+      },
+      {
+        "key": "employment_verification",
+        "label": "Employment verification",
+        "desc": "T4s or verification letters",
+        "required": false,
+        "icon": "📋"
+      },
+      {
+        "key": "void_cheque",
+        "label": "Void Cheque / Direct Deposit",
+        "desc": "For payroll setup",
+        "required": false,
+        "icon": "📜"
+      }
+    ],
+    "required": {
+      "tax_id": true,
+      "licence_class": false
+    },
+    "licence_countries": [
+      "CA"
+    ],
+    "address_countries": [
+      "CA"
+    ],
+    "no_licence_option": true,
+    "photo_id_types": [
+      {
+        "value": "ontario_photo_card",
+        "label": "Ontario Photo Card"
+      },
+      {
+        "value": "other_provincial_photo_card",
+        "label": "Other provincial photo card"
+      },
+      {
+        "value": "passport",
+        "label": "Passport"
+      },
+      {
+        "value": "permanent_resident_card",
+        "label": "Permanent resident card"
+      },
+      {
+        "value": "health_card_photo_qc",
+        "label": "Health card with photo (Quebec)"
+      }
+    ],
+    "forced": {
+      "driver_pay_type": "payroll"
+    },
+    "submit_required": [
+      "identity_or_licence"
+    ],
+    "application_type": "MECHANIC"
   }
 }

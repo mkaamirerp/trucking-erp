@@ -91,13 +91,28 @@ def test_role_config_returns_a_copy() -> None:
 
 
 @pytest.mark.parametrize("role", ["HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER"])
-def test_types_without_an_application_cannot_be_invited(role: str) -> None:
-    # No second, simpler form: a type is invitable only when APPLICATION_ROLE_FIELDS has an entry for it.
-    assert not is_application_type(role)
+def test_other_roles_are_the_dispatcher_config_with_a_general_experience_section(role: str) -> None:
+    assert is_application_type(role)
+    cfg, disp = role_config(role), role_config("DISPATCHER")
+    sec = cfg["extra_sections"]
+    assert [x["key"] for x in sec] == ["role_experience"] and sec[0]["title"] == "Experience"
+    years = next(f for f in sec[0]["fields"] if f["key"] == "role_years_experience")
+    assert years["options"] == ["None", "Less than 1", "1-2", "3-5", "More than 5"]
+    assert any(f["key"] == "role_skills_used" and f["type"] == "text" for f in sec[0]["fields"])
+    assert cfg["labels"]["job_position_placeholder"].startswith("e.g.")
+    # Everything else is the Dispatcher config.
+    for key in ("hidden", "documents", "required", "licence_countries", "address_countries", "no_licence_option",
+                "photo_id_types", "forced", "submit_required", "driving"):
+        assert cfg[key] == disp[key], key
+    assert InviteLinkRequest(email="applicant@example.com", application_type=role).application_type == role
+
+
+def test_unknown_type_cannot_be_invited() -> None:
+    assert not is_application_type("PILOT")
     with pytest.raises(KeyError):
-        role_config(role)
+        role_config("PILOT")
     with pytest.raises(ValueError):
-        InviteLinkRequest(email="applicant@example.com", application_type=role)
+        InviteLinkRequest(email="applicant@example.com", application_type="PILOT")
 
 
 def test_driving_applications_are_the_config_flag() -> None:
@@ -164,4 +179,4 @@ def test_frontend_test_fixture_matches_the_config() -> None:
     if not fixture.exists():  # not mounted in this environment
         pytest.skip("frontend fixture not present")
     data = json.loads(fixture.read_text(encoding="utf-8"))
-    assert data == {k: public_config(k) for k in ("DRIVER", "DISPATCHER")}
+    assert data == {k: public_config(k) for k in ("DRIVER", "DISPATCHER", "MECHANIC")}
