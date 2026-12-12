@@ -298,3 +298,34 @@ The obsolete COMPANY_SMTP_* parameters should remain untouched until their remov
 Report actual implementation and testing results, including remaining failures and blockers.
 
 This is an extension of the existing implementation, not permission to rebuild unrelated modules.
+
+---
+
+## Gap report: commit 990e8538 against the clarified design (agent, 2026-12-12)
+
+**Retain (reused as is or extended):** `_send_email_sync` + `CompanySMTPConfig` (config object per send); real-send test; password in the platform secret store (`tenant_integration_secrets`, Fernet, `credential_ref` looked up with the tenant id); write-only password; "any delivery-relevant change needs a new test"; plain-words test errors; tenant-by-id lookups; platform sender untouched (`send_email`, OTP etc.); table classification + migration style; admin gate; the 11 tests (adapted to mailbox ids, none deleted).
+
+**Change:**
+1. One row per tenant (`UNIQUE tenant_id`) becomes many mailboxes per tenant (new migration em02; em01 stays in history).
+2. A successful test was not tied to the tested settings: a save during a test, or two admins, could leave READY on settings that were never tested. Becomes `config_version` + compare-and-set (the test result is applied only if the version is unchanged) and `verified_version == config_version` to send.
+3. `starttls()` was called without a context. Python's default there does not verify certificates. Becomes a verified TLS context; the "none" (plain text) encryption option is removed.
+4. No protection against SMTP endpoints that point inside the network or at cloud metadata (169.254.169.254). Becomes: ports limited to 25/465/587/2525, host resolved and every address checked at save and again at connect, connection made to the checked address.
+5. `send_company_email(tenant_id)` knew no module, no actor, wrote no audit. Becomes one central service: tenant + purpose (module) + actor, resolved through the module mapping, with an audit row for every send, block and failure.
+6. Single settings page becomes three tabs (Mailboxes, Module Mapping, Permissions).
+7. No active/disabled state, description or provider on the mailbox. Added.
+
+**Missing (new):** module mapping (table, API, tab); per-person mailbox access (table, API, tab) checked with the existing RBAC decision first (RBAC denial wins over any grant) and with the person's employment status at send time; from/display-name/Reply-To rules; actor kept in the audit (person id, or system actor + module + event); manage-versus-send separation; People-profile access panel; 15 scenario tests; real database and container test run.
+
+**Classification of every current send path (by purpose, not by whether it carries a token):**
+
+| Path (function) | Today | Class | Purpose key |
+|---|---|---|---|
+| OTP codes (`send_otp_email*`), password reset, signup welcome/failure alert, workspace intake sign-in/continue links, user (workspace login) invite | system sender | Platform | unchanged |
+| Compensation rate notice | company mailbox | Tenant business | `hr` |
+| Employment offer | company mailbox | Tenant business | `hr` |
+| Application invitation (`send_onboarding_invite_email`) | system sender | Tenant business | `onboarding` |
+| Driver-licence capture link (`send_dl_capture_link_email`) | system sender | Tenant business | `onboarding` |
+| Document request (`send_onboarding_document_request_email`, 2 callers) | system sender | Tenant business | `onboarding` |
+| Dispatch, payroll statement, accounting mail | none exist yet | Tenant business | `dispatch`, `payroll`, `accounting` |
+
+Owner said on 2026-12-12 "do not switch invitations, licence capture links and document requests yet; we will review separately". They are classified here and NOT switched in this phase unless the owner says so. Their token and link mechanisms are not touched.
