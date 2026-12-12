@@ -386,20 +386,21 @@ Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_app
 - **Plain text is generated automatically** from the same resolved values, with the button written as "Label: link". Every email is sent as HTML plus plain text.
 - **One engine with the agreements:** the same template engine, field list and wording table (agreement draft field map). No raw codes, no blanks, dates written in full, phone as +1 647 241 9696.
 
-**Who it comes from:**
-- **From:** "company legal name – department" (e.g. "11036696 Canada Inc. – HR"). **From and Reply-to** are both the department mailbox from the existing company mailboxes (`app/services/tenant_email.py`).
+**Who it comes from** (reconciled 2026-12-12 with the approved email architecture, `docs/email/TruckERP_Email_Architecture_Complete.md` Q2, Q15, §53):
+- **From name:** an email sent by an employee shows "Employee Name | Company Name" (e.g. "Sara Mehta | 11036696 Canada Inc."); an automated email shows the company name only. The department stays in the header and signature, not in the From name.
+- **From address and Reply-to:** the company mailbox resolved for the module: that module's own override if the company set one, otherwise the master company mailbox. No dedicated HR or Payroll mailbox is required, and the text of an address never decides its purpose. If an explicit override is unavailable the send fails; it never falls back to another mailbox. Sent by the one tenant email service (not the platform sender).
 - **Signature:** the logged-in sender's name and job title, plus the company phone and department mailbox.
 - **Footer:** legal name and address, and why the person got the email.
 
 **Security:**
 - Every link is a personal token link (hash-only tokens), and the email says when it expires and not to forward it.
-- **Never in any email:** SIN, bank details or pay amounts. Only a secure link. **One exception (owner 2026-12-12):** the pay rate change notice shows the previous rate, the new rate and the effective date (Payroll MASTER §3A, post-hire pay changes).
+- **Never in any email body:** SIN, bank details or pay amounts. Only a secure link. TD1, SIN and banking requests stay link-only. **Two exceptions (owner 2026-12-12):** (1) the pay rate change notice shows the previous rate, the new rate and the effective date (Payroll MASTER §3A, post-hire pay changes); (2) the payroll settlement statement is sent as a **PDF attachment** (O-1): each person gets only their own settlement, Payroll owns the PDF and the email service keeps no copy.
 
 **Before sending (automatic; Send is blocked if any check fails):**
-1. Every field has a value. An empty value stops the send and names what's missing, e.g. "No Payroll mailbox is set. Add it in Settings → Company email, then send again."
-2. The department mailbox is set (From and Reply-to).
+1. Every field has a value. An empty value stops the send and names what's missing, e.g. "Company email is not set up, or its connection needs attention. Fix it in Settings → Company email, then send again."
+2. A verified company mailbox resolves for this module (override, else master). If not, only the Send is blocked, never the business action, and an authorised employee can generate and copy the personal secure link to share by hand (O-3); copying a link never marks the email as sent.
 3. The button link was made by the system, and the expiry date is shown.
-4. No SIN, bank details or pay amounts are found (amounts are allowed only in the pay rate change notice). This scan is a last safety net only; the real protection is that values enter only through fields and the wording table.
+4. No SIN, bank details or pay amounts are found in the email text (amounts are allowed only in the pay rate change notice; the settlement PDF attachment is the other exception). This scan is a last safety net only; the real protection is that values enter only through fields and the wording table.
 
 **Fields (the agreement field list, plus four for emails):**
 | Field | Source |
@@ -408,7 +409,7 @@ Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_app
 | signer.name, signer.title | the logged-in user who sends (same as the agreement) |
 | role.title | the application role through the wording table (DISPATCHER → Dispatcher) |
 | department.name (new) | wording for the mailbox purpose: HR → Human Resources, Payroll → Payroll |
-| department.mailbox (new) | the company mailbox for that purpose (tenant_email) |
+| department.mailbox (new) | the resolved company mailbox for that module (override, else master; unified tenant email service) |
 | recipient.first_name (new) | the person's first name as confirmed (application or People) |
 | link.url, link.expires_at (new) | the personal token link made at send; expiry written in full |
 

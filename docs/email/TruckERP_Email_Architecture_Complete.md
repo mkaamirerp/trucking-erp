@@ -3916,11 +3916,11 @@ Owner instruction (verbatim):
 
 > ok one more thing i created two email templates for HR and payroll check them on git docs they need to be included in this
 
-Both complete source files were retrieved from GitHub at commit `181fb6579d7c831a89e89e0f292588d32e72b512`. The original files remain authoritative visual references; the previews below reproduce their wording and general visual structure, not their original CSS or interactive scripts. No repository changes were made.
+Both complete source files were first retrieved at commit `181fb6579d7c831a89e89e0f292588d32e72b512`. **Updated 2026-12-12 (owner O-7):** the references below now point to the latest approved versions at commit `30300adb53cef426702ccefe21984b42892cc397` (refined layout notes, locked/editable zones, pre-send checklist, field table, 44px button; the email wording and visual design are unchanged). The earlier pins were `bd9f714a…` (HR) and `601650cf…` (Payroll). The original files remain authoritative visual references; the previews below reproduce their wording and general visual structure, not their original CSS or interactive scripts. No repository changes were made.
 
 ### HR — Application invitation
 
-[docs/application_onboarding/email_hr_application_invite.html](https://github.com/mkaamirerp/trucking-erp/blob/181fb6579d7c831a89e89e0f292588d32e72b512/docs/application_onboarding/email_hr_application_invite.html) · blob SHA `bd9f714a9a75c5a1cd6e77e501713ad32d94707e`
+[docs/application_onboarding/email_hr_application_invite.html](https://github.com/mkaamirerp/trucking-erp/blob/30300adb53cef426702ccefe21984b42892cc397/docs/application_onboarding/email_hr_application_invite.html) · blob SHA `60265d355dc64f85cc5fe6b66fe6beed1ab05a27`
 
 <div style="max-width:660px;border:1px solid #dfe2e7;border-radius:12px;overflow:hidden;background:white;color:#1a1d23;margin:16px auto">
 
@@ -3986,7 +3986,7 @@ HR Coordinator · 11036696 Canada Inc.
 
 ### Payroll — TD1 tax form request
 
-[docs/payroll/email_payroll_td1_request.html](https://github.com/mkaamirerp/trucking-erp/blob/181fb6579d7c831a89e89e0f292588d32e72b512/docs/payroll/email_payroll_td1_request.html) · blob SHA `601650cfdb3e4cf142ce510a54568c7608833797`
+[docs/payroll/email_payroll_td1_request.html](https://github.com/mkaamirerp/trucking-erp/blob/30300adb53cef426702ccefe21984b42892cc397/docs/payroll/email_payroll_td1_request.html) · blob SHA `87c7fe194b4c344f95527c20571bb84129cd4939`
 
 <div style="max-width:660px;border:1px solid #dfe2e7;border-radius:12px;overflow:hidden;background:white;color:#1a1d23;margin:16px auto">
 
@@ -4142,3 +4142,30 @@ Mockups: HR application invite [`email_hr_application_invite.html`](https://gith
 ### Workspace preservation and handoff boundary
 
 The agent reported instruction commit `c1ecc1a5` pushed successfully; deliverables A–F remain on hold pending receipt of this document. Four uncommitted files from the earlier multi-mailbox generation must not be committed, discarded, or repurposed as part of this documentation handoff: `apps/web/src/pages/AdminCompanyEmailPage.tsx`, `apps/web/src/pages/people-directory/PersonDetailView.tsx`, `apps/web/src/components/PersonMailboxAccessPanel.tsx`, `apps/web/src/pages/AdminCompanyEmailPage.test.tsx`. The three older stashes are separate RBAC/route-gate and documentation work. Preserve them. No authorization to delete Demo applicants, change AWS, migrate, deploy, or modify runtime code. Final physical schema, migration, and implementation approval remain pending.
+
+---
+
+## 53. Owner approvals O-1 to O-7 (2026-12-12, appended; all earlier content preserved)
+
+**Status:** owner-approved. Source: `docs/owner_instructions/2026-12-12-email-o1-o7-owner-approvals.md` (verbatim). These resolve the open items in `docs/email/IMPLEMENTATION_PLAN_A-F.md` section F and the reconciliation rows in section 52. No runtime, database, AWS or deployment change is authorized. The final physical design and implementation plan remain subject to independent review and owner approval.
+
+| # | Decision | Explanation and effect |
+|---|---|---|
+| O-1 | Payroll settlement statements are sent as **PDF attachments**, not link-only. | Each employee receives only their own settlement. Payroll owns the original PDF and the email service stores no copy (attachment is read by reference and version, with sha256). This is an explicit exception to the link-only / no-amounts rule. The pay-rate-change notice exception stays (previous rate, new rate, effective date). TD1, SIN and banking information stay link-only. Resolves §52 row 5. |
+| O-2 | A manually edited email that fails is **reviewed and resent manually**. | No permanent subject or body storage. A standard template email may be rebuilt from its business record and template version where that is safe. An edited send is never replayed automatically. Resolves §52 row 7. |
+| O-3 | With no verified company mailbox, authorized employees can **generate and copy personal secure links** for manual sharing. | Applies to application invitations, employment agreements, document requests, licence capture and TD1 requests. No platform-mailbox fallback. Generating or copying a link does not mark anything as emailed or sent. Extends Q13. |
+| O-4 | The four uncommitted email files are **preserved for now**; cleanup is registered in `TODO.md`. | AdminCompanyEmailPage.tsx: keep the verification indicators and reconcile with this architecture. PersonDetailView.tsx: remove the mailbox access panel integration. PersonMailboxAccessPanel.tsx: retire and remove the separate mailbox permission interface. AdminCompanyEmailPage.test.tsx: keep useful tests and adapt them. The TODO closes only after cleanup, reference verification and regression testing. The files and the three stashes are not touched. |
+| O-5 | **Historical recipient addresses are kept.** | Owner's words: "we keep the history if someone changed the email then we need to use that may be old email he lost or blocked by gmail yahoo msn". People stays the source of the current address. Keep address-change history (who, when). New emails and resends of old documents default to the **current** People address. The original send record is never changed; each resend is recorded separately. Retention follows the business record, subject to privacy requirements. No automatic pseudonymization. Refines Q9 and Q19. |
+| O-6 | **No automatic retry after an uncertain outcome**, for any department or document type. | Confirmed temporary failures may be retried safely when the original payload can be reconstructed. Uncertain outcomes need authorized manual review and resend. Refines Q7. |
+| O-7 | Documentation-only corrections, commit and push to main authorized. | Items 1–10 of the instruction: this appendix; updated §51 references (to 30300adb); MASTER §8 and Payroll §3I reconciled; pay-rate-change exception kept; O-4 cleanup in TODO.md; INDEX updated; plan updated; template designs preserved; instruction saved verbatim. |
+
+### Reconciliation of §52 after O-1 to O-7
+| Topic | Result |
+|---|---|
+| From display | Q15 applies: `Employee Name \| Company` for employee-initiated mail, company name only for automated mail. MASTER §8 updated. |
+| Department mailbox | The resolved mailbox is the explicit override, else the master (Q2). No dedicated HR or Payroll mailbox is required. MASTER §8 updated. |
+| Missing mailbox | Only Send is blocked. The business action continues and links can be copied (O-3). |
+| Templates / compose | Layout, button and link stay locked. The compose window edits recipients, subject and wording only. Edited failures are resent manually (O-2). |
+| Sensitive amounts | Settlement PDFs may be attached (O-1). The pay-rate-change notice keeps its exception. SIN, banking and TD1 stay link-only. |
+| Template engine | Field list and wording table shared with the agreements; the email renderer and template versions are new (plan R8). |
+| Edited retries | O-2. |

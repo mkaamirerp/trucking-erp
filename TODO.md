@@ -14,6 +14,15 @@ The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `app
 - [ ] **Vite 5 → 6.4.4 (8 warnings: 1 high, 6 medium, 1 low).** Build tool only; mostly Windows or development-server issues.
 - [ ] **Vitest 3 → 4 (5 warnings: tinypool 2 critical, @vitest/mocker 2 medium, vitest 1 medium).** Test runner only.
 
+## Email consolidation: mandatory cleanup of the four uncommitted email files (owner O-4, 2026-12-12)
+
+These four files are uncommitted in the working tree and must stay untouched until the email consolidation. Close this item only after the cleanup, a reference check (nothing still imports the removed pieces) and regression testing.
+
+- [ ] `apps/web/src/pages/AdminCompanyEmailPage.tsx`: keep the useful verification indicators ("Changed · needs a new test" / "Not tested") and reconcile the page with the approved architecture (master mailbox, overrides, real test send).
+- [ ] `apps/web/src/pages/people-directory/PersonDetailView.tsx`: remove the mailbox access panel integration (obsolete; Q6 uses the business operation's RBAC, not a per-mailbox grant list).
+- [ ] `apps/web/src/components/PersonMailboxAccessPanel.tsx`: retire and remove the separate mailbox permission interface.
+- [ ] `apps/web/src/pages/AdminCompanyEmailPage.test.tsx`: keep the useful tests and adapt them to the approved architecture.
+
 # 🔴🔴 REVISIT — TOLLS (owner 2026-12-05) 🔴🔴
 
 > **Parked during Scenario 01; must be revisited.** Findings from the code on `foundation/scenario-01` (2026-12-05):
