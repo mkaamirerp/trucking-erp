@@ -46,9 +46,9 @@ from app.constants.application_role_fields import (
     missing_for_submit as role_missing_for_submit,
     public_config as role_public_config,
     role_config,
-    uses_full_application,
+    is_driving_application,
 )
-from app.models.person_application import APPLICATION_TYPES, DRIVING_APPLICATION_TYPES, PersonApplication
+from app.models.person_application import PersonApplication
 from app.schemas.application_onboarding import (
     ApproveCheckItem,
     ApproveCheckOut,
@@ -211,42 +211,8 @@ def _merge_applicant_intake_payload(existing: dict | None, incoming: dict) -> di
     return base
 
 
-# Intake keys allowed for non-DRIVER workflows (shared foundation only; Phase 1).
-_NON_DRIVER_INTAKE_ALLOWED_KEYS: frozenset[str] = frozenset(
-    {
-        "step",
-        "form_country_default",
-        "form_region_default",
-        "first_name",
-        "last_name",
-        "phone",
-        "email",
-        "address_street",
-        "address_line",
-        "address_city",
-        "address_region",
-        "address_postal",
-        "zip_code",
-        "address_country",
-        "notes",
-    }
-)
-
-
 def _application_workflow_type(app: PersonApplication) -> str:
     return (app.application_type or "DRIVER").strip().upper()
-
-
-def _is_driver_workflow_application(app: PersonApplication) -> bool:
-    """The driving application (licence parser, driver documents, driver checks): DRIVER and OWNER_OPERATOR."""
-    return _application_workflow_type(app) in DRIVING_APPLICATION_TYPES
-
-
-def _uses_full_application(app: PersonApplication) -> bool:
-    """The ONE applicant application (4 steps): the role config says which application types use it (DRIVER,
-    OWNER_OPERATOR, DISPATCHER). Driver-only things (driver checks, driver extension) keep using
-    ``_is_driver_workflow_application``."""
-    return uses_full_application(_application_workflow_type(app))
 
 
 def _rehire_person_id(app: PersonApplication) -> int | None:
@@ -285,28 +251,6 @@ def _require_submitted_for_intake_mutation(app: PersonApplication) -> None:
     _require_unlocked_application_for_mutation(app)
 
 
-def _require_driver_workflow(app: PersonApplication) -> None:
-    """Full-application actions (licence/ID upload, step-4 documents, review fields): see ``_uses_full_application``."""
-    if not _uses_full_application(app):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="This action is only available for driver onboarding applications.",
-        )
-
-
-def _sanitize_intake_for_workflow(app: PersonApplication, intake: dict | None) -> dict | None:
-    """Drop driver-only intake keys for non-DRIVER workflows; ensure a sensible default step."""
-    if intake is None:
-        return None
-    base = dict(intake)
-    if _uses_full_application(app):
-        return base
-    out = {k: v for k, v in base.items() if k in _NON_DRIVER_INTAKE_ALLOWED_KEYS}
-    if "step" not in out:
-        out["step"] = "common"
-    return out
-
-
 def _finalize_intake_payload(app: PersonApplication, intake: dict) -> dict:
     """Encrypt tax PII on the application row; scrub plain tax numbers from stored intake JSON."""
     from app.services.person_application_tax_pii import persist_tax_on_application_from_intake
@@ -319,7 +263,7 @@ def _finalize_intake_payload(app: PersonApplication, intake: dict) -> dict:
     # Values this role always has (e.g. DISPATCHER is always company payroll): set here so they are never asked.
     for forced_key, forced_value in role_config(_application_workflow_type(app))["forced"].items():
         persisted[forced_key] = forced_value
-    return _sanitize_intake_for_workflow(app, persisted) or {}
+    return persisted
 
 
 async def _guard_applicant_intake_email(
@@ -588,7 +532,7 @@ async def _ensure_person_entities_for_application(
             ) from exc
         raise
     workflow_type = _application_workflow_type(app)
-    materialize_driver_extension = role_code == "DRIVER" and workflow_type in DRIVING_APPLICATION_TYPES
+    materialize_driver_extension = role_code == "DRIVER" and is_driving_application(workflow_type)
 
     person_already_linked = person_already_linked_before_materialization(app)
 
@@ -1357,7 +1301,7 @@ def _person_application_to_out(
 
     from app.services.person_application_tax_pii import application_tax_last4_for_display
 
-    base_intake = _sanitize_intake_for_workflow(app, dict(app.intake_payload or {})) or {}
+    base_intake = dict(app.intake_payload or {})
     intake = sanitize_intake_tax_for_api(base_intake) or {}
     tax_last4 = application_tax_last4_for_display(app, base_intake)
     first_name = intake_payload_scalar(intake, "first_name")
@@ -1517,13 +1461,12 @@ async def update_applicant_application(
     data = payload.model_dump(exclude={"submit"})
     submit = payload.submit
     intake = _merge_applicant_common_into_intake(dict(app.intake_payload or {}), data)
-    if _uses_full_application(app):
-        if data.get("driver_license_number") is not None:
-            intake["driver_license_number"] = data["driver_license_number"]
-        if data.get("license_region") is not None:
-            intake["license_region"] = data["license_region"]
-        if data.get("license_expiry") is not None:
-            intake["license_expiry"] = data["license_expiry"].isoformat()  # JSONB: a date object is a 500
+    if data.get("driver_license_number") is not None:
+        intake["driver_license_number"] = data["driver_license_number"]
+    if data.get("license_region") is not None:
+        intake["license_region"] = data["license_region"]
+    if data.get("license_expiry") is not None:
+        intake["license_expiry"] = data["license_expiry"].isoformat()  # JSONB: a date object is a 500
     if data.get("zip_code") is not None:
         intake["zip_code"] = data["zip_code"]
     await _guard_applicant_intake_email(db, app, intake)
@@ -1591,7 +1534,6 @@ async def save_applicant_intake(
     elif (
         app.status in _POST_SUBMIT_DOC_RESUME_STATUSES
         and purpose == TOKEN_PURPOSE_DOCUMENT_RESUME
-        and _uses_full_application(app)
     ):
         merged = dict(app.intake_payload or {})
         for k in ("agree_info_accurate", "agree_background_check", "agree_dot_compliance", "onboarding_step"):
@@ -1649,12 +1591,12 @@ async def reset_applicant_application(
         if value not in (None, ""):
             preserved_intake[key] = value
     if "step" not in preserved_intake:
-        preserved_intake["step"] = "dl_upload" if _uses_full_application(app) else "common"
+        preserved_intake["step"] = "dl_upload"
 
     from app.services.person_application_tax_pii import wipe_application_tax_secrets
 
     wipe_application_tax_secrets(app, keep_last4_in_intake=False)
-    app.intake_payload = _sanitize_intake_for_workflow(app, preserved_intake) or {}
+    app.intake_payload = preserved_intake
     app.intake_submitted_snapshot = None
 
     await db.commit()
@@ -1691,7 +1633,6 @@ async def upload_applicant_dl(
     if doc_type not in ("CDL_FRONT", "CDL_BACK"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="doc_type must be CDL_FRONT or CDL_BACK")
     app = await _get_application_by_token(db, tenant_id, token)
-    _require_driver_workflow(app)
     if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1725,7 +1666,6 @@ async def confirm_applicant_dl(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="doc_type must be CDL_FRONT or CDL_BACK")
     rotate_cw_deg = _parse_manual_rotate_cw(rotate_cw_deg)
     app = await _get_application_by_token(db, tenant_id, token)
-    _require_driver_workflow(app)
     if app.status != ApplicationOnboardingStatus.DRAFT.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1759,7 +1699,6 @@ async def get_dl_capture_session(
         purpose=TOKEN_PURPOSE_DL_CAPTURE,
         detail=_DL_CAPTURE_INVALID,
     )
-    _require_driver_workflow(app)
     intake = dict(app.intake_payload or {})
     before_completed = access.completed_at
     await _maybe_complete_dl_capture_token(db, access, intake)
@@ -1793,7 +1732,6 @@ async def upload_dl_capture_side(
         purpose=TOKEN_PURPOSE_DL_CAPTURE,
         detail=_DL_CAPTURE_INVALID,
     )
-    _require_driver_workflow(app)
 
     if access.completed_at is not None:
         raise HTTPException(
@@ -1869,7 +1807,6 @@ async def confirm_dl_capture_side(
         purpose=TOKEN_PURPOSE_DL_CAPTURE,
         detail=_DL_CAPTURE_INVALID,
     )
-    _require_driver_workflow(app)
 
     intake = dict(app.intake_payload or {})
     if access.completed_at is not None:
@@ -1930,8 +1867,6 @@ async def get_dl_capture_file(
         purpose=TOKEN_PURPOSE_DL_CAPTURE,
         detail=_DL_CAPTURE_INVALID,
     )
-    if not _uses_full_application(app):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
     response = await _serve_application_intake_file(
         app.intake_payload,
         file_id,
@@ -2004,7 +1939,6 @@ async def issue_dl_capture_link(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
-    _require_driver_workflow(app)
     return await _issue_dl_capture_link_for_application(db, tenant_id, application_id, request)
 
 
@@ -2047,7 +1981,6 @@ async def _require_applicant_may_issue_dl_capture(
             status_code=status.HTTP_409_CONFLICT,
             detail="Phone capture links are only available while the application is in draft",
         )
-    _require_driver_workflow(app)
     return app
 
 
@@ -2105,8 +2038,6 @@ async def get_applicant_application_file(
 ):
     """Serve an uploaded applicant file (DL image or step-4 document) by token and file_id."""
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
-    if not _uses_full_application(app):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this application")
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     if purpose not in (TOKEN_PURPOSE_INVITE, TOKEN_PURPOSE_DOCUMENT_RESUME):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this application")
@@ -2177,7 +2108,6 @@ async def upload_applicant_document(
         allowed_types |= set(APPLICANT_EQUIPMENT_DOC_SLOTS)  # controlled equipment document slots (optional)
     if doc_type not in allowed_types:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"doc_type must be one of {sorted(allowed_types)}")
-    _require_driver_workflow(app)
     if app.status == ApplicationOnboardingStatus.APPROVED.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=APPLICATION_LOCKED_DETAIL)
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
@@ -2600,49 +2530,48 @@ def _apply_person_application_review_patch(
             intake.pop(pk, None)
         mark(pk)
 
-    if _uses_full_application(app):
-        if "driver_license_number" in patch:
-            v = _clean_text(patch["driver_license_number"])
-            if v:
-                intake["driver_license_number"] = v
-            else:
-                intake.pop("driver_license_number", None)
-            mark("driver_license_number")
-        if "license_region" in patch:
-            v = _clean_text(patch["license_region"])
-            if v:
-                intake["license_region"] = v
-                intake["license_state"] = v
-            else:
-                intake.pop("license_region", None)
-                intake.pop("license_state", None)
-            mark("license_region")
-        if "license_expiry" in patch:
-            intake["license_expiry"] = _date_to_intake(patch["license_expiry"])
-            mark("license_expiry")
-        if "license_issuing_country" in patch:
-            v = _clean_text(patch["license_issuing_country"])
-            if v:
-                intake["license_issuing_country"] = v.upper()
-            else:
-                intake.pop("license_issuing_country", None)
-            mark("license_issuing_country")
+    if "driver_license_number" in patch:
+        v = _clean_text(patch["driver_license_number"])
+        if v:
+            intake["driver_license_number"] = v
+        else:
+            intake.pop("driver_license_number", None)
+        mark("driver_license_number")
+    if "license_region" in patch:
+        v = _clean_text(patch["license_region"])
+        if v:
+            intake["license_region"] = v
+            intake["license_state"] = v
+        else:
+            intake.pop("license_region", None)
+            intake.pop("license_state", None)
+        mark("license_region")
+    if "license_expiry" in patch:
+        intake["license_expiry"] = _date_to_intake(patch["license_expiry"])
+        mark("license_expiry")
+    if "license_issuing_country" in patch:
+        v = _clean_text(patch["license_issuing_country"])
+        if v:
+            intake["license_issuing_country"] = v.upper()
+        else:
+            intake.pop("license_issuing_country", None)
+        mark("license_issuing_country")
 
-        for ik in ("middle_name", "cdl_class", "endorsements", "restrictions", "conditions"):
-            if ik not in patch:
-                continue
-            v = _clean_text(patch[ik])
-            if v:
-                intake[ik] = v
-            else:
-                intake.pop(ik, None)
-            mark(ik)
-        if "date_of_birth" in patch:
-            intake["date_of_birth"] = _date_to_intake(patch["date_of_birth"])
-            mark("date_of_birth")
-        if "license_issue_date" in patch:
-            intake["license_issue_date"] = _date_to_intake(patch["license_issue_date"])
-            mark("license_issue_date")
+    for ik in ("middle_name", "cdl_class", "endorsements", "restrictions", "conditions"):
+        if ik not in patch:
+            continue
+        v = _clean_text(patch[ik])
+        if v:
+            intake[ik] = v
+        else:
+            intake.pop(ik, None)
+        mark(ik)
+    if "date_of_birth" in patch:
+        intake["date_of_birth"] = _date_to_intake(patch["date_of_birth"])
+        mark("date_of_birth")
+    if "license_issue_date" in patch:
+        intake["license_issue_date"] = _date_to_intake(patch["license_issue_date"])
+        mark("license_issue_date")
 
     mi = dict(intake)
     ap = _clean_text(mi.get("address_postal"))
@@ -2736,7 +2665,6 @@ async def request_person_application_documents(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    _require_driver_workflow(app)
     _require_submitted_for_intake_mutation(app)
 
     for dt in payload.doc_types:
@@ -2812,7 +2740,6 @@ async def set_person_application_document_acceptance(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    _require_driver_workflow(app)
     _require_submitted_for_intake_mutation(app)
     if body.doc_type not in _ALLOWED_DOC_TYPES:
         raise HTTPException(status_code=400, detail=f"doc_type must be one of {sorted(_ALLOWED_DOC_TYPES)}")
@@ -2855,7 +2782,6 @@ async def admin_upload_person_application_document(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
-    _require_driver_workflow(app)
     if app.status == ApplicationOnboardingStatus.DRAFT.value:
         pass
     else:
@@ -2894,8 +2820,6 @@ async def get_admin_application_file(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
-    if not _uses_full_application(app):
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this application")
     response = await _serve_application_intake_file(
         app.intake_payload,
         file_id,
@@ -2944,7 +2868,7 @@ async def get_combined_approve_readiness(
 
 
 def _unconfirmed_license_sides(app: PersonApplication) -> list[str]:
-    if not _is_driver_workflow_application(app):
+    if not is_driving_application(_application_workflow_type(app)):
         return []
     intake = dict(app.intake_payload or {})
     return [side for side in ("CDL_FRONT", "CDL_BACK") if _confirmed_dl_key(intake, side) is None]
@@ -3316,7 +3240,7 @@ async def reject_person_application(
     intake = scrub_plain_tax_from_intake(dict(app.intake_payload or {}))
     if app.tax_id_last4:
         intake["tax_id_last4"] = app.tax_id_last4
-    app.intake_payload = _sanitize_intake_for_workflow(app, intake)
+    app.intake_payload = intake
     snap = getattr(app, "intake_submitted_snapshot", None)
     if isinstance(snap, dict):
         scrubbed = scrub_plain_tax_from_intake(copy.deepcopy(snap))
@@ -3477,7 +3401,6 @@ async def get_application_setup_work_details(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver setup")
-    _require_driver_workflow(app)
     raw = read_setup_json(app, SETUP_WORK_DETAILS_KEY)
     if raw is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Work details not found")
@@ -3501,7 +3424,6 @@ async def put_application_setup_work_details(
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_for_update_or_404(db, tenant_id, application_id)
     await _require_setup_cards_mode(platform_db, tenant_id, app, "Driver setup")
-    _require_driver_workflow(app)
     _require_combined_setup_open(app)
     await offer_service.assert_terms_editable(db, tenant_id, application_id)
     before = read_setup_json(app, SETUP_WORK_DETAILS_KEY)

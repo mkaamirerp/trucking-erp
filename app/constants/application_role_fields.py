@@ -2,11 +2,11 @@
 
 The invite link's application type picks the config. The backend validates with it and sends the resolved config to the
 applicant page and to the admin review page with the application (``role_config``), so there is no second copy in the
-frontend. The DRIVER config is today's behaviour, unchanged. Adding a role = adding a dict here, not a new page.
+frontend. The DRIVER config is today's behaviour, unchanged. Adding a role = adding a dict here, not a new page. An application
+type without an entry here cannot be invited (there is no second, simpler form).
 
 Keys (all optional unless stated):
-- ``form``: ``"full"`` (the 4-step application) or ``"minimal"`` (the contact-and-address form; no SIN field, so no SIN
-  is demanded).
+- ``driving``: the role uses the driving application checks (licence parser, driver documents, driver checks).
 - ``labels``: text replacements (the page falls back to its own default text when a key is missing).
 - ``hidden``: section / field / document keys that are not shown and therefore never required.
 - ``extra_sections``: sections added for this role.
@@ -43,7 +43,7 @@ PHOTO_ID_TYPES = [
 ]
 
 _DRIVER_CONFIG: dict[str, Any] = {
-    "form": "full",
+    "driving": True,
     "labels": {},
     "hidden": [],
     "extra_sections": [],
@@ -58,7 +58,7 @@ _DRIVER_CONFIG: dict[str, Any] = {
 }
 
 _DISPATCHER_CONFIG: dict[str, Any] = {
-    "form": "full",
+    "driving": False,
     "labels": {
         "page_title": "Dispatcher Application",
         "step1_title": "Driver's licence or photo ID",
@@ -115,22 +115,6 @@ _DISPATCHER_CONFIG: dict[str, Any] = {
     "submit_required": ["identity_or_licence"],
 }
 
-# Application types without an entry use the minimal contact form and ask for no SIN (a hidden field is never required).
-_MINIMAL_CONFIG: dict[str, Any] = {
-    "form": "minimal",
-    "labels": {},
-    "hidden": [],
-    "extra_sections": [],
-    "documents": [],
-    "required": {"tax_id": False, "licence_class": False},
-    "licence_countries": [],
-    "address_countries": [],
-    "no_licence_option": False,
-    "photo_id_types": [],
-    "forced": {},
-    "submit_required": [],
-}
-
 APPLICATION_ROLE_FIELDS: dict[str, dict[str, Any]] = {
     "DRIVER": _DRIVER_CONFIG,
     "OWNER_OPERATOR": _DRIVER_CONFIG,  # reuses the driving application (owner 2026-12-07)
@@ -141,14 +125,23 @@ APPLICATION_ROLE_FIELDS: dict[str, dict[str, Any]] = {
 PHOTO_ID_DOC_SLOTS = ("photo_id_front", "photo_id_back")
 
 
+def _key(application_type: str | None) -> str:
+    return (application_type or "DRIVER").strip().upper()
+
+
+def is_application_type(application_type: str | None) -> bool:
+    """True when the type has an application (an entry in APPLICATION_ROLE_FIELDS): the one list of invitable types."""
+    return _key(application_type) in APPLICATION_ROLE_FIELDS
+
+
 def role_config(application_type: str | None) -> dict[str, Any]:
     """Resolved config for an application type (a deep copy; callers may not mutate the source)."""
-    key = (application_type or "DRIVER").strip().upper()
-    return copy.deepcopy(APPLICATION_ROLE_FIELDS.get(key, _MINIMAL_CONFIG))
+    return copy.deepcopy(APPLICATION_ROLE_FIELDS[_key(application_type)])
 
 
-def uses_full_application(application_type: str | None) -> bool:
-    return role_config(application_type)["form"] == "full"
+def is_driving_application(application_type: str | None) -> bool:
+    """Driver-only things (licence parser, driver documents, driver checks, driver extension): DRIVER and OWNER_OPERATOR."""
+    return bool(APPLICATION_ROLE_FIELDS.get(_key(application_type), {}).get("driving"))
 
 
 def is_hidden(application_type: str | None, key: str) -> bool:
@@ -208,5 +201,5 @@ def missing_for_submit(application_type: str | None, intake: dict[str, Any]) -> 
 def public_config(application_type: str | None) -> dict[str, Any]:
     """What the page receives: the resolved config for this application's type."""
     cfg = role_config(application_type)
-    cfg["application_type"] = (application_type or "DRIVER").strip().upper()
+    cfg["application_type"] = _key(application_type)
     return cfg

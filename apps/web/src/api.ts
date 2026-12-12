@@ -2596,7 +2596,7 @@ export type PersonApplicationListItem = {
  * the applicant application and the review page differ per application role. */
 export type ApplicationRoleConfig = {
   application_type: string;
-  form: "full" | "minimal";
+  driving: boolean;
   labels: Record<string, string>;
   hidden: string[];
   extra_sections: {

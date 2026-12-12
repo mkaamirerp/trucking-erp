@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.constants.application_role_fields import is_driving_application
 from app.models.person import Person
 from app.models.people_hire_packet import PeopleHirePacket
 from app.models.person_application import PersonApplication
@@ -246,7 +247,7 @@ async def promote_people_documents_from_application(
     for side in sorted(ONBOARDING_INTAKE_LICENSE_FILE_KEYS):
         copy_src = _license_people_copy_source(files, side)
         if copy_src is None:
-            if str(getattr(app, "application_type", "DRIVER") or "DRIVER").strip().upper() in ("DRIVER", "OWNER_OPERATOR"):
+            if is_driving_application(getattr(app, "application_type", None)):
                 preflight_failures.append(
                     {"doc_type": side, "reason": "license_not_confirmed", "filename": side}
                 )

@@ -1006,15 +1006,13 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const intakeMutable = isSubmitted;
   const isOwnerOperator = application.application_type === "OWNER_OPERATOR";
   const rc = application.role_config ?? null;
-  // Which page layout: the role config says (full application = DRIVER, OWNER_OPERATOR, DISPATCHER); no config = as before.
-  const isDriver = rc ? rc.form === "full" : isOwnerOperator || (application.application_type || "DRIVER") === "DRIVER";
   const noLicence = !!rc?.no_licence_option && (p as Record<string, unknown>).no_drivers_licence === "yes";
   const docMetaView = docMetaFor(rc, noLicence);
   const requestedRole = (application.requested_role_code || "DRIVER").trim().toUpperCase();
   const tenantCombined = personSetupUiMode === "combined";
   // Segmented: the hiring admin already approved (screened); the application waits for HR in People -> New hire.
   const waitingForHr = personSetupUiMode === "segmented" && isSubmitted && application.current_workflow_lane === "hr_payroll";
-  const isDriverDriverSetup = isDriver && requestedRole === "DRIVER";
+  const isDriverDriverSetup = requestedRole === "DRIVER";
   /** Combined tenant: setup tabs/cards on this page (not gated on SUBMITTED vs APPROVED). Segmented: hidden entirely. */
   const showCombinedSetupChrome =
     (tenantCombined || waitingForHr) &&
@@ -1662,7 +1660,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     <input value={reviewDraft.notes ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, notes: e.target.value } : d))} style={ri} />
                   </label>
                 </Grid>
-                {isDriver && !noLicence && (
+                {!noLicence && (
                   <>
                     <Divider />
                     <SectionLabel>License & CDL (structured)</SectionLabel>
@@ -1779,7 +1777,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 ) : null}
               </Panel>
             )}
-            {isDriver && noLicence && (
+            {noLicence && (
             <Panel title={`Step 1 — ${roleLabel(rc, "step1_title", "Photo ID")}`} icon="🪪">
               <Grid>
                 <Field label="Type of photo ID" value={fmt(rc?.photo_id_types.find((t) => t.value === (p as Record<string, unknown>).photo_id_type)?.label ?? String((p as Record<string, unknown>).photo_id_type ?? ""))} />
@@ -1790,7 +1788,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               <div style={{ marginTop: 10, fontSize: 12, color: C.muted }}>No driver&apos;s licence: the applicant used a photo ID. The images are listed under Step 4 — Uploaded Documents.</div>
             </Panel>
             )}
-            {isDriver && !noLicence && (
+            {!noLicence && (
             <Panel title={rc?.labels?.step1_title ? `Step 1 — ${rc.labels.step1_title}` : "Step 1 — Driver's License"} icon="🪪">
               <Grid>
                 <Field label="License Number" value={fmt(application.driver_license_number)} mono />
@@ -1829,8 +1827,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
             </Panel>
             )}
 
-            <Panel title={isDriver ? "Step 2 — Personal Information" : "Contact & Address"} icon="👤">
-              {isDriver ? (
+            <Panel title="Step 2 — Personal Information" icon="👤">
                 <>
                   <SectionLabel>Basic Info</SectionLabel>
                   <Grid>
@@ -1846,17 +1843,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
                   <Divider />
                   <SectionLabel>Contact & Address</SectionLabel>
                 </>
-              ) : (
-                <>
-                  <SectionLabel>Name</SectionLabel>
-                  <Grid>
-                    <Field label="First Name" value={fmt(application.first_name)} />
-                    <Field label="Last Name" value={fmt(application.last_name)} />
-                  </Grid>
-                  <Divider />
-                  <SectionLabel>Contact & Address</SectionLabel>
-                </>
-              )}
               <Grid>
                 <Field label="Email" value={fmt(application.email)} />
                 <Field label="Phone" value={fmt(formatPhone(application.phone))} mono />
@@ -1867,7 +1853,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="ZIP Code" value={fmt(application.zip_code)} mono />
                 <Field label="Country" value={fmt(application.address_country)} />
               </Grid>
-              {isDriver && (
               <>
               {!isHidden(rc, "section.driving_experience") && (
               <>
@@ -1902,10 +1887,8 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="Phone" value={fmt(formatPhone(p.emergency_contact_phone))} mono />
               </Grid>
               </>
-              )}
             </Panel>
 
-            {isDriver && (
             <>
             <Panel
               title={`Step 3 — Work history & references`}
@@ -1994,7 +1977,6 @@ export default function ApplicationOnboardingAdminDetailPage() {
               <CompensationStep applicationId={application.id} state={hiring} onSaved={setHiring} />
             )}
             </>
-            )}
 
             {isOwnerOperator && (() => {
               const ip = (application.intake_payload || {}) as Record<string, any>;

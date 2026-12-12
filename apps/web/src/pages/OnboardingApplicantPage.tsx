@@ -1146,10 +1146,6 @@ export default function OnboardingApplicantPage() {
     );
   }
 
-  // Which form: the role config says (full = the 4-step application). Without it, as before: DRIVER and OWNER_OPERATOR.
-  const isDriver = rc ? rc.form === "full" : isOO || (app?.application_type || "DRIVER") === "DRIVER";
-  const appTitle = isDriver ? "Driver Onboarding" : `${app?.application_type || "Application"} Application`;
-
   if (error && !app) return (
     <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
       <div className="max-w-md w-full rounded-xl border border-gray-600 bg-gray-800 p-6">
@@ -1162,7 +1158,7 @@ export default function OnboardingApplicantPage() {
   if (submitted && !documentResumeActive) return (
     <div className="min-h-screen bg-gray-900 flex items-center justify-center p-6">
       <div className="text-center max-w-md">
-        <div className="text-7xl mb-6">{isDriver ? "🚛" : "✓"}</div>
+        <div className="text-7xl mb-6">🚛</div>
         <h2 className="text-4xl font-black text-green-400 uppercase tracking-widest mb-4">Application Submitted!</h2>
         <p className="text-gray-400 text-sm leading-relaxed">Your application has been received. Our team will review it and be in touch within 2–3 business days.</p>
         <div className="mt-6 inline-block bg-green-500/10 border border-green-500/30 rounded-xl px-6 py-3 text-green-400 font-mono font-bold tracking-widest text-lg">
@@ -1193,7 +1189,6 @@ export default function OnboardingApplicantPage() {
         address_postal: form.address_postal,
         zip_code: form.zip_code,
         address_country: form.address_country,
-        notes: form.notes,
         ...applicantIntakePhonesFromRows(phoneRows),
       };
       const updated = await savePersonApplicationIntake({ appId: app.id, onboardingToken: token, intakePayload: payload });
@@ -1226,7 +1221,6 @@ export default function OnboardingApplicantPage() {
         address_postal: form.address_postal,
         zip_code: form.zip_code,
         address_country: form.address_country,
-        notes: form.notes,
         ...applicantIntakePhonesFromRows(phoneRows),
       };
       const updated = await submitPersonApplication({ appId: app.id, onboardingToken: token, intakePayload: payload });
@@ -1238,83 +1232,6 @@ export default function OnboardingApplicantPage() {
     } finally {
       setSaving(false);
     }
-  }
-
-  if (!isDriver) {
-    return (
-      <div className="min-h-screen bg-gray-900 bg-[linear-gradient(rgba(255,255,255,.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.02)_1px,transparent_1px)] bg-[size:24px_24px] p-4 sm:p-8">
-        <div className="mx-auto max-w-2xl">
-          <div className="mb-8">
-            <h1 className="text-3xl font-black uppercase tracking-widest text-white">
-              <span className="text-orange-400">{app?.application_type || "Application"}</span> Application
-            </h1>
-            <p className="text-gray-500 text-sm mt-1">Complete your application details</p>
-          </div>
-          {error && <div className="mb-4 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-400">{error}</div>}
-          <NeedsFixNotice intake={app?.intake_payload} />
-          <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-6">
-            <SectionTitle>Contact &amp; Address</SectionTitle>
-            <div className="grid grid-cols-2 gap-4">
-              <Field label="First Name">
-                <input className={`${inp} ${showValidationStep1 && !(form.first_name || "").trim() ? inpErr : ""}`} value={form.first_name} onChange={e => setF("first_name", e.target.value)} placeholder="First Name" />
-              </Field>
-              <Field label="Last Name">
-                <input className={`${inp} ${showValidationStep1 && !(form.last_name || "").trim() ? inpErr : ""}`} value={form.last_name} onChange={e => setF("last_name", e.target.value)} placeholder="Last Name" />
-              </Field>
-              <Field label="Email">
-                <input className={`${inp} ${showValidationStep1 && !(form.email || "").trim() ? inpErr : ""}`} type="email" value={form.email} onChange={e => setF("email", e.target.value)} placeholder="you@email.com" />
-              </Field>
-              <div className="col-span-2">
-                <PersonPhoneNumbersEditor
-                  rows={phoneRows}
-                  onChange={setPhoneRows}
-                  label="Phone numbers"
-                  showValidation={showValidationStep1}
-                  inputClassName={inp}
-                  selectClassName={sel}
-                  addButtonClassName="text-sm font-medium text-orange-400 hover:underline"
-                  removeButtonClassName="text-sm text-red-400 hover:underline"
-                />
-              </div>
-              <div className="col-span-2">
-                <Field label="Street Address">
-                  <input className={`${inp} ${showValidationStep1 && !(form.address_street || "").trim() ? inpErr : ""}`} value={form.address_street} onChange={e => setF("address_street", e.target.value)} placeholder="Street Address" />
-                </Field>
-              </div>
-              <Field label="City">
-                <input className={`${inp} ${showValidationStep1 && !(form.address_city || "").trim() ? inpErr : ""}`} value={form.address_city} onChange={e => setF("address_city", e.target.value)} placeholder="City" />
-              </Field>
-              <Field label="Region / State">
-                <input className={inp} value={form.address_region} onChange={e => setF("address_region", e.target.value)} placeholder="State or Province" />
-              </Field>
-              <Field label={(form.address_country || "").trim().toUpperCase() === "US" ? "ZIP Code" : (form.address_country || "").trim().toUpperCase() === "CA" ? "Postal Code" : "Postal / ZIP"}>
-                {(form.address_country || "").trim().toUpperCase() === "US" ? (
-                  <input className={inp} value={form.zip_code} onChange={e => setF("zip_code", e.target.value)} placeholder="ZIP Code" />
-                ) : (
-                  <input className={inp} value={form.address_postal} onChange={e => setF("address_postal", e.target.value)} placeholder="Postal Code" />
-                )}
-              </Field>
-              <Field label="Country">
-                <input className={`${inp} ${showValidationStep1 && !(form.address_country || "").trim() ? inpErr : ""}`} value={form.address_country} onChange={e => setF("address_country", e.target.value)} placeholder="e.g. US" />
-              </Field>
-              <div className="col-span-2">
-                <Field label="Notes (optional)">
-                  <textarea className={inp} rows={2} value={form.notes} onChange={e => setF("notes", e.target.value)} placeholder="Any additional notes" />
-                </Field>
-              </div>
-            </div>
-            <div className="flex gap-3 pt-4">
-              <button onClick={handleMinimalSave} disabled={saving} className="rounded-xl border border-gray-600 px-4 py-3 text-sm font-medium text-gray-400 hover:bg-gray-800 disabled:opacity-50">
-                {saving ? "Saving…" : "Save draft"}
-              </button>
-              <button onClick={handleMinimalSubmit} disabled={saving} className="rounded-xl bg-orange-500 px-6 py-3 text-sm font-bold uppercase tracking-widest text-black hover:bg-orange-400 disabled:opacity-50">
-                {saving ? "Submitting…" : "Submit application"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
   }
 
   return (
@@ -1776,7 +1693,7 @@ export default function OnboardingApplicantPage() {
                 </>
               )}
 
-              {isDriver && !isOO && !isHidden(rc, "section.pay_type") && (
+              {!isOO && !isHidden(rc, "section.pay_type") && (
                 <>
                   <SectionTitle>How you want to be paid</SectionTitle>
                   <Field label="Driver type">

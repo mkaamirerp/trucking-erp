@@ -165,7 +165,7 @@ async def test_role_config_is_served_with_the_application(client, session, tenan
     assert cfg["application_type"] == "DISPATCHER" and cfg["no_licence_option"] is True
     _, dtok = await _invite(session, tenant_id, "DRIVER", "sam.okafor@dispatch-test.example")
     dcfg = (await client.get(f"{BASE}?token={dtok}", headers=AUTH_HEADERS)).json()["role_config"]
-    assert dcfg["hidden"] == [] and dcfg["no_licence_option"] is False and dcfg["form"] == "full"
+    assert dcfg["hidden"] == [] and dcfg["no_licence_option"] is False and dcfg["driving"] is True
 
 
 async def test_dispatcher_submits_with_a_licence_and_is_company_payroll(client, session, tenant_id) -> None:
@@ -207,12 +207,6 @@ async def test_dispatcher_sin_is_required_and_a_missing_one_says_so(client, sess
     person = {k: v for k, v in PERSON.items() if k != "ssn"}
     r = await _save(client, tok, {**person, **LICENCE}, submit=True)
     assert r.status_code == 400 and "SIN" in r.json()["detail"]
-
-
-async def test_roles_without_a_sin_field_never_demand_one(client, session, tenant_id) -> None:
-    _, tok = await _invite(session, tenant_id, "HR", "kelly.moore@dispatch-test.example")
-    r = await _save(client, tok, {"first_name": "Kelly", "last_name": "Moore", "address_street": "88 King St", "address_city": "Toronto", "address_country": "CA"}, submit=True)
-    assert r.status_code == 200, r.text
 
 
 async def test_document_slots_follow_the_role_config(client, session, tenant_id) -> None:

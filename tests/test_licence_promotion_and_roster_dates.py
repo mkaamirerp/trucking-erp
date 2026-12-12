@@ -43,4 +43,4 @@ def test_licence_dates_checked_at_approval() -> None:
         "license_issue_after_expiry" in [i.code for i in _licence_date_items(swapped, _app())]
     assert [i.code for i in _licence_date_items({"license_issue_date": "13/45/2020"}, _app())] == ["license_date_invalid:license_issue_date"]
     assert _licence_date_items({}, _app()) == []
-    assert _licence_date_items(swapped, SimpleNamespace(application_type="HR")) == []
+    assert _licence_date_items(swapped, SimpleNamespace(application_type="DISPATCHER")) == []

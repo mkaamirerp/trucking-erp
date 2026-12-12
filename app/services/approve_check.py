@@ -36,10 +36,10 @@ def _licence_date_items(intake: dict, app: PersonApplication) -> list[ApproveChe
     and driving authorization; only HARD problems refuse the approval (an incomplete or expired licence does not
     prevent hiring, driving work is gated separately). HR corrects through the review corrections; the submitted
     snapshot is never rewritten."""
-    from app.models.person_application import DRIVING_APPLICATION_TYPES
+    from app.constants.application_role_fields import is_driving_application
     from app.services.person_credentials import validate_cdl_fields
 
-    if (app.application_type or "DRIVER") not in DRIVING_APPLICATION_TYPES:
+    if not is_driving_application(app.application_type):
         return []
 
     def v(*keys: str) -> str:

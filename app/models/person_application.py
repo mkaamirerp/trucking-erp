@@ -27,20 +27,14 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
 
-# Application types = which application workflow/form an invite starts (one shared engine, one table, one token).
+# Application types are the keys of APPLICATION_ROLE_FIELDS (app/constants/application_role_fields.py): the one list.
 # OWNER_OPERATOR is a workflow only (owner 2026-12-06): it is NOT an occupational role.
-APPLICATION_TYPES = frozenset(
-    {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER", "OWNER_OPERATOR"}
-)
 # Job roles (person_roles.role_code): the original 8 application types + DIRECTOR (owner decision 2026-11-21; a job
 # role only, NOT an application type: nobody applies to be the owner). Kept explicit so that adding an application
 # type never creates a job role.
 JOB_ROLE_CODES = frozenset(
     {"DRIVER", "DISPATCHER", "HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER", "DIRECTOR"}
 )
-# Application types that use the driving application (licence parser, driver checks, driver documents).
-# OWNER_OPERATOR requests the DRIVER role and reuses that application (owner 2026-12-07).
-DRIVING_APPLICATION_TYPES = frozenset({"DRIVER", "OWNER_OPERATOR"})
 
 
 class PersonApplication(Base):

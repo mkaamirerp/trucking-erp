@@ -47,19 +47,9 @@ function queueBucketFromLane(item: PersonApplicationListItem): QueueBucket {
   }
 }
 
-// Application type = which application workflow the invite starts (not an occupational role).
-// OWNER_OPERATOR sits right below DRIVER; it is shown but cannot be sent until its application is built.
-const APPLICATION_TYPES = [
-  "DRIVER",
-  "OWNER_OPERATOR",
-  "DISPATCHER",
-  "HR",
-  "MECHANIC",
-  "PAYROLL",
-  "SAFETY",
-  "OFFICE_ADMIN",
-  "OTHER",
-] as const;
+// Application type = which application workflow the invite starts (not an occupational role). Exactly the types that
+// have an entry in APPLICATION_ROLE_FIELDS (app/constants/application_role_fields.py); the server refuses any other.
+const APPLICATION_TYPES = ["DRIVER", "OWNER_OPERATOR", "DISPATCHER"] as const;
 
 function formatIsoDay(value?: string | null) {
   if (!value) return "—";
@@ -716,19 +706,17 @@ export default function ApplicationOnboardingAdminListPage() {
                   disabled={!!inviteLink}
                 >
                   {APPLICATION_TYPES.map((t) => (
-                    <option key={t} value={t} disabled={t !== "DRIVER" && t !== "OWNER_OPERATOR" && t !== "DISPATCHER"}>
+                    <option key={t} value={t}>
                       {t === "DRIVER"
                         ? "DRIVER (Company Driver or Driver Inc.)"
                         : t === "OWNER_OPERATOR"
                           ? "OWNER-OPERATOR (own truck, own company)"
-                          : t === "DISPATCHER"
-                            ? "DISPATCHER (Canada: Ontario)"
-                            : `${t} — not available yet`}
+                          : "DISPATCHER (Canada: Ontario)"}
                     </option>
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-[var(--trk-text-muted)]">
-                  Driver, Owner-Operator and Dispatcher onboarding are available. The other types are disabled until their application is built.
+                  Driver, Owner-Operator and Dispatcher onboarding are available.
                 </p>
               </div>
               <div>

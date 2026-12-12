@@ -63,7 +63,6 @@
     "forced": {
       "driver_pay_type": "payroll"
     },
-    "form": "full",
     "hidden": [
       "section.driving_experience",
       "section.company_information",
@@ -120,7 +119,8 @@
     },
     "submit_required": [
       "identity_or_licence"
-    ]
+    ],
+    "driving": false
   },
   "DRIVER": {
     "address_countries": [],
@@ -185,7 +185,6 @@
     ],
     "extra_sections": [],
     "forced": {},
-    "form": "full",
     "hidden": [],
     "labels": {},
     "licence_countries": [],
@@ -195,6 +194,7 @@
       "licence_class": true,
       "tax_id": true
     },
-    "submit_required": []
+    "submit_required": [],
+    "driving": true
   }
 }

@@ -17,7 +17,6 @@ os.environ.setdefault("ALLOW_TENANT_RESOLUTION_SHORTCUTS", "true")
 
 from app.core.db_url import to_async_pg_url
 from app.main import app
-from app.routers.application_onboarding import _is_driver_workflow_application, _sanitize_intake_for_workflow
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.person_application import PersonApplication
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
@@ -31,38 +30,7 @@ from tests.support.integration_isolation import INTEGRATION_AUTH_HOST
 REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
 
-def test_sanitize_intake_non_driver_strips_driver_only_keys() -> None:
-    # HR still uses the minimal form (DISPATCHER now uses the full application, owner 2026-12-12).
-    app = SimpleNamespace(application_type="HR")
-    assert not _is_driver_workflow_application(app)
-    out = _sanitize_intake_for_workflow(
-        app,
-        {
-            "first_name": "A",
-            "files": {"CDL_FRONT": {}},
-            "driver_license_number": "X",
-            "step": "common",
-        },
-    )
-    assert out is not None
-    assert out.get("first_name") == "A"
-    assert "files" not in out
-    assert "driver_license_number" not in out
-    assert out.get("step") == "common"
 
-
-def test_sanitize_intake_driver_keeps_files() -> None:
-    app = SimpleNamespace(application_type="DRIVER")
-    assert _is_driver_workflow_application(app)
-    payload = {"files": {"CDL_FRONT": {"k": 1}}, "first_name": "B"}
-    out = _sanitize_intake_for_workflow(app, payload)
-    assert out == payload
-
-
-def test_sanitize_empty_non_driver_adds_common_step() -> None:
-    app = SimpleNamespace(application_type="OTHER")
-    out = _sanitize_intake_for_workflow(app, {})
-    assert out == {"step": "common"}
 
 
 def _tenant_async_url() -> str | None:
@@ -155,7 +123,7 @@ async def _make_tokenized_application(
         application_type=application_type,
         intake_payload={
             "email": email,
-            "step": "dl_upload" if application_type == "DRIVER" else "common",
+            "step": "dl_upload",
             "form_country_default": "US",
             "form_region_default": "TX",
         },
@@ -180,114 +148,9 @@ async def _make_tokenized_application(
 @pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
 @pytest.mark.skipif(REQUIRES_TENANT_DB, reason="tenant DB URL required")
 class TestOnboardingPhase1ApplicantGating:
-    async def test_non_driver_dl_upload_forbidden(
-        self,
-        client: AsyncClient,
-        demo_tenant_id: int,
-        tenant_session: AsyncSession,
-    ) -> None:
-        suffix = uuid.uuid4().hex[:10]
-        _app_id, token = await _make_tokenized_application(
-            tenant_session,
-            demo_tenant_id=demo_tenant_id,
-            application_type="HR",
-            requested_role_code="HR",
-            email=f"nd.{suffix}@phase1-test.invalid",
-        )
-        files = {"file": ("x.jpg", b"\xff\xd8\xff", "image/jpeg")}
-        data = {"doc_type": "CDL_FRONT"}
-        r = await client.post(
-            f"/api/v1/application-onboarding/applicant/application/dl-upload?token={token}",
-            data=data,
-            files=files,
-            headers=AUTH_HEADERS,
-        )
-        assert r.status_code == 403, r.text
-
-    async def test_non_driver_intake_strips_driver_only_keys(
-        self,
-        client: AsyncClient,
-        demo_tenant_id: int,
-        tenant_session: AsyncSession,
-    ) -> None:
-        suffix = uuid.uuid4().hex[:10]
-        _app_id, token = await _make_tokenized_application(
-            tenant_session,
-            demo_tenant_id=demo_tenant_id,
-            application_type="HR",
-            requested_role_code="HR",
-            email=f"hr.{suffix}@phase1-test.invalid",
-        )
-        r = await client.post(
-            f"/api/v1/application-onboarding/applicant/application/intake?token={token}",
-            json={
-                "intake_payload": {
-                    "first_name": "Alex",
-                    "files": {"CDL_FRONT": {"storage_key": "bogus"}},
-                    "driver_license_number": "X",
-                },
-                "submit": False,
-            },
-            headers=AUTH_HEADERS,
-        )
-        assert r.status_code == 200, r.text
-        body = r.json()
-        intake = body.get("intake_payload") or {}
-        assert intake.get("first_name") == "Alex"
-        assert "files" not in intake
-        assert "driver_license_number" not in intake
-
-    async def test_reset_non_driver_default_step_common(
-        self,
-        client: AsyncClient,
-        demo_tenant_id: int,
-        tenant_session: AsyncSession,
-    ) -> None:
-        suffix = uuid.uuid4().hex[:10]
-        app_row = PersonApplication(
-            tenant_id=demo_tenant_id,
-            source="phase1_test",
-            status=ApplicationOnboardingStatus.DRAFT.value,
-            requested_role_code="OTHER",
-            application_type="OTHER",
-            intake_payload={
-                "step": "common",
-                "first_name": "Temp",
-                "email": f"rst.{suffix}@phase1-test.invalid",
-            },
-        )
-        tenant_session.add(app_row)
-        await tenant_session.flush()
-        raw_token = f"test_token_{uuid.uuid4().hex}"
-        tenant_session.add(
-            ApplicationAccessToken(
-                tenant_id=demo_tenant_id,
-                application_id=app_row.id,
-                token=raw_token,
-                token_hash=None,
-                expires_at=datetime.now(timezone.utc) + timedelta(days=1),
-                revoked_at=None,
-            )
-        )
-        await tenant_session.commit()
-        # clear step so reset must infer default
-        app_row.intake_payload = {"form_country_default": "US"}
-        await tenant_session.commit()
-        r = await client.post(
-            f"/api/v1/application-onboarding/applicant/application/reset?token={raw_token}",
-            headers=AUTH_HEADERS,
-        )
-        assert r.status_code == 200, r.text
-        assert (r.json().get("intake_payload") or {}).get("step") == "common"
-        await tenant_session.execute(delete(ApplicationAccessToken).where(ApplicationAccessToken.token == raw_token))
-        await tenant_session.execute(delete(PersonApplication).where(PersonApplication.id == app_row.id))
-        await tenant_session.commit()
 
 
-@pytest.mark.asyncio
-@pytest.mark.skipif(REQUIRES_DB, reason="DATABASE_URL required")
-@pytest.mark.skipif(REQUIRES_TENANT_DB, reason="tenant DB URL required")
-class TestOnboardingPhase1ApprovalDriverEntities:
+
     async def test_dispatcher_workflow_with_driver_role_does_not_create_operational_driver(
         self,
         client: AsyncClient,

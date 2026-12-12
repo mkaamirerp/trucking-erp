@@ -6,6 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from app.routers.application_onboarding_admin import InviteLinkRequest
+
 from app.constants.application_role_fields import (
     APPLICATION_ROLE_FIELDS,
     allowed_document_slots,
@@ -14,7 +16,8 @@ from app.constants.application_role_fields import (
     public_config,
     role_config,
     tax_id_required,
-    uses_full_application,
+    is_application_type,
+    is_driving_application,
 )
 from app.services.person_application_tax_pii import assert_application_has_stored_tax_for_submit
 
@@ -26,7 +29,7 @@ DRIVER_DOC_SLOTS = {
 
 def test_driver_config_is_todays_behaviour() -> None:
     cfg = role_config("DRIVER")
-    assert cfg["form"] == "full"
+    assert "form" not in cfg
     assert cfg["hidden"] == [] and cfg["extra_sections"] == [] and cfg["forced"] == {}
     assert cfg["labels"] == {} and cfg["submit_required"] == []
     assert cfg["required"] == {"tax_id": True, "licence_class": True}
@@ -47,7 +50,7 @@ def test_driver_server_checks_unchanged() -> None:
 
 def test_dispatcher_config_matches_the_instruction() -> None:
     cfg = role_config("DISPATCHER")
-    assert cfg["form"] == "full"
+    assert "form" not in cfg
     assert set(cfg["hidden"]) == {
         "section.driving_experience", "section.company_information", "section.your_truck",
         "section.trailer", "section.pay_type", "job.equipment_operated", "job.subject_to_fmcsa",
@@ -88,10 +91,18 @@ def test_role_config_returns_a_copy() -> None:
 
 
 @pytest.mark.parametrize("role", ["HR", "MECHANIC", "PAYROLL", "SAFETY", "OFFICE_ADMIN", "OTHER"])
-def test_minimal_roles_have_no_sin_field_and_never_demand_one(role: str) -> None:
-    assert not uses_full_application(role) and not tax_id_required(role)
-    app = SimpleNamespace(application_type=role, tax_id_encrypted=None)
-    assert_application_has_stored_tax_for_submit(app)  # does not raise: a hidden field is never required
+def test_types_without_an_application_cannot_be_invited(role: str) -> None:
+    # No second, simpler form: a type is invitable only when APPLICATION_ROLE_FIELDS has an entry for it.
+    assert not is_application_type(role)
+    with pytest.raises(KeyError):
+        role_config(role)
+    with pytest.raises(ValueError):
+        InviteLinkRequest(email="applicant@example.com", application_type=role)
+
+
+def test_driving_applications_are_the_config_flag() -> None:
+    assert {t for t in APPLICATION_ROLE_FIELDS if is_driving_application(t)} == {"DRIVER", "OWNER_OPERATOR"}
+    assert not is_driving_application("DISPATCHER") and not is_driving_application("HR")
 
 
 def test_dispatcher_keeps_the_sin_field_and_requires_it() -> None:

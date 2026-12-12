@@ -1,8 +1,7 @@
 """Owner-Operator application: a workflow type (not a job role) on the shared driving application."""
 
+from app.constants.application_role_fields import APPLICATION_ROLE_FIELDS, is_driving_application
 from app.models.person_application import (
-    APPLICATION_TYPES,
-    DRIVING_APPLICATION_TYPES,
     JOB_ROLE_CODES,
 )
 from app.routers.application_onboarding_admin import InviteLinkRequest
@@ -19,13 +18,13 @@ GOOD = {
 
 
 def test_owner_operator_is_an_application_type_not_a_job_role() -> None:
-    assert "OWNER_OPERATOR" in APPLICATION_TYPES
+    assert "OWNER_OPERATOR" in APPLICATION_ROLE_FIELDS
     assert "OWNER_OPERATOR" not in JOB_ROLE_CODES
     assert set(JOB_ROLE_CODES) == ORIGINAL_JOB_ROLES
 
 
 def test_owner_operator_uses_the_driving_application() -> None:
-    assert DRIVING_APPLICATION_TYPES == {"DRIVER", "OWNER_OPERATOR"}
+    assert {t for t in APPLICATION_ROLE_FIELDS if is_driving_application(t)} == {"DRIVER", "OWNER_OPERATOR"}
 
 
 def test_owner_operator_invite_accepted() -> None:

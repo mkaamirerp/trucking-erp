@@ -13,7 +13,7 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.constants.application_role_fields import uses_full_application
+from app.constants.application_role_fields import APPLICATION_ROLE_FIELDS
 from app.constants.person_application_workflow import WORKFLOW_LANE_PROCESSING
 from app.core.database import get_db
 from app.deps.admin import is_tenant_admin
@@ -29,8 +29,6 @@ from app.models.person import (
     Person,
 )
 from app.models.person_application import (
-    APPLICATION_TYPES,
-    DRIVING_APPLICATION_TYPES,
     JOB_ROLE_CODES,
     PersonApplication,
 )
@@ -272,9 +270,9 @@ class InviteLinkRequest(BaseModel):
     @classmethod
     def validate_application_type(cls, v: str) -> str:
         val = (v or "DRIVER").strip().upper()
-        if val not in APPLICATION_TYPES:
+        if val not in APPLICATION_ROLE_FIELDS:
             raise ValueError(
-                f"application_type must be one of: {', '.join(sorted(APPLICATION_TYPES))}"
+                f"application_type must be one of: {', '.join(sorted(APPLICATION_ROLE_FIELDS))}"
             )
         return val
 
@@ -396,7 +394,7 @@ async def create_invite_link(
         requested_role_code = "DRIVER"  # owner 2026-12-07: Owner-Operator track requests the DRIVER role
 
     invite_intake: dict[str, object] = {
-        "step": "dl_upload" if uses_full_application(application_type) else "common",
+        "step": "dl_upload",
         "form_country_default": tenant_country,
         "form_region_default": tenant_region,
     }
