@@ -331,6 +331,18 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 Mockup: TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Layout, safety and wording rules for every HR and Payroll email are in [Onboarding MASTER §8](../application_onboarding/MASTER.md) (one source; not repeated here). Payroll emails: TD1 request, direct deposit request, pay statement ready, pay rate change notice. They are sent from the company mailbox resolved for Payroll (the Payroll override if set, otherwise the master), with the From name "Employee Name | Company Name" (company name only if automated). No SIN, bank details or pay amounts in any email body. Exceptions (owner 2026-12-12): the pay rate change notice shows the previous rate, new rate and effective date (see §3A); and **the settlement statement is sent as a PDF attachment, not link-only (owner O-1)**: each employee receives only their own settlement, Payroll owns the original PDF and the email service stores no copy. TD1, SIN and banking requests stay secure-link only. If no verified mailbox exists, payroll work continues and a secure link can be copied for manual sharing (O-3).
 
+## 3J. Payroll email delivery monitoring and recovery (owner O-8, 2026-12-12: **mandatory acceptance criterion**; NOT BUILT)
+
+Full design: `docs/email/IMPLEMENTATION_PLAN_A-F.md` (phase 14) and `docs/email/TruckERP_Email_Architecture_Complete.md` §54.
+
+- The Payroll dashboard shows an **actionable list** of failed, uncertain and unsent required email communications (for example, settlement statements, TD1 requests, pay rate change notices).
+- An unresolved item stays visible **across sessions and payroll periods** until an authorized employee resolves it.
+- From the item the employee can: open the original business document; read the delivery failure reason; see the **current** recipient email taken from People; and **manually resend the original document without recalculating or reopening payroll**.
+- A successful resend removes the item from the list. Every earlier sending record and attempt is kept.
+- An **uncertain** outcome never triggers an automatic resend; a person decides.
+- The **unified Email Service is the only source of delivery status.** Payroll has no email tracking table of its own and no copy of any document (Payroll owns the original PDF).
+- Existing RBAC applies to seeing the list and to resending.
+
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 
 - **Entry-driven:** `pay_periods`, `pay_entries` (types `MILES`, `HOURS`, `GROSS`, `ADJUSTMENT`, `DEDUCTION`; amount or quantity × rate), `pay_runs` / `pay_run_items` (`app/routers/payroll.py`, `app/routers/pay_runs.py`).

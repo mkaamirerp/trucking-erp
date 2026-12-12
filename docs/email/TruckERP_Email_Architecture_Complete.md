@@ -4169,3 +4169,21 @@ The agent reported instruction commit `c1ecc1a5` pushed successfully; deliverabl
 | Sensitive amounts | Settlement PDFs may be attached (O-1). The pay-rate-change notice keeps its exception. SIN, banking and TD1 stay link-only. |
 | Template engine | Field list and wording table shared with the agreements; the email renderer and template versions are new (plan R8). |
 | Edited retries | O-2. |
+
+
+---
+
+## 54. Owner requirement O-8 — Payroll email delivery monitoring and recovery (2026-12-12, appended)
+
+**Status:** owner-approved **mandatory acceptance criterion**, not an optional enhancement. Source: `docs/owner_instructions/2026-12-12-email-o8-payroll-delivery-monitoring.md` (verbatim). Documentation and planning only.
+
+Requirements (owner's words condensed; the verbatim text is in the source file):
+1. The Payroll dashboard shows an actionable list of **failed, uncertain and unsent** required email communications.
+2. Each unresolved item stays visible across sessions and payroll periods until an authorized employee resolves it.
+3. The employee can open the original business document, review the failure reason, retrieve the **current** recipient email from People (consistent with O-5) and manually resend the original document **without recalculating or reopening payroll**.
+4. A successful resend removes the item from the actionable list. All historical sending records and attempts are preserved.
+5. Uncertain outcomes never trigger an automatic resend (Q7, O-6).
+6. The unified Email Service is the source of delivery status. No separate Payroll email tracking database and no duplicate document storage.
+7. Existing RBAC applies.
+
+Effect on earlier decisions: extends Q7 (visible, actionable failure) and Q18 (resend failed only); does not change Q8 (Sent means provider accepted) or O-1 (settlement PDF is read from Payroll by reference).

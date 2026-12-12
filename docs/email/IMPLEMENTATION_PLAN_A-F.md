@@ -22,6 +22,7 @@ Evidence level: repository read-only plus the 2026-12-12 Demo inventory (zero em
 - **O-5** Historical recipient addresses and address-change history are kept; new sends and resends default to the current People address; the original record is unchanged and each resend is its own record; no pseudonymization. Resolves R13.
 - **O-6** No automatic retry after `uncertain`, for any department. Only confirmed temporary failures retry, when the payload can be rebuilt. Resolves the O-6 question.
 - **O-7** Docs corrections committed (§51 pins, MASTER §8, Payroll §3I, INDEX, TODO).
+- **O-8** Payroll email delivery monitoring and recovery is a **mandatory acceptance criterion** (architecture document §54, Payroll MASTER §3J). Built in phases 9, 12 and 14 and tested in section E.11.
 
 ### 0.2 Conflicts and gaps found (evidence → recommendation)
 (Rows R1, R3, R4, R5, R7, R9, R11, R13 are now decided or fixed by the owner decisions above; the text is kept as evidence.)
@@ -139,6 +140,12 @@ All tenant tables carry `tenant_id NOT NULL`. Child tables reference the parent 
 **11. `email_send_attempts` — NEW (immutable)**
 - `UNIQUE(request_id, attempt_no)`; `UNIQUE(tenant_id, idempotency_key)`; `connection_id`, `generation_id` used, `started_at`, `finished_at`, `outcome`, `provider_code`, `provider_message_id` (provider's id, not content), `error_class`. No body, no secret, no raw provider text that may echo credentials.
 
+**11a. Actionable-list source (O-8):** no new table. The Payroll dashboard reads the unified service's own tables through one query function in the email service. Payroll keeps no email status of its own.
+- *Required events:* a code registry (`REQUIRED_EMAIL_EVENTS`: settlement statement, TD1 request, pay rate change notice and others the owner names) says which business events need an email.
+- *Unresolved item* = for a required event, the **latest** request of that `business_event_key` (highest `resend_seq`) is in `rejected`, `deferred`, `uncertain`, `blocked` or stuck `queued/sending` past its lease, **or** the business event exists (for example an approved settlement) and no request exists yet (**unsent**).
+- *Resolved* = the latest request is `accepted`, or the event is marked handled by an authorized person with a reason (open question N-4). Older requests and attempts are never changed or deleted.
+- Index: `(tenant_id, source_module, state)` on `email_send_requests`, plus a partial index on the unresolved states. The query is not limited by payroll period.
+
 **11b. Secure-link generation without email (O-3):** no new table. The existing personal token-link issuers are reused from a "Copy link" action. A copy writes an audit event (`link_copied`, who, when, which record) and never creates an `email_send_requests` row, so nothing shows as sent.
 
 **12. Not created now (reserved seams, named only)**
@@ -202,6 +209,7 @@ Status: **Met** = the plan satisfies it. **Plan** = satisfied by a named phase. 
 | 17 | One Send Email window | One React component, edits limited per R6 | 11 | Plan (O-2 decided) |
 | 18 | Bulk, per-recipient privacy | One request per recipient, shared `batch_id`; each attaches only that employee's PDF (O-1); partial failure keeps successes; resend selects failed | 12 | Plan |
 | 19 | People owns contact data | Recipient defaults to current People address; address as used is stored; change history kept (O-5) | 9,12 | Plan |
+| O-8 | Payroll sees and recovers failed, uncertain and unsent required emails | Section A.3 11a query over the email service; resend without touching payroll | 9,12,14 | Plan (mandatory acceptance) |
 | 20 | Real send test before activation | Candidate generation, test send bound to `config_version`, independent in/out | 6 | Plan |
 
 ---
@@ -275,10 +283,11 @@ Every phase: no deployment without separate approval. Rollback for schema phases
 - Work: manual default; automation only for events with a registered handler; automated mail uses the company name (Q15); same blocked/uncertain rules.
 - Acceptance: setting on/off per event; no automatic send when mailbox unverified. Rollback: set all events manual.
 
-**P14 — Sending history and failure recovery**
+**P14 — Sending history and failure recovery (includes O-8, mandatory)**
 - Files: history panel on each business record, "email needs attention" banner, resend action.
 - Work: show document, version, sender, mailbox, recipient (historical address as sent), status ("Sent" means provider accepted), attempts; access follows the business record's RBAC; resend creates `resend_seq+1`.
-- Acceptance: history survives mailbox archive; credential-expired scenario from Q7 (settlement stays approved, resend works). Rollback: hide panel.
+- **O-8 Payroll recovery list:** dashboard panel "Emails needing attention" fed by the query in A.3 11a: failed, uncertain, unsent. Each row shows employee, document and version, period, status, failure reason in safe wording, attempts, and the current People address (with the address used last time shown beside it if different, O-5). Actions: open document (Payroll's own page), **Resend** (creates the next `resend_seq`; reads the PDF from Payroll by reference; never recalculates, reopens or edits payroll; the settlement stays approved), and, for `uncertain`, a confirm step that states the first email may have arrived. A successful resend drops the row; history is untouched. Visible regardless of session or pay period until resolved. RBAC: list and resend need the Payroll email capability; the list never shows rows the person may not see. Affected files: `app/services/tenant_email_service.py` (query function), payroll dashboard router and page, `apps/web/src/api.ts`, authz matrix.
+- Acceptance: history survives mailbox archive; credential-expired scenario from Q7 (settlement stays approved, resend works); every O-8 test in section E.11 passes. Rollback: hide panel.
 
 **P15 — Retirement of redundant infrastructure** (only with separate sign-off per object)
 - Work: mark `TENANT_RETIRED`; soak; export archive; drop G2/G3 tables by forward revision; remove old code, tests, the legacy transport columns, the email rows of `tenant_integration_secrets`; delete old SSM `COMPANY_SMTP_*` parameters only after separate approval.
@@ -337,6 +346,17 @@ Mocked tests alone do not pass acceptance. All tests run through `tools/run_test
 9. **Visual**: HR invite and TD1 request rendered and compared with the two mockups.
 10. **Acceptance for the whole programme**: all Q1–Q20 rows in section B are Met with a linked test; no mocked-only item; owner signs off the real-delivery results.
 
+11. **O-8 acceptance (mandatory; the programme does not pass without it):**
+   - A failed, an uncertain and an unsent settlement email each appear in the Payroll dashboard list.
+   - An unresolved row is still there after logout and login, and after the next pay period is opened.
+   - From the row the user opens the original document, sees the failure reason, sees the current People address (changed after the first send, so it differs from the historical one) and resends.
+   - Resend does not recalculate, reopen or change payroll (compare payroll totals and status before and after).
+   - A successful resend removes the row; the earlier request and attempts are still in history and unchanged.
+   - An uncertain row is never resent by a worker (kill a send mid-flight, wait past every retry window).
+   - No payroll email table exists; no copy of the PDF exists in email tables or storage.
+   - A user without the Payroll email capability sees no list and gets 403 on resend; another tenant's items never appear.
+   - Real delivery: the resend arrives at the real test mailbox with the right PDF attached.
+
 Known baseline failures (not caused by this work): `test_migration_boundary_static` ×5, `test_authz_route_inventory`, `test_agreement_schema`, and four `tsc` `SetStateAction` errors. They must not get worse.
 
 ---
@@ -348,6 +368,8 @@ Owner decisions O-1 to O-7: **all approved 2026-12-12** (section 0.15, architect
 Small items created by the decisions:
 - **N-1** Does People already record who changed an employee's email and when (O-5)? If not, it is a People-domain addition in P2.
 - **N-2** Confirm the existing personal-link issuers can be called from a "Copy link" action for all five link types in O-3 (invites, agreements, document requests, licence capture, TD1). I have not checked each.
+- **N-4** (O-8) Can an authorized employee close an item without emailing it (for example the driver was given the statement on paper)? I assume yes, with a mandatory reason and an audit record, but the owner's text only says "resolved by an authorized employee". Please confirm.
+- **N-5** (O-8) Which communications besides settlement statements are "required" (TD1, pay rate change notice, others)? The registry needs your list.
 - **N-3** Attaching the settlement PDF means the email carries pay data. Confirm the provider-side copy in the company mailbox is acceptable (owner chose this in O-1).
 
 Technical items I cannot verify from here:
