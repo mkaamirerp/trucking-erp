@@ -30,6 +30,8 @@ _ACCOUNTED_UNMAPPED_WRITES = frozenset((
     ('PATCH', '/api/v1/customs-brokers/{broker_id}/contacts/{contact_id}'),
     ('PATCH', '/api/v1/application-onboarding/applications/{application_id}/review-fields'),
     ('PATCH', '/api/v1/terminals/{terminal_id}'),
+    ('POST', '/api/v1/admin/company-email/test'),
+    ('PUT', '/api/v1/admin/company-email'),
     ('POST', '/api/v1/admin/email-config/gmail/register-watch'),
     ('POST', '/api/v1/admin/email-config/gmail/renew-watch'),
     ('POST', '/api/v1/admin/email-config/gmail/sync-now'),

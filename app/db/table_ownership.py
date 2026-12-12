@@ -151,6 +151,7 @@ TENANT_CREATED = frozenset({
     "rbac_member_policies",
     "rbac_policies",
     "rbac_policy_cells",
+    "tenant_company_email_settings",
     "tenant_dispatch_numbering",
     "tenant_email_accounts",
     "tenant_email_mailboxes",

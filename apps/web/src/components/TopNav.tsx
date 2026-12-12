@@ -42,6 +42,7 @@ export const settingsGroups = [
     label: "Integrations",
     items: [
       { label: "Email", to: ADMIN.SETTINGS_EMAIL },
+      { label: "Company email", to: ADMIN.SETTINGS_COMPANY_EMAIL },
       { label: "ELD", to: ADMIN.INTEGRATIONS_ELD },
     ],
   },

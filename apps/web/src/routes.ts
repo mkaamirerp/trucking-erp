@@ -94,6 +94,7 @@ export const ADMIN = {
   DISPATCH_NUMBERING: "/admin/dispatch-numbering",
   BROKER_INTAKE: "/admin/broker-intake",
   SETTINGS_EMAIL: "/admin/settings/email",
+  SETTINGS_COMPANY_EMAIL: "/admin/settings/company-email",
   INTEGRATIONS_ELD: "/admin/integrations/eld",
   INTEGRATIONS_FUEL: "/admin/integrations/fuel",
   ONBOARDING: "/admin/onboarding",

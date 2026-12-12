@@ -61,6 +61,7 @@ from app.models.platform_admin import PlatformAdmin
 from app.models.platform_integration import TenantIntegrationSecret
 from app.models.email_mailbox import TenantEmailMailbox
 from app.models.tenant_email_account import TenantEmailAccount
+from app.models.tenant_company_email import TenantCompanyEmail
 from app.models.email_ingestion import EmailThread, EmailMessage
 from app.models.email_intake_review import EmailIntakeReview, EmailIntakeReviewEvent
 from app.models.email_attachment import EmailMessageAttachment

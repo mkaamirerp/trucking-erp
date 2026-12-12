@@ -3482,6 +3482,56 @@ export async function patchPersonSetupUiMode(person_setup_ui_mode: PersonSetupUi
   return handle<{ person_setup_ui_mode: string }>(res);
 }
 
+// ---- Company email: the company's own outgoing mailbox (owner 2026-12-12) ----
+
+export type CompanyEmail = {
+  sender_name: string | null;
+  sender_email: string;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_username: string;
+  encryption: "starttls" | "ssl" | "none";
+  has_password: boolean;
+  status: "NOT_TESTED" | "READY" | "FAILED";
+  ready: boolean;
+  last_tested_at: string | null;
+  last_test_recipient: string | null;
+  last_test_error: string | null;
+};
+
+export type CompanyEmailInput = {
+  sender_name: string | null;
+  sender_email: string;
+  smtp_host: string;
+  smtp_port: number;
+  smtp_username: string;
+  encryption: string;
+  smtp_password: string | null;
+};
+
+export async function getCompanyEmail(): Promise<CompanyEmail | null> {
+  const res = await fetchWithTenant(`${API_BASE}/admin/company-email`);
+  return handle<CompanyEmail | null>(res);
+}
+
+export async function saveCompanyEmail(body: CompanyEmailInput): Promise<CompanyEmail> {
+  const res = await fetchWithTenant(`${API_BASE}/admin/company-email`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return handle<CompanyEmail>(res);
+}
+
+export async function testCompanyEmail(recipient: string): Promise<CompanyEmail> {
+  const res = await fetchWithTenant(`${API_BASE}/admin/company-email/test`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recipient }),
+  });
+  return handle<CompanyEmail>(res);
+}
+
 export async function patchOperatingName(operating_name: string): Promise<{ operating_name: string | null }> {
   const res = await fetchWithTenant(`${API_BASE}/admin/operating-name`, {
     method: "PATCH",

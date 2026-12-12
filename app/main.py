@@ -52,6 +52,7 @@ from app.routers.rbac_admin import router as rbac_admin_router
 from app.routers.tenant_admin import router as tenant_admin_router
 from app.routers.dispatch_numbering_admin import router as dispatch_numbering_admin_router
 from app.routers.admin_email_config import router as admin_email_config_router
+from app.routers.admin_company_email import router as admin_company_email_router
 from app.routers.fuel import router as fuel_router
 from app.routers.tolls import router as tolls_router
 from app.routers.pay import router as pay_router
@@ -207,6 +208,7 @@ app.include_router(tenant_admin_router)
 app.include_router(rbac_admin_router)
 app.include_router(dispatch_numbering_admin_router)
 app.include_router(admin_email_config_router)
+app.include_router(admin_company_email_router)
 app.include_router(fuel_router, prefix="/api/v1")
 app.include_router(tolls_router, prefix="/api/v1")
 app.include_router(pay_router, prefix="/api/v1")
