@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HR email template: application invite</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap">
+<style>
+/* VOICE: plain, trustworthy company email from HR or Payroll
+   IDEA: two real emails as they land in an inbox, built on one shared layout
+   PICTURE: the emails themselves, inside a simple inbox frame
+   COLOUR and TYPE: light grey inbox, white email, company navy header, one dark button; yellow/blue/green = field sources; Inter
+   LAYOUT: legend on top, two emails side by side (stacked on phones), plain-text version and rules under each */
+:root{color-scheme:light;--desk:#eef0f3;--ink:#1a1d23;--mute:#5f6672;--rule:#dfe2e7;--navy:#1f2a44;--btn:#1f2a44;--f1:#fff4c7;--f1b:#e9c44a;--f2:#e2efff;--f2b:#8fb4ea;--f3:#e6f6ea;--f3b:#86c59a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--ink);font:15px/1.6 Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.f{border-radius:3px;padding:0 3px;font-weight:600}
+.f.c{background:var(--f1);box-shadow:inset 0 -2px 0 var(--f1b)}
+.f.p{background:var(--f2);box-shadow:inset 0 -2px 0 var(--f2b)}
+.f.a{background:var(--f3);box-shadow:inset 0 -2px 0 var(--f3b)}
+body.plain .f{background:none;box-shadow:none;padding:0;font-weight:inherit}
+</style></head><body>
+
+<style>
+.bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--rule);padding:10px max(4vw,14px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;font-size:13px}
+.bar b{font-size:14px}
+.key{display:flex;gap:12px;flex-wrap:wrap;color:var(--mute)}
+.key span{display:inline-flex;gap:6px;align-items:center}
+.key i{width:14px;height:14px;border-radius:3px;display:inline-block}
+.bar label{margin-left:auto;display:flex;gap:6px;align-items:center;cursor:pointer}
+.bar input{width:16px;height:16px}
+</style>
+<div class="bar">
+  <b>Email templates: one shared layout</b>
+  <div class="key">
+    <span><i style="background:var(--f2);box-shadow:inset 0 -2px 0 var(--f2b)"></i>Company profile / mailbox</span>
+    <span><i style="background:var(--f3);box-shadow:inset 0 -2px 0 var(--f3b)"></i>Person / system</span>
+    <span><i style="background:var(--f1);box-shadow:inset 0 -2px 0 var(--f1b)"></i>Sender (logged-in user)</span>
+  </div>
+  <label><input type="checkbox" id="plain"> Show as the recipient sees it</label>
+</div>
+
+<style>
+.wrap{max-width:1280px;margin:0 auto;padding:24px max(3vw,14px) 60px;display:grid;grid-template-columns:minmax(0,760px);justify-content:center;gap:28px}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}}
+.col h2{font-size:15px;margin:0 0 10px;color:var(--mute);font-weight:600;letter-spacing:.02em}
+.inbox{background:#fff;border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.meta{padding:14px 18px;border-bottom:1px solid var(--rule);font-size:13px;color:var(--mute);display:grid;gap:3px}
+.meta b{color:var(--ink);font-weight:600}
+.meta .subj{font-size:17px;color:var(--ink);font-weight:700;margin-top:4px}
+.mail{background:#f6f7f9;padding:22px 14px}
+.card{max-width:600px;margin:0 auto;background:#fff;border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.head{background:var(--navy);color:#fff;padding:18px 26px;font-weight:700;font-size:17px}
+.head small{display:block;font-weight:400;font-size:12px;opacity:.75;letter-spacing:.06em;text-transform:uppercase;margin-top:2px}
+.body{padding:26px 26px 8px}
+.body p{margin:0 0 14px}
+.btn{display:inline-block;background:var(--btn);color:#fff;text-decoration:none;font-weight:600;padding:13px 26px;border-radius:8px;margin:6px 0 18px}
+.small{font-size:13px;color:var(--mute)}
+.sig{padding:4px 26px 22px;font-size:14px}
+.sig b{display:block}
+.foot{border-top:1px solid var(--rule);padding:16px 26px;font-size:12px;color:var(--mute);background:#fafbfc}
+.text{margin-top:14px;background:#fff;border:1px solid var(--rule);border-radius:10px;padding:14px 18px}
+.text summary{cursor:pointer;font-weight:600;font-size:13px}
+.text pre{white-space:pre-wrap;font:13px/1.55 ui-monospace,Consolas,monospace;color:var(--ink);margin:10px 0 0}
+</style>
+<main class="wrap">
+  <section class="col" aria-label="HR application invite">
+    <h2>HR · Application invite</h2>
+    <div class="inbox">
+      <div class="meta">
+        <div>From: <b><span class="f p">11036696 Canada Inc.</span> – HR</b> &lt;<span class="f p">hr@company.ca</span>&gt;</div>
+        <div>To: <span class="f a">daniel.okafor@example.com</span></div>
+        <div class="subj">Your application for <span class="f a">Dispatcher</span> at <span class="f p">11036696 Canada Inc.</span></div>
+      </div>
+      <div class="mail"><div class="card">
+        <div class="head"><span class="f p">11036696 Canada Inc.</span><small>Human Resources</small></div>
+        <div class="body">
+          <p>Hi <span class="f a">Daniel</span>,</p>
+          <p>Thank you for your interest in the <span class="f a">Dispatcher</span> position. Please complete your application using your personal link below. It takes about 10 minutes, and you can save and come back to it.</p>
+          <a class="btn" href="#">Open your application</a>
+          <p class="small">This link is personal to you and expires on <span class="f a">December 26, 2026</span>. Please don't forward it.</p>
+        </div>
+        <div class="sig"><b><span class="f c">Sara Mehta</span></b><span class="f c">HR Coordinator</span> · <span class="f p">11036696 Canada Inc.</span><br><span class="f p">+1 647 241 9696</span> · <span class="f p">hr@company.ca</span></div>
+        <div class="foot"><span class="f p">11036696 Canada Inc.</span> · <span class="f p">592 Florencedale Cres, Kitchener, ON N2R 0N4</span><br>You received this email because you applied or were invited to apply. Questions? Reply to this email.</div>
+      </div></div>
+    </div>
+    <details class="text"><summary>Plain-text version (sent with every email)</summary><pre>Hi Daniel,
+
+Thank you for your interest in the Dispatcher position. Please complete your application using your personal link below. It takes about 10 minutes, and you can save and come back to it.
+
+Open your application:
+https://demo.truckerp.me/onboarding?t=…
+
+This link is personal to you and expires on December 26, 2026. Please don't forward it.
+
+Sara Mehta
+HR Coordinator · 11036696 Canada Inc.
++1 647 241 9696 · hr@company.ca
+
+11036696 Canada Inc. · 592 Florencedale Cres, Kitchener, ON N2R 0N4</pre></details>
+  </section>
+
+</main>
+
+<style>
+.rules{max-width:760px;margin:-30px auto 60px;padding:0 max(3vw,14px)}
+.rules div{background:#fff;border:1px solid var(--rule);border-radius:12px;padding:20px 24px}
+.rules h3{margin:0 0 8px;font-size:16px}
+.rules ul{margin:0;padding-left:20px;color:var(--ink)}
+.rules li{margin-bottom:6px}
+body.plain .rules{display:none}
+</style>
+<section class="rules" aria-label="Layout rules">
+  <div>
+    <h3>Shared layout rules (every HR and Payroll email)</h3>
+    <ul>
+      <li><b>From</b>: "company legal name – department" and the department mailbox from Settings → Company email. Replies go to that mailbox.</li>
+      <li><b>Header</b>: company name (logo later) and department. <b>Body</b>: short, one button. <b>Signature</b>: the logged-in sender's name and job title, company phone and email. <b>Footer</b>: legal name and address.</li>
+      <li>Every link says it is personal and when it expires. No SIN, bank details or pay amounts in any email; only a secure link.</li>
+      <li>Always sent as HTML plus a plain-text version. Same wording rules as the agreements: no raw codes, no blanks, dates in full, phone as +1 647 241 9696.</li>
+      <li>Templates are editable with field chips in the same template editor as the agreements.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+{document.getElementById('plain').addEventListener('change',e=>document.body.classList.toggle('plain',e.target.checked));
+for(const a of document.querySelectorAll('a.btn'))a.addEventListener('click',e=>e.preventDefault());}
+</script>
+</body></html>

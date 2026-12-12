@@ -375,3 +375,18 @@ Final rules:
 5. **Atomic.** Final approval is one transaction with one commit; no step inside commits. Any failure (including the next rule) leaves no Person, Payee, profile or agreement link.
 6. **`mark_applied` never succeeds silently:** with an accepted agreement it requires the open CompensationProfile and that `agreed_terms` equals the signed terms; otherwise 409 "The pay profile was not created, so nothing was approved." (this includes a company whose payroll tables are not available). Only applications without an accepted agreement skip it.
 7. Tests: `tests/test_offer_signed_terms_demo.py` (Demo, through the real routes: send, withdraw, new version, sign, direct PUT attempts, tampered setup, refused approval rolling back, final approval, Payroll profile equals the signed terms; plus the evidence-check refusals). It leaves one hired applicant (Daniel Fraser) on Demo by design.
+
+## 8. HR and Payroll email templates (owner 2026-12-12: approved as the starting base; **NOT BUILT**)
+
+Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_application_invite.html); Payroll TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Each mockup is the spec for its email: keep the layout and wording. Yellow, blue and green marks show where each value comes from. The rules below are the one source for every HR and Payroll email; Payroll MASTER §3I points here.
+
+**Shared layout (every HR and Payroll email):**
+- **From:** "company legal name – department" (e.g. "11036696 Canada Inc. – HR") and the department mailbox from the existing company mailboxes (`app/services/tenant_email.py`). Replies go to that mailbox.
+- **Header:** company name (logo later) and department. **Body:** short, with one button. **Signature:** the logged-in sender's name and job title, plus the company phone and email. **Footer:** legal name and address, and why the person got the email.
+- Every link is a personal token link (hash-only tokens), and the email says when it expires and not to forward it.
+- **Never in any email:** SIN, bank details or pay amounts. Only a secure link.
+- Always sent as HTML plus a plain-text version.
+- Same wording rules as the agreements: no raw codes, no blanks, dates written in full, phone as +1 647 241 9696.
+- Templates are editable with field chips, in the same template editor as the agreements.
+
+**Template list (same layout, new wording only):** HR: application invite (mockup), document request, offer ready to sign, offer expiring reminder, signed confirmation, welcome. Payroll: TD1 request (mockup), direct deposit request, pay statement ready.
