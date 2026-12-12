@@ -282,7 +282,7 @@ export default function CompensationStep({ applicationId, state, onSaved }: {
                       <div className="note">Gross = <b>customer rate</b> on the load, not the RC (broker) rate.</div>
                     </>
                   ) : null}
-                  {paid && driver ? (
+                  {paid && driver && method === "mile" ? (
                     <>
                       <div className="grid">
                         <F label="Detention rate"><div className="suf">{input("detention_rate", "25.00")}<span>$ per hour</span></div></F>

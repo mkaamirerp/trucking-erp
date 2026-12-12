@@ -86,6 +86,14 @@ class HiringTerms(BaseModel):
             self.team = "no"
         return self
 
+    @model_validator(mode="after")
+    def _only_mile_has_detention_and_stop_pay(self):
+        # Owner 2026-12-12: hourly is paid for waiting, salary has overtime, commission has its own terms.
+        if self.method != "mile":
+            self.detention_rate = None
+            self.stop_pay = None
+        return self
+
     own_trailer: Literal["no", "yes"] | None = None  # owner-operator only; his truck is given by the type
     currency: Literal["CAD", "USD"] | None = None
     rate_per_mile: _Money = Field(default=None, gt=0, decimal_places=4)
