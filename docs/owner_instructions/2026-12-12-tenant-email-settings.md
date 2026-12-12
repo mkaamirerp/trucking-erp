@@ -8,3 +8,293 @@ Agent reading (not verbatim; to be confirmed against code):
 - Platform sends only OTP / system mail (AWS SES, unchanged).
 - Every other (business) email is sent from the tenant's own mailbox, configured by the tenant in the tenant portal settings (email, password, SMTP details), with a "Run test" button; the mailbox is usable only after the test passes.
 - This supersedes the COMPANY_SMTP_* / SSM / Zayan Logistics wiring in 2026-12-12-company-email-configuration.md (items 3-4 there: "do not build settings screen / no tables").
+
+---
+
+## Follow-up 2026-12-12 — Tenant Email Management Architecture (owner, verbatim)
+
+# Owner Instruction — Tenant Email Management Architecture
+
+## 1. Review existing implementation
+
+Review your local commit `990e8538` before making further changes.
+
+The existing implementation is a good foundation, but the owner has clarified that the requirement is not a single company mailbox per tenant. It is a centralized, multiple-mailbox management system within each tenant.
+
+Do not discard the work already completed. Reuse the existing SMTP service, secret storage, test functionality, validation, tenant isolation and platform email separation.
+
+Do not deploy the current single-mailbox implementation.
+
+## 2. Business requirement
+
+Most small companies purchase an email hosting package containing a limited number of mailboxes. They should not have to purchase an individual mailbox for every employee.
+
+A company may have 100 employees but only five mailboxes.
+
+Example:
+
+| Mailbox | Used by |
+|---|---|
+| info@domain.com | General communication |
+| hr@domain.com | HR and onboarding |
+| dispatch@domain.com | All dispatchers |
+| accounting@domain.com | Accounting and payroll |
+| owner@domain.com | Company owner |
+
+These are examples, not mandatory or hardcoded addresses.
+
+The tenant decides how many mailboxes to configure, their addresses, their purposes, and which employees or modules can use them.
+
+A company with only one mailbox must be able to use that mailbox across all its modules.
+
+## 3. Tenant Settings — Company Email Management
+
+Replace the single mailbox settings page with a centralized Company Email Management interface.
+
+Location: Admin → Settings → Company Email.
+
+The interface should have three tabs:
+
+1. Mailboxes
+2. Module Mapping
+3. Permissions
+
+### 3.1 Mailboxes
+
+Display all configured mailboxes belonging to the current tenant.
+
+Each mailbox should display:
+
+- Email address
+- Sender name
+- Description or purpose
+- Provider
+- Configuration status
+- Last successful test
+- Active or inactive status
+- Edit option
+
+Provide an Add Mailbox function.
+
+Each mailbox must independently support:
+
+- Sender name
+- Sender email address
+- SMTP server
+- SMTP port
+- Encryption
+- Username
+- Password or supported authentication method
+- Send test email
+- Save and activate
+- Disable
+
+Retain the existing password security and re-test rules independently for each mailbox.
+
+Disabling or changing one mailbox must not affect another.
+
+Do not restrict the tenant to five mailboxes. The number five is an example based on common hosting packages.
+
+TruckERP connects to existing mailboxes. It does not automatically purchase or create external mailboxes.
+
+### 3.2 Module Mapping
+
+Provide a centralized configuration where the tenant administrator assigns existing mailboxes to business modules.
+
+Example mapping:
+
+| Module | Mailbox |
+|---|---|
+| General communication | info@domain.com |
+| Onboarding | hr@domain.com |
+| HR | hr@domain.com |
+| Dispatch | dispatch@domain.com |
+| Payroll | accounting@domain.com |
+| Accounting | accounting@domain.com |
+| Management | owner@domain.com |
+
+Multiple modules may use the same mailbox.
+
+Do not hardcode mailbox names, addresses or departmental assignments.
+
+Every automated business email must resolve its mailbox through the originating tenant and applicable module or configured email purpose.
+
+If no mailbox is assigned, or the assigned mailbox is inactive or unverified, report a clear configuration error. Never silently fall back to the platform sender.
+
+### 3.3 Permissions
+
+Integrate mailbox access with the existing People and RBAC architecture.
+
+The mailbox belongs to the tenant, not the employee.
+
+Employees are granted permission to use existing company mailboxes.
+
+Permission categories should accommodate:
+
+- Read
+- Send
+- Delete
+- Manage mailbox configuration
+
+Only implement permissions that can actually be enforced. Incoming email permissions may be reserved for the future inbox phase.
+
+Do not introduce a competing authorization system. Use existing role-based access, individual permissions and denial precedence.
+
+Mailbox configuration permissions must remain separate from permission to send emails.
+
+Employees must never receive or see the SMTP password.
+
+## 4. Onboarding and People integration
+
+During onboarding or through the People profile, authorized administrators must be able to grant access to existing tenant mailboxes.
+
+An employee may have access to one, multiple or no company mailboxes.
+
+Do not require an individual company email address for every employee.
+
+Employee login identity, personal contact email and company mailbox access are three separate concepts.
+
+When an employee is terminated, revoke their mailbox access. Do not delete or disable a shared company mailbox simply because an employee leaves.
+
+Company correspondence belongs to the company.
+
+## 5. Email sending and accountability
+
+Example:
+
+John Smith is a dispatcher authorized to use dispatch@domain.com.
+
+When John sends a broker an email:
+
+From: dispatch@domain.com
+
+Sender display name: John Smith | Company Name, where supported by the configured provider.
+
+Reply-To: dispatch@domain.com
+
+Internal audit: John's Person ID.
+
+The audit trail must distinguish between the mailbox used and the actual employee who initiated the communication.
+
+Automated system emails must identify their originating tenant, module, event and system actor.
+
+## 6. Platform and tenant separation
+
+Platform email remains responsible for:
+
+- OTP
+- Platform authentication
+- Password recovery
+- Platform security communications
+
+Tenant email is responsible for tenant business communications.
+
+Review all existing email sending paths, including:
+
+- Application invitations
+- Driver-licence capture links
+- Document requests
+- Compensation notices
+- Employment offers
+- Onboarding communications
+- Dispatch communications
+- Payroll statements
+- Accounting communications
+
+Classify each path by its actual purpose.
+
+A tenant business email does not become a platform email simply because it contains a secure link or token.
+
+Do not modify the underlying security and token mechanisms unnecessarily.
+
+## 7. Architecture and security
+
+Maintain one centralized tenant email service consumed by all business modules.
+
+The data model must support multiple mailbox records within each tenant, independent module mappings and authorized access through People and RBAC.
+
+Each mailbox must have its own secret reference and verification status.
+
+Maintain strict tenant isolation in:
+
+- Database queries
+- API endpoints
+- Secret storage
+- Background jobs
+- Email queues
+- Module mappings
+- Permission enforcement
+- Audit records
+
+Validate that mailbox IDs and mapping records belong to the requesting tenant.
+
+Do not trust a client-supplied tenant ID without authorization.
+
+No credentials in frontend responses, logs or audit records.
+
+Maintain secure SMTP connections and certificate validation. Review protection against arbitrary SMTP endpoint access, including internal network and cloud metadata endpoints.
+
+No fallback to another tenant or the platform.
+
+Review concurrent configuration changes and ensure a successful test applies to the exact configuration version that was tested.
+
+## 8. Future email inbox
+
+The foundation must allow future integration of IMAP or provider APIs so authorized employees can read and respond to company emails inside TruckERP.
+
+Do not build a complete email client during this phase.
+
+The current phase is:
+
+- Multiple mailbox management
+- Module mapping
+- Authorization
+- Outgoing emails
+- Audit trail
+- Integration with existing business email workflows
+
+## 9. Testing requirements
+
+Retain all 11 existing company email tests and expand coverage.
+
+Verify the following scenarios:
+
+1. Tenant A has five mailboxes.
+2. Tenant B has one mailbox.
+3. Tenant C has no configured mailbox.
+4. Tenant B uses the same mailbox for every module.
+5. Tenant A uses separate HR and Dispatch mailboxes.
+6. Multiple dispatchers can send through the same authorized mailbox.
+7. An unauthorized employee cannot send through the owner's mailbox.
+8. A tenant cannot access another tenant's mailbox using its ID.
+9. Changing HR credentials does not invalidate Dispatch credentials.
+10. Failed SMTP tests do not activate mailboxes.
+11. Disabled mailboxes cannot send emails.
+12. Terminated employees lose mailbox access.
+13. Platform OTP continues working independently.
+14. Unconfigured tenant emails never fall back to platform email.
+15. Background jobs preserve tenant, mailbox and originating actor information.
+
+In addition to automated tests, conduct real container and browser testing.
+
+Demonstrate the actual Add Mailbox, Save, Edit, Test, Activate, Disable and Module Mapping workflows against a real test database.
+
+Distinguish simulated SMTP testing from actual mail delivery testing. Do not claim real delivery until a real mail server has accepted the message and receipt has been checked.
+
+## 10. Documentation and deployment
+
+First produce a gap report comparing commit `990e8538` against this clarified design.
+
+Identify what can be retained, what must be changed, and what is missing.
+
+Update the existing owner instruction, email MASTER documentation and INDEX. Avoid creating conflicting sources of truth.
+
+Preserve the existing commit in Git history.
+
+Do not push, deploy to Demo, deploy to production, apply production migrations or delete AWS SSM parameters without separate approval.
+
+The obsolete COMPANY_SMTP_* parameters should remain untouched until their removal has been independently verified as safe across deployed versions and rollback configurations.
+
+Report actual implementation and testing results, including remaining failures and blockers.
+
+This is an extension of the existing implementation, not permission to rebuild unrelated modules.
