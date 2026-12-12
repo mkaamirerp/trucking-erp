@@ -1352,7 +1352,7 @@ export default function OnboardingApplicantPage() {
 
                 {/* Class — free text, prepopulated from extraction, applicant can correct */}
                 <Field label={(licenceCountry === "CA" ? "Licence Class (e.g. A, AC)" : "CDL Class (e.g. A, B, C)") + (licenceClassRequired(rc) ? "" : " (optional)")}>
-                  <input className={`${inp} ${dlReviewAccent(sources.license_class, edited.license_class, form.cdl_class)} ${showValidationStep0 && !(form.cdl_class || "").trim() ? inpErr : ""}`} value={form.cdl_class}
+                  <input className={`${inp} ${dlReviewAccent(sources.license_class, edited.license_class, form.cdl_class)} ${showValidationStep0 && licenceClassRequired(rc) && !(form.cdl_class || "").trim() ? inpErr : ""}`} value={form.cdl_class}
                     onChange={e => setF("cdl_class", e.target.value)}
                     placeholder={licenceCountry === "CA" ? "e.g. A, AC, G" : "e.g. A, B, C"} />
                 </Field>
