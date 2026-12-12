@@ -329,7 +329,7 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 ## 3I. Payroll emails (owner 2026-12-12: approved as the starting base; **NOT BUILT**)
 
-Mockup: TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Layout, safety and wording rules for every HR and Payroll email are in [Onboarding MASTER §8](../application_onboarding/MASTER.md) (one source; not repeated here). Payroll emails: TD1 request, direct deposit request, pay statement ready. They are sent from "company legal name – Payroll" and the Payroll mailbox. No SIN, bank details or pay amounts in any email.
+Mockup: TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Layout, safety and wording rules for every HR and Payroll email are in [Onboarding MASTER §8](../application_onboarding/MASTER.md) (one source; not repeated here). Payroll emails: TD1 request, direct deposit request, pay statement ready, pay rate change notice. They are sent from "company legal name – Payroll" and the Payroll mailbox. No SIN, bank details or pay amounts in any email, except the pay rate change notice, which shows the previous rate, new rate and effective date (owner 2026-12-12; see the post-hire pay changes rule in §3A).
 
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 

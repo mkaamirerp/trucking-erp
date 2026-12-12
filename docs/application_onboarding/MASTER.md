@@ -393,13 +393,13 @@ Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_app
 
 **Security:**
 - Every link is a personal token link (hash-only tokens), and the email says when it expires and not to forward it.
-- **Never in any email:** SIN, bank details or pay amounts. Only a secure link.
+- **Never in any email:** SIN, bank details or pay amounts. Only a secure link. **One exception (owner 2026-12-12):** the pay rate change notice shows the previous rate, the new rate and the effective date (Payroll MASTER §3A, post-hire pay changes).
 
 **Before sending (automatic; Send is blocked if any check fails):**
 1. Every field has a value. An empty value stops the send and names what's missing, e.g. "No Payroll mailbox is set. Add it in Settings → Company email, then send again."
 2. The department mailbox is set (From and Reply-to).
 3. The button link was made by the system, and the expiry date is shown.
-4. No SIN, bank details or pay amounts are found. This scan is a last safety net only; the real protection is that values enter only through fields and the wording table.
+4. No SIN, bank details or pay amounts are found (amounts are allowed only in the pay rate change notice). This scan is a last safety net only; the real protection is that values enter only through fields and the wording table.
 
 **Fields (the agreement field list, plus four for emails):**
 | Field | Source |
@@ -412,4 +412,4 @@ Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_app
 | recipient.first_name (new) | the person's first name as confirmed (application or People) |
 | link.url, link.expires_at (new) | the personal token link made at send; expiry written in full |
 
-**Template list (same layout, new wording only):** HR: application invite (mockup), document request, offer ready to sign, offer expiring reminder, signed confirmation, welcome. Payroll: TD1 request (mockup), direct deposit request, pay statement ready.
+**Template list (same layout, new wording only):** HR: application invite (mockup), document request, offer ready to sign, offer expiring reminder, signed confirmation, welcome. Payroll: TD1 request (mockup), direct deposit request, pay statement ready, pay rate change notice.
