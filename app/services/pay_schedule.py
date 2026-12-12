@@ -123,6 +123,27 @@ def paydays(s: Schedule, first: date, last: date, country: str | None) -> list[d
     return sorted(set(out))
 
 
+def period_start_on_or_after(s: Schedule, day: date) -> date | None:
+    """The first pay-period start on or after ``day``. Weekly and bi-weekly periods are whole Monday-to-Sunday weeks
+    counted from the Monday of the start date; monthly periods are calendar months. Semi-monthly has no defined
+    periods (only paydays), so None: nothing can be checked."""
+    if s.frequency in ("WEEKLY", "BIWEEKLY"):
+        length = 7 if s.frequency == "WEEKLY" else 14
+        begin = _monday(s.start)
+        if day <= begin:
+            return begin
+        return begin + timedelta(days=-(-(day - begin).days // length) * length)
+    if s.frequency == "MONTHLY":
+        return day if day.day == 1 else month_range(day.year, day.month)[1] + timedelta(days=1)
+    return None
+
+
+def starts_a_period(s: Schedule, day: date) -> bool:
+    """True when ``day`` is the first day of a pay period (or periods are not defined for this frequency)."""
+    first = period_start_on_or_after(s, day)
+    return first is None or first == day
+
+
 def month_range(year: int, month: int) -> tuple[date, date]:
     return date(year, month, 1), date(year, month, calendar.monthrange(year, month)[1])
 

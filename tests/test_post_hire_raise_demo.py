@@ -22,7 +22,7 @@ from tests.support.demo_company import demo_company_id
 pytestmark = [pytest.mark.asyncio, pytest.mark.skipif(
     (os.environ.get("TRUCKERP_TEST_TARGET") or "").lower() != "demo", reason="runs on Demo: tools/run_tests.sh")]
 
-RAISE_DATE = date(2027, 4, 15)
+RAISE_DATE = date(2027, 4, 26)  # the first day of a pay period of Daniel's bi-weekly schedule
 
 
 async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.MonkeyPatch):
@@ -83,13 +83,18 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
             assert same_day.status_code == 409 and "signed agreement" in same_day.text, same_day.text[:300]
             assert mails == []
 
+            # a date inside a pay period is refused, and the refusal names the period starts
+            mid_period = await api.patch(path, json={**pay, "effective_from": "2027-04-15"})
+            assert mid_period.status_code == 409 and "April 26, 2027" in mid_period.text, mid_period.text[:300]
+            assert mails == []
+
             # the raise: the admin picks the date; the signed version is closed the day before
             raised = await api.patch(path, json={**pay, "effective_from": str(RAISE_DATE)})
             assert raised.status_code == 200, raised.text[:400]
             assert len(mails) == 1 and mails[0]["to"] == person.email
             body = mails[0]["body"]
             assert body.startswith("Hi Daniel,") and "Previous rate: $0.68 per mile" in body
-            assert "New rate: $0.70 per mile" in body and "Effective date: April 15, 2027" in body
+            assert "New rate: $0.70 per mile" in body and "Effective date: April 26, 2027" in body
 
         async with Session() as db:
             versions = (await db.execute(text(
@@ -102,16 +107,21 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
                 "select context_json->>'email' from audit_events where action = 'compensation_change_notice' and entity_id = :p "
                 "order by id desc limit 1"), {"p": str(ids["person_id"])})).scalar()
             old_version, new_version = versions[-2], versions[-1]
+            new_version_terms = (await db.execute(text("select agreed_terms from compensation_profiles where id = :i"),
+                                                  {"i": new_version["id"]})).scalar()
             payroll_before = await pcs.select_compensation_profile_for_work_date(
-                db, tenant_id=tenant_id, payee_id=ids["payee_id"], work_date=date(2027, 4, 14))
+                db, tenant_id=tenant_id, payee_id=ids["payee_id"], work_date=date(2027, 4, 25))
             payroll_after = await pcs.select_compensation_profile_for_work_date(
                 db, tenant_id=tenant_id, payee_id=ids["payee_id"], work_date=RAISE_DATE)
-        assert old_version["id"] == signed_before["id"] and old_version["effective_to"] == date(2027, 4, 14)
+        assert old_version["id"] == signed_before["id"] and old_version["effective_to"] == date(2027, 4, 25)
         assert float(old_version["cpm_loaded"]) == 0.68 and float(new_version["cpm_loaded"]) == 0.70
         assert new_version["effective_from"] == RAISE_DATE and new_version["effective_to"] is None
         assert unchanged["agreed_terms"] == signed_before["agreed_terms"] and unchanged["terms_snapshot"] == signed_before["terms_snapshot"]
         assert unchanged["applied_profile_id"] == signed_before["id"] and unchanged["status"] == "accepted"
         assert notice == "sent"
+        # the new version's agreed terms carry the new rate; the signed version's are exactly as signed
+        assert float(new_version_terms["rate_per_mile"]) == 0.70 and new_version_terms["payday"] == signed_before["agreed_terms"]["payday"]
+        assert new_version_terms["hold_weeks"] == signed_before["agreed_terms"]["hold_weeks"]
         assert payroll_before.id == old_version["id"] and payroll_after.id == new_version["id"]
     finally:
         fastapi_app.dependency_overrides.clear()

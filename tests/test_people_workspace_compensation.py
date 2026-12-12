@@ -55,6 +55,15 @@ _COMP_PAYLOAD = {
 }
 
 
+async def _company_today(tenant_id: int) -> date:
+    """The company's date (its timezone), the date the service validates effective dates against."""
+    from datetime import datetime
+
+    from app.services.load_numbering import company_timezone_for_tenant
+
+    return datetime.now(await company_timezone_for_tenant(tenant_id)).date()
+
+
 @pytest.fixture(autouse=True)
 def test_bypass_env():
     old = os.environ.get("TEST_BYPASS_AUTH")
@@ -242,7 +251,7 @@ class TestPeopleWorkspaceCompensation:
             # Effective-dated: the 2024 version keeps its rate and closes yesterday; a new version starts today.
             await tenant_session.refresh(prof)
             assert prof.hourly_rate == Decimal("20.0000")
-            today = date.today()
+            today = await _company_today(demo_tenant_id)
             assert prof.effective_to == today - timedelta(days=1)
             versions = (
                 await tenant_session.execute(
@@ -331,7 +340,7 @@ class TestCompensationEffectiveDating:
         )
 
         person_id, driver_id = await self._driver_with_extension(tenant_session, demo_tenant_id)
-        today = date.today()
+        today = await _company_today(demo_tenant_id)
 
         def body(rate: str, start: date | None = None) -> PersonCompensationSetupWrite:
             return PersonCompensationSetupWrite(
@@ -418,7 +427,7 @@ class TestCompensationEffectiveDating:
         try:
             r = await client.patch(
                 f"/api/v1/people/{person_id}/compensation-setup",
-                json={**_COMP_PAYLOAD, "effective_from": (date.today() - timedelta(days=3)).isoformat()},
+                json={**_COMP_PAYLOAD, "effective_from": ((await _company_today(demo_tenant_id)) - timedelta(days=3)).isoformat()},
                 headers=AUTH_HEADERS,
             )
             assert r.status_code == 409, r.text

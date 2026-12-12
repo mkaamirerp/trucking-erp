@@ -45,8 +45,19 @@ async def compensation_storage_available(db: AsyncSession) -> bool:
     )
 
 
-def _utc_today() -> date:
-    return datetime.now(timezone.utc).date()
+class CompensationRefused(ValueError):
+    """A change the person's pay history cannot take; ``detail`` is the sentence shown to the admin (HTTP 409)."""
+
+    def __init__(self, code: str, detail: str):
+        super().__init__(code)
+        self.detail = detail
+
+
+async def _company_today(tenant_id: int) -> date:
+    """Today's date at the company (its timezone), the date effective dates are checked against."""
+    from app.services.load_numbering import company_timezone_for_tenant
+
+    return datetime.now(await company_timezone_for_tenant(tenant_id)).date()
 
 
 def worker_type_for_employment_relationship(employment_relationship_type: str | None) -> WorkerType:
@@ -171,7 +182,7 @@ async def _select_current_profile_for_payee(
     db: AsyncSession, *, tenant_id: int, payee_id: int
 ) -> CompensationProfile | None:
     return await select_compensation_profile_for_work_date(
-        db, tenant_id=tenant_id, payee_id=payee_id, work_date=_utc_today()
+        db, tenant_id=tenant_id, payee_id=payee_id, work_date=await _company_today(tenant_id)
     )
 
 
@@ -182,7 +193,7 @@ async def _next_scheduled_effective_from(
         select(func.min(CompensationProfile.effective_from)).where(
             CompensationProfile.tenant_id == tenant_id,
             CompensationProfile.payee_id == payee_id,
-            CompensationProfile.effective_from > _utc_today(),
+            CompensationProfile.effective_from > await _company_today(tenant_id),
         )
     )
 
@@ -214,6 +225,66 @@ def rate_text(get: Any) -> str:
     if calc == GrossCalcType.PERCENT_REVENUE:
         return f"{(Decimal(str(get('percent_rate'))) * 100).normalize():f}% of the load pay"
     return f"{_money_text(get('flat_amount'))} flat"
+
+
+_RATE_KEYS = ("rate_per_mile", "empty_miles", "empty_rate", "hourly_rate", "salary", "commission_pct", "detention_rate", "stop_pay")
+
+
+def _synced_agreed_terms(agreed: dict | None, values: dict[str, Any]) -> dict | None:
+    """A new version's agreed terms with the pay keys of the new rate. The version it replaces is never touched, and
+    the schedule, deductions and escrow keys Payroll reads are kept as agreed."""
+    if not agreed:
+        return agreed
+    from pydantic import ValidationError
+
+    from app.services.hiring_terms import HiringTerms
+
+    try:
+        terms = HiringTerms(**agreed).model_dump(mode="json")
+    except ValidationError:
+        return agreed  # not hiring-terms shaped: leave it as it is
+    for key in _RATE_KEYS:
+        terms[key] = None
+    calc = GrossCalcType(getattr(values["gross_calc_type"], "value", values["gross_calc_type"]))
+    if calc == GrossCalcType.CPM:
+        empty = values.get("cpm_empty")
+        terms.update(method="mile", rate_per_mile=values["cpm_loaded"], empty_miles="paid" if empty and empty > 0 else "no",
+                     empty_rate=empty if empty and empty > 0 else None, detention_rate=agreed.get("detention_rate"),
+                     stop_pay=agreed.get("stop_pay"))
+    elif calc == GrossCalcType.HOURLY:
+        terms.update(method="hour", hourly_rate=values["hourly_rate"])
+    elif calc == GrossCalcType.SALARY:
+        terms.update(method="salary", salary=values["salary_amount"])
+    elif calc == GrossCalcType.PERCENT_REVENUE:  # stored value is the share paid; the terms hold what the company keeps
+        terms.update(method="comm", commission_pct=((Decimal("100") - Decimal(str(values["percent_rate"])) * 100)).quantize(Decimal("0.01")))
+    else:
+        terms["method"] = None
+    if values.get("currency"):
+        terms["currency"] = values["currency"]
+    terms["frequency"] = getattr(values["settlement_frequency"], "value", values["settlement_frequency"])
+    return HiringTerms(**terms).model_dump(mode="json")
+
+
+def _require_pay_period_start(agreed: dict | None, values: dict[str, Any], start: date) -> None:
+    """Payroll refuses a pay statement whose work falls under two pay versions, so a change must start on the first
+    day of a pay period of this person's schedule (when the schedule is known)."""
+    from types import SimpleNamespace
+
+    from app.services import pay_runs, pay_schedule
+
+    schedule = pay_runs._schedule_of(SimpleNamespace(
+        agreed_terms=agreed, settlement_frequency=values["settlement_frequency"], effective_from=start))
+    if schedule is None or not schedule.complete() or pay_schedule.starts_a_period(schedule, start):
+        return
+    options, day = [], start
+    for _ in range(3):
+        day = pay_schedule.period_start_on_or_after(schedule, day)
+        options.append(f"{day:%B} {day.day}, {day.year}")
+        day += timedelta(days=1)
+    raise CompensationRefused(
+        "compensation_not_on_pay_period_start",
+        "A pay change must start on the first day of a pay period, or Payroll cannot calculate that period. "
+        f"The next period starts are {', '.join(options)}.")
 
 
 async def _version_in_use(db: AsyncSession, tenant_id: int, version: CompensationProfile) -> bool:
@@ -249,7 +320,7 @@ async def _apply_person_compensation_write(
     if gross == GrossCalcType.CPM and cpm_empty is None:
         cpm_empty = payload.cpm_loaded
 
-    today = _utc_today()
+    today = await _company_today(tenant_id)
     start = payload.effective_from or today
     if start < today:
         raise ValueError("compensation_effective_from_in_past")
@@ -296,6 +367,9 @@ async def _apply_person_compensation_write(
 
     if covering is not None and all(getattr(covering, k) == v for k, v in values.items()):
         return None
+    if covering is not None and covering.effective_from != start:
+        _require_pay_period_start(agreed, values, start)
+    values["agreed_terms"] = _synced_agreed_terms(agreed, values)
     previous_rate = rate_text(lambda name: getattr(covering, name)) if covering is not None else None
     new_rate = rate_text(lambda name: values.get(name))
 

@@ -294,6 +294,8 @@ async def patch_person_compensation_setup(
         )
     except ValueError as exc:
         code = str(exc)
+        if getattr(exc, "detail", None):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=exc.detail) from exc
         if code == "payee_not_found":
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payee not found") from exc
         if code in COMPENSATION_CONFLICT_DETAILS:
