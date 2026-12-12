@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import func, or_, select, text
@@ -10,6 +12,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.person_work_details import PersonWorkDetails
 from app.models.enums import GrossCalcType, PayeeType, WorkerType
+from app.models.agreement import CompensationAgreement
+from app.models.pay import PayStatement
 from app.models.payee import CompensationProfile, Payee
 from app.models.person import Person
 from app.models.person_application import PersonApplication
@@ -19,6 +23,7 @@ from app.services.operational_driver_display import operational_driver_payee_dis
 
 COMPENSATION_CONFLICT_DETAILS: dict[str, str] = {
     "compensation_effective_from_in_past": "Compensation changes cannot start before today; earlier pay periods keep their rates.",
+    "compensation_version_in_use": "This pay version is part of a signed agreement or an earlier pay statement and cannot be changed. Choose a later effective date.",
     "compensation_future_version_exists": "A later compensation change is already scheduled; edit that version's date instead.",
     "compensation_storage_unavailable": "Compensation cannot be saved yet: it needs the payroll tables, which are not built.",
     "driver_classification_unknown": "The employment type must be company driver, Driver Inc. or owner-operator before compensation can be saved.",
@@ -182,19 +187,60 @@ async def _next_scheduled_effective_from(
     )
 
 
+@dataclass(frozen=True)
+class CompensationChange:
+    """A pay version that now applies from ``effective_from`` with a different rate; the person is told about it."""
+
+    previous_rate: str
+    new_rate: str
+    effective_from: date
+
+
+def _money_text(value: Any, places: int = 2) -> str:
+    text_value = f"{Decimal(str(value)):,.4f}".rstrip("0")
+    whole, _, cents = text_value.partition(".")
+    return f"${whole}.{cents.ljust(places, '0')}"
+
+
+def rate_text(get: Any) -> str:
+    """The rate as the person reads it ("$0.65 per mile"). ``get(name)`` returns a rate column of one version."""
+    calc = GrossCalcType(get("gross_calc_type").value if hasattr(get("gross_calc_type"), "value") else get("gross_calc_type"))
+    if calc == GrossCalcType.CPM:
+        return f"{_money_text(get('cpm_loaded'))} per mile"
+    if calc == GrossCalcType.HOURLY:
+        return f"{_money_text(get('hourly_rate'))} per hour"
+    if calc == GrossCalcType.SALARY:
+        return f"{_money_text(get('salary_amount'))} per year"
+    if calc == GrossCalcType.PERCENT_REVENUE:
+        return f"{(Decimal(str(get('percent_rate'))) * 100).normalize():f}% of the load pay"
+    return f"{_money_text(get('flat_amount'))} flat"
+
+
+async def _version_in_use(db: AsyncSession, tenant_id: int, version: CompensationProfile) -> bool:
+    """A signed agreement was applied to it, or a pay statement was calculated from it."""
+    signed = await db.scalar(select(CompensationAgreement.id).where(
+        CompensationAgreement.tenant_id == tenant_id, CompensationAgreement.applied_profile_id == version.id).limit(1))
+    if signed is not None:
+        return True
+    return await db.scalar(select(PayStatement.id).where(
+        PayStatement.tenant_id == tenant_id, PayStatement.compensation_profile_id == version.id).limit(1)) is not None
+
+
 async def _apply_person_compensation_write(
     db: AsyncSession,
     *,
     tenant_id: int,
     payee: Payee,
     payload: PersonCompensationSetupWrite,
-) -> None:
-    """Write an effective-dated compensation version for ``payee``.
+) -> CompensationChange | None:
+    """Write an effective-dated compensation version for ``payee``. Returns the rate change to tell the person about,
+    or None when nothing changed or the rate itself did not.
 
     * ``effective_from`` defaults to today; past dates are rejected so history used by earlier
       pay periods is never rewritten.
     * Unchanged values on the covering version: no-op.
-    * Version starting on the same date: corrected in place.
+    * Version starting on the same date: corrected in place, unless a signed agreement or a pay statement uses it
+      (then the change is refused: choose a later date).
     * Otherwise the covering version is closed the day before and a new version starts.
     * A version starting after ``effective_from`` already exists: rejected (no overlap, no reorder).
     """
@@ -249,12 +295,21 @@ async def _apply_person_compensation_write(
     values["agreed_terms"] = agreed
 
     if covering is not None and all(getattr(covering, k) == v for k, v in values.items()):
-        return
+        return None
+    previous_rate = rate_text(lambda name: getattr(covering, name)) if covering is not None else None
+    new_rate = rate_text(lambda name: values.get(name))
+
+    def change() -> CompensationChange | None:
+        return CompensationChange(previous_rate, new_rate, start) if previous_rate and previous_rate != new_rate else None
+
     if covering is not None and covering.effective_from == start:
+        if await _version_in_use(db, tenant_id, covering):
+            raise ValueError("compensation_version_in_use")
+        notice = change()
         for k, v in values.items():
             setattr(covering, k, v)
         await db.flush()
-        return
+        return notice
 
     new_effective_to = None
     if covering is not None:
@@ -271,6 +326,7 @@ async def _apply_person_compensation_write(
         )
     )
     await db.flush()
+    return change()
 
 
 async def get_person_compensation_setup(
@@ -362,7 +418,7 @@ async def apply_people_workspace_compensation_correction(
     tenant_id: int,
     person_id: int,
     payload: PersonCompensationSetupWrite,
-) -> None:
+) -> CompensationChange | None:
     """
     People workspace: correct payee + open compensation profile for any person (any job role).
 
@@ -380,7 +436,49 @@ async def apply_people_workspace_compensation_correction(
         db, tenant_id=tenant_id, person_id=person_id, person=person, worker_type=worker_type
     )
 
-    await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
+    return await _apply_person_compensation_write(db, tenant_id=tenant_id, payee=payee, payload=payload)
+
+
+async def send_rate_change_notice(
+    db: AsyncSession, *, person: Person, change: CompensationChange, actor_user_id: int | None
+) -> None:
+    """After the change is committed: tell the person the new rate and date (owner 2026-12-12). A failed email never
+    undoes the change; the outcome is one audit row, so the admin can see it was or was not sent."""
+    import logging
+
+    from app.services.audit_events import write_audit_event
+    from app.utils.email import send_email
+
+    recipient = (person.email or "").strip()
+    if not recipient:
+        outcome = "no_email_on_file"
+    else:
+        body = "\n".join([
+            f"Hi {(person.first_name or '').strip() or 'there'},",
+            "",
+            "Please be advised that your compensation rate has been updated.",
+            "",
+            f"Previous rate: {change.previous_rate}",
+            f"New rate: {change.new_rate}",
+            f"Effective date: {change.effective_from:%B} {change.effective_from.day}, {change.effective_from.year}",
+            "",
+            "Your new rate will automatically apply to eligible work performed from the effective date.",
+            "",
+            "Thank you.",
+        ])
+        try:
+            await send_email(to=recipient, subject="Your compensation rate has been updated", body=body)
+            outcome = "sent"
+        except Exception as exc:  # recorded below
+            logging.getLogger(__name__).exception("compensation_notice_failed person_id=%s", person.id)
+            outcome = f"failed:{type(exc).__name__}"
+    await write_audit_event(
+        db, tenant_id=int(person.tenant_id), module="people", entity_type="person", entity_id=int(person.id),
+        action="compensation_change_notice", source="api", actor_user_id=actor_user_id,
+        context_json={"email": outcome, "effective_from": change.effective_from.isoformat()},
+        visibility="finance_sensitive", best_effort=True,
+    )
+    await db.commit()
 
 
 _PAY_AMOUNT_AUDIT_FIELDS = frozenset(

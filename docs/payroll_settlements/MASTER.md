@@ -111,6 +111,16 @@ The **final hiring approver** determines compensation terms: in Onboarding for `
 
 ---
 
+
+### Post-hire pay changes: a routine raise (owner 2026-12-12, [instruction](../owner_instructions/2026-12-12-post-hire-raise-simple.md); built, Demo-tested)
+
+- After hiring, pay is changed only in the Person's People compensation profile (`PATCH /people/{id}/compensation-setup`, tenant admin as today). The onboarding application and the signed hiring agreement are permanent records and are never changed.
+- A routine raise needs **no new agreement, no signature and no approval stage**. The admin enters the new rate and picks the **effective date**.
+- The change is a new effective-dated `compensation_profiles` version: the previous version is closed the day before and keeps its rate; versions never overlap; past dates are refused. Payroll uses the version that covers the work date (`pay_calc.agreement_for_work_dates`).
+- **A version that a signed agreement was applied to (`compensation_agreements.applied_profile_id`) or that a pay statement was calculated from is never edited in place**, not even on its own start date: the change is refused with "choose a later effective date". A version that nothing uses, starting the same day, may still be corrected in place.
+- When the rate itself changes, the person gets an email: previous rate, new rate, effective date ("Your new rate will automatically apply to eligible work performed from the effective date."). A failed or impossible email (no address) never undoes the change; the outcome is one audit row, `compensation_change_notice`. The admin who made the change is in the existing People audit row (`people_compensation_patch`).
+- Known limits, not changed: Payroll still refuses to draft one statement whose work falls under two versions ("work crosses pay agreements"), so a raise should start on a pay-period boundary. `agreed_terms` on the new version still carries the hiring-time rate keys; Payroll does not read them (it reads deductions, escrow, schedule and corporation only).
+
 ## 3B. Owner-operator deduction agreement at hiring (owner design, 2026-11-20; **NOT BUILT**)
 
 **Purpose:** In the final-approval setup (Combined: Onboarding Configure; Segmented: People → New hire), show a compact owner-operator deduction agreement beneath employment and compensation. Keep independent concepts separate: application type, occupational role, employment relationship, compensation method/rate, fee responsibility, charge schedule, and actual Payroll/Settlement deduction. This section records owner-requested UI/rules; it does **not** authorize implementation, create deductions, or claim a calculator exists. No automatic rates, payer defaults, or charges.

@@ -52,6 +52,7 @@ from app.schemas.people_directory import (
 )
 from app.services.person_compensation_setup import (
     COMPENSATION_CONFLICT_DETAILS,
+    send_rate_change_notice,
     apply_people_workspace_compensation_correction,
     compensation_setup_audit_diff,
     fuel_option_audit_value,
@@ -288,7 +289,7 @@ async def patch_person_compensation_setup(
 
     before = await read_person_compensation_setup(db, tenant_id=tenant_id, person_id=person_id)
     try:
-        await apply_people_workspace_compensation_correction(
+        rate_change = await apply_people_workspace_compensation_correction(
             db, tenant_id=tenant_id, person_id=person_id, payload=body
         )
     except ValueError as exc:
@@ -312,6 +313,8 @@ async def patch_person_compensation_setup(
         request=request,
         action="people_compensation_patch",
     )
+    if rate_change is not None:
+        await send_rate_change_notice(db, person=person, change=rate_change, actor_user_id=current_user.member_id)
     await db.refresh(person)
     detail = await build_people_detail_out(db, tenant_id=tenant_id, person=person)
     return PeoplePatchResultOut(person=detail, linked_operational_driver_ids=[])
