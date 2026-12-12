@@ -380,13 +380,36 @@ Final rules:
 
 Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_application_invite.html); Payroll TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Each mockup is the spec for its email: keep the layout and wording. Yellow, blue and green marks show where each value comes from. The rules below are the one source for every HR and Payroll email; Payroll MASTER §3I points here.
 
-**Shared layout (every HR and Payroll email):**
-- **From:** "company legal name – department" (e.g. "11036696 Canada Inc. – HR") and the department mailbox from the existing company mailboxes (`app/services/tenant_email.py`). Replies go to that mailbox.
-- **Header:** company name (logo later) and department. **Body:** short, with one button. **Signature:** the logged-in sender's name and job title, plus the company phone and email. **Footer:** legal name and address, and why the person got the email.
+**How it is built:**
+- **One locked layout in code:** header (company name, logo later, department), signature, footer, and the button design (one button, at least 44px tall). Users can't change it.
+- **Each email type stores only its editable parts:** subject, wording and button label. The editor allows bold and paragraphs only, plus field chips. Users can't type links; the button link always comes from the system.
+- **Plain text is generated automatically** from the same resolved values, with the button written as "Label: link". Every email is sent as HTML plus plain text.
+- **One engine with the agreements:** the same template engine, field list and wording table (agreement draft field map). No raw codes, no blanks, dates written in full, phone as +1 647 241 9696.
+
+**Who it comes from:**
+- **From:** "company legal name – department" (e.g. "11036696 Canada Inc. – HR"). **From and Reply-to** are both the department mailbox from the existing company mailboxes (`app/services/tenant_email.py`).
+- **Signature:** the logged-in sender's name and job title, plus the company phone and department mailbox.
+- **Footer:** legal name and address, and why the person got the email.
+
+**Security:**
 - Every link is a personal token link (hash-only tokens), and the email says when it expires and not to forward it.
 - **Never in any email:** SIN, bank details or pay amounts. Only a secure link.
-- Always sent as HTML plus a plain-text version.
-- Same wording rules as the agreements: no raw codes, no blanks, dates written in full, phone as +1 647 241 9696.
-- Templates are editable with field chips, in the same template editor as the agreements.
+
+**Before sending (automatic; Send is blocked if any check fails):**
+1. Every field has a value. An empty value stops the send and names what's missing, e.g. "No Payroll mailbox is set. Add it in Settings → Company email, then send again."
+2. The department mailbox is set (From and Reply-to).
+3. The button link was made by the system, and the expiry date is shown.
+4. No SIN, bank details or pay amounts are found. This scan is a last safety net only; the real protection is that values enter only through fields and the wording table.
+
+**Fields (the agreement field list, plus four for emails):**
+| Field | Source |
+|---|---|
+| company.legal_name, company.address, company.phone | company_profile (same as the agreement) |
+| signer.name, signer.title | the logged-in user who sends (same as the agreement) |
+| role.title | the application role through the wording table (DISPATCHER → Dispatcher) |
+| department.name (new) | wording for the mailbox purpose: HR → Human Resources, Payroll → Payroll |
+| department.mailbox (new) | the company mailbox for that purpose (tenant_email) |
+| recipient.first_name (new) | the person's first name as confirmed (application or People) |
+| link.url, link.expires_at (new) | the personal token link made at send; expiry written in full |
 
 **Template list (same layout, new wording only):** HR: application invite (mockup), document request, offer ready to sign, offer expiring reminder, signed confirmation, welcome. Payroll: TD1 request (mockup), direct deposit request, pay statement ready.
