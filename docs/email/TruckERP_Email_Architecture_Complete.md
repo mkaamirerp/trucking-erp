@@ -4187,3 +4187,31 @@ Requirements (owner's words condensed; the verbatim text is in the source file):
 7. Existing RBAC applies.
 
 Effect on earlier decisions: extends Q7 (visible, actionable failure) and Q18 (resend failed only); does not change Q8 (Sent means provider accepted) or O-1 (settlement PDF is read from Payroll by reference).
+
+---
+
+## 55. Independent review revision and O-8 revised (2026-12-12, appended; §54 is kept as first written)
+
+**Status:** the owner reviewed the completion report. O-1 to O-7 remain approved. **The physical database design and implementation plan are not yet approved.** Source: `docs/owner_instructions/2026-12-12-email-independent-review-revision-o8.md` (verbatim). Revised design: `docs/email/IMPLEMENTATION_PLAN_A-F.md` revision 2. Documentation and read-only investigation only.
+
+**O-8 revised (supersedes the wording of §54 where they differ).** The Payroll dashboard shows a persistent "Email Delivery — Action Required" list of unresolved **failed, uncertain, blocked and required-but-unsent** correspondence. It survives logout, payroll-period closure and employee absence. An authorized employee opens the original settlement, reviews the failure, obtains the current recipient address from People and resends the original PDF without recalculating or reopening payroll. A successful resend resolves the item and keeps the complete original history. The unified email service is the only source; there is no Payroll email tracking database. The capability is built for reuse by other departments. It is a mandatory acceptance criterion.
+
+**Review corrections required of the design:** (1) separate active and candidate configurations; a failed candidate never disables a working one; (2) OAuth rotation concurrency and recovery between provider, SSM and database; (3) durable worker, claiming, leases, throttling, crash recovery and bounded retries; (4) complete send-request state machine with immutable and mutable fields; (5) resend linkage to the failed original and dashboard resolution without erasing history; (6) tenant, recipient, employee and attachment ownership checks before dispatch; (7) template version selection, publication and rollback; (8) no platform-sender fallback in any rollback; (9) provider acceptance is not delivery, with the bounce-detection limits explained; (10) N-1 and N-2 checked against the repository; (11) N-3 is accepted under O-1 and is not reopened.
+
+**Repository findings (read-only).** N-1: People keeps one `email` column with no history table; changes through the People patch route write a required audit row with before and after values, actor and time. N-2: all personal links are hash-only and cannot be redisplayed; the invitation, licence-capture and document-request issuers return a link, the agreement issuer returns none, and no TD1 request flow exists. Details and recommendations: plan section 0.4.
+
+---
+
+## 56. Owner approvals N-4 to N-8 (2026-12-12, appended; all earlier content preserved)
+
+**Status:** owner-approved. Source: `docs/owner_instructions/2026-12-12-email-n4-n8-owner-approvals.md` (verbatim). The physical database design and implementation plan (`docs/email/IMPLEMENTATION_PLAN_A-F.md`, revision 3) remain subject to independent review and final owner approval. No runtime, migration, AWS, deployment or retirement is authorized.
+
+| # | Decision | Effect |
+|---|---|---|
+| N-4 | **Email remains mandatory.** Owner: "this for if email is not sent if driver picks up a copy email stil needs to go out for the record who says we handed it sometime they print and put it in the driver box along with paycheck". | Printing, handing over or leaving a statement in the driver's box does not satisfy the email requirement. Outstanding payroll correspondence stays actionable until a send is accepted. No manual dismissal; the proposed manual-resolution table is **not** built. Refines Q13 and O-8. |
+| N-5 | **Departments own their correspondence.** Owner: "yes if HR makes changes he is the one sendin an email payroll send from payroll dispatch from disptch". | Each department decides which communications are required, starts the send and resolves failures. "Required" and "manual versus automatic" (Q14) are separate. The Email Service executes and owns no departmental workflow. |
+| N-6 | **Report Not Delivered** in the sending history. | Records reason, reporter and time; returns the item to the owning department's Action Required list; keeps the original provider-acceptance record; resend uses the current address from the authoritative record; a successful resend resolves the item. Shared across departments. No incoming synchronization. Resolves the Q5 bounce-detection limit by a person-reported path. |
+| N-7 | **Seven-year minimum retention** for payroll-related records and their correspondence history, longer where law requires. | The existing audit trail is append-only and never pruned (checked read-only, plan 0.6), so it meets the period in the live database; backups, tenant deletion and legal hold are open technical concerns. Audit history is reused; no duplicate contact-history storage. Refines Q9 and O-5. |
+| N-8 | **Separate email worker container**, same codebase and database. | Owns the queue, leases, throttling, permitted retries and crash recovery. The API stays responsive. No Redis, no second database, no new codebase. Designed for more worker replicas later. Settles the open worker question. |
+
+Effect on earlier items: §54 and §55 stand; O-8 now excludes any manual closing. §52's reconciliation is unchanged.

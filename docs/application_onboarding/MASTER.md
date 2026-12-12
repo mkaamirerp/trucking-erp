@@ -402,6 +402,8 @@ Mockups: HR application invite [`email_hr_application_invite.html`](email_hr_app
 3. The button link was made by the system, and the expiry date is shown.
 4. No SIN, bank details or pay amounts are found in the email text (amounts are allowed only in the pay rate change notice; the settlement PDF attachment is the other exception). This scan is a last safety net only; the real protection is that values enter only through fields and the wording table.
 
+**Ownership (owner N-5, 2026-12-12):** HR owns HR correspondence: HR decides which of its emails are required, the HR employee who makes the change is the sender, and HR resolves failures in its own Email Delivery — Action Required list. Required and manual/automatic sending are separate settings. The unified Email Service executes and owns no HR workflow. Email stays mandatory for required correspondence (N-4); a failed or reported-not-delivered email is resent to the current People address (N-6).
+
 **Fields (the agreement field list, plus four for emails):**
 | Field | Source |
 |---|---|

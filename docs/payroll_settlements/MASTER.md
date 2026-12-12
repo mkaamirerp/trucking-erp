@@ -331,17 +331,18 @@ Pay frequency and hold are set by the final hiring approver in compensation setu
 
 Mockup: TD1 request [`../payroll/email_payroll_td1_request.html`](../payroll/email_payroll_td1_request.html). Layout, safety and wording rules for every HR and Payroll email are in [Onboarding MASTER §8](../application_onboarding/MASTER.md) (one source; not repeated here). Payroll emails: TD1 request, direct deposit request, pay statement ready, pay rate change notice. They are sent from the company mailbox resolved for Payroll (the Payroll override if set, otherwise the master), with the From name "Employee Name | Company Name" (company name only if automated). No SIN, bank details or pay amounts in any email body. Exceptions (owner 2026-12-12): the pay rate change notice shows the previous rate, new rate and effective date (see §3A); and **the settlement statement is sent as a PDF attachment, not link-only (owner O-1)**: each employee receives only their own settlement, Payroll owns the original PDF and the email service stores no copy. TD1, SIN and banking requests stay secure-link only. If no verified mailbox exists, payroll work continues and a secure link can be copied for manual sharing (O-3).
 
-## 3J. Payroll email delivery monitoring and recovery (owner O-8, 2026-12-12: **mandatory acceptance criterion**; NOT BUILT)
-
-Full design: `docs/email/IMPLEMENTATION_PLAN_A-F.md` (phase 14) and `docs/email/TruckERP_Email_Architecture_Complete.md` §54.
-
-- The Payroll dashboard shows an **actionable list** of failed, uncertain and unsent required email communications (for example, settlement statements, TD1 requests, pay rate change notices).
-- An unresolved item stays visible **across sessions and payroll periods** until an authorized employee resolves it.
-- From the item the employee can: open the original business document; read the delivery failure reason; see the **current** recipient email taken from People; and **manually resend the original document without recalculating or reopening payroll**.
-- A successful resend removes the item from the list. Every earlier sending record and attempt is kept.
-- An **uncertain** outcome never triggers an automatic resend; a person decides.
-- The **unified Email Service is the only source of delivery status.** Payroll has no email tracking table of its own and no copy of any document (Payroll owns the original PDF).
-- Existing RBAC applies to seeing the list and to resending.
+**Email Delivery — Action Required (owner O-8, revised 2026-12-12; mandatory acceptance criterion; NOT BUILT).** Design: `docs/email/IMPLEMENTATION_PLAN_A-F.md` (A.4, A.8, phase 14, tests E.11) and `docs/email/TruckERP_Email_Architecture_Complete.md` §54–§55.
+- The Payroll dashboard has a persistent list titled "Email Delivery — Action Required" with every unresolved **failed, uncertain, blocked and required-but-unsent** payroll email (settlement statements, and the other emails the owner names as required).
+- The list survives logout, payroll-period closure and employee absence: it is not tied to a session, a period or a person. Any authorized employee can resolve an item.
+- From an item the employee can: open the original settlement; read the failure reason; see the **current** recipient address from People; and **resend the original PDF without recalculating or reopening payroll**.
+- A successful resend resolves the item and removes it from the list. The complete original history (the first request, its recipient and every attempt) is kept unchanged; the resend is recorded as its own linked record.
+- An uncertain outcome is never resent automatically.
+- **Email stays mandatory (owner N-4, 2026-12-12).** Printing a statement, handing it over, or putting it in the driver's box with the paycheque does **not** satisfy the email requirement: the email still goes out for the record. An item stays actionable until a send is accepted. There is no manual dismissal and no "handled by hand" action.
+- **Report Not Delivered (owner N-6).** In the sending history an authorised employee can report that an accepted email did not arrive (reason, reporter and time recorded). The item returns to the Action Required list, the original provider-acceptance record is kept, and Resend uses the **current** address from People. A successful resend resolves the item.
+- **Payroll owns its correspondence (owner N-5).** Payroll decides which of its communications are required, who sends and when, and fixes failures. Required versus manual/automatic sending are separate settings. The unified Email Service only executes and records; it owns no payroll workflow. Payroll mail is sent from the Payroll mailbox (override, else master) with the acting employee as the visible sender.
+- **Retention (owner N-7).** Payroll records and their email history are kept at least seven years, longer where the law requires. Contact-address history reuses the append-only `audit_events` trail; no second history table.
+- **Source of status is the unified Email Service only.** Payroll has no email tracking table and no copy of the PDF (Payroll owns it).
+- Existing RBAC applies. The same list and component are built for reuse by HR, Dispatch, Accounting and other departments.
 
 ## 4. Code today (checked 2026-10-24, models re-checked 2026-11-16)
 

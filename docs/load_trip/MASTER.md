@@ -1983,3 +1983,7 @@ Deleted Load/Trip authority/detail MDs (content reconciled into this master):
 
 **Retained non-master docs (not Load/Trip architecture authority):** parser/AI design (`TruckERP_Load_Rate_Confirmation_*`, `load_parser/*`, Load Lab baselines), email intake filtering, fuel/toll/payroll module docs that are not Load/Trip lifecycle masters, general blueprint pages (must defer here for Load/Trip).
 
+## Email ownership (owner N-5, 2026-12-12)
+
+Dispatch owns its correspondence: it decides which of its communications are required, starts the send and fixes failures, and its Email Delivery — Action Required list shows only its own items. The email is sent from Dispatch's resolved company mailbox (the department's own override if set, otherwise the master) with the acting employee as the visible sender. The unified Email Service executes and records delivery; it owns no Dispatch workflow. Email stays mandatory for required correspondence (N-4: handing over or printing a document does not replace it). Design: `docs/email/IMPLEMENTATION_PLAN_A-F.md` (A.8). NOT BUILT.
+

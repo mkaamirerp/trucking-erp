@@ -23,6 +23,17 @@ These four files are uncommitted in the working tree and must stay untouched unt
 - [ ] `apps/web/src/components/PersonMailboxAccessPanel.tsx`: retire and remove the separate mailbox permission interface.
 - [ ] `apps/web/src/pages/AdminCompanyEmailPage.test.tsx`: keep the useful tests and adapt them to the approved architecture.
 
+## Email consolidation: build work, blocked until the owner approves the physical design (2026-12-12)
+
+Design and phases: `docs/email/IMPLEMENTATION_PLAN_A-F.md`. Nothing below starts without separate owner approval.
+
+- [ ] Each department lists its required emails and registers them (owner N-5): Payroll, HR, Dispatch, Accounting.
+- [ ] Separate email worker container from the existing image (owner N-8): compose service, health check, resource limits, replica count.
+- [ ] Copy-link action for the five link types (owner O-3); the agreement issuer returns no link today; no TD1 request flow exists yet; the invitation and document-request issuers also send the email in the same call.
+- [ ] People `person_email_history` read function over `audit_events` (owner N-7: no new history table).
+- [ ] Check backup retention, tenant offboarding and who can read People audit rows against the seven-year retention rule (owner N-7).
+- [ ] Email Delivery — Action Required panel, Report Not Delivered action and acceptance tests E.11 / E.12 (owner O-8, N-6).
+
 # 🔴🔴 REVISIT — TOLLS (owner 2026-12-05) 🔴🔴
 
 > **Parked during Scenario 01; must be revisited.** Findings from the code on `foundation/scenario-01` (2026-12-05):
