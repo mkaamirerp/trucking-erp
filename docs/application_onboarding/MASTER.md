@@ -76,6 +76,9 @@ Ask truck only or truck and trailer; no trailer requirement for truck only. Use 
 
 ---
 
+### One application, one role config (owner 2026-12-12, [instruction](../owner_instructions/2026-12-12-dispatcher-application-role-config.md))
+There is ONE applicant application (4 steps) and ONE config of how it differs per application role: `APPLICATION_ROLE_FIELDS` in `app/constants/application_role_fields.py`. The invite's application type picks the config; the server sends the resolved config with the application (`role_config`) to the applicant page and to the admin review page, and validates with the same config, so **a hidden field is never required** (types without a SIN field, e.g. HR, no longer demand a SIN). DRIVER and OWNER_OPERATOR have the unchanged driver config. DISPATCHER (Canada / Ontario only): step 1 "Driver's licence or photo ID" with the "I don't have a driver's licence" photo-ID path (Ontario Photo Card, Other provincial photo card, Passport, Permanent resident card, Health card with photo (Quebec); front and back, no back for a passport), licence Class/Restrictions/Conditions/Height not required; step 2 without Driving Experience, Company Information, Your Truck, Trailer and pay choice (always company payroll) and with "Dispatch experience"; step 3 without Equipment Operated and FMCSA; step 4 without DOT medical, MVR, drug and alcohol, PSP and certificates, with an optional Résumé. Adding a role = adding an entry there, not a page.
+
 ### Owner rules 2026-12-03 (hiring edge cases)
 - **Invites are sent by email only.** No phone/SMS invites (cost and spam). Phone may be collected as a contact field, never as the way to invite or to identify a duplicate.
 - **Employee ID gaps are acceptable only when approval fails at the final save**, never because of a validation failure.

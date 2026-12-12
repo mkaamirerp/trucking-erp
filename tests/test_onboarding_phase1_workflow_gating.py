@@ -32,7 +32,8 @@ REQUIRES_DB = not os.environ.get("DATABASE_URL")
 
 
 def test_sanitize_intake_non_driver_strips_driver_only_keys() -> None:
-    app = SimpleNamespace(application_type="DISPATCHER")
+    # HR still uses the minimal form (DISPATCHER now uses the full application, owner 2026-12-12).
+    app = SimpleNamespace(application_type="HR")
     assert not _is_driver_workflow_application(app)
     out = _sanitize_intake_for_workflow(
         app,
@@ -189,8 +190,8 @@ class TestOnboardingPhase1ApplicantGating:
         _app_id, token = await _make_tokenized_application(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
-            application_type="DISPATCHER",
-            requested_role_code="DISPATCHER",
+            application_type="HR",
+            requested_role_code="HR",
             email=f"nd.{suffix}@phase1-test.invalid",
         )
         files = {"file": ("x.jpg", b"\xff\xd8\xff", "image/jpeg")}

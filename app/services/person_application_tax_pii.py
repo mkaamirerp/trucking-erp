@@ -78,7 +78,13 @@ def freeze_intake_submitted_snapshot(app: PersonApplication) -> None:
 
 
 def assert_application_has_stored_tax_for_submit(app: PersonApplication) -> None:
-    """Require encrypted tax on the application row before SUBMITTED."""
+    """Require encrypted tax on the application row before SUBMITTED, when the role's config asks for it.
+
+    A role whose application has no SIN field (hidden field) never demands one (owner 2026-12-12)."""
+    from app.constants.application_role_fields import tax_id_required
+
+    if not tax_id_required(getattr(app, "application_type", None)):
+        return
     if application_has_encrypted_tax(app):
         return
     raise ValueError(

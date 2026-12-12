@@ -13,6 +13,7 @@ from pydantic import BaseModel, field_validator
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.constants.application_role_fields import uses_full_application
 from app.constants.person_application_workflow import WORKFLOW_LANE_PROCESSING
 from app.core.database import get_db
 from app.deps.admin import is_tenant_admin
@@ -395,7 +396,7 @@ async def create_invite_link(
         requested_role_code = "DRIVER"  # owner 2026-12-07: Owner-Operator track requests the DRIVER role
 
     invite_intake: dict[str, object] = {
-        "step": "dl_upload" if application_type in DRIVING_APPLICATION_TYPES else "common",
+        "step": "dl_upload" if uses_full_application(application_type) else "common",
         "form_country_default": tenant_country,
         "form_region_default": tenant_region,
     }

@@ -14,6 +14,7 @@ import {
   type PersonApplication,
 } from "../api";
 import DLUploadStep from "../components/DLUploadStep";
+import { documentSlots, isHidden, licenceClassRequired, roleLabel, taxIdRequired } from "../core/applicationRoleConfig";
 import DlParserWarnings from "../components/DlParserWarnings";
 import PersonPhoneNumbersEditor from "../components/PersonPhoneNumbersEditor";
 import {
@@ -71,6 +72,8 @@ const EMPTY_FORM = {
   equipment_truck_year: "", equipment_truck_make: "", equipment_truck_model: "", equipment_truck_odometer: "", equipment_truck_odometer_unit: "",
   equipment_supplies_trailer: "", equipment_trailer_year: "", equipment_trailer_make: "", equipment_trailer_model: "", emergency_contact_name: "",
   emergency_contact_relationship: "", emergency_contact_phone: "",
+  no_drivers_licence: "", photo_id_type: "", photo_id_issued_by: "", photo_id_number: "", photo_id_expiry: "",
+  dispatch_years_experience: "", dispatch_systems_used: "",
 };
 
 const US_STATES: Record<string, string> = {
@@ -428,6 +431,22 @@ export default function OnboardingApplicantPage() {
   const [eqBusy, setEqBusy] = useState<string | null>(null);
   const [eqNote, setEqNote] = useState<Record<string, string>>({});
   const isOO = app?.application_type === "OWNER_OPERATOR";
+  // The role config (server: APPLICATION_ROLE_FIELDS) decides what this application type is asked. No config = DRIVER.
+  const rc = app?.role_config ?? null;
+  const noLicence = !!rc?.no_licence_option && form.no_drivers_licence === "yes";
+  const photoIdIsPassport = form.photo_id_type === "passport";
+  // A role limited to one country (DISPATCHER: Canada) is not asked for it: the country is set from the config.
+  const onlyLicenceCountry = rc && rc.licence_countries.length === 1 ? rc.licence_countries[0] : "";
+  const onlyAddressCountry = rc && rc.address_countries.length === 1 ? rc.address_countries[0] : "";
+  useEffect(() => {
+    if (!onlyLicenceCountry && !onlyAddressCountry) return;
+    setForm((f) => {
+      const next = { ...f };
+      if (onlyLicenceCountry && f.license_issuing_country !== onlyLicenceCountry) next.license_issuing_country = onlyLicenceCountry;
+      if (onlyAddressCountry && f.address_country !== onlyAddressCountry) next.address_country = onlyAddressCountry;
+      return next;
+    });
+  }, [onlyLicenceCountry, onlyAddressCountry, form.license_issuing_country, form.address_country]);
   const [agree1, setAgree1] = useState(false);
   const [agree2, setAgree2] = useState(false);
   const [agree3, setAgree3] = useState(false);
@@ -764,29 +783,54 @@ export default function OnboardingApplicantPage() {
     }
   }
 
+  function photoIdDocUploaded(slot: "photo_id_front" | "photo_id_back"): boolean {
+    return !!docUploaded[slot] || !!(((app?.intake_payload as any)?.documents || {})[slot]);
+  }
+
   function canProceedStep0(): boolean {
+    if (noLicence) {
+      const t = (s: string) => (s || "").trim();
+      return (
+        t(form.photo_id_type).length > 0 &&
+        t(form.photo_id_issued_by).length > 0 &&
+        t(form.photo_id_number).length > 0 &&
+        t(form.photo_id_expiry).length > 0 &&
+        photoIdDocUploaded("photo_id_front") &&
+        (photoIdIsPassport || photoIdDocUploaded("photo_id_back"))
+      );
+    }
     const hasFront = dlSideConfirmed(intake, "CDL_FRONT");
     const hasBack = dlSideConfirmed(intake, "CDL_BACK");
     const hasLicenseNumber = (form.driver_license_number || "").trim().length > 0;
     const hasRegion = (form.license_region || "").trim().length > 0;
     const hasExpiry = (form.license_expiry || "").trim().length > 0;
-    const hasClass = (form.cdl_class || "").trim().length > 0;
+    const hasClass = !licenceClassRequired(rc) || (form.cdl_class || "").trim().length > 0;
     const allFieldsFilled = hasLicenseNumber && hasRegion && hasExpiry && hasClass;
     return hasFront && hasBack && allFieldsFilled;
   }
 
   function step0ValidationMessage(): string {
     const missing: string[] = [];
+    if (noLicence) {
+      if (!(form.photo_id_type || "").trim()) missing.push("Type of photo ID");
+      if (!(form.photo_id_issued_by || "").trim()) missing.push("Issued by");
+      if (!(form.photo_id_number || "").trim()) missing.push("ID number");
+      if (!(form.photo_id_expiry || "").trim()) missing.push("Expiry date");
+      if (!photoIdDocUploaded("photo_id_front")) missing.push("front of the photo ID");
+      if (!photoIdIsPassport && !photoIdDocUploaded("photo_id_back")) missing.push("back of the photo ID");
+      return `Please complete the photo ID details and upload it before continuing. Missing: ${missing.join(", ")}.`;
+    }
     if (!dlSideConfirmed(intake, "CDL_FRONT")) missing.push("front of driver license (Use This Photo)");
     if (!dlSideConfirmed(intake, "CDL_BACK")) missing.push("back of driver license (Use This Photo)");
     if (!(form.driver_license_number || "").trim()) missing.push("License Number");
     if (!(form.license_region || "").trim()) missing.push("State/Province Issued");
     if (!(form.license_expiry || "").trim()) missing.push("Expiry Date");
-    if (!(form.cdl_class || "").trim()) missing.push("CDL Class");
+    if (licenceClassRequired(rc) && !(form.cdl_class || "").trim()) missing.push("CDL Class");
     return `Please upload both sides of your driver license and complete all license detail fields before continuing. Missing: ${missing.join(", ")}.`;
   }
 
   function taxIdSatisfied(): boolean {
+    if (!taxIdRequired(rc)) return true;
     if (taxIdOnFile) return true;
     return (form.ssn || "").replace(/\D/g, "").length === 9;
   }
@@ -939,7 +983,7 @@ export default function OnboardingApplicantPage() {
       );
     }
     if (!(form.address_country || "").trim()) missing.push("Country");
-    if (!taxIdSatisfied()) missing.push("SSN or SIN (9 digits)");
+    if (!taxIdSatisfied()) missing.push(rc?.labels?.tax_id_label ? `${rc.labels.tax_id_label} (9 digits)` : "SSN or SIN (9 digits)");
     const oo = ooMissing();
     if (oo) missing.push(oo);
     return `Please complete all required personal information fields before continuing. Missing: ${missing.join(", ")}.`;
@@ -1102,7 +1146,8 @@ export default function OnboardingApplicantPage() {
     );
   }
 
-  const isDriver = isOO || (app?.application_type || "DRIVER") === "DRIVER";
+  // Which form: the role config says (full = the 4-step application). Without it, as before: DRIVER and OWNER_OPERATOR.
+  const isDriver = rc ? rc.form === "full" : isOO || (app?.application_type || "DRIVER") === "DRIVER";
   const appTitle = isDriver ? "Driver Onboarding" : `${app?.application_type || "Application"} Application`;
 
   if (error && !app) return (
@@ -1276,7 +1321,7 @@ export default function OnboardingApplicantPage() {
     <div className="min-h-screen bg-gray-900 bg-[linear-gradient(rgba(255,255,255,.02)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.02)_1px,transparent_1px)] bg-[size:24px_24px] p-4 sm:p-8">
       <div className="mx-auto max-w-3xl">
         <div className="mb-8">
-          <h1 className="text-3xl font-black uppercase tracking-widest text-white">Driver <span className="text-orange-400">Onboarding</span></h1>
+          <h1 className="text-3xl font-black uppercase tracking-widest text-white">{rc?.labels?.page_title ? <>{rc.labels.page_title.split(" ")[0]} <span className="text-orange-400">{rc.labels.page_title.split(" ").slice(1).join(" ")}</span></> : <>Driver <span className="text-orange-400">Onboarding</span></>}</h1>
           <p className="text-gray-500 text-sm mt-1">
             {resumeDocsOnly ? "Upload requested documents and resubmit" : "Complete all steps to submit your application"}
           </p>
@@ -1296,7 +1341,26 @@ export default function OnboardingApplicantPage() {
         {/* ── STEP 1: LICENSE UPLOAD ── */}
         {!resumeDocsOnly && step === 0 && (
           <div className="space-y-6">
+            {rc?.no_licence_option && (
+              <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-4">
+                <div className="flex items-center gap-2">
+                  <div className="w-1 h-5 shrink-0 bg-orange-500 rounded" />
+                  <h2 className="text-xl font-black text-white uppercase tracking-wide">{roleLabel(rc, "step1_title", "Driver's licence or photo ID")}</h2>
+                </div>
+                <p className="text-sm text-gray-400">{roleLabel(rc, "step1_help", "")}</p>
+                <label className="flex items-center gap-3 cursor-pointer text-sm text-gray-200">
+                  <input type="checkbox" aria-label="I don't have a driver's licence" className="h-4 w-4 accent-orange-500"
+                    checked={noLicence}
+                    onChange={e => setF("no_drivers_licence", e.target.checked ? "yes" : "no")} />
+                  I don&apos;t have a driver&apos;s licence
+                </label>
+              </div>
+            )}
+            {!noLicence && (<>
             <DLUploadStep
+              title={rc?.no_licence_option ? roleLabel(rc, "step1_title", "") : undefined}
+              hideHeading={!!rc?.no_licence_option}
+              description={rc?.no_licence_option ? "Upload clear photos of both sides of your current, valid driver's licence. You can upload from this computer or use your phone." : undefined}
               frontPreviewUrl={previewUrl.CDL_FRONT}
               backPreviewUrl={previewUrl.CDL_BACK}
               frontState={dlState.CDL_FRONT}
@@ -1323,9 +1387,9 @@ export default function OnboardingApplicantPage() {
                   <Field label="Licence Issuing Country">
                     <select className={`${sel} ${dlReviewAccent(sources.license_issuing_country, edited.license_issuing_country, licenceCountry)}`} value={licenceCountry}
                       onChange={e => setLicenceCountry(e.target.value)}>
-                      <option value="">Select Country</option>
-                      <option value="US">🇺🇸 United States</option>
-                      <option value="CA">🇨🇦 Canada</option>
+                      {rc && rc.licence_countries.length > 0 ? null : <option value="">Select Country</option>}
+                      {(!rc || rc.licence_countries.length === 0 || rc.licence_countries.includes("US")) && <option value="US">🇺🇸 United States</option>}
+                      {(!rc || rc.licence_countries.length === 0 || rc.licence_countries.includes("CA")) && <option value="CA">🇨🇦 Canada</option>}
                     </select>
                   </Field>
                 </div>
@@ -1370,7 +1434,7 @@ export default function OnboardingApplicantPage() {
                 </Field>
 
                 {/* Class — free text, prepopulated from extraction, applicant can correct */}
-                <Field label={licenceCountry === "CA" ? "Licence Class (e.g. A, AC)" : "CDL Class (e.g. A, B, C)"}>
+                <Field label={(licenceCountry === "CA" ? "Licence Class (e.g. A, AC)" : "CDL Class (e.g. A, B, C)") + (licenceClassRequired(rc) ? "" : " (optional)")}>
                   <input className={`${inp} ${dlReviewAccent(sources.license_class, edited.license_class, form.cdl_class)} ${showValidationStep0 && !(form.cdl_class || "").trim() ? inpErr : ""}`} value={form.cdl_class}
                     onChange={e => setF("cdl_class", e.target.value)}
                     placeholder={licenceCountry === "CA" ? "e.g. A, AC, G" : "e.g. A, B, C"} />
@@ -1402,8 +1466,37 @@ export default function OnboardingApplicantPage() {
               </div>
             </div>
 
+            </>)}
+
+            {noLicence && (
+              <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-6 mt-4">
+                <SectionTitle>Photo ID</SectionTitle>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="col-span-2">
+                    <Field label="Type of photo ID *">
+                      <select className={`${sel} ${showValidationStep0 && !(form.photo_id_type || "").trim() ? inpErr : ""}`} aria-label="Type of photo ID" value={form.photo_id_type} onChange={e => setF("photo_id_type", e.target.value)}>
+                        <option value="">Select</option>
+                        {(rc?.photo_id_types ?? []).map(t => <option key={t.value} value={t.value}>{t.label}</option>)}
+                      </select>
+                    </Field>
+                  </div>
+                  <Field label="Issued by (province or country) *">
+                    <input className={`${inp} ${showValidationStep0 && !(form.photo_id_issued_by || "").trim() ? inpErr : ""}`} aria-label="Issued by" value={form.photo_id_issued_by} onChange={e => setF("photo_id_issued_by", e.target.value)} placeholder="e.g. Ontario" />
+                  </Field>
+                  <Field label="ID number *">
+                    <input className={`${inp} ${showValidationStep0 && !(form.photo_id_number || "").trim() ? inpErr : ""}`} aria-label="ID number" value={form.photo_id_number} onChange={e => setF("photo_id_number", e.target.value)} />
+                  </Field>
+                  <Field label="Expiry date *">
+                    <TypedDateInput className={`${inp} ${showValidationStep0 && !(form.photo_id_expiry || "").trim() ? inpErr : ""}`} value={form.photo_id_expiry} onChange={value => setF("photo_id_expiry", value)} />
+                  </Field>
+                </div>
+                {renderDocUpload("Front of photo ID *", "photo_id_front")}
+                {renderDocUpload(photoIdIsPassport ? "Back of photo ID (not needed for a passport)" : "Back of photo ID *", "photo_id_back")}
+              </div>
+            )}
+
             <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-6 mt-4">
-              <SectionTitle>Applicant Details From DL</SectionTitle>
+              <SectionTitle>{roleLabel(rc, "dl_details_heading", "Applicant Details From DL")}</SectionTitle>
               <div className="grid grid-cols-2 gap-4">
                 <Field label="First Name">
                   <input className={`${inp} ${dlReviewAccent(sources.first_name, edited.first_name, form.first_name)}`} value={form.first_name} onChange={e => setF("first_name", e.target.value)} placeholder="First Name" />
@@ -1437,8 +1530,8 @@ export default function OnboardingApplicantPage() {
                 <Field label="Address Country">
                   <select className={`${sel} ${dlReviewAccent(sources.address_country, edited.address_country, form.address_country)}`} value={form.address_country}
                     onChange={e => { setF("address_country", e.target.value); setF("address_region", ""); setF("zip_code", ""); setF("address_postal", ""); }}>
-                    <option value="US">🇺🇸 United States</option>
-                    <option value="CA">🇨🇦 Canada</option>
+                    {!rc?.address_countries?.length || rc.address_countries.includes("US") ? <option value="US">🇺🇸 United States</option> : null}
+                    {!rc?.address_countries?.length || rc.address_countries.includes("CA") ? <option value="CA">🇨🇦 Canada</option> : null}
                   </select>
                 </Field>
                 <Field label={form.address_country === "CA" ? "Province / Postal Code" : "State / ZIP Code"}>
@@ -1456,7 +1549,7 @@ export default function OnboardingApplicantPage() {
 
             {!canProceedStep0() && (
               <p className="text-amber-400 text-sm">
-                Upload both license sides and fill all license details above to continue.
+                {noLicence ? "Fill the photo ID details and upload it to continue." : "Upload both license sides and fill all license details above to continue."}
               </p>
             )}
 
@@ -1466,6 +1559,7 @@ export default function OnboardingApplicantPage() {
                 onClick={() => void saveAndNext(1)}
                 disabled={
                   saving ||
+                  docUploading !== null ||
                   dlState.CDL_FRONT === "UPLOADING" ||
                   dlState.CDL_FRONT === "SCANNING" ||
                   dlState.CDL_BACK === "UPLOADING" ||
@@ -1505,12 +1599,12 @@ export default function OnboardingApplicantPage() {
                 <Field label="Date of Birth">
                   <input className={`${inp} ${dlReviewAccent(sources.date_of_birth, edited.date_of_birth, form.date_of_birth)}`} type="date" value={form.date_of_birth} onChange={e => setF("date_of_birth", e.target.value)} />
                 </Field>
-                <Field label={taxIdOnFile ? "SSN" : "SSN (required)"}>
+                <Field label={rc?.labels?.tax_id_label ? rc.labels.tax_id_label : taxIdOnFile ? "SSN" : "SSN (required)"}>
                   <input
                     className={`${inp} ${showValidationStep1 && !taxIdSatisfied() ? inpErr : ""}`}
                     value={form.ssn}
                     onChange={e => setF("ssn", e.target.value)}
-                    placeholder="XXX-XX-XXXX"
+                    placeholder={roleLabel(rc, "tax_id_placeholder", "XXX-XX-XXXX")}
                   />
                   {taxIdOnFile && taxIdOnFileLast4 && !(form.ssn || "").trim() ? (
                     <p className="mt-1 text-xs text-gray-400">On file: •••-••-{taxIdOnFileLast4.replace(/\D/g, "").slice(-4)}</p>
@@ -1562,8 +1656,8 @@ export default function OnboardingApplicantPage() {
                 </div>
                 <Field label="Country">
                   <select className={`${sel} ${showValidationStep1 && !(form.address_country || "").trim() ? inpErr : ""}`} value={form.address_country} onChange={e => { setF("address_country", e.target.value); setF("address_region", ""); setF("zip_code", ""); setF("address_postal", ""); }}>
-                    <option value="US">🇺🇸 United States</option>
-                    <option value="CA">🇨🇦 Canada</option>
+                    {!rc?.address_countries?.length || rc.address_countries.includes("US") ? <option value="US">🇺🇸 United States</option> : null}
+                    {!rc?.address_countries?.length || rc.address_countries.includes("CA") ? <option value="CA">🇨🇦 Canada</option> : null}
                   </select>
                 </Field>
                 <Field label="City">
@@ -1587,6 +1681,7 @@ export default function OnboardingApplicantPage() {
                 </Field>
               </div>
 
+              {!isHidden(rc, "section.driving_experience") && (<>
               <SectionTitle>Driving Experience</SectionTitle>
               <div className="grid grid-cols-2 gap-4">
                 <Field label="DOT Medical Card Expiry">
@@ -1623,8 +1718,9 @@ export default function OnboardingApplicantPage() {
                   </select>
                 </Field>
               </div>
+              </>)}
 
-              {isOO && (
+              {isOO && !isHidden(rc, "section.company_information") && (
                 <>
                   <SectionTitle>Company Information</SectionTitle>
                   <div className="grid grid-cols-2 gap-4">
@@ -1680,7 +1776,7 @@ export default function OnboardingApplicantPage() {
                 </>
               )}
 
-              {isDriver && !isOO && (
+              {isDriver && !isOO && !isHidden(rc, "section.pay_type") && (
                 <>
                   <SectionTitle>How you want to be paid</SectionTitle>
                   <Field label="Driver type">
@@ -1706,6 +1802,26 @@ export default function OnboardingApplicantPage() {
                   )}
                 </>
               )}
+
+              {(rc?.extra_sections ?? []).map(sec => (
+                <Fragment key={sec.key}>
+                  <SectionTitle>{sec.title}</SectionTitle>
+                  <div className="grid grid-cols-2 gap-4">
+                    {sec.fields.map(fd => (
+                      <Field key={fd.key} label={fd.label}>
+                        {fd.type === "select" ? (
+                          <select className={sel} aria-label={fd.label} value={form[fd.key as keyof typeof form] ?? ""} onChange={e => setF(fd.key, e.target.value)}>
+                            <option value="">Select</option>
+                            {(fd.options ?? []).map(o => <option key={o} value={o}>{o}</option>)}
+                          </select>
+                        ) : (
+                          <input className={inp} aria-label={fd.label} value={form[fd.key as keyof typeof form] ?? ""} onChange={e => setF(fd.key, e.target.value)} placeholder={fd.placeholder ?? ""} />
+                        )}
+                      </Field>
+                    ))}
+                  </div>
+                </Fragment>
+              ))}
 
               <SectionTitle>Emergency Contact</SectionTitle>
               <div className="grid grid-cols-2 gap-4">
@@ -1756,21 +1872,21 @@ export default function OnboardingApplicantPage() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <Field label="Company Name"><input className={`${inp} ${err("company_name")}`} value={job.company_name} onChange={e => setJob(i, "company_name", e.target.value)} placeholder="Company Name" /></Field>
-                    <Field label="Position / Title"><input className={`${inp} ${err("position_title")}`} value={job.position_title} onChange={e => setJob(i, "position_title", e.target.value)} placeholder="e.g. OTR Driver" /></Field>
+                    <Field label="Position / Title"><input className={`${inp} ${err("position_title")}`} value={job.position_title} onChange={e => setJob(i, "position_title", e.target.value)} placeholder={roleLabel(rc, "job_position_placeholder", "e.g. OTR Driver")} /></Field>
                     <Field label="Start Date"><input className={`${inp} ${err("start_date")}`} type="date" value={job.start_date} onChange={e => setJob(i, "start_date", e.target.value)} /></Field>
                     <Field label="End Date"><input className={inp} type="date" value={job.end_date} onChange={e => setJob(i, "end_date", e.target.value)} /></Field>
                     <Field label="Reason for Leaving"><input className={inp} value={job.reason_for_leaving} onChange={e => setJob(i, "reason_for_leaving", e.target.value)} placeholder="e.g. Better opportunity" /></Field>
                     <Field label="Supervisor Name"><input className={inp} value={job.supervisor_name} onChange={e => setJob(i, "supervisor_name", e.target.value)} placeholder="Supervisor" /></Field>
                     <Field label="Supervisor Phone"><input className={inp} value={job.supervisor_phone} onChange={e => setJob(i, "supervisor_phone", e.target.value)} placeholder="(555) 000-0000" /></Field>
-                    <Field label="Equipment Operated"><input className={inp} value={job.equipment_operated} onChange={e => setJob(i, "equipment_operated", e.target.value)} placeholder="e.g. Dry Van 53ft" /></Field>
-                    <Field label="City, State"><input className={inp} value={job.city_state} onChange={e => setJob(i, "city_state", e.target.value)} placeholder="City, State" /></Field>
-                    <Field label="Subject to FMCSA?">
+                    {!isHidden(rc, "job.equipment_operated") && <Field label="Equipment Operated"><input className={inp} value={job.equipment_operated} onChange={e => setJob(i, "equipment_operated", e.target.value)} placeholder="e.g. Dry Van 53ft" /></Field>}
+                    <Field label={roleLabel(rc, "job_location_label", "City, State")}><input className={inp} value={job.city_state} onChange={e => setJob(i, "city_state", e.target.value)} placeholder={roleLabel(rc, "job_location_placeholder", "City, State")} /></Field>
+                    {!isHidden(rc, "job.subject_to_fmcsa") && <Field label="Subject to FMCSA?">
                       <select className={sel} value={job.subject_to_fmcsa} onChange={e => setJob(i, "subject_to_fmcsa", e.target.value)}>
                         <option value="">Select</option>
                         <option value="yes">Yes</option>
                         <option value="no">No</option>
                       </select>
-                    </Field>
+                    </Field>}
                   </div>
                 </div>
               );
@@ -1825,7 +1941,7 @@ export default function OnboardingApplicantPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {[
+              {(rc ? documentSlots(rc) : [
                 { key: "dot_medical", label: "DOT Medical Certificate", desc: "Current DOT physical exam card", required: true, icon: "🏥" },
                 { key: "mvr", label: "MVR (Motor Vehicle Record)", desc: "From your state DMV, within 30 days", required: true, icon: "🚛" },
                 { key: "drug_test", label: "Drug & Alcohol Test", desc: "Pre-employment test results", required: true, icon: "🧪" },
@@ -1834,7 +1950,7 @@ export default function OnboardingApplicantPage() {
                 { key: "employment_verification", label: "Employment Verification", desc: "W-2s or verification letters", required: false, icon: "📋" },
                 { key: "certificates", label: "Certificates & Training", desc: "HAZMAT, tanker, safety certs", required: false, icon: "🏆" },
                 { key: "void_cheque", label: "Void Cheque / Direct Deposit", desc: "For payroll setup", required: false, icon: "📜" },
-              ].map(doc => (
+              ]).map(doc => (
                 <div key={doc.key} className={`rounded-xl border p-4 relative transition-all ${docUploaded[doc.key] ? "border-green-500/40 bg-green-500/5" : "border-gray-700 bg-gray-800/60 hover:border-gray-500"}`}>
                   {doc.required && !docUploaded[doc.key] && <span className="absolute top-3 right-3 text-xs font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded">REQUIRED</span>}
                   {!doc.required && <span className="absolute top-3 right-3 text-xs font-bold text-gray-500 bg-gray-700/50 border border-gray-600 px-2 py-0.5 rounded">OPTIONAL</span>}

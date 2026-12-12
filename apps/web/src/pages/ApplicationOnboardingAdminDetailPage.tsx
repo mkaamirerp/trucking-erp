@@ -24,6 +24,7 @@ import {
   type PersonApplicationReviewPatchPayload,
 } from "../api";
 import CompensationStep from "../components/hiring/CompensationStep";
+import { isHidden, roleLabel } from "../core/applicationRoleConfig";
 import DeclinedOfferNotice from "../components/hiring/DeclinedOfferNotice";
 import { PEOPLE_DIR } from "./people-directory/constants";
 import { formatPhone } from "../lib/formatPhone";
@@ -182,6 +183,19 @@ const DOC_META: Record<string, { label: string; icon: string; required: boolean 
   certificates: { label: "Certificates & Training", icon: "🏆", required: false },
   void_cheque: { label: "Void Cheque / Direct Deposit", icon: "📜", required: false },
 };
+
+/** Document slots the applicant of this role was asked for (same role config as the application page). Without a
+ * config (older server) the DRIVER list, as before. Photo-ID slots only when the applicant used the photo-ID path. */
+function docMetaFor(rc: ApplicantApplication["role_config"], noLicence: boolean): Record<string, { label: string; icon: string; required: boolean }> {
+  if (!rc) return DOC_META;
+  const out: Record<string, { label: string; icon: string; required: boolean }> = {};
+  for (const d of rc.documents) out[d.key] = { label: d.label, icon: d.icon || "📄", required: d.required };
+  if (rc.no_licence_option && noLicence) {
+    out.photo_id_front = { label: "Photo ID — front", icon: "🪪", required: false };
+    out.photo_id_back = { label: "Photo ID — back", icon: "🪪", required: false };
+  }
+  return out;
+}
 
 function docSlotStatus(meta?: IntakeDocMeta): "missing" | "requested" | "uploaded" | "accepted" {
   if (!meta) return "missing";
@@ -579,7 +593,9 @@ function DocsGrid({
   canAdminAct,
   onAdminUpload,
   onAcceptToggle,
+  meta: docMeta = DOC_META,
 }: {
+  meta?: Record<string, { label: string; icon: string; required: boolean }>;
   docs?: Record<string, IntakeDocMeta>;
   applicationId: number;
   onViewFile: (applicationId: number, fileId: string, filename?: string) => void;
@@ -592,7 +608,7 @@ function DocsGrid({
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 10 }}>
-      {Object.entries(DOC_META).map(([key, meta]) => {
+      {Object.entries(docMeta).map(([key, meta]) => {
         const slot = docs?.[key];
         const status = docSlotStatus(slot);
         const fileId = slot?.storage_key || slot?.file_id;
@@ -763,7 +779,7 @@ function DocsGrid({
   );
 }
 
-function WorkCard({ e, i }: { e: WorkHistoryEntry; i: number }) {
+function WorkCard({ e, i, rc }: { e: WorkHistoryEntry; i: number; rc?: ApplicantApplication["role_config"] }) {
   return (
     <div style={{ background: C.surf2, border: `1px solid ${C.border}`, borderRadius: 10, padding: "16px 18px", marginBottom: 10 }}>
       <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 12, letterSpacing: 2, color: C.accent, marginBottom: 12 }}>
@@ -775,11 +791,11 @@ function WorkCard({ e, i }: { e: WorkHistoryEntry; i: number }) {
         <Field label="Start Date" value={fmtDate(e.start_date)} />
         <Field label="End Date" value={fmtDate(e.end_date)} />
         <Field label="Reason for Leaving" value={fmt(e.reason_for_leaving)} />
-        <Field label="Equipment" value={fmt(e.equipment_operated)} />
+        {!isHidden(rc, "job.equipment_operated") && <Field label="Equipment" value={fmt(e.equipment_operated)} />}
         <Field label="Supervisor" value={fmt(e.supervisor_name)} />
         <Field label="Contact Phone" value={fmt(formatPhone(e.supervisor_phone))} mono />
-        <Field label="City / State" value={fmt(e.city_state)} />
-        <Field label="FMCSA Regulated" value={yesNoTag(e.subject_to_fmcsa)} />
+        <Field label={roleLabel(rc, "job_location_label", "City / State")} value={fmt(e.city_state)} />
+        {!isHidden(rc, "job.subject_to_fmcsa") && <Field label="FMCSA Regulated" value={yesNoTag(e.subject_to_fmcsa)} />}
       </Grid>
     </div>
   );
@@ -989,7 +1005,11 @@ export default function ApplicationOnboardingAdminDetailPage() {
   const isSubmitted = application.status === "SUBMITTED";
   const intakeMutable = isSubmitted;
   const isOwnerOperator = application.application_type === "OWNER_OPERATOR";
-  const isDriver = isOwnerOperator || (application.application_type || "DRIVER") === "DRIVER";
+  const rc = application.role_config ?? null;
+  // Which page layout: the role config says (full application = DRIVER, OWNER_OPERATOR, DISPATCHER); no config = as before.
+  const isDriver = rc ? rc.form === "full" : isOwnerOperator || (application.application_type || "DRIVER") === "DRIVER";
+  const noLicence = !!rc?.no_licence_option && (p as Record<string, unknown>).no_drivers_licence === "yes";
+  const docMetaView = docMetaFor(rc, noLicence);
   const requestedRole = (application.requested_role_code || "DRIVER").trim().toUpperCase();
   const tenantCombined = personSetupUiMode === "combined";
   // Segmented: the hiring admin already approved (screened); the application waits for HR in People -> New hire.
@@ -1191,8 +1211,8 @@ export default function ApplicationOnboardingAdminDetailPage() {
     if (!application) return;
     const docs = ((application.intake_payload || {}) as IntakePayload).documents;
     const sel: Record<string, boolean> = {};
-    for (const key of Object.keys(DOC_META)) {
-      const dm = DOC_META[key];
+    for (const key of Object.keys(docMetaView)) {
+      const dm = docMetaView[key];
       const st = docSlotStatus(docs?.[key]);
       sel[key] = !!(dm?.required && st !== "uploaded" && st !== "accepted");
     }
@@ -1424,7 +1444,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               A new applicant link is issued when you send (previous links stop working).
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 16 }}>
-              {Object.entries(DOC_META).map(([key, dm]) => (
+              {Object.entries(docMetaView).map(([key, dm]) => (
                 <label key={key} style={{ display: "flex", alignItems: "flex-start", gap: 10, cursor: "pointer", fontSize: 13, color: C.text }}>
                   <input
                     type="checkbox"
@@ -1642,7 +1662,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     <input value={reviewDraft.notes ?? ""} onChange={(e) => setReviewDraft((d) => (d ? { ...d, notes: e.target.value } : d))} style={ri} />
                   </label>
                 </Grid>
-                {isDriver && (
+                {isDriver && !noLicence && (
                   <>
                     <Divider />
                     <SectionLabel>License & CDL (structured)</SectionLabel>
@@ -1759,8 +1779,19 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 ) : null}
               </Panel>
             )}
-            {isDriver && (
-            <Panel title="Step 1 — Driver's License" icon="🪪">
+            {isDriver && noLicence && (
+            <Panel title={`Step 1 — ${roleLabel(rc, "step1_title", "Photo ID")}`} icon="🪪">
+              <Grid>
+                <Field label="Type of photo ID" value={fmt(rc?.photo_id_types.find((t) => t.value === (p as Record<string, unknown>).photo_id_type)?.label ?? String((p as Record<string, unknown>).photo_id_type ?? ""))} />
+                <Field label="Issued by" value={fmt(String((p as Record<string, unknown>).photo_id_issued_by ?? ""))} />
+                <Field label="ID number" value={fmt(String((p as Record<string, unknown>).photo_id_number ?? ""))} mono />
+                <Field label="Expiry Date" value={fmtDate(String((p as Record<string, unknown>).photo_id_expiry ?? ""))} />
+              </Grid>
+              <div style={{ marginTop: 10, fontSize: 12, color: C.muted }}>No driver&apos;s licence: the applicant used a photo ID. The images are listed under Step 4 — Uploaded Documents.</div>
+            </Panel>
+            )}
+            {isDriver && !noLicence && (
+            <Panel title={rc?.labels?.step1_title ? `Step 1 — ${rc.labels.step1_title}` : "Step 1 — Driver's License"} icon="🪪">
               <Grid>
                 <Field label="License Number" value={fmt(application.driver_license_number)} mono />
                 <Field label="Issuing Region" value={fmt(application.license_region)} />
@@ -1807,7 +1838,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
                     <Field label="Middle Name" value={fmt(p.middle_name)} />
                     <Field label="Last Name" value={fmt(application.last_name)} />
                     <Field label="Date of Birth" value={fmtDate(p.date_of_birth)} />
-                    <Field label="SSN" value={adminSsnDisplay(application, p)} mono />
+                    <Field label={roleLabel(rc, "tax_id_label", "SSN")} value={adminSsnDisplay(application, p)} mono />
                     <Field label="Nationality" value={fmt(p.nationality)} />
                     <Field label="Sex" value={fmt(p.sex)} />
                     <Field label="Height" value={fmt(p.height)} />
@@ -1838,6 +1869,8 @@ export default function ApplicationOnboardingAdminDetailPage() {
               </Grid>
               {isDriver && (
               <>
+              {!isHidden(rc, "section.driving_experience") && (
+              <>
               <Divider />
               <SectionLabel>Driving Background</SectionLabel>
               <Grid>
@@ -1848,6 +1881,19 @@ export default function ApplicationOnboardingAdminDetailPage() {
                 <Field label="Accidents (3yr)" value={yesNoTag(p.accidents_last_3_years)} />
                 <Field label="Violations (3yr)" value={yesNoTag(p.violations_last_3_years)} />
               </Grid>
+              </>
+              )}
+              {(rc?.extra_sections ?? []).map((sec) => (
+                <div key={sec.key}>
+                  <Divider />
+                  <SectionLabel>{sec.title}</SectionLabel>
+                  <Grid>
+                    {sec.fields.map((fd) => (
+                      <Field key={fd.key} label={fd.label} value={fmt(String((p as Record<string, unknown>)[fd.key] ?? ""))} />
+                    ))}
+                  </Grid>
+                </div>
+              ))}
               <Divider />
               <SectionLabel>Emergency Contact</SectionLabel>
               <Grid>
@@ -1867,7 +1913,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
             >
               <SectionLabel>Work history ({p.jobs?.length ?? 0} employers)</SectionLabel>
               {(p.jobs?.length ?? 0) > 0
-                ? p.jobs!.map((e, i) => <WorkCard key={i} e={e} i={i} />)
+                ? p.jobs!.map((e, i) => <WorkCard key={i} e={e} i={i} rc={application.role_config} />)
                 : <div style={{ fontSize: 13, color: C.muted2, padding: "6px 0 14px" }}>No employment history recorded.</div>}
               <Divider />
               <SectionLabel>Professional references ({p.refs?.length ?? 0})</SectionLabel>
@@ -1903,6 +1949,7 @@ export default function ApplicationOnboardingAdminDetailPage() {
               }
             >
               <DocsGrid
+                meta={docMetaView}
                 docs={p.documents}
                 applicationId={application.id}
                 onViewFile={handleViewFile}

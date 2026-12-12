@@ -35,6 +35,11 @@ type Props = {
   onRefreshApplication?: () => Promise<void>;
   onClearSavedData?: () => void;
   saving?: boolean;
+  /** Role config text (DISPATCHER: "Driver's licence or photo ID"); the default is the driver's heading. */
+  title?: string;
+  /** The page already shows the heading (role config with a photo-ID option): hide this one. */
+  hideHeading?: boolean;
+  description?: string;
 };
 
 type LocalPreviewState = { front: string | null; back: string | null };
@@ -130,6 +135,9 @@ export default function DLUploadStep({
   onRefreshApplication,
   onClearSavedData,
   saving = false,
+  title,
+  hideHeading = false,
+  description,
 }: Props) {
   const [localPreview, setLocalPreview] = useState<LocalPreviewState>({ front: null, back: null });
   const [captureLink, setCaptureLink] = useState<string | null>(null);
@@ -462,15 +470,15 @@ export default function DLUploadStep({
     <div className="rounded-2xl border border-gray-700 bg-gray-800/60 p-6 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          {!hideHeading && <div className="flex items-center gap-2">
             <div className="w-1 h-5 shrink-0 bg-orange-500 rounded" />
             <h2 className="text-xl font-black text-white uppercase tracking-wide">
-              Driver&apos;s <span className="text-orange-400">License</span>
+              {title ? title : <>Driver&apos;s <span className="text-orange-400">License</span></>}
             </h2>
-          </div>
+          </div>}
           <p className="mt-1 hidden text-sm text-gray-400 md:block sm:ml-3">
-            Upload clear photos of both sides of your current, valid commercial driver&apos;s license.
-            You can upload from this computer or use your phone.
+            {description ?? <>Upload clear photos of both sides of your current, valid commercial driver&apos;s license.
+            You can upload from this computer or use your phone.</>}
           </p>
         </div>
         {onClearSavedData && (

@@ -40,6 +40,14 @@ from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
 from app.models.application_access_token import ApplicationAccessToken
 from app.models.platform import PlatformTenant
 from app.models.person import Person, PersonRole
+from app.constants.application_role_fields import (
+    PHOTO_ID_DOC_SLOTS,
+    allowed_document_slots,
+    missing_for_submit as role_missing_for_submit,
+    public_config as role_public_config,
+    role_config,
+    uses_full_application,
+)
 from app.models.person_application import APPLICATION_TYPES, DRIVING_APPLICATION_TYPES, PersonApplication
 from app.schemas.application_onboarding import (
     ApproveCheckItem,
@@ -234,6 +242,13 @@ def _is_driver_workflow_application(app: PersonApplication) -> bool:
     return _application_workflow_type(app) in DRIVING_APPLICATION_TYPES
 
 
+def _uses_full_application(app: PersonApplication) -> bool:
+    """The ONE applicant application (4 steps): the role config says which application types use it (DRIVER,
+    OWNER_OPERATOR, DISPATCHER). Driver-only things (driver checks, driver extension) keep using
+    ``_is_driver_workflow_application``."""
+    return uses_full_application(_application_workflow_type(app))
+
+
 def _rehire_person_id(app: PersonApplication) -> int | None:
     raw = (app.intake_payload or {}).get("rehire_person_id")
     try:
@@ -271,7 +286,8 @@ def _require_submitted_for_intake_mutation(app: PersonApplication) -> None:
 
 
 def _require_driver_workflow(app: PersonApplication) -> None:
-    if not _is_driver_workflow_application(app):
+    """Full-application actions (licence/ID upload, step-4 documents, review fields): see ``_uses_full_application``."""
+    if not _uses_full_application(app):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This action is only available for driver onboarding applications.",
@@ -283,7 +299,7 @@ def _sanitize_intake_for_workflow(app: PersonApplication, intake: dict | None) -
     if intake is None:
         return None
     base = dict(intake)
-    if _is_driver_workflow_application(app):
+    if _uses_full_application(app):
         return base
     out = {k: v for k, v in base.items() if k in _NON_DRIVER_INTAKE_ALLOWED_KEYS}
     if "step" not in out:
@@ -300,6 +316,9 @@ def _finalize_intake_payload(app: PersonApplication, intake: dict) -> dict:
         persisted = persist_tax_on_application_from_intake(app, dict(intake))
     except PiiEncryptionKeyMissingError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    # Values this role always has (e.g. DISPATCHER is always company payroll): set here so they are never asked.
+    for forced_key, forced_value in role_config(_application_workflow_type(app))["forced"].items():
+        persisted[forced_key] = forced_value
     return _sanitize_intake_for_workflow(app, persisted) or {}
 
 
@@ -444,6 +463,9 @@ def _require_email_to_submit(app: PersonApplication) -> None:
         problem = owner_operator_intake.missing_for_submit(intake)
         if problem:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=problem)
+    role_problem = role_missing_for_submit(_application_workflow_type(app), intake)  # same config as the page
+    if role_problem:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=role_problem)
 
 
 def _merge_applicant_common_into_intake(intake: dict, data: dict) -> dict:
@@ -1396,6 +1418,7 @@ def _person_application_to_out(
         tax_id_country=getattr(app, "tax_id_country", None),
         tax_id_on_file=bool(getattr(app, "tax_id_encrypted", None)),
         document_resume_active=document_resume_active,
+        role_config=role_public_config(app.application_type),
     )
     if include_review_meta:
         snap = getattr(app, "intake_submitted_snapshot", None)
@@ -1494,7 +1517,7 @@ async def update_applicant_application(
     data = payload.model_dump(exclude={"submit"})
     submit = payload.submit
     intake = _merge_applicant_common_into_intake(dict(app.intake_payload or {}), data)
-    if _is_driver_workflow_application(app):
+    if _uses_full_application(app):
         if data.get("driver_license_number") is not None:
             intake["driver_license_number"] = data["driver_license_number"]
         if data.get("license_region") is not None:
@@ -1568,7 +1591,7 @@ async def save_applicant_intake(
     elif (
         app.status in _POST_SUBMIT_DOC_RESUME_STATUSES
         and purpose == TOKEN_PURPOSE_DOCUMENT_RESUME
-        and _is_driver_workflow_application(app)
+        and _uses_full_application(app)
     ):
         merged = dict(app.intake_payload or {})
         for k in ("agree_info_accurate", "agree_background_check", "agree_dot_compliance", "onboarding_step"):
@@ -1626,7 +1649,7 @@ async def reset_applicant_application(
         if value not in (None, ""):
             preserved_intake[key] = value
     if "step" not in preserved_intake:
-        preserved_intake["step"] = "dl_upload" if _is_driver_workflow_application(app) else "common"
+        preserved_intake["step"] = "dl_upload" if _uses_full_application(app) else "common"
 
     from app.services.person_application_tax_pii import wipe_application_tax_secrets
 
@@ -1907,7 +1930,7 @@ async def get_dl_capture_file(
         purpose=TOKEN_PURPOSE_DL_CAPTURE,
         detail=_DL_CAPTURE_INVALID,
     )
-    if not _is_driver_workflow_application(app):
+    if not _uses_full_application(app):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
     response = await _serve_application_intake_file(
         app.intake_payload,
@@ -2082,7 +2105,7 @@ async def get_applicant_application_file(
 ):
     """Serve an uploaded applicant file (DL image or step-4 document) by token and file_id."""
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
-    if not _is_driver_workflow_application(app):
+    if not _uses_full_application(app):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this application")
     purpose = getattr(access, "purpose", None) or TOKEN_PURPOSE_INVITE
     if purpose not in (TOKEN_PURPOSE_INVITE, TOKEN_PURPOSE_DOCUMENT_RESUME):
@@ -2101,9 +2124,12 @@ async def get_applicant_application_file(
     return response
 
 
+# Admin-side slots: every slot any role's config can have (applicants are limited to their own role's slots, see
+# ``allowed_document_slots``). DRIVER's eight slots are unchanged.
 _ALLOWED_DOC_TYPES = frozenset({
     "dot_medical", "mvr", "drug_test", "psp_report",
     "ss_card", "employment_verification", "certificates", "void_cheque",
+    "resume", *PHOTO_ID_DOC_SLOTS,
 })
 
 
@@ -2146,7 +2172,7 @@ async def upload_applicant_document(
 ):
     """Upload a step-4 document (DOT medical, MVR, etc.) for applicant. Persists to storage and intake_payload.documents."""
     app, access = await _get_application_and_access_by_token(db, tenant_id, token)
-    allowed_types = set(_ALLOWED_DOC_TYPES)
+    allowed_types = set(allowed_document_slots(_application_workflow_type(app)))  # the role config's slots
     if _application_workflow_type(app) == "OWNER_OPERATOR":
         allowed_types |= set(APPLICANT_EQUIPMENT_DOC_SLOTS)  # controlled equipment document slots (optional)
     if doc_type not in allowed_types:
@@ -2574,7 +2600,7 @@ def _apply_person_application_review_patch(
             intake.pop(pk, None)
         mark(pk)
 
-    if _is_driver_workflow_application(app):
+    if _uses_full_application(app):
         if "driver_license_number" in patch:
             v = _clean_text(patch["driver_license_number"])
             if v:
@@ -2868,7 +2894,7 @@ async def get_admin_application_file(
     if not is_tenant_admin(current_user.role):
         raise HTTPException(status_code=403, detail="Admin role required")
     app = await _get_person_application_admin_or_404(db, tenant_id, application_id)
-    if not _is_driver_workflow_application(app):
+    if not _uses_full_application(app):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found for this application")
     response = await _serve_application_intake_file(
         app.intake_payload,

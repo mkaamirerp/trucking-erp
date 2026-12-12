@@ -120,6 +120,14 @@ export function hydrateOnboardingFormFromIntake(
     emergency_contact_name: pickField("emergency_contact_name", prev, i, ["emergency_contact_name"], mode),
     emergency_contact_relationship: pickField("emergency_contact_relationship", prev, i, ["emergency_contact_relationship"], mode),
     emergency_contact_phone: pickField("emergency_contact_phone", prev, i, ["emergency_contact_phone"], mode),
+    // Role-config fields (DISPATCHER): photo ID instead of a licence, and the dispatch experience section.
+    no_drivers_licence: pickField("no_drivers_licence", prev, i, ["no_drivers_licence"], mode),
+    photo_id_type: pickField("photo_id_type", prev, i, ["photo_id_type"], mode),
+    photo_id_issued_by: pickField("photo_id_issued_by", prev, i, ["photo_id_issued_by"], mode),
+    photo_id_number: pickField("photo_id_number", prev, i, ["photo_id_number"], mode),
+    photo_id_expiry: pickField("photo_id_expiry", prev, i, ["photo_id_expiry"], mode),
+    dispatch_years_experience: pickField("dispatch_years_experience", prev, i, ["dispatch_years_experience"], mode),
+    dispatch_systems_used: pickField("dispatch_systems_used", prev, i, ["dispatch_systems_used"], mode),
   };
 
   const country = cleanIntakeText(

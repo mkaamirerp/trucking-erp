@@ -716,17 +716,19 @@ export default function ApplicationOnboardingAdminListPage() {
                   disabled={!!inviteLink}
                 >
                   {APPLICATION_TYPES.map((t) => (
-                    <option key={t} value={t} disabled={t !== "DRIVER" && t !== "OWNER_OPERATOR"}>
+                    <option key={t} value={t} disabled={t !== "DRIVER" && t !== "OWNER_OPERATOR" && t !== "DISPATCHER"}>
                       {t === "DRIVER"
                         ? "DRIVER (Company Driver or Driver Inc.)"
                         : t === "OWNER_OPERATOR"
                           ? "OWNER-OPERATOR (own truck, own company)"
-                          : `${t} — not available yet`}
+                          : t === "DISPATCHER"
+                            ? "DISPATCHER (Canada: Ontario)"
+                            : `${t} — not available yet`}
                     </option>
                   ))}
                 </select>
                 <p className="mt-1 text-xs text-[var(--trk-text-muted)]">
-                  Driver and Owner-Operator onboarding are available. The other types are disabled until their application is built.
+                  Driver, Owner-Operator and Dispatcher onboarding are available. The other types are disabled until their application is built.
                 </p>
               </div>
               <div>

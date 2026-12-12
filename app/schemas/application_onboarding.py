@@ -105,6 +105,10 @@ class ApplicantApplicationOut(BaseModel):
         default=None,
         description="Role assigned on admin approval (distinct from application_type). None until someone chooses it.",
     )
+    role_config: Optional[dict[str, Any]] = Field(
+        default=None,
+        description="Resolved APPLICATION_ROLE_FIELDS config for this application's type (the page and the review page read it).",
+    )
     reviewed_at: Optional[datetime] = None
     reviewed_by_user_id: Optional[int] = None
     approved_at: Optional[datetime] = None

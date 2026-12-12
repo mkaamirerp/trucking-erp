@@ -1,0 +1,200 @@
+{
+  "DISPATCHER": {
+    "address_countries": [
+      "CA"
+    ],
+    "application_type": "DISPATCHER",
+    "documents": [
+      {
+        "desc": "Your current résumé",
+        "icon": "📄",
+        "key": "resume",
+        "label": "Résumé",
+        "required": false
+      },
+      {
+        "desc": "Social Insurance Number card or confirmation letter",
+        "icon": "🪪",
+        "key": "ss_card",
+        "label": "SIN card or letter",
+        "required": false
+      },
+      {
+        "desc": "T4s or verification letters",
+        "icon": "📋",
+        "key": "employment_verification",
+        "label": "Employment verification",
+        "required": false
+      },
+      {
+        "desc": "For payroll setup",
+        "icon": "📜",
+        "key": "void_cheque",
+        "label": "Void Cheque / Direct Deposit",
+        "required": false
+      }
+    ],
+    "extra_sections": [
+      {
+        "fields": [
+          {
+            "key": "dispatch_years_experience",
+            "label": "Years of dispatch experience",
+            "options": [
+              "None",
+              "Less than 1",
+              "1-2",
+              "3-5",
+              "More than 5"
+            ],
+            "type": "select"
+          },
+          {
+            "key": "dispatch_systems_used",
+            "label": "Systems used",
+            "placeholder": "e.g. TMS, load boards",
+            "type": "text"
+          }
+        ],
+        "key": "dispatch_experience",
+        "title": "Dispatch experience"
+      }
+    ],
+    "forced": {
+      "driver_pay_type": "payroll"
+    },
+    "form": "full",
+    "hidden": [
+      "section.driving_experience",
+      "section.company_information",
+      "section.your_truck",
+      "section.trailer",
+      "section.pay_type",
+      "job.equipment_operated",
+      "job.subject_to_fmcsa"
+    ],
+    "labels": {
+      "dl_details_heading": "Applicant details from ID",
+      "docs_employment_verification_desc": "T4s or verification letters",
+      "docs_employment_verification_label": "Employment verification",
+      "docs_ss_card_desc": "Social Insurance Number card or confirmation letter",
+      "docs_ss_card_label": "SIN card or letter",
+      "job_location_label": "City, province",
+      "job_location_placeholder": "City, province",
+      "job_position_placeholder": "e.g. Dispatcher",
+      "page_title": "Dispatcher Application",
+      "step1_help": "Upload clear photos of both sides of your driver's licence, or tick the box below if you do not have one and use a photo ID.",
+      "step1_title": "Driver's licence or photo ID",
+      "tax_id_label": "SIN",
+      "tax_id_placeholder": "XXX-XXX-XXX"
+    },
+    "licence_countries": [
+      "CA"
+    ],
+    "no_licence_option": true,
+    "photo_id_types": [
+      {
+        "label": "Ontario Photo Card",
+        "value": "ontario_photo_card"
+      },
+      {
+        "label": "Other provincial photo card",
+        "value": "other_provincial_photo_card"
+      },
+      {
+        "label": "Passport",
+        "value": "passport"
+      },
+      {
+        "label": "Permanent resident card",
+        "value": "permanent_resident_card"
+      },
+      {
+        "label": "Health card with photo (Quebec)",
+        "value": "health_card_photo_qc"
+      }
+    ],
+    "required": {
+      "licence_class": false,
+      "tax_id": true
+    },
+    "submit_required": [
+      "identity_or_licence"
+    ]
+  },
+  "DRIVER": {
+    "address_countries": [],
+    "application_type": "DRIVER",
+    "documents": [
+      {
+        "desc": "Current DOT physical exam card",
+        "icon": "🏥",
+        "key": "dot_medical",
+        "label": "DOT Medical Certificate",
+        "required": true
+      },
+      {
+        "desc": "From your state DMV, within 30 days",
+        "icon": "🚛",
+        "key": "mvr",
+        "label": "MVR (Motor Vehicle Record)",
+        "required": true
+      },
+      {
+        "desc": "Pre-employment test results",
+        "icon": "🧪",
+        "key": "drug_test",
+        "label": "Drug & Alcohol Test",
+        "required": true
+      },
+      {
+        "desc": "Pre-Employment Screening from FMCSA",
+        "icon": "🔍",
+        "key": "psp_report",
+        "label": "PSP Report",
+        "required": true
+      },
+      {
+        "desc": "For I-9 verification",
+        "icon": "🪪",
+        "key": "ss_card",
+        "label": "Social Security Card",
+        "required": false
+      },
+      {
+        "desc": "W-2s or verification letters",
+        "icon": "📋",
+        "key": "employment_verification",
+        "label": "Employment Verification",
+        "required": false
+      },
+      {
+        "desc": "HAZMAT, tanker, safety certs",
+        "icon": "🏆",
+        "key": "certificates",
+        "label": "Certificates & Training",
+        "required": false
+      },
+      {
+        "desc": "For payroll setup",
+        "icon": "📜",
+        "key": "void_cheque",
+        "label": "Void Cheque / Direct Deposit",
+        "required": false
+      }
+    ],
+    "extra_sections": [],
+    "forced": {},
+    "form": "full",
+    "hidden": [],
+    "labels": {},
+    "licence_countries": [],
+    "no_licence_option": false,
+    "photo_id_types": [],
+    "required": {
+      "licence_class": true,
+      "tax_id": true
+    },
+    "submit_required": []
+  }
+}

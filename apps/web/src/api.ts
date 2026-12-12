@@ -2592,6 +2592,28 @@ export type PersonApplicationListItem = {
   rehire_person_id?: number | null;
 };
 
+/** Resolved APPLICATION_ROLE_FIELDS config (backend: app/constants/application_role_fields.py): the one source for how
+ * the applicant application and the review page differ per application role. */
+export type ApplicationRoleConfig = {
+  application_type: string;
+  form: "full" | "minimal";
+  labels: Record<string, string>;
+  hidden: string[];
+  extra_sections: {
+    key: string;
+    title: string;
+    fields: { key: string; label: string; type: "select" | "text"; options?: string[]; placeholder?: string }[];
+  }[];
+  documents: { key: string; label: string; desc: string; required: boolean; icon?: string }[];
+  required: { tax_id?: boolean; licence_class?: boolean };
+  licence_countries: string[];
+  address_countries: string[];
+  no_licence_option: boolean;
+  photo_id_types: { value: string; label: string }[];
+  forced: Record<string, string>;
+  submit_required: string[];
+};
+
 export type ApplicantApplication = {
   id: number;
   tenant_id: number;
@@ -2599,6 +2621,7 @@ export type ApplicantApplication = {
   status: string;
   source?: string | null;
   application_type?: string;
+  role_config?: ApplicationRoleConfig | null;
   requested_role_code?: string;
   reviewed_at?: string | null;
   reviewed_by_user_id?: number | null;
