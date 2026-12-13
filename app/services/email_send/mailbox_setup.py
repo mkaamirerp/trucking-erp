@@ -1,0 +1,184 @@
+"""Configure -> discover -> credentials -> test -> activate one company mailbox (outbound SMTP, password auth).
+
+Lifecycle follows the design: a NEW immutable config (candidate) is created, tested with the real transport, and only a verified
+config is activated; the old active config is superseded in the same transaction. The request path never sees a candidate.
+Credentials are written to a ``CredentialStore`` (secret manager); the database keeps only a reference (name + version).
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+import uuid
+from dataclasses import dataclass
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from .transport import PreSendError, SmtpSession, SmtpSettings
+
+_ADDRESS = re.compile(r"^[^@\s]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})$")
+
+# domain suffix of the MX host (or of the address domain) -> settings
+KNOWN = {
+    "google.com": ("Google Workspace / Gmail", "smtp.gmail.com", 587, "starttls", "Use an App Password (2-Step Verification must be on), not your normal password."),
+    "googlemail.com": ("Google Workspace / Gmail", "smtp.gmail.com", 587, "starttls", "Use an App Password."),
+    "gmail.com": ("Google Workspace / Gmail", "smtp.gmail.com", 587, "starttls", "Use an App Password."),
+    "outlook.com": ("Microsoft 365 / Outlook", "smtp.office365.com", 587, "starttls", "SMTP AUTH must be enabled for the mailbox; use an app password if MFA is on."),
+    "protection.outlook.com": ("Microsoft 365 / Outlook", "smtp.office365.com", 587, "starttls", "SMTP AUTH must be enabled for the mailbox."),
+    "hotmail.com": ("Microsoft 365 / Outlook", "smtp.office365.com", 587, "starttls", ""),
+    "yahoodns.net": ("Yahoo Mail", "smtp.mail.yahoo.com", 465, "tls", "Use a Yahoo app password."),
+    "yahoo.com": ("Yahoo Mail", "smtp.mail.yahoo.com", 465, "tls", "Use a Yahoo app password."),
+    "zoho.com": ("Zoho Mail", "smtp.zoho.com", 465, "tls", ""),
+}
+
+
+@dataclass
+class Discovery:
+    provider: str
+    host: str
+    port: int
+    security: str
+    hint: str
+    source: str            # 'known_domain' | 'mx' | 'guess'
+
+
+class SetupError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def split_address(address: str) -> tuple[str, str]:
+    m = _ADDRESS.match((address or "").strip())
+    if not m:
+        raise SetupError("bad_address", "Enter a full email address such as payroll@yourcompany.com.")
+    return address.strip(), m.group(1).lower()
+
+
+def _match(host: str):
+    host = host.rstrip(".").lower()
+    for suffix, v in KNOWN.items():
+        if host == suffix or host.endswith("." + suffix):
+            return v
+    return None
+
+
+def discover_provider(address: str, *, mx_lookup=None) -> Discovery:
+    _, domain = split_address(address)
+    v = _match(domain)
+    if v:
+        return Discovery(v[0], v[1], v[2], v[3], v[4], "known_domain")
+    try:
+        if mx_lookup is None:
+            import dns.resolver
+            mx_lookup = lambda d: [str(r.exchange) for r in dns.resolver.resolve(d, "MX", lifetime=4)]
+        for mx in mx_lookup(domain):
+            v = _match(mx)
+            if v:
+                return Discovery(v[0], v[1], v[2], v[3], v[4], "mx")
+    except Exception:
+        pass
+    return Discovery("Other (company mail server)", f"smtp.{domain}", 587, "starttls", "Ask your email host for the SMTP server, port and login.", "guess")
+
+
+async def create_mailbox(db: AsyncSession, tenant_id: int, address: str, display_name: str, user_id: int, *, make_master: bool = True) -> int:
+    address, _ = split_address(address)
+    existing = (await db.execute(text("SELECT id FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND lower(email_address)=lower(:a) AND lifecycle <> 'archived'"),
+                                 {"t": tenant_id, "a": address})).scalar()
+    if existing:
+        return int(existing)
+    mid = (await db.execute(text("INSERT INTO public.tenant_email_mailboxes (tenant_id, email_address, display_name, created_by_user_id) VALUES (:t,:a,:d,:u) RETURNING id"),
+                            {"t": tenant_id, "a": address, "d": display_name, "u": user_id})).scalar_one()
+    await db.execute(text("""INSERT INTO public.mailbox_connections (tenant_id, mailbox_id, direction) VALUES (:t,:m,'out')"""), {"t": tenant_id, "m": mid})
+    await db.commit()
+    return int(mid)
+
+
+async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, user_id: int, *, store, host: str, port: int, security: str,
+                           username: str, password: str, sender_address: str, max_per_minute: int = 30, max_per_day: int = 1000, max_concurrent: int = 2) -> int:
+    """New credential generation + new draft config, pointed at by the connection as candidate. Never touches the active config."""
+    conn = (await db.execute(text("SELECT id FROM public.mailbox_connections WHERE tenant_id=:t AND mailbox_id=:m AND direction='out' AND retired_at IS NULL"),
+                             {"t": tenant_id, "m": mailbox_id})).scalar_one()
+    name = f"/truckerp/mail/{tenant_id}/{mailbox_id}/{uuid.uuid4().hex[:12]}"
+    version = store.put(name, {"password": password})
+    gid = (await db.execute(text("""INSERT INTO public.mailbox_credential_generations (tenant_id, mailbox_id, kind, ssm_name, ssm_version, created_by_user_id)
+        VALUES (:t,:m,'password',:n,:v,:u) RETURNING id"""), {"t": tenant_id, "m": mailbox_id, "n": name, "v": version, "u": user_id})).scalar_one()
+    cfg = (await db.execute(text("""INSERT INTO public.mailbox_connection_configs (tenant_id, mailbox_id, connection_id, transport, auth, host, port, security, username,
+        sender_address, credential_generation_id, max_per_minute, max_per_day, max_concurrent, created_by_user_id)
+        VALUES (:t,:m,:c,'smtp','password',:h,:p,:s,:u,:sa,:g,:mm,:md,:mc,:uid) RETURNING id"""),
+        {"t": tenant_id, "m": mailbox_id, "c": conn, "h": host, "p": port, "s": security, "u": username, "sa": sender_address, "g": gid,
+         "mm": max_per_minute, "md": max_per_day, "mc": max_concurrent, "uid": user_id})).scalar_one()
+    await db.execute(text("UPDATE public.mailbox_connections SET candidate_config_id=:g WHERE tenant_id=:t AND id=:c"), {"g": cfg, "t": tenant_id, "c": conn})
+    await db.commit()
+    return int(cfg)
+
+
+async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store, *, transport_factory=SmtpSession) -> tuple[bool, str | None]:
+    """Real login + sender check against the server. verified or failed is recorded on the config; the secret never leaves the store."""
+    row = (await db.execute(text("""SELECT g.host, g.port, g.security, g.username, g.sender_address, k.ssm_name, k.ssm_version, g.state
+        FROM public.mailbox_connection_configs g JOIN public.mailbox_credential_generations k ON k.tenant_id=g.tenant_id AND k.id=g.credential_generation_id
+        WHERE g.tenant_id=:t AND g.id=:c"""), {"t": tenant_id, "c": config_id})).mappings().first()
+    if row is None:
+        raise SetupError("not_found", "Configuration not found.")
+    if row["state"] == "draft":
+        await db.execute(text("UPDATE public.mailbox_connection_configs SET state='testing', tested_at=now() WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
+        await db.commit()
+    sess = transport_factory(SmtpSettings(row["host"], row["port"], row["security"], row["username"], store.get(row["ssm_name"], row["ssm_version"]).get("password"), timeout=20.0))
+    loop = asyncio.get_running_loop()
+    err: str | None = None
+    try:
+        await loop.run_in_executor(None, sess.open)
+        await loop.run_in_executor(None, sess.rcpt, row["sender_address"], [])
+    except PreSendError as e:
+        err = e.error_class
+    finally:
+        sess.close()
+    if err is None:
+        await db.execute(text("UPDATE public.mailbox_connection_configs SET state='verified', verified_at=now(), test_error_class=NULL WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
+    else:
+        await db.execute(text("UPDATE public.mailbox_connection_configs SET state='failed', test_error_class=:e WHERE tenant_id=:t AND id=:c"), {"e": err, "t": tenant_id, "c": config_id})
+        await db.execute(text("UPDATE public.mailbox_connections SET candidate_config_id=NULL WHERE tenant_id=:t AND candidate_config_id=:c"), {"t": tenant_id, "c": config_id})
+    await db.commit()
+    return err is None, err
+
+
+async def activate(db: AsyncSession, tenant_id: int, config_id: int, *, make_master: bool = True) -> None:
+    """Verified config becomes active; the previous active config is superseded; in one transaction. Mailbox becomes active (and master)."""
+    row = (await db.execute(text("SELECT connection_id, mailbox_id, state, credential_generation_id FROM public.mailbox_connection_configs WHERE tenant_id=:t AND id=:c"),
+                            {"t": tenant_id, "c": config_id})).first()
+    if row is None or row[2] != "verified":
+        raise SetupError("not_verified", "Test the connection successfully before activating it.")
+    conn, mailbox, _, gen = row
+    old = (await db.execute(text("SELECT active_config_id FROM public.mailbox_connections WHERE tenant_id=:t AND id=:c FOR UPDATE"), {"t": tenant_id, "c": conn})).scalar()
+    if old:
+        await db.execute(text("UPDATE public.mailbox_connection_configs SET state='superseded', retired_at=now() WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": old})
+    for st in ("candidate", "verified"):
+        await db.execute(text("UPDATE public.mailbox_credential_generations SET state=:s WHERE tenant_id=:t AND id=:g AND state IN ('pending','candidate')"), {"s": st, "t": tenant_id, "g": gen})
+    await db.execute(text("UPDATE public.mailbox_credential_generations SET state='active', verified_at=now(), activated_at=now() WHERE tenant_id=:t AND id=:g"), {"t": tenant_id, "g": gen})
+    await db.execute(text("UPDATE public.mailbox_connection_configs SET state='active', activated_at=now() WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
+    await db.execute(text("UPDATE public.mailbox_connections SET active_config_id=:c, candidate_config_id=NULL, health='ok', last_ok_at=now(), last_error_class=NULL WHERE tenant_id=:t AND id=:k"),
+                     {"c": config_id, "t": tenant_id, "k": conn})
+    await db.execute(text("UPDATE public.tenant_email_mailboxes SET lifecycle='active' WHERE tenant_id=:t AND id=:m"), {"t": tenant_id, "m": mailbox})
+    if make_master and not (await db.execute(text("SELECT 1 FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND is_master"), {"t": tenant_id})).first():
+        await db.execute(text("UPDATE public.tenant_email_mailboxes SET is_master=true WHERE tenant_id=:t AND id=:m"), {"t": tenant_id, "m": mailbox})
+    await db.commit()
+
+
+class LocalCredentialStore:
+    """Development/disposable credential store (Fernet-encrypted in memory/file). Production uses the platform secret manager
+    (AWS SSM) which needs separate approval; the interface (put/get) is the same."""
+
+    def __init__(self, fernet_key: bytes | None = None):
+        from cryptography.fernet import Fernet
+        self._f = Fernet(fernet_key or Fernet.generate_key())
+        self._items: dict[tuple[str, int], bytes] = {}
+
+    def put(self, name: str, value: dict) -> int:
+        import json
+        version = 1 + max([v for (n, v) in self._items if n == name] or [0])
+        self._items[(name, version)] = self._f.encrypt(json.dumps(value).encode())
+        return version
+
+    def get(self, name: str, version: int) -> dict:
+        import json
+        return json.loads(self._f.decrypt(self._items[(name, version)]))

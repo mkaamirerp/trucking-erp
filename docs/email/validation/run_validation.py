@@ -10,7 +10,7 @@ import json, os, sys, threading, time, traceback, statistics, subprocess, hashli
 import psycopg2, psycopg2.extras
 
 HOST, PW = os.environ["PGHOST"], os.environ["PGPASSWORD"]
-if not HOST.startswith("172.") and not HOST.startswith("10."):
+if not HOST.startswith(("172.", "10.", "192.168.")):
     sys.exit("refusing: host is not a private container address")
 DB = "emailval"
 RESULTS = []
@@ -145,7 +145,7 @@ def seed_template(c, t, key="settlement_statement"):
 def new_request(c, t, stack, tmpl, key=None, module="payroll", required=True, state="queued", person=None, resend_of=None, seq=0,
                 recipients=(("to", "driver1@synthetic.example"),), reason=None, scope="all", edited=False, created_at=None):
     key = key or f"payroll:settlement:{nxt()}:v1:settlement_statement"
-    cols = dict(tenant_id=t, business_event_key=key, resend_seq=seq, resend_of_request_id=resend_of, resend_reason=("retry" if seq else None),
+    cols = dict(tenant_id=t, sender_address=f"sender{stack['mailbox']}@synthetic.example", business_event_key=key, resend_seq=seq, resend_of_request_id=resend_of, resend_reason=("retry" if seq else None),
                 module=module, source_module="payroll", source_type="settlement", source_id=str(nxt()), template_key="settlement_statement",
                 template_version_id=tmpl, params=json.dumps({"amount_label": "see statement"}), mode="manual", requested_by_user_id=1,
                 mailbox_id=stack["mailbox"], connection_id=stack["conn"], route_source="master",
@@ -246,9 +246,9 @@ def reap(c, t):
         cur.execute("SELECT id, phase FROM email_send_attempts WHERE tenant_id=%s AND request_id=%s AND fence=%s", (t, rid, fence))
         aid, phase = cur.fetchone()
         if phase in ("handed_over", "responded"):
+            cur.execute("UPDATE email_send_recipients SET outcome='unknown' WHERE tenant_id=%s AND request_id=%s AND outcome IN ('pending','deferred')", (t, rid))
             cur.execute("UPDATE email_send_requests SET state='uncertain', claimed_by=NULL, lease_until=NULL, finished_at=now() WHERE tenant_id=%s AND id=%s", (t, rid))
             cur.execute("UPDATE email_send_attempts SET outcome='uncertain', finished_at=now() WHERE id=%s", (aid,))
-            cur.execute("UPDATE email_send_recipients SET outcome='unknown' WHERE tenant_id=%s AND request_id=%s AND outcome='pending'", (t, rid))
             res.append((rid, "uncertain"))
         elif ac >= 5:
             cur.execute("UPDATE email_send_requests SET state='exhausted', state_reason='max_attempts', claimed_by=NULL, lease_until=NULL, finished_at=now() WHERE tenant_id=%s AND id=%s", (t, rid))
@@ -369,7 +369,7 @@ def t02_isolation():
     base = dict(tenant_id=TA)
     # cross-tenant request tests: all use tenant A row but point at tenant B parent
     def req_sql(**over):
-        d = dict(tenant_id=TA, business_event_key=f"iso:{nxt()}", module="payroll", source_module="payroll", source_type="settlement", source_id="1",
+        d = dict(tenant_id=TA, sender_address="x@synthetic.example", business_event_key=f"iso:{nxt()}", module="payroll", source_module="payroll", source_type="settlement", source_id="1",
                  template_key="settlement_statement", template_version_id=S["tA"], params="{}", mode="manual", requested_by_user_id=1,
                  mailbox_id=a["mailbox"], connection_id=a["conn"], route_source="master", state="queued", next_attempt_at="2026-01-01")
         d.update(over)
@@ -530,7 +530,7 @@ def t06_07_immutability():
     accepts("terminal request: only is_latest true -> false is allowed (control)", "UPDATE email_send_requests SET is_latest=false WHERE id=%s", (rid,))
     refuses("recipient address cannot change", "UPDATE email_send_recipients SET address='other@x.example' WHERE request_id=%s", (rid,), want="immutable")
     refuses("recipient cannot be deleted", "DELETE FROM email_send_recipients WHERE request_id=%s", (rid,), want="never deleted")
-    refuses("recipient outcome is set once (accepted -> rejected)", "UPDATE email_send_recipients SET outcome='rejected' WHERE request_id=%s", (rid,), want="set once")
+    refuses("recipient outcome cannot change once its request is finished (concern 2)", "UPDATE email_send_recipients SET outcome='rejected' WHERE request_id=%s", (rid,), want="only while its request is sending")
     refuses("recipient cannot be added after the request left queued/blocked", "INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source) VALUES (%s,%s,'cc','late@x.example','manual')", (TA, rid), want="only while")
     refuses("attempt cannot be deleted", "DELETE FROM email_send_attempts WHERE request_id=%s", (rid,), want="never deleted")
     refuses("finished attempt outcome cannot change", "UPDATE email_send_attempts SET outcome='rejected' WHERE request_id=%s", (rid,), want="cannot change")
@@ -550,11 +550,11 @@ def t06_07_immutability():
     accepts("a draft version can be deleted (control)", "DELETE FROM email_template_versions WHERE id=%s", (dv,), conn=c)
     # request insert rules
     d = c.cursor()
-    base = "INSERT INTO email_send_requests (tenant_id,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,state,next_attempt_at@X@) VALUES (%s,%s,'payroll','payroll','settlement','9','settlement_statement',%s,'{}','manual',1,%s,now()@Y@)"
+    base = "INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,state,next_attempt_at@X@) VALUES (%s,'x@synthetic.example',%s,'payroll','payroll','settlement','9','settlement_statement',%s,'{}','manual',1,%s,now()@Y@)"
     fmt = lambda x, y: base.replace("@X@", x).replace("@Y@", y)
     refuses("a request cannot be inserted directly as accepted", fmt(",finished_at", ",now()"), (TA, "ins:1", S["tA"], "accepted"), want="starts queued or blocked")
     refuses("a request cannot be inserted with both a user and a system actor", fmt(",requested_by_system", ",'scheduler'"), (TA, "ins:2", S["tA"], "queued"), want="ck_esr_actor_one")
-    refuses("a second request for the same event/seq is refused", "INSERT INTO email_send_requests (tenant_id,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,state,next_attempt_at) SELECT tenant_id,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,'queued',now() FROM email_send_requests WHERE id=%s", (rid,), want="23505")
+    refuses("a second request for the same event/seq is refused", "INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,state,next_attempt_at) SELECT tenant_id,sender_address,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,'queued',now() FROM email_send_requests WHERE id=%s", (rid,), want="23505")
     refuses("a to-recipient cannot be optional (ck_esrcp_to_required)", "INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source,required) SELECT tenant_id,id,'to','z@x.example','manual',false FROM email_send_requests WHERE state='queued' AND tenant_id=%s LIMIT 1", (TA,), want="ck_esrcp_to_required")
     refuses("a recipient address with spaces or no @ is refused", "INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source) SELECT tenant_id,id,'cc',' bad','manual' FROM email_send_requests WHERE state='queued' AND tenant_id=%s LIMIT 1", (TA,), want="ck_esrcp_address")
     refuses("duplicate recipient (case-insensitive) in one request/kind is refused", "INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source) SELECT tenant_id,request_id,kind,upper(address),'manual' FROM email_send_recipients WHERE request_id=(SELECT id FROM email_send_requests WHERE state='queued' AND tenant_id=%s AND id IN (SELECT request_id FROM email_send_recipients) LIMIT 1) LIMIT 1", (TA,), want="uq_esrcp_address")
@@ -578,9 +578,9 @@ def t08_concurrent_resend():
     def resend(i, cc):
         try:
             cu2 = cc.cursor()
-            cu2.execute("""INSERT INTO email_send_requests (tenant_id,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,
+            cu2.execute("""INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,
                 template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
-                SELECT tenant_id,business_event_key,1,id,%s,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,%s,mailbox_id,connection_id,route_source,'queued',now(),required
+                SELECT tenant_id,sender_address,business_event_key,1,id,%s,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,%s,mailbox_id,connection_id,route_source,'queued',now(),required
                 FROM email_send_requests WHERE id=%s RETURNING id""", (f"user {i} clicked Resend", i + 1, r0))
             rid = cu2.fetchone()[0]; cc.commit(); return ("ok", rid)
         except psycopg2.Error as e:
@@ -595,7 +595,7 @@ def t08_concurrent_resend():
     check("exactly one latest request for the event", one(c, "SELECT count(*) FROM email_send_requests WHERE business_event_key='resend:test:1' AND is_latest") == 1)
     # more rules
     mk = lambda **o: (lambda d: ("INSERT INTO email_send_requests (%s) VALUES (%s)" % (",".join(d), ",".join(["%s"] * len(d))), list(d.values())))(
-        dict(dict(tenant_id=TA, business_event_key="resend:test:1", resend_seq=2, resend_of_request_id=new, resend_reason="again", module="payroll", source_module="payroll", source_type="settlement", source_id="1",
+        dict(dict(tenant_id=TA, sender_address="x@synthetic.example", business_event_key="resend:test:1", resend_seq=2, resend_of_request_id=new, resend_reason="again", module="payroll", source_module="payroll", source_type="settlement", source_id="1",
                   template_key="settlement_statement", template_version_id=S["tA"], params="{}", mode="manual", requested_by_user_id=1, state="queued", next_attempt_at="2026-01-01"), **o))
     refuses("resend while the previous request is still queued is refused", *mk(), want="still in flight")
     refuses("resend of a non-latest request is refused", *mk(resend_seq=1, resend_of_request_id=r0), want=None)
@@ -603,7 +603,7 @@ def t08_concurrent_resend():
     refuses("resend with a skipped sequence number is refused", *mk(resend_of_request_id=new, resend_seq=3), want=None)
     refuses("resend without a reason is refused", *mk(resend_reason=None), want=None)
     # failed_only scope on seq 0
-    refuses("failed_only scope on an original (seq 0) request is refused", "INSERT INTO email_send_requests (tenant_id,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,state,next_attempt_at,recipient_scope) VALUES (%s,'sc:1','payroll','payroll','s','1','settlement_statement',%s,'{}','manual',1,'queued',now(),'failed_only')", (TA, S["tA"]), want="ck_esr_scope_needs_resend")
+    refuses("failed_only scope on an original (seq 0) request is refused", "INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,state,next_attempt_at,recipient_scope) VALUES (%s,'x@synthetic.example','sc:1','payroll','payroll','s','1','settlement_statement',%s,'{}','manual',1,'queued',now(),'failed_only')", (TA, S["tA"]), want="ck_esr_scope_needs_resend")
     S["resend_new"] = new
     c.close()
 
@@ -792,8 +792,8 @@ def t13_report():
     c.cursor().execute(ins, (TA, r, rec, "mailbox_full", None)); c.commit()
     before = rows(c, "SELECT md5(string_agg((x.*)::text,'|' ORDER BY id)) FROM (SELECT * FROM email_send_requests WHERE id=%s) x", (r,))
     # resend after the report
-    c.cursor().execute("""INSERT INTO email_send_requests (tenant_id,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
-        SELECT tenant_id,business_event_key,1,id,'reported mailbox full',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required FROM email_send_requests WHERE id=%s""", (r,)); c.commit()
+    c.cursor().execute("""INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
+        SELECT tenant_id,sender_address,business_event_key,1,id,'reported mailbox full',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required FROM email_send_requests WHERE id=%s""", (r,)); c.commit()
     check("resend after a delivery report is allowed (accepted parent, not in flight)", one(c, "SELECT count(*) FROM email_send_requests WHERE resend_of_request_id=%s", (r,)) == 1)
     check("original request, reports and recipients unchanged apart from is_latest", rows(c, "SELECT count(*) FROM email_delivery_reports WHERE request_id=%s", (r,)) == [(1,)])
     refuses("report on the now non-latest accepted request is refused", ins, (TA, r, rec, "bounced", None), want="latest accepted")
@@ -857,9 +857,10 @@ def t14_visibility():
     check("tenant A items never appear for tenant B", not (action_items(c, TA, "payroll") & action_items(c, TB, "payroll")))
     # resend in progress keeps the item visible
     rj = ids["rejected"]
-    c.cursor().execute("""INSERT INTO email_send_requests (tenant_id,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
-        SELECT tenant_id,business_event_key,1,id,'retry after fix',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required FROM email_send_requests WHERE id=%s""", (rj,)); c.commit()
+    c.cursor().execute("""INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
+        SELECT tenant_id,sender_address,business_event_key,1,id,'retry after fix',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required FROM email_send_requests WHERE id=%s""", (rj,)); c.commit()
     new_id = one(c, "SELECT id FROM email_send_requests WHERE resend_of_request_id=%s", (rj,))
+    c.cursor().execute("INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source,required) VALUES (%s,%s,'to','rj-retry@synthetic.example','business_record',true)", (TB, new_id)); c.commit()
     items2 = action_items(c, TB, "payroll")
     check("resend in progress: the item stays listed (new queued request replaces the old row; the old failed row leaves only as non-latest)", new_id in items2 and rj not in items2)
     check("the earlier failure is reachable through resend_of_request_id", one(c, "SELECT state FROM email_send_requests WHERE id=(SELECT resend_of_request_id FROM email_send_requests WHERE id=%s)", (new_id,)) == "rejected")
@@ -869,8 +870,8 @@ def t14_visibility():
     c2 = connect(); check("a new session (logout/login) sees the same list", action_items(c2, TB, "payroll") == action_items(c, TB, "payroll")); c2.close()
     # reported then resent: item leaves only after accepted resend
     rp = ids["accepted_reported"]
-    c.cursor().execute("""INSERT INTO email_send_requests (tenant_id,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
-        SELECT tenant_id,business_event_key,1,id,'reported not received',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required FROM email_send_requests WHERE id=%s""", (rp,)); c.commit()
+    c.cursor().execute("""INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required)
+        SELECT tenant_id,sender_address,business_event_key,1,id,'reported not received',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required FROM email_send_requests WHERE id=%s""", (rp,)); c.commit()
     nid = one(c, "SELECT id FROM email_send_requests WHERE resend_of_request_id=%s", (rp,))
     check("reported item with a resend queued: still listed (in progress), no longer in Part B", nid in action_items(c, TB, "payroll") and rp not in reported_items(c, TB, "payroll"))
     c.close()
@@ -882,11 +883,13 @@ def t15_performance():
     stB = seed_mail_stack(c, TB, "history@keystone-haulage.example", "Keystone History", per_min=1, per_day=1, conc=1); c.commit()
     cu = c.cursor(); t0 = time.time()
     def bulk(t, stk, tmpl, n, tag):
-        cu.execute(f"""INSERT INTO email_send_requests (tenant_id,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,
+        cu.execute(f"""INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,
             mailbox_id,connection_id,route_source,state,next_attempt_at,required,created_at)
-            SELECT %s, 'hist:{tag}:'||g, (ARRAY['payroll','payroll','payroll','onboarding','dispatch'])[1+g%%5], 'payroll','settlement', g::text,'settlement_statement',%s,'{{"k":1}}','automatic',1,
-              %s,%s,'master','queued',now(), g%%10<>0, now() - (g||' minutes')::interval FROM generate_series(1,%s) g""", (t, tmpl, stk["mailbox"], stk["conn"], n))
+            SELECT %s, %s, 'hist:{tag}:'||g, (ARRAY['payroll','payroll','payroll','onboarding','dispatch'])[1+g%%5], 'payroll','settlement', g::text,'settlement_statement',%s,'{{"k":1}}','automatic',1,
+              %s,%s,'master','queued',now(), g%%10<>0, now() - (g||' minutes')::interval FROM generate_series(1,%s) g""", (t, f"sender{stk['mailbox']}@synthetic.example", tmpl, stk["mailbox"], stk["conn"], n))
+        cu.execute("INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source,required) SELECT tenant_id,id,'to','driver'||id||'@synthetic.example','people_current',true FROM email_send_requests WHERE tenant_id=%s AND business_event_key LIKE %s", (t, f"hist:{tag}:%"))
         cu.execute("UPDATE email_send_requests SET state='sending', claim_seq=1, attempt_count=1, claimed_by='seed', lease_until=now()+interval '1 hour', next_attempt_at=NULL WHERE tenant_id=%s AND business_event_key LIKE %s AND state='queued'", (t, f"hist:{tag}:%"))
+        cu.execute("UPDATE email_send_recipients x SET outcome='accepted' FROM email_send_requests r WHERE r.id=x.request_id AND r.tenant_id=%s AND r.business_event_key LIKE %s AND r.state='sending'", (t, f"hist:{tag}:%"))
         cu.execute("UPDATE email_send_requests SET state='accepted', claimed_by=NULL, lease_until=NULL, finished_at=created_at+interval '1 minute' WHERE tenant_id=%s AND business_event_key LIKE %s AND state='sending'", (t, f"hist:{tag}:%"))
         c.commit()
     bulk(TA, st, S["tA"], 100000, "A"); tA = time.time() - t0
@@ -896,10 +899,12 @@ def t15_performance():
     cu.execute("""UPDATE email_send_requests SET state='rejected' WHERE tenant_id=%s AND business_event_key LIKE 'hist:A:%%' AND id IN
                 (SELECT id FROM email_send_requests WHERE tenant_id=%s AND business_event_key LIKE 'hist:A:%%' ORDER BY id LIMIT 1900)""", (TA, TA)) if False else None
     # the accepted->rejected path is forbidden, so build the non-latest rows by resending accepted rows (allowed: not in flight)
-    cu.execute("""INSERT INTO email_send_requests (tenant_id,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required,created_at)
-        SELECT tenant_id,business_event_key,1,id,'historical resend',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required,created_at+interval '1 hour'
+    cu.execute("""INSERT INTO email_send_requests (tenant_id,sender_address,business_event_key,resend_seq,resend_of_request_id,resend_reason,module,source_module,source_type,source_id,template_key,template_version_id,params,mode,requested_by_user_id,mailbox_id,connection_id,route_source,state,next_attempt_at,required,created_at)
+        SELECT tenant_id,sender_address,business_event_key,1,id,'historical resend',module,source_module,source_type,source_id,template_key,template_version_id,params,mode,1,mailbox_id,connection_id,route_source,'queued',now(),required,created_at+interval '1 hour'
         FROM email_send_requests WHERE tenant_id=%s AND business_event_key LIKE 'hist:A:%%' AND resend_seq=0 ORDER BY id LIMIT 1900""", (TA,))
+    cu.execute("INSERT INTO email_send_recipients (tenant_id,request_id,kind,address,address_source,required) SELECT tenant_id,id,'to','driver'||id||'@synthetic.example','people_current',true FROM email_send_requests WHERE tenant_id=%s AND resend_seq=1 AND state='queued' AND business_event_key LIKE 'hist:A:%%'", (TA,))
     cu.execute("UPDATE email_send_requests SET state='sending', claim_seq=1, attempt_count=1, claimed_by='seed', lease_until=now()+interval '1 hour', next_attempt_at=NULL WHERE tenant_id=%s AND resend_seq=1 AND state='queued' AND business_event_key LIKE 'hist:A:%%'", (TA,))
+    cu.execute("UPDATE email_send_recipients x SET outcome='accepted' FROM email_send_requests r WHERE r.id=x.request_id AND r.tenant_id=%s AND r.resend_seq=1 AND r.state='sending' AND r.business_event_key LIKE 'hist:A:%%'", (TA,))
     cu.execute("UPDATE email_send_requests SET state='accepted', claimed_by=NULL, lease_until=NULL, finished_at=created_at+interval '1 minute' WHERE tenant_id=%s AND resend_seq=1 AND state='sending' AND business_event_key LIKE 'hist:A:%%'", (TA,))
     c.commit()
     # outstanding items in tenant A: 20 with equal timestamps in groups of 5, mixed states
@@ -1138,9 +1143,86 @@ def t20_gap_probes():
     accepts("[G8] control: the same attempt with the connection's own active config is accepted", ins8, (TA, rid8, "g8-c", st8["cfg"], st8["gen"], "<g8c@x.example>"))
     c.close()
 
+def t21_review_concerns():
+    CUR_TEST[0] = "21 review concerns 1-6"
+    c = connect(); cu = c.cursor()
+    st = seed_mail_stack(c, TA, "review@northline-freight.example", "Northline Review", per_min=500, per_day=5000, conc=50); c.commit()
+    # concern 1: zero recipients / zero accepted
+    r0 = new_request(c, TA, st, S["tA"], recipients=()); c.commit()
+    cu.execute("UPDATE email_send_requests SET next_attempt_at=now() WHERE id=%s", (r0,)); c.commit()
+    refuses("[C1] a request with ZERO recipients cannot be claimed", "UPDATE email_send_requests SET state='sending', claim_seq=1, attempt_count=1, claimed_by='w', lease_until=now()+interval '2 minutes', next_attempt_at=NULL WHERE id=%s", (r0,), want="without a To recipient")
+    r1 = new_request(c, TA, st, S["tA"], recipients=(("to", "c1@synthetic.example"),)); c.commit()
+    (r, f, a), = claim_batch(c, TA, st["conn"], "c1", 1, only=[r1]); hand_over(c, TA, a, r, f, "c1")
+    check("[C1] a request whose only recipient was never accepted cannot become accepted (pending)", write_outcome_refused(c, TA, r, a, f, "c1", "accepted", "accepted"))
+    c.rollback()
+    cu = c.cursor(); cu.execute("UPDATE email_send_recipients SET outcome='rejected' WHERE request_id=%s", (r,)); c.commit()
+    check("[C1] ... nor when its recipient was rejected", write_outcome_refused(c, TA, r, a, f, "c1", "accepted", "accepted"))
+    c.rollback()
+    check("[C1] rejected is allowed when nothing was accepted", write_outcome(c, TA, r, a, f, "c1", "rejected", "rejected") == 1)
+    # concern 2: recipient outcome only while sending
+    r2 = new_request(c, TA, st, S["tA"]); c.commit()
+    refuses("[C2] a recipient outcome cannot be set while its request is still queued", "UPDATE email_send_recipients SET outcome='accepted' WHERE request_id=%s", (r2,), want="only while its request is sending")
+    # concern 3: temporary failure -> accepted on retry; accepted is final
+    r3 = new_request(c, TA, st, S["tA"], recipients=(("to", "c3a@synthetic.example"), ("to", "c3b@synthetic.example"))); c.commit()
+    (r, f, a), = claim_batch(c, TA, st["conn"], "c3", 1, only=[r3]); hand_over(c, TA, a, r, f, "c3")
+    cu = c.cursor()
+    cu.execute("UPDATE email_send_recipients SET outcome='accepted' WHERE request_id=%s AND address='c3a@synthetic.example'", (r,))
+    cu.execute("UPDATE email_send_recipients SET outcome='deferred', provider_code='451' WHERE request_id=%s AND address='c3b@synthetic.example'", (r,)); c.commit()
+    cu.execute("UPDATE email_send_requests SET state='deferred', claimed_by=NULL, lease_until=NULL, next_attempt_at=now() WHERE id=%s", (r,))
+    cu.execute("UPDATE email_send_attempts SET outcome='deferred', finished_at=now() WHERE id=%s", (a,)); c.commit()
+    # retry sends ONLY to recipients still pending/deferred (never to the accepted one)
+    pend = [x[0] for x in rows(c, "SELECT address FROM email_send_recipients WHERE request_id=%s AND outcome IN ('pending','deferred') ORDER BY address", (r,))]
+    check("[C6] the retry's recipient set is only the deferred recipient; the already-accepted recipient is not sent to again", pend == ["c3b@synthetic.example"], pend)
+    (r, f2, a2), = claim_batch(c, TA, st["conn"], "c3b", 1, only=[r3]); hand_over(c, TA, a2, r, f2, "c3b")
+    cu = c.cursor(); cu.execute("UPDATE email_send_recipients SET outcome='accepted' WHERE request_id=%s AND address='c3b@synthetic.example'", (r,))
+    check("[C3] a deferred recipient becomes accepted on the retry attempt", write_outcome(c, TA, r, a2, f2, "c3b", "accepted", "accepted") == 1)
+    check("[C3] final recipient outcomes: both accepted, claim_seq 2", rows(c, "SELECT outcome FROM email_send_recipients WHERE request_id=%s ORDER BY address", (r,)) == [("accepted",), ("accepted",)] and one(c, "SELECT claim_seq FROM email_send_requests WHERE id=%s", (r,)) == 2)
+    # (accepted -> anything is refused: request finished => 'only while sending'; test with a live one)
+    r4 = new_request(c, TA, st, S["tA"]); c.commit()
+    (r, f, a), = claim_batch(c, TA, st["conn"], "c4", 1, only=[r4]); hand_over(c, TA, a, r, f, "c4")
+    cu = c.cursor(); cu.execute("UPDATE email_send_recipients SET outcome='accepted' WHERE request_id=%s", (r,)); c.commit()
+    refuses("[C3] an accepted recipient outcome is final even while the request is sending", "UPDATE email_send_recipients SET outcome='rejected' WHERE request_id=%s", (r,), want="is final")
+    # concern 4 and 5: sender pin and generation of the config
+    st5 = seed_mail_stack(c, TA, "sender-pin@northline-freight.example", "Northline Sender Pin", per_min=500, per_day=5000, conc=50); c.commit()
+    r5 = new_request(c, TA, st5, S["tA"]); c.commit()                      # pins sender{mailbox}@synthetic.example
+    g2 = seed_generation(c, TA, st5["mailbox"], active=False)
+    cfg2 = one(c, """INSERT INTO mailbox_connection_configs (tenant_id,mailbox_id,connection_id,transport,auth,host,port,security,username,sender_address,credential_generation_id,max_per_minute,max_per_day,max_concurrent,created_by_user_id)
+        VALUES (%s,%s,%s,'smtp','password','smtp.other.example',587,'starttls','u','changed-sender@northline-freight.example',%s,50,500,3,1) RETURNING id""", (TA, st5["mailbox"], st5["conn"], g2))
+    cu = c.cursor()
+    cu.execute("UPDATE mailbox_connection_configs SET state='testing' WHERE id=%s", (cfg2,)); cu.execute("UPDATE mailbox_connection_configs SET state='verified', verified_at=now() WHERE id=%s", (cfg2,))
+    cu.execute("UPDATE mailbox_connection_configs SET state='superseded' WHERE id=%s", (st5["cfg"],)); cu.execute("UPDATE mailbox_connection_configs SET state='active', activated_at=now() WHERE id=%s", (cfg2,))
+    cu.execute("UPDATE mailbox_connections SET active_config_id=%s WHERE id=%s", (cfg2, st5["conn"])); c.commit()
+    try:
+        claim_batch(c, TA, st5["conn"], "c5", 1, only=[r5]); check("[C4] after the active config's sender address changed, a claim for the earlier request is refused", False, "attempt accepted with a different sender (BAD)")
+    except psycopg2.Error as e:
+        c.rollback(); check("[C4] after the active config's sender address changed, a claim for the earlier request is refused (no silent sender change)", "differs from the sender address pinned" in (e.pgerror or ""), (e.pgcode, (e.pgerror or "").splitlines()[0]))
+    cu = c.cursor()
+    cu.execute("UPDATE email_send_requests SET state='sending', claim_seq=1, attempt_count=1, claimed_by='c5', lease_until=now()+interval '2 minutes', next_attempt_at=NULL WHERE id=%s", (r5,)) if False else None
+    # concern 5: generation of another config on the same connection
+    st6 = seed_mail_stack(c, TA, "gen-pin@northline-freight.example", "Northline Gen Pin", per_min=500, per_day=5000, conc=50); c.commit()
+    g6 = seed_generation(c, TA, st6["mailbox"], active=True); c.commit()
+    r6 = new_request(c, TA, st6, S["tA"]); c.commit()
+    cu = c.cursor(); cu.execute("UPDATE email_send_requests SET state='sending', claim_seq=1, attempt_count=1, claimed_by='c6', lease_until=now()+interval '2 minutes', next_attempt_at=NULL WHERE id=%s", (r6,)); c.commit()
+    ins = "INSERT INTO email_send_attempts (tenant_id,request_id,attempt_no,fence,idempotency_key,connection_config_id,credential_generation_id,worker_id,header_message_id) VALUES (%s,%s,1,1,%s,%s,%s,'c6',%s)"
+    refuses("[C5] an attempt cannot pair the active config with a credential generation that belongs to a different config", ins, (TA, r6, "c6-a", st6["cfg"], g6, "<c6a@x.example>"), want="does not belong to the config")
+    accepts("[C5] control: the config's own credential generation is accepted", ins, (TA, r6, "c6-b", st6["cfg"], st6["gen"], "<c6b@x.example>"))
+    # concern 6: partial acceptance then failed_only resend: no duplicate delivery to the accepted recipient
+    r7 = new_request(c, TA, st, S["tA"], recipients=(("to", "p-ok@synthetic.example"), ("cc", "p-bad@synthetic.example", True))); c.commit()
+    (r, f, a), = claim_batch(c, TA, st["conn"], "c7", 1, only=[r7]); hand_over(c, TA, a, r, f, "c7")
+    cu = c.cursor(); cu.execute("UPDATE email_send_recipients SET outcome='accepted' WHERE request_id=%s AND kind='to'", (r,)); cu.execute("UPDATE email_send_recipients SET outcome='rejected', provider_code='552' WHERE request_id=%s AND kind='cc'", (r,))
+    check("[C6] first send: partial (to accepted, required cc refused, required_outstanding 1)", write_outcome(c, TA, r, a, f, "c7", "partial", "partial", outstanding=1) == 1)
+    key = one(c, "SELECT business_event_key FROM email_send_requests WHERE id=%s", (r7,))
+    fu = new_request(c, TA, st, S["tA"], key=key, resend_of=r7, seq=1, scope="failed_only", recipients=(("to", "p-bad@synthetic.example"),)); c.commit()
+    (rf, ff, af), = claim_batch(c, TA, st["conn"], "c7b", 1, only=[fu]); hand_over(c, TA, af, rf, ff, "c7b")
+    addrs = [x[0] for x in rows(c, "SELECT address FROM email_send_recipients WHERE request_id=%s", (fu,))]
+    check("[C6] the failed_only resend addresses ONLY the refused recipient (the accepted one is not in it)", addrs == ["p-bad@synthetic.example"], addrs)
+    cu = c.cursor(); cu.execute("UPDATE email_send_recipients SET outcome='accepted' WHERE request_id=%s", (fu,))
+    check("[C6] the resend is accepted with required_outstanding 0 and the item leaves the dashboard predicate", write_outcome(c, TA, rf, af, ff, "c7b", "accepted", "accepted", outstanding=0) == 1 and rf not in action_items(c, TA, "payroll"))
+    c.close()
+
 def main():
     tests = [t00_setup, t02_isolation, t03_04_mailbox_unique, t05_config_separation, t06_07_immutability, t08_concurrent_resend, t09_concurrent_claim,
-             t10_stale_workers, t11_throttle, t12_partial, t13_report, t14_visibility, t15_performance, t16_payload, t17_retention, t18_tokens, t20_gap_probes, t19_migration_atomic]
+             t10_stale_workers, t11_throttle, t12_partial, t13_report, t14_visibility, t15_performance, t16_payload, t17_retention, t18_tokens, t20_gap_probes, t21_review_concerns, t19_migration_atomic]
     only = [a for a in sys.argv[1:] if a.startswith("t")]
     for t in tests:
         if only and t.__name__.split("_")[0] not in only and t.__name__ != "t00_setup": continue

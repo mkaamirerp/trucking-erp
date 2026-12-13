@@ -304,6 +304,7 @@ CREATE TABLE public.email_send_requests (
     batch_id                uuid,
     mailbox_id              integer,
     connection_id           bigint,
+    sender_address          varchar(320) NOT NULL,
     route_source            varchar(8),
     state                   varchar(10)  NOT NULL DEFAULT 'queued',
     state_reason            varchar(48),
@@ -567,6 +568,7 @@ BEGIN
        OR NEW.batch_id IS DISTINCT FROM OLD.batch_id
        OR NEW.mailbox_id IS DISTINCT FROM OLD.mailbox_id
        OR NEW.connection_id IS DISTINCT FROM OLD.connection_id
+       OR NEW.sender_address IS DISTINCT FROM OLD.sender_address
        OR NEW.route_source IS DISTINCT FROM OLD.route_source
        OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
         RAISE EXCEPTION 'immutable column of email_send_requests changed' USING ERRCODE = 'integrity_constraint_violation';
@@ -613,17 +615,30 @@ CREATE TRIGGER trg_esr_guard BEFORE INSERT OR UPDATE OR DELETE ON public.email_s
 -- 4.1b the request outcome must agree with its recipients (TR-07: never complete success when a required recipient was refused)
 CREATE FUNCTION public.email_send_requests_outcome_check() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-    n_pending int; n_req_not_acc int; n_acc int;
+    n_pending int; n_req_not_acc int; n_acc int; n_to int; n_to_open int;
 BEGIN
+    IF OLD.state IN ('queued', 'deferred') AND NEW.state = 'sending' THEN
+        -- review concern 1: a claim needs at least one 'to' recipient that still has to be sent to
+        SELECT count(*) INTO n_to_open FROM public.email_send_recipients
+         WHERE tenant_id = NEW.tenant_id AND request_id = NEW.id AND kind = 'to' AND outcome IN ('pending', 'deferred');
+        IF n_to_open = 0 THEN
+            RAISE EXCEPTION 'a request cannot be claimed without a To recipient that is still pending or deferred';
+        END IF;
+        RETURN NEW;
+    END IF;
     IF NOT (OLD.state = 'sending' AND NEW.state IN ('accepted', 'partial', 'rejected')) THEN
         RETURN NEW;
     END IF;
     SELECT count(*) FILTER (WHERE outcome = 'pending'),
            count(*) FILTER (WHERE required AND outcome <> 'accepted'),
-           count(*) FILTER (WHERE outcome = 'accepted')
-      INTO n_pending, n_req_not_acc, n_acc
+           count(*) FILTER (WHERE outcome = 'accepted'),
+           count(*) FILTER (WHERE kind = 'to')
+      INTO n_pending, n_req_not_acc, n_acc, n_to
       FROM public.email_send_recipients WHERE tenant_id = NEW.tenant_id AND request_id = NEW.id;
     IF NEW.state = 'accepted' THEN
+        IF n_to = 0 OR n_acc = 0 THEN
+            RAISE EXCEPTION 'accepted needs at least one To recipient and at least one accepted recipient (% To, % accepted)', n_to, n_acc;
+        END IF;
         IF n_pending > 0 OR n_req_not_acc > 0 THEN
             RAISE EXCEPTION 'accepted needs every required recipient accepted and none pending (% not accepted, % pending)', n_req_not_acc, n_pending;
         END IF;
@@ -631,12 +646,12 @@ BEGIN
             RAISE EXCEPTION 'accepted with recipient_scope all must have required_outstanding 0';
         END IF;
     ELSIF NEW.state = 'partial' THEN
-        IF n_acc = 0 OR n_req_not_acc = 0 OR NEW.required_outstanding < 1 THEN
-            RAISE EXCEPTION 'partial needs at least one accepted recipient, at least one required recipient not accepted and required_outstanding >= 1';
+        IF n_acc = 0 OR n_req_not_acc = 0 OR NEW.required_outstanding < 1 OR n_pending > 0 THEN
+            RAISE EXCEPTION 'partial needs at least one accepted recipient, at least one required recipient not accepted, none pending and required_outstanding >= 1';
         END IF;
     ELSIF NEW.state = 'rejected' THEN
-        IF n_acc > 0 THEN
-            RAISE EXCEPTION 'rejected is only for requests where no recipient was accepted';
+        IF n_acc > 0 OR n_pending > 0 THEN
+            RAISE EXCEPTION 'rejected is only for requests where no recipient was accepted and none is pending';
         END IF;
     END IF;
     RETURN NEW;
@@ -664,8 +679,16 @@ BEGIN
        OR NEW.required IS DISTINCT FROM OLD.required THEN
         RAISE EXCEPTION 'immutable column of email_send_recipients changed' USING ERRCODE = 'integrity_constraint_violation';
     END IF;
-    IF OLD.outcome <> 'pending' AND (NEW.outcome IS DISTINCT FROM OLD.outcome OR NEW.provider_code IS DISTINCT FROM OLD.provider_code) THEN
-        RAISE EXCEPTION 'recipient outcome is set once';
+    IF NEW.outcome IS DISTINCT FROM OLD.outcome OR NEW.provider_code IS DISTINCT FROM OLD.provider_code THEN
+        -- review concern 2: an outcome is written only by the worker that holds the request (state sending)
+        SELECT state INTO st FROM public.email_send_requests WHERE tenant_id = NEW.tenant_id AND id = NEW.request_id;
+        IF st IS DISTINCT FROM 'sending' THEN
+            RAISE EXCEPTION 'a recipient outcome can change only while its request is sending (request is %)', st;
+        END IF;
+        -- review concern 3: pending and deferred (temporary failure) may still move; accepted, rejected and unknown are final
+        IF OLD.outcome NOT IN ('pending', 'deferred') THEN
+            RAISE EXCEPTION 'recipient outcome % is final', OLD.outcome;
+        END IF;
     END IF;
     RETURN NEW;
 END $$;
@@ -695,6 +718,18 @@ BEGIN
                          JOIN public.mailbox_connections k ON k.tenant_id = r.tenant_id AND k.id = r.connection_id
                         WHERE r.tenant_id = NEW.tenant_id AND r.id = NEW.request_id AND k.active_config_id = NEW.connection_config_id) THEN
             RAISE EXCEPTION 'an attempt must use the active config of the request''s own connection';
+        END IF;
+        -- review concern 4: the sender recorded on the request must equal the config's sender (no silent change of sender address)
+        IF NOT EXISTS (SELECT 1 FROM public.email_send_requests r
+                         JOIN public.mailbox_connection_configs g ON g.tenant_id = r.tenant_id AND g.id = NEW.connection_config_id
+                        WHERE r.tenant_id = NEW.tenant_id AND r.id = NEW.request_id AND lower(g.sender_address) = lower(r.sender_address)) THEN
+            RAISE EXCEPTION 'the config sender address differs from the sender address pinned on the request';
+        END IF;
+        -- review concern 5: the credential generation of the attempt is the one that belongs to that exact config
+        IF NOT EXISTS (SELECT 1 FROM public.mailbox_connection_configs g
+                        WHERE g.tenant_id = NEW.tenant_id AND g.id = NEW.connection_config_id
+                          AND g.credential_generation_id = NEW.credential_generation_id) THEN
+            RAISE EXCEPTION 'the credential generation does not belong to the config used by this attempt';
         END IF;
         RETURN NEW;
     END IF;
