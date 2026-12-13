@@ -337,7 +337,7 @@ async def _issue_invite_link(
     if (email or "").strip():
         try:
             queued = await queue_department_email(
-                tenant_id=int(tenant_id), module="onboarding", template_key="onboarding_invite", to=email.strip(), params={}, link_url=link,
+                tenant_id=int(tenant_id), module="hr", template_key="onboarding_invite", to=email.strip(), params={}, link_url=link,
                 event="onboarding_invite", source_type="person_application", source_id=app.id, actor_system="onboarding_invite", event_unique=unique())
             email_sent = queued.accepted_for_sending
             email_error = queued.message

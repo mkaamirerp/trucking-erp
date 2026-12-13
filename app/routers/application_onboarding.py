@@ -2004,7 +2004,7 @@ async def email_applicant_dl_capture_link(
     email_error: str | None = None
     try:
         queued = await queue_department_email(
-            tenant_id=int(tenant_id), module="onboarding", template_key="dl_capture_link", to=applicant_email, params={}, link_url=issued.link,
+            tenant_id=int(tenant_id), module="hr", template_key="dl_capture_link", to=applicant_email, params={}, link_url=issued.link,
             event="dl_capture_link", source_type="person_application", source_id=app.id, actor_system="dl_capture", event_unique=unique())
         emailed = queued.accepted_for_sending
         email_error = queued.message
@@ -2718,7 +2718,7 @@ async def request_person_application_documents(
         body = f"{body.rstrip()}\n\n---\nOpen your application to upload requested documents:\n{link}\n"
     try:
         queued = await queue_department_email(
-            tenant_id=int(tenant_id), module="onboarding", template_key="onboarding_document_request", to=to_email,
+            tenant_id=int(tenant_id), module="hr", template_key="onboarding_document_request", to=to_email,
             params={"subject": payload.subject.strip()[:200], "body": body}, event="document_request", source_type="person_application",
             source_id=app.id, actor_system="document_request", event_unique=unique())
         email_sent = queued.accepted_for_sending

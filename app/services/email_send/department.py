@@ -12,11 +12,12 @@ from dataclasses import dataclass
 from .requests import Recipient, create_request
 from .settings import MODULES, ensure_system_template
 
+ADMIN_TEXT = "Company email is not set up for this department. Please contact your administrator to configure the email."
 BLOCK_TEXT = {
-    "no_mailbox": "No company email is connected yet. Connect one under Company Email Settings.",
-    "no_active_config": "The company email assigned to this department is not connected. Check Company Email Settings.",
-    "mailbox_not_active": "The company email assigned to this department is disabled. Enable it under Company Email Settings.",
-    "tenant_paused": "Company email sending is paused.",
+    "no_mailbox": ADMIN_TEXT,
+    "no_active_config": ADMIN_TEXT,
+    "mailbox_not_active": "The company email for this department is disabled. Please contact your administrator.",
+    "tenant_paused": "Company email sending is paused. Please contact your administrator.",
 }
 
 
@@ -38,7 +39,7 @@ class Queued:
 
     @property
     def message(self) -> str | None:
-        return None if self.accepted_for_sending else BLOCK_TEXT.get(self.reason or "", "Company email is not available.")
+        return None if self.accepted_for_sending else BLOCK_TEXT.get(self.reason or "", ADMIN_TEXT)
 
 
 async def queue_department_email(*, tenant_id: int, module: str, template_key: str, to: str, params: dict, event: str, source_type: str,

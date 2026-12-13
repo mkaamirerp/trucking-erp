@@ -50,7 +50,7 @@ async def main():
         # 1. nothing connected: the message is stored as blocked, says why, and nothing is sent
         q0 = await dep.queue_department_email(tenant_id=T, module="hr", template_key="onboarding_invite", to="x@example.org", params={}, link_url="https://a/b",
                                               event="onboarding_invite", source_type="person_application", source_id=1, actor_system="t")
-        check("1 no company email connected: blocked, with a plain reason, not 'sent'", q0.state == "blocked" and not q0.accepted_for_sending and "Connect one" in (q0.message or ""), q0)
+        check("1 no company email connected: blocked, with a plain reason, not 'sent'", q0.state == "blocked" and not q0.accepted_for_sending and "contact your administrator" in (q0.message or "").lower(), q0)
         # 2. master connected: every department falls to the master
         master = await connect(db, "info@zayan.example", master=True)
         jobs = [
@@ -90,7 +90,7 @@ async def main():
         # 4. disabling the HR mailbox: HR is blocked, never silently the master
         await ms.set_enabled(db, T, hr, False)
         c = await dep.queue_department_email(tenant_id=T, module="hr", template_key="onboarding_invite", to="p@example.org", params={}, link_url="https://a/3", event="inv", source_type="t", source_id=3, actor_system="x", event_unique=dep.unique())
-        check("4 a disabled departmental mailbox blocks (no silent fallback to the master)", c.state == "blocked" and "disabled" in (c.message or ""), c)
+        check("4 a disabled departmental mailbox blocks (no silent fallback to the master)", c.state == "blocked" and "disabled" in (c.message or "") and "administrator" in (c.message or ""), c)
         # 5. the same business event twice without event_unique is not queued twice
         k = dict(tenant_id=T, module="onboarding", template_key="dl_capture_link", to="p@example.org", params={}, link_url="https://a/9", event="once", source_type="t", source_id=77, actor_system="x")
         d1 = await dep.queue_department_email(**k); d2 = await dep.queue_department_email(**k)
