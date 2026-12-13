@@ -10,10 +10,25 @@ from sqlalchemy.ext.asyncio import AsyncSession
 MODULES = (("general", "General"), ("onboarding", "Onboarding"), ("hr", "HR"), ("dispatch", "Dispatch"),
            ("payroll", "Payroll"), ("accounting", "Accounting"), ("management", "Management"))
 
+def _t(v): return {"t": "text", "v": v}
+def _p(k): return {"t": "param", "k": k}
+
+
 SYSTEM_TEMPLATES = {
-    "mailbox_test": ([{"t": "text", "v": "Test email from your TruckERP company mailbox"}],
-                     [{"t": "text", "v": "This message confirms that "}, {"t": "param", "k": "mailbox"},
-                      {"t": "text", "v": " can send email from TruckERP.\n\nNo action is needed."}], None),
+    "mailbox_test": ([_t("Test email from your TruckERP company mailbox")],
+                     [_t("This message confirms that "), _p("mailbox"), _t(" can send email from TruckERP.\n\nNo action is needed.")], None),
+    "employment_offer": ([_t("Your offer from "), _p("company")],
+                         [_t("Hi "), _p("employee_name"), _t(",\n\n"), _p("company"), _t(" has sent you an employment offer. Open the link below to read the agreement and sign it.\n\nThe offer is valid until "),
+                          _p("expires"), _t(".\n\nIf you didn't expect this email, you can ignore it.")], "Review and sign offer"),
+    "compensation_rate_notice": ([_t("Your compensation rate has been updated")],
+                                 [_t("Hi "), _p("first_name"), _t(",\n\nPlease be advised that your compensation rate has been updated.\n\nPrevious rate: "), _p("previous_rate"),
+                                  _t("\nNew rate: "), _p("new_rate"), _t("\nEffective date: "), _p("effective_date"),
+                                  _t("\n\nYour new rate will automatically apply to eligible work performed from the effective date.\n\nThank you.")], None),
+    "onboarding_invite": ([_t("Your onboarding link")],
+                          [_t("Hi,\n\nYou've been invited to complete onboarding. Open the link below to get started.\n\nIf you didn't expect this email, you can ignore it.")], "Start onboarding"),
+    "dl_capture_link": ([_t("Photograph your driver licence")],
+                        [_t("Hi,\n\nOpen the link below on your phone to photograph your driver licence for your application.\n\nIf you didn't expect this email, you can ignore it.")], "Photograph licence"),
+    "onboarding_document_request": ([_p("subject")], [_p("body")], None),
 }
 
 

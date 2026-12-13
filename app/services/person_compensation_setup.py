@@ -521,34 +521,20 @@ async def send_rate_change_notice(
     import logging
 
     from app.services.audit_events import write_audit_event
-    from app.services.tenant_email import EmailActor
-    from app.utils.email import CompanyMailNotConfigured, send_company_email
+    from app.services.email_send.department import queue_department_email
 
     recipient = (person.email or "").strip()
     if not recipient:
         outcome = "no_email_on_file"
     else:
-        body = "\n".join([
-            f"Hi {(person.first_name or '').strip() or 'there'},",
-            "",
-            "Please be advised that your compensation rate has been updated.",
-            "",
-            f"Previous rate: {change.previous_rate}",
-            f"New rate: {change.new_rate}",
-            f"Effective date: {change.effective_from:%B} {change.effective_from.day}, {change.effective_from.year}",
-            "",
-            "Your new rate will automatically apply to eligible work performed from the effective date.",
-            "",
-            "Thank you.",
-        ])
         try:
-            await send_company_email(
-                to=recipient, subject="Your compensation rate has been updated", body=body, tenant_id=int(person.tenant_id),
-                purpose="hr", event="compensation_rate_notice",
-                actor=EmailActor.system("compensation_service", initiated_by_user_id=str(actor_user_id) if actor_user_id is not None else None))
-            outcome = "sent"
-        except CompanyMailNotConfigured:
-            outcome = "company_email_not_configured"
+            queued = await queue_department_email(
+                tenant_id=int(person.tenant_id), module="hr", template_key="compensation_rate_notice", to=recipient,
+                params={"first_name": (person.first_name or "").strip() or "there", "previous_rate": str(change.previous_rate), "new_rate": str(change.new_rate),
+                        "effective_date": f"{change.effective_from:%B} {change.effective_from.day}, {change.effective_from.year}"},
+                event="compensation_rate_notice", source_type="compensation_change", source_id=change.id, actor_system="compensation_service",
+                subject_person_id=int(person.id))
+            outcome = "queued" if queued.accepted_for_sending else "company_email_not_configured"
         except Exception as exc:  # recorded below
             logging.getLogger(__name__).exception("compensation_notice_failed person_id=%s", person.id)
             outcome = f"failed:{type(exc).__name__}"

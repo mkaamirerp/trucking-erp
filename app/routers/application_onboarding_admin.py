@@ -37,7 +37,7 @@ from app.services.company_profile import get_company_profile_row
 from app.models.platform import OnboardingTokenLookup, PlatformTenant
 from app.schemas.application_onboarding import ApplicationOnboardingStatus
 from app.utils.auth_identity import normalize_auth_email
-from app.utils.email import send_onboarding_invite_email
+from app.services.email_send.department import queue_department_email, unique
 
 logger = logging.getLogger(__name__)
 
@@ -336,14 +336,14 @@ async def _issue_invite_link(
     email_error: str | None = None
     if (email or "").strip():
         try:
-            await send_onboarding_invite_email(to=email.strip(), invite_link=link)
-            email_sent = True
+            queued = await queue_department_email(
+                tenant_id=int(tenant_id), module="onboarding", template_key="onboarding_invite", to=email.strip(), params={}, link_url=link,
+                event="onboarding_invite", source_type="person_application", source_id=app.id, actor_system="onboarding_invite", event_unique=unique())
+            email_sent = queued.accepted_for_sending
+            email_error = queued.message
         except Exception as exc:
-            logger.exception("Invite link email failed to %s: %s", email, exc)
-            email_error = (
-                "Could not send email. Check that SMTP is configured in your environment (e.g. SSM: "
-                "SMTP_HOST, SMTP_FROM_ADDRESS, SMTP_USERNAME, SMTP_PASSWORD). See server logs for details."
-            )
+            logger.exception("Invite link email could not be queued: %s", type(exc).__name__)
+            email_error = "Could not queue the email. See Email needing action in Company Email Settings."
 
     return InviteLinkResponse(
         application_id=app.id,

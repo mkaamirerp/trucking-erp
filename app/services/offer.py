@@ -31,8 +31,7 @@ from app.models.platform import PlatformTenant
 from app.services import agreement_document as doc
 from app.services import hiring_terms
 from app.services.company_profile import get_company_profile_row
-from app.services.tenant_email import EmailActor
-from app.utils.email import send_company_email
+from app.services.email_send.department import queue_department_email
 
 logger = logging.getLogger(__name__)
 
@@ -238,22 +237,17 @@ async def _email_link(db: AsyncSession, row: CompensationAgreement, token: str, 
     snap = row.terms_snapshot or {}
     company = snap["company"]["legal_name"]
     expires = doc.long_date(date.fromisoformat(snap["expires_on"]))
-    body = "\n".join([
-        f"Hi {snap['employee_name']},",
-        "",
-        f"{company} has sent you an employment offer. Open this link to read the agreement and sign it:",
-        "",
-        f"{base_url}/offer?token={token}",
-        "",
-        f"The offer is valid until {expires}.",
-        "If you didn't expect this email, you can ignore it.",
-    ])
     row.email_attempts = (row.email_attempts or 0) + 1
     row.last_email_at = _now()
     try:
-        await send_company_email(to=snap["sent_to"], subject=f"Your offer from {company}", body=body, tenant_id=int(row.tenant_id),
-                                 purpose="hr", event="employment_offer", actor=EmailActor.system("offer_service"))
-        row.email_status, row.last_email_error = "sent", None
+        queued = await queue_department_email(
+            tenant_id=int(row.tenant_id), module="hr", template_key="employment_offer", to=snap["sent_to"], link_url=f"{base_url}/offer?token={token}",
+            params={"company": company, "employee_name": snap["employee_name"], "expires": expires}, event="employment_offer",
+            source_type="compensation_agreement", source_id=row.id, actor_system="offer_service", event_unique=str(row.email_attempts))
+        if queued.accepted_for_sending:
+            row.email_status, row.last_email_error = "sent", None
+        else:
+            row.email_status, row.last_email_error = "failed", queued.reason
     except Exception as exc:  # recorded for the Resend button
         logger.exception("offer_email_failed agreement_id=%s", row.id)
         row.email_status, row.last_email_error = "failed", type(exc).__name__

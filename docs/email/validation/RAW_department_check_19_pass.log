@@ -1,0 +1,21 @@
+statements executed: 919
+PASS  1 no company email connected: blocked, with a plain reason, not 'sent'
+PASS  2 employment_offer: queued from the master
+PASS  2 compensation_rate_notice: queued from the master
+PASS  2 onboarding_invite: queued from the master
+PASS  2 dl_capture_link: queued from the master
+PASS  2 onboarding_document_request: queued from the master
+PASS  2 all five were delivered (accepted) by the worker
+PASS  2 employment_offer: right subject and content, sent from the master address
+PASS  2 employment_offer: carries its link
+PASS  2 compensation_rate_notice: right subject and content, sent from the master address
+PASS  2 onboarding_invite: right subject and content, sent from the master address
+PASS  2 onboarding_invite: carries its link
+PASS  2 dl_capture_link: right subject and content, sent from the master address
+PASS  2 dl_capture_link: carries its link
+PASS  2 onboarding_document_request: right subject and content, sent from the master address
+PASS  3 after the owner assigns HR a mailbox: HR sends from it, Onboarding still from the master
+PASS  4 a disabled departmental mailbox blocks (no silent fallback to the master)
+PASS  5 the same event is queued once
+PASS  6 unknown module refused
+SUMMARY PASS=19 FAIL=0

@@ -125,7 +125,7 @@ from app.services.audit_events import write_audit_event
 from app.services.people_directory.audit import write_people_patch_audit
 from app.services.people_directory.documents import build_people_hire_packet_json, delete_written_durable_files, insert_people_hire_packet_on_approve, promote_people_documents_from_application
 from app.services.people_directory.read_models import set_person_status
-from app.utils.email import send_dl_capture_link_email, send_onboarding_document_request_email
+from app.services.email_send.department import queue_department_email, unique
 
 logger = logging.getLogger(__name__)
 
@@ -2003,8 +2003,11 @@ async def email_applicant_dl_capture_link(
     emailed = False
     email_error: str | None = None
     try:
-        await send_dl_capture_link_email(to=applicant_email, capture_link=issued.link)
-        emailed = True
+        queued = await queue_department_email(
+            tenant_id=int(tenant_id), module="onboarding", template_key="dl_capture_link", to=applicant_email, params={}, link_url=issued.link,
+            event="dl_capture_link", source_type="person_application", source_id=app.id, actor_system="dl_capture", event_unique=unique())
+        emailed = queued.accepted_for_sending
+        email_error = queued.message
     except Exception:
         logger.exception(
             "dl_capture_email_failed application_id=%s tenant_id=%s",
@@ -2714,11 +2717,15 @@ async def request_person_application_documents(
     if link not in body:
         body = f"{body.rstrip()}\n\n---\nOpen your application to upload requested documents:\n{link}\n"
     try:
-        await send_onboarding_document_request_email(to=to_email, subject=payload.subject, body=body)
-        email_sent = True
+        queued = await queue_department_email(
+            tenant_id=int(tenant_id), module="onboarding", template_key="onboarding_document_request", to=to_email,
+            params={"subject": payload.subject.strip()[:200], "body": body}, event="document_request", source_type="person_application",
+            source_id=app.id, actor_system="document_request", event_unique=unique())
+        email_sent = queued.accepted_for_sending
+        email_error = queued.message
     except Exception as exc:
-        logger.exception("Document request email failed: %s", exc)
-        email_error = "Could not send email. Verify SMTP is configured. See server logs for details."
+        logger.exception("Document request email could not be queued: %s", type(exc).__name__)
+        email_error = "Could not queue the email. See Email needing action in Company Email Settings."
 
     return PersonApplicationDocumentRequestResponse(email_sent=email_sent, email_error=email_error)
 

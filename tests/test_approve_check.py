@@ -48,7 +48,7 @@ async def _people(db) -> int:
 @pytest.mark.asyncio
 async def test_invite_without_a_role_has_none_and_the_check_asks_for_it(monkeypatch):
     async with _submitted_application(monkeypatch) as (db, application, kw):
-        monkeypatch.setattr(invites, "send_onboarding_invite_email", AsyncMock())
+        monkeypatch.setattr(invites, "queue_department_email", AsyncMock(return_value=__import__("app.services.email_send.department", fromlist=["Queued"]).Queued(1, "queued", None)))
         platform_db = AsyncMock()
         platform_db.add = MagicMock()
         platform_db.scalar = AsyncMock(return_value=None)

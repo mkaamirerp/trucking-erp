@@ -389,11 +389,13 @@ class TestApplicantDlCaptureLinkEmail:
     ) -> None:
         sent: dict[str, str] = {}
 
-        async def fake_send(*, to: str, capture_link: str) -> None:
-            sent["to"] = to
-            sent["link"] = capture_link
+        async def fake_send(**kw):
+            from app.services.email_send.department import Queued
+            sent["to"] = kw["to"]
+            sent["link"] = kw["link_url"]
+            return Queued(1, "queued", None)
 
-        monkeypatch.setattr(ro, "send_dl_capture_link_email", fake_send)
+        monkeypatch.setattr(ro, "queue_department_email", fake_send)
 
         app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session, demo_tenant_id=demo_tenant_id
@@ -484,10 +486,10 @@ class TestApplicantDlCaptureLinkEmail:
         tenant_session: AsyncSession,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        async def boom(*, to: str, capture_link: str) -> None:
+        async def boom(**_kw):
             raise RuntimeError("smtp_unavailable")
 
-        monkeypatch.setattr(ro, "send_dl_capture_link_email", boom)
+        monkeypatch.setattr(ro, "queue_department_email", boom)
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session, demo_tenant_id=demo_tenant_id
         )
@@ -528,11 +530,13 @@ class TestApplicantDlCaptureLinkEmail:
     ) -> None:
         sent: dict[str, str] = {}
 
-        async def fake_send(*, to: str, capture_link: str) -> None:
-            sent["to"] = to
-            sent["link"] = capture_link
+        async def fake_send(**kw):
+            from app.services.email_send.department import Queued
+            sent["to"] = kw["to"]
+            sent["link"] = kw["link_url"]
+            return Queued(1, "queued", None)
 
-        monkeypatch.setattr(ro, "send_dl_capture_link_email", fake_send)
+        monkeypatch.setattr(ro, "queue_department_email", fake_send)
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
@@ -555,7 +559,7 @@ class TestApplicantDlCaptureLinkEmail:
         async def fake_send(*, to: str, capture_link: str) -> None:
             raise AssertionError("mail must not send")
 
-        monkeypatch.setattr(ro, "send_dl_capture_link_email", fake_send)
+        monkeypatch.setattr(ro, "queue_department_email", fake_send)
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session,
             demo_tenant_id=demo_tenant_id,
@@ -577,7 +581,7 @@ class TestApplicantDlCaptureLinkEmail:
         async def fake_send(*, to: str, capture_link: str) -> None:
             raise AssertionError("mail must not send")
 
-        monkeypatch.setattr(ro, "send_dl_capture_link_email", fake_send)
+        monkeypatch.setattr(ro, "queue_department_email", fake_send)
         _app_id, invite = await _make_draft_driver_app_with_invite(
             tenant_session, demo_tenant_id=demo_tenant_id
         )

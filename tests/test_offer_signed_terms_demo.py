@@ -75,10 +75,12 @@ async def test_signed_terms_are_what_gets_applied(monkeypatch: pytest.MonkeyPatc
     })
     sent_mail: list[str] = []
 
-    async def capture_mail(*, to, subject, body, tenant_id, **_):
-        sent_mail.append(body)
+    async def capture_mail(**kw):
+        from app.services.email_send.department import Queued
+        sent_mail.append(kw["link_url"])
+        return Queued(1, "queued", None)
 
-    monkeypatch.setattr(offer, "send_company_email", capture_mail)
+    monkeypatch.setattr(offer, "queue_department_email", capture_mail)
     monkeypatch.setattr(onboarding, "get_person_setup_ui_mode", AsyncMock(return_value="combined"))
     monkeypatch.setattr(onboarding, "_confirmed_dl_key", lambda intake, side: "k")
     monkeypatch.setattr(onboarding, "promote_people_documents_from_application",
@@ -189,7 +191,7 @@ async def test_signed_terms_are_what_gets_applied(monkeypatch: pytest.MonkeyPatc
             failed = await api.post(f"{base}/approve")
             assert failed.status_code == 409 and "pay profile was not created" in failed.text, failed.text[:400]
             monkeypatch.undo()  # drops the patch above; the next lines re-apply the test doubles
-            monkeypatch.setattr(offer, "send_company_email", capture_mail)
+            monkeypatch.setattr(offer, "queue_department_email", capture_mail)
             monkeypatch.setattr(onboarding, "get_person_setup_ui_mode", AsyncMock(return_value="combined"))
             monkeypatch.setattr(onboarding, "_confirmed_dl_key", lambda intake, side: "k")
             monkeypatch.setattr(onboarding, "promote_people_documents_from_application",

@@ -69,10 +69,12 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
         get_tenant_db: tenant_db})
     mails: list[dict] = []
 
-    async def capture(*, to, subject, body, tenant_id, **_):
-        mails.append({"to": to, "subject": subject, "body": body})
+    async def capture(**kw):
+        from app.services.email_send.department import Queued
+        mails.append({"to": kw["to"], "module": kw["module"], "template": kw["template_key"], "params": kw["params"]})
+        return Queued(1, "queued", None)
 
-    monkeypatch.setattr(email_module, "send_company_email", capture)
+    monkeypatch.setattr("app.services.email_send.department.queue_department_email", capture)
     path = f"/api/v1/people/{ids['person_id']}/compensation-setup"
     pay = {"gross_calc_type": "CPM", "cpm_loaded": "0.70", "cpm_empty": "0", "currency": "CAD", "settlement_frequency": "BIWEEKLY"}
     try:
@@ -92,9 +94,10 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
             raised = await api.patch(path, json={**pay, "effective_from": str(RAISE_DATE)})
             assert raised.status_code == 200, raised.text[:400]
             assert len(mails) == 1 and mails[0]["to"] == person.email
-            body = mails[0]["body"]
-            assert body.startswith("Hi Daniel,") and "Previous rate: $0.68 per mile" in body
-            assert "New rate: $0.70 per mile" in body and "Effective date: April 26, 2027" in body
+            got = mails[0]
+            assert got["module"] == "hr" and got["template"] == "compensation_rate_notice" and got["params"]["first_name"] == "Daniel"
+            assert got["params"]["previous_rate"] == "$0.68 per mile" and got["params"]["new_rate"] == "$0.70 per mile"
+            assert got["params"]["effective_date"] == "April 26, 2027"
 
         async with Session() as db:
             versions = (await db.execute(text(
@@ -118,7 +121,7 @@ async def test_raise_creates_a_version_and_tells_the_person(monkeypatch: pytest.
         assert new_version["effective_from"] == RAISE_DATE and new_version["effective_to"] is None
         assert unchanged["agreed_terms"] == signed_before["agreed_terms"] and unchanged["terms_snapshot"] == signed_before["terms_snapshot"]
         assert unchanged["applied_profile_id"] == signed_before["id"] and unchanged["status"] == "accepted"
-        assert notice == "sent"
+        assert notice == "queued"
         # the new version's agreed terms carry the new rate; the signed version's are exactly as signed
         assert float(new_version_terms["rate_per_mile"]) == 0.70 and new_version_terms["payday"] == signed_before["agreed_terms"]["payday"]
         assert new_version_terms["hold_weeks"] == signed_before["agreed_terms"]["hold_weeks"]

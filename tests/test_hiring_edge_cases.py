@@ -40,7 +40,7 @@ def test_invite_needs_an_email():
 @pytest.mark.asyncio
 async def test_invite_with_email_works_and_keeps_phone_as_contact(monkeypatch):
     async with _submitted_application(monkeypatch) as (db, application, kw):
-        monkeypatch.setattr(invites, "send_onboarding_invite_email", AsyncMock())
+        monkeypatch.setattr(invites, "queue_department_email", AsyncMock(return_value=__import__("app.services.email_send.department", fromlist=["Queued"]).Queued(1, "queued", None)))
         platform_db = AsyncMock()
         platform_db.add = MagicMock()
         platform_db.scalar = AsyncMock(return_value=None)

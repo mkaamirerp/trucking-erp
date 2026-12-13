@@ -570,7 +570,7 @@ async def request_person_documents_from_people(
 ):
     """HR requests documents for an approved person — ``people_documents`` + People upload link only."""
     from app.services.people_directory.documents import ONBOARDING_INTAKE_DOCUMENT_TYPES
-    from app.utils.email import send_onboarding_document_request_email
+    from app.services.email_send.department import queue_department_email, unique
 
     _require_admin(current_user)
     person = await db.scalar(select(Person).where(Person.tenant_id == tenant_id, Person.id == person_id))
@@ -606,12 +606,14 @@ async def request_person_documents_from_people(
         if upload_link not in body:
             body = f"{body.rstrip()}\n\n---\nUpload requested documents here (secure link):\n{upload_link}\n"
         try:
-            await send_onboarding_document_request_email(
-                to=to_email, subject=payload.subject, body=body
-            )
-            email_sent = True
+            queued = await queue_department_email(
+                tenant_id=int(tenant_id), module="hr", template_key="onboarding_document_request", to=to_email,
+                params={"subject": payload.subject.strip()[:200], "body": body}, event="person_document_request", source_type="person",
+                source_id=person.id, actor_system="people_document_request", subject_person_id=int(person.id), event_unique=unique())
+            email_sent = queued.accepted_for_sending
+            email_error = queued.message
         except Exception:
-            email_error = "Could not send email. Verify SMTP is configured."
+            email_error = "Could not queue the email. See Email needing action in Company Email Settings."
 
     return PeoplePersonDocumentRequestResponse(
         documents_touched=doc_ids,
