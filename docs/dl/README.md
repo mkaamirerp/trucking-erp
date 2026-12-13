@@ -1,4 +1,6 @@
-# DL mixed-method card detector — complete sandbox report and handoff
+# DL mixed-method card detector — historical sandbox report and handoff
+
+> Historical evidence: deployment and acceptance statements below describe the dated experiment, not current Demo status. Current authority: [MASTER](MASTER.md); later decisions: [OWNER_INSTRUCTIONS](OWNER_INSTRUCTIONS.md).
 
 **Status:** sections 1-6 are the sandbox report (experimental evidence). Section 7 is the production integration (V3 primary engine, built 2026-12-08, not deployed, awaiting owner review). 2026-12-07 (owner local time; repository UTC rolls into 12-08). Owner authorized sandbox experiments and this documentation consolidation, not a production code change or deployment. Canonical currently accepted behavior remains in [DL MASTER](MASTER.md), particularly section 9. This directory supersedes the old sandbox handoff; the previous accepted portrait/orientation implementation is retained, not reverted. Read [implementation instructions](INTEGRATION.md) first when implementing. Prior package is preserved in [Git history at cec69ea2](https://github.com/mkaamirerp/trucking-erp/tree/cec69ea29bc6fe504d2c921e905052a65dcc3f2d/docs/dl_parser/sandbox_2026-12-07).
 
