@@ -1,0 +1,35 @@
+statements executed: 919
+PASS  1 no company email connected: blocked, with a plain reason, not 'sent'
+PASS  2 employment_offer: queued from the master
+PASS  2 compensation_rate_notice: queued from the master
+PASS  2 onboarding_invite: queued from the master
+PASS  2 dl_capture_link: queued from the master
+PASS  2 onboarding_document_request: queued from the master
+PASS  2 all five were delivered (accepted) by the worker
+PASS  2 employment_offer: right subject and content, sent from the master address (office@, not info@)
+PASS  2 employment_offer: carries its link
+PASS  2 compensation_rate_notice: right subject and content, sent from the master address (office@, not info@)
+PASS  2 onboarding_invite: right subject and content, sent from the master address (office@, not info@)
+PASS  2 onboarding_invite: carries its link
+PASS  2 dl_capture_link: right subject and content, sent from the master address (office@, not info@)
+PASS  2 dl_capture_link: carries its link
+PASS  2 onboarding_document_request: right subject and content, sent from the master address (office@, not info@)
+PASS  3 Create sends a real test message to the account itself and activates it
+PASS  3 one account serves two departments; an unassigned department uses the master
+PASS  4 moving Onboarding to a second account takes it from the first and reports the move
+PASS  5 a failed test (new account or edit) is reported, lists nothing, and the working account keeps sending
+PASS  6 Edit with an empty password keeps the stored password, retests with a real message, and changes departments
+PASS  7 a DISABLED department account: its departments send from the master email while it is disabled
+PASS  8 a FAILED account holds its department's mail (blocked, not the master); other departments are unaffected
+PASS  8 the Test button clears the hold
+PASS  9 master disabled: unassigned departments (and departments of a disabled account) are blocked with the 'not set up' notice, the action itself is not stopped
+PASS  9 master test failed: its mail is on hold
+PASS  10 the department list is the page's, in order, with Onboarding kept
+PASS  10 an unknown department is refused
+PASS  11 delete asks first (nothing changes) and then archives; departments use the master again
+PASS  11 after delete, HR sends from the master
+PASS  11 master deleted: unassigned departments are blocked; departments with their own account still send
+PASS  11 a new master can be connected after deleting the old one
+PASS  12 tenant isolation: company B sends only from its own master; company C (nothing configured) is blocked
+PASS  13 no user or role parameter can influence the sender
+SUMMARY PASS=33 FAIL=0

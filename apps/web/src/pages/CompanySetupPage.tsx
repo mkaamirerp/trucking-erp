@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { CompanyEmailSettingsPanel } from "./CompanyEmailSettingsPage";
 import { setupTenant, getSetupPrefill, getOwnerAddress, type SetupPrefillResponse } from "../api";
 import { getTenantSlugFromHost } from "../tenant";
 import { COUNTRIES } from "../data/countries";
@@ -49,6 +50,8 @@ export default function CompanySetupPage() {
   const [geoCountry, setGeoCountry] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Company setup has two steps: the company profile, then Company email (the same page as Settings, skippable).
+  const [step, setStep] = useState<"profile" | "email">("profile");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const pickCountry = (code: string) => {
@@ -175,7 +178,8 @@ export default function CompanySetupPage() {
         company_phone: trim(form.company_phone),
         save_for_later: saveForLater,
       });
-      window.location.assign("/dashboard");
+      if (saveForLater) window.location.assign("/dashboard");
+      else setStep("email");
     } catch (err: any) {
       setError(err?.message?.slice(0, 300) || "Save failed");
     } finally {
@@ -200,6 +204,16 @@ export default function CompanySetupPage() {
       {fieldErrors[id] ? <p className="mt-1 text-xs text-rose-200" role="alert">{fieldErrors[id]}</p> : null}
     </div>
   );
+
+  if (step === "email") {
+    return (
+      <div className="trk-setup">
+        <div className="trk-setup-wrap">
+          <CompanyEmailSettingsPanel onSkip={() => window.location.assign("/dashboard")} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="trk-setup">
@@ -279,7 +293,7 @@ export default function CompanySetupPage() {
             <button className="trk-secondary" disabled={busy} onClick={() => save(true)}>
               Save and finish later
             </button>
-            <button className="trk-secondary" disabled={busy} onClick={() => window.location.assign("/dashboard")}>
+            <button className="trk-secondary" disabled={busy} onClick={() => setStep("email")}>
               Skip for now
             </button>
           </div>

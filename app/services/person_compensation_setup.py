@@ -532,7 +532,7 @@ async def send_rate_change_notice(
                 tenant_id=int(person.tenant_id), module="hr", template_key="compensation_rate_notice", to=recipient,
                 params={"first_name": (person.first_name or "").strip() or "there", "previous_rate": str(change.previous_rate), "new_rate": str(change.new_rate),
                         "effective_date": f"{change.effective_from:%B} {change.effective_from.day}, {change.effective_from.year}"},
-                event="compensation_rate_notice", source_type="compensation_change", source_id=change.id, actor_system="compensation_service",
+                event="compensation_rate_notice", source_type="compensation_change", source_id=person.id, event_unique=change.effective_from.isoformat(), actor_system="compensation_service",
                 subject_person_id=int(person.id))
             outcome = "queued" if queued.accepted_for_sending else "company_email_not_configured"
         except Exception as exc:  # recorded below

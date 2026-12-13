@@ -7,10 +7,9 @@ import json
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-# Selectable sending departments (owner 2026-12-13). Onboarding is a process inside HR, not an email identity: it is no longer selectable,
-# but an assignment that already exists is kept, shown as ``legacy_assignments`` and never silently discarded.
-MODULES = (("general", "General"), ("hr", "HR"), ("dispatch", "Dispatch"),
-           ("payroll", "Payroll"), ("accounting", "Accounting"), ("management", "Management"))
+# Departments in the owner-approved order (company_email_settings.html, 2026-12-13). Onboarding stays selectable.
+MODULES = (("hr", "HR"), ("payroll", "Payroll"), ("dispatch", "Dispatch"), ("accounting", "Accounting"),
+           ("onboarding", "Onboarding"), ("management", "Management"), ("general", "General / Info"))
 
 def _t(v): return {"t": "text", "v": v}
 def _p(k): return {"t": "param", "k": k}
@@ -49,50 +48,27 @@ async def ensure_system_template(db: AsyncSession, tenant_id: int, key: str) -> 
 
 
 async def overview(db: AsyncSession, tenant_id: int) -> dict:
+    """Connected accounts for the settings page: the master (at most one) and the department accounts. Drafts (a test that never
+    succeeded) are not listed. ``status``: ok = can send, bad = last test failed, off = disabled."""
     boxes = (await db.execute(text("""SELECT m.id, m.email_address, m.display_name, m.lifecycle, m.is_master,
         k.id AS connection_id, k.health, k.last_error_class, k.last_ok_at,
-        a.id AS active_config_id, a.host, a.port, a.security, a.username, a.sender_address, a.verified_at,
-        c.id AS candidate_config_id, c.state AS candidate_state, c.test_error_class AS candidate_error
+        a.id AS active_config_id, a.host, a.port, a.security, a.username, a.sender_address, a.verified_at
         FROM public.tenant_email_mailboxes m
         LEFT JOIN public.mailbox_connections k ON k.tenant_id=m.tenant_id AND k.mailbox_id=m.id AND k.direction='out' AND k.retired_at IS NULL
         LEFT JOIN public.mailbox_connection_configs a ON a.tenant_id=k.tenant_id AND a.id=k.active_config_id
-        LEFT JOIN public.mailbox_connection_configs c ON c.tenant_id=k.tenant_id AND c.id=k.candidate_config_id
-        WHERE m.tenant_id=:t AND m.lifecycle <> 'archived' ORDER BY m.is_master DESC, m.email_address"""), {"t": tenant_id})).mappings().all()
+        WHERE m.tenant_id=:t AND m.lifecycle IN ('active','suspended') ORDER BY m.is_master DESC, m.email_address"""), {"t": tenant_id})).mappings().all()
     routes = {r[0]: r[1] for r in (await db.execute(text("SELECT module, mailbox_id FROM public.mailbox_module_routes WHERE tenant_id=:t"), {"t": tenant_id})).all()}
     paused = bool(await db.scalar(text("SELECT tenant_mail_paused FROM public.tenant_email_settings WHERE tenant_id=:t"), {"t": tenant_id}))
-    master = next((b["email_address"] for b in boxes if b["is_master"]), None)
-    by_id = {b["id"]: b for b in boxes}
-    selectable = {c for c, _ in MODULES}
     out = []
     for b in boxes:
         d = dict(b)
         d["verified_at"] = d["verified_at"].isoformat() if d["verified_at"] else None
         d["last_ok_at"] = d["last_ok_at"].isoformat() if d["last_ok_at"] else None
         d["ready"] = d["lifecycle"] == "active" and d["active_config_id"] is not None
-        d["departments"] = sorted(m for m, mid in routes.items() if mid == b["id"] and m in selectable)
-        d["legacy_assignments"] = sorted(m for m, mid in routes.items() if mid == b["id"] and m not in selectable)
+        d["status"] = "off" if d["lifecycle"] == "suspended" else "bad" if d["health"] == "failed" else "ok"
+        d["departments"] = [] if b["is_master"] else [c for c, _ in MODULES if routes.get(c) == b["id"]]
         out.append(d)
-    effective = []
-    for code, label in MODULES:
-        mid = routes.get(code)
-        box = by_id.get(mid) if mid else None
-        effective.append({"module": code, "label": label, "mailbox": box["email_address"] if box else master, "override": box is not None,
-                          "state": box["lifecycle"] if box else ("active" if master else None)})
-    return {"mailboxes": out, "modules": [{"code": c, "label": l} for c, l in MODULES], "routes": routes, "effective": effective, "paused": paused}
-
-
-async def set_route(db: AsyncSession, tenant_id: int, module: str, mailbox_id: int | None, user_id: int) -> None:
-    if module not in dict(MODULES):
-        raise ValueError("unknown module")
-    if mailbox_id is None:
-        await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND module=:m"), {"t": tenant_id, "m": module})
-    else:
-        ok = await db.scalar(text("SELECT 1 FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle='active'"), {"t": tenant_id, "i": mailbox_id})
-        if not ok:
-            raise ValueError("That mailbox is not active yet.")
-        await db.execute(text("""INSERT INTO public.mailbox_module_routes (tenant_id, module, mailbox_id, created_by_user_id) VALUES (:t,:m,:i,:u)
-            ON CONFLICT (tenant_id, module) DO UPDATE SET mailbox_id = EXCLUDED.mailbox_id"""), {"t": tenant_id, "m": module, "i": mailbox_id, "u": user_id})
-    await db.commit()
+    return {"mailboxes": out, "modules": [{"code": c, "label": l} for c, l in MODULES], "paused": paused}
 
 
 async def department_conflicts(db: AsyncSession, tenant_id: int, mailbox_id: int, modules: list[str]) -> list[dict]:
@@ -110,8 +86,7 @@ async def set_departments(db: AsyncSession, tenant_id: int, mailbox_id: int, mod
         raise ValueError("unknown department")
     if not await db.scalar(text("SELECT 1 FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle IN ('active','suspended') AND NOT is_master"), {"t": tenant_id, "i": mailbox_id}):
         raise ValueError("Only a connected departmental mailbox can be assigned to departments.")
-    await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m AND module = ANY(CAST(:all AS text[])) AND NOT (module = ANY(CAST(:mods AS text[])))"),
-                     {"t": tenant_id, "m": mailbox_id, "mods": modules, "all": sorted(valid)})   # only selectable departments; a legacy assignment is kept
+    await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m AND NOT (module = ANY(CAST(:mods AS text[])))"), {"t": tenant_id, "m": mailbox_id, "mods": modules})
     for mod in modules:
         await db.execute(text("""INSERT INTO public.mailbox_module_routes (tenant_id, module, mailbox_id, created_by_user_id) VALUES (:t,:m,:i,:u)
             ON CONFLICT (tenant_id, module) DO UPDATE SET mailbox_id = EXCLUDED.mailbox_id"""), {"t": tenant_id, "m": mod, "i": mailbox_id, "u": user_id})

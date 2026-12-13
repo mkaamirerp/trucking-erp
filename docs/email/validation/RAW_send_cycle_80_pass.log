@@ -26,6 +26,8 @@ PASS  5 history shows both requests, their attempts and the exact config used
 PASS  6 the mail server refuses the login: request 'blocked' (auth_failed), nothing sent, visible on the dashboard
 PASS  6 the connection health shows the failure
 PASS  6 dashboard counts include the blocked item
+PASS  6 a failed account holds its mail: a new request is blocked (account_on_hold), never switched to another mailbox
+PASS  6 the Test button (login + real test message) clears the hold when the account works again
 PASS  6 after the fix, Resend delivers it and the item leaves the list
 PASS  6 sending history keeps the failed request and its resend
 PASS  6 a 451 reply defers the request with a backoff; it stays on the dashboard
@@ -73,10 +75,9 @@ PASS  12 Retest checks the active login without sending anything
 PASS  12 Retest records a failing login on the connection health
 PASS  12 assigning a department to a mailbox is conflict-free when nothing else owns it
 PASS  12 one account can serve several departments and a department held by another mailbox is reported as a conflict
-PASS  12 effective routing: explicit departments use their mailbox, the rest use the main mailbox
-PASS  12 a DISABLED assigned mailbox blocks its department's email (no silent fallback to the main mailbox) and it stays visible
-PASS  12 after re-enabling, Resend sends from the department mailbox
-PASS  12 the main mailbox cannot be removed
+PASS  12 effective routing: explicit departments use their account, the rest use the master
+PASS  12 a DISABLED department account: its department sends from the master email while it is disabled (owner spec 2026-12-13)
+PASS  12 after re-enabling, the department sends from its own account again
 PASS  12 removing a mailbox with departments asks for confirmation first and changes nothing
-PASS  12 confirmed removal archives it (history kept), departments return to the main mailbox
-SUMMARY PASS=79 FAIL=0 ERROR=0
+PASS  12 confirmed removal archives it (history kept), departments return to the master
+SUMMARY PASS=80 FAIL=0 ERROR=0

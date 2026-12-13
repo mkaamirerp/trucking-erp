@@ -3560,16 +3560,13 @@ async function companyEmailCall<T>(path: string, method: string, body?: unknown)
 
 // ---- Unified company email (em03): settings, Action Required, resend, history ----
 export type EmailDiscovery = { provider: string; host: string; port: number; security: string; hint: string; source: string };
-export type EmailMailbox = {
-  id: number; email_address: string; display_name: string | null; lifecycle: string; is_master: boolean; connection_id: number | null;
-  health: string | null; last_error_class: string | null; last_ok_at: string | null; active_config_id: number | null; host: string | null;
-  port: number | null; security: string | null; username: string | null; sender_address: string | null; verified_at: string | null;
-  candidate_config_id: number | null; candidate_state: string | null; candidate_error: string | null; ready: boolean; departments: string[]; legacy_assignments: string[];
+export type EmailAccount = {
+  id: number; email_address: string; lifecycle: string; is_master: boolean; health: string | null; last_error_class: string | null; last_ok_at: string | null;
+  host: string | null; port: number | null; security: string | null; ready: boolean; status: "ok" | "bad" | "off"; departments: string[];
 };
-export type EmailEffectiveRoute = { module: string; label: string; mailbox: string | null; override: boolean; state: string | null };
-export type EmailSettingsOverview = {
-  mailboxes: EmailMailbox[]; modules: { code: string; label: string }[]; routes: Record<string, number>; effective: EmailEffectiveRoute[]; paused: boolean;
-};
+export type EmailSettingsOverview = { mailboxes: EmailAccount[]; modules: { code: string; label: string }[]; paused: boolean };
+export type EmailAccountBody = { email: string; password: string; host: string; port: number; security: "starttls" | "tls"; departments: string[]; is_master: boolean };
+export type EmailSaveResult = { ok: boolean; error_class: string | null; mailbox_id: number; moved: string[] };
 export type EmailRecipientOutcome = { kind: string; address: string; outcome: string; required: boolean; code: string | null };
 export type EmailActionItem = {
   id: number; business_event_key: string; module: string; source_type: string; source_id: string; template_key: string; state: string;
@@ -3591,18 +3588,12 @@ async function emailCall<T>(path: string, method: string, body?: unknown): Promi
 }
 export const emailDiscover = (address: string) => emailCall<EmailDiscovery>("/discover", "POST", { address });
 export const emailOverview = () => emailCall<EmailSettingsOverview>("/overview", "GET");
-export const emailCreateMailbox = (address: string, display_name: string) => emailCall<{ mailbox_id: number }>("/mailboxes", "POST", { address, display_name });
-export const emailNewConfig = (mailboxId: number, body: { host: string; port: number; security: string; username: string; password: string; sender_address: string; send_to: string }) =>
-  emailCall<{ config_id: number; verified: boolean; error_class: string | null }>(`/mailboxes/${mailboxId}/configs`, "POST", body);
-export const emailActivateConfig = (configId: number, body: { role: "master" | "department"; departments: string[]; replace: boolean }) =>
-  emailCall<{ active: boolean }>(`/configs/${configId}/activate`, "POST", body);
-export const emailRetest = (mailboxId: number) => emailCall<{ ok: boolean; error_class: string | null }>(`/mailboxes/${mailboxId}/retest`, "POST");
-export const emailDisable = (mailboxId: number) => emailCall<{ ok: boolean }>(`/mailboxes/${mailboxId}/disable`, "POST");
-export const emailEnable = (mailboxId: number) => emailCall<{ ok: boolean }>(`/mailboxes/${mailboxId}/enable`, "POST");
-export const emailRemove = (mailboxId: number, confirm: boolean) => emailCall<{ removed: boolean; departments_returned_to_main: string[] }>(`/mailboxes/${mailboxId}?confirm=${confirm}`, "DELETE");
-export const emailChangeDepartments = (mailboxId: number, departments: string[], replace: boolean) =>
-  emailCall<{ ok: boolean }>(`/mailboxes/${mailboxId}/departments`, "PUT", { departments, replace });
-export const emailSetRoute = (module: string, mailbox_id: number | null) => emailCall<{ ok: boolean }>(`/routes/${module}`, "PUT", { mailbox_id });
+export const emailCreateAccount = (body: EmailAccountBody) => emailCall<EmailSaveResult>("/accounts", "POST", body);
+export const emailEditAccount = (id: number, body: EmailAccountBody) => emailCall<EmailSaveResult>(`/accounts/${id}`, "PUT", body);
+export const emailTestAccount = (id: number) => emailCall<{ ok: boolean; error_class: string | null }>(`/mailboxes/${id}/test`, "POST");
+export const emailDisable = (id: number) => emailCall<{ ok: boolean }>(`/mailboxes/${id}/disable`, "POST");
+export const emailEnable = (id: number) => emailCall<{ ok: boolean }>(`/mailboxes/${id}/enable`, "POST");
+export const emailDelete = (id: number) => emailCall<{ removed: boolean }>(`/mailboxes/${id}?confirm=true`, "DELETE");
 export const emailActionRequired = (module?: string) => emailCall<EmailActionRequired>(`/action-required${module ? `?module=${encodeURIComponent(module)}` : ""}`, "GET");
 export const emailHistory = (requestId: number) => emailCall<EmailHistory>(`/requests/${requestId}/history`, "GET");
 export const emailResend = (requestId: number, reason: string, scope: "all" | "failed_only") =>

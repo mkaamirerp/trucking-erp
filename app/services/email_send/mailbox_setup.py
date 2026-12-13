@@ -31,7 +31,9 @@ KNOWN = {
     "ionos.com": ("IONOS", "smtp.ionos.com", 587, "starttls", "Login is the full email address and the mailbox password."),
     "kundenserver.de": ("IONOS", "smtp.ionos.com", 587, "starttls", "Login is the full email address and the mailbox password."),
     "1and1.com": ("IONOS", "smtp.ionos.com", 587, "starttls", "Login is the full email address and the mailbox password."),
-    "zoho.com": ("Zoho Mail", "smtp.zoho.com", 465, "tls", ""),
+    "zoho.com": ("Zoho Mail", "smtp.zoho.com", 587, "starttls", ""),
+    "zohomail.com": ("Zoho Mail", "smtp.zoho.com", 587, "starttls", ""),
+    "secureserver.net": ("GoDaddy", "smtpout.secureserver.net", 465, "tls", "Login is the full email address and the mailbox password."),
 }
 
 
@@ -119,6 +121,25 @@ async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, us
     return int(cfg)
 
 
+async def _probe(loop, sess, sender_address: str, display_name: str | None, send_to: str | None) -> str | None:
+    """Real login + sender check and, with ``send_to``, a real test message. Returns an error class or None; PreSendError propagates."""
+    await loop.run_in_executor(None, sess.open)
+    rc = await loop.run_in_executor(None, sess.rcpt, sender_address, [send_to] if send_to else [])
+    if not send_to:
+        return None
+    if rc[send_to].outcome != "accepted":
+        return "recipient_refused"
+    from email.message import EmailMessage
+    from email.utils import formataddr, formatdate
+    msg = EmailMessage()
+    msg["From"] = formataddr((display_name or "", sender_address)); msg["To"] = send_to
+    msg["Subject"] = "TruckERP connection test"; msg["Date"] = formatdate()
+    msg["Message-ID"] = f"<test.{uuid.uuid4().hex[:16]}@{sender_address.rsplit('@', 1)[-1].lower()}>"
+    msg.set_content(f"This message confirms that {sender_address} is connected to TruckERP and can send email.\n\nNo action is needed.")
+    res = await loop.run_in_executor(None, sess.data, msg.as_bytes())
+    return None if res.kind == "ok" else "test_send_failed"
+
+
 async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store, *, send_to: str | None = None,
                          transport_factory=SmtpSession) -> tuple[bool, str | None]:
     """Real login + sender check and, when ``send_to`` is given, a REAL test message to that address. The config becomes ``verified``
@@ -141,22 +162,7 @@ async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store
     loop = asyncio.get_running_loop()
     err: str | None = None
     try:
-        await loop.run_in_executor(None, sess.open)
-        rc = await loop.run_in_executor(None, sess.rcpt, row["sender_address"], [send_to] if send_to else [])
-        if send_to:
-            if rc[send_to].outcome != "accepted":
-                err = "recipient_refused"
-            else:
-                from email.message import EmailMessage
-                from email.utils import formataddr, formatdate
-                msg = EmailMessage()
-                msg["From"] = formataddr((row["display_name"] or "", row["sender_address"])); msg["To"] = send_to
-                msg["Subject"] = "TruckERP connection test"; msg["Date"] = formatdate()
-                msg["Message-ID"] = f"<test.{uuid.uuid4().hex[:16]}@{row['sender_address'].rsplit('@', 1)[-1].lower()}>"
-                msg.set_content(f"This message confirms that {row['sender_address']} is connected to TruckERP and can send email.\n\nNo action is needed.")
-                res = await loop.run_in_executor(None, sess.data, msg.as_bytes())
-                if res.kind != "ok":
-                    err = "test_send_failed"
+        err = await _probe(loop, sess, row["sender_address"], row["display_name"], send_to)
     except PreSendError as e:
         err = e.error_class
     finally:
@@ -170,10 +176,10 @@ async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store
     return err is None, err
 
 
-async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store, *, transport_factory=SmtpSession) -> tuple[bool, str | None]:
-    """Login check of the ACTIVE config (no message sent). Updates connection health only; never changes configs."""
-    row = (await db.execute(text("""SELECT k.id AS conn, g.host, g.port, g.security, g.username, g.sender_address, c.ssm_name, c.ssm_version
-        FROM public.mailbox_connections k JOIN public.mailbox_connection_configs g ON g.tenant_id=k.tenant_id AND g.id=k.active_config_id
+async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store, *, send_to: str | None = None, transport_factory=SmtpSession) -> tuple[bool, str | None]:
+    """Test of the ACTIVE config: login, and with ``send_to`` a real test message. Updates connection health (and the last-success time) only; never changes configs."""
+    row = (await db.execute(text("""SELECT k.id AS conn, g.host, g.port, g.security, g.username, g.sender_address, c.ssm_name, c.ssm_version, m.display_name
+        FROM public.mailbox_connections k JOIN public.tenant_email_mailboxes m ON m.tenant_id=k.tenant_id AND m.id=k.mailbox_id JOIN public.mailbox_connection_configs g ON g.tenant_id=k.tenant_id AND g.id=k.active_config_id
         JOIN public.mailbox_credential_generations c ON c.tenant_id=g.tenant_id AND c.id=g.credential_generation_id
         WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.direction='out' AND k.retired_at IS NULL"""), {"t": tenant_id, "m": mailbox_id})).mappings().first()
     if row is None:
@@ -182,8 +188,7 @@ async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store
     loop = asyncio.get_running_loop()
     err = None
     try:
-        await loop.run_in_executor(None, sess.open)
-        await loop.run_in_executor(None, sess.rcpt, row["sender_address"], [])
+        err = await _probe(loop, sess, row["sender_address"], row["display_name"], send_to)
     except PreSendError as e:
         err = e.error_class
     finally:
@@ -197,8 +202,8 @@ async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store
 
 
 async def set_enabled(db: AsyncSession, tenant_id: int, mailbox_id: int, enabled: bool) -> None:
-    """Disable (suspended) or re-enable (active). A disabled mailbox that departments are assigned to BLOCKS their email (shown in Action
-    Required); nothing silently falls back to the main mailbox."""
+    """Disable (suspended) or re-enable (active). While a department account is disabled its departments send from the master email
+    (owner spec 2026-12-13); a disabled master leaves departments without their own account unable to send (blocked, shown in Email needing action)."""
     r = await db.execute(text("""UPDATE public.tenant_email_mailboxes SET lifecycle=:n WHERE tenant_id=:t AND id=:m AND lifecycle = :o
         AND (:n <> 'active' OR EXISTS (SELECT 1 FROM public.mailbox_connections k WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.active_config_id IS NOT NULL))"""),
         {"t": tenant_id, "m": mailbox_id, "n": "active" if enabled else "suspended", "o": "suspended" if enabled else "active"})
@@ -208,21 +213,19 @@ async def set_enabled(db: AsyncSession, tenant_id: int, mailbox_id: int, enabled
 
 
 async def remove_mailbox(db: AsyncSession, tenant_id: int, mailbox_id: int, *, confirm: bool = False) -> list[str]:
-    """Archive (history kept). The main mailbox cannot be removed. Departments assigned to it lose their override and use the main mailbox
-    again, but only after the caller confirmed; otherwise the affected departments are returned and nothing changes."""
+    """Archive (history kept). The master may be deleted too (owner spec 2026-12-13): departments without their own account then have no email until a master is connected again.
+    Departments assigned to a deleted department account use the master again. Without ``confirm`` the affected departments are returned and nothing changes."""
     is_master = await db.scalar(text("SELECT is_master FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:m AND lifecycle <> 'archived'"), {"t": tenant_id, "m": mailbox_id})
     if is_master is None:
         raise SetupError("not_found", "Mailbox not found.")
-    if is_master:
-        raise SetupError("is_main", "The main company mailbox cannot be removed. Connect a different main mailbox first.")
     deps = [r[0] for r in (await db.execute(text("SELECT module FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m ORDER BY module"), {"t": tenant_id, "m": mailbox_id})).all()]
-    if deps and not confirm:
+    if (deps or is_master) and not confirm:
         return deps
     open_ = await db.scalar(text("SELECT count(*) FROM public.email_send_requests WHERE tenant_id=:t AND mailbox_id=:m AND state IN ('queued','sending','deferred')"), {"t": tenant_id, "m": mailbox_id})
     if open_:
         raise SetupError("in_flight", "Emails are still being sent from this mailbox. Try again when they finish.")
     await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m"), {"t": tenant_id, "m": mailbox_id})
-    await db.execute(text("UPDATE public.tenant_email_mailboxes SET lifecycle='archived', archived_at=now() WHERE tenant_id=:t AND id=:m"), {"t": tenant_id, "m": mailbox_id})
+    await db.execute(text("UPDATE public.tenant_email_mailboxes SET lifecycle='archived', is_master=false, archived_at=now() WHERE tenant_id=:t AND id=:m"), {"t": tenant_id, "m": mailbox_id})
     await db.commit()
     return deps
 

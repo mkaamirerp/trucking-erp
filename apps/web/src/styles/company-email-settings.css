@@ -1,0 +1,114 @@
+/* Company Email Settings: generated from the owner-approved docs/email/company_email_settings.html (class names prefixed ces-, scoped under .ces).
+   Colours come from the app's theme variables so the page follows the user's theme. */
+.ces{--page:var(--trk-bg,#171717);--card:var(--trk-surface,#212121);--soft:color-mix(in srgb,var(--trk-surface,#212121) 92%,var(--trk-text,#ececec));--hover:color-mix(in srgb,var(--trk-surface,#212121) 86%,var(--trk-text,#ececec));
+--text:var(--trk-text,#ececec);--muted:var(--trk-text-muted,#a3a3a3);--ph:color-mix(in srgb,var(--trk-text-muted,#a3a3a3) 80%,var(--trk-surface,#212121));--border:var(--trk-border,#383838);
+--blue:#2563eb;--bluet:rgba(37,99,235,.15);--link:var(--trk-accent,#7cacf8);--ok:var(--trk-success,#34d399);--okt:color-mix(in srgb,var(--trk-success,#34d399) 13%,transparent);
+--bad:var(--trk-danger,#f87171);--badt:color-mix(in srgb,var(--trk-danger,#f87171) 13%,transparent);--shadow:0 20px 60px rgba(0,0,0,.5);
+color:var(--text);font:15px/1.6 Inter,system-ui,sans-serif}
+.ces *{box-sizing:border-box;min-width:0}
+.ces svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ces button,.ces input,.ces select{font:inherit;color:inherit}
+.ces button{cursor:pointer}
+.ces button:disabled{cursor:not-allowed;opacity:.5}
+.ces :focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ces [hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){.ces *,.ces *::before,.ces *::after{animation:none!important;transition:none!important}}
+.ces .ces-main{width:min(100% - 28px,860px);margin:26px auto 90px;display:flex;flex-direction:column;gap:20px}
+.ces .ces-h1{margin:0;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.02em}
+.ces .ces-intro{margin:6px 0 0;color:var(--muted)}
+.ces .ces-card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px}
+@media(max-width:600px){.ces .ces-card{padding:16px}}
+.ces .ces-sec{display:flex;gap:14px;align-items:flex-start;margin-bottom:18px}
+.ces .ces-ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--bluet);color:var(--link)}
+.ces .ces-ic.ces-g{background:var(--soft);color:var(--muted);border:1px solid var(--border)}
+.ces .ces-sec h2{margin:0;font-size:19px;font-weight:650;line-height:1.3;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ces .ces-sec p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.ces .ces-tag{font-size:12px;font-weight:500;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 9px}
+.ces .ces-either{display:flex;gap:10px;align-items:flex-start;font-size:14px;background:var(--bluet);border-radius:12px;padding:12px 14px}
+.ces .ces-either svg{color:var(--link);margin-top:2px}
+.ces .ces-either b{font-weight:600}
+.ces .ces-line{display:grid;gap:10px;align-items:start}
+.ces .ces-line.ces-m{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+.ces .ces-line.ces-d{grid-template-columns:200px minmax(0,1.3fr) minmax(0,1fr) auto}
+@media(max-width:760px){.ces .ces-line.ces-m,.ces .ces-line.ces-d{grid-template-columns:1fr}}
+.ces .ces-field{display:flex;align-items:center;gap:6px;min-height:46px;padding:0 6px 0 12px;border:1px solid var(--border);background:var(--soft);border-radius:10px;transition:border-color .15s,box-shadow .15s}
+.ces .ces-field:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--bluet)}
+.ces .ces-field.ces-err{border-color:var(--bad)}
+.ces .ces-field input,.ces .ces-field select{border:0;background:transparent;width:100%;outline:none;min-height:44px}
+.ces .ces-field select{appearance:none;cursor:pointer}
+.ces .ces-field select option{background:var(--card)}
+.ces .ces-field input::placeholder{color:var(--ph)}
+.ces .ces-field .ces-dd{width:16px;height:16px;color:var(--muted);margin-right:6px;pointer-events:none}
+.ces .ces-ib{border:0;background:none;color:var(--muted);padding:6px;border-radius:7px;display:grid}
+.ces .ces-ib svg{width:18px;height:18px}
+.ces .ces-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.ces .ces-oauthbtn{min-height:46px;border-radius:10px;border:1px solid var(--text);background:var(--text);color:var(--page);font-weight:600;font-size:14px;display:flex;gap:8px;align-items:center;justify-content:center;padding:0 12px}
+.ces .ces-oauthbtn.ces-done{background:var(--okt);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.ces .ces-oauthbtn svg{width:18px;height:18px}
+.ces .ces-btn{min-height:46px;border-radius:10px;padding:0 16px;font-weight:600;font-size:14px;display:inline-flex;gap:8px;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--card);white-space:nowrap}
+.ces .ces-btn.ces-pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.ces .ces-btn.ces-sm{min-height:34px;padding:0 11px;font-size:13px;border-radius:8px;gap:6px}
+.ces .ces-btn.ces-sm svg{width:15px;height:15px}
+.ces .ces-btn.ces-danger{color:var(--bad)}
+.ces .ces-btn.ces-ghost{border-color:transparent;background:none;color:var(--muted)}
+.ces .ces-under{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
+.ces .ces-under svg{width:15px;height:15px}
+.ces .ces-under .ces-det{display:flex;gap:6px;align-items:center}
+.ces .ces-under .ces-det.ces-found svg{color:var(--ok)}
+.ces .ces-under .ces-det b{color:var(--text);font-weight:600}
+.ces .ces-linkbtn{border:0;background:none;color:var(--link);font-size:13px;padding:0}
+.ces .ces-spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ces-sp .7s linear infinite;flex:none;display:inline-block}
+@keyframes ces-sp{to{transform:rotate(360deg)}}
+.ces .ces-srv{display:grid;grid-template-columns:minmax(0,2fr) 110px 140px;gap:10px;margin-top:10px}
+@media(max-width:560px){.ces .ces-srv{grid-template-columns:1fr 1fr}.ces .ces-srv>:first-child{grid-column:1/-1}}
+.ces .ces-err{margin:8px 0 0;font-size:13px;color:var(--bad);display:flex;gap:6px;align-items:flex-start}
+.ces .ces-err svg{width:15px;height:15px;margin-top:2px}
+.ces .ces-formbox{border:1px dashed var(--border);border-radius:14px;padding:14px;background:color-mix(in srgb,var(--soft) 50%,transparent)}
+.ces .ces-formbox .ces-ft{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:14px;font-weight:600}
+.ces .ces-rows{border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.ces .ces-rowi{display:grid;grid-template-columns:220px minmax(0,1fr) auto auto;gap:8px 14px;align-items:center;padding:12px 14px;border-top:1px solid var(--border)}
+.ces .ces-rowi:first-child{border-top:0}
+.ces .ces-rowi.ces-off{background:color-mix(in srgb,var(--soft) 60%,transparent)}
+.ces .ces-rowi.ces-off .ces-em,.ces .ces-rowi.ces-off .ces-dn{opacity:.55}
+.ces .ces-rowi .ces-dn{font-weight:600;font-size:14px;display:flex;flex-wrap:wrap;gap:4px}
+.ces .ces-chip{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--bluet);color:var(--link)}
+.ces .ces-rowi.ces-off .ces-chip{background:var(--soft);color:var(--muted)}
+.ces .ces-ms{position:relative}
+.ces .ces-msbtn{width:100%;justify-content:space-between;text-align:left;cursor:pointer;padding-right:6px}
+.ces .ces-msbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ces .ces-msbtn .ces-ph{color:var(--ph)}
+.ces .ces-mspop{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:max(100%,290px);background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:6px;max-height:360px;overflow:auto}
+.ces .ces-msi{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;border-radius:9px;cursor:pointer}
+.ces .ces-msi:hover{background:var(--hover)}
+.ces .ces-msi input{width:18px;height:18px;margin-top:3px;accent-color:var(--blue);flex:none}
+.ces .ces-msi b{display:block;font-size:14px;font-weight:600}
+.ces .ces-msi small{display:block;font-size:12px;color:var(--muted)}
+.ces .ces-msi small.ces-mv{color:var(--dis,#fbbf24)}
+.ces .ces-field.ces-need{border-color:var(--blue);box-shadow:0 0 0 3px var(--bluet)}
+.ces .ces-rowi .ces-em{font-size:14px;overflow-wrap:anywhere}
+.ces .ces-rowi .ces-em small{display:block;color:var(--muted);font-size:12px}
+.ces .ces-rowi .ces-acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.ces .ces-rowi .ces-note{grid-column:1/-1;font-size:13px;border-radius:9px;padding:7px 11px}
+.ces .ces-rowi .ces-note.ces-bad{background:var(--badt);color:var(--bad)}
+.ces .ces-rowi .ces-note.ces-off{background:var(--soft);color:var(--muted)}
+.ces .ces-rowi.ces-editing{display:block;background:var(--soft)}
+@media(max-width:700px){.ces .ces-rowi{grid-template-columns:1fr auto}.ces .ces-rowi .ces-em{grid-column:1/-1;order:3}.ces .ces-rowi .ces-acts{grid-column:1/-1;order:4;justify-content:flex-start}}
+.ces .ces-pill{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.ces .ces-pill svg{width:13px;height:13px;stroke-width:2.6}
+.ces .ces-pill.ces-ok{background:var(--okt);color:var(--ok)}
+.ces .ces-pill.ces-bad{background:var(--badt);color:var(--bad)}
+.ces .ces-pill.ces-off{border:1px solid var(--border);color:var(--muted)}
+.ces .ces-addmore{width:100%;min-height:46px;border:1.5px dashed var(--border);background:none;border-radius:11px;font-weight:600;display:flex;gap:8px;align-items:center;justify-content:center}
+.ces .ces-addmore:not(:disabled):hover{border-color:var(--blue);color:var(--link)}
+.ces .ces-empty{color:var(--muted);font-size:14px;margin:0 0 14px}
+.ces .ces-lockline{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin:12px 0 0}
+.ces .ces-lockline svg{width:14px;height:14px}
+.ces .ces-scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:grid;place-items:center;padding:16px}
+.ces .ces-dlg{background:var(--card);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);width:min(100%,460px);padding:24px}
+.ces .ces-dlg h3{margin:0;font-size:19px}
+.ces .ces-dlg p{margin:6px 0 20px;color:var(--muted);font-size:14px}
+.ces .ces-dlg .ces-foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.ces .ces-toasts{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;width:min(100% - 24px,440px)}
+.ces .ces-toast{background:var(--text);color:var(--page);border-radius:12px;padding:11px 16px;font-size:14px;box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;animation:ces-tin .2s ease-out}
+.ces .ces-toast svg{width:18px;height:18px}
+@keyframes ces-tin{from{opacity:0;transform:translateY(8px)}}

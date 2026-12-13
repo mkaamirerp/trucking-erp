@@ -151,6 +151,12 @@ async def main():
         counts = await dashboard.counts(db, T)
         check("6 dashboard counts include the blocked item", counts["blocked"] >= 1, counts)
         sink.accept_login = True
+        held = await create_request(db, tenant_id=T, module="payroll", business_event_key="payroll:settlement:503h:v1:settlement_statement", source_module="payroll", source_type="settlement", source_id="503h",
+            template_key="settlement_statement", params={"name": "Ana", "period": "Dec"}, recipients=[Recipient("to", "ana.kim@example.org")], actor_user_id=USER)
+        check("6 a failed account holds its mail: a new request is blocked (account_on_hold), never switched to another mailbox",
+              (await q(db, "SELECT state, state_reason FROM email_send_requests WHERE id=:i", i=held))[0] == ("blocked", "account_on_hold"))
+        okk, _e = await ms.retest_active(db, T, mb, store, send_to="payroll@northline-freight.example", transport_factory=tf)
+        check("6 the Test button (login + real test message) clears the hold when the account works again", okk and (await q(db, "SELECT health FROM mailbox_connections WHERE mailbox_id=:m", m=mb))[0][0] == "ok")
         rid3b = await resend_request(db, tenant_id=T, request_id=rid3, reason="login fixed", user_id=USER)
         done = await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
         check("6 after the fix, Resend delivers it and the item leaves the list", done.get(rid3b) == "accepted" and rid3b not in [x["id"] for x in await dashboard.action_required(db, T)])
@@ -254,13 +260,13 @@ async def main():
         ok, _ = await ms.test_candidate(db, T, cfg3, store, transport_factory=tf); await ms.activate(db, T, cfg3)
         ov = await es.overview(db, T)
         check("11 overview lists both mailboxes with readiness; only the first activated one is the main mailbox", {m["email_address"]: (m["ready"], m["is_master"]) for m in ov["mailboxes"]} == {"payroll@northline-freight.example": (True, True), "hr@northline-freight.example": (True, False)})
-        await es.set_route(db, T, "hr", mb2, USER)
+        await es.set_departments(db, T, mb2, ["hr"], USER)
         rid_hr = await create_request(db, tenant_id=T, module="hr", business_event_key="hr:notice:1:v1:settlement_statement", source_module="hr", source_type="notice", source_id="1",
             template_key="settlement_statement", params={"name": "Pat", "period": "Dec"}, recipients=[Recipient("to", "pat.new@example.org")], actor_user_id=USER)
         await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
         check("11 the HR route sends from the HR mailbox, other modules still from the main mailbox", sink.messages[-1]["from"] == "hr@northline-freight.example" and await one(db, "SELECT route_source FROM email_send_requests WHERE id=:i", i=rid_hr) == "override", (await q(db, "SELECT state, state_reason, route_source, sender_address FROM email_send_requests WHERE id=:i", i=rid_hr), sink.messages[-1]["from"]))
-        await es.set_route(db, T, "hr", None, USER)
-        check("11 removing the route returns HR to the main mailbox", (await es.overview(db, T))["routes"] == {})
+        await es.set_departments(db, T, mb2, [], USER)
+        check("11 removing the route returns HR to the main mailbox", await one(db, "SELECT count(*) FROM mailbox_module_routes WHERE tenant_id=:t", t=T) == 0)
         await es.ensure_system_template(db, T, "mailbox_test")
         rid_t = await create_request(db, tenant_id=T, module="general", business_event_key="mailbox_test:t:1", source_module="email", source_type="mailbox_test", source_id="1", template_key="mailbox_test",
             params={"mailbox": "hr@northline-freight.example"}, recipients=[Recipient("to", "owner@example.org", "manual")], required=False, actor_user_id=USER, mailbox_override=mb2)
@@ -332,29 +338,28 @@ async def main():
         ok, _ = await ms.test_candidate(db, T, c3, store, send_to="owner@example.org", transport_factory=tf); await ms.activate(db, T, c3)
         check("12 one account can serve several departments and a department held by another mailbox is reported as a conflict", await es.department_conflicts(db, T, mb3, ["payroll", "dispatch"]) == [{"module": "payroll", "current": "hr@northline-freight.example"}])
         await es.set_departments(db, T, mb3, ["payroll", "dispatch"], USER)
-        ov = await es.overview(db, T); eff = {e["module"]: e["mailbox"] for e in ov["effective"]}
-        check("12 effective routing: explicit departments use their mailbox, the rest use the main mailbox", eff["payroll"] == "dispatch@northline-freight.example" and eff["dispatch"] == "dispatch@northline-freight.example" and eff["hr"] == "hr@northline-freight.example" and eff["accounting"] == "payroll@northline-freight.example")
+        from app.services.email_send.requests import resolve_mailbox
+        eff = {m: (await resolve_mailbox(db, T, m)).sender_address for m in ("payroll", "dispatch", "hr", "management")}
+        check("12 effective routing: explicit departments use their account, the rest use the master", eff["payroll"] == "dispatch@northline-freight.example" and eff["dispatch"] == "dispatch@northline-freight.example" and eff["hr"] == "hr@northline-freight.example" and eff["management"] == "accounts@northline-freight.example", eff)
         # disable: no silent fallback
         await ms.set_enabled(db, T, mb3, False)
         rid_d = await create_request(db, tenant_id=T, module="dispatch", business_event_key="dispatch:load:77:v1:settlement_statement", source_module="dispatch", source_type="load", source_id="77",
             template_key="settlement_statement", params={"name": "Dee", "period": "Dec"}, recipients=[Recipient("to", "dee.driver@example.org")], actor_user_id=USER)
         n1 = len(sink.messages); await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
-        check("12 a DISABLED assigned mailbox blocks its department's email (no silent fallback to the main mailbox) and it stays visible", (await q(db, "SELECT state, state_reason FROM email_send_requests WHERE id=:i", i=rid_d))[0] == ("blocked", "mailbox_not_active") and len(sink.messages) == n1 and rid_d in [x["id"] for x in await dashboard.action_required(db, T)])
+        st_d = (await q(db, "SELECT state, route_source, sender_address FROM email_send_requests WHERE id=:i", i=rid_d))[0]
+        check("12 a DISABLED department account: its department sends from the master email while it is disabled (owner spec 2026-12-13)", st_d == ("accepted", "master", "accounts@northline-freight.example"), st_d)
         await ms.set_enabled(db, T, mb3, True)
-        rid_d2 = await resend_request(db, tenant_id=T, request_id=rid_d, reason="mailbox enabled again", user_id=USER)
+        rid_d2 = await create_request(db, tenant_id=T, module="dispatch", business_event_key="dispatch:load:78:v1:settlement_statement", source_module="dispatch", source_type="load", source_id="78",
+            template_key="settlement_statement", params={"name": "Dee", "period": "Dec"}, recipients=[Recipient("to", "dee.driver@example.org")], actor_user_id=USER)
         await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
-        check("12 after re-enabling, Resend sends from the department mailbox", sink.messages[-1]["from"] == "dispatch@northline-freight.example" and await one(db, "SELECT state FROM email_send_requests WHERE id=:i", i=rid_d2) == "accepted")
+        check("12 after re-enabling, the department sends from its own account again", sink.messages[-1]["from"] == "dispatch@northline-freight.example" and await one(db, "SELECT state FROM email_send_requests WHERE id=:i", i=rid_d2) == "accepted")
         # remove
-        try:
-            await ms.remove_mailbox(db, T, mb, confirm=True); check("12 the main mailbox cannot be removed", False)
-        except ms.SetupError as e:
-            check("12 the main mailbox cannot be removed", e.code == "is_main")
         deps = await ms.remove_mailbox(db, T, mb3, confirm=False)
         check("12 removing a mailbox with departments asks for confirmation first and changes nothing", deps == ["dispatch", "payroll"] and await one(db, "SELECT lifecycle FROM tenant_email_mailboxes WHERE id=:i", i=mb3) == "active")
         await ms.remove_mailbox(db, T, mb3, confirm=True)
         ov = await es.overview(db, T)
-        check("12 confirmed removal archives it (history kept), departments return to the main mailbox", all(m["id"] != mb3 for m in ov["mailboxes"]) and await one(db, "SELECT lifecycle FROM tenant_email_mailboxes WHERE id=:i", i=mb3) == "archived" and
-              {e["module"]: e["mailbox"] for e in ov["effective"]}["dispatch"] == "payroll@northline-freight.example" and await one(db, "SELECT count(*) FROM email_send_attempts a JOIN email_send_requests r ON r.id=a.request_id WHERE r.mailbox_id=:m", m=mb3) >= 1)
+        check("12 confirmed removal archives it (history kept), departments return to the master", all(m["id"] != mb3 for m in ov["mailboxes"]) and await one(db, "SELECT lifecycle FROM tenant_email_mailboxes WHERE id=:i", i=mb3) == "archived" and
+              (await resolve_mailbox(db, T, "dispatch")).sender_address == "accounts@northline-freight.example" and await one(db, "SELECT count(*) FROM email_send_attempts a JOIN email_send_requests r ON r.id=a.request_id WHERE r.mailbox_id=:m", m=mb3) >= 1)
 
     sink.close(); await eng.dispose()
 

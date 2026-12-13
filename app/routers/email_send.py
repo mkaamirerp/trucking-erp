@@ -14,8 +14,8 @@ from app.deps.admin import is_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
-from app.services.email_send import dashboard, mailbox_setup as ms, settings as es
-from app.services.email_send.requests import Recipient, SendRequestError, create_request, resend_request
+from app.services.email_send import accounts, dashboard, mailbox_setup as ms, settings as es
+from app.services.email_send.requests import SendRequestError, resend_request
 
 router = APIRouter(prefix="/api/v1/email", tags=["email-send"])
 
@@ -49,30 +49,15 @@ class DiscoverIn(BaseModel):
     address: str = Field(max_length=320)
 
 
-class MailboxIn(BaseModel):
-    address: str = Field(max_length=320)
-    display_name: str = Field(max_length=255)
-
-
-class CandidateIn(BaseModel):
+class AccountIn(BaseModel):
+    """One line of the settings page. ``password`` empty on an edit = keep the stored one. Never returned."""
+    email: str = Field(max_length=320)
+    password: str = Field(default="", max_length=512)
     host: str = Field(max_length=255)
     port: int = Field(ge=1, le=65535)
     security: str = Field(pattern="^(starttls|tls)$")
-    username: str = Field(max_length=320)
-    password: str = Field(max_length=512)
-    sender_address: str = Field(max_length=320)
-    send_to: str = Field(max_length=320, description="Address that receives the connection-test message")
-
-
-class ActivateIn(BaseModel):
-    role: str = Field(default="department", pattern="^(master|department)$")
     departments: list[str] = []
-    replace: bool = False
-
-
-class DepartmentsIn(BaseModel):
-    departments: list[str]
-    replace: bool = False
+    is_master: bool = False
 
 
 class ResendIn(BaseModel):
@@ -94,50 +79,38 @@ async def discover(body: DiscoverIn, _: CurrentUser = Depends(_admin)):
     return d.__dict__
 
 
-@router.post("/mailboxes", status_code=201)
-async def create_mailbox(body: MailboxIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+@router.post("/accounts", status_code=201)
+async def create_account(body: AccountIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin),
+                         db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
+    """Create the master or a department account: real login + a real test message to the account itself, then activate (only if both worked)."""
+    return await _save(db, tenant_id, user, store, None, body)
+
+
+@router.put("/accounts/{mailbox_id}")
+async def edit_account(mailbox_id: int, body: AccountIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin),
+                       db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
+    """Save and test. A failed test leaves the working configuration untouched."""
+    return await _save(db, tenant_id, user, store, mailbox_id, body)
+
+
+async def _save(db, tenant_id, user, store, mailbox_id, body: AccountIn):
     try:
-        return {"mailbox_id": await ms.create_mailbox(db, tenant_id, body.address, body.display_name, _actor_id(user))}
+        return await accounts.save_account(db, tenant_id, _actor_id(user), store, mailbox_id=mailbox_id, email=body.email, password=body.password, host=body.host.strip(),
+                                           port=body.port, security=body.security, departments=body.departments, is_master=body.is_master)
     except ms.SetupError as e:
         raise _http(e)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
-@router.post("/mailboxes/{mailbox_id}/configs", status_code=201)
-async def new_candidate(mailbox_id: int, body: CandidateIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin),
-                        db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
-    """Creates a candidate config and runs the real test (login AND a test message). It does not activate anything."""
-    send_to = body.send_to
-    fields = body.model_dump(exclude={"send_to"})
+@router.post("/mailboxes/{mailbox_id}/test")
+async def test_account(mailbox_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
+    """The row's Test button: real login and a real test message to the account itself."""
+    address = await db.scalar(text("SELECT email_address FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle='active'"), {"t": tenant_id, "i": mailbox_id})
+    if not address:
+        raise HTTPException(status_code=404, detail="Active account not found")
     try:
-        cfg = await ms.create_candidate(db, tenant_id, mailbox_id, _actor_id(user), store=store, **fields)
-        ok, err = await ms.test_candidate(db, tenant_id, cfg, store, send_to=send_to)
-    except ms.SetupError as e:
-        raise _http(e)
-    return {"config_id": cfg, "verified": ok, "error_class": err}
-
-
-@router.post("/configs/{config_id}/activate")
-async def activate_config(config_id: int, body: ActivateIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
-    mailbox_id = await db.scalar(text("SELECT mailbox_id FROM public.mailbox_connection_configs WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
-    if mailbox_id is None:
-        raise HTTPException(status_code=404, detail="Configuration not found")
-    if body.role == "department":
-        conflicts = await es.department_conflicts(db, tenant_id, mailbox_id, body.departments)
-        if conflicts and not body.replace:
-            raise HTTPException(status_code=409, detail={"message": "Some departments already send from another mailbox.", "conflicts": conflicts})
-    try:
-        await ms.activate(db, tenant_id, config_id, make_master=body.role == "master")
-        if body.role == "department":
-            await es.set_departments(db, tenant_id, mailbox_id, body.departments, _actor_id(user))
-    except (ms.SetupError, ValueError) as e:
-        raise _http(e) if isinstance(e, ms.SetupError) else HTTPException(status_code=422, detail=str(e))
-    return {"active": True}
-
-
-@router.post("/mailboxes/{mailbox_id}/retest")
-async def retest(mailbox_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
-    try:
-        ok, err = await ms.retest_active(db, tenant_id, mailbox_id, store)
+        ok, err = await ms.retest_active(db, tenant_id, mailbox_id, store, send_to=address)
     except ms.SetupError as e:
         raise _http(e)
     return {"ok": ok, "error_class": err}
@@ -161,27 +134,15 @@ async def enable(mailbox_id: int, tenant_id: int = Depends(require_tenant), _: C
     return {"ok": True}
 
 
-@router.put("/mailboxes/{mailbox_id}/departments")
-async def change_departments(mailbox_id: int, body: DepartmentsIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
-    conflicts = await es.department_conflicts(db, tenant_id, mailbox_id, body.departments)
-    if conflicts and not body.replace:
-        raise HTTPException(status_code=409, detail={"message": "Some departments already send from another mailbox.", "conflicts": conflicts})
-    try:
-        await es.set_departments(db, tenant_id, mailbox_id, body.departments, _actor_id(user))
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    return {"ok": True}
-
-
 @router.delete("/mailboxes/{mailbox_id}")
 async def remove(mailbox_id: int, confirm: bool = False, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
-    """Archives the mailbox (history is kept). Without confirm=true and with departments assigned, answers 409 and changes nothing."""
+    """Archives the account (history is kept). The page asks the person to confirm first and then calls with confirm=true."""
     try:
         deps = await ms.remove_mailbox(db, tenant_id, mailbox_id, confirm=confirm)
     except ms.SetupError as e:
         raise HTTPException(status_code=404 if e.code == "not_found" else 409, detail=str(e))
     if deps and not confirm:
-        raise HTTPException(status_code=409, detail={"message": "These departments will return to the main mailbox.", "departments": deps})
+        raise HTTPException(status_code=409, detail={"message": "Confirm to delete this account.", "departments": deps})
     return {"removed": True, "departments_returned_to_main": deps}
 
 
@@ -211,30 +172,3 @@ async def resend(request_id: int, body: ResendIn, tenant_id: int = Depends(requi
 @router.get("/overview")
 async def overview(tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
     return await es.overview(db, tenant_id)
-
-
-@router.put("/routes/{module}")
-async def set_route(module: str, body: RouteIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
-    try:
-        await es.set_route(db, tenant_id, module, body.mailbox_id, _actor_id(user))
-    except ValueError as e:
-        raise HTTPException(status_code=422, detail=str(e))
-    return {"ok": True}
-
-
-@router.post("/mailboxes/{mailbox_id}/test-email", status_code=201)
-async def test_email(mailbox_id: int, body: TestEmailIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
-    """A real email through the unified service from THIS mailbox (module route is not used, so any active mailbox can be proven)."""
-    import uuid
-    from sqlalchemy import text
-    addr = (await db.execute(text("SELECT email_address FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle='active'"), {"t": tenant_id, "i": mailbox_id})).scalar()
-    if not addr:
-        raise HTTPException(status_code=404, detail="Active mailbox not found")
-    await es.ensure_system_template(db, tenant_id, "mailbox_test")
-    try:
-        rid = await create_request(db, tenant_id=tenant_id, module="general", business_event_key=f"mailbox_test:{mailbox_id}:{uuid.uuid4().hex[:12]}", source_module="email",
-                                   source_type="mailbox_test", source_id=str(mailbox_id), template_key="mailbox_test", params={"mailbox": addr},
-                                   recipients=[Recipient("to", body.recipient.strip(), "manual")], required=False, actor_user_id=_actor_id(user), mailbox_override=mailbox_id)
-    except SendRequestError as e:
-        raise _http(e)
-    return {"request_id": rid}

@@ -34,6 +34,7 @@ class Sink:
         self.reject_rcpt: dict[str, int] = {}     # address -> reply code (550 permanent, 451 temporary)
         self.fail_data_with: int | None = None
         self.accept_login = True
+        self.any_user = False          # accept any login name with the right password (real mailboxes log in with their own address)
         self.lock = threading.Lock()
         self.ctx, self.cafile = _make_ctx()
         sink = self
@@ -62,14 +63,14 @@ class Sink:
                     elif up.startswith("AUTH PLAIN"):
                         import base64
                         parts = base64.b64decode(cmd.split()[2]).split(b"\x00")
-                        ok = sink.accept_login and parts[-2:] == [sink.user.encode(), sink.password.encode()]
+                        ok = sink.accept_login and (parts[-2] == sink.user.encode() or sink.any_user) and parts[-1] == sink.password.encode()
                         authed = ok
                         self.reply("235 ok" if ok else "535 5.7.8 authentication failed")
                     elif up.startswith("AUTH LOGIN"):
                         import base64
                         self.reply("334 VXNlcm5hbWU6"); u = base64.b64decode(self.rfile.readline().strip())
                         self.reply("334 UGFzc3dvcmQ6"); p = base64.b64decode(self.rfile.readline().strip())
-                        authed = sink.accept_login and (u.decode(), p.decode()) == (sink.user, sink.password)
+                        authed = sink.accept_login and (u.decode() == sink.user or sink.any_user) and p.decode() == sink.password
                         self.reply("235 ok" if authed else "535 5.7.8 authentication failed")
                     elif up.startswith("MAIL FROM"):
                         mail_from, rcpts = cmd[10:].strip("<> "), []; self.reply("250 ok")

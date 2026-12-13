@@ -38,32 +38,43 @@ class Resolved:
     block_reason: str | None
 
 
-async def resolve_mailbox(db: AsyncSession, tenant_id: int, module: str, mailbox_override: int | None = None) -> Resolved:
-    """Module route first, else the tenant master. Returns a block reason instead of falling back to anything else.
-    ``mailbox_override`` (an admin proving one specific mailbox) uses exactly that mailbox."""
-    row = (await db.execute(text("""
-        SELECT m.id, m.lifecycle, 'override' AS src, 0 AS rank FROM public.tenant_email_mailboxes m WHERE m.tenant_id = :t AND m.id = CAST(:ov AS integer)
-        UNION ALL
-        SELECT m.id, m.lifecycle, 'override', 0 FROM public.mailbox_module_routes r
-          JOIN public.tenant_email_mailboxes m ON m.tenant_id = r.tenant_id AND m.id = r.mailbox_id
-         WHERE r.tenant_id = :t AND r.module = :mod AND CAST(:ov AS integer) IS NULL
-        UNION ALL
-        SELECT m.id, m.lifecycle, 'master', 1 FROM public.tenant_email_mailboxes m WHERE m.tenant_id = :t AND m.is_master AND CAST(:ov AS integer) IS NULL
-        ORDER BY 4 LIMIT 1"""), {"t": tenant_id, "mod": module, "ov": mailbox_override})).first()
-    paused = (await db.execute(text("SELECT tenant_mail_paused FROM public.tenant_email_settings WHERE tenant_id=:t"), {"t": tenant_id})).scalar()
-    if row is None:
-        return Resolved(None, None, "(none)", None, "no_mailbox")
-    mailbox_id, lifecycle, src = row[0], row[1], row[2]
-    conn = (await db.execute(text("""SELECT k.id, k.active_config_id, g.sender_address FROM public.mailbox_connections k
+async def _usable(db: AsyncSession, tenant_id: int, mailbox_id: int, src: str) -> Resolved:
+    """One account's state -> sender or the reason it cannot send. Disabled is handled by the caller (department accounts fall back)."""
+    conn = (await db.execute(text("""SELECT k.id, k.active_config_id, g.sender_address, k.health, m.lifecycle FROM public.tenant_email_mailboxes m
+        JOIN public.mailbox_connections k ON k.tenant_id = m.tenant_id AND k.mailbox_id = m.id AND k.direction='out' AND k.retired_at IS NULL
         LEFT JOIN public.mailbox_connection_configs g ON g.tenant_id = k.tenant_id AND g.id = k.active_config_id
-        WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.direction='out' AND k.retired_at IS NULL"""), {"t": tenant_id, "m": mailbox_id})).first()
+        WHERE m.tenant_id=:t AND m.id=:m"""), {"t": tenant_id, "m": mailbox_id})).first()
     if conn is None or conn[1] is None:
         return Resolved(mailbox_id, conn[0] if conn else None, "(none)", src, "no_active_config")
-    if lifecycle != "active":
+    if conn[4] != "active":
         return Resolved(mailbox_id, conn[0], conn[2], src, "mailbox_not_active")
-    if paused:
-        return Resolved(mailbox_id, conn[0], conn[2], src, "tenant_paused")
+    if conn[3] == "failed":                      # the last test failed: that account's mail is ON HOLD (never switched to another mailbox)
+        return Resolved(mailbox_id, conn[0], conn[2], src, "account_on_hold")
     return Resolved(mailbox_id, conn[0], conn[2], src, None)
+
+
+async def resolve_mailbox(db: AsyncSession, tenant_id: int, module: str, mailbox_override: int | None = None) -> Resolved:
+    """Owner-approved rules (company_email_settings.html section 5, 2026-12-13), by the work being done and never by who is logged in:
+    the department's own account if it is connected and enabled; a DISABLED department account sends from the master email while it is
+    disabled; a FAILED account (last test failed) holds its mail and never switches to the master; no department account: the master.
+    No usable master: blocked. ``mailbox_override`` (an admin proving one specific mailbox) uses exactly that mailbox."""
+    paused = (await db.execute(text("SELECT tenant_mail_paused FROM public.tenant_email_settings WHERE tenant_id=:t"), {"t": tenant_id})).scalar()
+    if mailbox_override is not None:
+        r = await _usable(db, tenant_id, int(mailbox_override), "override")
+        return Resolved(r.mailbox_id, r.connection_id, r.sender_address, r.route_source, r.block_reason or ("tenant_paused" if paused else None))
+    master = (await db.execute(text("SELECT id FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND is_master AND lifecycle IN ('active','suspended')"), {"t": tenant_id})).scalar()
+    route = (await db.execute(text("""SELECT m.id, m.lifecycle FROM public.mailbox_module_routes r JOIN public.tenant_email_mailboxes m ON m.tenant_id = r.tenant_id AND m.id = r.mailbox_id
+        WHERE r.tenant_id=:t AND r.module=:mod AND NOT m.is_master AND m.lifecycle IN ('active','suspended')"""), {"t": tenant_id, "mod": module})).first()
+    chosen: Resolved | None = None
+    if route is not None and route[1] == "active":
+        chosen = await _usable(db, tenant_id, int(route[0]), "override")
+    elif master is not None:                     # no department account, or it is disabled: the master email
+        chosen = await _usable(db, tenant_id, int(master), "master")
+    if chosen is None:
+        return Resolved(None, None, "(none)", None, "no_mailbox")
+    if chosen.block_reason is None and paused:
+        return Resolved(chosen.mailbox_id, chosen.connection_id, chosen.sender_address, chosen.route_source, "tenant_paused")
+    return chosen
 
 
 async def _insert_recipients(db: AsyncSession, tenant_id: int, request_id: int, recipients: list[Recipient]) -> None:

@@ -4218,15 +4218,17 @@ Effect on earlier items: §54 and §55 stand; O-8 now excludes any manual closin
 
 ---
 
-## Appendix — Email-producing functions and their sending department (owner rules 2026-12-13)
+## Appendix — Email-producing functions and their sending department (owner rules; final page spec 2026-12-13)
 
-Sender rule (strict, by business function only; never the logged-in user's role, never the naming of an address):
+The Company Email Settings page is `docs/email/company_email_settings.html` (owner-approved, the only design). Sender rule, by the work being done and never by who is logged in:
 
-1. Determine the department that owns the work.
-2. Department has an assigned mailbox? It must be usable (active, connected). If not: **block, never fall back**.
-3. No assignment: the Master Company Email is used if usable; otherwise **block** and tell the user to contact their administrator.
+1. Department has its own account, connected and enabled: send from it.
+2. That account is **disabled**: the department sends from the **master email** while it is disabled (owner change, 2026-12-13; supersedes the earlier "block, never fall back" rule in `LOCKED_EMAIL_ROUTING_RULES.md` rule 5).
+3. That account's **last test failed**: the department's mail is **on hold** (blocked, shown in Email needing action); it never switches to the master by itself. A successful Test clears the hold.
+4. No department account: the master email, if it is enabled and its last test did not fail; otherwise blocked.
+5. Email never stops operations: the action (offer, invite, record) completes; only the email is not sent and the user sees "Company email is not set up for <department>" (or the on-hold notice).
 
-The master is whatever address the company connected as master (info@, dispatch@, office@ …); no address is special in code. Selectable departments: General, HR, Dispatch, Payroll, Accounting, Management. Onboarding is a process inside HR and is not a selectable email department; an assignment that already existed is kept and shown, never discarded. Code: `app/services/email_send/department.py` (`queue_department_email`), `resolve_mailbox` in `requests.py`.
+The master is whatever address the company connected as master; no address is special in code. Departments in the page's order: HR, Payroll, Dispatch, Accounting, Onboarding, Management, General / Info. Code: `app/services/email_send/department.py` (`queue_department_email`), `requests.resolve_mailbox`, `accounts.save_account`.
 
 | Function (code) | Department | Status |
 |---|---|---|
@@ -4236,12 +4238,13 @@ The master is whatever address the company connected as master (info@, dispatch@
 | Employment application / onboarding invitation link (`routers/application_onboarding_admin.py`) | HR | wired |
 | Driver licence photo/upload link (`routers/application_onboarding.py`) | HR | wired |
 | Application document request (`routers/application_onboarding.py`) | HR | wired |
-| Driver settlement statement | Payroll | not built (built with the Payroll module) |
-| Payroll document request | Payroll | not built |
-| Trip instructions, load assignment, broker correspondence | Dispatch | not built (built with the Dispatch module) |
+| Driver settlement statement, payroll document request | Payroll | not built (with the Payroll module) |
+| Trip instructions, load assignment, broker correspondence | Dispatch | not built (with the Dispatch module) |
 | Customer invoices | Accounting | not built |
-| General correspondence | Master | not built |
+| General correspondence | General / Info | not built |
 | OTP, password reset, platform signup, platform-user invites, signup alerts (`utils/email.py`) | TruckERP platform sender | unchanged, separate from tenant mail |
 | Dispatch page email icon | none (`mailto:` opens the person's own mail app) | not a system send |
 
-Disposable-database checks: `docs/email/validation/department_check.py` (27), `send_cycle_check.py` (79), `run_validation.py` (251).
+Onboarding is selectable on the page; no function sends as Onboarding today (HR owns onboarding correspondence).
+
+Disposable-database checks: `docs/email/validation/department_check.py` (33), `send_cycle_check.py` (80), `run_validation.py` (251).

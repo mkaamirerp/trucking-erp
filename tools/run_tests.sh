@@ -38,7 +38,8 @@ if [ "$MODE" = "demo" ]; then
     -w /app --entrypoint bash -e PYTHONDONTWRITEBYTECODE=1 -e ACTOR_ID="$ACTOR_ID" -e ACTOR_EMAIL="$ACTOR_EMAIL" \
     "$API_IMAGE" -c '
 set -euo pipefail
-set -a; . /run/secrets/truckerp.env; set +a
+# The env file has an unquoted value with a space (COMPANY_SMTP_FROM_NAME), which prints a command-not-found error and made set -e abort the run, so it is sourced tolerantly.
+set +e; set -a; . /run/secrets/truckerp.env 2>/dev/null; set +a; set -e
 BASE="${DATABASE_URL%/*}"
 # Allowlist: nothing else from the production env file reaches the tests (no mail, AI, Google, DNS, admin DB URL).
 exec env -i PATH="$PATH" HOME=/tmp PYTHONDONTWRITEBYTECODE=1 \

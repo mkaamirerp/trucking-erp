@@ -1,297 +1,407 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  emailActivateConfig, emailChangeDepartments, emailCreateMailbox, emailDisable, emailDiscover, emailEnable, emailNewConfig, emailOverview,
-  emailRemove, emailRetest, type EmailDiscovery, type EmailMailbox, type EmailSettingsOverview,
+  emailCreateAccount, emailDelete, emailDisable, emailDiscover, emailEditAccount, emailEnable, emailOverview, emailTestAccount,
+  type EmailAccount, type EmailSettingsOverview,
 } from "../api";
-import EmailActionRequired from "../components/EmailActionRequired";
+import "../styles/company-email-settings.css";
 
 /**
- * Company Email Settings, following the owner-approved reference (docs/email/COMPANY_EMAIL_SETTINGS_UI_INSTRUCTIONS.md):
- * Master Company Email on top, Departmental Emails optional below. Accounts are existing provider mailboxes; TruckERP does not create them.
- * Nothing is saved as working until the real test (login AND a test message) passed and the person clicked Save & Activate.
+ * Company Email Settings, built exactly as the owner-approved page docs/email/company_email_settings.html (2026-12-13).
+ * Master Company Email (optional) and Department Accounts (optional, one line: departments + email + password + Create).
+ * The same component is a step of company setup at signup (`CompanyEmailSettingsPanel` with `onSkip`).
+ * Passwords are write-only: they are sent once and never come back.
  */
-const INPUT = "w-full rounded-lg border border-[var(--trk-border)] bg-[var(--trk-surface)] px-3 py-2 text-sm text-[var(--trk-text)]";
-const LABEL = "block text-sm font-semibold text-[var(--trk-text)] mb-1";
-const BUTTON = "rounded-lg border border-blue-500 bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50";
-const QUIET = "rounded-lg border border-[var(--trk-border)] px-3 py-1.5 text-sm text-[var(--trk-text)] disabled:opacity-50";
-const MUTED = "text-sm text-[var(--trk-text-muted)]";
+
+const DEPTS: [string, string][] = [["hr", "HR"], ["payroll", "Payroll"], ["dispatch", "Dispatch"], ["accounting", "Accounting"], ["onboarding", "Onboarding"], ["management", "Management"], ["general", "General / Info"]];
+const DN: Record<string, string> = Object.fromEntries(DEPTS);
+const EX: Record<string, string> = { hr: "hr@yourcompany.com", payroll: "payroll@yourcompany.com", dispatch: "dispatch@yourcompany.com", accounting: "accounting@yourcompany.com", onboarding: "careers@yourcompany.com", management: "office@yourcompany.com", general: "info@yourcompany.com" };
+type Preset = { label: string; host: string; port: string; sec: string };
+const PRESET: Record<string, Preset> = {
+  google: { label: "Gmail / Google Workspace", host: "smtp.gmail.com", port: "587", sec: "STARTTLS" },
+  microsoft: { label: "Microsoft 365 / Outlook", host: "smtp.office365.com", port: "587", sec: "STARTTLS" },
+  ionos: { label: "IONOS", host: "smtp.ionos.com", port: "587", sec: "STARTTLS" },
+  godaddy: { label: "GoDaddy", host: "smtpout.secureserver.net", port: "465", sec: "SSL/TLS" },
+  zoho: { label: "Zoho Mail", host: "smtp.zoho.com", port: "587", sec: "STARTTLS" },
+  yahoo: { label: "Yahoo Mail", host: "smtp.mail.yahoo.com", port: "465", sec: "SSL/TLS" },
+  other: { label: "your provider", host: "", port: "587", sec: "STARTTLS" },
+};
+const providerOfHost = (host: string | null | undefined): string => Object.entries(PRESET).find(([k, p]) => k !== "other" && p.host === host)?.[0] ?? "other";
+const providerOfDiscovery = (host: string, source: string): string => (source === "guess" ? "other" : providerOfHost(host));
 
 const ERR: Record<string, string> = {
   auth_failed: "The mail server refused the login. Check the email address and password.",
-  connect_failed: "Could not connect to the mail server. Check the server, port and security under Advanced.",
+  connect_failed: "Could not connect to the mail server. Check the server settings.",
   sender_refused: "The mail server does not allow this sender address for this login.",
-  recipient_refused: "The mail server refused the test message recipient.",
+  recipient_refused: "The mail server refused the test message.",
   test_send_failed: "The login worked but the mail server did not accept the test message.",
   smtp_error: "The mail server answered with an error.",
 };
-
-type Detail = { message: string; conflicts?: { module: string; current: string }[]; departments?: string[] };
-function detailOf(err: unknown): Detail {
+const names = (ds: string[]) => ds.map((k) => DN[k] ?? k).join(", ");
+const ordered = (ds: string[]) => DEPTS.map(([k]) => k).filter((k) => ds.includes(k));
+const when = (iso: string | null) => {
+  if (!iso) return "not tested yet";
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) + ", " + d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+};
+function messageOf(err: unknown): string {
   const raw = err instanceof Error ? err.message : "Something went wrong.";
   try {
     const d = (JSON.parse(raw) as { detail?: unknown }).detail;
-    if (typeof d === "string") return { message: d };
-    if (d && typeof d === "object") return d as Detail;
-  } catch { /* not JSON */ }
-  return { message: raw };
+    if (typeof d === "string") return d;
+    if (d && typeof d === "object" && "message" in d) return String((d as { message: unknown }).message);
+  } catch { /* plain text */ }
+  return raw;
 }
 
-const EXAMPLES = [
-  { name: "Human Resources", address: "hr@yourcompany.com", text: "Employment offers, contracts, onboarding documents and employee correspondence." },
-  { name: "Payroll", address: "payroll@yourcompany.com", text: "Driver settlements, pay statements, deductions and payroll correspondence." },
-  { name: "Dispatch", address: "dispatch@yourcompany.com", text: "Load assignments, trip instructions, rate confirmations and broker correspondence." },
-];
-
-function badge(m: EmailMailbox): { text: string; cls: string } {
-  if (m.lifecycle === "suspended") return { text: "Disabled", cls: "border-[var(--trk-border)] text-[var(--trk-text-muted)]" };
-  if (m.ready && m.health === "failed") return { text: "Needs attention", cls: "border-red-500/60 text-red-300" };
-  if (m.ready) return { text: "Connected", cls: "border-emerald-500/60 text-emerald-300" };
-  return { text: "Not connected", cls: "border-[var(--trk-border)] text-[var(--trk-text-muted)]" };
+function Sprite() {
+  return (
+    <svg style={{ display: "none" }} xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="ces-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 6-10 7L2 6" /></symbol>
+      <symbol id="ces-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2" /><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01" /></symbol>
+      <symbol id="ces-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="ces-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2" /></symbol>
+      <symbol id="ces-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="ces-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M12 11v5m0-8h.01" /></symbol>
+      <symbol id="ces-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m8 12 3 3 5-6" /></symbol>
+      <symbol id="ces-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol>
+      <symbol id="ces-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12" /></symbol>
+      <symbol id="ces-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol>
+      <symbol id="ces-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="ces-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z" /><path d="M22 2 11 13" /></symbol>
+      <symbol id="ces-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></symbol>
+      <symbol id="ces-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></symbol>
+      <symbol id="ces-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M10 15V9M14 15V9" /></symbol>
+      <symbol id="ces-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4Z" /></symbol>
+    </svg>
+  );
 }
 
-function AccountForm({ role, mailbox, modules, onDone, onCancel }: {
-  role: "master" | "department"; mailbox: EmailMailbox | null; modules: { code: string; label: string }[]; onDone: () => void; onCancel: () => void;
-}) {
-  const [address, setAddress] = useState(mailbox?.email_address ?? "");
+type Toast = { id: number; text: string; icon: string };
+
+type LineProps = {
+  dept: boolean; account?: EmailAccount; accounts: EmailAccount[]; hasMaster: boolean; placeholder: string; label: string; focus?: boolean;
+  onCancel?: () => void; onSaved: (r: { moved: string[]; email: string; departments: string[] }) => void; idp: string;
+};
+
+/** One-line connect form: the master (no departments) or a department account. */
+function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focus, onCancel, onSaved, idp }: LineProps) {
+  const editing = !!account;
+  const [email, setEmail] = useState(account?.email_address ?? "");
   const [password, setPassword] = useState("");
-  const [depts, setDepts] = useState<string[]>(mailbox?.departments ?? []);
-  const [disc, setDisc] = useState<EmailDiscovery | null>(null);
-  const [adv, setAdv] = useState(false);
-  const [host, setHost] = useState(mailbox?.host ?? "");
-  const [port, setPort] = useState(String(mailbox?.port ?? 587));
-  const [security, setSecurity] = useState(mailbox?.security ?? "starttls");
-  const [username, setUsername] = useState(mailbox?.username ?? "");
-  const [sendTo, setSendTo] = useState("");
+  const [showPw, setShowPw] = useState(false);
+  const [picked, setPicked] = useState<string[]>(account?.departments ?? []);
+  const [popOpen, setPopOpen] = useState(false);
+  const [need, setNeed] = useState(false);
+  const [emailErr, setEmailErr] = useState(false);
+  const [provider, setProvider] = useState<string | null>(account ? providerOfHost(account.host) : null);
+  const [looking, setLooking] = useState<string | null>(null);
+  const [srvOpen, setSrvOpen] = useState(false);
+  const [host, setHost] = useState(account?.host ?? "");
+  const [port, setPort] = useState(String(account?.port ?? 587));
+  const [sec, setSec] = useState(account?.security === "tls" ? "SSL/TLS" : "STARTTLS");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [configId, setConfigId] = useState<number | null>(null);
-  const [mailboxId, setMailboxId] = useState<number | null>(mailbox?.id ?? null);
-  const [confirm, setConfirm] = useState<Detail | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const emailRef = useRef<HTMLInputElement>(null);
+  const msbRef = useRef<HTMLButtonElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const discoverSeq = useRef(0);
 
-  const find = async (): Promise<EmailDiscovery | null> => {
-    try {
-      const d = await emailDiscover(address.trim());
-      setDisc(d); setHost(d.host); setPort(String(d.port)); setSecurity(d.security);
-      if (!username) setUsername(address.trim());
-      return d;
-    } catch (e) { setError(detailOf(e).message); return null; }
+  const ownerOf = (k: string) => accounts.find((a) => !a.is_master && a.departments.includes(k));
+
+  useEffect(() => { if (focus) window.setTimeout(() => (dept && !email ? msbRef.current : emailRef.current)?.focus(), 0); /* eslint-disable-next-line */ }, []);
+  useEffect(() => {
+    if (!popOpen) return;
+    const close = () => setPopOpen(false);
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { setPopOpen(false); msbRef.current?.focus(); } };
+    document.addEventListener("click", close); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", key); };
+  }, [popOpen]);
+
+  const applyPreset = (key: string) => {
+    const p = PRESET[key]; setProvider(key); setHost(p.host); setPort(p.port); setSec(p.sec); setLooking(null);
+    if (key === "other") setSrvOpen(true);
   };
-  const test = async () => {
-    setBusy(true); setError(null); setConfigId(null);
-    try {
-      let h = host, p = port, sec = security;
-      if (!h.trim()) {                               // the person never left the address field: detect the provider now
-        const d = await find();
-        if (!d) return;
-        h = d.host; p = String(d.port); sec = d.security;
-      }
-      const id = mailboxId ?? (await emailCreateMailbox(address.trim(), address.trim())).mailbox_id;
-      setMailboxId(id);
-      const r = await emailNewConfig(id, { host: h.trim(), port: Number(p), security: sec, username: (username || address).trim(), password, sender_address: address.trim(), send_to: (sendTo || address).trim() });
-      if (!r.verified) { setError(ERR[r.error_class ?? ""] ?? "The connection test failed."); return; }
-      setConfigId(r.config_id);
-    } catch (e) { setError(detailOf(e).message); } finally { setBusy(false); }
+  const detect = (value: string) => {
+    window.clearTimeout(timer.current); setEmailErr(false); setErr(null);
+    const m = /^[^\s@]+@([^\s@]+\.[a-z]{2,})$/i.exec(value.trim());
+    if (!m) { setProvider(null); setLooking(null); return; }
+    const domain = m[1].toLowerCase(); setLooking(domain);
+    const seq = ++discoverSeq.current;
+    timer.current = window.setTimeout(async () => {
+      try {
+        const d = await emailDiscover(value.trim());
+        if (seq !== discoverSeq.current) return;
+        const key = providerOfDiscovery(d.host, d.source);
+        if (key === "other") applyPreset("other");
+        else { setProvider(key); setHost(d.host); setPort(String(d.port)); setSec(d.security === "tls" ? "SSL/TLS" : "STARTTLS"); setLooking(null); }
+      } catch { if (seq === discoverSeq.current) applyPreset("other"); }
+    }, 650);
   };
-  const activate = async (replace: boolean) => {
-    if (configId === null) return;
-    setBusy(true); setError(null);
+
+  const submit = async () => {
+    if (busy) return;
+    setErr(null);
+    const em = email.trim();
+    if (dept && !picked.length) { setNeed(true); setPopOpen(true); return; }
+    if (!em) { setEmailErr(true); emailRef.current?.focus(); return; }
+    setBusy(true);
+    let h = host.trim(), pt = port, sc = sec;
+    if (!h) {                                         // clicked before the provider lookup finished: look it up now
+      window.clearTimeout(timer.current);
+      try {
+        const d = await emailDiscover(em);
+        const key = providerOfDiscovery(d.host, d.source);
+        if (key !== "other") { setProvider(key); setHost(d.host); setPort(String(d.port)); setSec(d.security === "tls" ? "SSL/TLS" : "STARTTLS"); setLooking(null); h = d.host; pt = String(d.port); sc = d.security === "tls" ? "SSL/TLS" : "STARTTLS"; }
+      } catch { /* handled below */ }
+      if (!h) { applyPreset("other"); setBusy(false); setErr("Enter the outgoing server under Server settings."); return; }
+    }
+    const body = { email: em, password, host: h, port: Number(pt) || 587, security: (sc === "SSL/TLS" ? "tls" : "starttls") as "tls" | "starttls", departments: dept ? ordered(picked) : [], is_master: !dept };
     try {
-      await emailActivateConfig(configId, { role, departments: role === "department" ? depts : [], replace });
-      setPassword(""); setConfirm(null); onDone();
-    } catch (e) {
-      const d = detailOf(e);
-      if (d.conflicts?.length) setConfirm(d); else setError(d.message);
-    } finally { setBusy(false); }
+      const r = account ? await emailEditAccount(account.id, body) : await emailCreateAccount(body);
+      if (!r.ok) { setErr(ERR[r.error_class ?? ""] ?? "The connection test failed."); return; }
+      setPassword("");
+      onSaved({ moved: r.moved, email: em, departments: body.departments });
+    } catch (e) { setErr(messageOf(e)); } finally { setBusy(false); }
   };
-  const label = (code: string) => modules.find((m) => m.code === code)?.label ?? code;
-  const canTest = address.includes("@") && password && (role === "master" || depts.length > 0);
+
+  const sub = (k: string): ReactNode => {
+    const o = ownerOf(k); const on = picked.includes(k);
+    if (o && account && o.id === account.id) return <small>This account</small>;
+    if (o) return on ? <small className="ces-mv">Moves here from {o.email_address}</small> : <small>Uses {o.email_address}</small>;
+    return <small>{hasMaster ? "Not configured · uses the master email" : "Not configured"}</small>;
+  };
+  const deptLabel = picked.length ? names(ordered(picked)) : null;
+  const ph = !email && picked.length && !editing ? EX[ordered(picked)[0]] : placeholder;
 
   return (
-    <div className="rounded-xl border border-[var(--trk-border)] p-4" aria-label={role === "master" ? "Master company email" : "Departmental email"}>
-      <label className={LABEL} htmlFor={`ce-address-${role}`}>Email address</label>
-      <input id={`ce-address-${role}`} type="email" className={`${INPUT} mb-4`} value={address} disabled={!!mailbox} placeholder={role === "master" ? "info@yourcompany.com" : "hr@yourcompany.com"}
-        onChange={(e) => { setAddress(e.target.value); setConfigId(null); }} onBlur={() => address.includes("@") && !disc && find()} />
-      <label className={LABEL} htmlFor={`ce-password-${role}`}>Email password</label>
-      <input id={`ce-password-${role}`} type="password" autoComplete="new-password" className={`${INPUT} mb-1`} value={password} placeholder="Enter your password"
-        onChange={(e) => { setPassword(e.target.value); setConfigId(null); }} />
-      <p className={`${MUTED} mb-4`}>{disc ? <span data-testid="discovery">Detected: <strong>{disc.provider}</strong>. {disc.hint}</span> : "Your email provider will be detected automatically."}</p>
-      {role === "department" && (
-        <fieldset className="mb-4">
-          <legend className={LABEL}>Departments that send from this email</legend>
-          <div className="grid grid-cols-2 gap-1">
-            {modules.map((m) => (
-              <label key={m.code} className="flex items-center gap-2 text-sm text-[var(--trk-text)]">
-                <input type="checkbox" checked={depts.includes(m.code)} onChange={(e) => { setDepts(e.target.checked ? [...depts, m.code] : depts.filter((d) => d !== m.code)); }} />{m.label}
-              </label>
-            ))}
+    <div>
+      <div className={`ces-line ${dept ? "ces-d" : "ces-m"}`}>
+        {dept && (
+          <div className="ces-ms">
+            <button type="button" ref={msbRef} className={`ces-field ces-msbtn${need && !picked.length ? " ces-need" : ""}`} id={`${idp}msb`} aria-haspopup="true" aria-expanded={popOpen}
+              onClick={(e) => { e.stopPropagation(); setPopOpen(!popOpen); }}>
+              <span>{deptLabel ?? <span className="ces-ph">Select departments</span>}</span><svg className="ces-dd"><use href="#ces-down" /></svg>
+            </button>
+            {popOpen && (
+              <div className="ces-mspop" role="group" aria-label="Departments" onClick={(e) => e.stopPropagation()}>
+                {DEPTS.map(([k, n]) => (
+                  <label className="ces-msi" key={k}>
+                    <input type="checkbox" value={k} checked={picked.includes(k)} onChange={(e) => { setNeed(false); setPicked(e.target.checked ? [...picked, k] : picked.filter((x) => x !== k)); }} />
+                    <span><b>{n}</b>{sub(k)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
           </div>
-        </fieldset>
-      )}
-      <button type="button" className="mb-2 text-xs underline text-[var(--trk-text-muted)]" onClick={() => setAdv(!adv)}>{adv ? "Hide advanced" : "Advanced"}</button>
-      {adv && (
-        <div className="mb-4 grid grid-cols-2 gap-3">
-          <div><label className={LABEL} htmlFor={`ce-host-${role}`}>Server</label><input id={`ce-host-${role}`} className={INPUT} value={host} onChange={(e) => setHost(e.target.value)} /></div>
-          <div><label className={LABEL} htmlFor={`ce-port-${role}`}>Port</label><input id={`ce-port-${role}`} className={INPUT} value={port} onChange={(e) => setPort(e.target.value)} /></div>
-          <div><label className={LABEL} htmlFor={`ce-sec-${role}`}>Security</label>
-            <select id={`ce-sec-${role}`} className={INPUT} value={security} onChange={(e) => setSecurity(e.target.value)}><option value="starttls">STARTTLS</option><option value="tls">SSL/TLS</option></select></div>
-          <div><label className={LABEL} htmlFor={`ce-user-${role}`}>Login name</label><input id={`ce-user-${role}`} className={INPUT} value={username} onChange={(e) => setUsername(e.target.value)} /></div>
-          <div className="col-span-2"><label className={LABEL} htmlFor={`ce-to-${role}`}>Send the test message to</label>
-            <input id={`ce-to-${role}`} type="email" className={INPUT} value={sendTo} placeholder={address || "defaults to this email address"} onChange={(e) => setSendTo(e.target.value)} /></div>
+        )}
+        <div>
+          <label className="ces-sr" htmlFor={`${idp}em`}>Email address</label>
+          <div className={`ces-field${emailErr ? " ces-err" : ""}`}>
+            <input id={`${idp}em`} ref={emailRef} type="email" placeholder={ph} value={email} autoComplete="off" onChange={(e) => { setEmail(e.target.value); detect(e.target.value); }} />
+          </div>
         </div>
-      )}
-      {error && <p role="alert" className="mb-2 text-sm text-red-300">{error}</p>}
-      {configId !== null && !confirm && <p role="status" className="mb-2 text-sm text-emerald-300">Connection successful. A test message was sent to {(sendTo || address).trim()}.</p>}
-      {confirm && (
-        <div role="alertdialog" className="mb-2 rounded-lg border border-amber-500/60 p-3 text-sm text-amber-200">
-          <p>{confirm.conflicts!.map((c) => `${label(c.module)} currently sends from ${c.current}`).join("; ")}. Replace {confirm.conflicts!.length > 1 ? "them" : "it"} with {address.trim()}?</p>
-          <div className="mt-2 flex gap-2"><button className={BUTTON} disabled={busy} onClick={() => activate(true)}>Replace and activate</button><button className={QUIET} onClick={() => setConfirm(null)}>Cancel</button></div>
+        <div>
+          <label className="ces-sr" htmlFor={`${idp}pw`}>Email password</label>
+          <div className="ces-field">
+            <input id={`${idp}pw`} type={showPw ? "text" : "password"} placeholder={editing ? "Password (leave empty to keep)" : "Password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button className="ces-ib" type="button" aria-label="Show password" onClick={() => setShowPw(!showPw)}><svg><use href={`#ces-${showPw ? "eyeoff" : "eye"}`} /></svg></button>
+          </div>
         </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button className={configId === null ? BUTTON : QUIET} disabled={busy || !canTest} onClick={test}>{busy && configId === null ? "Testing…" : "Test Connection"}</button>
-        {configId !== null && !confirm && <button className={BUTTON} disabled={busy} onClick={() => activate(false)}>Save &amp; Activate</button>}
-        <button className={QUIET} onClick={onCancel}>Cancel</button>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button className="ces-btn ces-pri" type="button" id={`${idp}go`} disabled={busy} onClick={submit}>
+            {busy ? (<><span className="ces-spin" />Testing…</>) : label}
+          </button>
+          {onCancel && <button className="ces-btn ces-ghost" type="button" onClick={onCancel}>Cancel</button>}
+        </div>
       </div>
+      <div className="ces-under">
+        <span className={`ces-det${provider && !looking ? " ces-found" : ""}`} data-testid="detection">
+          {looking ? (<><span className="ces-spin" />Looking up {looking}…</>)
+            : provider === "other" ? (<><svg><use href="#ces-info" /></svg>Provider not found. Enter the server settings.</>)
+            : provider ? (<><svg><use href="#ces-ok" /></svg>Detected: <b>{PRESET[provider].label}</b></>)
+            : (<><svg><use href="#ces-info" /></svg>Your email provider will be detected automatically.</>)}
+        </span>
+        <button className="ces-linkbtn" type="button" onClick={() => setSrvOpen(!srvOpen)}>Server settings</button>
+      </div>
+      {srvOpen && (
+        <div className="ces-srv">
+          <div><label className="ces-sr" htmlFor={`${idp}h`}>Outgoing server</label><div className="ces-field"><input id={`${idp}h`} placeholder="Outgoing server, e.g. smtp.yourprovider.com" value={host} onChange={(e) => setHost(e.target.value)} /></div></div>
+          <div><label className="ces-sr" htmlFor={`${idp}p`}>Port</label><div className="ces-field"><input id={`${idp}p`} inputMode="numeric" placeholder="Port" value={port} onChange={(e) => setPort(e.target.value)} /></div></div>
+          <div><label className="ces-sr" htmlFor={`${idp}s`}>Security</label>
+            <div className="ces-field"><select id={`${idp}s`} value={sec} onChange={(e) => setSec(e.target.value)}><option>STARTTLS</option><option>SSL/TLS</option></select><svg className="ces-dd"><use href="#ces-down" /></svg></div></div>
+        </div>
+      )}
+      {err && <p className="ces-err" role="alert"><svg><use href="#ces-x" /></svg><span>{err}</span></p>}
     </div>
   );
 }
 
-function AccountCard({ m, modules, onChanged, onEdit }: { m: EmailMailbox; modules: { code: string; label: string }[]; onChanged: () => void; onEdit: (m: EmailMailbox) => void }) {
-  const [note, setNote] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [changing, setChanging] = useState(false);
-  const [depts, setDepts] = useState<string[]>(m.departments);
-  const [confirm, setConfirm] = useState<Detail | null>(null);
-  const [removing, setRemoving] = useState<Detail | null>(null);
-  const b = badge(m);
-  const label = (code: string) => modules.find((x) => x.code === code)?.label ?? code;
-  const run = async (fn: () => Promise<unknown>, ok?: string) => {
-    setError(null); setNote(null);
-    try { await fn(); if (ok) setNote(ok); onChanged(); } catch (e) { setError(detailOf(e).message); }
+function Pill({ a }: { a: EmailAccount }) {
+  if (a.status === "off") return <span className="ces-pill ces-off"><svg><use href="#ces-pause" /></svg>Disabled</span>;
+  return a.status === "ok" ? <span className="ces-pill ces-ok"><svg><use href="#ces-check" /></svg>Can send</span> : <span className="ces-pill ces-bad"><svg><use href="#ces-x" /></svg>Test failed</span>;
+}
+
+/** The whole page content. ``onSkip`` is given when it is a step of company setup (shows Skip for now). */
+export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
+  const [data, setData] = useState<EmailSettingsOverview | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [masterEditing, setMasterEditing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [testing, setTesting] = useState<number | null>(null);
+  const [confirm, setConfirm] = useState<{ title: string; body: string; account: EmailAccount } | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const seq = useRef(1);
+  const first = useRef(true);
+
+  const toast = useCallback((text: string, icon = "check") => {
+    const id = seq.current++; setToasts((t) => [...t, { id, text, icon }]);
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);
+  }, []);
+  const load = useCallback(async () => {
+    try {
+      const d = await emailOverview(); setData(d); setLoadError(null);
+      if (first.current) { first.current = false; setCreating(d.mailboxes.filter((m) => !m.is_master).length === 0); }
+    } catch (e) { setLoadError(messageOf(e)); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!confirm) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setConfirm(null); };
+    document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
+  }, [confirm]);
+
+  const all = data?.mailboxes ?? [];
+  const master = all.find((m) => m.is_master) ?? null;
+  const masterOn = !!master && master.status !== "off";
+  const accts = all.filter((m) => !m.is_master);
+  const idx = (a: EmailAccount) => (a.departments.length ? DEPTS.findIndex((d) => d[0] === ordered(a.departments)[0]) : 99);
+  const sorted = [...accts].sort((a, b) => idx(a) - idx(b));
+  const covered = new Set(accts.flatMap((a) => a.departments)).size;
+
+  const test = async (a: EmailAccount) => {
+    setTesting(a.id);
+    try {
+      const r = await emailTestAccount(a.id);
+      toast(r.ok ? `Test email sent from ${a.email_address}` : `${a.email_address}: test failed`, r.ok ? "check" : "x");
+    } catch (e) { toast(messageOf(e), "x"); } finally { setTesting(null); void load(); }
   };
-  const retest = () => run(async () => {
-    const r = await emailRetest(m.id);
-    if (!r.ok) throw new Error(JSON.stringify({ detail: ERR[r.error_class ?? ""] ?? "The connection test failed." }));
-  }, "Connection is working.");
-  const saveDepts = async (replace: boolean) => {
-    try { await emailChangeDepartments(m.id, depts, replace); setChanging(false); setConfirm(null); onChanged(); }
-    catch (e) { const d = detailOf(e); if (d.conflicts?.length) setConfirm(d); else setError(d.message); }
+  const toggle = async (a: EmailAccount) => {
+    try { if (a.status === "off") await emailEnable(a.id); else await emailDisable(a.id); toast(`${a.is_master ? "Master email" : a.email_address} ${a.status === "off" ? "enabled" : "disabled"}`, a.status === "off" ? "check" : "pause"); }
+    catch (e) { toast(messageOf(e), "x"); } finally { void load(); }
   };
-  const remove = async (confirmed: boolean) => {
-    try { await emailRemove(m.id, confirmed); setRemoving(null); onChanged(); }
-    catch (e) { const d = detailOf(e); if (d.departments?.length && !confirmed) setRemoving(d); else setError(d.message); }
+  const askDelete = (a: EmailAccount) => {
+    const body = a.is_master
+      ? "Departments without their own account won't be able to send email until you connect a master email again."
+      : (a.departments.length ? `${names(a.departments)} will send from ${masterOn ? `the master email (${master!.email_address})` : "no email (no master email is set up)"}.` : "No department uses it.") + " You can create it again later.";
+    setConfirm({ title: `Delete ${a.is_master ? "the master email" : a.email_address}?`, body, account: a });
   };
+  const doDelete = async () => {
+    const a = confirm!.account; setConfirm(null);
+    try { await emailDelete(a.id); toast(`${a.is_master ? "Master email" : a.email_address} deleted`, "trash"); if (!a.is_master && accts.length <= 1) setCreating(true); }
+    catch (e) { toast(messageOf(e), "x"); } finally { void load(); }
+  };
+
+  const row = (a: EmailAccount) => {
+    const isOff = a.status === "off";
+    return (
+      <div className={`ces-rowi${isOff ? " ces-off" : ""}`} key={a.id} data-testid={`account-${a.id}`}>
+        <span className="ces-dn">
+          {a.is_master ? "Master" : a.departments.length ? ordered(a.departments).map((k) => <span className="ces-chip" key={k}>{DN[k]}</span>) : <span className="ces-chip" style={{ background: "var(--soft)", color: "var(--muted)" }}>No departments</span>}
+        </span>
+        <span className="ces-em">{a.email_address}<small>{PRESET[providerOfHost(a.host)].label} · tested {when(a.last_ok_at)}</small></span>
+        <Pill a={a} />
+        <span className="ces-acts">
+          <button className="ces-btn ces-sm" type="button" disabled={isOff || testing === a.id} onClick={() => test(a)}>{testing === a.id ? (<><span className="ces-spin" />Testing</>) : (<><svg><use href="#ces-send" /></svg>Test</>)}</button>
+          <button className="ces-btn ces-sm" type="button" onClick={() => { if (a.is_master) setMasterEditing(true); else { setEditId(a.id); setCreating(false); } }}><svg><use href="#ces-edit" /></svg>Edit</button>
+          <button className="ces-btn ces-sm" type="button" onClick={() => toggle(a)}><svg><use href={`#ces-${isOff ? "play" : "pause"}`} /></svg>{isOff ? "Enable" : "Disable"}</button>
+          <button className="ces-btn ces-sm ces-danger" type="button" onClick={() => askDelete(a)}><svg><use href="#ces-trash" /></svg>Delete</button>
+        </span>
+        {a.is_master && isOff && <span className="ces-note ces-off">Disabled. Departments without their own account can't send email until you enable it.</span>}
+        {a.is_master && !isOff && a.status === "bad" && <span className="ces-note ces-bad">The last test failed. Emails from the master account are on hold until it is fixed.</span>}
+        {!a.is_master && !a.departments.length && <span className="ces-note ces-off">No department uses this email any more. Edit it to choose departments, or delete it.</span>}
+        {!a.is_master && isOff && a.departments.length > 0 && <span className="ces-note ces-off">Disabled. {names(a.departments)} {masterOn ? `send from the master email (${master!.email_address}) while this is disabled.` : "have no email to send from while this is disabled."}</span>}
+      </div>
+    );
+  };
+
   return (
-    <li className="rounded-lg border border-[var(--trk-border)] p-3" data-testid={`mailbox-${m.id}`}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium text-[var(--trk-text)]">{m.email_address}</span>
-        {m.is_master && <span className="rounded-full border border-blue-500/60 px-2 py-0.5 text-xs text-blue-300">Master</span>}
-        <span className={`rounded-full border px-2 py-0.5 text-xs ${b.cls}`}>{b.text}</span>
-      </div>
-      {!m.is_master && <p className={MUTED}>{m.departments.length ? `Sends for: ${m.departments.map(label).join(", ")}` : "No departments assigned yet."}</p>}
-      {m.legacy_assignments?.length > 0 && <p className="text-xs text-[var(--trk-text-muted)]">Earlier assignment kept: {m.legacy_assignments.join(", ")}. It is no longer a separate department; HR sends this mail.</p>}
-      {m.health === "failed" && m.last_error_class && <p className="text-xs text-red-300">{ERR[m.last_error_class] ?? m.last_error_class}</p>}
-      {m.lifecycle === "suspended" && m.departments.length > 0 && <p className="text-xs text-amber-200">Disabled: email for these departments will not send until it is enabled again. It does not switch to another mailbox.</p>}
-      <div className="mt-2 flex flex-wrap gap-2">
-        <button className={QUIET} onClick={() => onEdit(m)}>Edit</button>
-        <button className={QUIET} disabled={!m.ready} onClick={retest}>Retest</button>
-        {!m.is_master && <button className={QUIET} onClick={() => { setChanging(!changing); setDepts(m.departments); }}>Change Department</button>}
-        {m.lifecycle === "suspended" ? <button className={QUIET} onClick={() => run(() => emailEnable(m.id))}>Enable</button> : <button className={QUIET} disabled={!m.ready} onClick={() => run(() => emailDisable(m.id))}>Disable</button>}
-        {!m.is_master && <button className={QUIET} onClick={() => remove(false)}>Remove</button>}
-      </div>
-      {changing && (
-        <div className="mt-2 rounded-lg border border-[var(--trk-border)] p-3">
-          <div className="grid grid-cols-2 gap-1">
-            {modules.map((x) => <label key={x.code} className="flex items-center gap-2 text-sm text-[var(--trk-text)]"><input type="checkbox" checked={depts.includes(x.code)} onChange={(e) => setDepts(e.target.checked ? [...depts, x.code] : depts.filter((d) => d !== x.code))} />{x.label}</label>)}
+    <div className="ces">
+      <Sprite />
+      <main className="ces-main">
+        <header>
+          <h1 className="ces-h1">Company Email Settings</h1>
+          <p className="ces-intro">Connect and manage email accounts for your company's business correspondence.</p>
+        </header>
+        {loadError && <p className="ces-err" role="alert"><svg><use href="#ces-x" /></svg><span>{loadError}</span></p>}
+
+        <div className="ces-either"><svg><use href="#ces-info" /></svg><span><b>Use one master email for everything, or a separate email for each department, or both.</b> If you set up a master email, that's all you need. You can add department emails any time later.</span></div>
+
+        <section className="ces-card" aria-labelledby="ces-mh">
+          <div className="ces-sec">
+            <div className="ces-ic"><svg><use href="#ces-mail" /></svg></div>
+            <div><h2 id="ces-mh">Master Company Email <span className="ces-tag">Optional</span></h2>
+              <p>One email account for all outgoing correspondence: HR, Payroll, Dispatch, Accounting, Onboarding and other departments. Departments without their own account use it.</p></div>
           </div>
-          {confirm && <p role="alertdialog" className="mt-2 text-sm text-amber-200">{confirm.conflicts!.map((c) => `${label(c.module)} currently sends from ${c.current}`).join("; ")}. Replace?</p>}
-          <div className="mt-2 flex gap-2"><button className={BUTTON} onClick={() => saveDepts(!!confirm)}>{confirm ? "Replace and save" : "Save departments"}</button><button className={QUIET} onClick={() => { setChanging(false); setConfirm(null); }}>Cancel</button></div>
+          <div id="ces-master">
+            {data && (!master || masterEditing) && (
+              <LineForm key={master ? `m${master.id}` : "m-new"} idp="m_" dept={false} account={master ?? undefined} accounts={all} hasMaster={masterOn} focus={masterEditing}
+                placeholder="info@yourcompany.com" label={master ? "Save and test" : "Test and connect"} onCancel={master ? () => setMasterEditing(false) : undefined}
+                onSaved={() => { const was = !!master; setMasterEditing(false); toast(was ? "Master email updated" : "Master email connected. Every department can send now."); void load(); }} />
+            )}
+            {data && master && !masterEditing && <div className="ces-rows" style={{ margin: 0 }}>{row(master)}</div>}
+          </div>
+        </section>
+
+        <section className="ces-card" aria-labelledby="ces-dh">
+          <div className="ces-sec">
+            <div className="ces-ic ces-g"><svg><use href="#ces-building" /></svg></div>
+            <div><h2 id="ces-dh">Department Accounts <span className="ces-tag">{accts.length ? `${covered} of ${DEPTS.length} departments` : "Optional"}</span></h2>
+              <p>If a department has its own email address, connect it here. That department sends from its own email instead of the master email.</p></div>
+          </div>
+          <div id="ces-dlist">
+            {sorted.length > 0 && (
+              <div className="ces-rows">
+                {sorted.map((a) => editId === a.id ? (
+                  <div className="ces-rowi ces-editing" key={a.id}>
+                    <LineForm idp="e_" dept account={a} accounts={all} hasMaster={masterOn} focus placeholder="" label="Save and test" onCancel={() => setEditId(null)}
+                      onSaved={({ moved, email }) => { setEditId(null); toast(moved.length ? `Saved. ${names(moved)} moved to ${email}` : "Account saved"); void load(); }} />
+                  </div>
+                ) : row(a))}
+              </div>
+            )}
+          </div>
+          {creating && (
+            <div className="ces-formbox">
+              <div className="ces-ft"><span>{accts.length ? "Create another department account" : "Create a department account"}</span></div>
+              <LineForm idp="c_" dept accounts={all} hasMaster={masterOn} focus={accts.length > 0} placeholder="hr@yourcompany.com" label="Create" onCancel={accts.length ? () => setCreating(false) : undefined}
+                onSaved={({ moved, email, departments }) => { setCreating(false); toast(`Created. ${names(departments)} now send${departments.length === 1 ? "s" : ""} from ${email}` + (moved.length ? " (moved from another account)" : "")); void load(); }} />
+            </div>
+          )}
+          {!creating && accts.length > 0 && (
+            <button className="ces-addmore" type="button" onClick={() => { setCreating(true); setEditId(null); }}><svg><use href="#ces-plus" /></svg>Create another one</button>
+          )}
+          <p className="ces-lockline"><svg><use href="#ces-lock" /></svg>Passwords are stored encrypted and never shown again, not even to admins.</p>
+        </section>
+
+        {onSkip && (
+          <div><button className="ces-btn" type="button" onClick={onSkip}>{all.length ? "Finish setup" : "Skip for now"}</button></div>
+        )}
+      </main>
+
+      {confirm && (
+        <div className="ces-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) setConfirm(null); }}>
+          <div className="ces-dlg" role="dialog" aria-modal="true" aria-labelledby="ces-dlgT">
+            <h3 id="ces-dlgT">{confirm.title}</h3><p>{confirm.body}</p>
+            <div className="ces-foot"><button className="ces-btn" autoFocus onClick={() => setConfirm(null)}>Cancel</button><button className="ces-btn ces-pri" style={{ background: "var(--bad)", borderColor: "var(--bad)" }} onClick={doDelete}>Delete</button></div>
+          </div>
         </div>
       )}
-      {removing && (
-        <div role="alertdialog" className="mt-2 rounded-lg border border-amber-500/60 p-3 text-sm text-amber-200">
-          <p>{removing.departments!.map(label).join(", ")} will return to the master company email. Sending history is kept. Remove this account?</p>
-          <div className="mt-2 flex gap-2"><button className={BUTTON} onClick={() => remove(true)}>Remove account</button><button className={QUIET} onClick={() => setRemoving(null)}>Cancel</button></div>
-        </div>
-      )}
-      {note && <p role="status" className="mt-1 text-xs text-emerald-300">{note}</p>}
-      {error && <p role="alert" className="mt-1 text-xs text-red-300">{error}</p>}
-    </li>
+      <div className="ces-toasts" aria-live="polite">{toasts.map((t) => <div className="ces-toast" key={t.id}><svg><use href={`#ces-${t.icon}`} /></svg><span>{t.text}</span></div>)}</div>
+    </div>
   );
 }
 
 export default function CompanyEmailSettingsPage() {
-  const [data, setData] = useState<EmailSettingsOverview | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [form, setForm] = useState<{ role: "master" | "department"; mailbox: EmailMailbox | null } | null>(null);
-  const load = useCallback(async () => { try { setData(await emailOverview()); setError(null); } catch (e) { setError(detailOf(e).message); } }, []);
-  useEffect(() => { void load(); }, [load]);
-  const done = () => { setForm(null); void load(); };
-
-  const master = data?.mailboxes.find((m) => m.is_master) ?? null;
-  const departmental = data?.mailboxes.filter((m) => !m.is_master) ?? [];
-  const modules = data?.modules ?? [];
-
-  return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6">
-      <header className="border-b border-[var(--trk-border)] pb-4">
-        <h1 className="text-2xl font-semibold text-[var(--trk-text)]">Company Email Settings</h1>
-        <p className={MUTED}>Connect and manage email accounts for your company&apos;s business correspondence.</p>
-      </header>
-      {error && <p role="alert" className="text-sm text-red-300">{error}</p>}
-
-      <section className="space-y-3" aria-label="Master Company Email">
-        <h2 className="text-xl font-semibold text-[var(--trk-text)]">Master Company Email</h2>
-        <p className="text-sm text-[var(--trk-text)]">Connect one company email account to handle all outgoing correspondence across HR, Payroll, Dispatch, Accounting, Onboarding and other departments.</p>
-        <p className="text-sm font-semibold text-[var(--trk-text)]">One email account is all you need to get started.</p>
-        {form?.role === "master" ? (
-          <AccountForm role="master" mailbox={form.mailbox} modules={modules} onDone={done} onCancel={() => setForm(null)} />
-        ) : master ? (
-          <ul><AccountCard m={master} modules={modules} onChanged={load} onEdit={(m) => setForm({ role: "master", mailbox: m })} /></ul>
-        ) : (
-          data && <AccountForm role="master" mailbox={null} modules={modules} onDone={done} onCancel={() => setForm(null)} />
-        )}
-      </section>
-
-      <hr className="border-[var(--trk-border)]" />
-
-      <section className="space-y-3" aria-label="Departmental Emails">
-        <div className="flex items-center gap-3"><h2 className="text-xl font-semibold text-[var(--trk-text)]">Departmental Emails</h2><span className={`ml-auto ${MUTED}`}>Optional</span></div>
-        <p className="text-sm text-[var(--trk-text)]">If your company uses separate email addresses for different departments, you can connect them here. Each department will send correspondence from its assigned email address.</p>
-        {departmental.length === 0 && (
-          <>
-            <p className="text-sm font-semibold text-[var(--trk-text)]">Examples of departmental email accounts:</p>
-            <ul className="divide-y divide-[var(--trk-border)] rounded-xl border border-[var(--trk-border)] px-4" data-testid="dept-examples">
-              {EXAMPLES.map((x) => (
-                <li key={x.name} className="py-3"><strong className="text-[var(--trk-text)]">{x.name}</strong><div className="text-sm text-blue-400">{x.address}</div><p className={MUTED}>{x.text}</p></li>
-              ))}
-            </ul>
-            <p className={MUTED}>These are examples only. Connect your own existing email accounts as needed.</p>
-          </>
-        )}
-        {departmental.length > 0 && (
-          <ul className="space-y-2">
-            {departmental.map((m) => form?.role === "department" && form.mailbox?.id === m.id
-              ? <li key={m.id}><AccountForm role="department" mailbox={m} modules={modules} onDone={done} onCancel={() => setForm(null)} /></li>
-              : <AccountCard key={m.id} m={m} modules={modules} onChanged={load} onEdit={(x) => setForm({ role: "department", mailbox: x })} />)}
-          </ul>
-        )}
-        {form?.role === "department" && form.mailbox === null
-          ? <AccountForm role="department" mailbox={null} modules={modules} onDone={done} onCancel={() => setForm(null)} />
-          : <button className={`${QUIET} w-full`} disabled={!master?.ready} title={master?.ready ? undefined : "Connect the master company email first"} onClick={() => setForm({ role: "department", mailbox: null })}>＋ Add Departmental Email</button>}
-        <p className="rounded-lg bg-[var(--trk-surface)] p-3 text-sm text-[var(--trk-text-muted)]">Departments without a dedicated email account will automatically use your master company email.</p>
-      </section>
-
-      {data && master && (
-        <section className="space-y-1" aria-label="Effective routing">
-          <h3 className="text-sm font-semibold text-[var(--trk-text)]">Who sends what</h3>
-          <ul className="text-sm text-[var(--trk-text)]">
-            {data.effective.map((e) => <li key={e.module}>{e.label}: {e.mailbox ?? "—"}{e.override ? "" : " (master)"}{e.override && e.state === "suspended" ? " — disabled" : ""}</li>)}
-          </ul>
-        </section>
-      )}
-
-      <EmailActionRequired title="Email needing action" />
-    </div>
-  );
+  return <CompanyEmailSettingsPanel />;
 }
