@@ -38,19 +38,22 @@ class Resolved:
     block_reason: str | None
 
 
-async def resolve_mailbox(db: AsyncSession, tenant_id: int, module: str) -> Resolved:
-    """Module route first, else the tenant master. Returns a block reason instead of falling back to anything else."""
+async def resolve_mailbox(db: AsyncSession, tenant_id: int, module: str, mailbox_override: int | None = None) -> Resolved:
+    """Module route first, else the tenant master. Returns a block reason instead of falling back to anything else.
+    ``mailbox_override`` (an admin proving one specific mailbox) uses exactly that mailbox."""
     row = (await db.execute(text("""
-        SELECT m.id, m.lifecycle, 'override' AS src FROM public.mailbox_module_routes r
-          JOIN public.tenant_email_mailboxes m ON m.tenant_id = r.tenant_id AND m.id = r.mailbox_id
-         WHERE r.tenant_id = :t AND r.module = :mod
+        SELECT m.id, m.lifecycle, 'override' AS src, 0 AS rank FROM public.tenant_email_mailboxes m WHERE m.tenant_id = :t AND m.id = CAST(:ov AS integer)
         UNION ALL
-        SELECT m.id, m.lifecycle, 'master' FROM public.tenant_email_mailboxes m WHERE m.tenant_id = :t AND m.is_master
-        ORDER BY 3 ASC LIMIT 1"""), {"t": tenant_id, "mod": module})).first()
+        SELECT m.id, m.lifecycle, 'override', 0 FROM public.mailbox_module_routes r
+          JOIN public.tenant_email_mailboxes m ON m.tenant_id = r.tenant_id AND m.id = r.mailbox_id
+         WHERE r.tenant_id = :t AND r.module = :mod AND CAST(:ov AS integer) IS NULL
+        UNION ALL
+        SELECT m.id, m.lifecycle, 'master', 1 FROM public.tenant_email_mailboxes m WHERE m.tenant_id = :t AND m.is_master AND CAST(:ov AS integer) IS NULL
+        ORDER BY 4 LIMIT 1"""), {"t": tenant_id, "mod": module, "ov": mailbox_override})).first()
     paused = (await db.execute(text("SELECT tenant_mail_paused FROM public.tenant_email_settings WHERE tenant_id=:t"), {"t": tenant_id})).scalar()
     if row is None:
         return Resolved(None, None, "(none)", None, "no_mailbox")
-    mailbox_id, lifecycle, src = row
+    mailbox_id, lifecycle, src = row[0], row[1], row[2]
     conn = (await db.execute(text("""SELECT k.id, k.active_config_id, g.sender_address FROM public.mailbox_connections k
         LEFT JOIN public.mailbox_connection_configs g ON g.tenant_id = k.tenant_id AND g.id = k.active_config_id
         WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.direction='out' AND k.retired_at IS NULL"""), {"t": tenant_id, "m": mailbox_id})).first()
@@ -80,7 +83,7 @@ async def create_request(
     db: AsyncSession, *, tenant_id: int, module: str, business_event_key: str, source_module: str, source_type: str, source_id: str,
     template_key: str, params: dict, recipients: list[Recipient], required: bool = True, source_version: int = 1,
     actor_user_id: int | None = None, actor_system: str | None = None, subject_person_id: int | None = None,
-    edited_content: dict | None = None, mode: str = "manual", payload_master: bytes | None = None,
+    edited_content: dict | None = None, mode: str = "manual", payload_master: bytes | None = None, mailbox_override: int | None = None,
 ) -> int:
     """Idempotent per business event: an in-flight request for the same key is returned unchanged; a finished one needs resend_request."""
     if not any(r.kind == "to" for r in recipients):
@@ -95,7 +98,7 @@ async def create_request(
                                    {"t": tenant_id, "k": template_key})).scalar()
     if version_id is None:
         raise SendRequestError("no_template", f"No active template version for {template_key}.")
-    res = await resolve_mailbox(db, tenant_id, module)
+    res = await resolve_mailbox(db, tenant_id, module, mailbox_override)
     blocked = res.block_reason is not None
     rid = (await db.execute(text("""
         INSERT INTO public.email_send_requests (tenant_id, business_event_key, module, source_module, source_type, source_id, source_version,

@@ -155,8 +155,8 @@ _SQL_TABLE_PATTERNS = [
         re.I,
     ),
     re.compile(r"^\s*COMMENT\s+ON\s+(?:TABLE|COLUMN)\s+(" + _ID + ")", re.I),
-    # CREATE TRIGGER name BEFORE|AFTER|INSTEAD OF <events> ON <table> ...
-    re.compile(r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?TRIGGER\s+\S+\s+(?:BEFORE|AFTER|INSTEAD\s+OF)\s+.*?\sON\s+(" + _ID + ")", re.I | re.S),
+    # CREATE [CONSTRAINT] TRIGGER name BEFORE|AFTER|INSTEAD OF <events> ON <table> ...
+    re.compile(r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\s+\S+\s+(?:BEFORE|AFTER|INSTEAD\s+OF)\s+.*?\sON\s+(" + _ID + ")", re.I | re.S),
 ]
 _SQL_NO_TABLE = re.compile(
     r"^\s*(?:DROP\s+(?:INDEX|SEQUENCE|TYPE|CONSTRAINT|FUNCTION|TRIGGER)|CREATE\s+(?:OR\s+REPLACE\s+)?(?:SEQUENCE|TYPE|EXTENSION|FUNCTION)|ALTER\s+(?:SEQUENCE|TYPE)|"

@@ -28,6 +28,9 @@ KNOWN = {
     "hotmail.com": ("Microsoft 365 / Outlook", "smtp.office365.com", 587, "starttls", ""),
     "yahoodns.net": ("Yahoo Mail", "smtp.mail.yahoo.com", 465, "tls", "Use a Yahoo app password."),
     "yahoo.com": ("Yahoo Mail", "smtp.mail.yahoo.com", 465, "tls", "Use a Yahoo app password."),
+    "ionos.com": ("IONOS", "smtp.ionos.com", 587, "starttls", "Login is the full email address and the mailbox password."),
+    "kundenserver.de": ("IONOS", "smtp.ionos.com", 587, "starttls", "Login is the full email address and the mailbox password."),
+    "1and1.com": ("IONOS", "smtp.ionos.com", 587, "starttls", "Login is the full email address and the mailbox password."),
     "zoho.com": ("Zoho Mail", "smtp.zoho.com", 465, "tls", ""),
 }
 
@@ -99,7 +102,7 @@ async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, us
     """New credential generation + new draft config, pointed at by the connection as candidate. Never touches the active config."""
     conn = (await db.execute(text("SELECT id FROM public.mailbox_connections WHERE tenant_id=:t AND mailbox_id=:m AND direction='out' AND retired_at IS NULL"),
                              {"t": tenant_id, "m": mailbox_id})).scalar_one()
-    name = f"/truckerp/mail/{tenant_id}/{mailbox_id}/{uuid.uuid4().hex[:12]}"
+    name = store.new_name(tenant_id, mailbox_id)
     version = store.put(name, {"password": password})
     gid = (await db.execute(text("""INSERT INTO public.mailbox_credential_generations (tenant_id, mailbox_id, kind, ssm_name, ssm_version, created_by_user_id)
         VALUES (:t,:m,'password',:n,:v,:u) RETURNING id"""), {"t": tenant_id, "m": mailbox_id, "n": name, "v": version, "u": user_id})).scalar_one()
@@ -172,6 +175,9 @@ class LocalCredentialStore:
         from cryptography.fernet import Fernet
         self._f = Fernet(fernet_key or Fernet.generate_key())
         self._items: dict[tuple[str, int], bytes] = {}
+
+    def new_name(self, tenant_id: int, mailbox_id: int) -> str:
+        return f"/local/tenants/{tenant_id}/mail/{mailbox_id}/{uuid.uuid4().hex}"
 
     def put(self, name: str, value: dict) -> int:
         import json

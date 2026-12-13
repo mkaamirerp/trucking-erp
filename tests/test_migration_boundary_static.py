@@ -230,6 +230,13 @@ def test_function_and_trigger_sql_is_analyzed_but_do_blocks_are_rejected(tmp_pat
             op.execute("CREATE TRIGGER t BEFORE UPDATE ON people FOR EACH ROW EXECUTE PROCEDURE f()")
     """)
     assert unanalyzable_findings(ok) == [] and set(ok.tables) == {"people"}
+    ct = _analyze(tmp_path, """
+        from alembic import op
+        def upgrade():
+            op.execute("CREATE CONSTRAINT TRIGGER t AFTER INSERT OR UPDATE ON people DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f()")
+            op.execute("CREATE CONSTRAINT TRIGGER t2 AFTER UPDATE ON platform_tenants DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION f()")
+    """)
+    assert unanalyzable_findings(ct) == [] and set(ct.tables) == {"people", "platform_tenants"}
     bad = _analyze(tmp_path, """
         from alembic import op
         def upgrade():

@@ -1,5 +1,5 @@
 statements executed: 919
-PASS  0 the migration's SQL file is the design DDL (minus BEGIN/COMMIT)
+PASS  0 the migration's literal statements are exactly the design DDL statements
 PASS  1 provider discovered from the MX record (Google)
 PASS  1 provider discovered from the address domain (outlook.com)
 PASS  1 unknown domain falls back to smtp.<domain> with a hint
@@ -50,4 +50,20 @@ PASS  9 the earlier request is still on the dashboard
 PASS  9 an explicit Resend re-resolves and sends from the new sender
 PASS  9 the old config is superseded, not edited, and the first attempts still show the config that was used
 PASS  10 another company sees none of these items
-SUMMARY PASS=51 FAIL=0 ERROR=0
+PASS  11 IONOS is discovered from its MX records by the same generic code (smtp.ionos.com:587 STARTTLS)
+PASS  11 overview lists both mailboxes with readiness; only the first activated one is the main mailbox
+PASS  11 the HR route sends from the HR mailbox, other modules still from the main mailbox
+PASS  11 removing the route returns HR to the main mailbox
+PASS  11 a test email from a chosen mailbox goes through the unified service from exactly that mailbox
+tenant 999 pass failed: RuntimeError
+PASS  11 the worker pass isolates a broken tenant and keeps serving the others
+PASS  11 health check fails on a stale heartbeat
+PASS  11 health check passes on a fresh heartbeat
+PASS  11 the worker detects that the email tables exist (a database without em03 is skipped by the same test)
+PASS  11 SSM names are tenant-scoped: /truckerp/<env>/tenants/<tenant>/mail/<mailbox>/<uuid>
+PASS  11 SSM put: SecureString, never overwritten, tagged, KMS key, version recorded
+PASS  11 SSM get: exact version with decryption
+PASS  11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): /truckerp/demo/tenants/2002/mail/5/abc
+PASS  11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): /truckerp/demo/platform/SES_SMTP_PASSWORD
+PASS  11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): /truckerp/demo/tenants/2001/mail/5/a/b
+SUMMARY PASS=66 FAIL=0 ERROR=0

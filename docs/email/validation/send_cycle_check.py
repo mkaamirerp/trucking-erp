@@ -17,7 +17,7 @@ if not IP.startswith(("172.", "10.", "192.168.")):
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.services.email_send import dashboard, mailbox_setup as ms, worker as wk
+from app.services.email_send import dashboard, mailbox_setup as ms, settings as es, worker as wk
 from app.services.email_send.requests import Recipient, SendRequestError, create_request, resend_request
 from app.services.email_send.transport import SmtpSession, SmtpSettings
 from sink import Sink
@@ -49,9 +49,20 @@ async def seed_template(db, tenant, key="settlement_statement"):
 async def main():
     eng = create_async_engine(f"postgresql+asyncpg://postgres:{PW}@{IP}/emailval", pool_size=5)
     Session = async_sessionmaker(eng, expire_on_commit=False)
-    design = (ROOT / "docs/email/physical_design_v3.sql").read_text().replace("\nBEGIN;\n", "\n", 1)
-    design = design[:design.rindex("COMMIT;")] + design[design.rindex("COMMIT;") + 7:]
-    check("0 the migration's SQL file is the design DDL (minus BEGIN/COMMIT)", design == (ROOT / "alembic_tenant/sql/em03_email_foundation.sql").read_text())
+    import ast as _ast
+    def _norm(x): return " ".join(x.split())
+    mig = _ast.parse((ROOT / "alembic_tenant/versions/em03_email_foundation.py").read_text())
+    up = next(n for n in mig.body if isinstance(n, _ast.FunctionDef) and n.name == "upgrade")
+    mig_sql = [_norm(c.args[0].value) for c in _ast.walk(up) if isinstance(c, _ast.Call) and getattr(c.func, "attr", "") == "execute"]
+    design = (ROOT / "docs/email/physical_design_v3.sql").read_text()
+    design = design.replace("\nBEGIN;\n", "\n", 1); design = design[:design.rindex("COMMIT;")]
+    body = []; buf = []; dollar = False
+    for line in design.splitlines():                       # split the design on ';' outside $$ bodies, dropping -- comment lines
+        if not dollar and line.strip().startswith("--"): continue
+        buf.append(line); dollar ^= (line.count("$$") % 2 == 1)
+        if not dollar and line.rstrip().endswith(";"):
+            body.append(_norm(" ".join(buf)).rstrip(";").strip()); buf = []
+    check("0 the migration's literal statements are exactly the design DDL statements", [x for x in body if x] == mig_sql, f"{len(body)} vs {len(mig_sql)}")
     sink = Sink(); store = ms.LocalCredentialStore()
     ctx = ssl.create_default_context(cafile=sink.cafile)
     tf = lambda s: SmtpSession(dataclasses.replace(s, ssl_context=ctx))
@@ -234,6 +245,60 @@ async def main():
 
         # ---- 10. tenant isolation ---------------------------------------------------------------------------------------
         check("10 another company sees none of these items", await dashboard.action_required(db, T2) == [] and (await dashboard.counts(db, T2))["total"] == 0)
+
+        # ---- 11. settings overview, routes, test email, IONOS discovery, worker pass, SSM store ----------------------------------
+        d = ms.discover_provider("hr@zayanlogistics.com", mx_lookup=lambda dom: ["mx00.ionos.com.", "mx01.ionos.com."])
+        check("11 IONOS is discovered from its MX records by the same generic code (smtp.ionos.com:587 STARTTLS)", (d.provider, d.host, d.port, d.security, d.source) == ("IONOS", "smtp.ionos.com", 587, "starttls", "mx"), d)
+        mb2 = await ms.create_mailbox(db, T, "hr@northline-freight.example", "Northline HR", USER)
+        cfg3 = await ms.create_candidate(db, T, mb2, USER, store=store, host="localhost", port=sink.port, security="starttls", username=sink.user, password=sink.password, sender_address="hr@northline-freight.example")
+        ok, _ = await ms.test_candidate(db, T, cfg3, store, transport_factory=tf); await ms.activate(db, T, cfg3)
+        ov = await es.overview(db, T)
+        check("11 overview lists both mailboxes with readiness; only the first activated one is the main mailbox", {m["email_address"]: (m["ready"], m["is_master"]) for m in ov["mailboxes"]} == {"payroll@northline-freight.example": (True, True), "hr@northline-freight.example": (True, False)})
+        await es.set_route(db, T, "hr", mb2, USER)
+        rid_hr = await create_request(db, tenant_id=T, module="hr", business_event_key="hr:notice:1:v1:settlement_statement", source_module="hr", source_type="notice", source_id="1",
+            template_key="settlement_statement", params={"name": "Pat", "period": "Dec"}, recipients=[Recipient("to", "pat.new@example.org")], actor_user_id=USER)
+        await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
+        check("11 the HR route sends from the HR mailbox, other modules still from the main mailbox", sink.messages[-1]["from"] == "hr@northline-freight.example" and await one(db, "SELECT route_source FROM email_send_requests WHERE id=:i", i=rid_hr) == "override", (await q(db, "SELECT state, state_reason, route_source, sender_address FROM email_send_requests WHERE id=:i", i=rid_hr), sink.messages[-1]["from"]))
+        await es.set_route(db, T, "hr", None, USER)
+        check("11 removing the route returns HR to the main mailbox", (await es.overview(db, T))["routes"] == {})
+        await es.ensure_system_template(db, T, "mailbox_test")
+        rid_t = await create_request(db, tenant_id=T, module="general", business_event_key="mailbox_test:t:1", source_module="email", source_type="mailbox_test", source_id="1", template_key="mailbox_test",
+            params={"mailbox": "hr@northline-freight.example"}, recipients=[Recipient("to", "owner@example.org", "manual")], required=False, actor_user_id=USER, mailbox_override=mb2)
+        await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
+        check("11 a test email from a chosen mailbox goes through the unified service from exactly that mailbox", sink.messages[-1]["from"] == "hr@northline-freight.example" and b"Test email" in sink.messages[-1]["raw"] and await one(db, "SELECT state FROM email_send_requests WHERE id=:i", i=rid_t) == "accepted")
+        # worker module: one_pass isolates tenants, health file
+        from app.workers import email_worker as ew
+        import contextlib
+        @contextlib.asynccontextmanager
+        async def open_s(tid):
+            if tid == 999: raise RuntimeError("tenant not ready")
+            async with Session() as s2: yield s2
+        stats = await ew.one_pass([999, T, T2], open_s, lambda tid: store, "w-pass", transport_factory=tf, payload_master=MASTER)
+        check("11 the worker pass isolates a broken tenant and keeps serving the others", stats == {"tenants": 2, "processed": 0, "errors": 1}, stats)
+        ew.HEARTBEAT = Path("/tmp/claude-1000/hb.test"); ew.HEARTBEAT.write_text("0 x")
+        check("11 health check fails on a stale heartbeat", ew.health() == 1)
+        import time; ew.HEARTBEAT.write_text(f"{time.time()} x")
+        check("11 health check passes on a fresh heartbeat", ew.health() == 0)
+        check("11 the worker detects that the email tables exist (a database without em03 is skipped by the same test)", await ew.has_email_tables(db) is True)
+        # SSM credential store (botocore Stubber: exact AWS requests, no network)
+        import boto3
+        from botocore.stub import Stubber
+        from app.services.email_send.credential_store import CredentialStoreError, SsmCredentialStore
+        c = boto3.client("ssm", region_name="us-east-1", aws_access_key_id="x", aws_secret_access_key="x")
+        st_ = SsmCredentialStore(c, env="demo", tenant_id=T, kms_key_id="alias/mail")
+        nm = st_.new_name(T, 5)
+        check("11 SSM names are tenant-scoped: /truckerp/<env>/tenants/<tenant>/mail/<mailbox>/<uuid>", nm.startswith(f"/truckerp/demo/tenants/{T}/mail/5/"), nm)
+        with Stubber(c) as stub:
+            stub.add_response("put_parameter", {"Version": 1, "Tier": "Standard"}, {"Name": nm, "Value": json.dumps({"password": "pw"}), "Type": "SecureString", "Overwrite": False, "Tier": "Standard", "KeyId": "alias/mail", "Tags": [{"Key": "tenant_id", "Value": str(T)}, {"Key": "purpose", "Value": "company_mailbox"}]})
+            check("11 SSM put: SecureString, never overwritten, tagged, KMS key, version recorded", st_.put(nm, {"password": "pw"}) == 1)
+            stub.add_response("get_parameter", {"Parameter": {"Name": nm, "Type": "SecureString", "Value": json.dumps({"password": "pw"}), "Version": 1}}, {"Name": f"{nm}:1", "WithDecryption": True})
+            check("11 SSM get: exact version with decryption", st_.get(nm, 1) == {"password": "pw"})
+        for bad in (f"/truckerp/demo/tenants/{T2}/mail/5/abc", "/truckerp/demo/platform/SES_SMTP_PASSWORD", f"/truckerp/demo/tenants/{T}/mail/5/a/b"):
+            try:
+                st_.get(bad, 1); check("11 SSM refuses names outside this tenant's mail prefix: " + bad, False)
+            except CredentialStoreError as e:
+                check("11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): " + bad, str(e) == "name_outside_tenant_prefix")
+
     sink.close(); await eng.dispose()
 
 

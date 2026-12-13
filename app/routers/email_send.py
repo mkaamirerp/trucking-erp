@@ -1,8 +1,8 @@
 """Company email sending API (admin): configure and activate a mailbox, see what needs attention, resend, read history.
 
 Tenant comes from the signed-in company only. Passwords are write-only (never in a response, log or audit record). The request
-path never talks to a mail server: it records the request; the worker sends. NOT mounted in app/main.py until the migration
-em03 is approved for the real databases (owner rule 2026-12-13: no migration on existing databases without separate approval)."""
+path never talks to a mail server: it records the request; the worker sends. Mounted in app/main.py (2026-12-13). Until migration
+em03 is applied to a database (needs separate owner approval) the endpoints answer 500/503 for that company; nothing else is affected."""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -13,8 +13,8 @@ from app.deps.admin import is_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db
-from app.services.email_send import dashboard, mailbox_setup as ms
-from app.services.email_send.requests import SendRequestError, resend_request
+from app.services.email_send import dashboard, mailbox_setup as ms, settings as es
+from app.services.email_send.requests import Recipient, SendRequestError, create_request, resend_request
 
 router = APIRouter(prefix="/api/v1/email", tags=["email-send"])
 
@@ -25,9 +25,15 @@ def _admin(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
     return user
 
 
-def get_credential_store():
-    """Replaced by the approved secret manager. Until then sending configuration answers 503 instead of storing a password anywhere unapproved."""
-    raise HTTPException(status_code=503, detail="Credential storage is not configured on this server yet.")
+def get_credential_store(tenant_id: int = Depends(require_tenant)):
+    """Tenant-scoped AWS SSM SecureString store. Needs SSM_ENV (same variable the platform secrets use). Never the platform secret path."""
+    import os
+    from app.core.config import settings
+    from app.services.email_send.credential_store import SsmCredentialStore
+    env = (os.environ.get("EMAIL_SSM_ENV") or os.environ.get("SSM_ENV") or "").strip().lower()
+    if not env:
+        raise HTTPException(status_code=503, detail="Credential storage is not configured on this server.")
+    return SsmCredentialStore.from_settings(tenant_id, env=env, region=settings.aws_region, kms_key_id=os.environ.get("EMAIL_SSM_KMS_KEY_ID") or None)
 
 
 class DiscoverIn(BaseModel):
@@ -46,6 +52,14 @@ class CandidateIn(BaseModel):
     username: str = Field(max_length=320)
     password: str = Field(max_length=512)
     sender_address: str = Field(max_length=320)
+
+
+class RouteIn(BaseModel):
+    mailbox_id: int | None = None
+
+
+class TestEmailIn(BaseModel):
+    recipient: str = Field(max_length=320)
 
 
 class ResendIn(BaseModel):
@@ -113,3 +127,35 @@ async def resend(request_id: int, body: ResendIn, tenant_id: int = Depends(requi
         return {"request_id": await resend_request(db, tenant_id=tenant_id, request_id=request_id, reason=body.reason, user_id=int(user.user.id), scope=body.scope)}
     except SendRequestError as e:
         raise _http(e)
+
+
+@router.get("/overview")
+async def overview(tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    return await es.overview(db, tenant_id)
+
+
+@router.put("/routes/{module}")
+async def set_route(module: str, body: RouteIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        await es.set_route(db, tenant_id, module, body.mailbox_id, int(user.user.id))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"ok": True}
+
+
+@router.post("/mailboxes/{mailbox_id}/test-email", status_code=201)
+async def test_email(mailbox_id: int, body: TestEmailIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    """A real email through the unified service from THIS mailbox (module route is not used, so any active mailbox can be proven)."""
+    import uuid
+    from sqlalchemy import text
+    addr = (await db.execute(text("SELECT email_address FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle='active'"), {"t": tenant_id, "i": mailbox_id})).scalar()
+    if not addr:
+        raise HTTPException(status_code=404, detail="Active mailbox not found")
+    await es.ensure_system_template(db, tenant_id, "mailbox_test")
+    try:
+        rid = await create_request(db, tenant_id=tenant_id, module="general", business_event_key=f"mailbox_test:{mailbox_id}:{uuid.uuid4().hex[:12]}", source_module="email",
+                                   source_type="mailbox_test", source_id=str(mailbox_id), template_key="mailbox_test", params={"mailbox": addr},
+                                   recipients=[Recipient("to", body.recipient.strip(), "manual")], required=False, actor_user_id=int(user.user.id), mailbox_override=mailbox_id)
+    except SendRequestError as e:
+        raise _http(e)
+    return {"request_id": rid}

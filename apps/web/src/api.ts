@@ -3558,6 +3558,47 @@ async function companyEmailCall<T>(path: string, method: string, body?: unknown)
   return handle<T>(res);
 }
 
+// ---- Unified company email (em03): settings, Action Required, resend, history ----
+export type EmailDiscovery = { provider: string; host: string; port: number; security: string; hint: string; source: string };
+export type EmailMailbox = {
+  id: number; email_address: string; display_name: string | null; lifecycle: string; is_master: boolean; connection_id: number | null;
+  health: string | null; last_error_class: string | null; last_ok_at: string | null; active_config_id: number | null; host: string | null;
+  port: number | null; security: string | null; username: string | null; sender_address: string | null; verified_at: string | null;
+  candidate_config_id: number | null; candidate_state: string | null; candidate_error: string | null; ready: boolean;
+};
+export type EmailSettingsOverview = { mailboxes: EmailMailbox[]; modules: { code: string; label: string }[]; routes: Record<string, number>; paused: boolean };
+export type EmailRecipientOutcome = { kind: string; address: string; outcome: string; required: boolean; code: string | null };
+export type EmailActionItem = {
+  id: number; business_event_key: string; module: string; source_type: string; source_id: string; template_key: string; state: string;
+  state_reason: string | null; required_outstanding: number; resend_seq: number; attempt_count: number; created_at: string;
+  finished_at: string | null; next_attempt_at: string | null; sender_address: string; recipients: EmailRecipientOutcome[] | null; last_error: string | null;
+};
+export type EmailActionRequired = {
+  counts: Record<string, number>; items: EmailActionItem[]; reported_not_received: EmailActionItem[];
+};
+export type EmailHistory = { business_event_key: string; requests: (EmailActionItem & { attempts: Record<string, unknown>[] })[] };
+
+async function emailCall<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetchWithTenant(`${API_BASE}/email${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  return handle<T>(res);
+}
+export const emailDiscover = (address: string) => emailCall<EmailDiscovery>("/discover", "POST", { address });
+export const emailOverview = () => emailCall<EmailSettingsOverview>("/overview", "GET");
+export const emailCreateMailbox = (address: string, display_name: string) => emailCall<{ mailbox_id: number }>("/mailboxes", "POST", { address, display_name });
+export const emailNewConfig = (mailboxId: number, body: { host: string; port: number; security: string; username: string; password: string; sender_address: string }) =>
+  emailCall<{ config_id: number; verified: boolean; error_class: string | null }>(`/mailboxes/${mailboxId}/configs`, "POST", body);
+export const emailActivateConfig = (configId: number) => emailCall<{ active: boolean }>(`/configs/${configId}/activate`, "POST");
+export const emailSetRoute = (module: string, mailbox_id: number | null) => emailCall<{ ok: boolean }>(`/routes/${module}`, "PUT", { mailbox_id });
+export const emailTestEmail = (mailboxId: number, recipient: string) => emailCall<{ request_id: number }>(`/mailboxes/${mailboxId}/test-email`, "POST", { recipient });
+export const emailActionRequired = (module?: string) => emailCall<EmailActionRequired>(`/action-required${module ? `?module=${encodeURIComponent(module)}` : ""}`, "GET");
+export const emailHistory = (requestId: number) => emailCall<EmailHistory>(`/requests/${requestId}/history`, "GET");
+export const emailResend = (requestId: number, reason: string, scope: "all" | "failed_only") =>
+  emailCall<{ request_id: number }>(`/requests/${requestId}/resend`, "POST", { reason, scope });
+
 export const getCompanyEmailOverview = () => companyEmailCall<CompanyEmailOverview>("/overview", "GET");
 export const createCompanyMailbox = (body: CompanyMailboxInput) => companyEmailCall<CompanyMailbox>("/mailboxes", "POST", body);
 export const updateCompanyMailbox = (id: number, body: CompanyMailboxInput) => companyEmailCall<CompanyMailbox>(`/mailboxes/${id}`, "PUT", body);
