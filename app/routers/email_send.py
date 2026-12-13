@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.deps.admin import is_tenant_admin
@@ -60,14 +61,18 @@ class CandidateIn(BaseModel):
     username: str = Field(max_length=320)
     password: str = Field(max_length=512)
     sender_address: str = Field(max_length=320)
+    send_to: str = Field(max_length=320, description="Address that receives the connection-test message")
 
 
-class RouteIn(BaseModel):
-    mailbox_id: int | None = None
+class ActivateIn(BaseModel):
+    role: str = Field(default="department", pattern="^(master|department)$")
+    departments: list[str] = []
+    replace: bool = False
 
 
-class TestEmailIn(BaseModel):
-    recipient: str = Field(max_length=320)
+class DepartmentsIn(BaseModel):
+    departments: list[str]
+    replace: bool = False
 
 
 class ResendIn(BaseModel):
@@ -100,18 +105,84 @@ async def create_mailbox(body: MailboxIn, tenant_id: int = Depends(require_tenan
 @router.post("/mailboxes/{mailbox_id}/configs", status_code=201)
 async def new_candidate(mailbox_id: int, body: CandidateIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin),
                         db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
-    cfg = await ms.create_candidate(db, tenant_id, mailbox_id, _actor_id(user), store=store, **body.model_dump())
-    ok, err = await ms.test_candidate(db, tenant_id, cfg, store)
+    """Creates a candidate config and runs the real test (login AND a test message). It does not activate anything."""
+    send_to = body.send_to
+    fields = body.model_dump(exclude={"send_to"})
+    try:
+        cfg = await ms.create_candidate(db, tenant_id, mailbox_id, _actor_id(user), store=store, **fields)
+        ok, err = await ms.test_candidate(db, tenant_id, cfg, store, send_to=send_to)
+    except ms.SetupError as e:
+        raise _http(e)
     return {"config_id": cfg, "verified": ok, "error_class": err}
 
 
 @router.post("/configs/{config_id}/activate")
-async def activate_config(config_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+async def activate_config(config_id: int, body: ActivateIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    mailbox_id = await db.scalar(text("SELECT mailbox_id FROM public.mailbox_connection_configs WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
+    if mailbox_id is None:
+        raise HTTPException(status_code=404, detail="Configuration not found")
+    if body.role == "department":
+        conflicts = await es.department_conflicts(db, tenant_id, mailbox_id, body.departments)
+        if conflicts and not body.replace:
+            raise HTTPException(status_code=409, detail={"message": "Some departments already send from another mailbox.", "conflicts": conflicts})
     try:
-        await ms.activate(db, tenant_id, config_id)
+        await ms.activate(db, tenant_id, config_id, make_master=body.role == "master")
+        if body.role == "department":
+            await es.set_departments(db, tenant_id, mailbox_id, body.departments, _actor_id(user))
+    except (ms.SetupError, ValueError) as e:
+        raise _http(e) if isinstance(e, ms.SetupError) else HTTPException(status_code=422, detail=str(e))
+    return {"active": True}
+
+
+@router.post("/mailboxes/{mailbox_id}/retest")
+async def retest(mailbox_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
+    try:
+        ok, err = await ms.retest_active(db, tenant_id, mailbox_id, store)
     except ms.SetupError as e:
         raise _http(e)
-    return {"active": True}
+    return {"ok": ok, "error_class": err}
+
+
+@router.post("/mailboxes/{mailbox_id}/disable")
+async def disable(mailbox_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        await ms.set_enabled(db, tenant_id, mailbox_id, False)
+    except ms.SetupError as e:
+        raise _http(e)
+    return {"ok": True}
+
+
+@router.post("/mailboxes/{mailbox_id}/enable")
+async def enable(mailbox_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        await ms.set_enabled(db, tenant_id, mailbox_id, True)
+    except ms.SetupError as e:
+        raise _http(e)
+    return {"ok": True}
+
+
+@router.put("/mailboxes/{mailbox_id}/departments")
+async def change_departments(mailbox_id: int, body: DepartmentsIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    conflicts = await es.department_conflicts(db, tenant_id, mailbox_id, body.departments)
+    if conflicts and not body.replace:
+        raise HTTPException(status_code=409, detail={"message": "Some departments already send from another mailbox.", "conflicts": conflicts})
+    try:
+        await es.set_departments(db, tenant_id, mailbox_id, body.departments, _actor_id(user))
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return {"ok": True}
+
+
+@router.delete("/mailboxes/{mailbox_id}")
+async def remove(mailbox_id: int, confirm: bool = False, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    """Archives the mailbox (history is kept). Without confirm=true and with departments assigned, answers 409 and changes nothing."""
+    try:
+        deps = await ms.remove_mailbox(db, tenant_id, mailbox_id, confirm=confirm)
+    except ms.SetupError as e:
+        raise HTTPException(status_code=404 if e.code == "not_found" else 409, detail=str(e))
+    if deps and not confirm:
+        raise HTTPException(status_code=409, detail={"message": "These departments will return to the main mailbox.", "departments": deps})
+    return {"removed": True, "departments_returned_to_main": deps}
 
 
 @router.get("/action-required")

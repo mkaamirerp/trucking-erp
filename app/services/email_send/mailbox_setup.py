@@ -102,6 +102,9 @@ async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, us
     """New credential generation + new draft config, pointed at by the connection as candidate. Never touches the active config."""
     conn = (await db.execute(text("SELECT id FROM public.mailbox_connections WHERE tenant_id=:t AND mailbox_id=:m AND direction='out' AND retired_at IS NULL"),
                              {"t": tenant_id, "m": mailbox_id})).scalar_one()
+    # only one candidate per connection: an abandoned earlier attempt (tested but never activated) is discarded, never reused
+    await db.execute(text("""UPDATE public.mailbox_connections SET candidate_config_id=NULL WHERE tenant_id=:t AND id=:c AND candidate_config_id IS NOT NULL"""), {"t": tenant_id, "c": conn})
+    await db.execute(text("""UPDATE public.mailbox_connection_configs SET state='discarded', retired_at=now() WHERE tenant_id=:t AND connection_id=:c AND state IN ('draft','testing','verified','failed')"""), {"t": tenant_id, "c": conn})
     name = store.new_name(tenant_id, mailbox_id)
     version = store.put(name, {"password": password})
     gid = (await db.execute(text("""INSERT INTO public.mailbox_credential_generations (tenant_id, mailbox_id, kind, ssm_name, ssm_version, created_by_user_id)
@@ -116,22 +119,44 @@ async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, us
     return int(cfg)
 
 
-async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store, *, transport_factory=SmtpSession) -> tuple[bool, str | None]:
-    """Real login + sender check against the server. verified or failed is recorded on the config; the secret never leaves the store."""
-    row = (await db.execute(text("""SELECT g.host, g.port, g.security, g.username, g.sender_address, k.ssm_name, k.ssm_version, g.state
+async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store, *, send_to: str | None = None,
+                         transport_factory=SmtpSession) -> tuple[bool, str | None]:
+    """Real login + sender check and, when ``send_to`` is given, a REAL test message to that address. The config becomes ``verified``
+    only after both succeed (owner UI instruction 2026-12-13: Save & Activate is offered after authentication AND test sending);
+    otherwise it is ``failed`` and the working configuration is untouched. The secret never leaves the store."""
+    row = (await db.execute(text("""SELECT g.host, g.port, g.security, g.username, g.sender_address, k.ssm_name, k.ssm_version, g.state, m.display_name
         FROM public.mailbox_connection_configs g JOIN public.mailbox_credential_generations k ON k.tenant_id=g.tenant_id AND k.id=g.credential_generation_id
+        JOIN public.tenant_email_mailboxes m ON m.tenant_id=g.tenant_id AND m.id=g.mailbox_id
         WHERE g.tenant_id=:t AND g.id=:c"""), {"t": tenant_id, "c": config_id})).mappings().first()
     if row is None:
         raise SetupError("not_found", "Configuration not found.")
     if row["state"] == "draft":
         await db.execute(text("UPDATE public.mailbox_connection_configs SET state='testing', tested_at=now() WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
         await db.commit()
+    elif row["state"] != "testing":
+        raise SetupError("bad_state", "This configuration was already tested.")
+    if send_to is not None:
+        split_address(send_to)
     sess = transport_factory(SmtpSettings(row["host"], row["port"], row["security"], row["username"], store.get(row["ssm_name"], row["ssm_version"]).get("password"), timeout=20.0))
     loop = asyncio.get_running_loop()
     err: str | None = None
     try:
         await loop.run_in_executor(None, sess.open)
-        await loop.run_in_executor(None, sess.rcpt, row["sender_address"], [])
+        rc = await loop.run_in_executor(None, sess.rcpt, row["sender_address"], [send_to] if send_to else [])
+        if send_to:
+            if rc[send_to].outcome != "accepted":
+                err = "recipient_refused"
+            else:
+                from email.message import EmailMessage
+                from email.utils import formataddr, formatdate
+                msg = EmailMessage()
+                msg["From"] = formataddr((row["display_name"] or "", row["sender_address"])); msg["To"] = send_to
+                msg["Subject"] = "TruckERP connection test"; msg["Date"] = formatdate()
+                msg["Message-ID"] = f"<test.{uuid.uuid4().hex[:16]}@{row['sender_address'].rsplit('@', 1)[-1].lower()}>"
+                msg.set_content(f"This message confirms that {row['sender_address']} is connected to TruckERP and can send email.\n\nNo action is needed.")
+                res = await loop.run_in_executor(None, sess.data, msg.as_bytes())
+                if res.kind != "ok":
+                    err = "test_send_failed"
     except PreSendError as e:
         err = e.error_class
     finally:
@@ -145,8 +170,65 @@ async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store
     return err is None, err
 
 
-async def activate(db: AsyncSession, tenant_id: int, config_id: int, *, make_master: bool = True) -> None:
-    """Verified config becomes active; the previous active config is superseded; in one transaction. Mailbox becomes active (and master)."""
+async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store, *, transport_factory=SmtpSession) -> tuple[bool, str | None]:
+    """Login check of the ACTIVE config (no message sent). Updates connection health only; never changes configs."""
+    row = (await db.execute(text("""SELECT k.id AS conn, g.host, g.port, g.security, g.username, g.sender_address, c.ssm_name, c.ssm_version
+        FROM public.mailbox_connections k JOIN public.mailbox_connection_configs g ON g.tenant_id=k.tenant_id AND g.id=k.active_config_id
+        JOIN public.mailbox_credential_generations c ON c.tenant_id=g.tenant_id AND c.id=g.credential_generation_id
+        WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.direction='out' AND k.retired_at IS NULL"""), {"t": tenant_id, "m": mailbox_id})).mappings().first()
+    if row is None:
+        raise SetupError("no_active_config", "This mailbox has no working connection yet.")
+    sess = transport_factory(SmtpSettings(row["host"], row["port"], row["security"], row["username"], store.get(row["ssm_name"], row["ssm_version"]).get("password"), timeout=20.0))
+    loop = asyncio.get_running_loop()
+    err = None
+    try:
+        await loop.run_in_executor(None, sess.open)
+        await loop.run_in_executor(None, sess.rcpt, row["sender_address"], [])
+    except PreSendError as e:
+        err = e.error_class
+    finally:
+        sess.close()
+    if err is None:
+        await db.execute(text("UPDATE public.mailbox_connections SET health='ok', last_ok_at=now(), last_error_class=NULL WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": row["conn"]})
+    else:
+        await db.execute(text("UPDATE public.mailbox_connections SET health='failed', last_error_class=:e WHERE tenant_id=:t AND id=:c"), {"e": err, "t": tenant_id, "c": row["conn"]})
+    await db.commit()
+    return err is None, err
+
+
+async def set_enabled(db: AsyncSession, tenant_id: int, mailbox_id: int, enabled: bool) -> None:
+    """Disable (suspended) or re-enable (active). A disabled mailbox that departments are assigned to BLOCKS their email (shown in Action
+    Required); nothing silently falls back to the main mailbox."""
+    r = await db.execute(text("""UPDATE public.tenant_email_mailboxes SET lifecycle=:n WHERE tenant_id=:t AND id=:m AND lifecycle = :o
+        AND (:n <> 'active' OR EXISTS (SELECT 1 FROM public.mailbox_connections k WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.active_config_id IS NOT NULL))"""),
+        {"t": tenant_id, "m": mailbox_id, "n": "active" if enabled else "suspended", "o": "suspended" if enabled else "active"})
+    if r.rowcount != 1:
+        raise SetupError("bad_state", "That mailbox cannot be changed in its current state.")
+    await db.commit()
+
+
+async def remove_mailbox(db: AsyncSession, tenant_id: int, mailbox_id: int, *, confirm: bool = False) -> list[str]:
+    """Archive (history kept). The main mailbox cannot be removed. Departments assigned to it lose their override and use the main mailbox
+    again, but only after the caller confirmed; otherwise the affected departments are returned and nothing changes."""
+    is_master = await db.scalar(text("SELECT is_master FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:m AND lifecycle <> 'archived'"), {"t": tenant_id, "m": mailbox_id})
+    if is_master is None:
+        raise SetupError("not_found", "Mailbox not found.")
+    if is_master:
+        raise SetupError("is_main", "The main company mailbox cannot be removed. Connect a different main mailbox first.")
+    deps = [r[0] for r in (await db.execute(text("SELECT module FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m ORDER BY module"), {"t": tenant_id, "m": mailbox_id})).all()]
+    if deps and not confirm:
+        return deps
+    open_ = await db.scalar(text("SELECT count(*) FROM public.email_send_requests WHERE tenant_id=:t AND mailbox_id=:m AND state IN ('queued','sending','deferred')"), {"t": tenant_id, "m": mailbox_id})
+    if open_:
+        raise SetupError("in_flight", "Emails are still being sent from this mailbox. Try again when they finish.")
+    await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m"), {"t": tenant_id, "m": mailbox_id})
+    await db.execute(text("UPDATE public.tenant_email_mailboxes SET lifecycle='archived', archived_at=now() WHERE tenant_id=:t AND id=:m"), {"t": tenant_id, "m": mailbox_id})
+    await db.commit()
+    return deps
+
+
+async def activate(db: AsyncSession, tenant_id: int, config_id: int, *, make_master: bool = False) -> None:
+    """Verified config becomes active; the previous active config is superseded; in one transaction. Mailbox becomes active; it becomes the main mailbox only when asked and none exists yet."""
     row = (await db.execute(text("SELECT connection_id, mailbox_id, state, credential_generation_id FROM public.mailbox_connection_configs WHERE tenant_id=:t AND id=:c"),
                             {"t": tenant_id, "c": config_id})).first()
     if row is None or row[2] != "verified":

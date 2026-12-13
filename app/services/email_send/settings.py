@@ -43,14 +43,23 @@ async def overview(db: AsyncSession, tenant_id: int) -> dict:
         WHERE m.tenant_id=:t AND m.lifecycle <> 'archived' ORDER BY m.is_master DESC, m.email_address"""), {"t": tenant_id})).mappings().all()
     routes = {r[0]: r[1] for r in (await db.execute(text("SELECT module, mailbox_id FROM public.mailbox_module_routes WHERE tenant_id=:t"), {"t": tenant_id})).all()}
     paused = bool(await db.scalar(text("SELECT tenant_mail_paused FROM public.tenant_email_settings WHERE tenant_id=:t"), {"t": tenant_id}))
+    master = next((b["email_address"] for b in boxes if b["is_master"]), None)
+    by_id = {b["id"]: b for b in boxes}
     out = []
     for b in boxes:
         d = dict(b)
         d["verified_at"] = d["verified_at"].isoformat() if d["verified_at"] else None
         d["last_ok_at"] = d["last_ok_at"].isoformat() if d["last_ok_at"] else None
         d["ready"] = d["lifecycle"] == "active" and d["active_config_id"] is not None
+        d["departments"] = sorted(m for m, mid in routes.items() if mid == b["id"])
         out.append(d)
-    return {"mailboxes": out, "modules": [{"code": c, "label": l} for c, l in MODULES], "routes": routes, "paused": paused}
+    effective = []
+    for code, label in MODULES:
+        mid = routes.get(code)
+        box = by_id.get(mid) if mid else None
+        effective.append({"module": code, "label": label, "mailbox": box["email_address"] if box else master, "override": box is not None,
+                          "state": box["lifecycle"] if box else ("active" if master else None)})
+    return {"mailboxes": out, "modules": [{"code": c, "label": l} for c, l in MODULES], "routes": routes, "effective": effective, "paused": paused}
 
 
 async def set_route(db: AsyncSession, tenant_id: int, module: str, mailbox_id: int | None, user_id: int) -> None:
@@ -64,4 +73,26 @@ async def set_route(db: AsyncSession, tenant_id: int, module: str, mailbox_id: i
             raise ValueError("That mailbox is not active yet.")
         await db.execute(text("""INSERT INTO public.mailbox_module_routes (tenant_id, module, mailbox_id, created_by_user_id) VALUES (:t,:m,:i,:u)
             ON CONFLICT (tenant_id, module) DO UPDATE SET mailbox_id = EXCLUDED.mailbox_id"""), {"t": tenant_id, "m": module, "i": mailbox_id, "u": user_id})
+    await db.commit()
+
+
+async def department_conflicts(db: AsyncSession, tenant_id: int, mailbox_id: int, modules: list[str]) -> list[dict]:
+    """Departments in ``modules`` already assigned to a DIFFERENT mailbox (the caller must confirm before replacing)."""
+    rows = (await db.execute(text("""SELECT r.module, m.email_address FROM public.mailbox_module_routes r
+        JOIN public.tenant_email_mailboxes m ON m.tenant_id=r.tenant_id AND m.id=r.mailbox_id
+        WHERE r.tenant_id=:t AND r.module = ANY(CAST(:mods AS text[])) AND r.mailbox_id <> :m"""), {"t": tenant_id, "mods": modules, "m": mailbox_id})).all()
+    return [{"module": r[0], "current": r[1]} for r in rows]
+
+
+async def set_departments(db: AsyncSession, tenant_id: int, mailbox_id: int, modules: list[str], user_id: int) -> None:
+    """Make this mailbox the outgoing mailbox of exactly ``modules``; departments it served before and no longer lists return to the main mailbox."""
+    valid = {c for c, _ in MODULES}
+    if not set(modules) <= valid:
+        raise ValueError("unknown department")
+    if not await db.scalar(text("SELECT 1 FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle IN ('active','suspended') AND NOT is_master"), {"t": tenant_id, "i": mailbox_id}):
+        raise ValueError("Only a connected departmental mailbox can be assigned to departments.")
+    await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m AND NOT (module = ANY(CAST(:mods AS text[])))"), {"t": tenant_id, "m": mailbox_id, "mods": modules})
+    for mod in modules:
+        await db.execute(text("""INSERT INTO public.mailbox_module_routes (tenant_id, module, mailbox_id, created_by_user_id) VALUES (:t,:m,:i,:u)
+            ON CONFLICT (tenant_id, module) DO UPDATE SET mailbox_id = EXCLUDED.mailbox_id"""), {"t": tenant_id, "m": mod, "i": mailbox_id, "u": user_id})
     await db.commit()

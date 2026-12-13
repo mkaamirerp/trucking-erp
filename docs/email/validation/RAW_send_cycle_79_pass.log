@@ -66,4 +66,17 @@ PASS  11 SSM get: exact version with decryption
 PASS  11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): /truckerp/demo/tenants/2002/mail/5/abc
 PASS  11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): /truckerp/demo/platform/SES_SMTP_PASSWORD
 PASS  11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): /truckerp/demo/tenants/2001/mail/5/a/b
-SUMMARY PASS=66 FAIL=0 ERROR=0
+PASS  12 Test Connection sends a REAL test message and only then marks the config verified
+PASS  12 a refused test recipient fails the test; the config is 'failed' and the working config is untouched
+PASS  12 changed credentials that fail are never activated; the previous verified config stays active
+PASS  12 Retest checks the active login without sending anything
+PASS  12 Retest records a failing login on the connection health
+PASS  12 assigning a department to a mailbox is conflict-free when nothing else owns it
+PASS  12 one account can serve several departments and a department held by another mailbox is reported as a conflict
+PASS  12 effective routing: explicit departments use their mailbox, the rest use the main mailbox
+PASS  12 a DISABLED assigned mailbox blocks its department's email (no silent fallback to the main mailbox) and it stays visible
+PASS  12 after re-enabling, Resend sends from the department mailbox
+PASS  12 the main mailbox cannot be removed
+PASS  12 removing a mailbox with departments asks for confirmation first and changes nothing
+PASS  12 confirmed removal archives it (history kept), departments return to the main mailbox
+SUMMARY PASS=79 FAIL=0 ERROR=0

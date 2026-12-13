@@ -90,7 +90,7 @@ async def main():
                                         password=sink.password, sender_address="payroll@northline-freight.example", max_per_minute=60, max_per_day=500, max_concurrent=3)
         ok, err = await ms.test_candidate(db, T, cfg, store, transport_factory=tf)
         check("3 correct credentials pass the real STARTTLS + AUTH test", ok and err is None, err)
-        await ms.activate(db, T, cfg)
+        await ms.activate(db, T, cfg, make_master=True)
         check("3 activation makes the config active, the mailbox active and master", (await q(db, "SELECT c.state, m.lifecycle, m.is_master FROM mailbox_connection_configs c JOIN tenant_email_mailboxes m ON m.id=c.mailbox_id WHERE c.id=:i", i=cfg))[0] == ("active", "active", True))
         # ---- 4. send a real email through the unified service ---------------------------------------------------------
         rid = await create_request(db, tenant_id=T, module="payroll", business_event_key="payroll:settlement:501:v1:settlement_statement", source_module="payroll",
@@ -298,6 +298,63 @@ async def main():
                 st_.get(bad, 1); check("11 SSM refuses names outside this tenant's mail prefix: " + bad, False)
             except CredentialStoreError as e:
                 check("11 SSM refuses names outside this tenant's mail prefix (other tenant / platform / nested): " + bad, str(e) == "name_outside_tenant_prefix")
+
+
+        # ---- 12. owner UI instruction 2026-12-13: test message before activation, retest, disable, departments, remove ----------------
+        cfgA = await ms.create_candidate(db, T, mb2, USER, store=store, host="localhost", port=sink.port, security="starttls", username=sink.user, password=sink.password, sender_address="hr@northline-freight.example")
+        n0 = len(sink.messages)
+        ok, err = await ms.test_candidate(db, T, cfgA, store, send_to="owner@example.org", transport_factory=tf)
+        check("12 Test Connection sends a REAL test message and only then marks the config verified", ok and len(sink.messages) == n0 + 1 and sink.messages[-1]["rcpts"] == ["owner@example.org"] and
+              sink.messages[-1]["from"] == "hr@northline-freight.example" and await one(db, "SELECT state FROM mailbox_connection_configs WHERE id=:i", i=cfgA) == "verified")
+        cfgB = await ms.create_candidate(db, T, mb2, USER, store=store, host="localhost", port=sink.port, security="starttls", username=sink.user, password=sink.password, sender_address="hr@northline-freight.example")
+        sink.reject_rcpt["bounce@example.org"] = 550
+        ok, err = await ms.test_candidate(db, T, cfgB, store, send_to="bounce@example.org", transport_factory=tf)
+        check("12 a refused test recipient fails the test; the config is 'failed' and the working config is untouched", (not ok) and err == "recipient_refused" and
+              await one(db, "SELECT state FROM mailbox_connection_configs WHERE id=:i", i=cfgB) == "failed" and await one(db, "SELECT active_config_id FROM mailbox_connections WHERE mailbox_id=:m", m=mb2) == cfg3)
+        sink.reject_rcpt.clear()
+        sink.accept_login = False
+        cfgC = await ms.create_candidate(db, T, mb2, USER, store=store, host="localhost", port=sink.port, security="starttls", username=sink.user, password="changed", sender_address="hr@northline-freight.example")
+        ok, err = await ms.test_candidate(db, T, cfgC, store, send_to="owner@example.org", transport_factory=tf)
+        sink.accept_login = True
+        check("12 changed credentials that fail are never activated; the previous verified config stays active", (not ok) and err == "auth_failed" and await one(db, "SELECT state FROM mailbox_connection_configs WHERE id=:i", i=cfg3) == "active")
+        ok, err = await ms.retest_active(db, T, mb2, store, transport_factory=tf)
+        check("12 Retest checks the active login without sending anything", ok and len(sink.messages) == n0 + 1)
+        sink.accept_login = False
+        ok, err = await ms.retest_active(db, T, mb2, store, transport_factory=tf); sink.accept_login = True
+        check("12 Retest records a failing login on the connection health", (not ok) and (await q(db, "SELECT health, last_error_class FROM mailbox_connections WHERE mailbox_id=:m", m=mb2))[0] == ("failed", "auth_failed"))
+        await ms.retest_active(db, T, mb2, store, transport_factory=tf)
+        # departments
+        confl = await es.department_conflicts(db, T, mb2, ["hr", "payroll"])
+        check("12 assigning a department to a mailbox is conflict-free when nothing else owns it", confl == [])
+        await es.set_departments(db, T, mb2, ["hr", "payroll"], USER)
+        mb3 = await ms.create_mailbox(db, T, "dispatch@northline-freight.example", "Northline Dispatch", USER)
+        c3 = await ms.create_candidate(db, T, mb3, USER, store=store, host="localhost", port=sink.port, security="starttls", username=sink.user, password=sink.password, sender_address="dispatch@northline-freight.example")
+        ok, _ = await ms.test_candidate(db, T, c3, store, send_to="owner@example.org", transport_factory=tf); await ms.activate(db, T, c3)
+        check("12 one account can serve several departments and a department held by another mailbox is reported as a conflict", await es.department_conflicts(db, T, mb3, ["payroll", "dispatch"]) == [{"module": "payroll", "current": "hr@northline-freight.example"}])
+        await es.set_departments(db, T, mb3, ["payroll", "dispatch"], USER)
+        ov = await es.overview(db, T); eff = {e["module"]: e["mailbox"] for e in ov["effective"]}
+        check("12 effective routing: explicit departments use their mailbox, the rest use the main mailbox", eff["payroll"] == "dispatch@northline-freight.example" and eff["dispatch"] == "dispatch@northline-freight.example" and eff["hr"] == "hr@northline-freight.example" and eff["accounting"] == "payroll@northline-freight.example")
+        # disable: no silent fallback
+        await ms.set_enabled(db, T, mb3, False)
+        rid_d = await create_request(db, tenant_id=T, module="dispatch", business_event_key="dispatch:load:77:v1:settlement_statement", source_module="dispatch", source_type="load", source_id="77",
+            template_key="settlement_statement", params={"name": "Dee", "period": "Dec"}, recipients=[Recipient("to", "dee.driver@example.org")], actor_user_id=USER)
+        n1 = len(sink.messages); await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
+        check("12 a DISABLED assigned mailbox blocks its department's email (no silent fallback to the main mailbox) and it stays visible", (await q(db, "SELECT state, state_reason FROM email_send_requests WHERE id=:i", i=rid_d))[0] == ("blocked", "mailbox_not_active") and len(sink.messages) == n1 and rid_d in [x["id"] for x in await dashboard.action_required(db, T)])
+        await ms.set_enabled(db, T, mb3, True)
+        rid_d2 = await resend_request(db, tenant_id=T, request_id=rid_d, reason="mailbox enabled again", user_id=USER)
+        await wk.run_once(db, T, "w-1", store, transport_factory=tf, payload_master=MASTER)
+        check("12 after re-enabling, Resend sends from the department mailbox", sink.messages[-1]["from"] == "dispatch@northline-freight.example" and await one(db, "SELECT state FROM email_send_requests WHERE id=:i", i=rid_d2) == "accepted")
+        # remove
+        try:
+            await ms.remove_mailbox(db, T, mb, confirm=True); check("12 the main mailbox cannot be removed", False)
+        except ms.SetupError as e:
+            check("12 the main mailbox cannot be removed", e.code == "is_main")
+        deps = await ms.remove_mailbox(db, T, mb3, confirm=False)
+        check("12 removing a mailbox with departments asks for confirmation first and changes nothing", deps == ["dispatch", "payroll"] and await one(db, "SELECT lifecycle FROM tenant_email_mailboxes WHERE id=:i", i=mb3) == "active")
+        await ms.remove_mailbox(db, T, mb3, confirm=True)
+        ov = await es.overview(db, T)
+        check("12 confirmed removal archives it (history kept), departments return to the main mailbox", all(m["id"] != mb3 for m in ov["mailboxes"]) and await one(db, "SELECT lifecycle FROM tenant_email_mailboxes WHERE id=:i", i=mb3) == "archived" and
+              {e["module"]: e["mailbox"] for e in ov["effective"]}["dispatch"] == "payroll@northline-freight.example" and await one(db, "SELECT count(*) FROM email_send_attempts a JOIN email_send_requests r ON r.id=a.request_id WHERE r.mailbox_id=:m", m=mb3) >= 1)
 
     sink.close(); await eng.dispose()
 

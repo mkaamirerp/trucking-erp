@@ -3564,9 +3564,12 @@ export type EmailMailbox = {
   id: number; email_address: string; display_name: string | null; lifecycle: string; is_master: boolean; connection_id: number | null;
   health: string | null; last_error_class: string | null; last_ok_at: string | null; active_config_id: number | null; host: string | null;
   port: number | null; security: string | null; username: string | null; sender_address: string | null; verified_at: string | null;
-  candidate_config_id: number | null; candidate_state: string | null; candidate_error: string | null; ready: boolean;
+  candidate_config_id: number | null; candidate_state: string | null; candidate_error: string | null; ready: boolean; departments: string[];
 };
-export type EmailSettingsOverview = { mailboxes: EmailMailbox[]; modules: { code: string; label: string }[]; routes: Record<string, number>; paused: boolean };
+export type EmailEffectiveRoute = { module: string; label: string; mailbox: string | null; override: boolean; state: string | null };
+export type EmailSettingsOverview = {
+  mailboxes: EmailMailbox[]; modules: { code: string; label: string }[]; routes: Record<string, number>; effective: EmailEffectiveRoute[]; paused: boolean;
+};
 export type EmailRecipientOutcome = { kind: string; address: string; outcome: string; required: boolean; code: string | null };
 export type EmailActionItem = {
   id: number; business_event_key: string; module: string; source_type: string; source_id: string; template_key: string; state: string;
@@ -3589,11 +3592,17 @@ async function emailCall<T>(path: string, method: string, body?: unknown): Promi
 export const emailDiscover = (address: string) => emailCall<EmailDiscovery>("/discover", "POST", { address });
 export const emailOverview = () => emailCall<EmailSettingsOverview>("/overview", "GET");
 export const emailCreateMailbox = (address: string, display_name: string) => emailCall<{ mailbox_id: number }>("/mailboxes", "POST", { address, display_name });
-export const emailNewConfig = (mailboxId: number, body: { host: string; port: number; security: string; username: string; password: string; sender_address: string }) =>
+export const emailNewConfig = (mailboxId: number, body: { host: string; port: number; security: string; username: string; password: string; sender_address: string; send_to: string }) =>
   emailCall<{ config_id: number; verified: boolean; error_class: string | null }>(`/mailboxes/${mailboxId}/configs`, "POST", body);
-export const emailActivateConfig = (configId: number) => emailCall<{ active: boolean }>(`/configs/${configId}/activate`, "POST");
+export const emailActivateConfig = (configId: number, body: { role: "master" | "department"; departments: string[]; replace: boolean }) =>
+  emailCall<{ active: boolean }>(`/configs/${configId}/activate`, "POST", body);
+export const emailRetest = (mailboxId: number) => emailCall<{ ok: boolean; error_class: string | null }>(`/mailboxes/${mailboxId}/retest`, "POST");
+export const emailDisable = (mailboxId: number) => emailCall<{ ok: boolean }>(`/mailboxes/${mailboxId}/disable`, "POST");
+export const emailEnable = (mailboxId: number) => emailCall<{ ok: boolean }>(`/mailboxes/${mailboxId}/enable`, "POST");
+export const emailRemove = (mailboxId: number, confirm: boolean) => emailCall<{ removed: boolean; departments_returned_to_main: string[] }>(`/mailboxes/${mailboxId}?confirm=${confirm}`, "DELETE");
+export const emailChangeDepartments = (mailboxId: number, departments: string[], replace: boolean) =>
+  emailCall<{ ok: boolean }>(`/mailboxes/${mailboxId}/departments`, "PUT", { departments, replace });
 export const emailSetRoute = (module: string, mailbox_id: number | null) => emailCall<{ ok: boolean }>(`/routes/${module}`, "PUT", { mailbox_id });
-export const emailTestEmail = (mailboxId: number, recipient: string) => emailCall<{ request_id: number }>(`/mailboxes/${mailboxId}/test-email`, "POST", { recipient });
 export const emailActionRequired = (module?: string) => emailCall<EmailActionRequired>(`/action-required${module ? `?module=${encodeURIComponent(module)}` : ""}`, "GET");
 export const emailHistory = (requestId: number) => emailCall<EmailHistory>(`/requests/${requestId}/history`, "GET");
 export const emailResend = (requestId: number, reason: string, scope: "all" | "failed_only") =>
