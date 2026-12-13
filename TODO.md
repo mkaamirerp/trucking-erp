@@ -25,6 +25,21 @@ The new page (`/admin/settings/company-email`, commit d474c7fa) runs on the em03
 - [ ] Frontend API for the old system in `apps/web/src/api.ts`: `getCompanyEmailOverview`, `createCompanyMailbox`, `updateCompanyMailbox`, `activateCompanyMailbox`, `disableCompanyMailbox`, `saveCompanyEmailMappings`, `getMailboxAccess`, `grantMailboxAccess`, `revokeMailboxAccess`, `getPersonMailboxAccess` and the people lookup, with their types.
 - [ ] Migrations em01/em02 stay in history (never edit); a new revision drops the three tables above.
 
+## Older failing tests found 2026-12-13 (they fail the same way on commit b4171471, before the new email work)
+
+Run with `tools/run_tests.sh` on Demo. Not caused by email. Causes seen: the application-status check now answers 410 "already submitted" where the tests expect 409; the approve check now also asks for the pay profile, pay currency, hire date and payday, which these tests do not fill; and one test looks up a role key `OFFICE` that no longer exists.
+
+- [ ] `tests/test_dl_capture.py::TestApplicantDlCaptureLinkIssue::test_non_draft_cannot_issue`
+- [ ] `tests/test_dl_capture.py::TestApplicantDlCaptureLinkEmail::test_email_rejected_for_non_driver_workflow`
+- [ ] `tests/test_dl_capture.py::TestApplicantDlCaptureLinkEmail::test_email_rejected_for_submitted_application`
+- [ ] `tests/test_approve_check.py::test_pre_8b_items_do_not_refuse_and_are_audited`
+- [ ] `tests/test_hiring_edge_cases.py::test_failed_validation_takes_no_employee_id_and_copies_nothing`
+- [ ] `tests/test_hiring_edge_cases.py::test_failure_after_copying_deletes_the_copied_files`
+- [ ] `tests/test_hiring_edge_cases.py::test_successful_approval_gets_an_employee_id_and_its_documents`
+- [ ] `tests/test_hiring_edge_cases.py::test_failed_commit_deletes_files_only_when_the_approval_did_not_commit` (True and False)
+- [ ] `tests/test_hiring_edge_cases.py::test_submit_requires_an_email_and_a_draft_does_not` (application and intake)
+- [ ] These tests also leave data on Demo (people, applications, `@test.invalid` addresses); make them clean up after themselves.
+
 ## Email: OAuth sending for Gmail / Microsoft 365 (owner 2026-12-13)
 
 - [ ] OAuth sending for Gmail / Microsoft 365 (needs new send scopes, consent and Google verification); app passwords work meanwhile.
