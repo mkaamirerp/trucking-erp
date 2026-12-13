@@ -113,6 +113,12 @@ Rules: `docs/payroll_settlements/MASTER.md` §3D, `docs/application_onboarding/M
 
 ---
 
+## Agreement PDF storage path: use the shared key helper (owner 2026-12-12; small clean-up, NOT BUILT)
+
+- [ ] `app/services/offer.py` builds the agreement PDF keys by hand: `<tenant>/agreements/<agreement id>/unsigned-<uuid>.pdf` and `signed-<uuid>.pdf`. This skips the record-type level of the standard layout in `app/core/storage.py` (`<tenant_slug>/<module>/<entity_type>/<entity_id>/<filename>`). Build both keys with `build_storage_key(tenant.slug, "agreements", "compensation_agreement", row.id, ...)` instead.
+- [ ] Files already stored keep working: each agreement row saves its own key (`unsigned_pdf_key`, `signed_pdf_key`), and reads use that saved key. Do not move or rename existing files without owner approval.
+- [ ] Verify on Demo: send an offer and sign it, then confirm both new keys follow the standard layout in S3 and the offer page still downloads the PDF with the fingerprint check passing.
+
 ## Compensation agreement PDF + digital signature (owner 2026-11-20; NOT BUILT)
 
 Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboarding/compensation_mockup.html`.
