@@ -1,0 +1,52 @@
+# Overlay (owner-approved 2026-12-13 for Demo): separate email worker + EMAIL_SSM_ENV=demo for the API. docker-compose.yml is unchanged.
+# Always pass BOTH files: docker compose -f docker-compose.yml -f docker-compose.email-worker.yml ...
+#   docker compose -f docker-compose.yml -f docker-compose.email-worker.yml build truckerp-email-worker   # shares every layer with the API image
+#   docker compose -f docker-compose.yml -f docker-compose.email-worker.yml up -d truckerp-email-worker
+#   docker image prune -f
+x-logging: &json-file-rotate
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "3"
+
+services:
+  truckerp-email-worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: prod
+    container_name: truckerp-email-worker
+    restart: unless-stopped
+    mem_limit: 192m          # idle ~90 MiB (python + SQLAlchemy); no OpenCV/DL work here
+    memswap_limit: 192m
+    cpus: 0.5
+    pids_limit: 128
+    read_only: true          # nothing is written except the two tmpfs below
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *json-file-rotate
+    depends_on:
+      - truckerp-postgres
+    command: ["/bin/sh", "-lc", "/app/scripts/start_email_worker_with_ssm.sh"]
+    environment:
+      SSM_ENV: prod
+      EMAIL_SSM_ENV: demo     # tenant mailbox passwords live ONLY under /truckerp/demo/tenants/<id>/mail/ (not prod, not platform)
+      EMAIL_WORKER_INTERVAL_SECONDS: "5"
+      EMAIL_WORKER_HEARTBEAT: /tmp/email_worker.heartbeat
+    tmpfs:
+      - /run/secrets
+      - /tmp
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -m app.workers.email_worker --health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - truckerp_net      # no published ports; outbound only (PostgreSQL, SSM, the customer's SMTP server on 587/465)
+  truckerp-api:
+    environment:
+      EMAIL_SSM_ENV: demo
+
+networks:
+  truckerp_net: {}
