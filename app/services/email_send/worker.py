@@ -56,7 +56,7 @@ def _backoff(attempt_no: int) -> int:
 
 # ------------------------------------------------------------------------------------------------------------------ claim
 async def claim_batch(db: AsyncSession, tenant_id: int, connection_id: int, worker: str, want: int = 10, *, only: list[int] | None = None,
-                      domain: str = "mail.truckerp.invalid") -> list[Claim]:
+                      domain: str | None = None) -> list[Claim]:
     """Reservation (rate limits, concurrency) and claim in ONE transaction under a row lock on the connection."""
     await db.execute(text("SELECT id FROM public.mailbox_connections WHERE tenant_id=:t AND id=:c FOR UPDATE"), {"t": tenant_id, "c": connection_id})
     await db.execute(text("""UPDATE public.mailbox_connections SET
@@ -74,6 +74,9 @@ async def claim_batch(db: AsyncSession, tenant_id: int, connection_id: int, work
         await db.commit()
         return []
     cfg, gen, allowed = row
+    if not domain:   # Message-ID uses the sender's own domain (a made-up domain such as *.invalid hurts deliverability)
+        sender = (await db.execute(text("SELECT sender_address FROM public.mailbox_connection_configs WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": cfg})).scalar() or ""
+        domain = sender.rsplit("@", 1)[-1].lower() or "localhost"
     n = min(int(allowed), want)
     out: list[Claim] = []
     if n > 0:
