@@ -14,14 +14,20 @@ The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `app
 - [ ] **Vite 5 → 6.4.4 (8 warnings: 1 high, 6 medium, 1 low).** Build tool only; mostly Windows or development-server issues.
 - [ ] **Vitest 3 → 4 (5 warnings: tinypool 2 critical, @vitest/mocker 2 medium, vitest 1 medium).** Test runner only.
 
-## Email consolidation: mandatory cleanup of the four uncommitted email files (owner O-4, 2026-12-12)
+## Email: legacy code to remove after the owner accepts the new Company Email Settings page (owner 2026-12-13)
 
-These four files are uncommitted in the working tree and must stay untouched until the email consolidation. Close this item only after the cleanup, a reference check (nothing still imports the removed pieces) and regression testing.
+The new page (`/admin/settings/company-email`, commit d474c7fa) runs on the em03 tables and the send queue. The old system below is still live and is to be removed ONLY after the owner accepts the new page. Each piece:
 
-- [ ] `apps/web/src/pages/AdminCompanyEmailPage.tsx`: keep the useful verification indicators ("Changed · needs a new test" / "Not tested") and reconcile the page with the approved architecture (master mailbox, overrides, real test send).
-- [ ] `apps/web/src/pages/people-directory/PersonDetailView.tsx`: remove the mailbox access panel integration (obsolete; Q6 uses the business operation's RBAC, not a per-mailbox grant list).
-- [ ] `apps/web/src/components/PersonMailboxAccessPanel.tsx`: retire and remove the separate mailbox permission interface.
-- [ ] `apps/web/src/pages/AdminCompanyEmailPage.test.tsx`: keep the useful tests and adapt them to the approved architecture.
+- [ ] Tables (tenant DB; drop in a new migration after the data is checked): `tenant_company_mailboxes` (em01 `tenant_company_email_settings`, renamed by em02), `tenant_company_email_mappings`, `tenant_company_mailbox_access`.
+- [ ] Routes: `app/routers/admin_company_email.py` (prefix `/api/v1/admin/company-email`: overview, mailboxes create/update/test/activate/disable, mappings, mailbox access grant/revoke, people lookup) and its `include_router` line in `app/main.py`.
+- [ ] Services and model: `app/services/company_email_settings.py`, `app/services/tenant_email.py` (`send_tenant_email`), `app/utils/tenant_smtp.py`, `app/models/tenant_company_email.py` (and its entries in `app/models/__init__.py` and `app/db/table_ownership.py`).
+- [ ] Old send entry point: `send_company_email` and `CompanyMailNotConfigured` in `app/utils/email.py`; their tests `tests/test_company_email.py` and `tests/test_company_email_api.py`.
+- [ ] Frontend API for the old system in `apps/web/src/api.ts`: `getCompanyEmailOverview`, `createCompanyMailbox`, `updateCompanyMailbox`, `activateCompanyMailbox`, `disableCompanyMailbox`, `saveCompanyEmailMappings`, `getMailboxAccess`, `grantMailboxAccess`, `revokeMailboxAccess`, `getPersonMailboxAccess` and the people lookup, with their types.
+- [ ] Migrations em01/em02 stay in history (never edit); a new revision drops the three tables above.
+
+## Email: OAuth sending for Gmail / Microsoft 365 (owner 2026-12-13)
+
+- [ ] OAuth sending for Gmail / Microsoft 365 (needs new send scopes, consent and Google verification); app passwords work meanwhile.
 
 ## Email consolidation: build work, blocked until the owner approves the physical design (2026-12-12)
 

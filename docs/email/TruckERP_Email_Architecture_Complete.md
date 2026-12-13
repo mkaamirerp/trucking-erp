@@ -4220,13 +4220,7 @@ Effect on earlier items: §54 and §55 stand; O-8 now excludes any manual closin
 
 ## Appendix — Email-producing functions and their sending department (owner rules; final page spec 2026-12-13)
 
-The Company Email Settings page is `docs/email/company_email_settings.html` (owner-approved, the only design). Sender rule, by the work being done and never by who is logged in:
-
-1. Department has its own account, connected and enabled: send from it.
-2. That account is **disabled**: the department sends from the **master email** while it is disabled (owner change, 2026-12-13; supersedes the earlier "block, never fall back" rule in `LOCKED_EMAIL_ROUTING_RULES.md` rule 5).
-3. That account's **last test failed**: the department's mail is **on hold** (blocked, shown in Email needing action); it never switches to the master by itself. A successful Test clears the hold.
-4. No department account: the master email, if it is enabled and its last test did not fail; otherwise blocked.
-5. Email never stops operations: the action (offer, invite, record) completes; only the email is not sent and the user sees "Company email is not set up for <department>" (or the on-hold notice).
+The Company Email Settings page is `docs/email/company_email_settings.html` (owner-approved, the only design). Sender rule: see `LOCKED_EMAIL_ROUTING_RULES.md` rule 5 (by the work being done, never by who is logged in; email never stops operations).
 
 The master is whatever address the company connected as master; no address is special in code. Departments in the page's order: HR, Payroll, Dispatch, Accounting, Onboarding, Management, General / Info. Code: `app/services/email_send/department.py` (`queue_department_email`), `requests.resolve_mailbox`, `accounts.save_account`.
 

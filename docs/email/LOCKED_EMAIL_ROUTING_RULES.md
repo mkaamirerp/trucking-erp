@@ -8,7 +8,7 @@ Owner decision, 2026-12-13. Current implementation scope; do not expand without 
 2. Departmental accounts are optional. A single mailbox may serve multiple departments, including Payroll and Accounting.
 3. Each department has at most one explicit mailbox assignment and one effective sender in the current scope. Do not implement multiple sending accounts per department or function-specific overrides now.
 4. Determine department from the business function, never the logged-in user's role or mailbox name.
-5. If an explicit department assignment exists, use that mailbox only if usable. A disabled, invalid or unavailable assigned mailbox blocks sending; never silently fall back. Only absence of an explicit assignment permits the master fallback. If the master is unusable, block and notify the user to contact the administrator.
+5. A department account that is **disabled**: that department sends from the master email while it is disabled. A department account that **failed** (its last test failed): that department's mail is **on hold** and never switches to the master; a successful Test clears the hold. A department with no account uses the master. If the master is disabled or failed, or none is connected, nothing is sent: the action (offer, invite, record) still completes and the user sees a notice that company email is not set up for that department. (Owner rule 2026-12-13, company_email_settings.html.)
 6. Tenant accounts and credentials are isolated; platform authentication, signup, password reset and security messages remain separate from tenant business mail.
 7. Onboarding remains a business module but HR owns its outgoing correspondence. Preserve historical Onboarding routing records; do not silently discard legacy assignments.
 
