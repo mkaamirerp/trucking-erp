@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Company Email Settings</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: plain settings screen for a small fleet owner
+   IDEA: master email OR department accounts; departments are a simple list with a one-line create form
+   PICTURE: two cards: master (optional), department accounts (list + one-line form)
+   COLOUR and TYPE: concept palette, dark default + light; green = can send, red = failed, grey = disabled; Inter
+   LAYOUT: 860px column so the one-line form fits; stacks on phones */
+:root{color-scheme:dark;--page:#171717;--card:#212121;--soft:#262626;--hover:#2a2a2a;--text:#ececec;--muted:#a3a3a3;--ph:#7d7d7d;--border:#383838;--blue:#2563eb;--bluet:rgba(37,99,235,.15);--link:#7cacf8;--ok:#34d399;--okt:rgba(52,211,153,.13);--bad:#f87171;--badt:rgba(248,113,113,.13);--shadow:0 20px 60px rgba(0,0,0,.5)}
+:root[data-theme=light]{color-scheme:light;--page:#f4f5f7;--card:#fff;--soft:#f7f8fa;--hover:#f1f3f6;--text:#1b1e24;--muted:#5f6671;--ph:#8b909a;--border:#e1e4ea;--bluet:rgba(37,99,235,.08);--link:#2563eb;--ok:#047857;--okt:rgba(4,120,87,.08);--bad:#b91c1c;--badt:rgba(185,28,28,.07);--shadow:0 20px 60px rgba(20,25,40,.18)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--page);color:var(--text);font:15px/1.6 Inter,system-ui,sans-serif}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.5}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+[hidden]{display:none!important}
+</style></head><body>
+
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 6-10 7L2 6"/></symbol>
+<symbol id="building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></symbol>
+<symbol id="eye" viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 11v5m0-8h.01"/></symbol>
+<symbol id="ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+<symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
+<symbol id="edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/></symbol>
+<symbol id="g" viewBox="0 0 24 24"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5a4.3 4.3 0 0 1-1.9 2.8v2.3h3A9 9 0 0 0 21 12.2Z"/><path d="M12 21a8.9 8.9 0 0 0 6.1-2.2l-3-2.3a5.6 5.6 0 0 1-8.3-2.9H3.7v2.4A9 9 0 0 0 12 21Z"/><path d="M6.8 13.6a5.4 5.4 0 0 1 0-3.4V7.8H3.7a9 9 0 0 0 0 8.2Z"/><path d="M12 6.6a4.9 4.9 0 0 1 3.4 1.3l2.6-2.6A8.7 8.7 0 0 0 12 3a9 9 0 0 0-8.3 4.8l3.1 2.4A5.4 5.4 0 0 1 12 6.6Z"/></symbol>
+<symbol id="ms" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8"/><rect x="13" y="3" width="8" height="8"/><rect x="3" y="13" width="8" height="8"/><rect x="13" y="13" width="8" height="8"/></symbol>
+</svg>
+
+<style>
+.mock{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--border);padding:8px max(3vw,12px);display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:12px;color:var(--muted)}
+.mock b{color:var(--text)}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:none;color:var(--muted);padding:5px 10px;font-size:12px}
+.seg button[aria-pressed=true]{background:var(--bluet);color:var(--link);font-weight:600}
+.mock .sp{margin-left:auto}
+.mock .lnk{border:0;background:none;color:var(--link);font-size:12px;padding:4px}
+main{width:min(100% - 28px,860px);margin:26px auto 90px;display:flex;flex-direction:column;gap:20px}
+h1{margin:0;font-size:26px;line-height:1.25;font-weight:700;letter-spacing:-.02em}
+.intro{margin:6px 0 0;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:24px}
+@media(max-width:600px){.card{padding:16px}}
+.sec{display:flex;gap:14px;align-items:flex-start;margin-bottom:18px}
+.ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--bluet);color:var(--link)}
+.ic.g{background:var(--soft);color:var(--muted);border:1px solid var(--border)}
+.sec h2{margin:0;font-size:19px;font-weight:650;line-height:1.3;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.sec p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.tag{font-size:12px;font-weight:500;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:1px 9px}
+.either{display:flex;gap:10px;align-items:flex-start;font-size:14px;background:var(--bluet);border-radius:12px;padding:12px 14px}
+.either svg{color:var(--link);margin-top:2px}
+.either b{font-weight:600}
+
+/* one-line form */
+.line{display:grid;gap:10px;align-items:start}
+.line.m{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto}
+.line.d{grid-template-columns:200px minmax(0,1.3fr) minmax(0,1fr) auto}
+@media(max-width:760px){.line.m,.line.d{grid-template-columns:1fr}}
+.field{display:flex;align-items:center;gap:6px;min-height:46px;padding:0 6px 0 12px;border:1px solid var(--border);background:var(--soft);border-radius:10px;transition:border-color .15s,box-shadow .15s}
+.field:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--bluet)}
+.field.err{border-color:var(--bad)}
+.field input,.field select{border:0;background:transparent;width:100%;outline:none;min-height:44px}
+.field select{appearance:none;cursor:pointer}
+.field select option{background:var(--card)}
+.field input::placeholder{color:var(--ph)}
+.field .dd{width:16px;height:16px;color:var(--muted);margin-right:6px;pointer-events:none}
+.ib{border:0;background:none;color:var(--muted);padding:6px;border-radius:7px;display:grid}
+.ib svg{width:18px;height:18px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.oauthbtn{min-height:46px;border-radius:10px;border:1px solid var(--text);background:var(--text);color:var(--page);font-weight:600;font-size:14px;display:flex;gap:8px;align-items:center;justify-content:center;padding:0 12px}
+.oauthbtn.done{background:var(--okt);color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.oauthbtn svg{width:18px;height:18px}
+.btn{min-height:46px;border-radius:10px;padding:0 16px;font-weight:600;font-size:14px;display:inline-flex;gap:8px;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--card);white-space:nowrap}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{min-height:34px;padding:0 11px;font-size:13px;border-radius:8px;gap:6px}
+.btn.sm svg{width:15px;height:15px}
+.btn.danger{color:var(--bad)}
+.btn.ghost{border-color:transparent;background:none;color:var(--muted)}
+.under{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;margin-top:8px;font-size:13px;color:var(--muted)}
+.under svg{width:15px;height:15px}
+.under .det{display:flex;gap:6px;align-items:center}
+.under .det.found svg{color:var(--ok)}
+.under .det b{color:var(--text);font-weight:600}
+.linkbtn{border:0;background:none;color:var(--link);font-size:13px;padding:0}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .7s linear infinite;flex:none;display:inline-block}
+@keyframes sp{to{transform:rotate(360deg)}}
+.srv{display:grid;grid-template-columns:minmax(0,2fr) 110px 140px;gap:10px;margin-top:10px}
+@media(max-width:560px){.srv{grid-template-columns:1fr 1fr}.srv>:first-child{grid-column:1/-1}}
+.err{margin:8px 0 0;font-size:13px;color:var(--bad);display:flex;gap:6px;align-items:flex-start}
+.err svg{width:15px;height:15px;margin-top:2px}
+.formbox{border:1px dashed var(--border);border-radius:14px;padding:14px;background:color-mix(in srgb,var(--soft) 50%,transparent)}
+.formbox .ft{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:14px;font-weight:600}
+
+/* list rows */
+.rows{border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.rowi{display:grid;grid-template-columns:220px minmax(0,1fr) auto auto;gap:8px 14px;align-items:center;padding:12px 14px;border-top:1px solid var(--border)}
+.rowi:first-child{border-top:0}
+.rowi.off{background:color-mix(in srgb,var(--soft) 60%,transparent)}
+.rowi.off .em,.rowi.off .dn{opacity:.55}
+.rowi .dn{font-weight:600;font-size:14px;display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--bluet);color:var(--link)}
+.rowi.off .chip{background:var(--soft);color:var(--muted)}
+.ms{position:relative}
+.msbtn{width:100%;justify-content:space-between;text-align:left;cursor:pointer;padding-right:6px}
+.msbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.msbtn .ph{color:var(--ph)}
+.mspop{position:absolute;left:0;top:calc(100% + 6px);z-index:30;width:max(100%,290px);background:var(--card);border:1px solid var(--border);border-radius:14px;box-shadow:var(--shadow);padding:6px;max-height:360px;overflow:auto}
+.msi{display:flex;gap:12px;align-items:flex-start;padding:9px 10px;border-radius:9px;cursor:pointer}
+.msi:hover{background:var(--hover)}
+.msi input{width:18px;height:18px;margin-top:3px;accent-color:var(--blue);flex:none}
+.msi b{display:block;font-size:14px;font-weight:600}
+.msi small{display:block;font-size:12px;color:var(--muted)}
+.msi small.mv{color:var(--dis,#fbbf24)}
+.field.need{border-color:var(--blue);box-shadow:0 0 0 3px var(--bluet)}
+.rowi .em{font-size:14px;overflow-wrap:anywhere}
+.rowi .em small{display:block;color:var(--muted);font-size:12px}
+.rowi .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.rowi .note{grid-column:1/-1;font-size:13px;border-radius:9px;padding:7px 11px}
+.rowi .note.bad{background:var(--badt);color:var(--bad)}
+.rowi .note.off{background:var(--soft);color:var(--muted)}
+.rowi.editing{display:block;background:var(--soft)}
+@media(max-width:700px){.rowi{grid-template-columns:1fr auto}.rowi .em{grid-column:1/-1;order:3}.rowi .acts{grid-column:1/-1;order:4;justify-content:flex-start}}
+.pill{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.pill svg{width:13px;height:13px;stroke-width:2.6}
+.pill.ok{background:var(--okt);color:var(--ok)}
+.pill.bad{background:var(--badt);color:var(--bad)}
+.pill.off{border:1px solid var(--border);color:var(--muted)}
+.addmore{width:100%;min-height:46px;border:1.5px dashed var(--border);background:none;border-radius:11px;font-weight:600;display:flex;gap:8px;align-items:center;justify-content:center}
+.addmore:not(:disabled):hover{border-color:var(--blue);color:var(--link)}
+.empty{color:var(--muted);font-size:14px;margin:0 0 14px}
+.lockline{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);margin:12px 0 0}
+.lockline svg{width:14px;height:14px}
+
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:40;display:grid;place-items:center;padding:16px}
+.dlg{background:var(--card);border:1px solid var(--border);border-radius:18px;box-shadow:var(--shadow);width:min(100%,460px);padding:24px}
+.dlg h3{margin:0;font-size:19px}
+.dlg p{margin:6px 0 20px;color:var(--muted);font-size:14px}
+.dlg .foot{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.toasts{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:flex;flex-direction:column;gap:8px;width:min(100% - 24px,440px)}
+.toast{background:var(--text);color:var(--page);border-radius:12px;padding:11px 16px;font-size:14px;box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;animation:tin .2s ease-out}
+.toast svg{width:18px;height:18px}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+</style>
+
+<div class="mock" role="region" aria-label="Mockup controls">
+  <b>Mockup</b>
+  <button class="lnk" id="reset">Start over</button>
+  <span class="sp"></span>
+  <div class="seg" id="themeSeg"><button aria-pressed="true" data-t="dark">Dark</button><button aria-pressed="false" data-t="light">Light</button></div>
+</div>
+
+<main>
+  <header>
+    <h1>Company Email Settings</h1>
+    <p class="intro">Connect and manage email accounts for your company's business correspondence.</p>
+  </header>
+
+  <div class="either"><svg><use href="#info"/></svg><span><b>Use one master email for everything, or a separate email for each department, or both.</b> If you set up a master email, that's all you need. You can add department emails any time later.</span></div>
+
+  <section class="card" aria-labelledby="mh">
+    <div class="sec">
+      <div class="ic"><svg><use href="#mail"/></svg></div>
+      <div><h2 id="mh">Master Company Email <span class="tag">Optional</span></h2>
+      <p>One email account for all outgoing correspondence: HR, Payroll, Dispatch, Accounting, Onboarding and other departments. Departments without their own account use it.</p></div>
+    </div>
+    <div id="master"></div>
+  </section>
+
+  <section class="card" aria-labelledby="dh">
+    <div class="sec">
+      <div class="ic g"><svg><use href="#building"/></svg></div>
+      <div><h2 id="dh">Department Accounts <span class="tag" id="dcount">Optional</span></h2>
+      <p>If a department has its own email address, connect it here. That department sends from its own email instead of the master email.</p></div>
+    </div>
+    <div id="dlist"></div>
+    <div id="dform"></div>
+    <button class="addmore" type="button" id="addmore" hidden><svg><use href="#plus"/></svg>Create another one</button>
+    <p class="lockline"><svg><use href="#lock"/></svg>Passwords are stored encrypted and never shown again, not even to admins.</p>
+  </section>
+</main>
+
+
+<style>
+.spec{width:min(100% - 28px,860px);margin:0 auto 80px;background:var(--card);border:1px solid var(--border);border-radius:18px;padding:26px;font-size:14px}
+.spec h2{margin:0 0 4px;font-size:20px}
+.spec h3{margin:22px 0 6px;font-size:15px}
+.spec p{margin:0 0 8px;color:var(--muted)}
+.spec ol,.spec ul{margin:0 0 8px;padding-left:20px}
+.spec li{margin-bottom:5px}
+.spec code{font:12px ui-monospace,Consolas,monospace;background:var(--soft);border:1px solid var(--border);border-radius:5px;padding:1px 5px}
+.spec .k{color:var(--text);font-weight:600}
+</style>
+<section class="spec" aria-labelledby="spech">
+  <h2 id="spech">Implementation instructions (for the coding agent)</h2>
+  <p>Owner-approved 2026-12-13. The page above is the spec: build it exactly as shown and behaving as it behaves. Do not add, remove or rearrange anything. If something cannot be built as shown, stop and report; do not invent a substitute.</p>
+
+  <h3>1. Where it lives</h3>
+  <ul>
+    <li><span class="k">Settings → Company email</span>: this one page replaces today's three-tab page (<code>apps/web/src/pages/AdminCompanyEmailPage.tsx</code>: Mailboxes, Module Mapping, Permissions). No tabs. No Permissions section on this page.</li>
+    <li><span class="k">Company setup at signup</span>: the same page (same component, not a copy) is a step of company setup, with a <span class="k">Skip for now</span> button. Skipping is always allowed. The owner can set it up later in Settings → Company email.</li>
+    <li>The grey "Mockup" bar at the top (Start over, Dark/Light) is not part of the product. Colours come from the app's theme variables, so the page follows the user's theme.</li>
+  </ul>
+
+  <h3>2. Email never stops operations</h3>
+  <ul>
+    <li>With no usable mailbox, every action still completes (offer created, invite created, record saved). Only the email is not sent, and the user sees a clear notice that company email is not set up for that department.</li>
+    <li>Signup and setup are never blocked by email.</li>
+  </ul>
+
+  <h3>3. Master Company Email (optional)</h3>
+  <ul>
+    <li>One line: Email · Password · <span class="k">Test and connect</span>. The provider is detected from the address and the server settings are filled in. "Server settings" is a link that opens host, port and security.</li>
+    <li>Gmail / Google Workspace and Microsoft 365 / Outlook show "Sign in with Google / Microsoft" in place of the password box, plus "Use a password instead". Existing OAuth connections are read-only today. If sending through OAuth needs new scopes or consent, stop and report before building it.</li>
+    <li>Saving runs a real connection test and sends a test email. The button shows "Testing…". After success, the master becomes a row: email, provider, last test time, status (<span class="k">Can send</span> / <span class="k">Disabled</span> / <span class="k">Test failed</span>), and <span class="k">Test · Edit · Disable · Delete</span>. Edit reopens the same one-line form in place. The password box is empty with "leave empty to keep".</li>
+  </ul>
+
+  <h3>4. Department Accounts (optional)</h3>
+  <ul>
+    <li>One line: <span class="k">Departments</span> (multi-select with checkboxes) · Email · Password · <span class="k">Create</span>. One account can cover several departments.</li>
+    <li>Department list, in this order: HR, Payroll, Dispatch, Accounting, Onboarding, Management, General / Info. Under each checkbox: "Not configured" (with "uses the master email" when a master exists), "Uses &lt;email&gt;", or "This account".</li>
+    <li>A department belongs to one account at most. Ticking a department owned by another account shows "Moves here from &lt;email&gt;", and saving moves it. An account left with no departments stays in the list with "No departments" and the note shown.</li>
+    <li>After Create: the account appears in the list (department tags, email, provider, last test, status, <span class="k">Test · Edit · Disable · Delete</span>), the form closes, and <span class="k">Create another one</span> appears under the list.</li>
+    <li>Delete asks to confirm, with the text shown. Passwords are stored encrypted (existing platform secret store) and never returned to the browser.</li>
+  </ul>
+
+  <h3>5. Which email sends</h3>
+  <ul>
+    <li>By the work being done, not by who is logged in: the department's own account if it is connected and enabled, otherwise the master email.</li>
+    <li><span class="k">Disabled department account:</span> that department sends from the master email while it is disabled, as the page says.</li>
+    <li><span class="k">Failed account</span> (last test failed): that department's emails are on hold, and they do <span class="k">not</span> switch to the master by themselves.</li>
+    <li>Sign-in codes, password reset, signup and platform invites stay on the platform sender.</li>
+  </ul>
+
+  <h3>6. Done means</h3>
+  <ol>
+    <li>Built on the existing company email backend and send queue. No second mailbox system. Superseded code and routes removed.</li>
+    <li>Tests through <code>tools/run_tests.sh</code> on Demo. Data looks real, never TEST- names.</li>
+    <li>Browser check on Demo: connect a master; create HR+Onboarding on one account; move Onboarding to a second account; disable HR; delete; skip the step at signup and finish setup.</li>
+    <li>End to end: send a real application invite and confirm which mailbox it came from (HR account, otherwise the master), and that with no mailbox the invite is still created and the notice is shown.</li>
+    <li>Commit and push to main, report the commit hash.</li>
+  </ol>
+</section>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<div id="dlgRoot"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const DEPTS=[['hr','HR'],['payroll','Payroll'],['dispatch','Dispatch'],['accounting','Accounting'],['onboarding','Onboarding'],['management','Management'],['general','General / Info']];
+const DN=Object.fromEntries(DEPTS);
+const EX={hr:'hr@yourcompany.com',payroll:'payroll@yourcompany.com',dispatch:'dispatch@yourcompany.com',accounting:'accounting@yourcompany.com',onboarding:'careers@yourcompany.com',management:'office@yourcompany.com',general:'info@yourcompany.com'};
+const PRESET={
+  google:{label:'Gmail / Google Workspace',oauth:'Google',host:'smtp.gmail.com',port:'587',sec:'STARTTLS'},
+  microsoft:{label:'Microsoft 365 / Outlook',oauth:'Microsoft',host:'smtp.office365.com',port:'587',sec:'STARTTLS'},
+  ionos:{label:'IONOS',host:'smtp.ionos.com',port:'587',sec:'STARTTLS'},
+  godaddy:{label:'GoDaddy',host:'smtpout.secureserver.net',port:'465',sec:'SSL/TLS'},
+  zoho:{label:'Zoho Mail',host:'smtp.zoho.com',port:'587',sec:'STARTTLS'},
+  yahoo:{label:'Yahoo Mail',host:'smtp.mail.yahoo.com',port:'465',sec:'SSL/TLS'},
+  other:{label:'your provider',host:'',port:'587',sec:'STARTTLS'}
+};
+const KNOWN={'gmail.com':'google','googlemail.com':'google','outlook.com':'microsoft','hotmail.com':'microsoft','live.com':'microsoft','msn.com':'microsoft','yahoo.com':'yahoo','yahoo.ca':'yahoo','zoho.com':'zoho','zohomail.com':'zoho','zayanlogistics.com':'ionos'};
+const PICK=['ionos','microsoft','google','godaddy','zoho'];
+const S={master:null,masterEditing:false,accts:[],creating:true,editId:null,seq:1};
+const now=()=>{const d=new Date();return d.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})+', '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})};
+const toast=(t,ic='check')=>{const d=document.createElement('div');d.className='toast';d.innerHTML=`<svg><use href="#${ic}"/></svg><span>${esc(t)}</span>`;$('toasts').append(d);setTimeout(()=>d.remove(),3800)};
+const ownerOf=k=>S.accts.find(a=>a.depts.includes(k));
+const names=ds=>ds.map(k=>DN[k]).join(', ');
+const ordered=ds=>DEPTS.map(([k])=>k).filter(k=>ds.includes(k));
+
+/* one-line connect form: master (no dept) or department */
+function lineForm(root,{idp,dept,editId,preDepts,email,placeholder,label,onSave,onCancel,focus}){
+  const st={provider:null,t:null,oauthed:false,busy:false};
+  let picked=[...(preDepts||[])];
+  root.innerHTML=`
+   <div class="line ${dept?'d':'m'}">
+    ${dept?`<div class="ms"><button type="button" class="field msbtn" id="${idp}msb" aria-haspopup="true" aria-expanded="false"><span id="${idp}msl"></span><svg class="dd"><use href="#down"/></svg></button><div class="mspop" id="${idp}pop" hidden role="group" aria-label="Departments"></div></div>`:''}
+    <div><label class="sr" for="${idp}em">Email address</label><div class="field" id="${idp}emf"><input id="${idp}em" type="email" placeholder="${esc(placeholder)}" value="${esc(email||'')}" autocomplete="off"></div></div>
+    <div id="${idp}pwwrap"><label class="sr" for="${idp}pw">Email password</label><div class="field" id="${idp}pwf"><input id="${idp}pw" type="password" placeholder="${email?'Password (leave empty to keep)':'Password'}" autocomplete="new-password"><button class="ib" type="button" id="${idp}eye" aria-label="Show password"><svg><use href="#eye"/></svg></button></div></div>
+    <button class="oauthbtn" type="button" id="${idp}oa" hidden></button>
+    <div style="display:flex;gap:8px"><button class="btn pri" type="button" id="${idp}go">${label}</button>${onCancel?`<button class="btn ghost" type="button" id="${idp}cx">Cancel</button>`:''}</div>
+   </div>
+   <div class="under"><span class="det" id="${idp}det"><svg><use href="#info"/></svg>Your email provider will be detected automatically.</span><button class="linkbtn" type="button" id="${idp}srvbtn">Server settings</button><button class="linkbtn" type="button" id="${idp}usepw" hidden>Use a password instead</button></div>
+   <div class="srv" id="${idp}srv" hidden>
+     <div><label class="sr" for="${idp}h">Outgoing server</label><div class="field"><input id="${idp}h" placeholder="Outgoing server, e.g. smtp.yourprovider.com"></div></div>
+     <div><label class="sr" for="${idp}p">Port</label><div class="field"><input id="${idp}p" inputmode="numeric" value="587" placeholder="Port"></div></div>
+     <div><label class="sr" for="${idp}s">Security</label><div class="field"><select id="${idp}s"><option>STARTTLS</option><option>SSL/TLS</option></select><svg class="dd"><use href="#down"/></svg></div></div>
+   </div>
+   <p class="err" id="${idp}err" hidden></p>`;
+  const q=s=>$(idp+s);
+  q('eye').onclick=()=>{const p=q('pw'),v=p.type==='password';p.type=v?'text':'password';q('eye').innerHTML=`<svg><use href="#${v?'eyeoff':'eye'}"/></svg>`};
+  q('srvbtn').onclick=()=>{q('srv').hidden=!q('srv').hidden};
+  if(dept){
+    const lab=()=>{q('msl').innerHTML=picked.length?esc(names(ordered(picked))):'<span class="ph">Select departments</span>';q('msb').classList.remove('need');if(!email&&picked.length)q('em').placeholder=EX[ordered(picked)[0]]};
+    const pop=()=>{q('pop').innerHTML=DEPTS.map(([k,n])=>{const o=ownerOf(k),on=picked.includes(k);
+        let sub;if(o&&o.id===editId)sub='This account';else if(o)sub=on?`<small class="mv">Moves here from ${esc(o.email)}</small>`:`Uses ${esc(o.email)}`;else sub=S.master?'Not configured · uses the master email':'Not configured';
+        if(!sub.startsWith('<small'))sub=`<small>${sub}</small>`;
+        return `<label class="msi"><input type="checkbox" value="${k}" ${on?'checked':''}><span><b>${n}</b>${sub}</span></label>`}).join('')};
+    const open=v=>{q('pop').hidden=!v;q('msb').setAttribute('aria-expanded',String(v));if(v)pop()};
+    q('msb').onclick=e=>{e.stopPropagation();open(q('pop').hidden)};
+    q('pop').addEventListener('click',e=>e.stopPropagation());
+    q('pop').addEventListener('change',e=>{const k=e.target.value;picked=e.target.checked?[...picked,k]:picked.filter(x=>x!==k);lab();pop()});
+    document.addEventListener('click',()=>{if($(idp+'pop'))open(false)});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$(idp+'pop')&&!q('pop').hidden){open(false);q('msb').focus()}});
+    lab()}
+  const showOauth=on=>{const p=PRESET[st.provider];q('oa').hidden=!on;q('pwwrap').hidden=on;q('usepw').hidden=!on;
+    if(on)q('oa').innerHTML=st.oauthed?`<svg><use href="#check"/></svg>Signed in`:`<svg><use href="#${st.provider==='google'?'g':'ms'}"/></svg>Sign in with ${p.oauth}`;
+    q('oa').classList.toggle('done',st.oauthed)};
+  const setP=k=>{st.provider=k;st.oauthed=false;const p=PRESET[k];q('h').value=p.host;q('p').value=p.port;q('s').value=p.sec;
+    q('det').className='det found';q('det').innerHTML=k==='other'?`<svg><use href="#info"/></svg>Provider not found. Enter the server settings.`:`<svg><use href="#ok"/></svg>Detected: <b>${p.label}</b>`;
+    if(k==='other')q('srv').hidden=false;showOauth(!!p.oauth)};
+  const detect=()=>{clearTimeout(st.t);q('emf').classList.remove('err');q('err').hidden=true;
+    const m=/^[^\s@]+@([^\s@]+\.[a-z]{2,})$/i.exec(q('em').value.trim());
+    if(!m){st.provider=null;showOauth(false);q('det').className='det';q('det').innerHTML=`<svg><use href="#info"/></svg>Your email provider will be detected automatically.`;return}
+    const d=m[1].toLowerCase();if(KNOWN[d])return setP(KNOWN[d]);
+    q('det').className='det';q('det').innerHTML=`<span class="spin"></span>Looking up ${esc(d)}…`;
+    st.t=setTimeout(()=>{let h=0;for(const c of d)h=(h*31+c.charCodeAt(0))>>>0;setP(d.endsWith('.org')?'other':PICK[h%PICK.length])},650)};
+  q('em').addEventListener('input',detect);if(email)detect();
+  q('oa').onclick=()=>{if(st.oauthed)return;st.oauthed=true;showOauth(true);toast(`Signed in with ${PRESET[st.provider].oauth}`)};
+  q('usepw').onclick=()=>{showOauth(false);q('usepw').hidden=true;q('pw').focus()};
+  if(onCancel)q('cx').onclick=onCancel;
+  const fail=t=>{q('err').innerHTML=`<svg><use href="#x"/></svg><span>${t}</span>`;q('err').hidden=false};
+  q('go').onclick=()=>{if(st.busy)return;q('err').hidden=true;
+    const em=q('em').value.trim();
+    if(dept&&!picked.length){q('msb').classList.add('need');q('msb').click();return}
+    if(!em){q('emf').classList.add('err');q('em').focus();return}
+    if(!st.provider)st.provider='other';
+    st.busy=true;const lbl=q('go').innerHTML;q('go').innerHTML='<span class="spin"></span>Testing…';q('go').disabled=true;
+    setTimeout(()=>{st.busy=false;q('go').disabled=false;q('go').innerHTML=lbl;
+      onSave({depts:ordered(picked),email:em,provider:st.provider})},1400)};
+  if(focus)setTimeout(()=>(dept&&!email?q('msb'):q('em')).focus(),0);
+}
+
+/* master */
+function renderMaster(){const r=$('master'),m=S.master;
+  if(!m||S.masterEditing){
+    r.innerHTML=`<div id="mf"></div>`;
+    lineForm($('mf'),{idp:'m_',focus:S.masterEditing,email:m?.email,placeholder:'info@yourcompany.com',label:m?'Save and test':'Test and connect',
+      onCancel:m?()=>{S.masterEditing=false;render()}:null,
+      onSave:v=>{const was=!!S.master;S.master={email:v.email,provider:v.provider,status:'ok',on:true,tested:now()};S.masterEditing=false;render();toast(was?'Master email updated':'Master email connected. Every department can send now.')}});
+    return}
+  r.innerHTML=`<div class="rows" style="margin:0"><div class="rowi ${m.on?'':'off'}">
+    <span class="dn">Master</span>
+    <span class="em">${esc(m.email)}<small>${PRESET[m.provider].label} · tested ${m.tested}</small></span>
+    ${pill(m)}
+    <span class="acts">${acts('m')}</span>
+    ${m.on?'':`<span class="note off">Disabled. Departments without their own account can't send email until you enable it.</span>`}
+    ${m.on&&m.status==='bad'?`<span class="note bad">The last test failed. Emails from the master account are on hold until it is fixed.</span>`:''}
+  </div></div>`}
+
+function pill(a){if(!a.on)return'<span class="pill off"><svg><use href="#pause"/></svg>Disabled</span>';
+  return a.status==='ok'?'<span class="pill ok"><svg><use href="#check"/></svg>Can send</span>':'<span class="pill bad"><svg><use href="#x"/></svg>Test failed</span>'}
+function acts(id){const a=id==='m'?S.master:S.accts.find(x=>x.id===id);
+  return `<button class="btn sm" data-a="test" data-id="${id}" ${a.on?'':'disabled'}><svg><use href="#send"/></svg>Test</button>
+    <button class="btn sm" data-a="edit" data-id="${id}"><svg><use href="#edit"/></svg>Edit</button>
+    <button class="btn sm" data-a="toggle" data-id="${id}"><svg><use href="#${a.on?'pause':'play'}"/></svg>${a.on?'Disable':'Enable'}</button>
+    <button class="btn sm danger" data-a="del" data-id="${id}"><svg><use href="#trash"/></svg>Delete</button>`}
+
+/* departments */
+function claim(acc,ds){const moved=[];for(const o of S.accts){if(o===acc)continue;const lost=o.depts.filter(k=>ds.includes(k));if(lost.length){o.depts=o.depts.filter(k=>!ds.includes(k));moved.push(...lost)}}return moved}
+function renderDepts(){
+  const L=$('dlist');
+  const idx=a=>a.depts.length?DEPTS.findIndex(d=>d[0]===a.depts[0]):99;
+  const sorted=[...S.accts].sort((a,b)=>idx(a)-idx(b));
+  L.innerHTML=sorted.length?`<div class="rows">${sorted.map(a=>S.editId===a.id?`<div class="rowi editing"><div id="ef"></div></div>`:`
+    <div class="rowi ${a.on?'':'off'}">
+      <span class="dn">${a.depts.length?a.depts.map(k=>`<span class="chip">${DN[k]}</span>`).join(''):'<span class="chip" style="background:var(--soft);color:var(--muted)">No departments</span>'}</span>
+      <span class="em">${esc(a.email)}<small>${PRESET[a.provider].label} · tested ${a.tested}</small></span>
+      ${pill(a)}
+      <span class="acts">${acts(a.id)}</span>
+      ${!a.depts.length?`<span class="note off">No department uses this email any more. Edit it to choose departments, or delete it.</span>`:''}
+      ${!a.on&&a.depts.length?`<span class="note off">Disabled. ${names(a.depts)} ${S.master&&S.master.on?'send from the master email ('+esc(S.master.email)+') while this is disabled.':'have no email to send from while this is disabled.'}</span>`:''}
+    </div>`).join('')}</div>`:'';
+  if(S.editId){const a=S.accts.find(x=>x.id===S.editId);
+    lineForm($('ef'),{idp:'e_',focus:true,dept:true,editId:a.id,preDepts:a.depts,email:a.email,placeholder:'',label:'Save and test',
+      onCancel:()=>{S.editId=null;render()},
+      onSave:v=>{const moved=claim(a,v.depts);Object.assign(a,{depts:v.depts,email:v.email,provider:v.provider,status:'ok',tested:now()});S.editId=null;render();toast(moved.length?`Saved. ${names(moved)} moved to ${a.email}`:'Account saved')}})}
+  const covered=new Set(S.accts.flatMap(a=>a.depts)).size;
+  $('dcount').textContent=S.accts.length?`${covered} of ${DEPTS.length} departments`:'Optional';
+  if(S.creating){
+    $('dform').innerHTML=`<div class="formbox"><div class="ft"><span>${S.accts.length?'Create another department account':'Create a department account'}</span></div><div id="cf"></div></div>`;
+    lineForm($('cf'),{idp:'c_',focus:S.accts.length>0,dept:true,placeholder:'hr@yourcompany.com',label:'Create',
+      onCancel:S.accts.length?()=>{S.creating=false;render()}:null,
+      onSave:v=>{const acc={id:'a'+S.seq++,depts:v.depts,email:v.email,provider:v.provider,status:'ok',on:true,tested:now()};const moved=claim(acc,v.depts);S.accts.push(acc);S.creating=false;render();toast(`Created. ${names(v.depts)} now send${v.depts.length===1?'s':''} from ${v.email}`+(moved.length?` (moved from another account)`:''))}});
+  }else $('dform').innerHTML='';
+  $('addmore').hidden=S.creating||!S.accts.length;
+  $('addmore').disabled=false;
+  $('addmore').innerHTML=`<svg><use href="#plus"/></svg>Create another one`;
+}
+function render(){renderMaster();renderDepts()}
+
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b||b.disabled)return;
+  const id=b.dataset.id,isM=id==='m',a=isM?S.master:S.accts.find(x=>x.id===id),name=isM?'Master email':a.email;
+  const act=b.dataset.a;
+  if(act==='edit'){if(isM)S.masterEditing=true;else{S.editId=id;S.creating=false}render()}
+  if(act==='toggle'){a.on=!a.on;render();toast(`${name} ${a.on?'enabled':'disabled'}`,a.on?'check':'pause')}
+  if(act==='test'){b.innerHTML='<span class="spin"></span>Testing';b.disabled=true;setTimeout(()=>{a.status='ok';if(a.status==='ok')a.tested=now();render();toast(a.status==='ok'?`Test email sent from ${a.email}`:`${name}: test failed`,a.status==='ok'?'check':'x')},1100)}
+  if(act==='del')confirmDlg(`Delete ${isM?'the master email':name}?`,
+    isM?`Departments without their own account won't be able to send email until you connect a master email again.`:(a.depts.length?`${names(a.depts)} will send from ${S.master&&S.master.on?'the master email ('+S.master.email+')':'no email (no master email is set up)'}.`:'No department uses it.')+' You can create it again later.',
+    'Delete',()=>{if(isM)S.master=null;else{S.accts=S.accts.filter(x=>x!==a);if(!S.accts.length)S.creating=true}render();toast(`${name} deleted`,'trash')});
+});
+$('addmore').onclick=()=>{S.creating=true;S.editId=null;render()};
+
+let lastFocus=null;
+function confirmDlg(t,body,label,fn){lastFocus=document.activeElement;
+  $('dlgRoot').innerHTML=`<div class="scrim" id="scrim"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h3 id="dlgT">${esc(t)}</h3><p>${esc(body)}</p><div class="foot"><button class="btn" id="cx">Cancel</button><button class="btn pri" id="cy" style="background:var(--bad);border-color:var(--bad)">${esc(label)}</button></div></div></div>`;
+  const close=()=>{$('dlgRoot').innerHTML='';if(lastFocus&&document.contains(lastFocus))lastFocus.focus()};
+  $('scrim').addEventListener('mousedown',e=>{if(e.target.id==='scrim')close()});$('cx').onclick=close;$('cy').onclick=()=>{close();fn()};$('cx').focus()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('scrim'))$('dlgRoot').innerHTML=''});
+
+$('themeSeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.documentElement.dataset.theme=b.dataset.t;for(const x of $('themeSeg').children)x.setAttribute('aria-pressed',String(x===b))});
+$('reset').onclick=()=>{Object.assign(S,{master:null,masterEditing:false,accts:[],creating:true,editId:null});$('dlgRoot').innerHTML='';render();toast('Started over','info')};
+render();
+}
+</script>
+</body></html>
