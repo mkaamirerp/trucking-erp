@@ -7,7 +7,9 @@ import json
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-MODULES = (("general", "General"), ("onboarding", "Onboarding"), ("hr", "HR"), ("dispatch", "Dispatch"),
+# Selectable sending departments (owner 2026-12-13). Onboarding is a process inside HR, not an email identity: it is no longer selectable,
+# but an assignment that already exists is kept, shown as ``legacy_assignments`` and never silently discarded.
+MODULES = (("general", "General"), ("hr", "HR"), ("dispatch", "Dispatch"),
            ("payroll", "Payroll"), ("accounting", "Accounting"), ("management", "Management"))
 
 def _t(v): return {"t": "text", "v": v}
@@ -60,13 +62,15 @@ async def overview(db: AsyncSession, tenant_id: int) -> dict:
     paused = bool(await db.scalar(text("SELECT tenant_mail_paused FROM public.tenant_email_settings WHERE tenant_id=:t"), {"t": tenant_id}))
     master = next((b["email_address"] for b in boxes if b["is_master"]), None)
     by_id = {b["id"]: b for b in boxes}
+    selectable = {c for c, _ in MODULES}
     out = []
     for b in boxes:
         d = dict(b)
         d["verified_at"] = d["verified_at"].isoformat() if d["verified_at"] else None
         d["last_ok_at"] = d["last_ok_at"].isoformat() if d["last_ok_at"] else None
         d["ready"] = d["lifecycle"] == "active" and d["active_config_id"] is not None
-        d["departments"] = sorted(m for m, mid in routes.items() if mid == b["id"])
+        d["departments"] = sorted(m for m, mid in routes.items() if mid == b["id"] and m in selectable)
+        d["legacy_assignments"] = sorted(m for m, mid in routes.items() if mid == b["id"] and m not in selectable)
         out.append(d)
     effective = []
     for code, label in MODULES:
@@ -106,7 +110,8 @@ async def set_departments(db: AsyncSession, tenant_id: int, mailbox_id: int, mod
         raise ValueError("unknown department")
     if not await db.scalar(text("SELECT 1 FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:i AND lifecycle IN ('active','suspended') AND NOT is_master"), {"t": tenant_id, "i": mailbox_id}):
         raise ValueError("Only a connected departmental mailbox can be assigned to departments.")
-    await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m AND NOT (module = ANY(CAST(:mods AS text[])))"), {"t": tenant_id, "m": mailbox_id, "mods": modules})
+    await db.execute(text("DELETE FROM public.mailbox_module_routes WHERE tenant_id=:t AND mailbox_id=:m AND module = ANY(CAST(:all AS text[])) AND NOT (module = ANY(CAST(:mods AS text[])))"),
+                     {"t": tenant_id, "m": mailbox_id, "mods": modules, "all": sorted(valid)})   # only selectable departments; a legacy assignment is kept
     for mod in modules:
         await db.execute(text("""INSERT INTO public.mailbox_module_routes (tenant_id, module, mailbox_id, created_by_user_id) VALUES (:t,:m,:i,:u)
             ON CONFLICT (tenant_id, module) DO UPDATE SET mailbox_id = EXCLUDED.mailbox_id"""), {"t": tenant_id, "m": mod, "i": mailbox_id, "u": user_id})

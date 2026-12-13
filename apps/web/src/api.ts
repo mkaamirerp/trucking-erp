@@ -3564,7 +3564,7 @@ export type EmailMailbox = {
   id: number; email_address: string; display_name: string | null; lifecycle: string; is_master: boolean; connection_id: number | null;
   health: string | null; last_error_class: string | null; last_ok_at: string | null; active_config_id: number | null; host: string | null;
   port: number | null; security: string | null; username: string | null; sender_address: string | null; verified_at: string | null;
-  candidate_config_id: number | null; candidate_state: string | null; candidate_error: string | null; ready: boolean; departments: string[];
+  candidate_config_id: number | null; candidate_state: string | null; candidate_error: string | null; ready: boolean; departments: string[]; legacy_assignments: string[];
 };
 export type EmailEffectiveRoute = { module: string; label: string; mailbox: string | null; override: boolean; state: string | null };
 export type EmailSettingsOverview = {

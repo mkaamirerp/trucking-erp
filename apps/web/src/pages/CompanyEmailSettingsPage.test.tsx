@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fake = vi.hoisted(() => ({ boxes: [] as any[], calls: [] as string[], items: [] as any[], failLogin: true, conflict: false, nextId: 1 }));
 const MODULES = [{ code: "hr", label: "Human Resources" }, { code: "payroll", label: "Payroll" }, { code: "dispatch", label: "Dispatch" }];
-const mk = (a: string) => ({ id: fake.nextId++, email_address: a, display_name: a, lifecycle: "draft", is_master: false, ready: false, health: null, last_error_class: null, host: null, port: null, security: null, username: null, departments: [], candidate_state: null });
+const mk = (a: string) => ({ id: fake.nextId++, email_address: a, display_name: a, lifecycle: "draft", is_master: false, ready: false, health: null, last_error_class: null, host: null, port: null, security: null, username: null, departments: [], legacy_assignments: [], candidate_state: null });
 
 vi.mock("../api", () => ({
   emailDiscover: async () => ({ provider: "IONOS", host: "smtp.ionos.com", port: 587, security: "starttls", hint: "Login is the full email address.", source: "mx" }),

@@ -189,6 +189,7 @@ function AccountCard({ m, modules, onChanged, onEdit }: { m: EmailMailbox; modul
         <span className={`rounded-full border px-2 py-0.5 text-xs ${b.cls}`}>{b.text}</span>
       </div>
       {!m.is_master && <p className={MUTED}>{m.departments.length ? `Sends for: ${m.departments.map(label).join(", ")}` : "No departments assigned yet."}</p>}
+      {m.legacy_assignments?.length > 0 && <p className="text-xs text-[var(--trk-text-muted)]">Earlier assignment kept: {m.legacy_assignments.join(", ")}. It is no longer a separate department; HR sends this mail.</p>}
       {m.health === "failed" && m.last_error_class && <p className="text-xs text-red-300">{ERR[m.last_error_class] ?? m.last_error_class}</p>}
       {m.lifecycle === "suspended" && m.departments.length > 0 && <p className="text-xs text-amber-200">Disabled: email for these departments will not send until it is enabled again. It does not switch to another mailbox.</p>}
       <div className="mt-2 flex flex-wrap gap-2">

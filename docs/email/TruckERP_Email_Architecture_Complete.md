@@ -4215,3 +4215,33 @@ Effect on earlier decisions: extends Q7 (visible, actionable failure) and Q18 (r
 | N-8 | **Separate email worker container**, same codebase and database. | Owns the queue, leases, throttling, permitted retries and crash recovery. The API stays responsive. No Redis, no second database, no new codebase. Designed for more worker replicas later. Settles the open worker question. |
 
 Effect on earlier items: §54 and §55 stand; O-8 now excludes any manual closing. §52's reconciliation is unchanged.
+
+---
+
+## Appendix — Email-producing functions and their sending department (owner rules 2026-12-13)
+
+Sender rule (strict, by business function only; never the logged-in user's role, never the naming of an address):
+
+1. Determine the department that owns the work.
+2. Department has an assigned mailbox? It must be usable (active, connected). If not: **block, never fall back**.
+3. No assignment: the Master Company Email is used if usable; otherwise **block** and tell the user to contact their administrator.
+
+The master is whatever address the company connected as master (info@, dispatch@, office@ …); no address is special in code. Selectable departments: General, HR, Dispatch, Payroll, Accounting, Management. Onboarding is a process inside HR and is not a selectable email department; an assignment that already existed is kept and shown, never discarded. Code: `app/services/email_send/department.py` (`queue_department_email`), `resolve_mailbox` in `requests.py`.
+
+| Function (code) | Department | Status |
+|---|---|---|
+| Employment offer / agreement link (`services/offer.py`) | HR | wired |
+| Compensation rate notice (`services/person_compensation_setup.py`) | HR | wired |
+| Employee document request from a person's page (`routers/people_directory.py`) | HR | wired |
+| Employment application / onboarding invitation link (`routers/application_onboarding_admin.py`) | HR | wired |
+| Driver licence photo/upload link (`routers/application_onboarding.py`) | HR | wired |
+| Application document request (`routers/application_onboarding.py`) | HR | wired |
+| Driver settlement statement | Payroll | not built (built with the Payroll module) |
+| Payroll document request | Payroll | not built |
+| Trip instructions, load assignment, broker correspondence | Dispatch | not built (built with the Dispatch module) |
+| Customer invoices | Accounting | not built |
+| General correspondence | Master | not built |
+| OTP, password reset, platform signup, platform-user invites, signup alerts (`utils/email.py`) | TruckERP platform sender | unchanged, separate from tenant mail |
+| Dispatch page email icon | none (`mailto:` opens the person's own mail app) | not a system send |
+
+Disposable-database checks: `docs/email/validation/department_check.py` (27), `send_cycle_check.py` (79), `run_validation.py` (251).
