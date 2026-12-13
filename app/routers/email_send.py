@@ -25,6 +25,14 @@ def _admin(user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
     return user
 
 
+def _actor_id(user: CurrentUser) -> int:
+    """The signed-in company user's id (tenant_users.id, bigint). ``user.user.id`` is the login identity and is not this key."""
+    tu = user.tenant_user
+    if tu is None:
+        raise HTTPException(status_code=403, detail="A company user account is required")
+    return int(tu.id)
+
+
 def get_credential_store(tenant_id: int = Depends(require_tenant)):
     """Tenant-scoped AWS SSM SecureString store. Needs SSM_ENV (same variable the platform secrets use). Never the platform secret path."""
     import os
@@ -84,7 +92,7 @@ async def discover(body: DiscoverIn, _: CurrentUser = Depends(_admin)):
 @router.post("/mailboxes", status_code=201)
 async def create_mailbox(body: MailboxIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
     try:
-        return {"mailbox_id": await ms.create_mailbox(db, tenant_id, body.address, body.display_name, int(user.user.id))}
+        return {"mailbox_id": await ms.create_mailbox(db, tenant_id, body.address, body.display_name, _actor_id(user))}
     except ms.SetupError as e:
         raise _http(e)
 
@@ -92,7 +100,7 @@ async def create_mailbox(body: MailboxIn, tenant_id: int = Depends(require_tenan
 @router.post("/mailboxes/{mailbox_id}/configs", status_code=201)
 async def new_candidate(mailbox_id: int, body: CandidateIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin),
                         db: AsyncSession = Depends(get_tenant_db), store=Depends(get_credential_store)):
-    cfg = await ms.create_candidate(db, tenant_id, mailbox_id, int(user.user.id), store=store, **body.model_dump())
+    cfg = await ms.create_candidate(db, tenant_id, mailbox_id, _actor_id(user), store=store, **body.model_dump())
     ok, err = await ms.test_candidate(db, tenant_id, cfg, store)
     return {"config_id": cfg, "verified": ok, "error_class": err}
 
@@ -124,7 +132,7 @@ async def request_history(request_id: int, tenant_id: int = Depends(require_tena
 @router.post("/requests/{request_id}/resend", status_code=201)
 async def resend(request_id: int, body: ResendIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
     try:
-        return {"request_id": await resend_request(db, tenant_id=tenant_id, request_id=request_id, reason=body.reason, user_id=int(user.user.id), scope=body.scope)}
+        return {"request_id": await resend_request(db, tenant_id=tenant_id, request_id=request_id, reason=body.reason, user_id=_actor_id(user), scope=body.scope)}
     except SendRequestError as e:
         raise _http(e)
 
@@ -137,7 +145,7 @@ async def overview(tenant_id: int = Depends(require_tenant), _: CurrentUser = De
 @router.put("/routes/{module}")
 async def set_route(module: str, body: RouteIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
     try:
-        await es.set_route(db, tenant_id, module, body.mailbox_id, int(user.user.id))
+        await es.set_route(db, tenant_id, module, body.mailbox_id, _actor_id(user))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     return {"ok": True}
@@ -155,7 +163,7 @@ async def test_email(mailbox_id: int, body: TestEmailIn, tenant_id: int = Depend
     try:
         rid = await create_request(db, tenant_id=tenant_id, module="general", business_event_key=f"mailbox_test:{mailbox_id}:{uuid.uuid4().hex[:12]}", source_module="email",
                                    source_type="mailbox_test", source_id=str(mailbox_id), template_key="mailbox_test", params={"mailbox": addr},
-                                   recipients=[Recipient("to", body.recipient.strip(), "manual")], required=False, actor_user_id=int(user.user.id), mailbox_override=mailbox_id)
+                                   recipients=[Recipient("to", body.recipient.strip(), "manual")], required=False, actor_user_id=_actor_id(user), mailbox_override=mailbox_id)
     except SendRequestError as e:
         raise _http(e)
     return {"request_id": rid}
