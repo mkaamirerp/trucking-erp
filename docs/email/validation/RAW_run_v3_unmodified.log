@@ -1,0 +1,234 @@
+statements executed: 919
+PASS  [00 setup] all 14 new tables exist  []
+PASS  [00 setup] real baseline present (people, tenant_email_mailboxes, tenant_email_accounts)  109 tables
+FAIL  [00 setup] static audit: every value a CHECK(col IN (...)) allows fits the column width  [('email_send_recipients', 'address_source', 'business_record', 15, 14)]
+PASS  [00 setup] two tenants seeded with full mail stacks (mailbox, generation, connection, active config) and published templates  A mailboxes 1,2,3; B 4
+PASS  [00 setup] one complete valid chain inserts into every one of the 14 tables (valid data is accepted by every FK, CHECK and trigger)  {'mailbox_credential_generations': 4, 'mailbox_connections': 4, 'mailbox_connection_configs': 4, 'mailbox_module_routes': 1, 'mailbox_intake_authorizations': 1, 'tenant_email_settings': 1, 'tenant_email_event_settings': 1, 'email_template_versions': 2, 'email_templates': 2, 'email_send_requests': 1, 'email_send_recipients': 3, 'email_send_attempts': 1, 'email_delivery_reports': 1, 'email_send_payloads': 1}
+FAIL  [00 setup] recipient with address_source 'business_record' (a value the CHECK allows) can be stored  ('22001', 'ERROR:  value too long for type character varying(14)')
+PASS  [02 tenant isolation] static audit: every FK from the new tables starts with tenant_id except the documented legacy ones  25 FKs; non-composite: [('mailbox_connections', 'fk_mc_legacy_account', 'tenant_email_accounts(id) ON DELETE RESTRICT')]
+PASS  [02 tenant isolation] request in A cannot reference mailbox of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_requests" violates foreign key constraint "fk_esr_mailbox"')
+PASS  [02 tenant isolation] request in A cannot reference connection of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_requests" violates foreign key constraint "fk_esr_connection"')
+PASS  [02 tenant isolation] request in A cannot reference config of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_requests" violates foreign key constraint "fk_esr_config"')
+PASS  [02 tenant isolation] request in A cannot reference template version of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_requests" violates foreign key constraint "fk_esr_template_version"')
+PASS  [02 tenant isolation] request in A cannot reference person of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_requests" violates foreign key constraint "fk_esr_subject_person"')
+PASS  [02 tenant isolation] control: the same request pointing only at tenant A rows is accepted  
+PASS  [02 tenant isolation] request in A cannot name a resend_of request of tenant B (guard)  -> ('P0001', 'ERROR:  resend must follow the latest request of the same business event')
+PASS  [02 tenant isolation] request in A cannot name a resend_of request of tenant B (composite FK alone, guard disabled)  ('23503', 'ERROR:  insert or update on table "email_send_requests" violates foreign key constraint "fk_esr_resend_of"')
+PASS  [02 tenant isolation] recipient in A cannot attach to a request of tenant B (guard)  -> ('P0001', 'ERROR:  recipients are added only while the request is queued or blocked')
+PASS  [02 tenant isolation] recipient in A cannot attach to a request of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_send_recipients" violates foreign key constraint "fk_esrcp_request"')
+PASS  [02 tenant isolation] recipient in A cannot reference a person of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_recipients" violates foreign key constraint "fk_esrcp_person"')
+PASS  [02 tenant isolation] attempt in A cannot use a config of tenant B (guard or FK)  -> ('23503', 'ERROR:  insert or update on table "email_send_attempts" violates foreign key constraint "fk_esa_config"')
+PASS  [02 tenant isolation] attempt in A cannot use a config of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_send_attempts" violates foreign key constraint "fk_esa_config"')
+PASS  [02 tenant isolation] attempt in A cannot use a credential generation of tenant B (guard or FK)  -> ('23503', 'ERROR:  insert or update on table "email_send_attempts" violates foreign key constraint "fk_esa_generation"')
+PASS  [02 tenant isolation] attempt in A cannot use a credential generation of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_send_attempts" violates foreign key constraint "fk_esa_generation"')
+PASS  [02 tenant isolation] attempt in A cannot attach to a request of tenant B (guard or FK)  -> ('23503', 'ERROR:  insert or update on table "email_send_attempts" violates foreign key constraint "fk_esa_request"')
+PASS  [02 tenant isolation] attempt in A cannot attach to a request of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_send_attempts" violates foreign key constraint "fk_esa_request"')
+PASS  [02 tenant isolation] config in A cannot reference a connection of tenant B  -> ('23503', 'ERROR:  insert or update on table "mailbox_connection_configs" violates foreign key constraint "fk_mcc_connection"')
+PASS  [02 tenant isolation] config in A cannot use a credential generation of tenant B  -> ('23503', 'ERROR:  insert or update on table "mailbox_connection_configs" violates foreign key constraint "fk_mcc_generation"')
+PASS  [02 tenant isolation] config cannot use a credential generation of another mailbox of the same tenant  -> ('23503', 'ERROR:  insert or update on table "mailbox_connection_configs" violates foreign key constraint "fk_mcc_generation"')
+PASS  [02 tenant isolation] connection in A cannot reference a mailbox of tenant B  -> ('23503', 'ERROR:  insert or update on table "mailbox_connections" violates foreign key constraint "fk_mc_mailbox"')
+PASS  [02 tenant isolation] generation in A cannot reference a mailbox of tenant B  -> ('23503', 'ERROR:  insert or update on table "mailbox_credential_generations" violates foreign key constraint "fk_mcg_mailbox"')
+PASS  [02 tenant isolation] module route in A cannot use a mailbox of tenant B  -> ('23503', 'ERROR:  insert or update on table "mailbox_module_routes" violates foreign key constraint "fk_mmr_mailbox"')
+PASS  [02 tenant isolation] intake authorization in A cannot use a mailbox of tenant B  -> ('23503', 'ERROR:  insert or update on table "mailbox_intake_authorizations" violates foreign key constraint "fk_mia_mailbox"')
+PASS  [02 tenant isolation] delivery report in A cannot reference a request of tenant B (guard)  -> ('P0001', 'ERROR:  a delivery report needs the latest accepted request')
+PASS  [02 tenant isolation] delivery report in A cannot reference a request of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_delivery_reports" violates foreign key constraint "fk_edr_request"')
+PASS  [02 tenant isolation] delivery report cannot name a recipient of tenant B (guard)  -> ('P0001', 'ERROR:  report recipient belongs to another request')
+PASS  [02 tenant isolation] delivery report cannot name a recipient of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_delivery_reports" violates foreign key constraint "fk_edr_recipient"')
+PASS  [02 tenant isolation] payload in A cannot attach to a request of tenant B  -> ('23503', 'ERROR:  insert or update on table "email_send_payloads" violates foreign key constraint "fk_esp_request"')
+PASS  [02 tenant isolation] template pointer in A cannot name a version of tenant B (guard)  -> ('P0001', 'ERROR:  the active template version must be published')
+PASS  [02 tenant isolation] template pointer in A cannot name a version of tenant B (composite FK alone)  ('23503', 'ERROR:  insert or update on table "email_templates" violates foreign key constraint "fk_et_active_version"')
+PASS  [02 tenant isolation] connection pointer cannot name a config of another tenant (deferred FK, refused at COMMIT)  ('23503', 'ERROR:  insert or update on table "mailbox_connections" violates foreign key constraint "fk_mc_active_config"')
+PASS  [02 tenant isolation] connection pointer cannot name a config of ANOTHER CONNECTION of the same tenant (refused at COMMIT)  ('23503', 'ERROR:  insert or update on table "mailbox_connections" violates foreign key constraint "fk_mc_active_config"')
+PASS  [03/04 master and address uniqueness] a second master in the same tenant is refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_tem_one_master"')
+PASS  [03/04 master and address uniqueness] masters in two different tenants are allowed (control: tenant B has its own master)  
+PASS  [03/04 master and address uniqueness] exactly one master per tenant in the seed  
+PASS  [03/04 master and address uniqueness] master swap inside one transaction commits and leaves exactly one master  
+PASS  [03/04 master and address uniqueness] two concurrent master switches never leave zero or two masters  results ['23505', 'ok'], masters now 1
+PASS  [03/04 master and address uniqueness] archiving the master is refused  -> ('23514', 'ERROR:  new row for relation "tenant_email_mailboxes" violates check constraint "ck_tem_master_not_archived"')
+PASS  [03/04 master and address uniqueness] suspending the master is allowed and keeps it the master  
+PASS  [03/04 master and address uniqueness] same address, different case, same tenant is refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_tem_tenant_address_live"')
+PASS  [03/04 master and address uniqueness] same address in another tenant is allowed  
+PASS  [03/04 master and address uniqueness] address can be reused after the old mailbox is archived  
+PASS  [03/04 master and address uniqueness] archived_at without archived lifecycle is refused  -> ('23514', 'ERROR:  new row for relation "tenant_email_mailboxes" violates check constraint "ck_tem_archived_at"')
+PASS  [03/04 master and address uniqueness] a module route to a second mailbox for the same module is refused (one route per module)  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_mmr_tenant_module"')
+PASS  [03/04 master and address uniqueness] two live intake authorizations for one mailbox are refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_mia_live"')
+PASS  [05 active/candidate separation] a second draft/testing/verified candidate on one connection is refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_mcc_one_candidate"')
+PASS  [05 active/candidate separation] candidate fails its test and its pointer is cleared in ONE transaction: commit succeeds  
+PASS  [05 active/candidate separation] a failed candidate leaves the active config pointer untouched  
+PASS  [05 active/candidate separation] failed candidate cannot be activated (failed -> active forbidden)  -> ('P0001', 'ERROR:  forbidden config transition failed -> active')
+PASS  [05 active/candidate separation] activation is atomic: a concurrent reader only ever saw the old or the new active config, never NULL  {10, 3}
+PASS  [05 active/candidate separation] exactly one active config per connection after activation  
+PASS  [05 active/candidate separation] two active configs on one connection are refused  -> ('P0001', 'ERROR:  forbidden config transition superseded -> active')
+PASS  [05 active/candidate separation] deferred pointer check rejects a pointer to a superseded config at COMMIT  ('P0001', 'active_config_id must point at a config in state active')
+PASS  [05 active/candidate separation] candidate pointer equal to the active pointer is refused  -> ('23514', 'ERROR:  new row for relation "mailbox_connections" violates check constraint "ck_mc_pointers_differ"')
+PASS  [05 active/candidate separation] two live connections for one mailbox and direction are refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_mc_live"')
+PASS  [06/07 immutability and history] config column host cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config column sender_address cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config column credential_generation_id cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config column max_per_minute cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config column max_concurrent cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config column port cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config column username cannot be updated  -> ('23000', 'ERROR:  a connection config is immutable: create a new config instead')
+PASS  [06/07 immutability and history] config cannot be deleted  -> ('23000', 'ERROR:  mailbox_connection_configs rows are never deleted')
+PASS  [06/07 immutability and history] config forbidden transition active -> draft  -> ('P0001', 'ERROR:  forbidden config transition active -> draft')
+PASS  [06/07 immutability and history] credential generation identity (ssm_name) cannot change  -> ('23000', 'ERROR:  immutable column of mailbox_credential_generations changed')
+PASS  [06/07 immutability and history] credential generation ssm_version cannot go backwards  -> ('P0001', 'ERROR:  ssm_version and rotation_seq never go backwards')
+PASS  [06/07 immutability and history] credential generation cannot be deleted  -> ('23000', 'ERROR:  mailbox_credential_generations rows are never deleted')
+PASS  [06/07 immutability and history] credential generation forbidden transition active -> verified  -> ('P0001', 'ERROR:  forbidden credential generation transition active -> verified')
+PASS  [06/07 immutability and history] request column params cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column template_version_id cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column business_event_key cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column module cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column mode cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column required cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column edited cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request column mailbox_id cannot be updated  -> ('23000', 'ERROR:  immutable column of email_send_requests changed')
+PASS  [06/07 immutability and history] request cannot be deleted  -> ('23000', 'ERROR:  email_send_requests rows are never deleted')
+PASS  [06/07 immutability and history] terminal (accepted) request state cannot change  -> ('P0001', 'ERROR:  a terminal send request (accepted) cannot change')
+PASS  [06/07 immutability and history] terminal request required_outstanding cannot change  -> ('P0001', 'ERROR:  a terminal send request (accepted) cannot change')
+PASS  [06/07 immutability and history] terminal request: only is_latest true -> false is allowed (control)  
+PASS  [06/07 immutability and history] recipient address cannot change  -> ('23000', 'ERROR:  immutable column of email_send_recipients changed')
+PASS  [06/07 immutability and history] recipient cannot be deleted  -> ('23000', 'ERROR:  email_send_recipients rows are never deleted')
+PASS  [06/07 immutability and history] recipient outcome is set once (accepted -> rejected)  -> ('P0001', 'ERROR:  recipient outcome is set once')
+PASS  [06/07 immutability and history] recipient cannot be added after the request left queued/blocked  -> ('P0001', 'ERROR:  recipients are added only while the request is queued or blocked')
+PASS  [06/07 immutability and history] attempt cannot be deleted  -> ('23000', 'ERROR:  email_send_attempts rows are never deleted')
+PASS  [06/07 immutability and history] finished attempt outcome cannot change  -> ('P0001', 'ERROR:  a finished attempt cannot change')
+PASS  [06/07 immutability and history] attempt idempotency key cannot change  -> ('23000', 'ERROR:  immutable column of email_send_attempts changed')
+PASS  [06/07 immutability and history] attempt phase cannot go backwards  -> ('P0001', 'ERROR:  attempt phase never goes backwards')
+PASS  [06/07 immutability and history] delivery report cannot be updated  -> ('23000', 'ERROR:  email_delivery_reports rows are never changed')
+PASS  [06/07 immutability and history] delivery report cannot be deleted  -> ('23000', 'ERROR:  email_delivery_reports rows are never changed')
+PASS  [06/07 immutability and history] published template version body cannot change  -> ('23000', 'ERROR:  a published template version is immutable')
+PASS  [06/07 immutability and history] published template version cannot be deleted  -> ('23000', 'ERROR:  only a draft template version can be deleted')
+PASS  [06/07 immutability and history] template version forbidden transition published -> draft  -> ('P0001', 'ERROR:  forbidden template version transition published -> draft')
+PASS  [06/07 immutability and history] withdrawn without a reason is refused  -> ('23514', 'ERROR:  new row for relation "email_template_versions" violates check constraint "ck_etv_withdrawn"')
+PASS  [06/07 immutability and history] template active pointer to a DRAFT version is refused  -> ('P0001', 'ERROR:  the active template version must be published')
+PASS  [06/07 immutability and history] template version cannot be inserted already published (must start as draft)  -> ('P0001', 'ERROR:  a template version starts as draft (system defaults are inserted as draft and published in the same transaction)')
+PASS  [06/07 immutability and history] a second draft of the same template key is refused (uq_etv_one_draft)  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_etv_one_draft"')
+PASS  [06/07 immutability and history] a draft version can be deleted (control)  
+PASS  [06/07 immutability and history] a request cannot be inserted directly as accepted  -> ('P0001', 'ERROR:  a send request starts queued or blocked, not accepted')
+PASS  [06/07 immutability and history] a request cannot be inserted with both a user and a system actor  -> ('23514', 'ERROR:  new row for relation "email_send_requests" violates check constraint "ck_esr_actor_one"')
+PASS  [06/07 immutability and history] a second request for the same event/seq is refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_esr_tenant_key_seq"')
+PASS  [06/07 immutability and history] a to-recipient cannot be optional (ck_esrcp_to_required)  -> ('23514', 'ERROR:  new row for relation "email_send_recipients" violates check constraint "ck_esrcp_to_required"')
+PASS  [06/07 immutability and history] a recipient address with spaces or no @ is refused  -> ('23514', 'ERROR:  new row for relation "email_send_recipients" violates check constraint "ck_esrcp_address"')
+PASS  [06/07 immutability and history] duplicate recipient (case-insensitive) in one request/kind is refused  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "uq_esrcp_address"')
+PASS  [08 concurrent resend] 20 simultaneous Resend clicks create exactly one new request  1 succeeded; others: ['ERROR:  resend must follow the latest request of the same business event']
+PASS  [08 concurrent resend] new request has resend_seq 1 and resend_of_request_id = original  
+PASS  [08 concurrent resend] the original is no longer latest  
+PASS  [08 concurrent resend] original request row (except is_latest/updated_at), recipients and attempts are byte-identical after the race  
+PASS  [08 concurrent resend] exactly one latest request for the event  
+PASS  [08 concurrent resend] resend while the previous request is still queued is refused  -> ('P0001', 'ERROR:  a request of this event is still in flight')
+PASS  [08 concurrent resend] resend of a non-latest request is refused  -> ('P0001', 'ERROR:  resend must follow the latest request of the same business event')
+PASS  [08 concurrent resend] resend with a wrong event key is refused  -> ('P0001', 'ERROR:  resend must follow the latest request of the same business event')
+PASS  [08 concurrent resend] resend with a skipped sequence number is refused  -> ('P0001', 'ERROR:  resend must follow the latest request of the same business event')
+PASS  [08 concurrent resend] resend without a reason is refused  -> ('P0001', 'ERROR:  a request of this event is still in flight')
+PASS  [08 concurrent resend] failed_only scope on an original (seq 0) request is refused  -> ('23514', 'ERROR:  new row for relation "email_send_requests" violates check constraint "ck_esr_scope_needs_resend"')
+PASS  [09 concurrent claiming] 10 workers, no exceptions or deadlocks  []
+PASS  [09 concurrent claiming] 1000 requests claimed in total, none twice  1000 claims, 1000 distinct, 4.2s, per worker [105, 91, 105, 147, 98, 105, 83, 77, 119, 70]
+PASS  [09 concurrent claiming] every request has claim_seq = attempt_count = 1 and is sending  0 violating
+PASS  [09 concurrent claiming] exactly one attempt row per claim  
+PASS  [09 concurrent claiming] counters equal the number of claims  [(1000, 1000)]
+PASS  [09 concurrent claiming] after reaping and a second claim pass every request has claim_seq = attempt_count = 2  reaped 1000, reclaimed 1000, violating 0
+PASS  [09 concurrent claiming] attempt rows per request equal claim_seq; fences are 1 and 2  
+PASS  [09 concurrent claiming] claim_seq cannot be bumped outside a claim (guard)  -> ('P0001', 'ERROR:  claim_seq changes only at a claim')
+PASS  [10 expired leases / stale workers] (a) stale worker's hand-over marker changes 0 rows when its lease expired (it sends nothing)  
+PASS  [10 expired leases / stale workers] (a) reaper: phase claimed -> deferred; attempt aborted_pre_handover; counter refunded  [(1042, 'deferred')]
+PASS  [10 expired leases / stale workers] (a) stale worker's outcome write changes 0 rows  
+PASS  [10 expired leases / stale workers] (c) new claim has fence 2  (1042, 2)
+PASS  [10 expired leases / stale workers] (c) stale worker A marker with fence 1 changes 0 rows after B claimed  
+PASS  [10 expired leases / stale workers] (c) stale worker A outcome with fence 1 changes 0 rows after B claimed  
+PASS  [10 expired leases / stale workers] (c) B hands over and writes its result  
+PASS  [10 expired leases / stale workers] (c) B's result stands (accepted, claim_seq 2, attempt_count 2)  
+PASS  [10 expired leases / stale workers] (c) a late result cannot be added to an aborted_pre_handover attempt  -> ('23514', 'ERROR:  new row for relation "email_send_attempts" violates check constraint "ck_esa_late"')
+PASS  [10 expired leases / stale workers] (b) hand-over marker accepted while the lease is fresh  
+PASS  [10 expired leases / stale workers] (b) marker extended the lease beyond the 45 s call timeout  
+PASS  [10 expired leases / stale workers] (b) reaper: handed_over + expired lease -> uncertain, recipients unknown  [(1043, 'uncertain')]
+PASS  [10 expired leases / stale workers] (b) stale worker C's outcome write changes 0 rows (request stays uncertain)  
+PASS  [10 expired leases / stale workers] (b) stale worker records its late result only in attempt.late_outcome  (None, None)
+PASS  [10 expired leases / stale workers] (b) late_outcome cannot be rewritten with a different value  -> ('P0001', 'ERROR:  late_outcome is set once')
+PASS  [10 expired leases / stale workers] (b) a late success does NOT promote the request: uncertain -> accepted is refused  -> ('P0001', 'ERROR:  a terminal send request (uncertain) cannot change')
+PASS  [10 expired leases / stale workers] pre-handover aborts five times -> exhausted with a reason, never an automatic 6th attempt  
+PASS  [10 expired leases / stale workers] sending -> queued is not an allowed transition (no silent re-queue)  -> ('P0001', 'ERROR:  forbidden send request transition sending -> queued')
+PASS  [11 atomic throttling] (a) 10 workers hammering a 50/minute mailbox claim exactly 50 in the window (never 51+)  claimed 50; per worker [10, 0, 10, 0, 10, 10, 0, 0, 0, 10]; seconds into minute at start 10.067911
+PASS  [11 atomic throttling] (a) counter equals claims; no live-lease request beyond the limit  
+PASS  [11 atomic throttling] (b) with max_concurrent 3 and nobody finishing, exactly 3 requests are sending  claimed 3, live 3
+PASS  [11 atomic throttling] (c) reaper refund restores the counters for aborted_pre_handover attempts  [(0, 0)]
+PASS  [11 atomic throttling] (c) capacity returns after the refund: 3 more claims allowed  3
+PASS  [11 atomic throttling] (d) handed-over attempts that became uncertain are NOT refunded (counter stays 3)  [(3, 3)]
+PASS  [11 atomic throttling] (e) per-day limit 7 holds even when the per-minute window rolls over (claimed 7, not 30)  7
+PASS  [12 partial acceptance] all-ok: states and required_outstanding match the TR-07 table  expected ('accepted', 0) got [('accepted', 0)]
+PASS  [12 partial acceptance] optional-cc-refused: states and required_outstanding match the TR-07 table  expected ('accepted', 0) got [('accepted', 0)]
+PASS  [12 partial acceptance] required-cc-refused: states and required_outstanding match the TR-07 table  expected ('partial', 1) got [('partial', 1)]
+PASS  [12 partial acceptance] to-refused-cc-ok: states and required_outstanding match the TR-07 table  expected ('partial', 1) got [('partial', 1)]
+PASS  [12 partial acceptance] required-bcc-refused: states and required_outstanding match the TR-07 table  expected ('partial', 1) got [('partial', 1)]
+FAIL  [12 partial acceptance] DB refuses 'accepted' with required_outstanding 0 while a required recipient was rejected (TR-07: never report complete success)  the database ALLOWED the inconsistent success
+PASS  [13 Report Not Delivered] report on the latest accepted request is allowed  
+PASS  [13 Report Not Delivered] reason 'other' without a note is refused  -> ('23514', 'ERROR:  new row for relation "email_delivery_reports" violates check constraint "ck_edr_note"')
+PASS  [13 Report Not Delivered] reason outside the allowed list is refused  -> ('23514', 'ERROR:  new row for relation "email_delivery_reports" violates check constraint "ck_edr_reason"')
+PASS  [13 Report Not Delivered] report on a queued (not accepted) request is refused  -> ('P0001', 'ERROR:  a delivery report needs the latest accepted request')
+PASS  [13 Report Not Delivered] report naming a recipient of a different request is refused  -> ('P0001', 'ERROR:  report recipient belongs to another request')
+PASS  [13 Report Not Delivered] resend after a delivery report is allowed (accepted parent, not in flight)  
+PASS  [13 Report Not Delivered] original request, reports and recipients unchanged apart from is_latest  
+PASS  [13 Report Not Delivered] report on the now non-latest accepted request is refused  -> ('P0001', 'ERROR:  a delivery report needs the latest accepted request')
+PASS  [14 persistent Action Required visibility] Part A lists queued, blocked, sending, deferred, rejected, partial, uncertain and accepted-with-outstanding (a failed_only follow-up that left one recipient outstanding)  missing set(), extra set()
+PASS  [14 persistent Action Required visibility] a fully accepted request without report is NOT listed (the only way off the list)  
+PASS  [14 persistent Action Required visibility] accepted + delivery report is listed by Part B and not by Part A  
+PASS  [14 persistent Action Required visibility] another department (hr) is not in the payroll lists  
+PASS  [14 persistent Action Required visibility] tenant A items never appear for tenant B  
+PASS  [14 persistent Action Required visibility] resend in progress: the item stays listed (new queued request replaces the old row; the old failed row leaves only as non-latest)  
+PASS  [14 persistent Action Required visibility] the earlier failure is reachable through resend_of_request_id  
+PASS  [14 persistent Action Required visibility] the item leaves the list only when the resend is accepted with nothing outstanding and no report  
+PASS  [14 persistent Action Required visibility] a new session (logout/login) sees the same list  
+PASS  [14 persistent Action Required visibility] reported item with a resend queued: still listed (in progress), no longer in Part B  
+PASS  [15 dashboard performance and pagination] seeded 100,000 historical accepted requests in tenant A and 2,000 in tenant B through the real guard triggers (no trigger disabled)  40s for tenant A
+PASS  [15 dashboard performance and pagination] tenant A holds >100,000 requests incl. 1,900 non-latest resend parents; tenant B 2,000  103371
+PASS  [15 dashboard performance and pagination] Part A first page (tenant A, payroll): p95 0.70 ms (median 0.49) is under the 50 ms target  p95=0.70ms median=0.49ms
+PASS  [15 dashboard performance and pagination] Part A first page (tenant A, payroll): plan uses the partial index / small table and no sequential scan on email_send_requests  Limit  (cost=0.40..204.85 rows=20 width=191) (actual time=0.061..0.167 rows=20 loops=1)
+PASS  [15 dashboard performance and pagination] Part B reported (tenant A, payroll): p95 0.86 ms (median 0.62) is under the 50 ms target  p95=0.86ms median=0.62ms
+PASS  [15 dashboard performance and pagination] Part B reported (tenant A, payroll): plan uses the partial index / small table and no sequential scan on email_send_requests  Nested Loop  (cost=0.42..60.22 rows=4 width=58) (actual time=0.033..0.056 rows=6 loops=1)
+PASS  [15 dashboard performance and pagination] Count query (tenant A, payroll): p95 2.08 ms (median 1.65) is under the 50 ms target  p95=2.08ms median=1.65ms
+PASS  [15 dashboard performance and pagination] Count query (tenant A, payroll): plan uses the partial index / small table and no sequential scan on email_send_requests  Aggregate  (cost=7889.95..7889.96 rows=1 width=24) (actual time=49.188..49.189 rows=1 loops=1)
+PASS  [15 dashboard performance and pagination] Part A first page (tenant B, 2,000 rows): p95 0.76 ms (median 0.54) is under the 50 ms target  p95=0.76ms median=0.54ms
+PASS  [15 dashboard performance and pagination] Part A first page (tenant B, 2,000 rows): plan uses the partial index / small table and no sequential scan on email_send_requests  Limit  (cost=0.40..157.82 rows=15 width=191) (actual time=0.036..0.879 rows=9 loops=1)
+PASS  [15 dashboard performance and pagination] keyset pagination (limit 3, equal timestamps) returns every item exactly once  34 rows in 13 pages, brute force 34
+PASS  [15 dashboard performance and pagination] count query equals the brute-force count  (27, 7, 34) vs 34
+PASS  [15 dashboard performance and pagination] Part B (driven from the reports table) returns exactly the brute-force set of reported items  6 reported items
+PASS  [15 dashboard performance and pagination] FINDING: right after the bulk seed (nothing vacuumed) the FIRST count query pays for dead entries in the partial index: every request is in the index while queued and leaves it when accepted  first run: heap fetches 101240, execution 49.3 ms; after 60 warm runs (hint bits set): heap fetches 34, 1.63 ms
+PASS  [15 dashboard performance and pagination] after VACUUM (what autovacuum does) the count query is an index-only scan with few heap fetches and runs in under 10 ms  heap fetches 0, execution 0.15 ms
+PASS  [15 dashboard performance and pagination] the partial index stays small (holds only unresolved rows)  index 25 MB, table 86 MB, unresolved rows 1473
+PASS  [16 payload table] expiry 25 hours ahead is refused (ck_esp_ttl)  ('23514', 'ERROR:  new row for relation "email_send_payloads" violates check constraint "ck_esp_ttl"')
+PASS  [16 payload table] nonce of the wrong length is refused  ('23514', 'ERROR:  new row for relation "email_send_payloads" violates check constraint "ck_esp_nonce"')
+PASS  [16 payload table] ciphertext over 256 KiB is refused  ('23514', 'ERROR:  new row for relation "email_send_payloads" violates check constraint "ck_esp_size"')
+PASS  [16 payload table] valid payload (1 hour) is accepted  
+PASS  [16 payload table] updating a payload is refused  -> ('23000', 'ERROR:  email_send_payloads rows are never updated')
+PASS  [16 payload table] a second payload for the same request is refused (primary key)  -> ('23505', 'ERROR:  duplicate key value violates unique constraint "email_send_payloads_pkey"')
+PASS  [16 payload table] deleting a payload is allowed (worker cleanup)  
+PASS  [16 payload table] expiry sweep (DELETE WHERE expires_at < now()) removes expired payloads  1
+PASS  [16 payload table] FINDING: a terminal request keeps its payload row until the worker/sweep deletes it (database does not force deletion)  payload rows left after cancel: 1
+PASS  [17 retention and referential integrity] deleting a mailbox that has requests is refused  -> ('23503', 'ERROR:  update or delete on table "tenant_email_mailboxes" violates foreign key constraint "fk_mcg_mailbox" on table "mailbox_credential_generations"')
+PASS  [17 retention and referential integrity] deleting a connection that has configs/requests is refused  -> ('23503', 'ERROR:  update or delete on table "mailbox_connections" violates foreign key constraint "fk_mcc_connection" on table "mailbox_connection_configs"')
+PASS  [17 retention and referential integrity] deleting a published template version in use is refused  -> ('23000', 'ERROR:  only a draft template version can be deleted')
+PASS  [17 retention and referential integrity] deleting a person who is a subject/recipient of requests is refused  -> ('23503', 'ERROR:  update or delete on table "people" violates foreign key constraint "fk_esr_subject_person" on table "email_send_requests"')
+PASS  [17 retention and referential integrity] deleting the template row is allowed only if... (control: email_templates has no history FK) / version stays  -> ('23000', 'ERROR:  only a draft template version can be deleted')
+PASS  [17 retention and referential integrity] INFO: deleting email_templates (pointer table) is allowed; versions and history remain  pointer row only
+PASS  [17 retention and referential integrity] no cascade removes history: deleting the request's recipient parent chain is refused  -> ('23000', 'ERROR:  email_send_requests rows are never deleted')
+PASS  [17 retention and referential integrity] deleting a generation referenced by a config is refused  -> ('23000', 'ERROR:  mailbox_credential_generations rows are never deleted')
+PASS  [17 retention and referential integrity] no FK of the 14 new tables cascades or nulls (only RESTRICT, or NO ACTION where PostgreSQL forbids RESTRICT on a DEFERRABLE FK)  [('a', 2), ('r', 23)]; NO ACTION: [('fk_mc_active_config',), ('fk_mc_candidate_config',)]
+PASS  [18 token tables] both token tables carry issued_kind and issued_by_request_id  {'people_document_upload_tokens': ['issued_by_request_id', 'issued_kind'], 'application_access_tokens': ['issued_by_request_id', 'issued_kind']}
+PASS  [18 token tables] adding the two columns to a table with existing rows leaves rows readable and NULL  
+PASS  [18 token tables] issued token rows with an email request of the same tenant are accepted  (None, None)
+PASS  [18 token tables] a token cannot name a request of another tenant  -> ('23503', 'ERROR:  insert or update on table "people_document_upload_tokens" violates foreign key constraint "fk_pdut_issued_by_request"')
+PASS  [18 token tables] issued_kind outside email/copy is refused  -> ('23514', 'ERROR:  new row for relation "people_document_upload_tokens" violates check constraint "ck_pdut_issued_kind"')
+PASS  [18 token tables] application_access_tokens behaves the same (issued by an email request)  (None, None)
+PASS  [18 token tables] application_access_tokens: other-tenant request refused  -> ('23503', 'ERROR:  insert or update on table "application_access_tokens" violates foreign key constraint "fk_aat_issued_by_request"')
+FAIL  [20 adversarial gap probes] [G1] set candidate pointer, discard the config and clear the pointer in ONE transaction commits  ('P0001', 'candidate_config_id must point at a draft, testing or verified config')
+FAIL  [20 adversarial gap probes] [G2a] a candidate pointer cannot be left on a FAILED config  commit succeeded: pointer still names a failed config
+FAIL  [20 adversarial gap probes] [G2b] the active pointer cannot be left on a SUPERSEDED config (connection without a usable active config)  commit succeeded: connection points at a superseded config
+FAIL  [20 adversarial gap probes] [G3] a request cannot become accepted while its required recipients are still pending  accepted with 2 pending required recipients (BAD)
+FAIL  [20 adversarial gap probes] [G4a] an attempt cannot be inserted for a request that is not in state sending (stale/rogue worker)  attempt accepted for a QUEUED request (BAD)
+FAIL  [20 adversarial gap probes] [G4b] an attempt cannot be inserted with a fence that differs from the request's claim_seq  attempt with fence 7 accepted while claim_seq is 1 (BAD)
+PASS  [20 adversarial gap probes] [G5] INFO: a request-state write that omits the fence conditions is accepted by the database (fencing is statement discipline: every worker write must carry claim_seq and claimed_by; enforce by one shared worker library and a code review rule)  unfenced write accepted=True
+PASS  [20 adversarial gap probes] [G6] INFO: a claim that skips the TR-05 reservation is accepted by the database (throttling is also statement discipline; the limits cannot be a CHECK because they live on another table)  unreserved claim accepted=True
+FAIL  [20 adversarial gap probes] [G7] the attempt row can store the Message-ID header generated by TruckERP before hand-over (needed to resolve 'uncertain' sends and bounces)  no such column: only the provider-returned id is stored
+PASS  [19 migration up/atomicity] applying the DDL a second time fails and changes nothing (single transaction, no half-applied state)  rc=3 tables 109->109; first error: ERROR:  relation "uq_tenant_email_mailboxes_tenant_id_id" already exists
+
+SUMMARY {'PASS': 221, 'FAIL': 10, 'ERROR': 0}

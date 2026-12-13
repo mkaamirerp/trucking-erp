@@ -1,0 +1,105 @@
+-- Synthetic preconditions for the disposable validation. Column lists copied from alembic_tenant/versions/tenant_baseline.py (read only).
+-- people / person_applications are reduced stubs (only the columns the email design references).
+CREATE TABLE public.people (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id integer NOT NULL, legal_name varchar(200) NOT NULL, email varchar(255), CONSTRAINT uq_people_tenant_id_id UNIQUE (tenant_id, id));
+CREATE TABLE public.person_applications (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, tenant_id integer NOT NULL, person_id bigint NOT NULL, CONSTRAINT uq_pa_tenant_id UNIQUE (tenant_id, id));
+CREATE TABLE public.application_access_tokens (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id integer NOT NULL,
+    application_id bigint NOT NULL,
+    token character varying(64),
+    token_hash character varying(64),
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    purpose character varying(32) DEFAULT 'invite'::character varying NOT NULL,
+    completed_at timestamp with time zone
+);
+CREATE TABLE public.people_document_upload_tokens (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id integer NOT NULL,
+    person_id bigint NOT NULL,
+    token_hash character varying(64) NOT NULL,
+    expires_at timestamp with time zone NOT NULL,
+    revoked_at timestamp with time zone,
+    document_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    created_by_user_id integer,
+    created_at timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE TABLE public.tenant_email_accounts (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id integer NOT NULL,
+    provider character varying(30) NOT NULL,
+    email_address character varying(255),
+    status character varying(30) DEFAULT 'CONNECTED'::character varying NOT NULL,
+    access_token_encrypted bytea NOT NULL,
+    refresh_token_encrypted bytea NOT NULL,
+    token_expiry_at timestamp with time zone,
+    scope character varying(512),
+    provider_account_id character varying(255),
+    is_primary boolean DEFAULT true NOT NULL,
+    last_sync_at timestamp with time zone,
+    last_error text,
+    connected_by_user_id character varying(36),
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    gmail_history_id character varying(64),
+    gmail_watch_expiration_at timestamp with time zone,
+    last_gmail_webhook_at timestamp with time zone,
+    ms_graph_subscription_id character varying(128),
+    ms_graph_subscription_status character varying(32),
+    ms_graph_subscription_expiration_at timestamp with time zone,
+    ms_graph_delta_link text,
+    ms_graph_last_notification_at timestamp with time zone,
+    ms_graph_last_delta_sync_at timestamp with time zone,
+    ms_graph_last_sync_status character varying(32),
+    ms_graph_last_sync_error text
+);
+CREATE TABLE public.tenant_email_mailboxes (
+    id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    tenant_id integer NOT NULL,
+    credential_ref character varying(64),
+    mailbox_type character varying(30) DEFAULT 'imap'::character varying NOT NULL,
+    email_address character varying(255) NOT NULL,
+    display_name character varying(255),
+    is_primary boolean DEFAULT true NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
+    inbound_enabled boolean DEFAULT true NOT NULL,
+    outbound_enabled boolean DEFAULT true NOT NULL,
+    connection_mode character varying(20) DEFAULT 'manual'::character varying NOT NULL,
+    provider_name character varying(50),
+    imap_host character varying(255),
+    imap_port integer,
+    imap_username character varying(255),
+    smtp_host character varying(255),
+    smtp_port integer,
+    smtp_username character varying(255),
+    use_ssl boolean,
+    use_tls boolean,
+    oauth_provider character varying(50),
+    oauth_account_email character varying(255),
+    sync_cursor character varying(255),
+    last_sync_at timestamp with time zone,
+    last_tested_at timestamp with time zone,
+    last_test_status character varying(50),
+    last_error_code character varying(50),
+    last_error_message text,
+    status character varying(30) DEFAULT 'NOT_CONFIGURED'::character varying NOT NULL,
+    created_at timestamp with time zone DEFAULT now() NOT NULL,
+    updated_at timestamp with time zone DEFAULT now() NOT NULL,
+    created_by character varying(36),
+    updated_by character varying(36),
+    reply_to character varying(255),
+    imap_security character varying(16),
+    smtp_security character varying(16),
+    connection_status character varying(32),
+    last_inbound_test_at timestamp with time zone,
+    last_outbound_test_at timestamp with time zone,
+    last_sync_status character varying(32),
+    last_sync_error text,
+    imap_uidvalidity bigint,
+    imap_last_seen_uid bigint
+);
+ALTER TABLE public.application_access_tokens ADD CONSTRAINT uq_application_access_tokens_tenant_id_id UNIQUE (tenant_id, id), ADD CONSTRAINT fk_aat_app FOREIGN KEY (tenant_id, application_id) REFERENCES public.person_applications(tenant_id, id);
+CREATE UNIQUE INDEX ix_application_access_tokens_token_hash ON public.application_access_tokens (token_hash);
+ALTER TABLE public.people_document_upload_tokens ADD CONSTRAINT uq_people_document_upload_tokens_token_hash UNIQUE (token_hash), ADD CONSTRAINT fk_pdut_person FOREIGN KEY (tenant_id, person_id) REFERENCES public.people(tenant_id, id);
+ALTER TABLE public.tenant_email_accounts ADD CONSTRAINT uq_tenant_email_accounts_tenant_provider_primary UNIQUE (tenant_id, provider);

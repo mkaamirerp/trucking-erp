@@ -2,6 +2,7 @@
 
 Instruction: `docs/owner_instructions/2026-12-12-email-final-architecture-review-and-implementation-plan.md` (c1ecc1a5).
 Input: `docs/email/TruckERP_Email_Architecture_Complete.md` (commit 4cf197ef, 4,144 lines, blob 76db440f9d0567d3ccd725925ff24b0b2942dfd6, read completely).
+Amended by `docs/email/TECHNICAL_RESPONSE_TR01-TR10.md` (TR-01 to TR-10, see its section 11) and `docs/email/physical_design_v3.sql`; where they differ, those two win.
 Status: **proposal; the final physical design and plan remain subject to independent review and owner approval. Nothing here is built, migrated or deployed.** Written 2026-12-12; updated the same day with owner decisions O-1 to O-7 (`docs/owner_instructions/2026-12-12-email-o1-o7-owner-approvals.md`, architecture document §53). **Revision 3 (2026-12-12) adds the owner's N-4 to N-8 answers (0.5); Revision 2 (2026-12-12)** answers the independent review (`docs/owner_instructions/2026-12-12-email-independent-review-revision-o8.md`): sections A.2–A.8 are rewritten; see 0.3.
 Evidence level: repository read-only plus the 2026-12-12 Demo inventory (zero email rows, em01/em02 not applied, API image has no company-email code). Production and AWS permissions are unverified.
 
