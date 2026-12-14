@@ -18,4 +18,10 @@ Verbatim owner messages in order. See [Platform section C](../platform/MASTER.md
 
 > a very good detail and understanding fro you sde now lets see how you preserver it as is so a baby AI can understand it now lets put them all together go through it find more problem within or near this because there is a billing part on tenant side as well i mean portal we go with stripe
 
-[Consolidated decisions and open questions](../platform/MASTER.md#c1-subscription-and-billing-product-plan) · Documentation only.
+## Final scope and independent review · 2026-12-14
+
+> ok great and check this from deepseek
+
+> ok lets incorporate change company name and merger in todo otherwise we will carry it away create a foundation for small 5-10 trucks then we can ad things lets do a final version then do second phase to make sure all aligned with this chat decision then we ask claude to read it and gives us a plan or bugs or legacy issue dependencies and more then we execute
+
+[Small fleet foundation](../platform/MASTER.md#small-fleet-foundation) · [Deferred company changes](../../TODO.md#deferred-company-changes) · [Independent review brief](../platform/MASTER.md#independent-review-before-execution). Execution awaits review and the owner's decision.

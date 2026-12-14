@@ -15,7 +15,7 @@
 ## Related authority
 
 - [Platform owner identity](./PLATFORM_OWNER_IDENTITY.md) — existing identity model and implementation checkpoints.
-- [Platform MASTER](../platform/MASTER.md#c1-subscription-and-billing-product-plan) owns billing, commercial restrictions and the archive lifecycle. The [tenant experience](../platform/MASTER.md#c3-screens-and-actions) lives in the company's Settings.
+- [Platform MASTER](../platform/MASTER.md#c1-subscription-and-billing-product-plan) owns billing, commercial restrictions and the archive lifecycle. The [tenant experience](../platform/MASTER.md#c3-screens-and-actions) lives in the company's Settings. See the [5–10 truck scope](../platform/MASTER.md#small-fleet-foundation) and [independent review gate](../platform/MASTER.md#independent-review-before-execution) before planning signup changes.
 - [Project TODO](../../TODO.md) — implementation tracking.
 
 This master records the **product behavior we want**. It does not override the current implementation evidence in the identity document.
@@ -24,7 +24,7 @@ This master records the **product behavior we want**. It does not override the c
 
 1. **Platform-only ownership checks.** The intake process asks whether a normalized email already **owns a TruckERP workspace** in the platform control plane. It must not query another tenant's `tenant_users` or business data.
 2. **Employee is not owner.** Someone employed by an existing TruckERP tenant may create their own company. Mere presence in an employee/account directory must not block intake.
-3. **One owner contact identity per normalized email** at platform level. Public intake cannot open a second company for a returning owner. See the separate authenticated Add Workspace path and trial eligibility review in [Platform C1](../platform/MASTER.md#code-findings-and-changes-required).
+3. **One owner contact identity per normalized email** at platform level. Public intake cannot open a second company for a returning owner. See the separate authenticated Add Workspace path and trial eligibility review in [Platform C1](../platform/MASTER.md#code-findings-and-changes-required). Each new request needs an independent eligibility decision. Repair, reactivation and recovery never create an extra trial.
 4. **Public intake disclosure.** Follow the December 14 decision below. Show company name, general status and the correct sign-in action when available. Keep balances, subscription details, billing contact, reason for a hold and payment history private. Do not leak those through anonymous responses.
 5. **Company records, subscriptions, and owner contact records remain distinct.** Owner profile is not a company login or a place for passwords.
 

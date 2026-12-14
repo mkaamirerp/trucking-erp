@@ -4,7 +4,14 @@ Open work only. Finished items are removed (owner 2026-12-10); git history keeps
 
 ## Platform subscriptions and billing
 
-- [ ] [Tenant Settings → Subscription & Billing and Platform Finance](docs/platform/MASTER.md#c1-subscription-and-billing-product-plan) · [Access and seven-year archive](docs/platform/MASTER.md#c4-lifecycle-and-access) · [Six-phase rollout](docs/platform/MASTER.md#c9-rollout-and-rollback) · [Acceptance](docs/platform/MASTER.md#c10-acceptance-and-release) · [Open decisions](docs/platform/MASTER.md#open-work-and-approvals). Stripe selected. Plan only. Start with observation and inventory.
+- [ ] [5–10 truck billing foundation](docs/platform/MASTER.md#small-fleet-foundation) · Tenant Settings, Platform Finance, Stripe and manual payments, read-only access and seven-year retention. [Next step is independent review](docs/platform/MASTER.md#independent-review-before-execution). Reconcile findings with [acceptance](docs/platform/MASTER.md#c10-acceptance-and-release) and obtain the owner's decision before [execution](docs/platform/MASTER.md#c9-rollout-and-rollback).
+
+### Deferred company changes
+
+These are separate future projects. Neither blocks the 5–10 truck billing foundation. Keep issued records immutable and company balances separate in the meantime.
+
+- [ ] **Company name changes** · Distinguish a new operating name from a legal rename of the same corporation. Define evidence, authority, effective date, customer notices and future invoice identity. Preserve the original company ID and historical invoices. Review workspace address changes separately.
+- [ ] **Mergers and acquisitions** · Review surviving entities, authority, employee access, retained records, debt, credits, invoice history, billing contact and consent. Never transfer cards, mandates or tenant data automatically. Evaluate consolidated billing separately.
 
 ## Website security warnings: 17 left, all need major upgrades (owner 2026-12-10)
 
