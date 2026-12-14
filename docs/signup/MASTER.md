@@ -92,6 +92,12 @@ All settings, privileges, data-model changes, and operational actions need separ
 
 ## Work queue / implementation boundaries
 
+- [ ] **Check owner email on the initial signup form** (owner request, 2026-12-14). In `WorkspaceIntakePage.tsx`, check a complete, valid email after 500 ms without typing or immediately when focus leaves Email (including Tab or click into Confirm email), whichever happens first. Handle paste and browser autofill too. Do not wait for confirmation or **Email me the link**.
+  - Reuse `checkWorkspaceIntakeEmail` and the platform owner rules. A matching employee address or outgoing mailbox alone must not block signup.
+  - Cancel the timer on blur, avoid duplicate requests for the same normalized value, clear stale feedback on edits and ignore late responses. Keep the submit-time server check.
+  - Show inline feedback beneath Email with a Sign in action. Block submission while checking or blocked. Keep company details and account status private. Resolve the public enumeration risk before displaying an explicit “already registered” warning to an unverified visitor.
+  - Verify on Demo with an existing owner and a new address. Cover typing, immediate blur, autofill, rapid corrections and a failed check with retry. A lookup alone must never send email or create records.
+
 - [ ] Confirm a secure owner-verification UX for account-specific status and slug display.
 - [ ] Define exact classification of **active**, **suspended**, and **terminated/closed** against existing tenant and subscription states.
 - [ ] Build Platform Admin support-contact settings; replace the email/phone placeholders with configured values.
