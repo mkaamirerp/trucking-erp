@@ -2,6 +2,10 @@
 
 Open work only. Finished items are removed (owner 2026-12-10); git history keeps them.
 
+## Platform subscriptions and billing
+
+- [ ] [Review launch prices and deliver Platform billing](docs/platform/MASTER.md#c1-subscription-and-billing-product-plan) · [Owner decisions and open work](docs/platform/MASTER.md#open-work-and-approvals) · [Acceptance](docs/platform/MASTER.md#c10-acceptance-and-release). Planning only. Coordinate with returning-owner recovery and keep tenant accounting separate.
+
 ## Website security warnings: 17 left, all need major upgrades (owner 2026-12-10)
 
 The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `apps/web`:
