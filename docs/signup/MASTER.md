@@ -9,13 +9,13 @@
 
 
 **Module:** Signup / Workspace Intake  
-**Status:** Product decisions recorded; **owner-status UI and Platform Admin dependencies are future work**, not a shipped feature.  
+**Status** · Returning-owner cards and restricted recovery exist in code. Subscription-aware history access is a target pending implementation and acceptance.
 **Scope:** TruckERP control plane (`trucking_erp`) and public workspace intake. This document does not authorize code, database, or deployment changes.
 
 ## Related authority
 
 - [Platform owner identity](./PLATFORM_OWNER_IDENTITY.md) — existing identity model and implementation checkpoints.
-- [Platform Admin web shell](../platform/PLATFORM_ADMIN_WEB_SHELL.md) — existing internal shell; **not** the completed Platform Admin management/settings experience.
+- [Platform MASTER](../platform/MASTER.md#c1-subscription-and-billing-product-plan) owns billing, commercial restrictions and the archive lifecycle. The [tenant experience](../platform/MASTER.md#c3-screens-and-actions) lives in the company's Settings.
 - [Project TODO](../../TODO.md) — implementation tracking.
 
 This master records the **product behavior we want**. It does not override the current implementation evidence in the identity document.
@@ -24,33 +24,33 @@ This master records the **product behavior we want**. It does not override the c
 
 1. **Platform-only ownership checks.** The intake process asks whether a normalized email already **owns a TruckERP workspace** in the platform control plane. It must not query another tenant's `tenant_users` or business data.
 2. **Employee is not owner.** Someone employed by an existing TruckERP tenant may create their own company. Mere presence in an employee/account directory must not block intake.
-3. **One owner contact identity per normalized email** at platform level. Public intake cannot be used to open a second company when the same owner already has one; additional/sister companies are a separate future administrative workflow.
-4. **No accidental public disclosure.** An anonymous email lookup must not reveal another person's company slug, name, billing details, or account status. Where a scenario needs a specific login URL or status, display it **only after a suitable email/ownership verification step**; exact UI verification mechanism is an implementation decision.
+3. **One owner contact identity per normalized email** at platform level. Public intake cannot open a second company for a returning owner. See the separate authenticated Add Workspace path and trial eligibility review in [Platform C1](../platform/MASTER.md#code-findings-and-changes-required).
+4. **Public intake disclosure.** Follow the December 14 decision below. Show company name, general status and the correct sign-in action when available. Keep balances, subscription details, billing contact, reason for a hold and payment history private. Do not leak those through anonymous responses.
 5. **Company records, subscriptions, and owner contact records remain distinct.** Owner profile is not a company login or a place for passwords.
 
 ## Existing-owner scenarios — owner-locked product decisions
 
-These are three distinct product outcomes. Exact mapping from platform tenant/subscription flags to these product states must be specified and verified before coding; do not assume every inactive flag means the same thing.
+Signup identifies an existing owner and directs them to the right workspace. Use [Platform C4](../platform/MASTER.md#c4-lifecycle-and-access) for commercial access decisions. The December 14 deployed recovery behavior described below predates read-only billing access.
 
 | Scenario | Product meaning | Intended customer response | Future dependency |
 |---|---|---|---|
-| **1. Active** | The email owns an active, usable workspace | Do not create another company through public intake. Provide its company login link: `https://<slug>.truckerp.me/login` once ownership is verified | Platform lookup and safe account-specific UX |
-| **2. Suspended** | Existing company is suspended | Explain suspension and direct owner to **contact TruckERP support**. Show support email and phone when configured; do not treat this as a brand-new signup | Platform Admin support-contact settings and suspension policy |
-| **3. Terminated / account closed** | Company has left TruckERP; workspace no longer active | Say the company account is **closed/terminated** and show a **Reactivate** option. It must not silently create a new company or reactivate data | Platform Admin reactivation policy, permissions, subscription/billing decisions, and backend workflow |
+| **1. Active** | Existing workspace | Direct workspace Sign in, optional verification link | Check permissions after authentication |
+| **2. Suspended** | Determine reason after sign-in | For ordinary nonpayment offer historical reads and Subscription & Billing. For independent holds show permitted recovery or support. | Platform decision and verified support contacts |
+| **3. Terminated / account closed** | Commercial service has ended | Keep workspace sign-in and authorized history during retention. Reactivation is a separate reviewed action. | Platform archive and reactivation policy |
 
 ### Scenario 1 — Active company
 
-After proving ownership of the entered email, show the owned workspace(s) and a direct link:
+Offer the correct sign-in link for each eligible company. Authentication still takes place at the selected workspace.
 
 `https://<slug>.truckerp.me/login`
 
 Suggested copy: **“Your company already has a TruckERP workspace. Sign in to continue.”**
 
-Do **not** create another workspace from the public intake. If more than one existing company is owned, allow selection among verified owned workspace login URLs; the process for adding sister companies is a separate future feature.
+Do not create another workspace through returning-owner recovery. The signed-in additional-company flow is a separate entry point.
 
 ### Scenario 2 — Suspended company
 
-Suggested copy: **“Your company workspace is suspended. Please contact TruckERP support for assistance.”**
+Suggested copy for an authenticated support-only hold is **“Your company workspace is suspended. Please contact TruckERP support for assistance.”** Keep the commercial restriction path separate.
 
 Support details are **placeholders only** until the platform settings exist:
 
@@ -61,9 +61,9 @@ Do not invent an address or phone number, and do not ship fake contact informati
 
 ### Scenario 3 — Terminated / account closed
 
-Suggested copy: **“Your TruckERP company account is closed. Your company data is retained under our seven-year retention policy. You may request reactivation.”**
+Target copy after sign-in is **“Your subscription has ended. You can still view and export your authorized records until [archive end date].”** Use only with a verified date and a working archive. Until then keep the existing recovery guidance.
 
-**Locked retention rule:** Retain the closed company's tenant data for **7 years after the effective closure/termination date**; closing the subscription is **not** permission to immediately delete the tenant database. Operational retention, backups, legal holds, and end-of-period deletion need an approved Platform policy before automation.
+**Locked retention rule.** Preserve sign-in and authorized read-only access for **7 years after effective commercial closure**. The [Platform archive procedure](../platform/MASTER.md#cancellation-archive-and-return) governs export, return, holds, backups and disposal. Signup cancellation revokes an attempt and never starts a company retention period.
 
 Display a **Reactivate** button/option in the future UX. **The action is not wired yet.** It must not silently change status or provision a replacement tenant. The Platform Admin workstream must later decide:
 
@@ -79,7 +79,7 @@ Do not implement a mock success path or claim that reactivation is available unt
 
 Instruction: `docs/owner_instructions/2026-12-14-returning-owner-recovery.md`.
 
-**Built (code, not yet owner-accepted):**
+**Earlier recovery implementation.** The first-page disclosure and direct sign-in behavior below were superseded by the December 14 owner decision further down. The emailed link remains optional.
 - The email is checked when the field is left, before any button. An anonymous visitor learns only `none | returning` (that the email is linked to a company). Never status, company name or billing.
 - A returning email shows "Welcome back to TruckERP" and **Email me a verification link** (`POST /api/v1/public/workspace-intake/recover`). The answer is identical for every email; a link (signed, 30 minutes, no database write) is mailed only to a real owner. Replaces the old dead-end where the screen told people to submit a form it had disabled.
 - The link opens `/returning-owner`, which lists every company the verified owner has, each handled independently: company, workspace, plan, **account status and subscription status shown separately**, and the next step from real data only: Active -> Sign in; Setup incomplete -> Resume setup; Suspended -> Contact support (paying does not lift a hold); Closed -> Request reactivation (emails TruckERP support only; nothing is reactivated, no new workspace, no new trial).
@@ -96,7 +96,7 @@ Instruction: `docs/owner_instructions/2026-12-14-returning-owner-recovery.md`.
 | Closed | from subscription CANCELLED: shown, Request reactivation (support request only) |
 | Trial expired, payment pending/overdue/failed, subscription cancelled-with-time-left/expired, voluntarily paused, administratively disabled, security hold, policy violation, archived, permanently deleted | **Future**: need billing, invoices and Platform Admin lifecycle fields; not shown, not faked |
 
-**Locked rules for reactivation (owner):** never create a duplicate workspace; keep the original company id and workspace address where recoverable; keep records per retention policy; never grant another free trial automatically; keep invoices and payment history; audit every suspension and reactivation; auto-reactivate payment-related suspensions only after payment is confirmed and all other holds are cleared; security and policy suspensions need administrator approval; employee login is independent of company ownership; no company or billing information before ownership is verified. Account status, subscription status, payment status, suspension reason and reactivation eligibility are separate fields (only account and subscription status exist today).
+**Locked rules for reactivation (owner):** never create a duplicate workspace; keep the original company id and workspace address where recoverable; keep records per retention policy; never grant another free trial automatically; keep invoices and payment history; audit every suspension and reactivation; auto-reactivate payment-related suspensions only after payment is confirmed and all other holds are cleared; security and policy suspensions need administrator approval; employee login is independent of company ownership; apply the limited public disclosure in principle 4 and keep financial details private. Account status, subscription status, payment status, suspension reason and reactivation eligibility are separate fields (only account and subscription status exist today).
 
 **Module split:** Signup identifies returning owners and guides recovery; Platform Admin owns lifecycle, suspension reasons and reactivation permission; Subscription & Billing owns trials, payments, balances and renewals.
 
@@ -113,10 +113,10 @@ Instruction: `docs/owner_instructions/2026-12-14-returning-owner-recovery.md`.
 
 Instruction: `docs/owner_instructions/2026-12-14-signup-journey-restricted-signin-cancel-pin.md`.
 
-1. **Principle 4 SUPERSEDED for company name and general status (owner 2026-12-14).** A returning owner's email shows, below the email field, "Welcome back to TruckERP", the registered company name(s) and a general status, with a direct Sign in button per company (multi-company supported); email verification stays an optional recovery path. **Privacy risk (accepted by the owner):** anyone who types a competitor's email learns that it has a TruckERP company, its name, and a coarse standing. Mitigations kept: no financial detail, suspension reason, invoice, subscription or owner information before sign-in; the existing check-email rate limits (40 per 15 min per address, 8 per hour per email); the response carries nothing else. STATUS: NOT BUILT yet (waits on restricted sign-in below). The verification-link screen built earlier stays as the optional path.
-2. **Restricted sign-in: BUILT, enforced by the backend, deployed to Demo 2026-12-14.** One classifier (`app/services/workspace_access.py`) feeds the tenant gate (`app/middleware/tenant_context.py`), `auth.login`, `/auth/me`, `/api/v1/recovery/*` and the first-page company cards. Modes: **full** (ACTIVE) = normal; **setup** (database READY, tenant PENDING*/PROVISIONING) = owner only, only company-profile + Company Email setup paths; **suspended** = owner only, only `/api/v1/recovery/*`, `/me`, `/auth/*`; **closed** (subscription CANCELLED, tenant still ACTIVE) = same, reactivation request only; every other path returns 403 `WORKSPACE_RESTRICTED` with the mode, for GET and POST alike (proved with direct requests to loads, people, trucks, pay-runs, email, tenant-admin). A non-owner cannot sign in to a restricted company. Companies **without a database** (provisioning in progress / failed / abandoned) cannot authenticate, because the owner's credentials live in the company database; they get the support path ("contact support, you do not need to sign up again") and a new signup is NOT started for them; automatic retry is not offered because the owner's password hash is never stored before the code step, so a retry could not seed the owner. Nothing auto-reactivates, duplicates a workspace or starts another trial; expired-trial/payment guidance is the support text on the recovery page until Subscription & Billing exists. Shared contracts touched (reported): tenant gate, `auth.login`, `get_tenant_db` and `open_tenant_session_by_id(allow_restricted=True)` (only the sign-in/session code opts in; OAuth callbacks and workers still refuse non-ACTIVE companies). Tests: `tests/test_restricted_signin.py` (throwaway, real provisioning), `AccountRecovery.test.tsx`.
+1. **Company name and general status (owner 2026-12-14).** A returning owner's email shows, below the email field, "Welcome back to TruckERP", the registered company name(s) and a general status, with a direct Sign in button per company (multi-company supported); email verification stays an optional recovery path. **Privacy risk (accepted by the owner):** anyone who types a competitor's email learns that it has a TruckERP company, its name, and a coarse standing. Mitigations kept: no financial detail, suspension reason, invoice, subscription or owner information before sign-in; the existing check-email rate limits (40 per 15 min per address, 8 per hour per email); the response carries nothing else. Implemented in the returning-owner card. Browser acceptance remains separate. The verification-link screen built earlier stays as the optional path.
+2. **Current restricted sign-in, reported deployed to Demo on December 14.** The classifier, login, middleware and recovery screen distinguish full, setup, suspended and closed access. Setup has profile and email exceptions. Suspended and closed modes are currently owner-only recovery. Without a usable database, route to support and never provision a duplicate. The current implementation does not provide seven-year read-only browsing. See [the integration gaps](../platform/MASTER.md#code-findings-and-changes-required) before modifying these checks. Test the real setup forms, existing sessions, token flows, background workers and cancellation with an ACTIVE tenant. See `tests/test_restricted_signin.py` and `AccountRecovery.test.tsx`.
 3. **Second page email: BUILT and deployed to Demo (2026-12-14).** The two read-only boxes and the second availability request are gone; the address is shown once with "Email link verified". The email still comes from the validated continuation session; the backend still refuses a different email (`public_signup.py` binds it to the signed cookie) and OTP verification is unchanged. 2 new page tests pass.
-4. **Cancellation: BUILT and deployed to Demo 2026-12-14.** Each emailed link carries a random attempt id (`aid`) copied into the continuation cookie and the signup draft. "Cancel signup" (after confirmation) records only a SHA-256 of that id plus an expiry (24 h + 1 h) in the new Platform table `signup_attempt_revocations` (migration `pf03_signup_attempt_revocations`, additive, applied on Demo at API start), deletes the email's pending signup code and clears the cookies. A revoked attempt's emailed link (consume), continuation session, signup start, draft status, OTP verify and resend are all refused; another independent attempt and a fresh signup with the same email are unaffected; no company or owner is touched; expired rows are swept on the next cancel. Links issued before this deploy have no id and cannot be revoked (they expire within 24 h). "Back to home" still does not cancel. Tests: `tests/test_signup_cancel_revocation.py` (throwaway).
+4. **Cancellation: BUILT and deployed to Demo 2026-12-14.** Each emailed link carries a random attempt id (`aid`) copied into the continuation cookie and the signup draft. "Cancel signup" (after confirmation) records only a SHA-256 of that id plus an expiry (24 h + 1 h) in the new Platform table `signup_attempt_revocations` (migration `pf03_signup_attempt_revocations`, additive, applied on Demo at API start), deletes the email's pending signup code and clears the cookies. A revoked attempt's emailed link (consume), continuation session, signup start, draft status, OTP verify and resend are all refused; the independent-link test does not prove pending code isolation. The current cleanup in public_signup.py uses email. Test an already-issued code for B after cancelling A with the same email and check mixed cookies before declaring isolation complete. This is distinct from subscription cancellation. Confirm that no company or owner is touched; expired rows are swept on the next cancel. Links issued before this deploy have no id and cannot be revoked (they expire within 24 h). "Back to home" still does not cancel. Tests: `tests/test_signup_cancel_revocation.py` (throwaway).
 5. **Migration pin pc02 -> em03_email_foundation: DEPLOYED to Demo (API rebuilt, 2026-12-14).** Verified: the running API image holds the new pin; `tenant_demo` untouched (still `em03_email_foundation`); disposable-database tests show new companies reach em03 and the six company-setup tests pass. NOT verified: a real new-company provisioning on Demo (it would create a company and database; needs the owner's approval). Not declared complete.
 
 Verification evidence and open failures are in the root `TODO.md` under Signup.
@@ -145,19 +145,19 @@ All settings, privileges, data-model changes, and operational actions need separ
 
 ## Work queue / implementation boundaries
 
-- [ ] **Check owner email on the initial signup form** (owner request, 2026-12-14). In `WorkspaceIntakePage.tsx`, check a complete, valid email after 500 ms without typing or immediately when focus leaves Email (including Tab or click into Confirm email), whichever happens first. Handle paste and browser autofill too. Do not wait for confirmation or **Email me the link**.
+- [ ] **Browser-accept the implemented owner email check on the initial signup form** (owner request, 2026-12-14). In `WorkspaceIntakePage.tsx`, check a complete, valid email after 500 ms without typing or immediately when focus leaves Email (including Tab or click into Confirm email), whichever happens first. Handle paste and browser autofill too. Do not wait for confirmation or **Email me the link**.
   - Reuse `checkWorkspaceIntakeEmail` and the platform owner rules. A matching employee address or outgoing mailbox alone must not block signup.
   - Cancel the timer on blur, avoid duplicate requests for the same normalized value, clear stale feedback on edits and ignore late responses. Keep the submit-time server check.
-  - Show inline feedback beneath Email with a Sign in action. Block submission while checking or blocked. Keep company details and account status private. Resolve the public enumeration risk before displaying an explicit “already registered” warning to an unverified visitor.
+  - Test the approved company name, coarse status and Sign in action. Block submission during the check and for returning owners. Keep balances, plans, reasons and owner data private.
   - Verify on Demo with an existing owner and a new address. Cover typing, immediate blur, autofill, rapid corrections and a failed check with retry. A lookup alone must never send email or create records.
 
-- [ ] Confirm a secure owner-verification UX for account-specific status and slug display.
-- [ ] Define exact classification of **active**, **suspended**, and **terminated/closed** against existing tenant and subscription states.
+- [ ] Confirm that direct sign-in and optional verified recovery agree, without exposing billing data to anonymous visitors.
+- [ ] Integrate the [Platform access decision](../platform/MASTER.md#c4-lifecycle-and-access) into owner selection, authenticated recovery and resume setup.
 - [ ] Build Platform Admin support-contact settings; replace the email/phone placeholders with configured values.
-- [ ] Implement active-owner login-link response.
-- [ ] Implement suspended-owner support response.
+- [ ] Browser-accept direct active-owner sign-in for single and multiple workspaces.
+- [ ] Test separate nonpayment, support-only hold and restricted archive journeys.
 - [ ] Design and approve the reactivation process, then wire the Reactivate action.
-- [ ] Define operational retention handling for the **seven-year** closed-company rule.
-- [ ] Verify platform-only isolation, email reuse by employees, lack of public enumeration, and lifecycle behavior.
+- [ ] Verify return to the same workspace and the [archive boundary](../platform/MASTER.md#cancellation-archive-and-return) with controlled fixtures.
+- [ ] Verify tenant isolation, employee email reuse, the public disclosure limit and independent lifecycle decisions for multiple companies.
 
 **STOP:** This is a product/master documentation checkpoint. **No UI, API, migration, data reset, SSM, environment, Docker, or authentication changes are authorized by this document.**

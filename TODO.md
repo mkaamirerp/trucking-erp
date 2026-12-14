@@ -4,7 +4,7 @@ Open work only. Finished items are removed (owner 2026-12-10); git history keeps
 
 ## Platform subscriptions and billing
 
-- [ ] [Review launch prices and deliver Platform billing](docs/platform/MASTER.md#c1-subscription-and-billing-product-plan) · [Owner decisions and open work](docs/platform/MASTER.md#open-work-and-approvals) · [Acceptance](docs/platform/MASTER.md#c10-acceptance-and-release). Planning only. Coordinate with returning-owner recovery and keep tenant accounting separate.
+- [ ] [Tenant Settings → Subscription & Billing and Platform Finance](docs/platform/MASTER.md#c1-subscription-and-billing-product-plan) · [Access and seven-year archive](docs/platform/MASTER.md#c4-lifecycle-and-access) · [Six-phase rollout](docs/platform/MASTER.md#c9-rollout-and-rollback) · [Acceptance](docs/platform/MASTER.md#c10-acceptance-and-release) · [Open decisions](docs/platform/MASTER.md#open-work-and-approvals). Stripe selected. Plan only. Start with observation and inventory.
 
 ## Website security warnings: 17 left, all need major upgrades (owner 2026-12-10)
 
@@ -140,14 +140,14 @@ Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboa
 
 ## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, mostly built; open items below)
 
-- [x] [Check owner email while typing or on field exit during initial signup](docs/signup/MASTER.md#returning-owner-recovery-owner-2026-12-14--recovery-slice-built-billing-states-future) (2026-12-14): built (existence only; not deployed; owner acceptance pending).
+- [x] [Check owner email while typing or on field exit during initial signup](docs/signup/MASTER.md#returning-owner-recovery-owner-2026-12-14--recovery-slice-built-billing-states-future) (2026-12-14): built (returning-owner company cards and direct sign-in reported deployed to Demo, browser acceptance pending).
 - [x] **DEPLOYED to Demo 2026-12-14 (API rebuild; tenant_demo untouched); real Demo new-company provisioning still to verify with owner approval:** move `tenant_alembic_target_rev` from `pc02_pay_charges` to the Tenant head so NEW signups get `company_profile.operating_name` and the email tables; today company setup 500s for a new signup (docs/signup/MASTER.md, found 2026-12-14).
-- [x] **DONE and deployed to Demo 2026-12-14; owner browser acceptance pending.** Signup: returning-owner first-page Sign in buttons (company name + general status, multi-company) + backend-enforced restricted sign-in (suspended / incomplete / closed) — design in terminal report 2026-12-14, awaiting owner answers (docs/signup/MASTER.md).
-- [x] **DONE and deployed to Demo 2026-12-14 (pf03 applied):** Signup: real cancellation revokes that attempt's emailed link, session, draft and pending code via `signup_attempt_revocations`; other attempts unaffected.
+- [x] **DONE and deployed to Demo 2026-12-14; owner browser acceptance pending.** Signup: returning-owner first-page Sign in buttons (company name + general status, multi-company) + backend-enforced restricted sign-in (suspended / incomplete / closed) (docs/signup/MASTER.md).
+- [ ] Signup cancellation · Attempt-link revocation reported deployed on Demo (pf03). Verify and fix pending OTP isolation across simultaneous attempts for the same address. See [Signup MASTER](docs/signup/MASTER.md). This is independent of subscription cancellation.
 - [ ] Signup: ONE real browser signup on Demo by the owner (Demo is prepared: pin em03, Platform pf03, API healthy); then verify database, revision, `operating_name`, email tables, company setup, dashboard. Full-journey Demo test list (new owner, active/incomplete/suspended/closed/multi-company, cancel before/after OTP, reopen cancelled link, fresh signup, company setup, optional Company Email, Dashboard) needs owner approval to create Demo data.
 - [ ] Remaining failures (cause identified, NOT fixed, owner decides): `test_migration_boundary_db.py` (5) and `test_first_signup_end_to_end.py` (stale expected-table lists, unclassified tables in app/db/table_ownership.py).
 - [ ] (SignupPage.errors tests FIXED 2026-12-14: test helper did not fill the required owner address.) Still open: classify `/api/v1/email/*` routes in the authz inventory.
-- [ ] Returning-owner recovery, future states (trial expired, payment overdue/failed, suspension reason and balance, security hold, reactivation approval, real audit record, single-use link) need Subscription & Billing and Platform Admin lifecycle work (docs/signup/MASTER.md, 2026-12-14).
+- [ ] Connect returning-owner recovery to [Platform access rules](docs/platform/MASTER.md#c4-lifecycle-and-access). Signup owns the optional recovery link and audit follow-up in [Signup MASTER](docs/signup/MASTER.md).
 
 **SIGNUP SCOPE CLOSED by owner, 2026-11-12.** Final shape: intake (name, email, phone, company name) → emailed link → signup page (slug, owner address required, terms) → OTP + password = commit → company setup (optional, prefilled from owner address, Skip allowed). No more signup changes unless the owner reopens it. Still open and tracked elsewhere: Turnstile (item 5 below), owner phone E.164 check in People (Phone section), drop old signup tables (item 6 follow-up), company profile move (identity step 7). On-screen check list: `docs/reports/ec2/2026-11-13-signup-screen-checklist.md`.
 
@@ -267,10 +267,10 @@ Docs for Fleet are only a scaffold (`docs/assets_fleet/README.md`); code exists 
 
 **Canonical module master:** [docs/signup/MASTER.md](docs/signup/MASTER.md). Existing identity model: [docs/signup/PLATFORM_OWNER_IDENTITY.md](docs/signup/PLATFORM_OWNER_IDENTITY.md).
 
-- [ ] **Active owner:** After appropriate ownership verification, show the existing company login link `https://<slug>.truckerp.me/login`; do not open another company from public intake.
-- [ ] **Suspended company:** Show contact-support message; support **email and phone are unconfigured placeholders** until future Platform Admin settings exist.
-- [ ] **Terminated / closed company:** Retain company tenant data **7 years after closure**. Show a **Reactivate** option, but **no reactivation action** until Platform Admin policy, approvals, billing, and recovery handling are decided and implemented.
-- [ ] **Safety:** Intake checks platform ownership only, never employee identities in other tenants; never leak account-specific details via anonymous email lookup.
+- [ ] **Active owner** · Browser-accept direct company sign-in and multi-company selection. No duplicate company through public intake.
+- [ ] **Suspended company** · Distinguish payment restrictions from security holds and provide verified support contacts. See [Platform access](docs/platform/MASTER.md#c4-lifecycle-and-access).
+- [ ] **Commercial closure** · Verify same-workspace sign-in, seven-year historical access, reactivation and disposal against [the Platform archive procedure](docs/platform/MASTER.md#cancellation-archive-and-return).
+- [ ] **Safety** · Intake checks ownership only. Keep anonymous responses within the [approved disclosure](docs/signup/MASTER.md#locked-principles).
 - [ ] **Platform Admin dependency:** Build support contact settings, company status management, reactivation review/audit, and data-retention policy handling as separately approved work.
 
 **Do not implement, migrate, delete, deploy, or change Signup/Auth in this documentation checkpoint.**
