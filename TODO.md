@@ -153,6 +153,8 @@ Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboa
 ## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, mostly built; open items below)
 
 - [x] [Check owner email while typing or on field exit during initial signup](docs/signup/MASTER.md#returning-owner-recovery-owner-2026-12-14--recovery-slice-built-billing-states-future) (2026-12-14): built (existence only; not deployed; owner acceptance pending).
+- [ ] **BLOCKER (owner decision):** move `tenant_alembic_target_rev` from `pc02_pay_charges` to the Tenant head so NEW signups get `company_profile.operating_name` and the email tables; today company setup 500s for a new signup (docs/signup/MASTER.md, found 2026-12-14).
+- [ ] Signup: fix 4 failing tests in `SignupPage.errors.test.tsx`; classify `/api/v1/email/*` routes in the authz inventory.
 - [ ] Returning-owner recovery, future states (trial expired, payment overdue/failed, suspension reason and balance, security hold, reactivation approval, real audit record, single-use link) need Subscription & Billing and Platform Admin lifecycle work (docs/signup/MASTER.md, 2026-12-14).
 
 **SIGNUP SCOPE CLOSED by owner, 2026-11-12.** Final shape: intake (name, email, phone, company name) → emailed link → signup page (slug, owner address required, terms) → OTP + password = commit → company setup (optional, prefilled from owner address, Skip allowed). No more signup changes unless the owner reopens it. Still open and tracked elsewhere: Turnstile (item 5 below), owner phone E.164 check in People (Phone section), drop old signup tables (item 6 follow-up), company profile move (identity step 7). On-screen check list: `docs/reports/ec2/2026-11-13-signup-screen-checklist.md`.

@@ -3,9 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ check: "none" as "none" | "returning", checks: [] as string[], recovered: [] as string[], companies: null as any, reactivated: [] as number[], submitted: 0 }));
+const fake = vi.hoisted(() => ({ check: "none" as "none" | "returning", checks: [] as string[], recovered: [] as string[], companies: null as any, reactivated: [] as number[], submitted: 0, gate: null as Promise<void> | null }));
 vi.mock("../api", () => ({
-  checkWorkspaceIntakeEmail: async (e: string) => { fake.checks.push(e); return { outcome: fake.check, normalized_email: e }; },
+  checkWorkspaceIntakeEmail: async (e: string) => { fake.checks.push(e); if (fake.gate) await fake.gate; return { outcome: fake.check, normalized_email: e }; },
   requestWorkspaceRecovery: async (e: string) => { fake.recovered.push(e); return { ok: true, message: "sent" }; },
   submitWorkspaceIntake: async () => { fake.submitted++; },
   loadRecoveredCompanies: async () => { if (!fake.companies) throw new Error(JSON.stringify({ detail: "Invalid or expired link. Request a new verification link." })); return fake.companies; },
@@ -17,7 +17,7 @@ import ReturningOwnerPage from "./ReturningOwnerPage";
 
 let root: Root; let host: HTMLDivElement;
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-beforeEach(() => { fake.check = "none"; fake.checks = []; fake.recovered = []; fake.companies = null; fake.reactivated = []; fake.submitted = 0; host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
+beforeEach(() => { fake.check = "none"; fake.checks = []; fake.recovered = []; fake.companies = null; fake.reactivated = []; fake.submitted = 0; fake.gate = null; host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const render = async (ui: React.ReactElement, url = "/") => { await act(async () => { root.render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>); }); await flush(); };
@@ -27,18 +27,67 @@ const click = async (el: Element | null) => { expect(el).not.toBeNull(); await a
 const emailInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="email"]')!;
 const withPackage = "/workspace-intake?package=FREE_TRIAL";
 
+const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const submitBtn = () => host.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
 describe("Signup first page: email checked before any button", () => {
-  it("checks the email when the field is left, and a new email shows nothing extra", async () => {
+  it("checks a valid email 500 ms after typing stops (not before), once", async () => {
     await render(<WorkspaceIntakePage />, withPackage);
-    await setValue(emailInput(), "new.owner@example.com"); await blur(emailInput());
-    expect(fake.checks).toEqual(["new.owner@example.com"]);
+    await setValue(emailInput(), "new.owner@example.com");
+    await wait(200); expect(fake.checks).toEqual([]);
+    await wait(400); expect(fake.checks).toEqual(["new.owner@example.com"]);
     expect(host.querySelector("[data-testid=returning-owner-notice]")).toBeNull();
-    expect(fake.submitted).toBe(0);
+    await wait(700); expect(fake.checks.length).toBe(1);
   });
-  it("does not call the server for something that is not an email address", async () => {
+  it("typing again restarts the 500 ms wait", async () => {
     await render(<WorkspaceIntakePage />, withPackage);
-    await setValue(emailInput(), "not-an-email"); await blur(emailInput());
+    await setValue(emailInput(), "a@example.com"); await wait(300);
+    await setValue(emailInput(), "ab@example.com"); await wait(300);
     expect(fake.checks).toEqual([]);
+    await wait(300); expect(fake.checks).toEqual(["ab@example.com"]);
+  });
+  it("field exit checks immediately, and the timer then does not repeat it", async () => {
+    await render(<WorkspaceIntakePage />, withPackage);
+    await setValue(emailInput(), "exit@example.com"); await blur(emailInput());
+    expect(fake.checks).toEqual(["exit@example.com"]);
+    await wait(700); expect(fake.checks.length).toBe(1);
+  });
+  it("supports autofill: a value set in the box without typing is read on field exit", async () => {
+    await render(<WorkspaceIntakePage />, withPackage);
+    emailInput().value = "autofill@example.com";                       // browser fills the DOM value, React state not yet updated
+    await blur(emailInput());
+    expect(fake.checks).toEqual(["autofill@example.com"]);
+  });
+  it("does not ask for something that is not an email address, and never twice for the same address", async () => {
+    await render(<WorkspaceIntakePage />, withPackage);
+    await setValue(emailInput(), "not-an-email"); await blur(emailInput()); await wait(600);
+    expect(fake.checks).toEqual([]);
+    await setValue(emailInput(), "dup@example.com"); await blur(emailInput()); await blur(emailInput()); await wait(600);
+    await setValue(emailInput(), "Dup@Example.com "); await blur(emailInput()); await wait(600);
+    expect(fake.checks).toEqual(["dup@example.com"]);
+  });
+  it("ignores a stale answer when the email changed while the check was running", async () => {
+    let release!: () => void;
+    fake.gate = new Promise<void>((r) => { release = r; });
+    fake.check = "returning";
+    await render(<WorkspaceIntakePage />, withPackage);
+    await setValue(emailInput(), "first@example.com"); await blur(emailInput());       // request 1 stays open
+    fake.gate = null; fake.check = "none";
+    await setValue(emailInput(), "second@example.com"); await blur(emailInput());      // request 2 answers at once: none
+    await act(async () => { release(); }); await flush();
+    expect(fake.checks).toEqual(["first@example.com", "second@example.com"]);
+    expect(host.querySelector("[data-testid=returning-owner-notice]")).toBeNull();      // the old 'returning' answer did not leak onto the new address
+  });
+  it("disables Submit while the check is pending or running, and enables it after a clean answer", async () => {
+    let release!: () => void;
+    fake.gate = new Promise<void>((r) => { release = r; });
+    await render(<WorkspaceIntakePage />, withPackage);
+    await setValue(emailInput(), "wait@example.com");
+    expect(submitBtn().disabled).toBe(true); expect(submitBtn().textContent).toContain("Checking email");   // pending (timer not fired yet)
+    await blur(emailInput());
+    expect(submitBtn().disabled).toBe(true);                                                              // request running
+    await act(async () => { release(); }); await flush();
+    expect(submitBtn().disabled).toBe(false);
   });
   it("a returning email shows Welcome back with a working verification button, and never any company or status", async () => {
     fake.check = "returning";
@@ -49,10 +98,11 @@ describe("Signup first page: email checked before any button", () => {
     expect(notice.textContent).toContain("Verify your email");
     expect(notice.textContent!.toLowerCase()).not.toMatch(/suspended|closed|trial|payment|balance/);
     const btn = [...notice.querySelectorAll("button")].find((b) => b.textContent === "Email me a verification link")!;
-    expect((btn as HTMLButtonElement).disabled).toBe(false);          // the action the old screen told people to take but blocked
+    expect((btn as HTMLButtonElement).disabled).toBe(false);
     await click(btn);
     expect(fake.recovered).toEqual(["owner@example.com"]);
     expect(host.querySelector("[data-testid=recovery-sent]")!.textContent).toContain("we sent a verification link");
+    expect(submitBtn().disabled).toBe(true);                                                              // normal signup stays blocked for a returning owner
   });
 });
 

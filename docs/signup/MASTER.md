@@ -100,6 +100,15 @@ Instruction: `docs/owner_instructions/2026-12-14-returning-owner-recovery.md`.
 
 **Module split:** Signup identifies returning owners and guides recovery; Platform Admin owns lifecycle, suspension reasons and reactivation permission; Subscription & Billing owns trials, payments, balances and renewals.
 
+### Remaining signup work (recorded 2026-12-14)
+
+- **BLOCKER found, NOT fixed (owner decision): new companies are provisioned at the wrong schema version.** `settings.tenant_alembic_target_rev` (`app/core/config.py:69`) is still `pc02_pay_charges`; the Tenant head is `em03_email_foundation`. A real signup therefore creates a company database without `company_profile.operating_name` (co01) and without the email tables (em01-em03). Company setup reads `operating_name`, so `GET/POST /api/v1/public/company-setup` fails with 500 for every NEW signup (6 tests in `tests/test_signup_draft_until_otp.py` fail for this reason, throwaway run). Existing `tenant_demo` is at em03 and is not affected. Fix is one pin change (and `tests/test_tenant_single_line_migration_graph.py` already enforces pin == head); needs the owner's go because it changes what every new company receives.
+- Billing-dependent returning-owner states (trial expired, payment overdue/failed, suspension reason, balance, security hold, reactivation approval) wait for Subscription & Billing and Platform Admin lifecycle.
+- Real audit record for recovery events (today: log lines with a hashed email; the old `platform_audit_log` has no model).
+- Single-use recovery link (needs stored state; signup stores nothing before OTP by design).
+- Pre-existing failing page tests: 4 in `apps/web/src/pages/SignupPage.errors.test.tsx` (fail without the recovery change too).
+- Authz inventory: every `/api/v1/email/*` route (including `/email/routing-test`) is unclassified in `tests/test_authz_route_coverage_guard.py` and `test_authz_route_inventory.py`; the three signup recovery routes are classified.
+
 ## Platform Admin dependencies — future work
 
 TruckERP does **not yet have the completed administrative settings and reactivation management screen** required for these scenarios. An internal Platform Admin shell/API-key UI exists, but that is **not** the same as a finished management workflow.

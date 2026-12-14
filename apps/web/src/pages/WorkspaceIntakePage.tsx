@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { checkWorkspaceIntakeEmail, requestWorkspaceRecovery, submitWorkspaceIntake, type WorkspaceIntakeEmailCheck } from "../api";
 
@@ -52,17 +52,54 @@ function WorkspaceIntakePage() {
     }
   }, [initialFromQuery, nav]);
 
+  // Owner email check (2026-12-14): 500 ms after typing stops OR on field exit, whichever comes first. One request per distinct address
+  // (typing, blur and autofill all land here), answers for an address that is no longer in the box are ignored, and Submit waits.
+  const emailRef = useRef("");
+  const seqRef = useRef(0);
+  const askedRef = useRef<string | null>(null);        // the address already checked or being checked
+  const timerRef = useRef<number | null>(null);
+  const prevNormRef = useRef("");
+  const normOf = (v: string) => v.trim().toLowerCase();
+  const validEmail = (v: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+
+  const runCheck = useCallback(async (norm: string) => {
+    if (!validEmail(norm) || askedRef.current === norm) return;      // not an address yet, or already asked: no duplicate request
+    askedRef.current = norm;
+    const seq = ++seqRef.current;
+    setCheckingEmail(true);
+    try {
+      const res = await checkWorkspaceIntakeEmail(norm);
+      if (seq === seqRef.current && emailRef.current === norm) setOwnerCheck(res);   // stale answer (address changed meanwhile): dropped
+    } catch {
+      if (seq === seqRef.current) askedRef.current = null;           // allow a retry; the submit path checks again
+    } finally {
+      if (seq === seqRef.current) setCheckingEmail(false);
+    }
+  }, []);
+
   useEffect(() => {
+    const norm = normOf(email);
+    emailRef.current = norm;
+    if (norm === prevNormRef.current) return;                         // same address (e.g. only capitals or spaces changed): keep the answer
+    prevNormRef.current = norm;
     setOwnerCheck(null);
     setRecoverState("idle");
-  }, [email]);
+    if (timerRef.current != null) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+    if (askedRef.current !== norm) { askedRef.current = null; seqRef.current++; }   // a different address: any request in flight is now stale
+    if (!validEmail(norm)) { setCheckingEmail(false); return; }
+    if (askedRef.current === norm) return;
+    setCheckingEmail(true);                                           // Submit stays off while the check is pending
+    timerRef.current = window.setTimeout(() => { timerRef.current = null; void runCheck(norm); }, 500);
+    return () => { if (timerRef.current != null) { window.clearTimeout(timerRef.current); timerRef.current = null; } };
+  }, [email, runCheck]);
 
-  /** Owner email gate on field exit (2026-12-14): before any button, learn only whether this email is already linked to a company. */
-  async function checkEmailOnExit() {
-    const norm = email.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(norm)) return;
-    setCheckingEmail(true);
-    try { setOwnerCheck(await checkWorkspaceIntakeEmail(norm)); } catch { /* the submit path checks again */ } finally { setCheckingEmail(false); }
+  /** Field exit: check now (do not wait for the 500 ms). Reads the box itself, so browser autofill that has not reached React state yet is still caught. */
+  function checkEmailOnExit(el: HTMLInputElement) {
+    if (el.value !== email) setEmail(el.value);
+    const norm = normOf(el.value);
+    emailRef.current = norm;
+    if (timerRef.current != null) { window.clearTimeout(timerRef.current); timerRef.current = null; }
+    void runCheck(norm);
   }
 
   async function onEmailMeVerificationLink() {
@@ -271,7 +308,8 @@ function WorkspaceIntakePage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
-                onBlur={() => void checkEmailOnExit()}
+                onBlur={(e) => checkEmailOnExit(e.currentTarget)}
+                onInput={(e) => setEmail((e.target as HTMLInputElement).value)}
                 aria-describedby={intakeBlocked ? "workspace-owner-notice" : undefined}
               />
               {checkingEmail ? <p className="mt-1 text-xs text-slate-500">Checking…</p> : null}
@@ -336,10 +374,10 @@ function WorkspaceIntakePage() {
 
             <button
               type="submit"
-              disabled={busy || intakeBlocked}
+              disabled={busy || intakeBlocked || checkingEmail}
               className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
             >
-              {busy ? "Sending…" : intakeBlocked ? "Verify your email above to continue" : "Email me the link"}
+              {busy ? "Sending…" : checkingEmail ? "Checking email…" : intakeBlocked ? "Verify your email above to continue" : "Email me the link"}
             </button>
           </form>
         )}
