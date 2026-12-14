@@ -137,7 +137,11 @@ Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboa
 ## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, mostly built; open items below)
 
 - [x] [Check owner email while typing or on field exit during initial signup](docs/signup/MASTER.md#returning-owner-recovery-owner-2026-12-14--recovery-slice-built-billing-states-future) (2026-12-14): built (existence only; not deployed; owner acceptance pending).
-- [ ] **PREPARED 2026-12-14, NOT deployed (needs owner go; existing tenant databases untouched):** move `tenant_alembic_target_rev` from `pc02_pay_charges` to the Tenant head so NEW signups get `company_profile.operating_name` and the email tables; today company setup 500s for a new signup (docs/signup/MASTER.md, found 2026-12-14).
+- [x] **DEPLOYED to Demo 2026-12-14 (API rebuild; tenant_demo untouched); real Demo new-company provisioning still to verify with owner approval:** move `tenant_alembic_target_rev` from `pc02_pay_charges` to the Tenant head so NEW signups get `company_profile.operating_name` and the email tables; today company setup 500s for a new signup (docs/signup/MASTER.md, found 2026-12-14).
+- [ ] Signup: returning-owner first-page Sign in buttons (company name + general status, multi-company) + backend-enforced restricted sign-in (suspended / incomplete / closed) — design in terminal report 2026-12-14, awaiting owner answers (docs/signup/MASTER.md).
+- [ ] Signup: real cancellation (revoke emailed intake link, new attempt unaffected) needs a Platform revocation table: design awaiting owner approval.
+- [ ] Signup: full-journey Demo test list (new owner, active/incomplete/suspended/closed/multi-company, cancel before/after OTP, reopen cancelled link, fresh signup, company setup, optional Company Email, Dashboard) needs owner approval to create Demo data.
+- [ ] Remaining failures reported separately: `test_migration_boundary_db.py` (5) and `test_first_signup_end_to_end.py` (stale expected-table lists, unclassified tables in app/db/table_ownership.py).
 - [ ] Signup: fix 4 failing tests in `SignupPage.errors.test.tsx`; classify `/api/v1/email/*` routes in the authz inventory.
 - [ ] Returning-owner recovery, future states (trial expired, payment overdue/failed, suspension reason and balance, security hold, reactivation approval, real audit record, single-use link) need Subscription & Billing and Platform Admin lifecycle work (docs/signup/MASTER.md, 2026-12-14).
 
