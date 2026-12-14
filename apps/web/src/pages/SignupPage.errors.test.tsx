@@ -116,6 +116,9 @@ describe("SignupPage errors and cancel", () => {
     await render();
     expect(buttons("Cancel signup").length).toBe(1);
     await act(async () => { buttons("Cancel signup")[0].click(); });
+    expect(document.querySelector('[data-testid="cancel-confirm"]')!.textContent).toContain("will be discarded");
+    expect(api.cancelSignup).not.toHaveBeenCalled();                      // nothing happens until the owner confirms
+    await act(async () => { buttons("Discard signup")[0].click(); });
     await wait(50);
     expect(api.cancelSignup).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).toContain("Signup cancelled. You can start again any time.");
@@ -127,6 +130,7 @@ describe("SignupPage errors and cancel", () => {
     api.cancelSignup.mockRejectedValue(new Error("Cancel failed: server down"));
     await render();
     await act(async () => { buttons("Cancel signup")[0].click(); });
+    await act(async () => { buttons("Discard signup")[0].click(); });
     await wait(50);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("Cancel failed: server down");
     expect(buttons("Cancel signup").length).toBe(1);
@@ -168,5 +172,25 @@ describe("SignupPage errors and cancel", () => {
     await wait(50);
     expect(document.querySelector('[role="alert"]')?.textContent).toContain("Your signup session expired. Please start again.");
     expect(buttons("Send OTP").length).toBe(1); // back on the signup form
+  });
+
+  it("keeping the signup in the confirmation does not cancel anything", async () => {
+    api.getSignupDraft.mockResolvedValue({ active: true, email: "ann@example.com", workspace_slug: "ann-freight" });
+    await render();
+    await act(async () => { buttons("Cancel signup")[0].click(); });
+    await act(async () => { buttons("Keep signing up")[0].click(); });
+    expect(api.cancelSignup).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-testid="cancel-confirm"]')).toBeNull();
+  });
+
+  it("second page: the verified email is shown once as text, with no email boxes and no availability request", async () => {
+    await render();
+    expect(document.querySelectorAll('input[type="email"]').length).toBe(0);
+    const v = document.querySelector('[data-testid="verified-email"]')!;
+    expect(v.textContent).toContain("ann@example.com");
+    expect(v.textContent).toContain("Email link verified");
+    expect(document.body.textContent).not.toContain("Confirm email");
+    await wait(700);
+    expect(api.checkSignupEmailAvailability).not.toHaveBeenCalled();
   });
 });

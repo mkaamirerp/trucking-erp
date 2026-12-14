@@ -141,6 +141,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   const [intakeGateReady, setIntakeGateReady] = useState(!publicWorkspaceEntry);
   const [intakeGateBlocked, setIntakeGateBlocked] = useState(false);
   const [intakeEmailLocked, setIntakeEmailLocked] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [selectedPackageCode, setSelectedPackageCode] = useState<string | null>(null);
 
   // Step 1 (basic)
@@ -539,7 +540,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       setEmailAvailState({ status: "idle" });
       return;
     }
-    if (isAuthenticated) {
+    if (isAuthenticated || (publicWorkspaceEntry && intakeEmailLocked)) {
+      // Signed-in, or the address came from the validated emailed-link session: it was already checked on the first page and the backend
+      // re-checks it (matching the link and uniqueness) when signup starts. No second availability request (owner 2026-12-14).
       setEmailAvailState({ status: "ok" });
       return;
     }
@@ -570,7 +573,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
       }
     }, 450);
     return () => clearTimeout(t);
-  }, [email, step, isAuthenticated]);
+  }, [email, step, isAuthenticated, publicWorkspaceEntry, intakeEmailLocked]);
 
   const ownerPostal = postalRule(ownerAddr.country);
 
@@ -1000,6 +1003,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
   }
 
   async function onCancelSignup() {
+    setConfirmCancel(false);
     resetMessages();
     try {
       await cancelSignup();
@@ -1211,6 +1215,17 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               ) : null}
             </div>
 
+            {publicWorkspaceEntry && intakeEmailLocked ? (
+              <div data-testid="verified-email">
+                <p className="block text-sm text-slate-400 mb-1">Email</p>
+                <p className="text-sm text-slate-100 break-all">{email}</p>
+                <p className="mt-1 flex items-center gap-1.5 text-xs text-emerald-400" role="status">
+                  <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M4 10.5l4 4 8-9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                  Email link verified
+                </p>
+              </div>
+            ) : (
+              <>
             <div>
               <label className="block text-sm text-slate-400 mb-1">Email</label>
               <input
@@ -1296,6 +1311,8 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
                 </p>
               ) : null}
             </div>
+              </>
+            )}
               </section>
               <section aria-labelledby="owner-heading" className="space-y-3">
                 <h2 id="owner-heading" className="text-sm font-semibold text-slate-200">Owner</h2>
@@ -1520,9 +1537,9 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
               <button
                 type="button"
                 className="flex-1 rounded-lg border border-slate-800 bg-slate-950/40 py-2 font-semibold text-slate-200 hover:bg-slate-900"
-                onClick={onCancelSignup}
+                onClick={() => setConfirmCancel(true)}
               >
-                Cancel
+                Cancel signup
               </button>
             </div>
 
@@ -1707,13 +1724,27 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
             <button
               type="button"
               className="w-full rounded-lg border border-rose-500/40 bg-rose-500/10 py-2 font-semibold text-rose-200 hover:bg-rose-500/20"
-              onClick={onCancelSignup}
+              onClick={() => setConfirmCancel(true)}
             >
               Cancel signup
             </button>
           </form>
         )}
       </div>
+      {confirmCancel ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4" role="dialog" aria-modal="true" aria-labelledby="cancel-signup-title" data-testid="cancel-confirm">
+          <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-3">
+            <h2 id="cancel-signup-title" className="text-lg font-semibold">Cancel this signup?</h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              This signup attempt will be discarded: your entries and any pending verification code are cleared. No company or account is deleted. You can start again at any time, even with the same email.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" autoFocus className="flex-1 rounded-lg border border-slate-700 py-2 text-sm font-semibold hover:bg-slate-800" onClick={() => setConfirmCancel(false)}>Keep signing up</button>
+              <button type="button" className="flex-1 rounded-lg bg-rose-600 py-2 text-sm font-semibold text-white hover:bg-rose-500" onClick={() => void onCancelSignup()}>Discard signup</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
