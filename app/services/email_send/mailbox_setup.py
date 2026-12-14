@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .oauth_transport import OAuthSession, make_session
 from .transport import PreSendError, SmtpSession, SmtpSettings
 
 _ADDRESS = re.compile(r"^[^@\s]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})$")
@@ -99,8 +100,9 @@ async def create_mailbox(db: AsyncSession, tenant_id: int, address: str, display
     return int(mid)
 
 
-async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, user_id: int, *, store, host: str, port: int, security: str,
-                           username: str, password: str, sender_address: str, max_per_minute: int = 30, max_per_day: int = 1000, max_concurrent: int = 2) -> int:
+async def _new_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, user_id: int, *, store, kind: str, secret: dict, transport: str, auth: str,
+                         host: str | None, port: int | None, security: str | None, username: str, sender_address: str,
+                         max_per_minute: int, max_per_day: int, max_concurrent: int) -> int:
     """New credential generation + new draft config, pointed at by the connection as candidate. Never touches the active config."""
     conn = (await db.execute(text("SELECT id FROM public.mailbox_connections WHERE tenant_id=:t AND mailbox_id=:m AND direction='out' AND retired_at IS NULL"),
                              {"t": tenant_id, "m": mailbox_id})).scalar_one()
@@ -108,17 +110,50 @@ async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, us
     await db.execute(text("""UPDATE public.mailbox_connections SET candidate_config_id=NULL WHERE tenant_id=:t AND id=:c AND candidate_config_id IS NOT NULL"""), {"t": tenant_id, "c": conn})
     await db.execute(text("""UPDATE public.mailbox_connection_configs SET state='discarded', retired_at=now() WHERE tenant_id=:t AND connection_id=:c AND state IN ('draft','testing','verified','failed')"""), {"t": tenant_id, "c": conn})
     name = store.new_name(tenant_id, mailbox_id)
-    version = store.put(name, {"password": password})
+    version = store.put(name, secret)
     gid = (await db.execute(text("""INSERT INTO public.mailbox_credential_generations (tenant_id, mailbox_id, kind, ssm_name, ssm_version, created_by_user_id)
-        VALUES (:t,:m,'password',:n,:v,:u) RETURNING id"""), {"t": tenant_id, "m": mailbox_id, "n": name, "v": version, "u": user_id})).scalar_one()
+        VALUES (:t,:m,:k,:n,:v,:u) RETURNING id"""), {"t": tenant_id, "m": mailbox_id, "k": kind, "n": name, "v": version, "u": user_id})).scalar_one()
     cfg = (await db.execute(text("""INSERT INTO public.mailbox_connection_configs (tenant_id, mailbox_id, connection_id, transport, auth, host, port, security, username,
         sender_address, credential_generation_id, max_per_minute, max_per_day, max_concurrent, created_by_user_id)
-        VALUES (:t,:m,:c,'smtp','password',:h,:p,:s,:u,:sa,:g,:mm,:md,:mc,:uid) RETURNING id"""),
-        {"t": tenant_id, "m": mailbox_id, "c": conn, "h": host, "p": port, "s": security, "u": username, "sa": sender_address, "g": gid,
+        VALUES (:t,:m,:c,:tr,:au,:h,:p,:s,:u,:sa,:g,:mm,:md,:mc,:uid) RETURNING id"""),
+        {"t": tenant_id, "m": mailbox_id, "c": conn, "tr": transport, "au": auth, "h": host, "p": port, "s": security, "u": username, "sa": sender_address, "g": gid,
          "mm": max_per_minute, "md": max_per_day, "mc": max_concurrent, "uid": user_id})).scalar_one()
     await db.execute(text("UPDATE public.mailbox_connections SET candidate_config_id=:g WHERE tenant_id=:t AND id=:c"), {"g": cfg, "t": tenant_id, "c": conn})
     await db.commit()
     return int(cfg)
+
+
+async def create_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, user_id: int, *, store, host: str, port: int, security: str,
+                           username: str, password: str, sender_address: str, max_per_minute: int = 30, max_per_day: int = 1000, max_concurrent: int = 2) -> int:
+    """SMTP + password candidate."""
+    return await _new_candidate(db, tenant_id, mailbox_id, user_id, store=store, kind="password", secret={"password": password}, transport="smtp", auth="password",
+                                host=host, port=port, security=security, username=username, sender_address=sender_address,
+                                max_per_minute=max_per_minute, max_per_day=max_per_day, max_concurrent=max_concurrent)
+
+
+# Gmail API / Graph limits sit well below the providers' own (about 500 a day for a consumer Gmail account); the per-minute figure keeps bursts polite.
+_OAUTH_LIMITS = {"google": (20, 450, 2), "microsoft": (20, 1000, 2)}
+
+
+async def create_oauth_candidate(db: AsyncSession, tenant_id: int, mailbox_id: int, user_id: int, *, store, provider: str, refresh_token: str, sender_address: str) -> int:
+    """Gmail API / Microsoft Graph candidate: the refresh token goes to the credential store like a password; the config has no host or port."""
+    mm, md, mc = _OAUTH_LIMITS[provider]
+    return await _new_candidate(db, tenant_id, mailbox_id, user_id, store=store, kind="oauth_refresh_token", secret={"refresh_token": refresh_token, "provider": provider},
+                                transport="gmail_api" if provider == "google" else "graph", auth="oauth2", host=None, port=None, security=None, username=sender_address,
+                                sender_address=sender_address, max_per_minute=mm, max_per_day=md, max_concurrent=mc)
+
+
+async def persist_rotation(db: AsyncSession, tenant_id: int, store, *, generation_id: int, ssm_name: str, ssm_version: int, provider: str, new_refresh_token: str | None) -> None:
+    """Store a refresh token the provider rotated (Microsoft). Failure here never fails a send: the previous token stays valid until it expires."""
+    if not new_refresh_token or not hasattr(store, "put_new_version"):
+        return
+    try:
+        version = store.put_new_version(ssm_name, {"refresh_token": new_refresh_token, "provider": provider})
+        await db.execute(text("""UPDATE public.mailbox_credential_generations SET ssm_version=:v, rotation_seq=rotation_seq+1, last_refresh_at=now()
+            WHERE tenant_id=:t AND id=:g AND ssm_version < :v"""), {"v": version, "t": tenant_id, "g": generation_id})
+        await db.commit()
+    except Exception:
+        await db.rollback()
 
 
 async def _probe(loop, sess, sender_address: str, display_name: str | None, send_to: str | None) -> str | None:
@@ -141,11 +176,11 @@ async def _probe(loop, sess, sender_address: str, display_name: str | None, send
 
 
 async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store, *, send_to: str | None = None,
-                         transport_factory=SmtpSession) -> tuple[bool, str | None]:
+                         transport_factory=SmtpSession, oauth_factory=OAuthSession) -> tuple[bool, str | None]:
     """Real login + sender check and, when ``send_to`` is given, a REAL test message to that address. The config becomes ``verified``
     only after both succeed (owner UI instruction 2026-12-13: Save & Activate is offered after authentication AND test sending);
     otherwise it is ``failed`` and the working configuration is untouched. The secret never leaves the store."""
-    row = (await db.execute(text("""SELECT g.host, g.port, g.security, g.username, g.sender_address, k.ssm_name, k.ssm_version, g.state, m.display_name
+    row = (await db.execute(text("""SELECT g.transport, g.host, g.port, g.security, g.username, g.sender_address, k.id AS gen_id, k.ssm_name, k.ssm_version, g.state, m.display_name
         FROM public.mailbox_connection_configs g JOIN public.mailbox_credential_generations k ON k.tenant_id=g.tenant_id AND k.id=g.credential_generation_id
         JOIN public.tenant_email_mailboxes m ON m.tenant_id=g.tenant_id AND m.id=g.mailbox_id
         WHERE g.tenant_id=:t AND g.id=:c"""), {"t": tenant_id, "c": config_id})).mappings().first()
@@ -158,15 +193,19 @@ async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store
         raise SetupError("bad_state", "This configuration was already tested.")
     if send_to is not None:
         split_address(send_to)
-    sess = transport_factory(SmtpSettings(row["host"], row["port"], row["security"], row["username"], store.get(row["ssm_name"], row["ssm_version"]).get("password"), timeout=20.0))
-    loop = asyncio.get_running_loop()
     err: str | None = None
+    sess = None
     try:
-        err = await _probe(loop, sess, row["sender_address"], row["display_name"], send_to)
+        sess = make_session(dict(row), store.get(row["ssm_name"], row["ssm_version"]), timeout=20.0, smtp_factory=transport_factory, oauth_factory=oauth_factory)
+        err = await _probe(asyncio.get_running_loop(), sess, row["sender_address"], row["display_name"], send_to)
     except PreSendError as e:
         err = e.error_class
     finally:
-        sess.close()
+        if sess is not None:
+            if getattr(sess, "new_refresh_token", None):
+                await persist_rotation(db, tenant_id, store, generation_id=row["gen_id"], ssm_name=row["ssm_name"], ssm_version=row["ssm_version"],
+                                       provider="google" if row["transport"] == "gmail_api" else "microsoft", new_refresh_token=sess.new_refresh_token)
+            sess.close()
     if err is None:
         await db.execute(text("UPDATE public.mailbox_connection_configs SET state='verified', verified_at=now(), test_error_class=NULL WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": config_id})
     else:
@@ -176,27 +215,35 @@ async def test_candidate(db: AsyncSession, tenant_id: int, config_id: int, store
     return err is None, err
 
 
-async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store, *, send_to: str | None = None, transport_factory=SmtpSession) -> tuple[bool, str | None]:
+async def retest_active(db: AsyncSession, tenant_id: int, mailbox_id: int, store, *, send_to: str | None = None, transport_factory=SmtpSession,
+                        oauth_factory=OAuthSession) -> tuple[bool, str | None]:
     """Test of the ACTIVE config: login, and with ``send_to`` a real test message. Updates connection health (and the last-success time) only; never changes configs."""
-    row = (await db.execute(text("""SELECT k.id AS conn, g.host, g.port, g.security, g.username, g.sender_address, c.ssm_name, c.ssm_version, m.display_name
+    row = (await db.execute(text("""SELECT k.id AS conn, g.transport, g.host, g.port, g.security, g.username, g.sender_address, c.id AS gen_id, c.ssm_name, c.ssm_version, m.display_name
         FROM public.mailbox_connections k JOIN public.tenant_email_mailboxes m ON m.tenant_id=k.tenant_id AND m.id=k.mailbox_id JOIN public.mailbox_connection_configs g ON g.tenant_id=k.tenant_id AND g.id=k.active_config_id
         JOIN public.mailbox_credential_generations c ON c.tenant_id=g.tenant_id AND c.id=g.credential_generation_id
         WHERE k.tenant_id=:t AND k.mailbox_id=:m AND k.direction='out' AND k.retired_at IS NULL"""), {"t": tenant_id, "m": mailbox_id})).mappings().first()
     if row is None:
         raise SetupError("no_active_config", "This mailbox has no working connection yet.")
-    sess = transport_factory(SmtpSettings(row["host"], row["port"], row["security"], row["username"], store.get(row["ssm_name"], row["ssm_version"]).get("password"), timeout=20.0))
-    loop = asyncio.get_running_loop()
     err = None
+    sess = None
     try:
-        err = await _probe(loop, sess, row["sender_address"], row["display_name"], send_to)
+        sess = make_session(dict(row), store.get(row["ssm_name"], row["ssm_version"]), timeout=20.0, smtp_factory=transport_factory, oauth_factory=oauth_factory)
+        err = await _probe(asyncio.get_running_loop(), sess, row["sender_address"], row["display_name"], send_to)
     except PreSendError as e:
         err = e.error_class
     finally:
-        sess.close()
+        if sess is not None:
+            if getattr(sess, "new_refresh_token", None):
+                await persist_rotation(db, tenant_id, store, generation_id=row["gen_id"], ssm_name=row["ssm_name"], ssm_version=row["ssm_version"],
+                                       provider="google" if row["transport"] == "gmail_api" else "microsoft", new_refresh_token=sess.new_refresh_token)
+            sess.close()
     if err is None:
         await db.execute(text("UPDATE public.mailbox_connections SET health='ok', last_ok_at=now(), last_error_class=NULL WHERE tenant_id=:t AND id=:c"), {"t": tenant_id, "c": row["conn"]})
+        await db.execute(text("UPDATE public.mailbox_credential_generations SET health='ok' WHERE tenant_id=:t AND id=:g AND health <> 'ok'"), {"t": tenant_id, "g": row["gen_id"]})
     else:
         await db.execute(text("UPDATE public.mailbox_connections SET health='failed', last_error_class=:e WHERE tenant_id=:t AND id=:c"), {"e": err, "t": tenant_id, "c": row["conn"]})
+        if err == "reauthorization_required":
+            await db.execute(text("UPDATE public.mailbox_credential_generations SET health='needs_reauthorization' WHERE tenant_id=:t AND id=:g"), {"t": tenant_id, "g": row["gen_id"]})
     await db.commit()
     return err is None, err
 
@@ -269,6 +316,9 @@ class LocalCredentialStore:
         version = 1 + max([v for (n, v) in self._items if n == name] or [0])
         self._items[(name, version)] = self._f.encrypt(json.dumps(value).encode())
         return version
+
+    def put_new_version(self, name: str, value: dict) -> int:
+        return self.put(name, value)
 
     def get(self, name: str, version: int) -> dict:
         import json

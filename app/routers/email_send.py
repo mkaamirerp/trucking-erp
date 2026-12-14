@@ -5,7 +5,10 @@ path never talks to a mail server: it records the request; the worker sends. Mou
 em03 is applied to a database (needs separate owner approval) the endpoints answer 500/503 for that company; nothing else is affected."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,8 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.deps.admin import is_tenant_admin
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
-from app.deps.tenant_db import get_tenant_db
-from app.services.email_send import accounts, dashboard, mailbox_setup as ms, settings as es
+from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
+from app.deps.tenant import require_tenant_slug
+from app.services.email_send import accounts, dashboard, mailbox_setup as ms, oauth, settings as es
 from app.services.email_send.requests import SendRequestError, resend_request
 
 router = APIRouter(prefix="/api/v1/email", tags=["email-send"])
@@ -35,6 +39,10 @@ def _actor_id(user: CurrentUser) -> int:
 
 
 def get_credential_store(tenant_id: int = Depends(require_tenant)):
+    return make_credential_store(tenant_id)
+
+
+def make_credential_store(tenant_id: int):
     """Tenant-scoped AWS SSM SecureString store. Needs SSM_ENV (same variable the platform secrets use). Never the platform secret path."""
     import os
     from app.core.config import settings
@@ -53,9 +61,9 @@ class AccountIn(BaseModel):
     """One line of the settings page. ``password`` empty on an edit = keep the stored one. Never returned."""
     email: str = Field(max_length=320)
     password: str = Field(default="", max_length=512)
-    host: str = Field(max_length=255)
-    port: int = Field(ge=1, le=65535)
-    security: str = Field(pattern="^(starttls|tls)$")
+    host: str = Field(default="", max_length=255)    # empty only when editing an account that is signed in with Google or Microsoft
+    port: int = Field(default=587, ge=1, le=65535)
+    security: str = Field(default="starttls", pattern="^(starttls|tls)$")
     departments: list[str] = []
     is_master: bool = False
 
@@ -171,4 +179,77 @@ async def resend(request_id: int, body: ResendIn, tenant_id: int = Depends(requi
 
 @router.get("/overview")
 async def overview(tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
-    return await es.overview(db, tenant_id)
+    out = await es.overview(db, tenant_id)
+    out["oauth"] = oauth.availability()          # which sign-in buttons the page may show
+    return out
+
+
+# ----------------------------------------------------------------------------------------------------- OAuth sending (2026-12-14)
+log = logging.getLogger("email_send.oauth")
+
+
+class OAuthStartIn(BaseModel):
+    provider: str = Field(pattern="^(google|microsoft)$")
+    email: str = Field(max_length=320)
+    departments: list[str] = []
+    is_master: bool = False
+    mailbox_id: int | None = None
+
+
+@router.post("/oauth/start")
+async def oauth_start(body: OAuthStartIn, tenant_id: int = Depends(require_tenant), slug: str = Depends(require_tenant_slug), user: CurrentUser = Depends(_admin),
+                      db: AsyncSession = Depends(get_tenant_db)):
+    """Validate the line the person filled in, then return the provider's sign-in address. Nothing is stored until the person comes back signed in."""
+    if oauth.app_credentials(body.provider) is None:
+        raise HTTPException(status_code=503, detail="Sign-in with this provider is not set up on this server yet. Use a password instead.")
+    try:
+        email, _ = await accounts.precheck(db, tenant_id, mailbox_id=body.mailbox_id, email=body.email, departments=body.departments, is_master=body.is_master)
+    except ms.SetupError as e:
+        raise _http(e)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    state = oauth.make_state(tenant_id=tenant_id, slug=slug, user_id=_actor_id(user), provider=body.provider, email=email,
+                             departments=body.departments if not body.is_master else [], is_master=body.is_master, mailbox_id=body.mailbox_id)
+    return {"url": oauth.authorize_url(body.provider, state, email)}
+
+
+@router.get("/oauth/{provider}/callback")
+async def oauth_callback(provider: str, request: Request, code: str | None = None, state: str | None = None, error: str | None = None):
+    """The provider sends the browser back here. No session is needed: the signed state names the company and the person who started it
+    (an administrator, checked at the start). The company's database is opened only after the state verified."""
+    import asyncio
+    if provider not in oauth.PROVIDERS:
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        st = oauth.read_state(state, provider=provider)
+    except oauth.OAuthError as e:
+        base = oauth.settings.base_domain or "truckerp.me"
+        return RedirectResponse(url=f"https://{base}/?email_oauth_error={e.code}", status_code=302)
+    tid, slug = int(st["t"]), str(st["s"])
+    back = lambda **q: RedirectResponse(url=oauth.return_url(slug, **q), status_code=302)       # noqa: E731
+    if error or not code:
+        return back(oauth="error", code="cancelled" if error in ("access_denied", "consent_required") or not error else "provider_error")
+    try:
+        tokens = await asyncio.to_thread(oauth.exchange_code, provider, code)
+        owned = await asyncio.to_thread(oauth.sign_in_addresses, provider, tokens["access_token"])
+    except oauth.OAuthError as e:
+        return back(oauth="error", code=e.code)
+    if st["e"].lower() not in owned:
+        return back(oauth="error", code="wrong_account")
+    try:
+        store = make_credential_store(tid)
+    except HTTPException:
+        return back(oauth="error", code="credential_storage_unavailable")
+    try:
+        async for db in open_tenant_session_by_id(tid):
+            r = await accounts.save_oauth_account(db, tid, int(st["u"]), store, provider=provider, refresh_token=tokens["refresh_token"], mailbox_id=st["b"], email=st["e"],
+                                                  departments=list(st["d"]), is_master=bool(st["m"]))
+            break
+    except (ms.SetupError, ValueError) as e:
+        return back(oauth="error", code=getattr(e, "code", "invalid"))
+    except Exception:
+        log.exception("oauth save failed tenant_id=%s provider=%s", tid, provider)       # no token or provider body is ever logged
+        return back(oauth="error", code="save_failed")
+    if not r["ok"]:
+        return back(oauth="error", code=r["error_class"] or "test_failed")
+    return back(oauth="ok", email=st["e"], moved=",".join(r["moved"]))

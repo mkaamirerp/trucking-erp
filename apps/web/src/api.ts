@@ -3563,8 +3563,9 @@ export type EmailDiscovery = { provider: string; host: string; port: number; sec
 export type EmailAccount = {
   id: number; email_address: string; lifecycle: string; is_master: boolean; health: string | null; last_error_class: string | null; last_ok_at: string | null;
   host: string | null; port: number | null; security: string | null; ready: boolean; status: "ok" | "bad" | "off"; departments: string[];
+  transport: "smtp" | "gmail_api" | "graph" | null; auth: "password" | "oauth2" | null;
 };
-export type EmailSettingsOverview = { mailboxes: EmailAccount[]; modules: { code: string; label: string }[]; paused: boolean };
+export type EmailSettingsOverview = { mailboxes: EmailAccount[]; modules: { code: string; label: string }[]; paused: boolean; oauth?: { google: boolean; microsoft: boolean } };
 export type EmailAccountBody = { email: string; password: string; host: string; port: number; security: "starttls" | "tls"; departments: string[]; is_master: boolean };
 export type EmailSaveResult = { ok: boolean; error_class: string | null; mailbox_id: number; moved: string[] };
 export type EmailRecipientOutcome = { kind: string; address: string; outcome: string; required: boolean; code: string | null };
@@ -3586,6 +3587,8 @@ async function emailCall<T>(path: string, method: string, body?: unknown): Promi
   });
   return handle<T>(res);
 }
+export type EmailOAuthStartBody = { provider: "google" | "microsoft"; email: string; departments: string[]; is_master: boolean; mailbox_id: number | null };
+export const emailOAuthStart = (body: EmailOAuthStartBody) => emailCall<{ url: string }>("/oauth/start", "POST", body);
 export const emailDiscover = (address: string) => emailCall<EmailDiscovery>("/discover", "POST", { address });
 export const emailOverview = () => emailCall<EmailSettingsOverview>("/overview", "GET");
 export const emailCreateAccount = (body: EmailAccountBody) => emailCall<EmailSaveResult>("/accounts", "POST", body);

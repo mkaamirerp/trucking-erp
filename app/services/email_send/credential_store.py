@@ -53,6 +53,17 @@ class SsmCredentialStore:
         except Exception as e:
             raise CredentialStoreError(type(e).__name__) from None
 
+    def put_new_version(self, name: str, value: dict) -> int:
+        """Overwrite an existing parameter: SSM keeps the old version and returns the new one. Used only to store a rotated OAuth refresh token."""
+        self._check(name)
+        args = dict(Name=name, Value=json.dumps(value), Type="SecureString", Overwrite=True, Tier="Standard")
+        if self._kms:
+            args["KeyId"] = self._kms
+        try:
+            return int(self._ssm.put_parameter(**args)["Version"])
+        except Exception as e:
+            raise CredentialStoreError(type(e).__name__) from None
+
     def get(self, name: str, version: int) -> dict:
         self._check(name)
         try:

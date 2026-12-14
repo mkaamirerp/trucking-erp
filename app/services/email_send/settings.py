@@ -52,7 +52,7 @@ async def overview(db: AsyncSession, tenant_id: int) -> dict:
     succeeded) are not listed. ``status``: ok = can send, bad = last test failed, off = disabled."""
     boxes = (await db.execute(text("""SELECT m.id, m.email_address, m.display_name, m.lifecycle, m.is_master,
         k.id AS connection_id, k.health, k.last_error_class, k.last_ok_at,
-        a.id AS active_config_id, a.host, a.port, a.security, a.username, a.sender_address, a.verified_at
+        a.id AS active_config_id, a.transport, a.auth, a.host, a.port, a.security, a.username, a.sender_address, a.verified_at
         FROM public.tenant_email_mailboxes m
         LEFT JOIN public.mailbox_connections k ON k.tenant_id=m.tenant_id AND k.mailbox_id=m.id AND k.direction='out' AND k.retired_at IS NULL
         LEFT JOIN public.mailbox_connection_configs a ON a.tenant_id=k.tenant_id AND a.id=k.active_config_id

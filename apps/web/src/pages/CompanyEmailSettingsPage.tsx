@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  emailCreateAccount, emailDelete, emailDisable, emailDiscover, emailEditAccount, emailEnable, emailOverview, emailTestAccount,
+  emailCreateAccount, emailDelete, emailDisable, emailDiscover, emailEditAccount, emailEnable, emailOAuthStart, emailOverview, emailTestAccount,
   type EmailAccount, type EmailSettingsOverview,
 } from "../api";
 import "../styles/company-email-settings.css";
@@ -35,7 +35,28 @@ const ERR: Record<string, string> = {
   recipient_refused: "The mail server refused the test message.",
   test_send_failed: "The login worked but the mail server did not accept the test message.",
   smtp_error: "The mail server answered with an error.",
+  reauthorization_required: "The sign-in expired or was revoked. Sign in again.",
+  oauth_failed: "The provider refused the sign-in. Try again.",
+  oauth_not_configured: "Sign-in with this provider is not set up on this server yet. Use a password instead.",
 };
+/** Why a Google / Microsoft sign-in did not finish (the address bar carries ?oauth=error&code=...). */
+const OAUTH_ERR: Record<string, string> = {
+  cancelled: "Sign-in was cancelled. Nothing was connected.",
+  wrong_account: "You signed in with a different account than the email address entered. Sign in with that account.",
+  send_permission_not_granted: "Permission to send email was not granted. Sign in again and allow sending.",
+  no_refresh_token: "The provider did not allow ongoing access. Sign in again and accept the permission.",
+  expired_state: "That sign-in took too long. Start again.",
+  invalid_state: "That sign-in could not be verified. Start again.",
+  code_exchange_failed: "The provider did not accept the sign-in. Try again.",
+  identity_failed: "Could not confirm which account signed in. Try again.",
+  provider_unreachable: "Could not reach the provider. Try again in a moment.",
+  credential_storage_unavailable: "Credential storage is not configured on this server.",
+  already_connected: "That email address is already connected. Use Edit on its row.",
+  master_exists: "A master email is already connected. Use Edit on its row.",
+  save_failed: "The account could not be saved. Nothing was connected.",
+  not_configured: "Sign-in with this provider is not set up on this server yet.",
+};
+const oauthProviderOf = (a: { transport?: string | null }): "google" | "microsoft" | null => (a.transport === "gmail_api" ? "google" : a.transport === "graph" ? "microsoft" : null);
 const names = (ds: string[]) => ds.map((k) => DN[k] ?? k).join(", ");
 const ordered = (ds: string[]) => DEPTS.map(([k]) => k).filter((k) => ds.includes(k));
 const when = (iso: string | null) => {
@@ -72,6 +93,8 @@ function Sprite() {
       <symbol id="ces-edit" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></symbol>
       <symbol id="ces-pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="M10 15V9M14 15V9" /></symbol>
       <symbol id="ces-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" /><path d="m10 8 6 4-6 4Z" /></symbol>
+      <symbol id="ces-g" viewBox="0 0 24 24"><path d="M21 12.2c0-.7-.1-1.3-.2-1.9H12v3.6h5a4.3 4.3 0 0 1-1.9 2.8v2.3h3A9 9 0 0 0 21 12.2Z" /><path d="M12 21a8.9 8.9 0 0 0 6.1-2.2l-3-2.3a5.6 5.6 0 0 1-8.3-2.9H3.7v2.4A9 9 0 0 0 12 21Z" /><path d="M6.8 13.6a5.4 5.4 0 0 1 0-3.4V7.8H3.7a9 9 0 0 0 0 8.2Z" /><path d="M12 6.6a4.9 4.9 0 0 1 3.4 1.3l2.6-2.6A8.7 8.7 0 0 0 12 3a9 9 0 0 0-8.3 4.8l3.1 2.4A5.4 5.4 0 0 1 12 6.6Z" /></symbol>
+      <symbol id="ces-ms" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" /><rect x="13" y="3" width="8" height="8" /><rect x="3" y="13" width="8" height="8" /><rect x="13" y="13" width="8" height="8" /></symbol>
     </svg>
   );
 }
@@ -79,12 +102,12 @@ function Sprite() {
 type Toast = { id: number; text: string; icon: string };
 
 type LineProps = {
-  dept: boolean; account?: EmailAccount; accounts: EmailAccount[]; hasMaster: boolean; placeholder: string; label: string; focus?: boolean;
+  dept: boolean; account?: EmailAccount; accounts: EmailAccount[]; hasMaster: boolean; oauthAvail: { google: boolean; microsoft: boolean }; placeholder: string; label: string; focus?: boolean;
   onCancel?: () => void; onSaved: (r: { moved: string[]; email: string; departments: string[] }) => void; idp: string;
 };
 
 /** One-line connect form: the master (no departments) or a department account. */
-function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focus, onCancel, onSaved, idp }: LineProps) {
+function LineForm({ dept, account, accounts, hasMaster, oauthAvail, placeholder, label, focus, onCancel, onSaved, idp }: LineProps) {
   const editing = !!account;
   const [email, setEmail] = useState(account?.email_address ?? "");
   const [password, setPassword] = useState("");
@@ -93,7 +116,9 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
   const [popOpen, setPopOpen] = useState(false);
   const [need, setNeed] = useState(false);
   const [emailErr, setEmailErr] = useState(false);
-  const [provider, setProvider] = useState<string | null>(account ? providerOfHost(account.host) : null);
+  const accountOAuth = account ? oauthProviderOf(account) : null;               // the account is signed in with Google or Microsoft
+  const [provider, setProvider] = useState<string | null>(account ? (accountOAuth ?? providerOfHost(account.host)) : null);
+  const [pwChosen, setPwChosen] = useState<boolean>(!!account && !accountOAuth);   // "Use a password instead" (an existing password account keeps its password)
   const [looking, setLooking] = useState<string | null>(null);
   const [srvOpen, setSrvOpen] = useState(false);
   const [host, setHost] = useState(account?.host ?? "");
@@ -118,7 +143,7 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
   }, [popOpen]);
 
   const applyPreset = (key: string) => {
-    const p = PRESET[key]; setProvider(key); setHost(p.host); setPort(p.port); setSec(p.sec); setLooking(null);
+    const p = PRESET[key]; if (key !== provider) setPwChosen(false); setProvider(key); setHost(p.host); setPort(p.port); setSec(p.sec); setLooking(null);
     if (key === "other") setSrvOpen(true);
   };
   const detect = (value: string) => {
@@ -133,9 +158,24 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
         if (seq !== discoverSeq.current) return;
         const key = providerOfDiscovery(d.host, d.source);
         if (key === "other") applyPreset("other");
-        else { setProvider(key); setHost(d.host); setPort(String(d.port)); setSec(d.security === "tls" ? "SSL/TLS" : "STARTTLS"); setLooking(null); }
+        else { if (key !== provider) setPwChosen(false); setProvider(key); setHost(d.host); setPort(String(d.port)); setSec(d.security === "tls" ? "SSL/TLS" : "STARTTLS"); setLooking(null); }
       } catch { if (seq === discoverSeq.current) applyPreset("other"); }
     }, 650);
+  };
+
+  const oauthProvider = provider === "google" || provider === "microsoft" ? provider : null;
+  const oauthMode = !!oauthProvider && oauthAvail[oauthProvider] && !pwChosen && !looking;
+  const startOAuth = async () => {
+    if (busy || !oauthProvider) return;
+    setErr(null);
+    const em = email.trim();
+    if (dept && !picked.length) { setNeed(true); setPopOpen(true); return; }
+    if (!em) { setEmailErr(true); emailRef.current?.focus(); return; }
+    setBusy(true);
+    try {
+      const r = await emailOAuthStart({ provider: oauthProvider, email: em, departments: dept ? ordered(picked) : [], is_master: !dept, mailbox_id: account?.id ?? null });
+      window.location.assign(r.url);                                              // the provider's sign-in page; it returns to this page when done
+    } catch (e) { setErr(messageOf(e)); setBusy(false); }
   };
 
   const submit = async () => {
@@ -144,9 +184,12 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
     const em = email.trim();
     if (dept && !picked.length) { setNeed(true); setPopOpen(true); return; }
     if (!em) { setEmailErr(true); emailRef.current?.focus(); return; }
+    const sameSignedIn = !!account && !!accountOAuth && account.email_address.toLowerCase() === em.toLowerCase();
+    if (oauthMode && !sameSignedIn) { await startOAuth(); return; }              // the sign-in itself connects and tests the account
     setBusy(true);
     let h = host.trim(), pt = port, sc = sec;
-    if (!h) {                                         // clicked before the provider lookup finished: look it up now
+    if (sameSignedIn) { h = ""; }                     // keep the signed-in connection; only the departments change
+    if (!h && !sameSignedIn) {                        // clicked before the provider lookup finished: look it up now
       window.clearTimeout(timer.current);
       try {
         const d = await emailDiscover(em);
@@ -155,6 +198,7 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
       } catch { /* handled below */ }
       if (!h) { applyPreset("other"); setBusy(false); setErr("Enter the outgoing server under Server settings."); return; }
     }
+    if (sameSignedIn) { pt = "587"; sc = "STARTTLS"; }
     const body = { email: em, password, host: h, port: Number(pt) || 587, security: (sc === "SSL/TLS" ? "tls" : "starttls") as "tls" | "starttls", departments: dept ? ordered(picked) : [], is_master: !dept };
     try {
       const r = account ? await emailEditAccount(account.id, body) : await emailCreateAccount(body);
@@ -200,7 +244,14 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
             <input id={`${idp}em`} ref={emailRef} type="email" placeholder={ph} value={email} autoComplete="off" onChange={(e) => { setEmail(e.target.value); detect(e.target.value); }} />
           </div>
         </div>
-        <div>
+        {oauthMode && oauthProvider && (
+          <button type="button" className={`ces-oauthbtn${accountOAuth && !err ? " ces-done" : ""}`} id={`${idp}oa`} disabled={busy} onClick={startOAuth}>
+            {accountOAuth === oauthProvider && account?.status !== "bad"
+              ? (<><svg><use href="#ces-check" /></svg>Signed in</>)
+              : (<><svg><use href={`#ces-${oauthProvider === "google" ? "g" : "ms"}`} /></svg>{accountOAuth === oauthProvider ? "Sign in again with" : "Sign in with"} {oauthProvider === "google" ? "Google" : "Microsoft"}</>)}
+          </button>
+        )}
+        <div hidden={oauthMode}>
           <label className="ces-sr" htmlFor={`${idp}pw`}>Email password</label>
           <div className="ces-field">
             <input id={`${idp}pw`} type={showPw ? "text" : "password"} placeholder={editing ? "Password (leave empty to keep)" : "Password"} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
@@ -222,6 +273,7 @@ function LineForm({ dept, account, accounts, hasMaster, placeholder, label, focu
             : (<><svg><use href="#ces-info" /></svg>Your email provider will be detected automatically.</>)}
         </span>
         <button className="ces-linkbtn" type="button" onClick={() => setSrvOpen(!srvOpen)}>Server settings</button>
+        {oauthMode && <button className="ces-linkbtn" type="button" onClick={() => { setPwChosen(true); window.setTimeout(() => document.getElementById(`${idp}pw`)?.focus(), 0); }}>Use a password instead</button>}
       </div>
       {srvOpen && (
         <div className="ces-srv">
@@ -265,12 +317,22 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
     } catch (e) { setLoadError(messageOf(e)); }
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {                                    // coming back from Google / Microsoft: ?oauth=ok|error&code=...
+    const q = new URLSearchParams(window.location.search);
+    const res = q.get("oauth");
+    if (!res) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    if (res === "ok") { const moved = (q.get("moved") ?? "").split(",").filter(Boolean); toast(`Connected ${q.get("email") ?? "the account"}. Test email sent.` + (moved.length ? ` ${names(moved)} moved to it.` : ""), "check"); }
+    else { const c = q.get("code") ?? ""; toast(OAUTH_ERR[c] ?? ERR[c] ?? "The sign-in did not finish. Nothing was connected.", "x"); }
+    void load();
+  }, [toast, load]);
   useEffect(() => {
     if (!confirm) return;
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") setConfirm(null); };
     document.addEventListener("keydown", key); return () => document.removeEventListener("keydown", key);
   }, [confirm]);
 
+  const oauthAvail = data?.oauth ?? { google: false, microsoft: false };
   const all = data?.mailboxes ?? [];
   const master = all.find((m) => m.is_master) ?? null;
   const masterOn = !!master && master.status !== "off";
@@ -309,7 +371,7 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
         <span className="ces-dn">
           {a.is_master ? "Master" : a.departments.length ? ordered(a.departments).map((k) => <span className="ces-chip" key={k}>{DN[k]}</span>) : <span className="ces-chip" style={{ background: "var(--soft)", color: "var(--muted)" }}>No departments</span>}
         </span>
-        <span className="ces-em">{a.email_address}<small>{PRESET[providerOfHost(a.host)].label} · tested {when(a.last_ok_at)}</small></span>
+        <span className="ces-em">{a.email_address}<small>{PRESET[oauthProviderOf(a) ?? providerOfHost(a.host)].label}{oauthProviderOf(a) ? ` · signed in with ${oauthProviderOf(a) === "google" ? "Google" : "Microsoft"}` : ""} · tested {when(a.last_ok_at)}</small></span>
         <Pill a={a} />
         <span className="ces-acts">
           <button className="ces-btn ces-sm" type="button" disabled={isOff || testing === a.id} onClick={() => test(a)}>{testing === a.id ? (<><span className="ces-spin" />Testing</>) : (<><svg><use href="#ces-send" /></svg>Test</>)}</button>
@@ -317,6 +379,7 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
           <button className="ces-btn ces-sm" type="button" onClick={() => toggle(a)}><svg><use href={`#ces-${isOff ? "play" : "pause"}`} /></svg>{isOff ? "Enable" : "Disable"}</button>
           <button className="ces-btn ces-sm ces-danger" type="button" onClick={() => askDelete(a)}><svg><use href="#ces-trash" /></svg>Delete</button>
         </span>
+        {!isOff && a.status === "bad" && a.last_error_class === "reauthorization_required" && <span className="ces-note ces-bad">The {oauthProviderOf(a) === "google" ? "Google" : "Microsoft"} sign-in expired or was revoked. Edit this account and sign in again. Emails from it are on hold.</span>}
         {a.is_master && isOff && <span className="ces-note ces-off">Disabled. Departments without their own account can't send email until you enable it.</span>}
         {a.is_master && !isOff && a.status === "bad" && <span className="ces-note ces-bad">The last test failed. Emails from the master account are on hold until it is fixed.</span>}
         {!a.is_master && !a.departments.length && <span className="ces-note ces-off">No department uses this email any more. Edit it to choose departments, or delete it.</span>}
@@ -345,7 +408,7 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
           </div>
           <div id="ces-master">
             {data && (!master || masterEditing) && (
-              <LineForm key={master ? `m${master.id}` : "m-new"} idp="m_" dept={false} account={master ?? undefined} accounts={all} hasMaster={masterOn} focus={masterEditing}
+              <LineForm key={master ? `m${master.id}` : "m-new"} idp="m_" dept={false} account={master ?? undefined} accounts={all} hasMaster={masterOn} oauthAvail={oauthAvail} focus={masterEditing}
                 placeholder="info@yourcompany.com" label={master ? "Save and test" : "Test and connect"} onCancel={master ? () => setMasterEditing(false) : undefined}
                 onSaved={() => { const was = !!master; setMasterEditing(false); toast(was ? "Master email updated" : "Master email connected. Every department can send now."); void load(); }} />
             )}
@@ -364,7 +427,7 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
               <div className="ces-rows">
                 {sorted.map((a) => editId === a.id ? (
                   <div className="ces-rowi ces-editing" key={a.id}>
-                    <LineForm idp="e_" dept account={a} accounts={all} hasMaster={masterOn} focus placeholder="" label="Save and test" onCancel={() => setEditId(null)}
+                    <LineForm idp="e_" dept account={a} accounts={all} hasMaster={masterOn} oauthAvail={oauthAvail} focus placeholder="" label="Save and test" onCancel={() => setEditId(null)}
                       onSaved={({ moved, email }) => { setEditId(null); toast(moved.length ? `Saved. ${names(moved)} moved to ${email}` : "Account saved"); void load(); }} />
                   </div>
                 ) : row(a))}
@@ -374,7 +437,7 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
           {creating && (
             <div className="ces-formbox">
               <div className="ces-ft"><span>{accts.length ? "Create another department account" : "Create a department account"}</span></div>
-              <LineForm idp="c_" dept accounts={all} hasMaster={masterOn} focus={accts.length > 0} placeholder="hr@yourcompany.com" label="Create" onCancel={accts.length ? () => setCreating(false) : undefined}
+              <LineForm idp="c_" dept accounts={all} hasMaster={masterOn} oauthAvail={oauthAvail} focus={accts.length > 0} placeholder="hr@yourcompany.com" label="Create" onCancel={accts.length ? () => setCreating(false) : undefined}
                 onSaved={({ moved, email, departments }) => { setCreating(false); toast(`Created. ${names(departments)} now send${departments.length === 1 ? "s" : ""} from ${email}` + (moved.length ? " (moved from another account)" : "")); void load(); }} />
             </div>
           )}

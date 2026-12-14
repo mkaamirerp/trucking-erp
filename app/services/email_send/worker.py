@@ -21,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .payload_crypto import decrypt_payload
 from .render import render_template
+from .oauth_transport import OAuthSession, make_session
+from .mailbox_setup import persist_rotation
 from .transport import DataResult, PreSendError, SmtpSession, SmtpSettings
 
 log = logging.getLogger("email_send.worker")
@@ -147,12 +149,13 @@ async def _refund(db: AsyncSession, tenant_id: int, connection_id: int) -> None:
 
 # ---------------------------------------------------------------------------------------------------------- one request
 async def process_claim(db: AsyncSession, tenant_id: int, c: Claim, worker: str, creds: CredentialStore, *,
-                        transport_factory: Callable[[SmtpSettings], SmtpSession] = SmtpSession, payload_master: bytes | None = None) -> str:
+                        transport_factory: Callable[[SmtpSettings], SmtpSession] = SmtpSession, payload_master: bytes | None = None,
+                        oauth_factory=OAuthSession) -> str:
     """Runs one claimed attempt to its outcome. Returns the request state written (or 'lost' when fenced out)."""
     req = (await db.execute(text("""SELECT r.*, v.subject_blocks, v.body_blocks, v.button_label FROM public.email_send_requests r
         JOIN public.email_template_versions v ON v.tenant_id=r.tenant_id AND v.id=r.template_version_id WHERE r.tenant_id=:t AND r.id=:r"""),
         {"t": tenant_id, "r": c.request_id})).mappings().one()
-    cfg = (await db.execute(text("""SELECT g.host, g.port, g.security, g.username, g.sender_address, k.ssm_name, k.ssm_version
+    cfg = (await db.execute(text("""SELECT g.transport, g.host, g.port, g.security, g.username, g.sender_address, k.id AS gen_id, k.ssm_name, k.ssm_version
         FROM public.mailbox_connection_configs g JOIN public.mailbox_credential_generations k ON k.tenant_id=g.tenant_id AND k.id=g.credential_generation_id
         WHERE g.tenant_id=:t AND g.id=:c"""), {"t": tenant_id, "c": c.config_id})).mappings().one()
     sender_name = (await db.execute(text("SELECT display_name FROM public.tenant_email_mailboxes WHERE tenant_id=:t AND id=:m"),
@@ -187,18 +190,22 @@ async def process_claim(db: AsyncSession, tenant_id: int, c: Claim, worker: str,
         await _refund(db, tenant_id, req["connection_id"])
         ok = await _finish(db, tenant_id, c, worker, "blocked", "aborted_pre_handover", reason="credential_unavailable", error_class="credential_unavailable")
         return "blocked" if ok else "lost"
-    sess = transport_factory(SmtpSettings(cfg["host"], cfg["port"], cfg["security"], cfg["username"], secret.get("password"), timeout=45.0))
     loop = asyncio.get_running_loop()
+    sess = None
     try:
+        sess = make_session(dict(cfg), secret, timeout=45.0, smtp_factory=transport_factory, oauth_factory=oauth_factory)
         await loop.run_in_executor(None, sess.open)
         rc = await loop.run_in_executor(None, sess.rcpt, cfg["sender_address"], all_addrs)
     except PreSendError as e:
-        sess.close()
+        if sess is not None:
+            sess.close()
         await _refund(db, tenant_id, req["connection_id"])
         if e.permanent:
             ok = await _finish(db, tenant_id, c, worker, "blocked", "aborted_pre_handover", reason=e.error_class, error_class=e.error_class)
             await db.execute(text("UPDATE public.mailbox_connections SET health='failed', last_error_class=:e WHERE tenant_id=:t AND id=:c"),
                              {"e": e.error_class, "t": tenant_id, "c": req["connection_id"]})
+            if e.error_class == "reauthorization_required":
+                await db.execute(text("UPDATE public.mailbox_credential_generations SET health='needs_reauthorization' WHERE tenant_id=:t AND id=:g"), {"t": tenant_id, "g": cfg["gen_id"]})
             await db.commit()
             return "blocked" if ok else "lost"
         if c.attempt_no >= MAX_ATTEMPTS:
@@ -207,6 +214,9 @@ async def process_claim(db: AsyncSession, tenant_id: int, c: Claim, worker: str,
         ok = await _finish(db, tenant_id, c, worker, "deferred", "aborted_pre_handover", next_in=_backoff(c.attempt_no), error_class=e.error_class)
         return "deferred" if ok else "lost"
 
+    if getattr(sess, "new_refresh_token", None):          # a provider-rotated refresh token (Microsoft) is stored; a failure here never fails the send
+        await persist_rotation(db, tenant_id, creds, generation_id=cfg["gen_id"], ssm_name=cfg["ssm_name"], ssm_version=cfg["ssm_version"],
+                               provider="google" if cfg["transport"] == "gmail_api" else "microsoft", new_refresh_token=sess.new_refresh_token)
     ok_addrs = [a for a, r in rc.items() if r.outcome == "accepted"]
     refused = {a: (r.outcome, r.code) for a, r in rc.items() if r.outcome != "accepted"}
     if not ok_addrs:                          # nothing was addressable: no DATA is sent
@@ -300,7 +310,8 @@ async def sweep_payloads(db: AsyncSession, tenant_id: int) -> int:
 
 
 async def run_once(db: AsyncSession, tenant_id: int, worker: str, creds: CredentialStore, *, want: int = 10,
-                   transport_factory: Callable[[SmtpSettings], SmtpSession] = SmtpSession, payload_master: bytes | None = None) -> dict[int, str]:
+                   transport_factory: Callable[[SmtpSettings], SmtpSession] = SmtpSession, payload_master: bytes | None = None,
+                   oauth_factory=OAuthSession) -> dict[int, str]:
     """One worker pass for one tenant: reap, sweep, then claim and process every active outbound connection."""
     await reap(db, tenant_id)
     await sweep_payloads(db, tenant_id)
@@ -319,5 +330,6 @@ async def run_once(db: AsyncSession, tenant_id: int, worker: str, creds: Credent
             log.warning("claim refused on connection %s: %s", conn, str(exc).splitlines()[0][:200])
             continue
         for c in claims:
-            done[c.request_id] = await process_claim(db, tenant_id, c, worker, creds, transport_factory=transport_factory, payload_master=payload_master)
+            done[c.request_id] = await process_claim(db, tenant_id, c, worker, creds, transport_factory=transport_factory, payload_master=payload_master,
+                                                     oauth_factory=oauth_factory)
     return done

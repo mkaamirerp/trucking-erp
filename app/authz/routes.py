@@ -451,6 +451,9 @@ PUBLIC_ROUTES: dict[tuple[str, str], str] = {
     ("POST", f"{_API}/webhooks/gmail/pubsub"): "Google Pub/Sub push, verified by the handler",
     ("GET", f"{_API}/webhooks/microsoft-graph"): "Microsoft Graph validation handshake",
     ("POST", f"{_API}/webhooks/microsoft-graph"): "Microsoft Graph notification, verified by client state",
+    # Company Email OAuth sending (owner 2026-12-14): the provider redirects the browser here; the signed, expiring state names the company
+    # and the administrator who started it (admin role checked at /email/oauth/start). No session is required or used.
+    ("GET", f"{_API}/email/oauth/{{provider}}/callback"): "OAuth sign-in return from Google/Microsoft, authorised by the signed state",
     # TEMPORARY dev lab page on Demo (owner instructions 2026-12-08); remove with app/routers/dev_lab.py.
     ("GET", f"{_API}/dev-lab/"): "temporary experiment page, Demo host only, access code checked in the handler",
     ("POST", f"{_API}/dev-lab/enter"): "temporary experiment page, Demo host only, access code checked in the handler",

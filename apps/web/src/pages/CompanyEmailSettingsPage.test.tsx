@@ -2,14 +2,17 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ boxes: [] as any[], calls: [] as string[], nextId: 1, failTest: false, onSkip: false }));
+const fake = vi.hoisted(() => ({ boxes: [] as any[], calls: [] as string[], nextId: 1, failTest: false, onSkip: false, oauth: { google: true, microsoft: true }, started: [] as any[] }));
 const MODULES = ["hr", "payroll", "dispatch", "accounting", "onboarding", "management", "general"].map((code) => ({ code, label: code }));
 const acct = (email: string, master: boolean, departments: string[]) => ({ id: fake.nextId++, email_address: email, lifecycle: "active", is_master: master, health: "ok", last_error_class: null, last_ok_at: "2026-12-13T15:42:00Z",
   host: "smtp.ionos.com", port: 587, security: "starttls", ready: true, status: "ok", departments });
 
 vi.mock("../api", () => ({
-  emailDiscover: async (a: string) => (a.endsWith("@zayanlogistics.com") ? { provider: "IONOS", host: "smtp.ionos.com", port: 587, security: "starttls", hint: "", source: "mx" } : { provider: "Other", host: "smtp.x", port: 587, security: "starttls", hint: "", source: "guess" }),
-  emailOverview: async () => ({ mailboxes: fake.boxes.map((b) => ({ ...b })), modules: MODULES, paused: false }),
+  emailOAuthStart: async (b: any) => { fake.started.push(b); return { url: `https://accounts.example/${b.provider}?login_hint=${b.email}` }; },
+  emailDiscover: async (a: string) => (a.endsWith("@gmail.com") ? { provider: "Google Workspace / Gmail", host: "smtp.gmail.com", port: 587, security: "starttls", hint: "", source: "known_domain" }
+    : a.endsWith("@outlook.com") ? { provider: "Microsoft 365 / Outlook", host: "smtp.office365.com", port: 587, security: "starttls", hint: "", source: "known_domain" }
+    : a.endsWith("@zayanlogistics.com") ? { provider: "IONOS", host: "smtp.ionos.com", port: 587, security: "starttls", hint: "", source: "mx" } : { provider: "Other", host: "smtp.x", port: 587, security: "starttls", hint: "", source: "guess" }),
+  emailOverview: async () => ({ mailboxes: fake.boxes.map((b) => ({ ...b })), modules: MODULES, paused: false, oauth: fake.oauth }),
   emailCreateAccount: async (b: any) => {
     fake.calls.push(`create ${b.email} master=${b.is_master} [${b.departments}] ${b.host}:${b.port} ${b.security} pw=${b.password ? "yes" : "no"}`);
     if (fake.failTest) return { ok: false, error_class: "auth_failed", mailbox_id: 0, moved: [] };
@@ -28,7 +31,7 @@ import CompanyEmailSettingsPage, { CompanyEmailSettingsPanel } from "./CompanyEm
 
 let root: Root; let host: HTMLDivElement;
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-beforeEach(() => { fake.boxes = []; fake.calls = []; fake.nextId = 1; fake.failTest = false; host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
+beforeEach(() => { fake.boxes = []; fake.calls = []; fake.nextId = 1; fake.failTest = false; fake.oauth = { google: true, microsoft: true }; fake.started = []; host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -134,5 +137,83 @@ describe("Company Email Settings (owner-approved page)", () => {
     await render(<CompanyEmailSettingsPanel onSkip={() => fake.calls.push("skipped")} />);
     await click(btn("Skip for now"));
     expect(fake.calls).toEqual(["skipped"]);
+  });
+});
+
+
+describe("Sign in with Google / Microsoft (owner 2026-12-14)", () => {
+  const realLocation = window.location;
+  const assign = vi.fn();
+  const setLocation = (search = "") => Object.defineProperty(window, "location", { configurable: true, value: { ...realLocation, assign, search, pathname: "/admin/settings/company-email" } });
+  afterEach(() => { Object.defineProperty(window, "location", { configurable: true, value: realLocation }); assign.mockClear(); });
+
+  it("Gmail address: Sign in with Google replaces the password box; Use a password instead brings it back; other providers are unchanged", async () => {
+    setLocation(); await render();
+    type("#m_em", "payroll@gmail.com"); await wait(900);
+    expect(host.querySelector("[data-testid=detection]")?.textContent).toContain("Detected: Gmail / Google Workspace");
+    expect(btn("Sign in with Google")).not.toBeNull();
+    expect(host.querySelector<HTMLElement>("#m_pw")!.closest("div[hidden]")).not.toBeNull();            // password box hidden
+    await click(btn("Use a password instead"));
+    expect(btn("Sign in with Google")).toBeNull();
+    expect(host.querySelector<HTMLElement>("#m_pw")!.closest("div[hidden]")).toBeNull();
+    type("#m_em", "payroll@outlook.com"); await wait(900);
+    expect(btn("Sign in with Microsoft")).not.toBeNull();
+    type("#m_em", "info@zayanlogistics.com"); await wait(900);
+    expect(btn("Sign in with Google")).toBeNull(); expect(btn("Sign in with Microsoft")).toBeNull();     // IONOS: password flow as before
+    expect(host.querySelector<HTMLElement>("#m_pw")!.closest("div[hidden]")).toBeNull();
+  });
+
+  it("Sign in sends the line (departments, master flag) to the server and goes to the provider; no account is created by the page", async () => {
+    setLocation(); await render();
+    await click(host.querySelector("#c_msb")); await click([...host.querySelectorAll(".ces-msi input")][1]);    // Payroll
+    type("#c_em", "payroll@gmail.com"); await wait(900);
+    await click(btn("Sign in with Google"));
+    expect(fake.started).toEqual([{ provider: "google", email: "payroll@gmail.com", departments: ["payroll"], is_master: false, mailbox_id: null }]);
+    expect(assign).toHaveBeenCalledWith("https://accounts.example/google?login_hint=payroll@gmail.com");
+    expect(fake.calls).toEqual([]);
+  });
+
+  it("the main button does the same as the sign-in button; without departments it asks for them first", async () => {
+    setLocation(); await render();
+    type("#c_em", "payroll@gmail.com"); await wait(900);
+    await click(btn("Create"));
+    expect(fake.started).toEqual([]);                                                                      // no department chosen yet: the list opens
+    await click([...host.querySelectorAll(".ces-msi input")][1]);
+    await click(btn("Create"));
+    expect(fake.started.length).toBe(1); expect(assign).toHaveBeenCalledTimes(1);
+  });
+
+  it("a provider that is not set up on the server shows no sign-in button (password only, as before)", async () => {
+    fake.oauth = { google: false, microsoft: true }; setLocation(); await render();
+    type("#m_em", "payroll@gmail.com"); await wait(900);
+    expect(btn("Sign in with Google")).toBeNull();
+    expect(host.querySelector<HTMLElement>("#m_pw")!.closest("div[hidden]")).toBeNull();
+  });
+
+  it("an existing signed-in account shows Signed in, keeps its sign-in on a departments-only edit (no host, no password)", async () => {
+    fake.boxes = [{ ...acct("payroll@gmail.com", false, ["payroll"]), host: null, port: null, security: null, transport: "gmail_api", auth: "oauth2" }];
+    setLocation(); await render();
+    expect(host.querySelector("[data-testid^=account-]")!.textContent).toContain("signed in with Google");
+    await click(btn("Edit", host.querySelector("[data-testid^=account-]")!));
+    expect(btn("Signed in")).not.toBeNull();
+    await click(btn("Save and test"));
+    expect(fake.started).toEqual([]);
+    expect(fake.calls).toEqual(["edit 1 payroll@gmail.com [payroll] pw=no"]);
+  });
+
+  it("a revoked sign-in shows the sign-in-again note", async () => {
+    fake.boxes = [{ ...acct("payroll@gmail.com", false, ["payroll"]), host: null, transport: "gmail_api", auth: "oauth2", status: "bad", last_error_class: "reauthorization_required" }];
+    setLocation(); await render();
+    expect(host.textContent).toContain("Google sign-in expired or was revoked");
+  });
+
+  it("coming back from the provider: success and failure messages, and the address bar is cleaned", async () => {
+    setLocation("?oauth=error&code=wrong_account"); const replace = vi.spyOn(window.history, "replaceState");
+    await render();
+    expect(host.textContent).toContain("You signed in with a different account than the email address entered.");
+    expect(replace).toHaveBeenCalled();
+    act(() => root.unmount()); root = createRoot(host);
+    setLocation("?oauth=ok&email=payroll%40gmail.com&moved=hr"); await render();
+    expect(host.textContent).toContain("Connected payroll@gmail.com. Test email sent.");
   });
 });

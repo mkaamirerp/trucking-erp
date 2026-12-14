@@ -82,6 +82,8 @@ APPLICANT_ROUTE_PREFIX = "/api/v1/application-onboarding/applicant/"
 # TEMPORARY dev lab page (owner 2026-12-08): tenant from host, no membership; access code checked in
 # app/routers/dev_lab.py. Remove with that router.
 DEV_LAB_ROUTE_PREFIX = "/api/v1/dev-lab/"
+# Company Email OAuth sending callback: tenant from the signed state, no membership gate (the handler trusts only the verified state).
+_EMAIL_OAUTH_CALLBACK = re.compile(r"^/api/v1/email/oauth/(google|microsoft)/callback/?$")
 
 # Apex/marketing host has no tenant subdomain; session probes must still work. Tenant id comes only from the
 # signed JWT issued at login (not from client headers), same trust model as subdomain requests.
@@ -366,6 +368,15 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                 if parsed:
                     tenant_id_from_request, tenant_slug_from_request = parsed
 
+        # Company Email OAuth sending callback (2026-12-14): the provider redirects the browser to one fixed platform URL; the company
+        # comes from the signed, expiring state (app/services/email_send/oauth.py).
+        m = _EMAIL_OAUTH_CALLBACK.match(path)
+        if m and tenant_id_from_request is None:
+            from app.services.email_send.oauth import tenant_from_state
+            parsed = tenant_from_state(request.query_params.get("state"))
+            if parsed:
+                tenant_id_from_request, tenant_slug_from_request = parsed
+
         if tenant_id_from_request is None and tenant_slug_from_request is None:
             if slug_from_host:
                 tenant_slug_from_request = slug_from_host
@@ -417,7 +428,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                     return (int(row.id), row.slug)
 
                 # Applicant (invite-link token) routes: resolve tenant but skip membership; auth is token in query
-                if path.startswith(APPLICANT_ROUTE_PREFIX) or path.startswith(DEV_LAB_ROUTE_PREFIX):
+                if path.startswith(APPLICANT_ROUTE_PREFIX) or path.startswith(DEV_LAB_ROUTE_PREFIX) or _EMAIL_OAUTH_CALLBACK.match(path):
                     logger.info(
                         "tenant_context tenant_resolved membership_skipped_applicant path=%s tenant_id=%s request_id=%s",
                         redact_tokens_for_log(path)[:80],

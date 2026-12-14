@@ -122,6 +122,16 @@ class Settings(BaseSettings):
     # Renew watches when expiring within this many hours (renewal script / renew endpoint).
     gmail_watch_renew_within_hours: int = 48
 
+    # Company Email OAUTH SENDING (owner 2026-12-14). Separate from the inbound integration above: its own Google Cloud project and its
+    # own Microsoft app registration, send scopes only. Normally read at run time from SSM /truckerp/<EMAIL_SSM_ENV>/email-oauth/...
+    # (see app/services/email_send/oauth.py); these fields are an override for development and tests only.
+    email_oauth_google_client_id: str | None = None
+    email_oauth_google_client_secret: str | None = None
+    email_oauth_microsoft_client_id: str | None = None
+    email_oauth_microsoft_client_secret: str | None = None
+    email_oauth_microsoft_authority: str = "common"
+    email_oauth_callback_base: str | None = None  # default https://<base_domain>
+
     # Microsoft 365 / Graph (OAuth + webhooks). Optional until configured.
     microsoft_client_id: str | None = None
     microsoft_client_secret: str | None = None
