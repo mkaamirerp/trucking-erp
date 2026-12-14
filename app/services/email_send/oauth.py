@@ -16,6 +16,7 @@ import hmac
 import json
 import os
 import secrets
+import logging
 import time
 from dataclasses import dataclass
 from urllib.parse import urlencode
@@ -25,6 +26,7 @@ import httpx
 from app.core.config import settings
 from .transport import PreSendError
 
+log = logging.getLogger("email_send.oauth")
 GOOGLE, MICROSOFT = "google", "microsoft"
 PROVIDERS = (GOOGLE, MICROSOFT)
 SCOPES = {
@@ -207,6 +209,11 @@ def exchange_code(provider: str, code: str, *, client: httpx.Client | None = Non
     except httpx.HTTPError:
         raise OAuthError("provider_unreachable") from None
     if r.status_code != 200:
+        try:
+            why = str((r.json() or {}).get("error"))[:60]          # the short error name only (e.g. invalid_client); never the description, a code or a token
+        except Exception:
+            why = "unreadable"
+        log.warning("oauth code exchange refused provider=%s status=%s error=%s", provider, r.status_code, why)
         raise OAuthError("code_exchange_failed")
     tok = r.json()
     if not tok.get("access_token"):

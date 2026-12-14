@@ -226,7 +226,10 @@ async def oauth_callback(provider: str, request: Request, code: str | None = Non
         base = oauth.settings.base_domain or "truckerp.me"
         return RedirectResponse(url=f"https://{base}/?email_oauth_error={e.code}", status_code=302)
     tid, slug = int(st["t"]), str(st["s"])
-    back = lambda **q: RedirectResponse(url=oauth.return_url(slug, **q), status_code=302)       # noqa: E731
+    def back(**q):
+        if q.get("oauth") == "error":
+            log.warning("oauth callback ended with error provider=%s tenant_id=%s code=%s", provider, tid, q.get("code"))
+        return RedirectResponse(url=oauth.return_url(slug, **q), status_code=302)
     if error or not code:
         return back(oauth="error", code="cancelled" if error in ("access_denied", "consent_required") or not error else "provider_error")
     try:
