@@ -14,16 +14,15 @@ The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `app
 - [ ] **Vite 5 → 6.4.4 (8 warnings: 1 high, 6 medium, 1 low).** Build tool only; mostly Windows or development-server issues.
 - [ ] **Vitest 3 → 4 (5 warnings: tinypool 2 critical, @vitest/mocker 2 medium, vitest 1 medium).** Test runner only.
 
-## Email: legacy code to remove after the owner accepts the new Company Email Settings page (owner 2026-12-13)
+## Company Email
 
-The new page (`/admin/settings/company-email`, commit d474c7fa) runs on the em03 tables and the send queue. The old system below is still live and is to be removed ONLY after the owner accepts the new page. Each piece:
+[Module overview](docs/email/MASTER.md) · [Open work](docs/email/TODO.md)
 
-- [ ] Tables (tenant DB; drop in a new migration after the data is checked): `tenant_company_mailboxes` (em01 `tenant_company_email_settings`, renamed by em02), `tenant_company_email_mappings`, `tenant_company_mailbox_access`.
-- [ ] Routes: `app/routers/admin_company_email.py` (prefix `/api/v1/admin/company-email`: overview, mailboxes create/update/test/activate/disable, mappings, mailbox access grant/revoke, people lookup) and its `include_router` line in `app/main.py`.
-- [ ] Services and model: `app/services/company_email_settings.py`, `app/services/tenant_email.py` (`send_tenant_email`), `app/utils/tenant_smtp.py`, `app/models/tenant_company_email.py` (and its entries in `app/models/__init__.py` and `app/db/table_ownership.py`).
-- [ ] Old send entry point: `send_company_email` and `CompanyMailNotConfigured` in `app/utils/email.py`; their tests `tests/test_company_email.py` and `tests/test_company_email_api.py`.
-- [ ] Frontend API for the old system in `apps/web/src/api.ts`: `getCompanyEmailOverview`, `createCompanyMailbox`, `updateCompanyMailbox`, `activateCompanyMailbox`, `disableCompanyMailbox`, `saveCompanyEmailMappings`, `getMailboxAccess`, `grantMailboxAccess`, `revokeMailboxAccess`, `getPersonMailboxAccess` and the people lookup, with their types.
-- [ ] Migrations em01/em02 stay in history (never edit); a new revision drops the three tables above.
+- [Configuration and provider acceptance](docs/email/TODO.md#configuration)
+- [Business email functions](docs/email/TODO.md#business-functions)
+- [Shared delivery infrastructure](docs/email/TODO.md#shared-infrastructure)
+- [Legacy cleanup after owner acceptance](docs/email/TODO.md#legacy-cleanup)
+- [Deferred inbound and client work](docs/email/TODO.md#future-work)
 
 ## Older failing tests found 2026-12-13 (they fail the same way on commit b4171471, before the new email work)
 
@@ -39,21 +38,6 @@ Run with `tools/run_tests.sh` on Demo. Not caused by email. Causes seen: the app
 - [ ] `tests/test_hiring_edge_cases.py::test_failed_commit_deletes_files_only_when_the_approval_did_not_commit` (True and False)
 - [ ] `tests/test_hiring_edge_cases.py::test_submit_requires_an_email_and_a_draft_does_not` (application and intake)
 - [ ] These tests also leave data on Demo (people, applications, `@test.invalid` addresses); make them clean up after themselves.
-
-## Email: OAuth sending for Gmail / Microsoft 365 (owner 2026-12-13)
-
-- [ ] OAuth sending for Gmail / Microsoft 365 (needs new send scopes, consent and Google verification); app passwords work meanwhile.
-
-## Email consolidation: build work, blocked until the owner approves the physical design (2026-12-12)
-
-Design and phases: `docs/email/IMPLEMENTATION_PLAN_A-F.md`. Nothing below starts without separate owner approval.
-
-- [ ] Each department lists its required emails and registers them (owner N-5): Payroll, HR, Dispatch, Accounting.
-- [ ] Separate email worker container from the existing image (owner N-8): compose service, health check, resource limits, replica count.
-- [ ] Copy-link action for the five link types (owner O-3); the agreement issuer returns no link today; no TD1 request flow exists yet; the invitation and document-request issuers also send the email in the same call.
-- [ ] People `person_email_history` read function over `audit_events` (owner N-7: no new history table).
-- [ ] Check backup retention, tenant offboarding and who can read People audit rows against the seven-year retention rule (owner N-7).
-- [ ] Email Delivery — Action Required panel, Report Not Delivered action and acceptance tests E.11 / E.12 (owner O-8, N-6).
 
 # 🔴🔴 REVISIT — TOLLS (owner 2026-12-05) 🔴🔴
 

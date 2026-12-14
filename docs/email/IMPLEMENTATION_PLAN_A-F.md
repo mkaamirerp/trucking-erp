@@ -1,5 +1,7 @@
 # Email architecture — deliverables A–F (planning only)
 
+> Historical reference. Original decisions and evidence are preserved below. For current status use the [module overview](MASTER.md), [function register](FUNCTIONS.md) and [open work](TODO.md).
+
 Instruction: `docs/owner_instructions/2026-12-12-email-final-architecture-review-and-implementation-plan.md` (c1ecc1a5).
 Input: `docs/email/TruckERP_Email_Architecture_Complete.md` (commit 4cf197ef, 4,144 lines, blob 76db440f9d0567d3ccd725925ff24b0b2942dfd6, read completely).
 Amended by `docs/email/TECHNICAL_RESPONSE_TR01-TR10.md` (TR-01 to TR-10, see its section 11) and `docs/email/physical_design_v3.sql`; where they differ, those two win.

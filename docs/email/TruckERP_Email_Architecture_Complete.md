@@ -1,5 +1,7 @@
 # TruckERP — Email Architecture: Complete Design Record
 
+> Historical reference. Original decisions and evidence are preserved below. For current status use the [module overview](MASTER.md), [function register](FUNCTIONS.md) and [open work](TODO.md).
+
 **Status:** Q1–Q20 owner decisions recorded. Physical database schema and migration approval remain pending; RBAC details deferred to the RBAC review. No implementation authorization.
 
 Historical proposals are retained; later locked decisions supersede earlier proposals. Interactive controls are static in Markdown; the companion HTML preserves the interactive designs. The two original template source links are pinned to the inspected commit.

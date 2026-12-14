@@ -1,5 +1,7 @@
 # Email design — technical response to the Revision 3 independent review (TR-01 to TR-10)
 
+> Historical reference. Original decisions and evidence are preserved below. For current status use the [module overview](MASTER.md), [function register](FUNCTIONS.md) and [open work](TODO.md).
+
 Instruction: `docs/owner_instructions/2026-12-12-email-revision-3-technical-validation.md` (verbatim).
 Companion files: `docs/email/physical_design_v3.sql` (executable DDL, **not executed**), `docs/email/IMPLEMENTATION_PLAN_A-F.md` (revision 3, which this document amends where stated in section 11).
 Written 2026-12-12. Documentation and read-only investigation only. Nothing here is built, migrated, deployed or committed.

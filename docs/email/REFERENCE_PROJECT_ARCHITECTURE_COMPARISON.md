@@ -1,5 +1,7 @@
 # Email architecture: reference project investigation and comparison with TruckERP
 
+> Historical reference. Original decisions and evidence are preserved below. For current status use the [module overview](MASTER.md), [function register](FUNCTIONS.md) and [open work](TODO.md).
+
 Instruction: `docs/owner_instructions/2026-12-13-reference-projects-and-disposable-validation.md` (verbatim). Written 2026-12-13.
 Documentation only. No production code, no migration, no deployment. Validation results are in
 [`validation/RESULTS_2026-12-13.md`](validation/RESULTS_2026-12-13.md).

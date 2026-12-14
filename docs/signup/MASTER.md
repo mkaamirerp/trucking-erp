@@ -124,6 +124,13 @@ Future Platform Admin capabilities required:
 
 All settings, privileges, data-model changes, and operational actions need separate owner approval when Platform Admin work begins.
 
+## Company Email handoff
+
+- [ ] Return Google and Microsoft authorization to the originating screen. Setup must resume the email step with Finish setup or Skip for now. Settings must return to settings. Verify success, cancellation and failure. The current callback targets admin settings. Use only trusted internal destinations.
+- [ ] Verify Save and continue, Save and finish later, skipping the profile, SMTP setup and skipping email. Check dashboard access after each applicable exit. Skipping the profile changes local state without calling setupTenant. A redirect loop is a risk to test, not a confirmed Demo result.
+
+[Mailbox configuration](../email/CONFIGURATION.md) owns sender setup. Signup owns navigation and completion. Owner authentication stays independent.
+
 ## Work queue / implementation boundaries
 
 - [ ] **Check owner email on the initial signup form** (owner request, 2026-12-14). In `WorkspaceIntakePage.tsx`, check a complete, valid email after 500 ms without typing or immediately when focus leaves Email (including Tab or click into Confirm email), whichever happens first. Handle paste and browser autofill too. Do not wait for confirmation or **Email me the link**.

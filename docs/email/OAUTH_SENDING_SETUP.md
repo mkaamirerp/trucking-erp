@@ -12,13 +12,17 @@ Scope: **outgoing mail only**. The old inbound OAuth (`gmail_oauth.py`, `microso
 
 One fixed URL per provider (no wildcards). The company is carried inside a signed, 10-minute state, not in the URL. `truckerp.me` is served by the same nginx and its certificate covers it (`*.truckerp.me` and `truckerp.me`).
 
-## 2. Google Cloud (a NEW project used for Demo only)
+## 2. Google Cloud
+
+**Reported Demo configuration, 2026-12-14.** The owner created a separate outgoing web client in the existing inbound project. The owner confirmed real Gmail delivery. The two clients have distinct credentials but share a project. The dedicated-project procedure below describes the original isolation target. Do not recreate or rotate the working client based on this guide. Track the [open decision](TODO.md#configuration).
+
+### Dedicated project procedure for a fresh environment
 
 1. Create a new project (for example `truckerp-demo-email-sending`). Do not reuse the project that holds the inbound client.
 2. APIs and services, Library: enable the **Gmail API**.
 3. Google Auth platform (OAuth consent screen): user type **External**, app name, support email, and the authorised domain `truckerp.me`.
-4. Data access (scopes): add exactly `openid`, `email` and `https://www.googleapis.com/auth/gmail.send`. Nothing else. (`gmail.send` is a *sensitive* scope, not a restricted one: no paid security assessment.)
-5. Audience: leave in **Testing** and add every Google address you will test with as a **test user** (up to 100). In Testing mode Google expires refresh tokens after 7 days; the page then shows "sign in again". Publishing the app and Google's verification lift this (free, takes days to weeks; needs a privacy-policy URL, a verified domain and a short demo video).
+4. Data access (scopes): add exactly `openid`, `email` and `https://www.googleapis.com/auth/gmail.send`. Nothing else. Review verification requirements for all scopes in the actual project.
+5. Audience: leave in **Testing** and add every Google address you will test with as a **test user** (up to 100). In Testing mode Google expires refresh tokens after 7 days; the page then shows "sign in again". Review consent, verification and testing requirements before rollout.
 6. Clients, Create client: type **Web application**; Authorised redirect URI = the Google URL above. Download or copy the **client ID** and **client secret**.
 
 ## 3. Microsoft Entra (a NEW app registration)
@@ -63,10 +67,7 @@ It writes only the two parameters of that provider, only under `/truckerp/demo/e
 
 ## 6. Costs and approvals
 
-* Google Cloud project, Gmail API, Entra app registration: free. No per-message fee from either provider at this volume.
-* Google: Testing mode needs nothing; real customers need free verification of the sensitive scope (see step 5 of section 2).
-* Microsoft: customers' administrators may need to approve the app once; publisher verification avoids the warning.
-* Provider send limits: about 500 messages a day for a consumer Gmail address, about 2,000 for Google Workspace, about 10,000 a day (30 a minute) for Microsoft 365. TruckERP's own limits per mailbox stay below these (Google 20 a minute / 450 a day, Microsoft 20 a minute / 1,000 a day).
+Recheck provider pricing, quotas, consent, publisher verification and customer administrator policies before rollout. Do not infer production eligibility from Demo success. The routing-test limits are independent of provider quotas.
 
 ## 7. What the code does (for reviewers)
 
