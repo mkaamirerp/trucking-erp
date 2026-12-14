@@ -152,6 +152,8 @@ Rule: `docs/payroll_settlements/MASTER.md` §3F. Mockup: `docs/application_onboa
 
 ## Signup — draft until OTP, commit at OTP (LOCKED 2026-11-12, mostly built; open items below)
 
+- [ ] [Check owner email while typing or on field exit during initial signup](docs/signup/MASTER.md#work-queue--implementation-boundaries) (2026-12-14).
+
 **SIGNUP SCOPE CLOSED by owner, 2026-11-12.** Final shape: intake (name, email, phone, company name) → emailed link → signup page (slug, owner address required, terms) → OTP + password = commit → company setup (optional, prefilled from owner address, Skip allowed). No more signup changes unless the owner reopens it. Still open and tracked elsewhere: Turnstile (item 5 below), owner phone E.164 check in People (Phone section), drop old signup tables (item 6 follow-up), company profile move (identity step 7). On-screen check list: `docs/reports/ec2/2026-11-13-signup-screen-checklist.md`.
 
 **Rule (same as the load parser):** nothing is written to the database until the owner proves the email with the OTP. Before that, everything is a draft. Bots can fill the forms all day and leave nothing to clean up.
