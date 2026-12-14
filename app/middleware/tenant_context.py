@@ -15,7 +15,8 @@ from starlette.responses import JSONResponse, Response
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformTenant
+from app.models.platform import PlatformSubscription, PlatformTenant
+from app.services.workspace_access import classify as classify_workspace, path_allowed as workspace_path_allowed
 from app.utils.jwt_auth import get_token_from_request, decode_token, TokenType
 
 logger = logging.getLogger(__name__)
@@ -410,10 +411,20 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
                     detail = "Tenant not found in registry (check workspace subdomain or provisioning)."
                     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
-                if row.status != "ACTIVE" or row.db_status != "READY":
+                # How this company may be used right now (app/services/workspace_access.py). Restricted companies (suspended, closed,
+                # setup not finished) are served ONLY their recovery paths: enforced here for every request, whatever the frontend shows.
+                _sub_status = await session.scalar(
+                    select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == row.id)
+                    .order_by(PlatformSubscription.created_at.desc()).limit(1)
+                )
+                access = classify_workspace(row, _sub_status)
+                request.state.access_mode = access.mode
+                if not access.authenticates:
+                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant not ready")
+                if access.restricted and path.rstrip("/") not in PUBLIC_AUTH_PATHS and not workspace_path_allowed(access.mode, path):
                     raise HTTPException(
                         status_code=status.HTTP_403_FORBIDDEN,
-                        detail="Tenant not ready",
+                        detail={"code": "WORKSPACE_RESTRICTED", "mode": access.mode, "message": access.message},
                     )
 
                 # Public auth paths: resolve tenant but skip membership gate (user is not authenticated yet)

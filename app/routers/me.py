@@ -5,7 +5,7 @@ GET   /api/v1/me/owner-address — the signed-in OWNER's own address (for "Same 
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select
 
@@ -49,6 +49,7 @@ def _resolve_theme(current: CurrentUser) -> str:
 
 @router.get("/me")
 async def get_me(
+    request: Request,
     user: CurrentUser = Depends(get_current_user),
     db=Depends(get_db),
 ) -> dict:
@@ -84,6 +85,7 @@ async def get_me(
         "user_id": user_id,
         "tenant_id": tenant_id,
         "roles": roles,
+        "access_mode": getattr(request.state, "access_mode", "full"),
         "requires_account_setup": requires_setup,
         "account_setup_missing": missing_fields,
         "country_code": country,

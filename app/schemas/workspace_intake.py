@@ -75,6 +75,16 @@ class WorkspaceIntakeSessionResponse(BaseModel):
     company_name: str
 
 
+class WorkspaceIntakeCompanyHint(BaseModel):
+    """What the first page shows a returning owner for one company (owner approval 2026-12-14): name, general status, a sign-in link.
+    Nothing financial, no suspension reason, no subscription detail, no owner information."""
+
+    company: str
+    general_status: str
+    sign_in_url: str | None = None
+    note: str | None = None
+
+
 class WorkspaceIntakeEmailCheckResponse(BaseModel):
     """Owner intake gate for an anonymous visitor: none or returning. Status is shown only after the emailed link is opened."""
 
@@ -82,6 +92,7 @@ class WorkspaceIntakeEmailCheckResponse(BaseModel):
     normalized_email: str
     support_email: str | None = None
     support_phone: str | None = None
+    companies: list[WorkspaceIntakeCompanyHint] = Field(default_factory=list)
 
 
 class WorkspaceRecoverRequest(BaseModel):

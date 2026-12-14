@@ -67,12 +67,14 @@ from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.tenant_auth import TenantUser
 from app.utils.auth_identity import normalize_auth_email
 from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME
+from app.services.signup_revocation import live_or_none, revoke_attempt
 from app.services.workspace_intake import workspace_intake_email_check
 from app.utils.signup_tokens import (
     COOKIE_DRAFT,
     PURPOSE_DRAFT,
     TTL_DRAFT,
     encode_signup_token,
+    read_continuation_claims,
     read_continuation_cookie,
     read_draft_cookie,
 )
@@ -295,13 +297,13 @@ SIGNUP_SESSION_EXPIRED = "Your signup session expired. Please start again."
 
 
 @router.get("/signup/draft")
-async def signup_draft_status(request: Request, response: Response):
+async def signup_draft_status(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
     """Is there a valid signed ``wi_draft`` cookie (HttpOnly, so the page cannot read it)? Writes nothing.
 
     The signup page shows the OTP screen only when this says active.
     """
     response.headers["Cache-Control"] = "no-store"
-    draft = read_draft_cookie(request)
+    draft = await live_or_none(db, read_draft_cookie(request))          # a cancelled attempt is no longer active
     if draft is None:
         return {"active": False}
     return {
@@ -358,7 +360,7 @@ async def public_signup(
 
         # ── intake gate: signup only from the emailed intake link (signed continuation cookie) ──
         email_lower = payload.email.lower()
-        intake = read_continuation_cookie(request)
+        intake = await live_or_none(db, read_continuation_claims(request))
         if (
             intake is None
             or (intake.get("email") or "").lower().strip() != email_lower
@@ -392,6 +394,8 @@ async def public_signup(
         }
         if intake.get("selected_package_code"):
             draft_claims["selected_package_code"] = intake["selected_package_code"]
+        if intake.get("aid"):
+            draft_claims["aid"] = intake["aid"]          # the draft belongs to the same attempt as the emailed link
         draft_token = encode_signup_token(PURPOSE_DRAFT, draft_claims, TTL_DRAFT)
 
         # ── the only DB write: the hashed OTP (old pending rows for this email removed first) ──
@@ -484,7 +488,7 @@ async def verify_otp(
 
         # ── 1. Verify the signed draft cookie ────────────────────────────────
         context["provisioning_step"] = "verify_draft"
-        p = read_draft_cookie(request)
+        p = await live_or_none(db, read_draft_cookie(request))
         if p is None or (p.get("email") or "").lower().strip() != email_lower:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -694,7 +698,7 @@ async def resend_otp(
     email_lower = payload.email.lower()
     check_resend_otp_identity_limit(None, email_lower)
     msg = "If a pending signup exists for this email, a new code has been sent."
-    draft = read_draft_cookie(request)
+    draft = await live_or_none(db, read_draft_cookie(request))
     if draft is None or (draft.get("email") or "").lower().strip() != email_lower:
         logger.info("resend_otp_no_draft email=%s", email_lower)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=SIGNUP_SESSION_EXPIRED)
@@ -730,12 +734,24 @@ async def resend_otp(
 
 @router.post("/cancel-signup")
 async def cancel_signup(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
-    """Abandon an in-progress signup: clears the signup cookies and deletes this email's pending signup OTP rows."""
-    draft = read_draft_cookie(request) or read_continuation_cookie(request)
-    email_lower = ((draft or {}).get("email") or "").lower().strip()
-    if email_lower:
-        await _delete_unconsumed_signup_otps(db, email_lower)
+    """Abandon THIS signup attempt (owner 2026-12-14). Records the attempt id as cancelled, so its emailed link, continuation cookie
+    and draft stop working everywhere (refresh, back button, reopening the link), deletes this email's pending signup code, clears the
+    cookies. Another independent attempt (another emailed link) is not affected; no company or owner account is touched; the same
+    email can start a fresh signup. Idempotent."""
+    draft = read_draft_cookie(request)
+    cont = read_continuation_claims(request)
+    claims = draft or cont
+    email_lower = ((claims or {}).get("email") or "").lower().strip()
+    try:
+        await revoke_attempt(db, draft)
+        await revoke_attempt(db, cont, sweep=False)
+        if email_lower:
+            await _delete_unconsumed_signup_otps(db, email_lower)
         await db.commit()
+    except Exception:
+        await db.rollback()
+        logger.exception("cancel_signup_failed")
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Could not cancel the signup. Try again.")
     _clear_signup_cookies(response)
     return {"ok": True, "message": "Signup cancelled."}
 

@@ -320,8 +320,9 @@ export type WorkspaceIntakeSession = {
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
 
 export type WorkspaceIntakeEmailCheck = {
-  /** Anonymous callers learn only whether the email is linked to a company (never status, name or billing). */
+  /** Returning owner (owner decision 2026-12-14): company name + general status + sign-in link only; never billing, reasons or owner data. */
   outcome: "none" | "returning";
+  companies?: { company: string; general_status: string; sign_in_url?: string | null; note?: string | null }[];
   support_email?: string | null;
   support_phone?: string | null;
   normalized_email: string;
@@ -4799,11 +4800,34 @@ export type Me = {
   user_id: number | null;
   tenant_id: number;
   roles: string[];
+  /** full | setup | suspended | closed (display only; the backend enforces it on every request). */
+  access_mode?: "full" | "setup" | "suspended" | "closed";
   requires_account_setup?: boolean;
   account_setup_missing?: string[];
   country_code?: string | null;
   tenant_slug?: string | null;
 };
+
+export type RecoveryStatus = {
+  mode: "full" | "setup" | "suspended" | "closed";
+  general_status: string;
+  company: string;
+  message: string;
+  actions: { kind: "review" | "reactivation" | "setup"; label: string }[];
+  support_email: string;
+  support_phone: string | null;
+  billing_guidance: string;
+};
+
+export async function getRecoveryStatus() {
+  return handle<RecoveryStatus>(await fetchWithTenant(`/api/v1/recovery/status`));
+}
+
+export async function sendRecoveryRequest(kind: "review" | "reactivation") {
+  return handle<{ ok: boolean; message: string }>(
+    await fetchWithTenant(`/api/v1/recovery/request`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind }) })
+  );
+}
 
 export type SlugAvailabilityResponse = {
   available: boolean;

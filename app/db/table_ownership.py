@@ -15,6 +15,7 @@ INFRASTRUCTURE_TABLES = frozenset({"alembic_version"})
 
 # ---- Platform DB: model-backed, actively used ----
 PLATFORM_ACTIVE = frozenset({
+    "signup_attempt_revocations",
     "global_booking_broker_aliases",
     "global_booking_broker_audit_events",
     "global_booking_broker_domains",

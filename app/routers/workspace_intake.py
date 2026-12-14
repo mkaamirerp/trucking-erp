@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +28,8 @@ from app.schemas.workspace_intake import (
     WorkspaceRecoverRequest,
     WorkspaceRecoverResponse,
 )
+from app.services.workspace_intake import returning_owner_company_hints
+from app.services.signup_revocation import is_revoked, live_or_none
 from app.services.workspace_intake import owner_companies_for_verified_email, public_intake_outcome, workspace_intake_owner_check
 from app.utils.signup_tokens import (
     PURPOSE_CONTINUE,
@@ -39,7 +42,7 @@ from app.utils.signup_tokens import (
     decode_signup_token,
     encode_signup_token,
     intake_fields_from_claims,
-    read_continuation_cookie,
+    read_continuation_claims,
 )
 from app.utils.email import send_reactivation_request_email, send_workspace_intake_continue_email, send_workspace_recovery_email
 from app.utils.rate_limit import (
@@ -91,11 +94,13 @@ async def check_workspace_intake_email(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
     await rate_limit_workspace_intake_check_email(request, email_norm)
     detail = await workspace_intake_owner_check(db, email_norm)
+    outcome = public_intake_outcome(str(detail["outcome"]))
     return WorkspaceIntakeEmailCheckResponse(
-        outcome=public_intake_outcome(str(detail["outcome"])),
+        outcome=outcome,
         normalized_email=email_norm,
         support_email=detail.get("support_email"),
         support_phone=detail.get("support_phone"),
+        companies=await returning_owner_company_hints(db, email_norm) if outcome == "returning" else [],
     )
 
 
@@ -189,7 +194,8 @@ async def create_workspace_intake(
                 "support_phone": detail.get("support_phone"),
             },
         )
-    token = encode_signup_token(PURPOSE_INTAKE, _intake_fields(body, email_norm), TTL_INTAKE)
+    # every emailed link is its own attempt: cancelling one never touches another (owner 2026-12-14)
+    token = encode_signup_token(PURPOSE_INTAKE, {**_intake_fields(body, email_norm), "aid": secrets.token_urlsafe(24)}, TTL_INTAKE)
     try:
         await send_workspace_intake_continue_email(to=email_norm, continue_url=_intake_continue_url(token))
     except Exception:
@@ -213,6 +219,7 @@ async def consume_workspace_intake(
     request: Request,
     response: Response,
     body: WorkspaceIntakeConsumeRequest,
+    db: AsyncSession = Depends(get_db),
 ):
     """Step 2: verify the emailed link and set the 2 h continuation cookie. Writes nothing to the database.
 
@@ -223,15 +230,19 @@ async def consume_workspace_intake(
         claims = decode_signup_token(body.intake_token.strip(), PURPOSE_INTAKE)
     except SignupTokenError:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired link.")
+    if await is_revoked(db, claims):                      # the owner cancelled this attempt: its emailed link is dead
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired link.")
     fields = intake_fields_from_claims(claims)
-    cookie_value = encode_signup_token(PURPOSE_CONTINUE, fields, TTL_CONTINUE)
+    carried = {"aid": claims["aid"]} if claims.get("aid") else {}
+    cookie_value = encode_signup_token(PURPOSE_CONTINUE, {**fields, **carried}, TTL_CONTINUE)
     response.set_cookie(WORKSPACE_INTAKE_COOKIE_NAME, cookie_value, **_continuation_cookie_params())
     return WorkspaceIntakeConsumeResponse(**fields)
 
 
 @router.get("/workspace-intake/session", response_model=WorkspaceIntakeSessionResponse)
-async def workspace_intake_session(request: Request):
-    fields = read_continuation_cookie(request)
+async def workspace_intake_session(request: Request, db: AsyncSession = Depends(get_db)):
+    claims = await live_or_none(db, read_continuation_claims(request))
+    fields = intake_fields_from_claims(claims) if claims is not None else None
     if fields is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No active workspace intake session.")
     return WorkspaceIntakeSessionResponse(**fields)

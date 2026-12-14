@@ -3,9 +3,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fake = vi.hoisted(() => ({ check: "none" as "none" | "returning", checks: [] as string[], recovered: [] as string[], companies: null as any, reactivated: [] as number[], submitted: 0, gate: null as Promise<void> | null }));
+const fake = vi.hoisted(() => ({ hints: [] as any[], check: "none" as "none" | "returning", checks: [] as string[], recovered: [] as string[], companies: null as any, reactivated: [] as number[], submitted: 0, gate: null as Promise<void> | null }));
 vi.mock("../api", () => ({
-  checkWorkspaceIntakeEmail: async (e: string) => { fake.checks.push(e); if (fake.gate) await fake.gate; return { outcome: fake.check, normalized_email: e }; },
+  checkWorkspaceIntakeEmail: async (e: string) => { fake.checks.push(e); if (fake.gate) await fake.gate; return { outcome: fake.check, normalized_email: e, companies: fake.check === "returning" ? fake.hints : [] }; },
   requestWorkspaceRecovery: async (e: string) => { fake.recovered.push(e); return { ok: true, message: "sent" }; },
   submitWorkspaceIntake: async () => { fake.submitted++; },
   loadRecoveredCompanies: async () => { if (!fake.companies) throw new Error(JSON.stringify({ detail: "Invalid or expired link. Request a new verification link." })); return fake.companies; },
@@ -17,7 +17,7 @@ import ReturningOwnerPage from "./ReturningOwnerPage";
 
 let root: Root; let host: HTMLDivElement;
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
-beforeEach(() => { fake.check = "none"; fake.checks = []; fake.recovered = []; fake.companies = null; fake.reactivated = []; fake.submitted = 0; fake.gate = null; host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
+beforeEach(() => { fake.check = "none"; fake.hints = []; fake.checks = []; fake.recovered = []; fake.companies = null; fake.reactivated = []; fake.submitted = 0; fake.gate = null; host = document.createElement("div"); document.body.appendChild(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const render = async (ui: React.ReactElement, url = "/") => { await act(async () => { root.render(<MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter>); }); await flush(); };
@@ -89,20 +89,32 @@ describe("Signup first page: email checked before any button", () => {
     await act(async () => { release(); }); await flush();
     expect(submitBtn().disabled).toBe(false);
   });
-  it("a returning email shows Welcome back with a working verification button, and never any company or status", async () => {
+  it("a returning email shows Welcome back, then each company with its general status and a Sign in button; verification stays optional", async () => {
     fake.check = "returning";
+    fake.hints = [
+      { company: "Zayan Logistics", general_status: "Active", sign_in_url: "https://zayan.truckerp.me/login", note: null },
+      { company: "XYZ Freight", general_status: "Suspended", sign_in_url: "https://xyz.truckerp.me/login", note: null },
+      { company: "Half Built Inc", general_status: "Setup not finished", sign_in_url: null, note: "Contact TruckERP support and we will finish it for you." },
+    ];
     await render(<WorkspaceIntakePage />, withPackage);
     await setValue(emailInput(), "Owner@Example.com"); await blur(emailInput());
     const notice = host.querySelector("[data-testid=returning-owner-notice]")!;
     expect(notice.textContent).toContain("Welcome back to TruckERP");
-    expect(notice.textContent).toContain("Verify your email");
-    expect(notice.textContent!.toLowerCase()).not.toMatch(/suspended|closed|trial|payment|balance/);
-    const btn = [...notice.querySelectorAll("button")].find((b) => b.textContent === "Email me a verification link")!;
+    const rows = [...notice.querySelectorAll("[data-testid=returning-company]")];
+    expect(rows.map((r) => r.querySelector("p")!.textContent)).toEqual(["Zayan Logistics", "XYZ Freight", "Half Built Inc"]);
+    expect(rows.map((r) => r.querySelector("[data-testid=returning-company-status]")!.textContent)).toEqual(["Status: Active", "Status: Suspended", "Status: Setup not finished"]);
+    const links = [...notice.querySelectorAll("a[data-testid=returning-sign-in]")] as HTMLAnchorElement[];
+    expect(links.map((a) => a.getAttribute("href"))).toEqual([
+      "https://zayan.truckerp.me/login?email=owner%40example.com", "https://xyz.truckerp.me/login?email=owner%40example.com"]);   // direct to the workspace login, one per company
+    expect(rows[2].querySelector("a")).toBeNull();                                                                       // no sign-in where nobody can sign in; support guidance instead
+    expect(rows[2].textContent).toContain("Contact TruckERP support");
+    expect(notice.textContent!.toLowerCase()).not.toMatch(/balance|invoice|payment|owing|\$/);
+    const btn = [...notice.querySelectorAll("button")].find((b) => b.textContent === "Email me a verification link (optional)")!;
     expect((btn as HTMLButtonElement).disabled).toBe(false);
     await click(btn);
     expect(fake.recovered).toEqual(["owner@example.com"]);
     expect(host.querySelector("[data-testid=recovery-sent]")!.textContent).toContain("we sent a verification link");
-    expect(submitBtn().disabled).toBe(true);                                                              // normal signup stays blocked for a returning owner
+    expect(submitBtn().disabled).toBe(true);                                                              // a second company is not started from here
   });
 });
 

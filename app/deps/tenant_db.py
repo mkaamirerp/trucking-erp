@@ -57,14 +57,20 @@ async def dispose_cached_engine_for_tenant_id(tenant_id: int) -> None:
         await engine.dispose()
 
 
-async def open_tenant_session_by_id(tenant_id: int) -> AsyncGenerator[AsyncSession, None]:
+async def open_tenant_session_by_id(tenant_id: int, *, allow_restricted: bool = False) -> AsyncGenerator[AsyncSession, None]:
     """Open tenant DB session by tenant_id. Use when request.state.tenant_id is not yet set (e.g. OAuth callback)."""
     async with AsyncSessionLocal() as platform_db:
         tenant = await platform_db.scalar(
             select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)).limit(1)
         )
-    if not tenant or tenant.status != "ACTIVE" or tenant.db_status != "READY":
+    if not tenant or tenant.db_status != "READY":
         raise HTTPException(status_code=403, detail="Tenant inactive or not found")
+    if tenant.status != "ACTIVE":
+        # Only the sign-in / session code (allow_restricted=True) may open a suspended, closed or not-yet-set-up company: its OWNER signs in to the
+        # recovery area. Background callers (OAuth callbacks, workers) still refuse. Paths are limited by the tenant gate.
+        from app.services.workspace_access import classify as _classify
+        if not (allow_restricted and _classify(tenant, None).restricted):
+            raise HTTPException(status_code=403, detail="Tenant inactive or not found")
     if not tenant.db_name:
         raise HTTPException(status_code=403, detail="Tenant DB not provisioned")
     tenant_url = _tenant_url_for_db_name(tenant.db_name)
@@ -98,9 +104,14 @@ async def get_tenant_db(request: Request) -> AsyncGenerator[AsyncSession, None]:
             select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)).limit(1)
         )
 
-    # Enforce tenant readiness
-    if not tenant or tenant.status != "ACTIVE" or tenant.db_status != "READY":
+    # Enforce tenant readiness. Suspended / closed / setup-not-finished companies keep a working database so their OWNER can sign in
+    # to the recovery area; the tenant gate (middleware) serves them only the paths in app/services/workspace_access.py.
+    if not tenant or tenant.db_status != "READY":
         raise HTTPException(status_code=403, detail="Tenant inactive or not found")
+    if tenant.status != "ACTIVE":
+        from app.services.workspace_access import classify as _classify
+        if not _classify(tenant, None).restricted:
+            raise HTTPException(status_code=403, detail="Tenant inactive or not found")
 
     if not tenant.db_name:
         raise HTTPException(status_code=403, detail="Tenant DB not provisioned")

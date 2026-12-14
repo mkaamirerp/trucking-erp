@@ -234,14 +234,15 @@ async def send_workspace_recovery_email(*, to: str, link: str) -> None:
     await send_email(to=to, subject="Verify your email to see your TruckERP company", body=body, category="required")
 
 
-async def send_reactivation_request_email(*, to: str, company: str, slug: str, owner_email: str) -> None:
-    """To TruckERP support: a verified owner asked to reactivate a closed company. Support decides; nothing is reactivated automatically."""
+async def send_reactivation_request_email(*, to: str, company: str, slug: str, owner_email: str, kind: str = "reactivation") -> None:
+    """To TruckERP support: a verified owner asked to reactivate a closed company, or to review a suspension. Support decides; nothing is changed automatically."""
+    what = "reactivate a closed company" if kind == "reactivation" else "review the suspension of a company"
     body = "\n".join([
-        "A verified owner asked to reactivate a closed company.", "",
+        f"A verified owner asked to {what}.", "",
         f"Company: {company}", f"Workspace: {slug}", f"Owner email (verified by emailed link): {owner_email}", "",
         "No status was changed. Reactivation needs Platform Admin approval.",
     ])
-    await send_email(to=to, subject=f"Reactivation request: {company}", body=body, category="required")
+    await send_email(to=to, subject=(f"Reactivation request: {company}" if kind == "reactivation" else f"Suspension review request: {company}"), body=body, category="required")
 
 
 async def send_workspace_intake_continue_email(*, to: str, continue_url: str) -> None:

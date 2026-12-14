@@ -16,11 +16,14 @@ from app.deps.auth import get_current_user, CurrentUser, get_current_workspace_o
 from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.platform import (
     PlatformLoginOtpChallenge,
+    PlatformOwnerProfile,
+    PlatformSubscription,
     PlatformTenant,
     TenantStatus,
 )
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.routers.me import _account_setup_missing
+from app.services.workspace_access import classify as classify_workspace
 from app.services.company_profile import fetch_company_profile
 from app.core.database import get_db
 from app.utils.auth_identity import normalize_auth_email
@@ -130,7 +133,7 @@ async def refresh(request: Request, response: Response, db=Depends(get_db)):
     sub: int | None = None
     sv_out: int | None = None
     roles_for_tokens: list = []
-    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+    async for tdb in open_tenant_session_by_id(int(tenant_id), allow_restricted=True):
         tu = await tdb.scalar(
             select(TenantUser).where(TenantUser.tenant_id == int(tenant_id), TenantUser.id == tu_id)
         )
@@ -195,6 +198,9 @@ async def logout(response: Response):
 async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(get_db)):
     tenant = current.tenant
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
+    _sub = await db.scalar(select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == tenant.id)
+                           .order_by(PlatformSubscription.created_at.desc()).limit(1))
+    access_mode = classify_workspace(tenant, _sub).mode
     company_profile = None
     p = await fetch_company_profile(int(tenant.id)) if tenant else None
     if p is not None:
@@ -232,6 +238,7 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
         "tenant_name": tenant.name,
         "role": current.role,
         "email_verified": bool(getattr(current.user, "is_email_verified", True)),
+        "access_mode": access_mode,
         "requires_account_setup": requires_setup,
         "account_setup_missing": missing_fields,
         "country_code": country,
@@ -302,7 +309,7 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
         token_hash = _hash_reset_token(raw_token)
         expires_at = datetime.now(timezone.utc) + timedelta(minutes=RESET_TOKEN_EXPIRY_MINUTES)
 
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        async for tdb in open_tenant_session_by_id(int(tenant_id), allow_restricted=True):
             tu = await tdb.scalar(
                 select(TenantUser).where(
                     TenantUser.tenant_id == int(tenant_id),
@@ -359,7 +366,7 @@ async def reset_password(payload: ResetPasswordRequest, request: Request, db=Dep
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Open the reset link from your company's web address.",
             )
-        async for tdb in open_tenant_session_by_id(int(tenant_id)):
+        async for tdb in open_tenant_session_by_id(int(tenant_id), allow_restricted=True):
             tu = await tdb.scalar(
                 select(TenantUser).where(
                     TenantUser.tenant_id == int(tenant_id),
@@ -420,7 +427,7 @@ async def accept_invite(
     sub: int | None = None
     sv_out: int | None = None
     roles: list = []
-    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+    async for tdb in open_tenant_session_by_id(int(tenant_id), allow_restricted=True):
         tinv = await tdb.scalar(
             select(TenantUserInvite).where(
                 TenantUserInvite.token_hash == token_hash,
@@ -503,8 +510,18 @@ async def login(
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    if tenant.status != "ACTIVE" or tenant.db_status != "READY":
+    _sub = await db.scalar(select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == tenant.id)
+                           .order_by(PlatformSubscription.created_at.desc()).limit(1))
+    access = classify_workspace(tenant, _sub)
+    if not access.authenticates:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant not ready")
+    if access.restricted:
+        # suspended / closed / setup not finished: only the company owner may sign in, and only to the recovery paths (tenant gate)
+        owner_email = await db.scalar(select(PlatformOwnerProfile.email_normalized).where(PlatformOwnerProfile.id == tenant.owner_profile_id))
+        if not owner_email or normalize_auth_email(owner_email) != email_norm:
+            await log_and_persist_login_failure(request=request, tenant_id=tenant_id, tenant_slug=tenant.slug, tenant_auth_mode="tenant",
+                                                email_norm=email_norm, reason_code=LOGIN_FAIL_NO_WORKSPACE_MEMBER)
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This company is restricted. Only the company owner can sign in right now.")
 
     familiar_device = verify_login_trust_cookie(request, int(tenant_id))
     human_verification_already_satisfied = await challenge_carries_prior_human_verification(
@@ -517,7 +534,7 @@ async def login(
     sub: int | None = None
     sv_out: int | None = None
     roles: list = []
-    async for tdb in open_tenant_session_by_id(int(tenant_id)):
+    async for tdb in open_tenant_session_by_id(int(tenant_id), allow_restricted=True):
         tu = await tdb.scalar(
             select(TenantUser).where(
                 TenantUser.tenant_id == int(tenant_id),
@@ -753,7 +770,7 @@ async def create_workspace(
     new_tu_id: int | None = None
     new_sv = 1
     new_roles = ["TENANT_ADMIN"]
-    async for tdb in open_tenant_session_by_id(int(tenant.id)):
+    async for tdb in open_tenant_session_by_id(int(tenant.id), allow_restricted=True):
         new_tu = await tdb.scalar(
             select(TenantUser).where(
                 TenantUser.tenant_id == int(tenant.id), TenantUser.email_norm == tu.email_norm

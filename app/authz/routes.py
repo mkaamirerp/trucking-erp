@@ -469,6 +469,9 @@ SELF_SERVICE_ROUTES: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", f"{_API}/me"),
         ("PATCH", f"{_API}/me/preferences"),
+        # Restricted-company recovery area (owner 2026-12-14): the signed-in company owner reads status / asks support. No capability.
+        ("GET", f"{_API}/recovery/status"),
+        ("POST", f"{_API}/recovery/request"),
         ("POST", f"{_API}/auth/workspaces"),
         # TEMPORARY scanner review page (owner 2026-12-10); the handler also requires a Demo tenant admin.
         ("GET", f"{_API}/dev-review/"),

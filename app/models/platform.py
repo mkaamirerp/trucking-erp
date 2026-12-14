@@ -416,3 +416,14 @@ class PlatformTaxFormTemplate(Base):
         Integer, ForeignKey("platform_admins.id", ondelete="RESTRICT"), nullable=True)
     published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+
+
+class SignupAttemptRevocation(Base):
+    """A cancelled signup attempt (owner approval 2026-12-14). Only a SHA-256 of the random attempt id is kept, until the longest link of
+    that attempt would have expired. See alembic_platform/versions/pf03_signup_attempt_revocations.py."""
+
+    __tablename__ = "signup_attempt_revocations"
+
+    attempt_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    revoked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)

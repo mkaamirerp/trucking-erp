@@ -32,7 +32,11 @@ function LoginPage() {
   const tenantSlug = getTenantSlugFromHost();
   /** Runtime Turnstile site key from GET /api/v1/public/tenant/{slug}; prefer over VITE when non-empty. */
   const [apiTurnstile, setApiTurnstile] = useState<{ loaded: boolean; key: string }>({ loaded: false, key: "" });
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => {
+    // the returning-owner screen links here with ?email=… so the owner does not retype it
+    const q = new URLSearchParams(window.location.search).get("email");
+    return q && q.length <= 255 ? q : "";
+  });
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [loading, setLoading] = useState(false);

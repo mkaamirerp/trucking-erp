@@ -372,8 +372,10 @@ def test_cancel_signup_clears_cookies_and_deletes_only_pending_otp_rows():
     assert r.status_code == 200
     names = [h.split("=", 1)[0] for h in r.headers.get_list("set-cookie")]
     assert COOKIE_DRAFT in names and WORKSPACE_INTAKE_COOKIE_NAME in names
-    assert len(fake.executed) == 1 and "consumed_at IS NULL" in str(fake.executed[0])
-    assert fake.added == []
+    sql = [str(x) for x in fake.executed]
+    assert len(sql) == 2 and sum("consumed_at IS NULL" in q for q in sql) == 1      # the pending-code delete + the expired-revocation sweep
+    assert any(q.startswith("DELETE FROM signup_attempt_revocations") for q in sql)
+    assert fake.added == []                                                          # this draft has no attempt id (issued before 2026-12-14): nothing to record
 
 
 # ── HTTP / DB ──────────────────────────────────────────────────────────────────

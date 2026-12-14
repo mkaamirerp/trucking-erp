@@ -78,6 +78,23 @@ def intake_fields_from_claims(claims: dict[str, Any]) -> dict[str, str]:
     return {k: str(claims.get(k) or "") for k in _INTAKE_KEYS}
 
 
+def attempt_id_from_claims(claims: dict[str, Any] | None) -> str | None:
+    """The random id of one signup attempt (set when the intake link is issued; carried by the link, the continuation cookie and the
+    draft cookie). Tokens issued before 2026-12-14 have none and cannot be revoked (they expire within 24 h)."""
+    aid = (claims or {}).get("aid")
+    return str(aid) if aid else None
+
+
+def read_continuation_claims(request) -> dict[str, Any] | None:
+    """Raw verified claims of the wi_continue cookie (includes the attempt id), or None."""
+    from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME
+
+    try:
+        return decode_signup_token(request.cookies.get(WORKSPACE_INTAKE_COOKIE_NAME), PURPOSE_CONTINUE)
+    except SignupTokenError:
+        return None
+
+
 def read_continuation_cookie(request) -> dict[str, str] | None:
     """Verified intake fields from the wi_continue cookie, or None (missing / tampered / expired)."""
     from app.constants.workspace_intake import WORKSPACE_INTAKE_COOKIE_NAME

@@ -240,3 +240,22 @@ async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str
     """Outcome string only (none | active | suspended | closed)."""
     detail = await workspace_intake_owner_check(db, email_norm)
     return str(detail["outcome"])
+
+
+async def returning_owner_company_hints(db: AsyncSession, email_norm: str) -> list[dict]:
+    """Company name + general status + sign-in link for each company this email owns (owner decision 2026-12-14: shown on the first page,
+    before any email verification; this knowingly supersedes MASTER principle 4 for these two facts only). The status word comes from the
+    same classifier the backend gate uses, so the page and the enforcement cannot disagree."""
+    from app.services.workspace_access import classify
+
+    hints = []
+    for tenant, sub_status in await lookup_owned_workspaces_by_email(db, email_norm):
+        access = classify(tenant, sub_status)
+        slug = (tenant.slug or "").strip().lower()
+        hints.append({
+            "company": tenant.name,
+            "general_status": access.general_status,
+            "sign_in_url": tenant_login_url_for_slug(slug) if access.authenticates else None,
+            "note": None if access.authenticates else access.message,
+        })
+    return hints

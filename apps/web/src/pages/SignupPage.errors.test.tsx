@@ -104,6 +104,17 @@ describe("SignupPage errors and cancel", () => {
   async function fillAndSubmit() {
     const slug = document.querySelector('input[placeholder="e.g. amir-logistics"]') as HTMLInputElement;
     await act(async () => { setInput(slug, "ann-freight"); });
+    // the owner's address is required before "Send OTP" runs; the page only calls the API once it is complete
+    const byId = (id: string) => document.getElementById(id) as HTMLInputElement;
+    await act(async () => {
+      setInput(byId("owner_street"), "12 Owner Lane");
+      setInput(byId("owner_city"), "Brampton");
+      setInput(byId("owner_region"), "ON");
+      const country = document.getElementById("owner_country") as HTMLSelectElement;
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(country, "CA");
+      country.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => { setInput(byId("owner_postal"), "L6Y 1A1"); });
     await act(async () => { (document.getElementById("accept_terms") as HTMLInputElement).click(); });
     await wait(700); // slug / email / phone availability checks are debounced
     await act(async () => { buttons("Send OTP")[0].click(); });

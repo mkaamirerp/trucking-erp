@@ -323,9 +323,34 @@ function WorkspaceIntakePage() {
                 data-testid="returning-owner-notice"
               >
                 <p className="font-medium">Welcome back to TruckERP</p>
-                <p className="text-slate-300 text-xs leading-relaxed">You may already have a company workspace associated with this email.</p>
-                <p className="text-slate-300 text-xs leading-relaxed">
-                  Verify your email to access your existing company or resume your subscription. We show your company and its status only after you verify.
+                {(ownerCheck?.companies ?? []).length > 0 ? (
+                  <ul className="space-y-2" data-testid="returning-companies">
+                    {(ownerCheck?.companies ?? []).map((c, i) => (
+                      <li key={`${c.company}-${i}`} className="rounded-lg border border-slate-700 bg-slate-950/60 px-3 py-2" data-testid="returning-company">
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-white">{c.company}</p>
+                            <p className="text-xs text-slate-300" data-testid="returning-company-status">Status: {c.general_status}</p>
+                          </div>
+                          {c.sign_in_url ? (
+                            <a
+                              href={`${c.sign_in_url}${c.sign_in_url.includes("?") ? "&" : "?"}email=${encodeURIComponent(ownerCheck?.normalized_email ?? "")}`}
+                              className="shrink-0 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:opacity-95"
+                              data-testid="returning-sign-in"
+                            >
+                              Sign in
+                            </a>
+                          ) : null}
+                        </div>
+                        {c.note ? <p className="mt-1 text-xs text-slate-400">{c.note}</p> : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-slate-300 text-xs leading-relaxed">You may already have a company workspace associated with this email.</p>
+                )}
+                <p className="text-slate-400 text-xs leading-relaxed">
+                  Sign in to continue. Prefer to verify your email first? You can also get a verification link by email.
                 </p>
                 {recoverState === "sent" ? (
                   <p className="text-emerald-300 text-xs" data-testid="recovery-sent">
@@ -338,7 +363,7 @@ function WorkspaceIntakePage() {
                     disabled={recoverState === "sending"}
                     className="mt-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
                   >
-                    {recoverState === "sending" ? "Sending…" : "Email me a verification link"}
+                    {recoverState === "sending" ? "Sending…" : "Email me a verification link (optional)"}
                   </button>
                 )}
               </div>

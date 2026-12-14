@@ -12,6 +12,7 @@ export type MeResponse = {
   tenant_auth_mode?: string | null;
   tenant_id: number;
   roles: string[];
+  access_mode?: "full" | "setup" | "suspended" | "closed";
   requires_account_setup?: boolean;
   account_setup_missing?: string[];
   country_code?: string | null;
@@ -42,6 +43,7 @@ function sessionToMe(session: SessionData | null): MeResponse | null {
       : session.role
         ? [String(session.role)]
         : [],
+    access_mode: session.access_mode,
     requires_account_setup: session.requires_account_setup,
     account_setup_missing: session.account_setup_missing ?? undefined,
     country_code: session.country_code ?? undefined,

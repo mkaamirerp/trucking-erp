@@ -42,7 +42,7 @@ def mail(monkeypatch):
     async def recovery(*, to, link):
         sent.recovery.append((to, link))
 
-    async def reactivation(*, to, company, slug, owner_email):
+    async def reactivation(*, to, company, slug, owner_email, kind="reactivation"):
         sent.reactivation.append((to, company, slug, owner_email))
 
     async def other(**kw):
@@ -81,19 +81,27 @@ ALL = {
 }
 
 
-def test_anonymous_check_reveals_only_none_or_returning_never_status_company_or_billing(client, owners, db_fake):
+def test_anonymous_check_shows_company_name_and_general_status_only_never_billing_reasons_or_owner_data(client, owners, db_fake):
+    """Owner decision 2026-12-14 (supersedes MASTER principle 4 for exactly these two facts): name + general status + sign-in link."""
     owners.update(ALL)
-    got = {}
+    got, seen = {}, {}
     for email in ALL:
         r = client.get(f"{PUB}/check-email", params={"email": email})
         assert r.status_code == 200, r.text
         body = r.json()
         got[email] = body["outcome"]
+        seen[email] = [(c["company"], c["general_status"], c["sign_in_url"]) for c in body["companies"]]
+        assert set(body) <= {"outcome", "normalized_email", "support_email", "support_phone", "companies"}
+        for c in body["companies"]:
+            assert set(c) == {"company", "general_status", "sign_in_url", "note"}
         text = r.text.lower()
-        for secret in ("logistics", "suspended freight", "haulage", "subscription", "billing"):
+        for secret in ("subscription", "billing", "invoice", "balance", "plan", "trial", "mohammad", "owner_profile"):
             assert secret not in text
-        assert set(body) <= {"outcome", "normalized_email", "support_email", "support_phone"}
     assert got == {"a@zayan.test": "returning", "s@susp.test": "returning", "c@closed.test": "returning", "n@none.test": "none"}
+    assert seen["a@zayan.test"] == [("Zayan Logistics", "Active", "https://zayan.truckerp.me/login")]
+    assert seen["s@susp.test"][0][:2] == ("Suspended Freight", "Suspended") and seen["s@susp.test"][0][2]      # owner can sign in to see the recovery area
+    assert seen["c@closed.test"][0][:2] == ("Closed Haulage", "Closed")
+    assert seen["n@none.test"] == []
 
 
 def test_submit_for_a_returning_email_is_refused_with_the_same_neutral_answer_and_sends_nothing(client, owners, mail, db_fake):

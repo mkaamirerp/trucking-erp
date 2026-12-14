@@ -24,6 +24,7 @@ export type SessionData = {
   role?: string | null;
   roles?: string[]; // For backward compatibility
   email_verified?: boolean;
+  access_mode?: "full" | "setup" | "suspended" | "closed";
   requires_account_setup?: boolean;
   account_setup_missing?: string[];
   country_code?: string | null;

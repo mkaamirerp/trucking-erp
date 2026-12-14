@@ -4,6 +4,7 @@ import Layout from "./components/Layout";
 import LandingPage from "./pages/LandingPage";
 import SignupPage from "./pages/SignupPage";
 import WorkspaceIntakePage from "./pages/WorkspaceIntakePage";
+import AccountRecoveryPage from "./pages/AccountRecoveryPage";
 import ReturningOwnerPage from "./pages/ReturningOwnerPage";
 import CompanySetupPage from "./pages/CompanySetupPage";
 import LoginPage from "./pages/LoginPage";
@@ -94,6 +95,7 @@ function App() {
     /^\/admin/.test(location.pathname) ||
     /^\/fuel/.test(location.pathname) ||
     /^\/tolls/.test(location.pathname) ||
+    /^\/account-recovery/.test(location.pathname) ||
     /^\/profile/.test(location.pathname);
   const accountSetupPath = "/account-setup";
   const onAccountSetupRoute =
@@ -140,6 +142,12 @@ function App() {
     return <Navigate to="/login" replace state={{ sessionError: error }} />;
   }
 
+  // Suspended / closed company: the owner may sign in but only sees the recovery page (the backend refuses every other request anyway).
+  const restrictedMode = me?.access_mode === "suspended" || me?.access_mode === "closed";
+  if (isAppRoute && authReady && isValid && !loading && !error && restrictedMode && !location.pathname.startsWith("/account-recovery")) {
+    return <Navigate to="/account-recovery" replace />;
+  }
+
   if (isAppRoute && authReady && isValid && !loading && !error && me?.requires_account_setup && !onAccountSetupRoute) {
     return <Navigate to={accountSetupPath} replace />;
   }
@@ -168,6 +176,7 @@ function App() {
           </Suspense>
         }
       />
+      <Route path="/account-recovery" element={<AccountRecoveryPage />} />
       <Route path="/company-setup" element={<CompanySetupPage />} />
       <Route path="/account-setup" element={<CompanySetupPage />} />
       <Route

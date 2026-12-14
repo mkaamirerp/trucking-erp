@@ -94,7 +94,7 @@ async def load_tenant_mode_current_user(tenant: PlatformTenant, user_id_sub, sv:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session")
 
     person: Person | None = None
-    async for tdb in open_tenant_session_by_id(tenant_id):
+    async for tdb in open_tenant_session_by_id(tenant_id, allow_restricted=True):
         tu = await tdb.scalar(select(TenantUser).where(TenantUser.tenant_id == tenant_id, TenantUser.id == tu_id))
         if not tu or (tu.status or "").upper() != "ACTIVE":
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
