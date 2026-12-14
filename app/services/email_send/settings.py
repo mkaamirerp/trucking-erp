@@ -30,6 +30,10 @@ SYSTEM_TEMPLATES = {
     "dl_capture_link": ([_t("Photograph your driver licence")],
                         [_t("Hi,\n\nOpen the link below on your phone to photograph your driver licence for your application.\n\nIf you didn't expect this email, you can ignore it.")], "Photograph licence"),
     "onboarding_document_request": ([_p("subject")], [_p("body")], None),
+    "routing_test": ([_t("[TruckERP Routing Test] "), _p("department"), _t(" \u2013 No action required")],
+                     [_t("This is a TruckERP routing test for "), _p("company"), _t(". It checks which email account a department sends from.\n\nCompany: "),
+                      _p("company"), _t("\nDepartment: "), _p("department"), _t("\nSent from: "), _p("sender"), _t("\nRouting reason: "), _p("reason"),
+                      _t("\n\nNo business transaction was created and no action is required. You can delete this message.")], None),
 }
 
 

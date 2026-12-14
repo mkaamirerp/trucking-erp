@@ -112,3 +112,7 @@ color:var(--text);font:15px/1.6 Inter,system-ui,sans-serif}
 .ces .ces-toast{background:var(--text);color:var(--page);border-radius:12px;padding:11px 16px;font-size:14px;box-shadow:var(--shadow);display:flex;gap:10px;align-items:center;animation:ces-tin .2s ease-out}
 .ces .ces-toast svg{width:18px;height:18px}
 @keyframes ces-tin{from{opacity:0;transform:translateY(8px)}}
+/* Test department routing card */
+.ces #ces-rtbody>.ces-note{font-size:13px;border-radius:9px;padding:7px 11px;margin:10px 0 0;color:var(--muted)}
+.ces #ces-rtbody>.ces-note.ces-bad{background:var(--badt);color:var(--bad)}
+.ces #ces-rtbody .ces-under{margin-top:2px}

@@ -6937,3 +6937,17 @@ export async function getLicenceHistory(personId: number): Promise<LicenceHistor
   const res = await fetchWithTenant(`${API_BASE}/people/${personId}/licence/history`);
   return handle<LicenceHistory>(res);
 }
+
+// ---- Test department routing (2026-12-14) ----
+export type RoutingPreview = { department: string; label: string; sender: string | null; mailbox_id: number | null; reason_code: string; reason: string; can_send: boolean; fingerprint: string };
+export type RoutingTestItem = {
+  request_id: number; department: string; department_label: string; state: string; state_label: string; failed: boolean; in_progress: boolean; accepted: boolean;
+  delivery_confirmed: boolean; reason: string | null; error: string | null; sender: string | null; to: string | null; created_at: string; finished_at: string | null;
+  attempts: number | null; resolved?: boolean;
+};
+export type RoutingTestDetail = RoutingTestItem & { history: { requests: { attempts: { attempt_no: number; outcome: string | null; error_class: string | null; provider_code: string | null; sender_address: string }[] }[] } };
+export const emailRoutingPreview = (department: string) => emailCall<RoutingPreview>(`/routing-test/preview?department=${encodeURIComponent(department)}`, "GET");
+export const emailRoutingRecent = () => emailCall<{ items: RoutingTestItem[] }>("/routing-test/recent", "GET");
+export const emailRoutingStatus = (id: number) => emailCall<RoutingTestDetail>(`/routing-test/${id}`, "GET");
+export const emailRoutingSend = (body: { department: string; to: string; expected_fingerprint: string }) =>
+  emailCall<{ request_id: number; state: string; state_label: string; sender: string; department: string }>("/routing-test", "POST", body);

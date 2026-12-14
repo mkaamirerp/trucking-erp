@@ -3,6 +3,7 @@ import {
   emailCreateAccount, emailDelete, emailDisable, emailDiscover, emailEditAccount, emailEnable, emailOAuthStart, emailOverview, emailTestAccount,
   type EmailAccount, type EmailSettingsOverview,
 } from "../api";
+import RoutingTestCard from "./RoutingTestCard";
 import "../styles/company-email-settings.css";
 
 /**
@@ -446,6 +447,8 @@ export function CompanyEmailSettingsPanel({ onSkip }: { onSkip?: () => void }) {
           )}
           <p className="ces-lockline"><svg><use href="#ces-lock" /></svg>Passwords are stored encrypted and never shown again, not even to admins.</p>
         </section>
+
+        {!onSkip && all.length > 0 && <RoutingTestCard />}
 
         {onSkip && (
           <div><button className="ces-btn" type="button" onClick={onSkip}>{all.length ? "Finish setup" : "Skip for now"}</button></div>

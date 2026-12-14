@@ -18,7 +18,7 @@ from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
 from app.deps.tenant_db import get_tenant_db, open_tenant_session_by_id
 from app.deps.tenant import require_tenant_slug
-from app.services.email_send import accounts, dashboard, mailbox_setup as ms, oauth, settings as es
+from app.services.email_send import accounts, dashboard, mailbox_setup as ms, oauth, routing_test as rt, settings as es
 from app.services.email_send.requests import SendRequestError, resend_request
 
 router = APIRouter(prefix="/api/v1/email", tags=["email-send"])
@@ -175,6 +175,52 @@ async def resend(request_id: int, body: ResendIn, tenant_id: int = Depends(requi
         return {"request_id": await resend_request(db, tenant_id=tenant_id, request_id=request_id, reason=body.reason, user_id=_actor_id(user), scope=body.scope)}
     except SendRequestError as e:
         raise _http(e)
+
+
+# ----------------------------------------------------------------------------------------------------- Test department routing (2026-12-14)
+class RoutingTestIn(BaseModel):
+    department: str = Field(max_length=24)
+    to: str = Field(max_length=320)
+    expected_fingerprint: str = Field(max_length=400)     # what the preview showed; a change since then needs a new confirmation
+
+
+def _rt_http(e: rt.RoutingTestError) -> HTTPException:
+    status = {"not_found": 404, "rate_limited": 429, "routing_changed": 409, "cannot_send": 409}.get(e.code, 422)
+    return HTTPException(status_code=status, detail={"code": e.code, "message": str(e), **e.extra})
+
+
+@router.get("/routing-test/departments")
+async def routing_test_departments(_: CurrentUser = Depends(_admin)):
+    return {"departments": [{"code": c, "label": rt._label(c)} for c in rt.DEPARTMENTS], "limits": {"per_minute": rt.LIMIT_PER_MINUTE, "per_hour": rt.LIMIT_PER_HOUR}}
+
+
+@router.get("/routing-test/preview")
+async def routing_test_preview(department: str, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        return (await rt.preview(db, tenant_id, department)).as_dict()
+    except rt.RoutingTestError as e:
+        raise _rt_http(e)
+
+
+@router.get("/routing-test/recent")
+async def routing_test_recent(tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    return {"items": await rt.recent(db, tenant_id)}
+
+
+@router.get("/routing-test/{request_id}")
+async def routing_test_status(request_id: int, tenant_id: int = Depends(require_tenant), _: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        return await rt.status(db, tenant_id, request_id)
+    except rt.RoutingTestError as e:
+        raise _rt_http(e)
+
+
+@router.post("/routing-test", status_code=201)
+async def routing_test_send(body: RoutingTestIn, tenant_id: int = Depends(require_tenant), user: CurrentUser = Depends(_admin), db: AsyncSession = Depends(get_tenant_db)):
+    try:
+        return await rt.send_test(db, tenant_id, _actor_id(user), body.department, body.to, body.expected_fingerprint)
+    except rt.RoutingTestError as e:
+        raise _rt_http(e)
 
 
 @router.get("/overview")

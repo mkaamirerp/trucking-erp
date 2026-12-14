@@ -49,7 +49,7 @@ class Queued:
 
 async def queue_department_email(*, tenant_id: int, module: str, template_key: str, to: str, params: dict, event: str, source_type: str,
                                  source_id: object, actor_system: str, actor_user_id: int | None = None, link_url: str | None = None,
-                                 subject_person_id: int | None = None, event_unique: str | None = None) -> Queued:
+                                 subject_person_id: int | None = None, event_unique: str | None = None, required: bool = True) -> Queued:
     """``module`` is the department (hr, onboarding, dispatch, payroll, accounting, management, general). ``event_unique``
     makes each send its own business event (a re-sent invite); leave it out when one event must not be queued twice."""
     if module not in {m for m, _ in MODULES}:
@@ -63,7 +63,7 @@ async def queue_department_email(*, tenant_id: int, module: str, template_key: s
         rid = await create_request(
             db, tenant_id=int(tenant_id), module=module, business_event_key=key, source_module=module, source_type=source_type,
             source_id=str(source_id), template_key=template_key, params=full, recipients=[Recipient(kind="to", address=to.strip(), person_id=subject_person_id)],
-            actor_system=actor_system if actor_user_id is None else None, actor_user_id=actor_user_id, subject_person_id=subject_person_id)
+            actor_system=actor_system if actor_user_id is None else None, actor_user_id=actor_user_id, subject_person_id=subject_person_id, required=required)
         row = (await db.execute(text("SELECT state, state_reason FROM public.email_send_requests WHERE tenant_id=:t AND id=:r"),
                                 {"t": int(tenant_id), "r": rid})).first()
         return Queued(rid, row[0], row[1], module)
