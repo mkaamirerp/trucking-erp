@@ -222,6 +222,28 @@ async def send_workspace_intake_owner_sign_in_links_email(*, to: str, login_urls
     await send_email(to=to, subject=subject, body="\n".join(lines), category="required")
 
 
+async def send_workspace_recovery_email(*, to: str, link: str) -> None:
+    """Returning owner (2026-12-14): proves the inbox before any company or status is shown."""
+    body = "\n".join([
+        "Hi,", "",
+        "Someone asked to see the TruckERP company account linked to this email address.",
+        "Use the link below to verify your email and see your company and what to do next.",
+        "This link expires in 30 minutes.", "", link, "",
+        "If you did not request this, you can ignore this email. Nothing is shown to anyone without this link.",
+    ])
+    await send_email(to=to, subject="Verify your email to see your TruckERP company", body=body, category="required")
+
+
+async def send_reactivation_request_email(*, to: str, company: str, slug: str, owner_email: str) -> None:
+    """To TruckERP support: a verified owner asked to reactivate a closed company. Support decides; nothing is reactivated automatically."""
+    body = "\n".join([
+        "A verified owner asked to reactivate a closed company.", "",
+        f"Company: {company}", f"Workspace: {slug}", f"Owner email (verified by emailed link): {owner_email}", "",
+        "No status was changed. Reactivation needs Platform Admin approval.",
+    ])
+    await send_email(to=to, subject=f"Reactivation request: {company}", body=body, category="required")
+
+
 async def send_workspace_intake_continue_email(*, to: str, continue_url: str) -> None:
     """One-time link to open full workspace signup (expires in 24 hours per intake row)."""
     subject = "Continue creating your TruckERP workspace"

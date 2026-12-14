@@ -75,6 +75,31 @@ Display a **Reactivate** button/option in the future UX. **The action is not wir
 
 Do not implement a mock success path or claim that reactivation is available until the policy and workflow are approved.
 
+## Returning-owner recovery (owner 2026-12-14) — recovery slice BUILT, billing states future
+
+Instruction: `docs/owner_instructions/2026-12-14-returning-owner-recovery.md`.
+
+**Built (code, not yet owner-accepted):**
+- The email is checked when the field is left, before any button. An anonymous visitor learns only `none | returning` (that the email is linked to a company). Never status, company name or billing.
+- A returning email shows "Welcome back to TruckERP" and **Email me a verification link** (`POST /api/v1/public/workspace-intake/recover`). The answer is identical for every email; a link (signed, 30 minutes, no database write) is mailed only to a real owner. Replaces the old dead-end where the screen told people to submit a form it had disabled.
+- The link opens `/returning-owner`, which lists every company the verified owner has, each handled independently: company, workspace, plan, **account status and subscription status shown separately**, and the next step from real data only: Active -> Sign in; Setup incomplete -> Resume setup; Suspended -> Contact support (paying does not lift a hold); Closed -> Request reactivation (emails TruckERP support only; nothing is reactivated, no new workspace, no new trial).
+- Audit today is structured log lines (hashed email, no address); the old `platform_audit_log` table has no model. A real audit record is part of Platform Admin work.
+- The link is not single-use (stateless token, 30 minutes); single-use needs stored state.
+
+**Status matrix (owner proposal) — what exists today vs future (Platform Admin / Subscription & Billing):**
+
+| Status | Today |
+|---|---|
+| Active, Trial active | from tenant ACTIVE + subscription ACTIVE/TRIAL_ACTIVE: shown, Sign in |
+| Setup incomplete | from PENDING/PENDING_SETUP/PROVISIONING or db not READY: shown, Resume setup |
+| Suspended | from tenant SUSPENDED: shown, Contact support. Reason, balance and date: future |
+| Closed | from subscription CANCELLED: shown, Request reactivation (support request only) |
+| Trial expired, payment pending/overdue/failed, subscription cancelled-with-time-left/expired, voluntarily paused, administratively disabled, security hold, policy violation, archived, permanently deleted | **Future**: need billing, invoices and Platform Admin lifecycle fields; not shown, not faked |
+
+**Locked rules for reactivation (owner):** never create a duplicate workspace; keep the original company id and workspace address where recoverable; keep records per retention policy; never grant another free trial automatically; keep invoices and payment history; audit every suspension and reactivation; auto-reactivate payment-related suspensions only after payment is confirmed and all other holds are cleared; security and policy suspensions need administrator approval; employee login is independent of company ownership; no company or billing information before ownership is verified. Account status, subscription status, payment status, suspension reason and reactivation eligibility are separate fields (only account and subscription status exist today).
+
+**Module split:** Signup identifies returning owners and guides recovery; Platform Admin owns lifecycle, suspension reasons and reactivation permission; Subscription & Billing owns trials, payments, balances and renewals.
+
 ## Platform Admin dependencies — future work
 
 TruckERP does **not yet have the completed administrative settings and reactivation management screen** required for these scenarios. An internal Platform Admin shell/API-key UI exists, but that is **not** the same as a finished management workflow.

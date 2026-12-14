@@ -21,24 +21,32 @@ from app.schemas.workspace_intake import (
     WorkspaceIntakeCreateResponse,
     WorkspaceIntakeEmailCheckResponse,
     WorkspaceIntakeSessionResponse,
+    WorkspaceReactivationRequest,
+    WorkspaceRecoverCompaniesRequest,
+    WorkspaceRecoverCompaniesResponse,
+    WorkspaceRecoverRequest,
+    WorkspaceRecoverResponse,
 )
-from app.services.workspace_intake import workspace_intake_owner_check
+from app.services.workspace_intake import owner_companies_for_verified_email, public_intake_outcome, workspace_intake_owner_check
 from app.utils.signup_tokens import (
     PURPOSE_CONTINUE,
     PURPOSE_INTAKE,
+    PURPOSE_RECOVER,
     TTL_CONTINUE,
     TTL_INTAKE,
+    TTL_RECOVER,
     SignupTokenError,
     decode_signup_token,
     encode_signup_token,
     intake_fields_from_claims,
     read_continuation_cookie,
 )
-from app.utils.email import send_workspace_intake_continue_email, send_workspace_intake_owner_sign_in_links_email
+from app.utils.email import send_reactivation_request_email, send_workspace_intake_continue_email, send_workspace_recovery_email
 from app.utils.rate_limit import (
     rate_limit_workspace_intake_check_email,
     rate_limit_workspace_intake_consume,
     rate_limit_workspace_intake_submit,
+    rate_limit_workspace_recover,
 )
 
 logger = logging.getLogger(__name__)
@@ -84,11 +92,78 @@ async def check_workspace_intake_email(
     await rate_limit_workspace_intake_check_email(request, email_norm)
     detail = await workspace_intake_owner_check(db, email_norm)
     return WorkspaceIntakeEmailCheckResponse(
-        outcome=str(detail["outcome"]),
+        outcome=public_intake_outcome(str(detail["outcome"])),
         normalized_email=email_norm,
         support_email=detail.get("support_email"),
         support_phone=detail.get("support_phone"),
     )
+
+
+def _recovery_url(token: str) -> str:
+    return f"{_web_app_base_url()}/returning-owner?token={token}"
+
+
+def _email_ref(email_norm: str) -> str:
+    import hashlib
+    return hashlib.sha256(email_norm.encode()).hexdigest()[:12]
+
+
+@router.post("/workspace-intake/recover", response_model=WorkspaceRecoverResponse)
+async def recover_workspace_owner(request: Request, body: WorkspaceRecoverRequest, db: AsyncSession = Depends(get_db)):
+    """'Email me a verification link' for a returning owner. The answer is the same for every email (known or not), so it reveals
+    nothing; a link is sent only when the email owns a company. Writes nothing (stateless signed link, 30 minutes)."""
+    email_norm = (body.email or "").strip().lower()
+    if not email_norm or "@" not in email_norm or len(email_norm) > 255:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")
+    await rate_limit_workspace_recover(request, email_norm)
+    detail = await workspace_intake_owner_check(db, email_norm)
+    if public_intake_outcome(str(detail["outcome"])) == "returning":
+        token = encode_signup_token(PURPOSE_RECOVER, {"email": email_norm}, TTL_RECOVER)
+        try:
+            await send_workspace_recovery_email(to=email_norm, link=_recovery_url(token))
+            logger.info("workspace_recovery_link_sent ref=%s", _email_ref(email_norm))
+        except Exception:
+            logger.exception("workspace_recovery_email_failed ref=%s", _email_ref(email_norm))
+    else:
+        logger.info("workspace_recovery_requested_unknown ref=%s", _email_ref(email_norm))
+    return WorkspaceRecoverResponse()
+
+
+def _verified_email(token: str) -> str:
+    try:
+        claims = decode_signup_token(token.strip(), PURPOSE_RECOVER)
+    except SignupTokenError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired link. Request a new verification link.")
+    return str(claims.get("email") or "").strip().lower()
+
+
+@router.post("/workspace-intake/recover/companies", response_model=WorkspaceRecoverCompaniesResponse)
+async def recovered_companies(request: Request, body: WorkspaceRecoverCompaniesRequest, db: AsyncSession = Depends(get_db)):
+    """After the emailed link: the verified owner's companies, each with its real status and next step."""
+    await rate_limit_workspace_intake_consume(request)
+    email_norm = _verified_email(body.token)
+    data = await owner_companies_for_verified_email(db, email_norm)
+    if data is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No company is linked to this email.")
+    logger.info("workspace_recovery_viewed ref=%s companies=%d", _email_ref(email_norm), len(data["companies"]))
+    return WorkspaceRecoverCompaniesResponse(**data)
+
+
+@router.post("/workspace-intake/recover/request-reactivation", response_model=WorkspaceRecoverResponse)
+async def request_reactivation(request: Request, body: WorkspaceReactivationRequest, db: AsyncSession = Depends(get_db)):
+    """A verified owner asks TruckERP to review reactivating a CLOSED company. Only emails support; nothing is reactivated, no new
+    company or trial is created, and the status is untouched (Platform Admin approval is a future workflow)."""
+    await rate_limit_workspace_intake_consume(request)
+    email_norm = _verified_email(body.token)
+    data = await owner_companies_for_verified_email(db, email_norm)
+    mine = next((c for c in (data or {}).get("companies", []) if c["tenant_id"] == body.tenant_id), None)
+    if mine is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found for this owner.")
+    if mine["action"] != "request_reactivation":
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This company does not need a reactivation request.")
+    await send_reactivation_request_email(to=data["support_email"], company=mine["company"], slug=mine["workspace"], owner_email=email_norm)
+    logger.info("workspace_reactivation_requested ref=%s tenant_id=%s", _email_ref(email_norm), body.tenant_id)
+    return WorkspaceRecoverResponse(message="Your request was sent to TruckERP support. Nothing was changed yet; support will contact you.")
 
 
 @router.post("/workspace-intake", response_model=WorkspaceIntakeCreateResponse)
@@ -103,17 +178,13 @@ async def create_workspace_intake(
     detail = await workspace_intake_owner_check(db, email_norm)
     outcome = str(detail["outcome"])
     if outcome in ("active", "suspended", "closed", "reactivate"):
-        if outcome == "active":
-            login_urls = list(detail.get("login_urls") or [])
-            try:
-                await send_workspace_intake_owner_sign_in_links_email(to=email_norm, login_urls=login_urls)
-            except Exception:
-                logger.exception("workspace_intake_owner_sign_in_email_failed email=%s", email_norm)
+        # Anonymous callers learn only that the email is linked to a company (never which status). The company and its status are
+        # shown after the owner opens the emailed verification link (POST /workspace-intake/recover).
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "workspace_owner_exists",
-                "outcome": "closed" if outcome == "reactivate" else outcome,
+                "outcome": "returning",
                 "support_email": detail.get("support_email"),
                 "support_phone": detail.get("support_phone"),
             },

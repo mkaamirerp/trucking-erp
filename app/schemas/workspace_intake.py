@@ -76,9 +76,49 @@ class WorkspaceIntakeSessionResponse(BaseModel):
 
 
 class WorkspaceIntakeEmailCheckResponse(BaseModel):
-    """Owner intake gate: none, active (with sign-in URLs), suspended (support), or closed (reactivate later)."""
+    """Owner intake gate for an anonymous visitor: none or returning. Status is shown only after the emailed link is opened."""
 
-    outcome: str = Field(..., description="none | active | suspended | closed")
+    outcome: str = Field(..., description="none | returning (existence only; never status, company or billing before the email is verified)")
     normalized_email: str
     support_email: str | None = None
     support_phone: str | None = None
+
+
+class WorkspaceRecoverRequest(BaseModel):
+    email: str = Field(..., max_length=255)
+
+
+class WorkspaceRecoverResponse(BaseModel):
+    """Identical for every email (known or not): nothing is revealed to the requester."""
+    ok: bool = True
+    message: str = "If this email is linked to a TruckERP company, we sent a verification link to it."
+
+
+class WorkspaceRecoverCompaniesRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4000)
+
+
+class WorkspaceRecoverCompany(BaseModel):
+    tenant_id: int
+    company: str
+    workspace: str
+    plan: str | None = None
+    account_status: str          # Active | Setup incomplete | Suspended | Closed (the company account)
+    subscription_status: str     # kept separate from account status (owner 2026-12-14)
+    action: str                  # sign_in | resume_setup | contact_support | request_reactivation
+    action_label: str
+    message: str
+    login_url: str | None = None
+
+
+class WorkspaceRecoverCompaniesResponse(BaseModel):
+    first_name: str
+    email: str
+    companies: list[WorkspaceRecoverCompany]
+    support_email: str | None = None
+    support_phone: str | None = None
+
+
+class WorkspaceReactivationRequest(BaseModel):
+    token: str = Field(..., min_length=10, max_length=4000)
+    tenant_id: int

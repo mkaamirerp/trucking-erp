@@ -21,10 +21,12 @@ from app.core.config import settings
 PURPOSE_INTAKE = "wi_intake"  # emailed link, 24 h
 PURPOSE_CONTINUE = "wi_continue"  # continuation cookie, 2 h
 PURPOSE_DRAFT = "wi_draft"  # signup draft cookie, 15 min
+PURPOSE_RECOVER = "wi_recover"  # returning-owner verification link, 30 min (2026-12-14)
 
 TTL_INTAKE = timedelta(hours=24)
 TTL_CONTINUE = timedelta(hours=2)
 TTL_DRAFT = timedelta(minutes=15)
+TTL_RECOVER = timedelta(minutes=30)
 
 COOKIE_DRAFT = "wi_draft"
 

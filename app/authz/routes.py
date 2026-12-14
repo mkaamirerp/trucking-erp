@@ -447,6 +447,9 @@ PUBLIC_ROUTES: dict[tuple[str, str], str] = {
     ("POST", f"{_P}/workspace-intake"): "workspace intake, intake token",
     ("POST", f"{_P}/workspace-intake/consume"): "workspace intake, intake token",
     ("GET", f"{_P}/workspace-intake/session"): "workspace intake, intake token",
+    ("POST", f"{_P}/workspace-intake/recover"): "returning owner: emails a verification link, identical answer for every email",
+    ("POST", f"{_P}/workspace-intake/recover/companies"): "returning owner, authorised by the emailed signed link",
+    ("POST", f"{_P}/workspace-intake/recover/request-reactivation"): "returning owner, authorised by the emailed signed link",
     # Provider webhooks: the caller is Google/Microsoft; each handler verifies the provider signature or client state.
     ("POST", f"{_API}/webhooks/gmail/pubsub"): "Google Pub/Sub push, verified by the handler",
     ("GET", f"{_API}/webhooks/microsoft-graph"): "Microsoft Graph validation handshake",

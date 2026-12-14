@@ -320,7 +320,8 @@ export type WorkspaceIntakeSession = {
 export type WorkspaceIntakeConsumeResult = WorkspaceIntakeSession & { ok?: boolean };
 
 export type WorkspaceIntakeEmailCheck = {
-  outcome: "none" | "active" | "suspended" | "closed";
+  /** Anonymous callers learn only whether the email is linked to a company (never status, name or billing). */
+  outcome: "none" | "returning";
   support_email?: string | null;
   support_phone?: string | null;
   normalized_email: string;
@@ -330,6 +331,25 @@ export async function checkWorkspaceIntakeEmail(email: string): Promise<Workspac
   const q = encodeURIComponent(email.trim());
   const res = await fetchPublic(`${PUBLIC_API_BASE}/workspace-intake/check-email?email=${q}`);
   return handle<WorkspaceIntakeEmailCheck>(res);
+}
+
+export type RecoveredCompany = {
+  tenant_id: number; company: string; workspace: string; plan: string | null; account_status: string; subscription_status: string;
+  action: "sign_in" | "resume_setup" | "contact_support" | "request_reactivation"; action_label: string; message: string; login_url: string | null;
+};
+export type RecoveredCompanies = { first_name: string; email: string; companies: RecoveredCompany[]; support_email: string | null; support_phone: string | null };
+
+export async function requestWorkspaceRecovery(email: string): Promise<{ ok: boolean; message: string }> {
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/workspace-intake/recover`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+  return handle(res);
+}
+export async function loadRecoveredCompanies(token: string): Promise<RecoveredCompanies> {
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/workspace-intake/recover/companies`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+  return handle(res);
+}
+export async function requestCompanyReactivation(token: string, tenantId: number): Promise<{ ok: boolean; message: string }> {
+  const res = await fetchPublic(`${PUBLIC_API_BASE}/workspace-intake/recover/request-reactivation`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token, tenant_id: tenantId }) });
+  return handle(res);
 }
 
 export async function submitWorkspaceIntake(payload: {

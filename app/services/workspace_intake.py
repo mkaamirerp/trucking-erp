@@ -195,6 +195,47 @@ async def workspace_intake_owner_check(db: AsyncSession, email_norm: str) -> dic
     }
 
 
+_ACCOUNT_LABEL = {"active": "Active", "incomplete": "Setup incomplete", "suspended": "Suspended", "closed": "Closed"}
+_SUBSCRIPTION_LABEL = {SubscriptionStatus.TRIAL_ACTIVE.value: "Free trial", SubscriptionStatus.ACTIVE.value: "Active", SubscriptionStatus.CANCELLED.value: "Cancelled"}
+
+
+def public_intake_outcome(outcome: str) -> str:
+    """What an anonymous visitor may learn: only whether the email is linked to a company. Never status, name or billing."""
+    return "none" if outcome == "none" else "returning"
+
+
+def company_next_step(bucket: str, slug: str) -> tuple[str, str, str, str | None]:
+    """(action, button label, message, login url) for one VERIFIED owner's company. Uses only data that exists today:
+    no balances, invoices, trial dates or suspension reasons (Subscription & Billing / Platform Admin are future work),
+    so nothing here promises payment or automatic reactivation."""
+    if bucket == "active":
+        return "sign_in", "Sign in", "Your company is active. Sign in on your company web address.", tenant_login_url_for_slug(slug)
+    if bucket == "incomplete":
+        return "resume_setup", "Resume setup", "Setup for this company was not finished. Start again with this email to finish it.", None
+    if bucket == "suspended":
+        return "contact_support", "Contact support", "This company is suspended. Contact TruckERP support to restore access; paying alone does not lift a hold.", None
+    return "request_reactivation", "Request reactivation", "This company account is closed. Your records are kept under the retention policy. Ask TruckERP to review reactivation.", None
+
+
+async def owner_companies_for_verified_email(db: AsyncSession, email_norm: str) -> dict | None:
+    """Every company this VERIFIED email owns, each handled independently. Call only after the emailed link was verified."""
+    owned = await lookup_owned_workspaces_by_email(db, email_norm)
+    if not owned:
+        return None
+    profile = await db.scalar(select(PlatformOwnerProfile).where(PlatformOwnerProfile.email_normalized == email_norm))
+    companies = []
+    for tenant, sub_status in owned:
+        bucket = workspace_access_bucket(tenant_status=tenant.status, subscription_status=sub_status, db_status=tenant.db_status)
+        action, label, message, login_url = company_next_step(bucket, (tenant.slug or "").strip().lower())
+        companies.append({
+            "tenant_id": int(tenant.id), "company": tenant.name, "workspace": f"{(tenant.slug or '').lower()}.{(settings.base_domain or 'truckerp.me').lower()}",
+            "plan": tenant.plan, "account_status": _ACCOUNT_LABEL[bucket], "subscription_status": _SUBSCRIPTION_LABEL.get(sub_status or "", "None"),
+            "action": action, "action_label": label, "message": message, "login_url": login_url,
+        })
+    return {"first_name": profile.first_name if profile else "", "email": email_norm, "companies": companies,
+            "support_email": (settings.platform_support_email or "support@truckerp.me").strip(), "support_phone": (settings.platform_support_phone or "").strip() or None}
+
+
 async def workspace_intake_email_check(db: AsyncSession, email_norm: str) -> str:
     """Outcome string only (none | active | suspended | closed)."""
     detail = await workspace_intake_owner_check(db, email_norm)

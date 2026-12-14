@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useLocation, useSearchParams } from "react-router-dom";
-import { checkWorkspaceIntakeEmail, submitWorkspaceIntake, type WorkspaceIntakeEmailCheck } from "../api";
+import { checkWorkspaceIntakeEmail, requestWorkspaceRecovery, submitWorkspaceIntake, type WorkspaceIntakeEmailCheck } from "../api";
 
 const PACKAGE_CODES = ["FREE_TRIAL", "BASIC", "PRO", "ENTERPRISE"] as const;
 const PACKAGE_LABEL: Record<(typeof PACKAGE_CODES)[number], string> = {
@@ -31,7 +31,8 @@ function WorkspaceIntakePage() {
   const [error, setError] = useState<string | null>(null);
   const [resendNotice, setResendNotice] = useState<string | null>(null);
   const [ownerCheck, setOwnerCheck] = useState<WorkspaceIntakeEmailCheck | null>(null);
-  const [activeSignInEmailed, setActiveSignInEmailed] = useState(false);
+  const [recoverState, setRecoverState] = useState<"idle" | "sending" | "sent">("idle");
+  const [checkingEmail, setCheckingEmail] = useState(false);
 
   const intakeBlocked = ownerCheck != null && ownerCheck.outcome !== "none";
 
@@ -53,8 +54,23 @@ function WorkspaceIntakePage() {
 
   useEffect(() => {
     setOwnerCheck(null);
-    setActiveSignInEmailed(false);
+    setRecoverState("idle");
   }, [email]);
+
+  /** Owner email gate on field exit (2026-12-14): before any button, learn only whether this email is already linked to a company. */
+  async function checkEmailOnExit() {
+    const norm = email.trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(norm)) return;
+    setCheckingEmail(true);
+    try { setOwnerCheck(await checkWorkspaceIntakeEmail(norm)); } catch { /* the submit path checks again */ } finally { setCheckingEmail(false); }
+  }
+
+  async function onEmailMeVerificationLink() {
+    setError(null);
+    setRecoverState("sending");
+    try { await requestWorkspaceRecovery(email.trim().toLowerCase()); setRecoverState("sent"); }
+    catch (err: unknown) { setRecoverState("idle"); setError((err instanceof Error ? err.message : "Could not send the link.").slice(0, 400)); }
+  }
 
   async function sendIntakeLink(): Promise<boolean> {
     if (!selectedPackage) {
@@ -72,7 +88,6 @@ function WorkspaceIntakePage() {
     const norm = email.trim().toLowerCase();
     const check = await checkWorkspaceIntakeEmail(norm);
     setOwnerCheck(check);
-    setActiveSignInEmailed(false);
     if (check.outcome !== "none") {
       return false;
     }
@@ -114,9 +129,6 @@ function WorkspaceIntakePage() {
               support_email: d.support_email,
               support_phone: d.support_phone,
             });
-            if (outcome === "active") {
-              setActiveSignInEmailed(true);
-            }
             return;
           }
         } catch {
@@ -259,8 +271,10 @@ function WorkspaceIntakePage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 autoComplete="email"
+                onBlur={() => void checkEmailOnExit()}
                 aria-describedby={intakeBlocked ? "workspace-owner-notice" : undefined}
               />
+              {checkingEmail ? <p className="mt-1 text-xs text-slate-500">Checking…</p> : null}
             </div>
 
             {intakeBlocked && ownerCheck ? (
@@ -268,67 +282,26 @@ function WorkspaceIntakePage() {
                 id="workspace-owner-notice"
                 className="rounded-xl border border-indigo-500/40 bg-indigo-950/40 px-3 py-3 text-sm text-slate-100 space-y-2"
                 role="alert"
+                data-testid="returning-owner-notice"
               >
-                {ownerCheck.outcome === "active" ? (
-                  <>
-                    <p className="font-medium">This email already has a TruckERP workspace.</p>
-                    <p className="text-slate-300 text-xs leading-relaxed">
-                      {activeSignInEmailed
-                        ? "We've emailed you the sign-in link. Sign in on your company web address, not truckerp.me."
-                        : "Submit this form to receive your sign-in link by email. Company sign-in is not available on truckerp.me."}
-                    </p>
-                  </>
-                ) : ownerCheck.outcome === "suspended" ? (
-                  <>
-                    <p className="font-medium">Your company account is suspended.</p>
-                    <p className="text-slate-300 text-xs leading-relaxed">
-                      Contact TruckERP support to restore access. Use the email address on this form so we can verify
-                      ownership.
-                    </p>
-                    <p className="text-slate-200 text-xs mt-2 space-y-1">
-                      {ownerCheck.support_email ? (
-                        <span className="block">
-                          Email:{" "}
-                          <a
-                            href={`mailto:${ownerCheck.support_email}`}
-                            className="text-indigo-400 hover:text-indigo-300"
-                          >
-                            {ownerCheck.support_email}
-                          </a>
-                        </span>
-                      ) : null}
-                      {ownerCheck.support_phone ? (
-                        <span className="block">Phone: {ownerCheck.support_phone}</span>
-                      ) : null}
-                    </p>
-                  </>
+                <p className="font-medium">Welcome back to TruckERP</p>
+                <p className="text-slate-300 text-xs leading-relaxed">You may already have a company workspace associated with this email.</p>
+                <p className="text-slate-300 text-xs leading-relaxed">
+                  Verify your email to access your existing company or resume your subscription. We show your company and its status only after you verify.
+                </p>
+                {recoverState === "sent" ? (
+                  <p className="text-emerald-300 text-xs" data-testid="recovery-sent">
+                    If this email is linked to a TruckERP company, we sent a verification link to it. It expires in 30 minutes. Check your inbox and spam folder.
+                  </p>
                 ) : (
-                  <>
-                    <p className="font-medium">This company account is closed.</p>
-                    <p className="text-slate-300 text-xs leading-relaxed">
-                      Your data is retained per policy. Reactivation will be available from the platform console soon;
-                      for now, contact support if you need access restored.
-                    </p>
-                    <button
-                      type="button"
-                      disabled
-                      title="Reactivation will be wired from the platform console in a later release."
-                      className="mt-3 rounded-lg border border-slate-600 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-400 cursor-not-allowed"
-                    >
-                      Reactivate company (coming soon)
-                    </button>
-                    {ownerCheck.support_email ? (
-                      <p className="text-xs text-slate-400 mt-2">
-                        Questions?{" "}
-                        <a
-                          href={`mailto:${ownerCheck.support_email}`}
-                          className="text-indigo-400 hover:text-indigo-300"
-                        >
-                          {ownerCheck.support_email}
-                        </a>
-                      </p>
-                    ) : null}
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => void onEmailMeVerificationLink()}
+                    disabled={recoverState === "sending"}
+                    className="mt-1 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:opacity-95 disabled:opacity-60"
+                  >
+                    {recoverState === "sending" ? "Sending…" : "Email me a verification link"}
+                  </button>
                 )}
               </div>
             ) : null}
@@ -366,7 +339,7 @@ function WorkspaceIntakePage() {
               disabled={busy || intakeBlocked}
               className="w-full rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 py-3 text-sm font-semibold text-white hover:opacity-95 disabled:opacity-60"
             >
-              {busy ? "Sending…" : intakeBlocked ? "Cannot request a new workspace" : "Email me the link"}
+              {busy ? "Sending…" : intakeBlocked ? "Verify your email above to continue" : "Email me the link"}
             </button>
           </form>
         )}
