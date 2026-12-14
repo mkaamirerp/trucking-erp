@@ -1736,7 +1736,7 @@ export default function SignupPage({ publicWorkspaceEntry = false }: SignupPageP
           <div className="w-full max-w-sm rounded-2xl border border-slate-700 bg-slate-900 p-6 space-y-3">
             <h2 id="cancel-signup-title" className="text-lg font-semibold">Cancel this signup?</h2>
             <p className="text-sm text-slate-300 leading-relaxed">
-              This signup attempt will be discarded: your entries and any pending verification code are cleared. No company or account is deleted. You can start again at any time, even with the same email.
+              This signup attempt will be discarded: your entries and any pending verification code are cleared, and the link we emailed you for this attempt stops working. No company or account is deleted. You can start again at any time, even with the same email.
             </p>
             <div className="flex gap-2">
               <button type="button" autoFocus className="flex-1 rounded-lg border border-slate-700 py-2 text-sm font-semibold hover:bg-slate-800" onClick={() => setConfirmCancel(false)}>Keep signing up</button>
