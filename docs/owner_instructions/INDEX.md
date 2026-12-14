@@ -238,3 +238,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-14-google-credentials-entry.md | email | DONE 2026-12-14 (answered in chat): exact SSM names, region and secure entry steps given; nothing entered or changed by Claude. Follows oauth-implementation-go. |
 | 2026-12-14-departmental-delivery-verification.md | email | ANSWERED 2026-12-14 (owner chose Option B, see next row); was OPEN 2026-12-14: 4 sender checks (hr, payroll, dispatch, accounting) through real routing; step 1 = report usable business functions BEFORE sending anything; nothing sent. |
 | 2026-12-14-test-department-routing.md | email, ui | OPEN 2026-12-14: 13 items; Option B chosen. Step 1 = show proposed UI (no code until owner approves it). Item 1-13 NOT DONE. |
+| 2026-12-14-test-department-routing-approved.md | email, ui | OPEN 2026-12-14: UI approved with 8 changes; implementing; Demo only; no external test sends without owner approval. |
