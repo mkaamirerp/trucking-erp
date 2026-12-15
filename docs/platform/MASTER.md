@@ -185,7 +185,13 @@ Show a cheaper eligible tier when capacity crosses a price threshold. Never swit
 
 #### C3. Screens and actions
 
-**Reference mockup** · [Platform billing mockup v1](../mockups/Platform_Billing_Mockup_v1.html) shows the Platform screens and flows with sample data (Billing overview, finance queue, catalogue, tenant Billing tab, record payment). Open it in a browser. It shows layout and behaviour only; where it differs from this section, this section wins. Still open: prices under Billing → Catalogue (mockup) or Platform → Prices and trial (built).
+**Reference mockup** · [Platform billing mockup v1](../mockups/Platform_Billing_Mockup_v1.html) shows the Platform screens and flows with sample data. Open it in a browser. It shows layout and behaviour only; where it differs from this section, this section wins. Existing screens (Tenants list, tenant page, Prices and trial) appear as built; only the parts listed below are new.
+
+**Owner decisions 2026-12-15 · Platform layout and account numbers**
+- **Two sides.** Tenants is the technical side (workspace, database, sign-in unlock, later remote support). Billing is the commercial side. Top menu: Home · Tenants · Prices and trial · Billing · Global booking brokers · Login failures · Unlock login. Billing holds Overview, Finance queue and one page per billing account.
+- **Account number.** Every company has a permanent billing account number: `T` plus the company ID padded to 5 digits (Demo, company 1 = `T00001`; company 12 = `T00012`). Fixed length, never changed, never reused, even after closure. Shown on the Tenants list (new Account column), at the top of the tenant page, on every invoice and receipt, and in e-Transfer instructions ("put T00012 in the message") so deposits can be matched.
+- **One place for billing actions.** Subscription details, internal grants (add/revoke) and billing history live only on the Billing account page. The tenant page keeps one line: account number, billing status and "Open billing account". The current Subscription panel at the bottom of the tenant page moves to the Billing account page.
+- **Prices and trial** stays its own top-menu item (Platform configuration), as built.
 
 **One customer workspace.** Sign in at the usual company address → Settings → Subscription & Billing. Suggested route `/admin/settings/subscription-billing` under the tenant host, with a capability-specific guard independent of broad admin rights. Keep the workspace switcher, company name, help and logout available. Preserve the same authenticated company on return from Stripe. No separate TruckERP portal, Platform credentials or Stripe customer dashboard for this journey.
 

@@ -7,7 +7,7 @@
 <!--
   Platform billing mockup v1 (2026-12-15). Open this file in any browser; it works offline.
   What it is: the approved look and click-through of the Platform billing screens with SAMPLE data
-  (Billing → Overview, Finance queue, Catalogue; Tenants → tenant → Billing tab; Record payment).
+  (Tenants list and tenant page as built plus the account number; Prices and trial as built; new Billing menu: Overview, Finance queue, billing account pages T00001…, Record payment).
   Rules, money logic and data contracts live in docs/platform/MASTER.md (billing section C). Where this
   mockup and MASTER disagree, MASTER wins; the mockup only shows screens and flows.
   Prices, companies, amounts and dates are examples. Refresh the page to reset.
@@ -51,7 +51,7 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 
 <sc-if value="{{isBilling}}" hint-placeholder-val="{{true}}">
 <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
-<div><h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Billing</h1><p style="margin:4px 0 0;font-size:14px;color:#94a3b8">TruckERP subscriptions · all amounts CAD · as of Dec 14, 2026 · sample data</p></div>
+<div><h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Billing</h1><p style="margin:4px 0 0;font-size:14px;color:#94a3b8">TruckERP subscriptions · all amounts CAD · as of Dec 14, 2026 · sample data · click an account number to open it</p></div>
 <button type="button" class="pb" onClick="{{goRecordAny}}">Record payment</button>
 </div>
 <nav aria-label="Billing sections" style="margin-top:20px;display:flex;gap:4px;border-bottom:1px solid #1e293b">
@@ -103,8 +103,8 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 </div>
 <div style="overflow-x:auto">
 <table class="t" style="min-width:860px">
-<thead><tr><th scope="col" style="width:22%">Company</th><th scope="col" style="width:12%">Package</th><th scope="col" style="width:12%">Trucks / seats</th><th scope="col" style="width:18%">Status</th><th scope="col" style="width:14%">Paid through</th><th scope="col" style="width:10%;text-align:right">Balance</th><th scope="col" style="width:12%">Pays by</th></tr></thead>
-<tbody><sc-for list="{{rows}}" as="r" hint-placeholder-count="8"><tr><td><button type="button" class="lk" onClick="{{r.open}}">{{r.name}}</button><div style="font-size:12px;color:#94a3b8">{{r.slug}}</div></td><td>{{r.pkg}}</td><td style="font-variant-numeric:tabular-nums">{{r.cap}}</td><td><span style="{{r.chip}}">{{r.statusLabel}}</span><div style="font-size:12px;color:#94a3b8;margin-top:3px">{{r.sub}}</div></td><td>{{r.through}}</td><td class="num" style="{{r.balStyle}}">{{r.bal}}</td><td>{{r.pays}}</td></tr></sc-for></tbody>
+<thead><tr><th scope="col" style="width:9%">Account</th><th scope="col" style="width:20%">Company</th><th scope="col" style="width:10%">Package</th><th scope="col" style="width:11%">Trucks / seats</th><th scope="col" style="width:17%">Status</th><th scope="col" style="width:12%">Paid through</th><th scope="col" style="width:9%;text-align:right">Balance</th><th scope="col" style="width:12%">Pays by</th></tr></thead>
+<tbody><sc-for list="{{rows}}" as="r" hint-placeholder-count="8"><tr><td><button type="button" class="lk" onClick="{{r.open}}" style="font-variant-numeric:tabular-nums;font-weight:500">{{r.acct}}</button></td><td>{{r.name}}<div style="font-size:12px;color:#94a3b8">{{r.slug}}</div></td><td>{{r.pkg}}</td><td style="font-variant-numeric:tabular-nums">{{r.cap}}</td><td><span style="{{r.chip}}">{{r.statusLabel}}</span><div style="font-size:12px;color:#94a3b8;margin-top:3px">{{r.sub}}</div></td><td>{{r.through}}</td><td class="num" style="{{r.balStyle}}">{{r.bal}}</td><td>{{r.pays}}</td></tr></sc-for></tbody>
 </table>
 </div>
 </section>
@@ -148,80 +148,91 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 </div>
 </sc-if>
 
-<sc-if value="{{isCatalogue}}" hint-placeholder-val="{{false}}">
-<section class="card" style="margin-top:20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
-<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px"><strong style="color:#fff;font-size:16px">Catalogue v{{cat.version}}</strong><span style="{{catChip}}">{{catStatus}}</span><span style="color:#94a3b8">CAD · Canada · before tax</span></div>
-<div style="display:flex;gap:8px"><sc-if value="{{cat.published}}" hint-placeholder-val="{{false}}"><button type="button" class="gb" onClick="{{newDraft}}">Start v{{nextVersion}} draft</button></sc-if><sc-if value="{{catDraft}}" hint-placeholder-val="{{true}}"><button type="button" class="pb" onClick="{{openPublish}}">Publish…</button></sc-if></div>
+<sc-if value="{{isPrices}}" hint-placeholder-val="{{false}}">
+<div style="display:flex;flex-direction:column;gap:24px">
+<div><h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Prices and trial</h1>
+<p style="margin:4px 0 0;font-size:14px;color:#94a3b8">Prices and the trial length are set here, not in code. A published version never changes: to change a price, make a new version and publish it. Nothing is charged yet; this list is what billing will use.</p></div>
+<sc-if value="{{hasPmsg}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:14px;color:#fcd34d">{{pmsg}}</p></sc-if>
+<section style="border:1px solid #1e293b;border-radius:4px;padding:16px">
+<h2 style="margin:0;font-size:16px;font-weight:500;color:#fff">In force now</h2>
+<p style="margin:4px 0 0;font-size:14px;color:#cbd5e1">{{inForce}}</p>
+<sc-if value="{{notEditing}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{startDraft}}" style="margin-top:12px;background:#0369a1;border:0;border-radius:4px;padding:6px 12px;color:#fff;font-size:14px;cursor:pointer;font-family:inherit">{{startLabel}}</button></sc-if>
 </section>
-<section style="margin-top:24px">
-<h2 class="h2">Packages</h2>
+<sc-if value="{{pEditing}}" hint-placeholder-val="{{false}}">
+<section style="border:1px solid #075985;border-radius:4px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<label style="font-size:14px;color:#cbd5e1">Free trial length (days, 1 to 90) <input class="cell-in" inputmode="numeric" aria-label="Trial days" value="{{pd.trial}}" onChange="{{setPdTrial}}" style="margin-left:8px"/></label>
 <div style="overflow-x:auto">
-<table class="t" style="min-width:900px">
-<thead><tr><th scope="col" style="width:16%">Package</th><th scope="col" style="width:13%;text-align:right">Monthly $</th><th scope="col" style="width:13%;text-align:right">Annual</th><th scope="col" style="width:20%;text-align:right">Included trucks / seats</th><th scope="col" style="width:18%;text-align:right">Extra truck / seat $</th><th scope="col" style="width:20%">Offered</th></tr></thead>
-<tbody>
-<tr><td style="color:#fff;font-weight:600">Free trial<div style="font-size:12px;color:#94a3b8;font-weight:400">FREE_TRIAL</div></td><td class="num">0 · 30 days</td><td class="num" style="color:#94a3b8">—</td><td class="num">10 / 5</td><td class="num" style="color:#94a3b8">none</td><td>Signup, once per company</td></tr>
-<sc-for list="{{catRows}}" as="p" hint-placeholder-count="3"><tr>
-<td style="color:#fff;font-weight:600">{{p.name}}<div style="font-size:12px;color:#94a3b8;font-weight:400">{{p.code}}</div></td>
-<td class="num"><sc-if value="{{p.edit}}" hint-placeholder-val="{{true}}"><input class="cell-in" aria-label="{{p.name}} monthly" value="{{p.base}}" onChange="{{p.setBase}}"/></sc-if><sc-if value="{{p.ro}}" hint-placeholder-val="{{false}}">{{p.baseText}}</sc-if></td>
-<td class="num" style="color:#94a3b8">{{p.annual}} · off</td>
-<td class="num"><sc-if value="{{p.edit}}" hint-placeholder-val="{{true}}"><input class="cell-in" aria-label="{{p.name}} included trucks" value="{{p.it}}" onChange="{{p.setIt}}"/> / <input class="cell-in" aria-label="{{p.name}} included seats" value="{{p.is}}" onChange="{{p.setIs}}"/></sc-if><sc-if value="{{p.ro}}" hint-placeholder-val="{{false}}">{{p.it}} / {{p.is}}</sc-if></td>
-<td class="num"><sc-if value="{{p.edit}}" hint-placeholder-val="{{true}}"><input class="cell-in" aria-label="{{p.name}} extra truck" value="{{p.ut}}" onChange="{{p.setUt}}"/> / <input class="cell-in" aria-label="{{p.name}} extra seat" value="{{p.us}}" onChange="{{p.setUs}}"/></sc-if><sc-if value="{{p.ro}}" hint-placeholder-val="{{false}}">{{p.ut}} / {{p.us}}</sc-if></td>
-<td>{{p.offered}}</td>
-</tr></sc-for>
-</tbody>
+<table style="font-size:14px;color:#cbd5e1;border-collapse:separate;border-spacing:0">
+<thead><tr><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:12%">Package</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:8%">Offered</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:13%">Monthly $</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:13%">Annual $</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:13%">Trucks incl.</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:14%">Office seats incl.</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 12px 4px 0;width:14%">Extra truck $/mo</th><th scope="col" style="text-align:left;color:#94a3b8;font-weight:500;padding:0 0 4px 0;width:13%">Extra seat $/mo</th></tr></thead>
+<tbody><sc-for list="{{pdRows}}" as="r" hint-placeholder-count="3"><tr>
+<td style="padding:4px 12px 4px 0">{{r.label}}</td>
+<td style="padding:4px 12px 4px 0"><input type="checkbox" aria-label="{{r.label}} offered" checked="{{r.offered}}" onChange="{{r.toggle}}" style="accent-color:#0284c7"/></td>
+<td style="padding:4px 12px 4px 0"><input class="cell-in" aria-label="{{r.label}} monthly" placeholder="{{r.ph}}" value="{{r.monthly}}" onChange="{{r.setMonthly}}"/></td>
+<td style="padding:4px 12px 4px 0"><input class="cell-in" aria-label="{{r.label}} annual" value="{{r.annual}}" onChange="{{r.setAnnual}}"/></td>
+<td style="padding:4px 12px 4px 0"><input class="cell-in" aria-label="{{r.label}} trucks" value="{{r.units}}" onChange="{{r.setUnits}}"/></td>
+<td style="padding:4px 12px 4px 0"><input class="cell-in" aria-label="{{r.label}} seats" value="{{r.seats}}" onChange="{{r.setSeats}}"/></td>
+<td style="padding:4px 12px 4px 0"><input class="cell-in" aria-label="{{r.label}} extra truck" value="{{r.extraUnit}}" onChange="{{r.setExtraUnit}}"/></td>
+<td style="padding:4px 0"><input class="cell-in" aria-label="{{r.label}} extra seat" value="{{r.extraSeat}}" onChange="{{r.setExtraSeat}}"/></td>
+</tr></sc-for></tbody>
 </table>
 </div>
-<p style="margin:8px 0 0;font-size:13px;color:#94a3b8">{{catHint}} Annual (10 × monthly) stays off until its refund and renewal rules are approved.</p>
+<p style="margin:0;font-size:12px;color:#94a3b8">Amounts in CAD before tax. Leave a box empty for "not charged". Enterprise may be left without a monthly price (quote only).</p>
+<label style="font-size:14px;color:#cbd5e1">Note (optional) <input class="in" aria-label="Note" value="{{pd.note}}" onChange="{{setPdNote}}" style="width:384px;margin-left:8px;display:inline-block"/></label>
+<div style="display:flex;gap:8px"><button type="button" onClick="{{saveDraft}}" style="background:#0369a1;border:0;border-radius:4px;padding:6px 12px;color:#fff;font-size:14px;cursor:pointer;font-family:inherit">Save as draft</button><button type="button" onClick="{{cancelDraft}}" style="background:none;border:0;border-radius:4px;padding:6px 12px;color:#cbd5e1;font-size:14px;cursor:pointer;font-family:inherit">Cancel</button></div>
 </section>
-<div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
-<section class="card" style="flex:999 1 560px;min-width:0;border-color:#334155">
-<h2 class="h2">Test a quote</h2>
-<div style="display:flex;flex-wrap:wrap;gap:14px">
-<label class="lb" style="flex:0 0 150px">Active trucks<input class="in" type="number" min="1" value="{{qt}}" onChange="{{setQt}}" style="font-size:18px;font-weight:600"/></label>
-<label class="lb" style="flex:0 0 150px">Office seats<input class="in" type="number" min="1" value="{{qs}}" onChange="{{setQs}}" style="font-size:18px;font-weight:600"/></label>
+</sc-if>
+<sc-if value="{{hasVersions}}" hint-placeholder-val="{{false}}">
+<section style="display:flex;flex-direction:column;gap:12px">
+<h2 style="margin:0;font-size:16px;font-weight:500;color:#fff">All versions</h2>
+<sc-for list="{{versions}}" as="v" hint-placeholder-count="1">
+<div style="border:1px solid #1e293b;border-radius:4px;padding:12px;font-size:14px;color:#cbd5e1">
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px"><span style="font-weight:500;color:#fff">Version {{v.no}}</span><span style="{{v.badge}}">{{v.status}}</span><span>trial {{v.trial}} days</span><span style="color:#94a3b8">made by {{v.by}} {{v.at}}</span></div>
+<sc-if value="{{v.hasNote}}" hint-placeholder-val="{{false}}"><p style="margin:4px 0 0;color:#94a3b8">{{v.note}}</p></sc-if>
+<div style="margin-top:8px;display:flex;flex-direction:column;gap:2px"><sc-for list="{{v.lines}}" as="l" hint-placeholder-count="3"><div style="display:flex;flex-wrap:wrap;gap:16px"><span style="min-width:90px">{{l.label}}</span><span style="min-width:90px">{{l.offered}}</span><span style="min-width:90px">{{l.monthly}}</span><span style="min-width:90px">{{l.annual}}</span><span style="min-width:150px">{{l.incl}}</span><span>{{l.extras}}</span></div></sc-for></div>
+<sc-if value="{{v.hasReason}}" hint-placeholder-val="{{false}}"><p style="margin:4px 0 0;color:#94a3b8">{{v.reasonLine}}</p></sc-if>
+<sc-if value="{{v.isDraft}}" hint-placeholder-val="{{false}}"><div style="margin-top:8px;display:flex;flex-wrap:wrap;align-items:center;gap:8px"><input class="in" aria-label="Publish reason" placeholder="Reason for publishing (required)" value="{{v.reason}}" onChange="{{v.setReason}}" style="width:320px"/><button type="button" onClick="{{v.publish}}" disabled="{{v.cantPublish}}" style="{{v.pubStyle}}">Publish</button><button type="button" onClick="{{v.remove}}" style="background:none;border:0;border-radius:4px;padding:5px 12px;color:#cbd5e1;font-size:14px;cursor:pointer;font-family:inherit">Delete draft</button></div></sc-if>
 </div>
-<div style="margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
-<sc-for list="{{quotes}}" as="q" hint-placeholder-count="3"><div style="{{q.box}}">
-<div style="display:flex;justify-content:space-between;gap:8px"><strong style="color:#fff">{{q.name}}</strong><span style="{{q.tagStyle}}">{{q.tag}}</span></div>
-<div style="margin-top:8px;font-size:24px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums">{{q.total}}</div>
-<div style="font-size:13px;color:#94a3b8">per month before tax</div>
-<div style="margin-top:8px;font-size:13px;color:#cbd5e1;white-space:pre-line">{{q.math}}</div>
-<div style="margin-top:6px;font-size:13px;color:#94a3b8">{{q.tax}}</div>
-</div></sc-for>
-</div>
-<p style="margin:12px 0 0;font-size:14px;color:#e2e8f0">{{advice}}</p>
+</sc-for>
 </section>
-<section style="flex:1 1 300px;min-width:0">
-<h2 class="h2">Room for running costs</h2>
-<table class="t">
-<thead><tr><th scope="col" style="width:45%">Package</th><th scope="col" style="width:55%;text-align:right">Max other cost / month</th></tr></thead>
-<tbody><sc-for list="{{margins}}" as="m" hint-placeholder-count="3"><tr><td>{{m.name}}</td><td class="num">{{m.room}}</td></tr></sc-for></tbody>
-</table>
-<p style="margin:8px 0 0;font-size:13px;color:#94a3b8">70% margin after card fees (2.9% + $0.30). Hosting, storage, maps, OCR and support must fit under this.</p>
-</section>
+</sc-if>
 </div>
 </sc-if>
 
 <sc-if value="{{isTenants}}" hint-placeholder-val="{{false}}">
-<h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Platform tenants</h1>
-<div style="margin-top:20px;overflow-x:auto">
-<table class="t" style="min-width:860px">
-<thead><tr><th scope="col" style="width:6%">ID</th><th scope="col" style="width:14%">Slug</th><th scope="col" style="width:22%">Company</th><th scope="col" style="width:24%">Owner email</th><th scope="col" style="width:12%">Status</th><th scope="col" style="width:12%">Created</th><th scope="col" style="width:10%">DB</th></tr></thead>
-<tbody><sc-for list="{{tenants}}" as="r" hint-placeholder-count="8"><tr><td>{{r.tid}}</td><td><button type="button" class="lk" onClick="{{r.open}}">{{r.slug}}</button></td><td>{{r.name}}</td><td>{{r.owner}}</td><td>ACTIVE</td><td>{{r.created}}</td><td>READY</td></tr></sc-for></tbody>
+<div style="display:flex;align-items:center;justify-content:space-between;gap:16px"><h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Platform tenants</h1><button type="button" class="gb" onClick="{{refreshTenants}}" style="font-size:14px;padding:4px 12px">Refresh</button></div>
+<input type="search" class="in" aria-label="Search tenants" placeholder="Search slug, company, owner email, status, account" value="{{tsearch}}" onChange="{{setTsearch}}" style="margin-top:16px;max-width:448px"/>
+<div style="margin-top:24px;overflow-x:auto">
+<table class="t" style="min-width:960px">
+<thead><tr><th scope="col" style="width:5%">ID</th><th scope="col" style="width:9%">Account</th><th scope="col" style="width:11%">Slug</th><th scope="col" style="width:18%">Company</th><th scope="col" style="width:20%">Owner email</th><th scope="col" style="width:8%">Status</th><th scope="col" style="width:10%">Created</th><th scope="col" style="width:7%">DB</th><th scope="col" style="width:12%">Sign-in</th></tr></thead>
+<tbody><sc-for list="{{tenants}}" as="r" hint-placeholder-count="8"><tr><td>{{r.tid}}</td><td style="font-variant-numeric:tabular-nums">{{r.acct}}</td><td><button type="button" class="lk" onClick="{{r.open}}">{{r.slug}}</button></td><td>{{r.name}}</td><td>{{r.owner}}</td><td>ACTIVE</td><td>{{r.created}}</td><td>READY</td><td><button type="button" class="lk" onClick="{{r.unlock}}" style="color:#818cf8">Unlock sign-in</button></td></tr></sc-for>
+<sc-if value="{{noTenants}}" hint-placeholder-val="{{false}}"><tr><td style="color:#94a3b8">No tenants match your search.</td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td></tr></sc-if>
+</tbody>
 </table>
 </div>
-<p style="margin:10px 0 0;font-size:13px;color:#94a3b8">Existing page, unchanged. A slug opens the tenant, where the new Billing tab lives.</p>
+<p style="margin:10px 0 0;font-size:13px;color:#94a3b8">Existing page. New: the Account column.</p>
 </sc-if>
 
-<sc-if value="{{isCompany}}" hint-placeholder-val="{{false}}">
+<sc-if value="{{isTenant}}" hint-placeholder-val="{{false}}">
 <button type="button" class="lk" onClick="{{goTenants}}" style="font-size:14px">← Tenants</button>
 <h1 style="margin:8px 0 0;font-size:20px;font-weight:600;color:#fff">Tenant {{c.tid}}</h1>
-<p style="margin:4px 0 0;font-size:14px;color:#94a3b8">{{c.name}} · <code style="color:#c7d2fe">{{c.slug}}</code> · ACTIVE · DB READY</p>
-<nav aria-label="Tenant sections" style="margin-top:18px;display:flex;gap:4px;border-bottom:1px solid #1e293b"><sc-for list="{{ctabs}}" as="n" hint-placeholder-count="2"><button type="button" onClick="{{n.go}}" style="{{n.style}}">{{n.label}}</button></sc-for></nav>
-<sc-if value="{{isDetails}}" hint-placeholder-val="{{false}}">
-<p style="margin:20px 0 0;font-size:14px;color:#94a3b8">The existing tenant page (unlock sign-in, tenant metadata, provisioning) stays here unchanged.</p>
+<div style="margin-top:12px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;border:1px solid #1e293b;background:rgba(15,23,42,.5);border-radius:8px;padding:10px 14px;font-size:14px;color:#cbd5e1">
+<span>Billing account <strong style="color:#fff;font-variant-numeric:tabular-nums">{{acct}}</strong></span><span style="{{tchip}}">{{tStatus}}</span><span style="color:#94a3b8">{{tLine}}</span>
+<button type="button" class="lk" onClick="{{goAccount}}" style="margin-left:auto">Open billing account →</button>
+</div>
+<section id="unlock-sign-in" style="margin-top:24px;border:2px solid rgba(99,102,241,.4);background:rgba(15,23,42,.7);border-radius:8px;padding:16px">
+<h2 style="margin:0;font-size:18px;font-weight:600;color:#fff">Unlock user sign-in</h2>
+<p style="margin:4px 0 0;font-size:14px;color:#94a3b8">Workspace <code style="color:#c7d2fe">{{c.slug}}</code> · clears password-fail streak and tenant+email limits for one address (does <strong style="color:#cbd5e1">not</strong> clear IP-wide throttle).</p>
+<div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end"><label class="lb" style="flex:0 0 320px">User email<input class="in" type="email" value="{{unlockEmail}}" onChange="{{setUnlockEmail}}" placeholder="name@company.com"/></label><button type="button" class="pb" onClick="{{doUnlock}}">Unlock</button></div>
+</section>
+<h2 style="margin:40px 0 0;font-size:13px;font-weight:500;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8">Tenant metadata</h2>
+<dl style="margin:12px 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:14px"><sc-for list="{{metaRows}}" as="d" hint-placeholder-count="11"><div style="border:1px solid #1e293b;background:rgba(15,23,42,.4);border-radius:4px;padding:8px 12px"><dt style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#94a3b8">{{d.k}}</dt><dd style="margin:4px 0 0;color:#e2e8f0;word-break:break-all">{{d.v}}</dd></div></sc-for></dl>
+<p style="margin:16px 0 0;font-size:13px;color:#94a3b8">Existing page. New: the Billing account line at the top. The Subscription panel that was at the bottom moved to the billing account page.</p>
 </sc-if>
-<sc-if value="{{isCBilling}}" hint-placeholder-val="{{true}}">
+
+<sc-if value="{{isAccount}}" hint-placeholder-val="{{false}}">
+<button type="button" class="lk" onClick="{{goOverview}}" style="font-size:14px">← Billing</button>
+<h1 style="margin:8px 0 0;font-size:20px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums">Account {{acct}}</h1>
+<p style="margin:4px 0 0;font-size:14px;color:#94a3b8">{{c.name}} · <code style="color:#c7d2fe">{{c.slug}}</code> · <button type="button" class="lk" onClick="{{goTenantPage}}">Tenant {{c.tid}} technical page</button></p>
 <section aria-live="polite" style="margin-top:20px;border-radius:8px;padding:14px 16px;{{banner.style}}">
 <div style="font-size:15px;font-weight:600">{{banner.title}}</div>
 <div style="margin-top:3px;font-size:14px;opacity:.92">{{banner.text}}</div>
@@ -274,11 +285,17 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 </section>
 </div>
 <section style="margin-top:24px">
-<h2 class="h2">Timeline</h2>
+<h2 class="h2">Internal non-billable grant</h2>
+<div class="card" style="font-size:14px">
+<sc-if value="{{hasGrant}}" hint-placeholder-val="{{false}}"><p style="margin:0;color:#e2e8f0">Active since {{g.since}} · review by {{g.review}} · by {{g.by}}</p><p style="margin:4px 0 0;color:#94a3b8">Reason: {{g.reason}}</p><button type="button" onClick="{{revokeGrant}}" style="margin-top:10px;background:#991b1b;border:0;border-radius:4px;padding:6px 12px;color:#fff;font-size:14px;cursor:pointer;font-family:inherit">Revoke…</button></sc-if>
+<sc-if value="{{noGrant}}" hint-placeholder-val="{{true}}"><p style="margin:0;color:#94a3b8">For TruckERP's own companies (Demo, training). The company is never charged and its trial clock does not apply. Reviewed at least yearly.</p><button type="button" onClick="{{addGrant}}" disabled="{{cantGrant}}" title="{{grantWhy}}" style="{{grantBtn}}">Add grant…</button></sc-if>
+</div>
+</section>
+<section style="margin-top:24px">
+<h2 class="h2">Billing history</h2>
 <ol style="margin:0;padding:0;list-style:none;border:1px solid #1e293b;border-radius:8px;font-size:14px"><sc-for list="{{timeline}}" as="e" hint-placeholder-count="5"><li style="display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid #1e293b"><span style="flex:0 0 150px;color:#94a3b8">{{e.when}}</span><span style="{{e.style}}">{{e.text}}</span></li></sc-for></ol>
 <p style="margin:10px 0 0;font-size:13px;color:#94a3b8">Issued invoices and posted payments are never edited. Corrections are credit notes or reversals, each logged here with who and why.</p>
 </section>
-</sc-if>
 </sc-if>
 
 <sc-if value="{{isRecord}}" hint-placeholder-val="{{false}}">
@@ -290,7 +307,7 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 <div style="font-size:18px;font-weight:600;color:#a7f3d0">{{rec.done.title}}</div>
 <div style="margin-top:4px;font-size:14px;color:#d1fae5">{{rec.done.sub}}</div>
 <div style="margin-top:14px"><sc-for list="{{rec.done.rows}}" as="d" hint-placeholder-count="5"><div class="row"><span style="color:#94a3b8">{{d.k}}</span><span style="color:#ecfdf5;text-align:right">{{d.v}}</span></div></sc-for></div>
-<div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="pb" onClick="{{reprint}}">Reprint PDF</button><button type="button" class="gb" onClick="{{openRecCompany}}">Open company</button><button type="button" class="gb" onClick="{{recAnother}}">Record another</button></div>
+<div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="pb" onClick="{{reprint}}">Reprint PDF</button><button type="button" class="gb" onClick="{{openRecCompany}}">Open account</button><button type="button" class="gb" onClick="{{recAnother}}">Record another</button></div>
 </section>
 </sc-if>
 <sc-if value="{{recForm}}" hint-placeholder-val="{{true}}">
@@ -302,7 +319,7 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 </section>
 <section><h2 class="h2">2 · How it was paid</h2>
 <div role="radiogroup" aria-label="Payment method" style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{methods}}" as="m" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{m.checked}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button></sc-for></div>
-<sc-if value="{{recMatch}}" hint-placeholder-val="{{false}}"><div style="margin-top:12px;border:1px solid rgba(56,189,248,.35);background:rgba(12,74,110,.2);border-radius:8px;padding:12px 14px;font-size:14px;color:#e0f2fe">Matched to queue item <strong>DEP-1214-03</strong>: bank deposit Dec 14 · $190.97 · payer "CROSSBAY LOG" · Interac ref CA4F9K2M</div></sc-if>
+<sc-if value="{{recMatch}}" hint-placeholder-val="{{false}}"><div style="margin-top:12px;border:1px solid rgba(56,189,248,.35);background:rgba(12,74,110,.2);border-radius:8px;padding:12px 14px;font-size:14px;color:#e0f2fe">Matched to queue item <strong>DEP-1214-03</strong>: bank deposit Dec 14 · $190.97 · payer "CROSSBAY LOG" · message "T00012" · Interac ref CA4F9K2M</div></sc-if>
 <div style="margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
 <label class="lb">Amount received (CAD)<input class="in" inputmode="decimal" value="{{rec.amount}}" onChange="{{setRecAmount}}" style="font-size:18px;font-weight:600"/></label>
 <label class="lb">{{recDateLabel}}<input class="in" type="date" defaultValue="2026-12-14"/></label>
@@ -352,7 +369,7 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 <sc-if value="{{m.isInvoice}}" hint-placeholder-val="{{false}}">
 <div style="margin-top:14px;background:#f8fafc;color:#0f172a;border-radius:6px;padding:18px 20px;font-size:13px">
 <div style="display:flex;justify-content:space-between;gap:12px"><div><strong style="font-size:15px">TruckERP</strong><div style="color:#475569">[Seller legal name] · HST [number]</div></div><div style="text-align:right"><strong>{{m.inv.no}}</strong><div style="color:#475569">Issued {{m.inv.issued}}</div></div></div>
-<div style="margin-top:12px;color:#334155">Bill to: {{c.name}} · {{c.province}}<br/>Service period: {{m.inv.period}}</div>
+<div style="margin-top:12px;color:#334155">Account: <strong>{{acct}}</strong> · Bill to: {{c.name}} · {{c.province}}<br/>Service period: {{m.inv.period}}<br/>Pay by e-Transfer to [billing email] with <strong>{{acct}}</strong> in the message.</div>
 <div style="margin-top:12px;border-top:1px solid #cbd5e1"><sc-for list="{{m.inv.lineItems}}" as="l" hint-placeholder-count="3"><div style="padding:6px 0;border-bottom:1px solid #e2e8f0">{{l}}</div></sc-for></div>
 <div style="margin-top:8px;display:flex;justify-content:space-between"><span>Total</span><strong>{{m.inv.total}}</strong></div>
 <div style="display:flex;justify-content:space-between;color:#475569"><span>Paid and credited</span><span>{{m.inv.paid}}</span></div>
@@ -365,7 +382,7 @@ a{color:#38bdf8}a:hover{color:#7dd3fc}
 <sc-if value="{{m.fDays}}" hint-placeholder-val="{{false}}"><div role="radiogroup" aria-label="Extend by" style="display:flex;gap:8px"><sc-for list="{{dayOpts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div></sc-if>
 <sc-if value="{{m.fAmount}}" hint-placeholder-val="{{false}}"><label class="lb">Credit amount (CAD, before nothing else)<input class="in" inputmode="decimal" value="{{mf.amount}}" onChange="{{setMfAmount}}"/></label></sc-if>
 <sc-if value="{{m.fEmail}}" hint-placeholder-val="{{false}}"><label class="lb">New billing contact email<input class="in" type="email" value="{{mf.email}}" onChange="{{setMfEmail}}" placeholder="name@company.com"/></label></sc-if>
-<sc-if value="{{m.fDate}}" hint-placeholder-val="{{false}}"><label class="lb">Effective from<input class="in" type="date" value="{{mf.date}}" onChange="{{setMfDate}}"/></label></sc-if>
+<sc-if value="{{m.fDate}}" hint-placeholder-val="{{false}}"><label class="lb">Review by (within one year)<input class="in" type="date" value="{{mf.date}}" onChange="{{setMfDate}}"/></label></sc-if>
 <sc-if value="{{m.fReason}}" hint-placeholder-val="{{false}}"><label class="lb">Reason (saved in the audit log)<input class="in" value="{{mf.reason}}" onChange="{{setMfReason}}" placeholder="Required"/></label></sc-if>
 <sc-if value="{{m.fCode}}" hint-placeholder-val="{{false}}"><label class="lb">Sign-in code<input class="in" inputmode="numeric" value="{{mf.code}}" onChange="{{setMfCode}}" placeholder="any 6 digits" style="letter-spacing:.2em"/></label></sc-if>
 </div>
@@ -459,11 +476,7 @@ class Component extends DCLogic {
       screen: 'overview', filter: 'all', qfilter: 'open', cid: 'crossbay', ctab: 'billing', modal: null, mf: {}, toast: '',
       rcp: 44, ack: 7, cn: 1, closed: false, proof: false,
       rec: { cid: 'crossbay', method: 'etransfer', amount: '190.97', payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: 'overview' },
-      qt: 10, qs: 5,
-      cat: { version: 1, published: false, effective: '', rows: [
-        { code: 'BASIC', name: 'Basic', base: 49, it: 2, is: 2, ut: 12, us: 10, offered: 'Signup and Settings' },
-        { code: 'PRO', name: 'Pro', base: 149, it: 10, is: 5, ut: 10, us: 10, offered: 'Signup and Settings' },
-        { code: 'ENTERPRISE', name: 'Enterprise', base: 499, it: 50, is: 15, ut: 8, us: 8, offered: 'Quote request only' } ] },
+      pv: { versions: [], editing: false, draft: null, reasons: {}, msg: '' }, tsearch: '', unlockEmail: '',
       companies: [
         { id: 'northline', tid: 8, name: 'Northline Freight Inc.', slug: 'northline', owner: 'owner@northline.example', created: 'Sep 2, 2026', pkg: 'Basic', trucks: 5, seats: 2, inclT: 2, inclS: 2, monthly: 85, status: 'active', sub: '', through: 'Jan 13, 2027', period: 'Dec 13, 2026 – Jan 13, 2027', periodEnd: 'Jan 13, 2027', next: 'Jan 13, 2027', pays: 'e-Transfer', autopay: false, card: '', retry: '', contact: 'ap@northline.example', contactNote: 'verified', province: 'Hamilton, ON', credit: 0, hold: null, since: 'Sep 2, 2026 (trial)',
           invoices: [inv('TRK-2026-0059', 'Dec 13 – Jan 13', 'Dec 13, 2026', 'Basic $49.00 · 3 extra trucks $36.00 · HST $11.05', 96.05, 96.05)],
@@ -490,11 +503,11 @@ class Component extends DCLogic {
           timeline: [{ when: 'Dec 11, 09:00', text: '"Trial ends in 7 days" email bounced: mailbox full' }, { when: 'Nov 18, 10:12', text: 'Signed up for the free trial, intended package Pro' }] },
         { id: 'eastgate', tid: 15, name: 'Eastgate Carriers', slug: 'eastgate', owner: 'owner@eastgate.example', created: 'Nov 21, 2026', pkg: 'Trial', intended: 'Basic, accepted', trucks: 10, seats: 5, inclT: 10, inclS: 5, monthly: 0, status: 'trial', sub: 'Ends Dec 21', trialEnd: '2026-12-21', through: '—', period: 'Trial Nov 21 – Dec 21, 2026', periodEnd: '', next: '—', pays: 'None yet', autopay: false, card: '', retry: '', contact: 'owner@eastgate.example', contactNote: 'verified', province: 'Ottawa, ON', credit: 0, hold: null, since: 'Nov 21, 2026 (trial)', invoices: [], payments: [], attempts: [],
           timeline: [{ when: 'Dec 9, 13:40', text: 'Owner accepted Basic for 4 trucks / 2 seats from Dec 21 · pays by e-Transfer' }, { when: 'Nov 21, 08:55', text: 'Signed up for the free trial' }] },
-        { id: 'demo', tid: 1, name: 'Demo', slug: 'demo', owner: 'owner@truckerp.me', created: 'Mar 5, 2026', pkg: 'Internal grant', trucks: 0, seats: 0, inclT: 0, inclS: 0, monthly: 0, status: 'grant', sub: 'Review Mar 31, 2027', through: '—', period: 'Non-billable grant', periodEnd: '', next: '—', pays: '—', autopay: false, card: '', retry: '', contact: 'owner@truckerp.me', contactNote: 'internal', province: '—', credit: 0, hold: null, since: 'Mar 5, 2026', invoices: [], payments: [], attempts: [],
-          timeline: [{ when: 'Dec 1, 09:00', text: 'Non-billable grant reviewed by owner · next review Mar 31, 2027' }] }
+        { id: 'demo', tid: 1, name: 'Demo', slug: 'demo', owner: 'owner@truckerp.me', created: 'Mar 5, 2026', pkg: 'Internal grant', trucks: 0, seats: 0, inclT: 0, inclS: 0, monthly: 0, status: 'grant', prevStatus: 'expired', prevSub: 'Trial ended Dec 5, 2026', grant: { since: 'Dec 15, 2026', review: 'Jun 15, 2027', by: 'Claude (owner approved)', reason: 'TruckERP internal demo company' }, sub: 'Review by Jun 15, 2027', through: '—', period: 'Non-billable grant', periodEnd: '', next: '—', pays: '—', autopay: false, card: '', retry: '', contact: 'owner@truckerp.me', contactNote: 'internal', province: '—', credit: 0, hold: null, since: 'Mar 5, 2026', invoices: [], payments: [], attempts: [],
+          timeline: [{ when: 'Dec 15, 01:50', text: 'Internal non-billable grant created (review by Jun 15, 2027) · by Claude on owner approval' }, { when: 'Dec 5, 2026', text: 'Trial ended (internal company, never billed)' }] }
       ],
       queue: [
-        { id: 'DEP-1214-03', k: 'dep', open: true, cid: 'crossbay', company: 'Crossbay Logistics (suggested)', amount: 190.97, since: 'Dec 14', what: 'Bank deposit from "CROSSBAY LOG", Interac ref CA4F9K2M. Same amount as open invoice TRK-2026-0058.' },
+        { id: 'DEP-1214-03', k: 'dep', open: true, cid: 'crossbay', company: 'Crossbay Logistics (suggested)', amount: 190.97, since: 'Dec 14', what: 'Bank deposit from "CROSSBAY LOG", message "T00012", Interac ref CA4F9K2M. Account number and amount match open invoice TRK-2026-0058.' },
         { id: 'TRK-2026-0058', k: 'card', open: true, cid: 'crossbay', company: 'Crossbay Logistics', amount: 190.97, since: 'Dec 11', what: 'Card declined twice, insufficient funds. Next retry Dec 16. Grace ends Dec 18.' },
         { id: 'ACK-2026-0006', k: 'chq', open: true, cid: 'prairie', company: 'Prairie Line Cartage', amount: 68.93, since: 'Dec 12', what: 'Cheque #1043 deposited Dec 12. Workspace stays read-only until it clears.' },
         { id: 'NTC-1211-02', k: 'mail', open: true, cid: 'tundra', company: 'Tundra Haulage', amount: 0, since: 'Dec 11', what: '"Trial ends in 7 days" email bounced: mailbox full. Trial ends Dec 18.' },
@@ -510,7 +523,8 @@ class Component extends DCLogic {
   clone() { return JSON.parse(JSON.stringify(this.state.companies)); }
   say(msg) { clearTimeout(this._t); this.setState({ toast: msg }); this._t = setTimeout(() => this.setState({ toast: '' }), 4200); }
   go(screen, extra) { this.setState(Object.assign({ screen, modal: null }, extra || {})); }
-  openCo(id) { this.go('company', { cid: id, ctab: 'billing' }); }
+  openCo(id) { this.go('account', { cid: id }); }
+  openTenant(id) { this.go('tenant', { cid: id }); }
   // allocate money to oldest open invoices; returns details
   postMoney(cs, cid, amt, methodLabel, isCard) {
     const c = cs.find(x => x.id === cid);
@@ -530,9 +544,10 @@ class Component extends DCLogic {
     c.timeline.unshift({ when: 'Dec 14, now', text: methodLabel + ' ' + this.money(amt) + ' posted by owner@truckerp.me · ' + no + (applied.length ? ' → ' + applied.join(', ') : '') + (credit ? ' · ' + this.money(credit) + ' to credit' : '') + ' · PDF emailed to ' + c.contact, good: true });
     return { no, applied, remaining, credit, access, c };
   }
-  statusLabel(c) { const L = { active: 'Active', pastdue: 'Past due', restricted: 'Restricted', cancelling: 'Cancelling', cancelled: 'Cancelled', trial: 'Trial', grant: 'Non-billable' }; return c.hold ? 'On hold' : L[c.status]; }
+  acct(c) { return 'T' + String(c.tid).padStart(5, '0'); }
+  statusLabel(c) { const L = { active: 'Active', pastdue: 'Past due', restricted: 'Restricted', cancelling: 'Cancelling', cancelled: 'Cancelled', trial: 'Trial', expired: 'Trial ended', grant: 'Non-billable' }; return c.hold ? 'On hold' : L[c.status]; }
   chip(kind) {
-    const C = { active: 'rgba(52,211,153,.12);color:#6ee7b7', pastdue: 'rgba(251,191,36,.14);color:#fcd34d', restricted: 'rgba(248,113,113,.14);color:#fca5a5', hold: 'rgba(248,113,113,.2);color:#fecaca', cancelling: 'rgba(148,163,184,.16);color:#cbd5e1', cancelled: 'rgba(148,163,184,.16);color:#cbd5e1', trial: 'rgba(56,189,248,.14);color:#7dd3fc', grant: 'rgba(129,140,248,.16);color:#c7d2fe', dep: 'rgba(56,189,248,.14);color:#7dd3fc', card: 'rgba(248,113,113,.14);color:#fca5a5', chq: 'rgba(251,191,36,.14);color:#fcd34d', mail: 'rgba(148,163,184,.16);color:#cbd5e1', held: 'rgba(129,140,248,.16);color:#c7d2fe', done: 'rgba(52,211,153,.12);color:#6ee7b7' };
+    const C = { active: 'rgba(52,211,153,.12);color:#6ee7b7', pastdue: 'rgba(251,191,36,.14);color:#fcd34d', restricted: 'rgba(248,113,113,.14);color:#fca5a5', hold: 'rgba(248,113,113,.2);color:#fecaca', cancelling: 'rgba(148,163,184,.16);color:#cbd5e1', cancelled: 'rgba(148,163,184,.16);color:#cbd5e1', expired: 'rgba(148,163,184,.16);color:#cbd5e1', trial: 'rgba(56,189,248,.14);color:#7dd3fc', grant: 'rgba(129,140,248,.16);color:#c7d2fe', dep: 'rgba(56,189,248,.14);color:#7dd3fc', card: 'rgba(248,113,113,.14);color:#fca5a5', chq: 'rgba(251,191,36,.14);color:#fcd34d', mail: 'rgba(148,163,184,.16);color:#cbd5e1', held: 'rgba(129,140,248,.16);color:#c7d2fe', done: 'rgba(52,211,153,.12);color:#6ee7b7' };
     return 'display:inline-block;font-size:12px;font-weight:500;border-radius:999px;padding:2px 9px;background:' + C[kind];
   }
   pill(on) { return 'font-size:13px;border-radius:999px;padding:4px 12px;cursor:pointer;font-family:inherit;border:1px solid ' + (on ? '#818cf8;background:rgba(79,70,229,.25);color:#e0e7ff' : '#334155;background:transparent;color:#94a3b8'); }
@@ -555,7 +570,8 @@ class Component extends DCLogic {
     if (m.type === 'refund') { const i = c.invoices[0]; i.credit = this.r2(i.total - 0); const no = 'CN-2026-000' + s.cn; c.payments.unshift({ no: 'Refund ' + no, date: 'Dec 14, 2026', method: 'To Visa 7730 · pending at Stripe', amount: -i.total, to: '→ ' + i.no, dec: true }); i.paid = 0; i.credit = i.total; c.status = 'cancelled'; c.sub = 'Read-only archive since Dec 14'; c.through = 'Dec 14, 2026'; c.next = 'None'; c.timeline.unshift({ when: now, text: 'Refund ' + this.money(55.37) + ' approved by owner@truckerp.me · credit note ' + no + ' · service ended today · reason: ' + f.reason }); this.closeQ(q, 'RFQ-2026-0002', 'Refund approved · ' + no + ' · pending at Stripe.'); this.setState({ companies: cs, queue: q, modal: null, cn: s.cn + 1 }); this.say('Refund approved · ' + no); return; }
     if (m.type === 'decline') { c.timeline.unshift({ when: now, text: 'Refund request declined · reason: ' + f.reason + ' · service continues to Jan 5' }); this.closeQ(q, 'RFQ-2026-0002', 'Declined: ' + f.reason); this.setState({ companies: cs, queue: q, modal: null }); this.say('Refund declined, owner notified'); return; }
     if (m.type === 'returned') { const it = q.find(x => x.id === m.qid); c.pendingCheque = null; c.timeline.unshift({ when: now, text: 'Cheque ' + it.id + ' returned by bank · reason: ' + f.reason + ' · owner notified', bad: true }); this.closeQ(q, m.qid, 'Returned by bank: ' + f.reason); this.setState({ companies: cs, queue: q, modal: null }); this.say('Cheque marked returned'); return; }
-    if (m.type === 'publish') { const d = new Date(f.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); this.setState({ cat: Object.assign({}, s.cat, { published: true, effective: d }), modal: null }); this.say('Catalogue v' + s.cat.version + ' published, effective ' + d); return; }
+    if (m.type === 'grant') { const d = new Date(f.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); c.prevStatus = c.status; c.prevSub = c.sub; c.status = 'grant'; c.grant = { since: 'Dec 14, 2026', review: d, by: 'owner@truckerp.me', reason: f.reason }; c.sub = 'Review by ' + d; c.timeline.unshift({ when: now, text: 'Internal non-billable grant added (review by ' + d + ') · reason: ' + f.reason }); this.setState({ companies: cs, modal: null }); this.say('Grant added to ' + this.acct(c)); return; }
+    if (m.type === 'revoke') { c.status = c.prevStatus || 'expired'; c.sub = c.prevSub || ''; c.grant = null; c.timeline.unshift({ when: now, text: 'Internal grant revoked · reason: ' + f.reason, bad: true }); this.setState({ companies: cs, modal: null }); this.say('Grant revoked · ' + this.acct(c) + ' is now ' + this.statusLabel(c)); return; }
     this.setState({ modal: null });
   }
   renderVals() {
@@ -564,10 +580,11 @@ class Component extends DCLogic {
     const openQ = s.queue.filter(x => x.open);
     const kind = c => c.hold ? 'hold' : c.status;
     // nav
-    const billingScreens = ['overview', 'queue', 'catalogue', 'record'];
-    const navActive = n => n === 'Billing' ? billingScreens.includes(s.screen) : n === 'Tenants' ? (s.screen === 'tenants' || s.screen === 'company') : false;
-    const topNav = ['Home', 'Tenants', 'Billing', 'Global booking brokers', 'Login failures', 'Unlock login'].map(label => ({ label, style: navActive(label) ? 'background:#1e293b;color:#fff' : '', go: () => label === 'Billing' ? this.go('overview') : label === 'Tenants' ? this.go('tenants') : this.say(label + ' is an existing page, unchanged') }));
-    const subNav = [['overview', 'Overview'], ['queue', 'Finance queue'], ['catalogue', 'Catalogue']].map(([k, label]) => ({ label, hasCount: k === 'queue' && openQ.length > 0, count: openQ.length, style: this.tab(s.screen === k), go: () => this.go(k) }));
+    const billingScreens = ['overview', 'queue', 'record', 'account'];
+    const navActive = n => n === 'Billing' ? billingScreens.includes(s.screen) : n === 'Tenants' ? (s.screen === 'tenants' || s.screen === 'tenant') : n === 'Prices and trial' ? s.screen === 'prices' : false;
+    const navGo = { Billing: () => this.go('overview'), Tenants: () => this.go('tenants'), 'Prices and trial': () => this.go('prices') };
+    const topNav = ['Home', 'Tenants', 'Prices and trial', 'Billing', 'Global booking brokers', 'Login failures', 'Unlock login'].map(label => ({ label, style: navActive(label) ? 'background:#1e293b;color:#fff' : '', go: navGo[label] || (() => this.say(label + ' is an existing page, unchanged')) }));
+    const subNav = [['overview', 'Overview'], ['queue', 'Finance queue']].map(([k, label]) => ({ label, hasCount: k === 'queue' && openQ.length > 0, count: openQ.length, style: this.tab(s.screen === k), go: () => this.go(k) }));
     // overview
     const active = cs.filter(c => c.status === 'active' && !c.hold), risk = cs.filter(c => (c.status === 'pastdue' || c.status === 'restricted') && !c.hold);
     const decPays = cs.flatMap(c => c.payments.filter(p => p.dec));
@@ -584,9 +601,9 @@ class Component extends DCLogic {
     const aging = [['Current', []], ['1–30', cs.filter(c => c.status === 'pastdue' && this.bal(c) > 0)], ['31–60', cs.filter(c => c.status === 'restricted' && this.bal(c) > 0)], ['61–90', []], ['91+', []]].map(([label, list]) => { const amt = list.reduce((a, c) => a + this.bal(c), 0); return { label, names: list.length ? list.map(c => c.name).join(', ') : '0', amount: money(amt), style: amt > 0 ? (label === '31–60' ? 'color:#fca5a5' : 'color:#fcd34d') : 'color:#94a3b8' }; });
     const trials = trialsC.map(c => ({ name: c.name, ends: c.sub.replace('Ends ', '') + ', 2026', intended: c.intended, open: () => this.openCo(c.id) }));
     const renewals = cs.filter(c => (c.status === 'active' || c.status === 'cancelling') && !c.hold).map(c => ({ name: c.name, date: c.status === 'cancelling' ? c.through : c.next, amt: c.status === 'cancelling' ? 'cancels, no charge' : money(c.invoices[0].total) + ' · ' + (c.autopay ? 'card' : c.pays), open: () => this.openCo(c.id), sort: c.status === 'cancelling' ? c.through : c.next }));
-    const defs = [['all', 'All'], ['active', 'Active'], ['pastdue', 'Past due'], ['restricted', 'Restricted'], ['trial', 'Trial'], ['cancelling', 'Cancelling'], ['cancelled', 'Cancelled'], ['hold', 'On hold']];
+    const defs = [['all', 'All'], ['active', 'Active'], ['pastdue', 'Past due'], ['restricted', 'Restricted'], ['trial', 'Trial'], ['cancelling', 'Cancelling'], ['cancelled', 'Cancelled'], ['expired', 'Trial ended'], ['hold', 'On hold']];
     const filters = defs.map(([k, label]) => ({ k, label, count: k === 'all' ? cs.length : cs.filter(c => kind(c) === k).length, pressed: s.filter === k ? 'true' : 'false', style: this.pill(s.filter === k), pick: () => this.setState({ filter: k }) })).filter(f => f.count > 0 || f.k === 'all' || f.k === s.filter);
-    const rows = cs.filter(c => s.filter === 'all' || kind(c) === s.filter).map(c => { const b = this.bal(c); return { name: c.name, slug: c.slug, pkg: c.pkg, cap: c.status === 'grant' ? '—' : c.trucks + ' / ' + c.seats + (c.status === 'trial' ? ' trial' : ''), statusLabel: this.statusLabel(c), chip: this.chip(kind(c)), sub: c.hold ? c.hold + ' hold' : c.sub, through: c.through, bal: c.status === 'trial' || c.status === 'grant' ? '—' : money(b), balStyle: b > 0 ? (c.status === 'restricted' ? 'color:#fca5a5' : 'color:#fcd34d') : 'color:#94a3b8', pays: c.pays, open: () => this.openCo(c.id) }; });
+    const rows = cs.filter(c => s.filter === 'all' || kind(c) === s.filter).map(c => { const b = this.bal(c); return { name: c.name, slug: c.slug, acct: this.acct(c), pkg: c.pkg, cap: c.status === 'grant' ? '—' : c.trucks + ' / ' + c.seats + (c.status === 'trial' ? ' trial' : ''), statusLabel: this.statusLabel(c), chip: this.chip(kind(c)), sub: c.hold ? c.hold + ' hold' : c.sub, through: c.through, bal: c.status === 'trial' || c.status === 'grant' ? '—' : money(b), balStyle: b > 0 ? (c.status === 'restricted' ? 'color:#fca5a5' : 'color:#fcd34d') : 'color:#94a3b8', pays: c.pays, open: () => this.openCo(c.id) }; });
     const attention = openQ.map(x => ({ dep: 'unmatched ' + money(x.amount) + ' deposit', card: x.company.split(' ')[0] + ' card declined', chq: x.company.split(' ')[0] + ' cheque pending', mail: '1 bounced email', held: '1 refund held' }[x.k]));
     // queue
     const qdefs = [['open', 'All open'], ['dep', 'Unmatched deposits'], ['card', 'Card failures'], ['chq', 'Pending cheques'], ['mail', 'Email problems'], ['held', 'Held for you'], ['done', 'Closed']];
@@ -605,24 +622,11 @@ class Component extends DCLogic {
     };
     const qrows = s.queue.filter(x => qpass(x, s.qfilter)).map(x => ({ id: x.id, type: { dep: 'Unmatched deposit', card: 'Card failed', chq: 'Cheque pending', mail: 'Email bounced', held: 'Refund held', done: 'Closed' }[x.k], chip: this.chip(x.k), company: x.company, amount: x.amount ? money(x.amount) : '—', since: x.since, what: x.what, open: () => this.openCo(x.cid), actions: qact(x) }));
     const depOpen = s.queue.some(x => x.k === 'dep' && x.open);
-    // catalogue
-    const cat = s.cat, edit = !cat.published;
-    const setCat = (i, key) => e => { const rowsC = cat.rows.map(r => Object.assign({}, r)); rowsC[i][key] = e.target.value; this.setState({ cat: Object.assign({}, cat, { rows: rowsC }) }); };
-    const num = v => Math.max(0, parseFloat(v) || 0);
-    const catRows = cat.rows.map((r, i) => ({ name: r.name, code: r.code, base: r.base, it: r.it, is: r.is, ut: r.ut, us: r.us, offered: r.offered, edit, ro: !edit, baseText: (r.code === 'ENTERPRISE' ? 'from ' : '') + money(num(r.base)), annual: money(num(r.base) * 10), setBase: setCat(i, 'base'), setIt: setCat(i, 'it'), setIs: setCat(i, 'is'), setUt: setCat(i, 'ut'), setUs: setCat(i, 'us') }));
-    const t = Math.max(1, parseInt(s.qt, 10) || 1), se = Math.max(1, parseInt(s.qs, 10) || 1);
-    const calc = cat.rows.map(r => { const b = num(r.base), et = Math.max(0, t - num(r.it)), es = Math.max(0, se - num(r.is)); const total = this.r2(b + et * num(r.ut) + es * num(r.us)); const parts = ['Base ' + money(b)]; if (et) parts.push(et + ' extra truck' + (et > 1 ? 's' : '') + ' × ' + money(num(r.ut)) + ' = ' + money(et * num(r.ut))); if (es) parts.push(es + ' extra seat' + (es > 1 ? 's' : '') + ' × ' + money(num(r.us)) + ' = ' + money(es * num(r.us))); return { name: r.name, total, math: parts.join('\n'), tax: 'With HST ' + money(this.r2(total * 1.13)) }; });
-    const best = calc[0].total <= calc[1].total ? calc[0] : calc[1], other = best === calc[0] ? calc[1] : calc[0], ent = calc[2];
-    const entBest = ent.total < best.total;
-    let advice = best.name + ' is lower for ' + t + ' truck' + (t > 1 ? 's' : '') + ' and ' + se + ' seat' + (se > 1 ? 's' : '') + ': ' + money(this.r2(other.total - best.total)) + ' less than ' + other.name + ' per month.' + (best.name === 'Basic' ? ' Show what Pro adds before they decide.' : '');
-    if (entBest) advice = 'Enterprise list price is lowest here (' + money(ent.total) + '). Offer an Enterprise quote; it is not self-service.';
-    const quotes = calc.map(q => { const isBest = entBest ? q === ent : q === best; return { name: q.name, total: money(q.total), math: q.math, tax: q.tax, tag: q === ent ? 'Quote only' : (isBest ? 'Lowest' : ''), tagStyle: 'font-size:12px;border-radius:999px;padding:2px 8px;' + (isBest ? 'background:rgba(52,211,153,.14);color:#6ee7b7' : (q === ent ? 'background:rgba(148,163,184,.16);color:#cbd5e1' : 'display:none')), box: 'border-radius:8px;padding:12px 14px;border:1px solid ' + (isBest ? '#10b981;background:rgba(6,78,59,.2)' : '#1e293b;background:rgba(2,6,23,.5)') }; });
-    const margins = cat.rows.map(r => { const p = num(r.base); return { name: r.name + ' ' + money(p), room: money(this.r2(p * .3 - (p * .029 + .3))) }; });
     // company
     const c = byId(s.cid), b = this.bal(c), k = kind(c);
     const openInvC = c.invoices.find(i => this.due(i) > 0);
     const depForC = s.queue.find(x => x.k === 'dep' && x.open && x.cid === c.id);
-    const B = { active: ['rgba(16,185,129,.45)', 'rgba(6,78,59,.2)', '#a7f3d0'], pastdue: ['rgba(180,83,9,.55)', 'rgba(120,53,15,.18)', '#fde68a'], restricted: ['rgba(220,38,38,.5)', 'rgba(127,29,29,.2)', '#fecaca'], hold: ['rgba(220,38,38,.7)', 'rgba(127,29,29,.3)', '#fecaca'], trial: ['rgba(14,165,233,.45)', 'rgba(12,74,110,.2)', '#bae6fd'], cancelling: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], cancelled: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], grant: ['rgba(99,102,241,.5)', 'rgba(49,46,129,.2)', '#c7d2fe'] }[k];
+    const B = { active: ['rgba(16,185,129,.45)', 'rgba(6,78,59,.2)', '#a7f3d0'], pastdue: ['rgba(180,83,9,.55)', 'rgba(120,53,15,.18)', '#fde68a'], restricted: ['rgba(220,38,38,.5)', 'rgba(127,29,29,.2)', '#fecaca'], hold: ['rgba(220,38,38,.7)', 'rgba(127,29,29,.3)', '#fecaca'], trial: ['rgba(14,165,233,.45)', 'rgba(12,74,110,.2)', '#bae6fd'], cancelling: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], cancelled: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], expired: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], grant: ['rgba(99,102,241,.5)', 'rgba(49,46,129,.2)', '#c7d2fe'] }[k];
     const bannerText = {
       active: 'Paid through ' + c.through + '. Next renewal ' + c.next + (c.autopay ? ' by card.' : ' by invoice and ' + c.pays + '.'),
       pastdue: 'Renewal of ' + money(b) + ' was due ' + c.through + '. Full access continues. If still unpaid on Dec 18, new work stops and the workspace becomes read-only.',
@@ -631,7 +635,8 @@ class Component extends DCLogic {
       trial: 'Trial ' + (c.sub || '').toLowerCase() + '. Intended: ' + c.intended + '. No card needed; nothing is charged automatically.',
       cancelling: 'Cancelled by the owner. Full service until ' + c.through + ', then a seven-year read-only archive. No further charges.',
       cancelled: 'Service ended ' + c.through + '. Read-only archive: sign-in, records, statements and export stay available for seven years.',
-      grant: 'Internal non-billable grant tied to this company ID. No charges or reminders. Next review Mar 31, 2027.'
+      expired: 'Trial ended. Records stay readable; nothing is charged until the owner chooses a plan.',
+      grant: 'Internal non-billable grant tied to this company ID, not its web address. No charges, reminders or trial clock. Review by ' + (c.grant ? c.grant.review : '') + '.'
     }[k];
     const banner = { style: 'border:1px solid ' + B[0] + ';background:' + B[1] + ';color:' + B[2], title: this.statusLabel(c) + (k === 'pastdue' ? ' · grace day 3 of 7' : ''), text: bannerText, match: !!depForC && b > 0 };
     const subRows = [{ k: 'Catalogue', v: c.status === 'grant' ? '—' : 'v1 · CAD' }, { k: 'Period', v: c.period }, { k: 'Paid through', v: c.through }, { k: 'Customer since', v: c.since }];
@@ -640,7 +645,7 @@ class Component extends DCLogic {
     const contactRows = [{ k: 'Authority', v: 'Company owner' }, { k: 'Receipts to', v: c.contact + ' · ' + c.contactNote }, { k: 'Bill-to', v: c.province }, { k: 'Tax', v: c.province.indexOf('ON') > -1 ? 'HST 13% (ON)' : '—' }];
     const act = (label, go, opts) => { opts = opts || {}; return { label, go, disabled: !!opts.why, why: opts.why || '', style: this.btn(opts.p ? 'p' : 'g', !!opts.why) }; };
     const cactions = [
-      act('Record payment', () => this.go('record', { rec: { cid: c.id, method: 'etransfer', amount: b > 0 ? b.toFixed(2) : '', payer: '', ref: '', confirmed: false, code: '', done: null, back: 'company' } }), { p: true, why: c.status === 'grant' ? 'Non-billable grant' : c.status === 'trial' ? 'Nothing is owed during a trial' : '' }),
+      act('Record payment', () => this.go('record', { rec: { cid: c.id, method: 'etransfer', amount: b > 0 ? b.toFixed(2) : '', payer: '', ref: '', confirmed: false, code: '', done: null, back: 'company' } }), { p: true, why: c.status === 'grant' ? 'Non-billable grant' : c.status === 'trial' || c.status === 'expired' ? 'Nothing is owed' : '' }),
       act('Resend invoice', () => this.openModal('resend'), { why: c.invoices.length ? '' : 'No invoices yet' }),
       act('Send pay link', () => this.openModal('paylink'), { why: b > 0 ? '' : 'Nothing is owed' }),
       act('Apply credit', () => this.say(c.credit > 0 ? 'Credit applied' : 'No credit on account for ' + c.name), { why: c.status === 'grant' ? 'Non-billable grant' : '' }),
@@ -653,8 +658,35 @@ class Component extends DCLogic {
     const payRows = c.payments.map(p => ({ no: p.no, to: p.to, date: p.date, method: p.method, amount: money(p.amount), style: p.amount < 0 ? 'color:#fca5a5' : 'color:#e2e8f0' }));
     const attRows = c.attempts.map(a => ({ when: a.when, result: a.result, next: a.next, style: a.bad ? 'color:#fca5a5' : 'color:#94a3b8' }));
     const timeline = c.timeline.map(e => ({ when: e.when, text: e.text, style: e.good ? 'color:#a7f3d0' : e.bad ? 'color:#fca5a5' : 'color:#e2e8f0' }));
-    const ctabs = [['details', 'Details & sign-in'], ['billing', 'Billing']].map(([k2, label]) => ({ label, style: this.tab(s.ctab === k2), go: () => this.setState({ ctab: k2 }) }));
-    const tenants = [...cs].sort((a, b2) => a.tid - b2.tid).map(x => ({ tid: x.tid, slug: x.slug, name: x.name, owner: x.owner, created: x.created, open: () => this.openCo(x.id) }));
+    const tq = (s.tsearch || '').trim().toLowerCase();
+    const tenants = [...cs].sort((a, b2) => a.tid - b2.tid).filter(x => !tq || [x.slug, x.name, x.owner, 'active', this.acct(x).toLowerCase()].some(v => v.toLowerCase().includes(tq))).map(x => ({ tid: x.tid, acct: this.acct(x), slug: x.slug, name: x.name, owner: x.owner, created: x.created, open: () => this.openTenant(x.id), unlock: () => this.go('tenant', { cid: x.id, unlockEmail: x.owner }) }));
+    const metaRows = [['id', String(c.tid)], ['slug', c.slug], ['name', c.name], ['status', 'ACTIVE'], ['plan', c.status === 'grant' ? 'TRIAL' : c.status === 'trial' || c.status === 'expired' ? 'TRIAL' : 'PAID'], ['db_status', 'READY'], ['db_last_error', '—'], ['db_last_error_at', '—'], ['provisioned_at', c.created], ['created_at', c.created], ['updated_at', 'Dec 14, 2026']].map(([k2, v]) => ({ k: k2, v }));
+    const pkgLabel = { BASIC: 'Basic', PRO: 'Pro', ENTERPRISE: 'Enterprise' };
+    const pvs = s.pv, setPv = patch => this.setState({ pv: Object.assign({}, this.state.pv, patch) });
+    const cur = pvs.versions.find(v => v.status === 'PUBLISHED');
+    const dollars = c2 => c2 == null ? '' : (c2 / 100).toFixed(2);
+    const toCents = v => { const t = String(v == null ? '' : v).trim(); if (!t) return null; const n = Number(t); return isFinite(n) && n >= 0 ? Math.round(n * 100) : NaN; };
+    const startDraft = () => { const rowsD = ['BASIC', 'PRO', 'ENTERPRISE'].map(code => { const l = cur ? cur.lines.find(x => x.code === code) : null; return l ? { code, offered: l.offered, monthly: dollars(l.monthly), annual: dollars(l.annual), units: String(l.units), seats: String(l.seats), extraUnit: dollars(l.extraUnit), extraSeat: dollars(l.extraSeat) } : { code, offered: true, monthly: '', annual: '', units: '0', seats: '0', extraUnit: '', extraSeat: '' }; }); setPv({ editing: true, msg: '', draft: { trial: String(cur ? cur.trial : 14), note: '', rows: rowsD } }); };
+    const setDraftRow = (i, key, val) => { const d = JSON.parse(JSON.stringify(this.state.pv.draft)); d.rows[i][key] = val; setPv({ draft: d }); };
+    const pdRows = pvs.draft ? pvs.draft.rows.map((r, i) => ({ label: pkgLabel[r.code], offered: r.offered, ph: r.code === 'ENTERPRISE' ? 'quote' : '', monthly: r.monthly, annual: r.annual, units: r.units, seats: r.seats, extraUnit: r.extraUnit, extraSeat: r.extraSeat,
+      toggle: () => setDraftRow(i, 'offered', !this.state.pv.draft.rows[i].offered), setMonthly: e => setDraftRow(i, 'monthly', e.target.value), setAnnual: e => setDraftRow(i, 'annual', e.target.value), setUnits: e => setDraftRow(i, 'units', e.target.value), setSeats: e => setDraftRow(i, 'seats', e.target.value), setExtraUnit: e => setDraftRow(i, 'extraUnit', e.target.value), setExtraSeat: e => setDraftRow(i, 'extraSeat', e.target.value) })) : [];
+    const saveDraft = () => { const d = this.state.pv.draft, tdays = Number(d.trial);
+      if (!Number.isInteger(tdays) || tdays < 1 || tdays > 90) { setPv({ msg: 'Trial length must be 1 to 90 days' }); return; }
+      const lines = []; for (const r of d.rows) { const l = { code: r.code, offered: r.offered, monthly: toCents(r.monthly), annual: toCents(r.annual), units: parseInt(r.units || '0', 10), seats: parseInt(r.seats || '0', 10), extraUnit: toCents(r.extraUnit), extraSeat: toCents(r.extraSeat) };
+        if ([l.monthly, l.annual, l.extraUnit, l.extraSeat].some(x => Number.isNaN(x)) || !(l.units >= 0) || !(l.seats >= 0)) { setPv({ msg: pkgLabel[r.code] + ': amounts must be numbers of 0 or more' }); return; }
+        if (l.offered && r.code !== 'ENTERPRISE' && l.monthly == null) { setPv({ msg: pkgLabel[r.code] + ': an offered package needs a monthly price (Enterprise may be quote-only)' }); return; }
+        lines.push(l); }
+      const no = pvs.versions.reduce((a, v) => Math.max(a, v.no), 0) + 1;
+      setPv({ editing: false, draft: null, msg: 'Draft saved. Review it below, then publish it with a reason.', versions: [{ id: 'v' + no, no, status: 'DRAFT', trial: tdays, note: d.note.trim(), by: 'owner@truckerp.me', at: '2026-12-14', lines }].concat(pvs.versions) }); };
+    const money2 = c2 => '$' + (c2 / 100).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const badge = st => 'border-radius:4px;padding:0 6px;font-size:12px;' + (st === 'PUBLISHED' ? 'background:#064e3b;color:#a7f3d0' : st === 'DRAFT' ? 'background:#78350f;color:#fde68a' : 'background:#1e293b;color:#94a3b8');
+    const versions = [...pvs.versions].sort((a, b2) => b2.no - a.no).map(v => { const reason = pvs.reasons[v.id] || ''; const okPub = reason.trim().length >= 5; return { no: v.no, status: v.status, badge: badge(v.status), trial: v.trial, by: v.by, at: v.at, hasNote: !!v.note, note: v.note,
+      lines: v.lines.map(l => ({ label: pkgLabel[l.code], offered: l.offered ? 'offered' : 'not offered', monthly: l.monthly == null ? (l.offered ? 'quote' : '—') : money2(l.monthly) + '/mo', annual: l.annual == null ? '' : money2(l.annual) + '/yr', incl: l.units + ' trucks, ' + l.seats + ' seats', extras: (l.extraUnit != null ? '+' + money2(l.extraUnit) + '/truck ' : '') + (l.extraSeat != null ? '+' + money2(l.extraSeat) + '/seat' : '') })),
+      hasReason: v.status !== 'DRAFT' && !!v.reason, reasonLine: (v.status === 'RETIRED' ? 'Retired ' + v.retiredAt + ' · was published ' : 'Published ') + v.publishedAt + ' by ' + v.publishedBy + ': ' + v.reason,
+      isDraft: v.status === 'DRAFT', reason, cantPublish: !okPub, pubStyle: 'border:0;border-radius:4px;padding:5px 12px;font-size:14px;font-family:inherit;' + (okPub ? 'background:#047857;color:#fff;cursor:pointer' : 'background:#1e293b;color:#64748b;cursor:not-allowed'),
+      setReason: e => setPv({ reasons: Object.assign({}, this.state.pv.reasons, { [v.id]: e.target.value }) }),
+      publish: () => { if (!okPub) return; const vs = this.state.pv.versions.map(x => Object.assign({}, x)); vs.forEach(x => { if (x.status === 'PUBLISHED') { x.status = 'RETIRED'; x.retiredAt = 'Dec 14, 2026'; } }); const t2 = vs.find(x => x.id === v.id); t2.status = 'PUBLISHED'; t2.publishedAt = 'Dec 14, 2026'; t2.publishedBy = 'owner@truckerp.me'; t2.reason = reason.trim(); setPv({ versions: vs, msg: 'Version ' + v.no + ' is now the published price list.' }); this.say('Version ' + v.no + ' published · new trials get ' + v.trial + ' days'); },
+      remove: () => setPv({ versions: this.state.pv.versions.filter(x => x.id !== v.id), msg: '' }) }; });
     // record
     const rec = s.rec, rc = byId(rec.cid), rb = this.bal(rc);
     const amt = Math.max(0, this.r2(parseFloat(String(rec.amount).replace(/[$,\s]/g, '')) || 0));
@@ -680,7 +712,7 @@ class Component extends DCLogic {
     const ok = amt > 0 && rec.confirmed && /^\d{6}$/.test(rec.code);
     const setRec = patch => this.setState({ rec: Object.assign({}, this.state.rec, patch) });
     const methods = [['etransfer', 'Interac e-Transfer'], ['bank', 'Bank transfer'], ['cash', 'Cash'], ['cheque', 'Cheque']].map(([k2, label]) => ({ label, checked: rec.method === k2 ? 'true' : 'false', style: 'font-size:14px;border-radius:6px;padding:9px 14px;cursor:pointer;font-family:inherit;border:1px solid ' + (rec.method === k2 ? '#818cf8;background:rgba(79,70,229,.25);color:#fff' : '#334155;background:transparent;color:#cbd5e1'), pick: () => setRec({ method: k2, confirmed: false }) }));
-    const recCompanies = cs.filter(x => x.status !== 'grant' && x.status !== 'trial').map(x => ({ id: x.id, label: x.name + ' · balance ' + money(this.bal(x)) }));
+    const recCompanies = cs.filter(x => x.status !== 'grant' && x.status !== 'trial' && x.status !== 'expired').map(x => ({ id: x.id, label: this.acct(x) + ' · ' + x.name + ' · balance ' + money(this.bal(x)) }));
     const post = () => {
       if (!ok) return;
       const c1 = this.clone(), qq = JSON.parse(JSON.stringify(s.queue));
@@ -717,7 +749,8 @@ class Component extends DCLogic {
         refund: { title: 'Approve refund · ' + money(55.37), text: 'Refund the December payment to Visa 7730 through Stripe. A credit note is issued, service ends today and the workspace becomes a read-only archive.\nNo refund limit is set, so this needs you.', fReason: true, fCode: true, confirmLabel: 'Approve refund', cant: !(need.reason && need.code), danger: true },
         decline: { title: 'Decline refund', text: 'The owner is emailed your reason. Service continues to Jan 5, 2027 as cancelled.', fReason: true, confirmLabel: 'Decline', cant: !need.reason },
         returned: { title: 'Cheque returned', text: 'Records the returned cheque, keeps the invoice open and notifies the owner.', fReason: true, confirmLabel: 'Mark returned', cant: !need.reason },
-        publish: { title: 'Publish catalogue v' + cat.version, text: 'Signup and Settings show these prices from the effective date. 0 existing companies change price: each keeps its version until it accepts a new quote. Published versions are never edited.', fDate: true, fReason: true, fCode: true, confirmLabel: 'Publish', cant: !(need.reason && need.code) },
+        grant: { title: 'Add internal non-billable grant', text: 'For TruckERP\'s own companies only. The company is never charged and its trial clock stops. Tied to the company ID, not its web address.', fDate: true, fReason: true, fCode: true, confirmLabel: 'Add grant', cant: !(need.reason && need.code && f.date > '2026-12-14' && f.date <= '2027-12-14') },
+        revoke: { title: 'Revoke grant', text: 'The company goes back to its normal subscription state (for Demo: trial ended).', fReason: true, fCode: true, confirmLabel: 'Revoke grant', cant: !(need.reason && need.code), danger: true },
         invoice: { title: 'Invoice ' + m.inv, text: '', hasConfirm: false, cancelLabel: 'Close', isInvoice: true }
       }[m.type];
       mv = Object.assign(mv, T);
@@ -729,7 +762,18 @@ class Component extends DCLogic {
     const setMf = key => e => this.setState({ mf: Object.assign({}, this.state.mf, { [key]: e.target.value }) });
     const dayOpts = [7, 14].map(d => ({ label: '+' + d + ' days', checked: f.days === d ? 'true' : 'false', style: 'font-size:14px;border-radius:6px;padding:8px 14px;cursor:pointer;font-family:inherit;border:1px solid ' + (f.days === d ? '#818cf8;background:rgba(79,70,229,.25);color:#fff' : '#334155;background:transparent;color:#cbd5e1'), pick: () => this.setState({ mf: Object.assign({}, this.state.mf, { days: d }) }) }));
     return {
-      topNav, subNav, isBilling: billingScreens.includes(s.screen) && s.screen !== 'record', isOverview: s.screen === 'overview', isQueue: s.screen === 'queue', isCatalogue: s.screen === 'catalogue', isTenants: s.screen === 'tenants', isCompany: s.screen === 'company', isRecord: s.screen === 'record',
+      topNav, subNav, isBilling: billingScreens.includes(s.screen) && s.screen !== 'record', isOverview: s.screen === 'overview', isQueue: s.screen === 'queue', isPrices: s.screen === 'prices', isTenants: s.screen === 'tenants', isTenant: s.screen === 'tenant', isAccount: s.screen === 'account', isRecord: s.screen === 'record',
+      goOverview: () => this.go('overview'), goAccount: () => this.openCo(c.id), goTenantPage: () => this.openTenant(c.id),
+      acct: this.acct(c), tStatus: this.statusLabel(c), tchip: this.chip(kind(c)), tLine: (c.status === 'grant' ? 'Internal, not billed' : c.status === 'trial' ? 'Free trial · ' + c.sub.toLowerCase() : c.status === 'expired' ? 'Trial ended' : 'Balance ' + money(b) + (c.through && c.through !== '—' ? ' · paid through ' + c.through : '')),
+      unlockEmail: s.unlockEmail, setUnlockEmail: e => this.setState({ unlockEmail: e.target.value }), doUnlock: () => this.say((s.unlockEmail || 'That address') + ' unlocked for ' + c.slug), metaRows,
+      tsearch: s.tsearch, setTsearch: e => this.setState({ tsearch: e.target.value }), refreshTenants: () => this.say('Tenants reloaded'), noTenants: tenants.length === 0,
+      hasPmsg: !!pvs.msg, pmsg: pvs.msg, inForce: cur ? 'Version ' + cur.no + ' · trial ' + cur.trial + ' days · published ' + cur.publishedAt + ' by ' + cur.publishedBy : 'No price list published yet. New companies get the default 14-day trial until you publish one.',
+      notEditing: !pvs.editing, pEditing: pvs.editing, startLabel: cur ? 'New version from this one' : 'Create the first price list', startDraft, pd: pvs.draft || { trial: '', note: '' }, pdRows,
+      setPdTrial: e => { const d = Object.assign({}, this.state.pv.draft, { trial: e.target.value }); setPv({ draft: d }); }, setPdNote: e => { const d = Object.assign({}, this.state.pv.draft, { note: e.target.value }); setPv({ draft: d }); },
+      saveDraft, cancelDraft: () => setPv({ editing: false, draft: null }), hasVersions: versions.length > 0, versions,
+      hasGrant: !!c.grant, noGrant: !c.grant, g: c.grant || {}, cantGrant: c.status !== 'grant' && c.status !== 'trial' && c.status !== 'expired', grantWhy: c.status === 'trial' || c.status === 'expired' ? '' : 'Only for TruckERP\'s own companies, not paying customers',
+      grantBtn: 'margin-top:10px;' + this.btn('p', c.status !== 'trial' && c.status !== 'expired'),
+      addGrant: () => this.openModal('grant', { mf: { date: '2027-12-13' } }), revokeGrant: () => this.openModal('revoke'),
       goQueue: () => this.go('queue', { qfilter: 'open' }), goTenants: () => this.go('tenants'),
       goRecordAny: () => this.go('record', { rec: { cid: 'crossbay', method: 'etransfer', amount: '190.97', payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: s.screen } }),
       goRecordC: () => this.go('record', { rec: { cid: c.id, method: 'etransfer', amount: b.toFixed(2), payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: 'company' } }),
@@ -740,12 +784,8 @@ class Component extends DCLogic {
       closeBlock: s.closed ? 'Closed' : depOpen ? '1 unmatched deposit' : 'None', closeStyle: depOpen && !s.closed ? 'color:#fcd34d' : 'color:#6ee7b7',
       cantClose: depOpen || s.closed, closeLabel: s.closed ? 'Dec 14 closed' : 'Close Dec 14', closeBtn: 'margin-top:12px;' + this.btn('p', depOpen || s.closed),
       closeDay: () => { if (!depOpen && !s.closed) { this.setState({ closed: true }); this.say('Dec 14 closed · totals locked; later fixes are dated reversals'); } },
-      cat, catDraft: edit, nextVersion: cat.version + 1, catStatus: cat.published ? 'Published · effective ' + cat.effective : 'Draft · not published', catChip: cat.published ? this.chip('done') : this.chip('chq'),
-      catHint: edit ? 'Draft: blue fields are editable and the quote tester uses them.' : 'Published versions are locked. Start a new draft to change prices.',
-      openPublish: () => this.openModal('publish'), newDraft: () => this.setState({ cat: Object.assign({}, cat, { version: cat.version + 1, published: false, effective: '' }) }),
-      catRows, qt: s.qt, qs: s.qs, setQt: e => this.setState({ qt: e.target.value }), setQs: e => this.setState({ qs: e.target.value }), quotes, advice, margins,
       tenants,
-      c, cPkg: c.status === 'trial' ? 'Free trial · intended ' + c.intended.split(',')[0] : c.status === 'grant' ? 'Internal grant' : c.pkg + ' · monthly', ctabs, isDetails: s.ctab === 'details', isCBilling: s.ctab === 'billing', banner, subRows, capRows, moneyRows, contactRows, cactions,
+      c, cPkg: c.status === 'trial' ? 'Free trial · intended ' + c.intended.split(',')[0] : c.status === 'grant' ? 'Internal grant' : c.pkg + ' · monthly', banner, subRows, capRows, moneyRows, contactRows, cactions,
       invRows, noInv: invRows.length === 0, payRows, noPay: payRows.length === 0, attRows, noAtt: attRows.length === 0, timeline,
       rec, recDone: !!rec.done, recForm: !rec.done, recCompanies, setRecCid: e => { const nc = byId(e.target.value); setRec({ cid: e.target.value, amount: this.bal(nc) > 0 ? this.bal(nc).toFixed(2) : '', confirmed: false }); },
       recWarn: warns.length > 0, recWarnText: warns.join(' '), methods, recMatch,
