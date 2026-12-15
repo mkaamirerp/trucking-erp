@@ -102,6 +102,7 @@ def _validate_recipient(to: str) -> None:
 def _send_email_sync(
     to: str, subject: str, body: str, from_address: Optional[str] = None, category: str = "required",
     config: Optional[SMTPConfig] = None, footer: bool = True,
+    attachments: Optional[list[tuple[str, bytes, str]]] = None,
 ) -> None:
     _config = config or globals()["_config"]  # the system sender unless a configuration is given
     _config.validate_basic()
@@ -128,6 +129,9 @@ def _send_email_sync(
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(full_body)
+    for filename, data, mime in attachments or []:       # (file name, bytes, "application/pdf")
+        maintype, _, subtype = mime.partition("/")
+        msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=filename)
 
     try:
         if _config.use_ssl:
@@ -161,10 +165,11 @@ async def send_email(
     *,
     from_address: Optional[str] = None,
     category: str = "required",
+    attachments: Optional[list[tuple[str, bytes, str]]] = None,
 ) -> None:
     """Send a plain-text email. category: 'required' (no preferences link), 'operational' or 'product' (include preferences link)."""
     loop = asyncio.get_running_loop()
-    await loop.run_in_executor(None, _send_email_sync, to, subject, body, from_address, category)
+    await loop.run_in_executor(None, lambda: _send_email_sync(to, subject, body, from_address, category, attachments=attachments))
 
 
 async def send_company_email(to: str, subject: str, body: str, *, tenant_id: int, purpose: str = "general",

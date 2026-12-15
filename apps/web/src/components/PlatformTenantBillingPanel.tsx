@@ -11,7 +11,7 @@ const STATE: Record<string, string> = {
 function inAYear(): string { const d = new Date(); d.setFullYear(d.getFullYear() + 1); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
 
 export default function PlatformTenantBillingPanel(
-  { tenantId, onLoaded }: { tenantId: number; onLoaded?: (b: TenantBilling) => void }) {
+  { tenantId, onLoaded, grantOnly = false }: { tenantId: number; onLoaded?: (b: TenantBilling) => void; grantOnly?: boolean }) {
   const [b, setB] = useState<TenantBilling | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,16 +45,18 @@ export default function PlatformTenantBillingPanel(
   const active = b.grants.find((g) => !g.revoked_at);
   return (
     <section className="mt-6 rounded border border-slate-800 p-4 text-sm text-slate-300" data-testid="tenant-billing">
-      <h2 className="font-medium text-white">Subscription</h2>
-      <p className="mt-1" data-testid="billing-state">{STATE[s.billing_state] ?? s.billing_state}</p>
-      <ul className="mt-1 text-slate-400">
-        <li>Package chosen at signup: {s.package_code ?? "not recorded"}</li>
-        <li>Trial: {s.trial_started_at ? s.trial_started_at.slice(0, 10) : "start not recorded"} to {s.trial_ends_at ? s.trial_ends_at.slice(0, 10) : "—"}
-          {s.trial_days_left != null && !s.internal_grant ? ` (${s.trial_days_left} days left)` : ""}
-          {s.grace_ends_at && !s.internal_grant ? `; full access until ${s.grace_ends_at.slice(0, 10)} (grace period)` : ""}</li>
-      </ul>
+      {grantOnly ? null : (<>
+        <h2 className="font-medium text-white">Subscription</h2>
+        <p className="mt-1" data-testid="billing-state">{STATE[s.billing_state] ?? s.billing_state}</p>
+        <ul className="mt-1 text-slate-400">
+          <li>Package chosen at signup: {s.package_code ?? "not recorded"}</li>
+          <li>Trial: {s.trial_started_at ? s.trial_started_at.slice(0, 10) : "start not recorded"} to {s.trial_ends_at ? s.trial_ends_at.slice(0, 10) : "—"}
+            {s.trial_days_left != null && !s.internal_grant ? ` (${s.trial_days_left} days left)` : ""}
+            {s.grace_ends_at && !s.internal_grant ? `; full access until ${s.grace_ends_at.slice(0, 10)} (grace period)` : ""}</li>
+        </ul>
+      </>)}
 
-      <h3 className="mt-4 font-medium text-white">Internal non-billable grant</h3>
+      <h3 className={`${grantOnly ? "" : "mt-4 "}font-medium text-white`}>Internal non-billable grant</h3>
       {active ? (
         <div className="mt-1">
           <p>Active since {active.starts_at.slice(0, 10)} · review by {active.review_by}{s.internal_grant?.review_overdue ? " (review overdue)" : ""} · by {active.granted_by}</p>
@@ -82,7 +84,7 @@ export default function PlatformTenantBillingPanel(
       ))}
       {msg && <p className="mt-2 text-amber-300">{msg}</p>}
 
-      {b.audit.length > 0 && (<>
+      {!grantOnly && b.audit.length > 0 && (<>
         <h3 className="mt-4 font-medium text-white">Billing history</h3>
         <ul className="mt-1 text-xs text-slate-400">{b.audit.map((a, i) => <li key={i}>{a.created_at.slice(0, 16).replace("T", " ")} · {a.action} · {a.actor}</li>)}</ul>
       </>)}

@@ -22,8 +22,8 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.platform import (
-    BillingSeller, Invoice, Payment, PaymentAllocation, PlatformSubscription, PlatformTenant, SubscriptionPlan, SubscriptionStatus,
-    SubscriptionTerms,
+    BillingAuditEvent, BillingNotice, BillingSeller, BillingSettings, CreditNote, Invoice, Payment, PaymentAllocation, PlatformOwnerProfile,
+    PlatformSubscription, PlatformTenant, SubscriptionPlan, SubscriptionStatus, SubscriptionTerms,
 )
 from app.services import billing_catalogue as bc
 from app.services.account_number import account_number
@@ -118,7 +118,8 @@ def _need_reason(reason: str, what: str) -> str:
 
 
 async def set_terms(db: AsyncSession, tenant_id: int, *, package: str, interval: str, units: int, seats: int, custom_price_cents: int | None,
-                    discount_bps: int, discount_cents: int, tax_rate_bps: int, note: str | None, reason: str, actor: str) -> SubscriptionTerms:
+                    discount_bps: int, discount_cents: int, tax_rate_bps: int, note: str | None, reason: str, actor: str,
+                    tax_label: str | None = None) -> SubscriptionTerms:
     package = (package or "").strip().upper()
     if package not in {"BASIC", "PRO", "ENTERPRISE"}:
         raise _bad("Unknown package")
@@ -139,7 +140,7 @@ async def set_terms(db: AsyncSession, tenant_id: int, *, package: str, interval:
         raise _bad("The fixed discount is larger than the price")
     row = SubscriptionTerms(tenant_id=t.id, package_code=package, billing_interval=interval, base_cents=base, price_source=source, units=units,
                             seats=seats, discount_bps=discount_bps, discount_cents=discount_cents, tax_rate_bps=tax_rate_bps,
-                            catalogue_version_id=version_id, note=(note or None), reason=reason, created_by=actor,
+                            catalogue_version_id=version_id, tax_label=((tax_label or "").strip()[:40] or None), note=(note or None), reason=reason, created_by=actor,
                             created_at=datetime.now(timezone.utc))
     db.add(row)
     await db.flush()
@@ -203,7 +204,7 @@ async def issue_invoice(db: AsyncSession, tenant_id: int, *, period_start: date 
     now = datetime.now(timezone.utc)
     inv = Invoice(invoice_no=f"INV-{now.year}-{seq:06d}", tenant_id=t.id, terms_id=terms.id, period_start=period_start, period_end=end,
                   lines=json.dumps(_lines_for(terms, period_start, end)), subtotal_cents=a.base_cents, discount_cents=a.discount_cents,
-                  tax_cents=a.tax_cents, total_cents=a.total_cents, currency=CURRENCY, status="PAID" if a.total_cents == 0 else "ISSUED",
+                  tax_cents=a.tax_cents, total_cents=a.total_cents, tax_label=terms.tax_label, currency=CURRENCY, status="PAID" if a.total_cents == 0 else "ISSUED",
                   issued_at=now, due_on=now.date() + timedelta(days=due_days), issued_by=actor)
     db.add(inv)
     await db.flush()
@@ -241,6 +242,16 @@ async def _paid_by_invoice(db: AsyncSession, tenant_id: int) -> dict[int, int]:
                              .join(Invoice, Invoice.id == PaymentAllocation.invoice_id).where(Invoice.tenant_id == tenant_id)
                              .group_by(PaymentAllocation.invoice_id))).all()
     return {int(i): int(s) for i, s in rows}
+
+
+async def _credited_by_invoice(db: AsyncSession, tenant_id: int) -> dict[int, int]:
+    rows = (await db.execute(select(CreditNote.invoice_id, func.sum(CreditNote.amount_cents)).where(CreditNote.tenant_id == tenant_id)
+                             .group_by(CreditNote.invoice_id))).all()
+    return {int(i): int(a) for i, a in rows}
+
+
+def _settled(inv: Invoice, paid: int, credited: int) -> bool:
+    return paid + credited >= inv.total_cents
 
 
 # ---- activation --------------------------------------------------------------------------------------------------------------------
@@ -308,6 +319,7 @@ async def apply_credit(db: AsyncSession, tenant_id: int) -> int:
                                                           .where(PaymentAllocation.payment_id.in_([p.id for p in pays]))
                                                           .group_by(PaymentAllocation.payment_id))).all()}
     paid = await _paid_by_invoice(db, tenant_id)
+    credited = await _credited_by_invoice(db, tenant_id)
     now, total = datetime.now(timezone.utc), 0
     for p in pays:
         remaining = p.amount_cents - by_pay.get(p.id, 0)
@@ -316,7 +328,7 @@ async def apply_credit(db: AsyncSession, tenant_id: int) -> int:
                 break
             if inv.status != "ISSUED":
                 continue
-            due = inv.total_cents - paid.get(inv.id, 0)
+            due = inv.total_cents - paid.get(inv.id, 0) - credited.get(inv.id, 0)
             take = min(due, remaining)
             if take <= 0:
                 continue
@@ -378,7 +390,10 @@ async def reverse_payment(db: AsyncSession, payment_id: int, *, reason: str, act
         db.add(PaymentAllocation(payment_id=rev.id, invoice_id=a.invoice_id, amount_cents=-a.amount_cents, created_at=now))
         inv = await db.get(Invoice, a.invoice_id)
         if inv is not None and inv.status == "PAID":
-            inv.status = "ISSUED"
+            await db.flush()
+            cr = (await _credited_by_invoice(db, pay.tenant_id)).get(inv.id, 0)
+            if not _settled(inv, await invoice_paid_cents(db, inv.id), cr):
+                inv.status = "ISSUED"
     await db.flush()
     await bc.audit(db, "payment.reversed", "payment", pay.id, actor, tenant_id=pay.tenant_id,
                    detail={"reversal_id": rev.id, "amount_cents": pay.amount_cents, "reason": reason})
@@ -414,14 +429,15 @@ def terms_out(t: SubscriptionTerms | None) -> dict | None:
     a = amounts(t.base_cents, t.discount_bps, t.discount_cents, t.tax_rate_bps)
     return {"id": t.id, "package_code": t.package_code, "billing_interval": t.billing_interval, "base_cents": t.base_cents, "price_source": t.price_source,
             "units": t.units, "seats": t.seats, "discount_bps": t.discount_bps, "discount_cents": t.discount_cents, "tax_rate_bps": t.tax_rate_bps,
-            "note": t.note, "reason": t.reason, "created_by": t.created_by, "created_at": t.created_at,
+            "tax_label": t.tax_label, "note": t.note, "reason": t.reason, "created_by": t.created_by, "created_at": t.created_at,
             "discount_total_cents": a.discount_cents, "net_cents": a.net_cents, "tax_cents": a.tax_cents, "total_cents": a.total_cents}
 
 
-def invoice_out(i: Invoice, paid_cents: int = 0) -> dict:
+def invoice_out(i: Invoice, paid_cents: int = 0, credited_cents: int = 0) -> dict:
     return {"id": i.id, "invoice_no": i.invoice_no, "period_start": i.period_start, "period_end": i.period_end, "lines": json.loads(i.lines),
             "subtotal_cents": i.subtotal_cents, "discount_cents": i.discount_cents, "tax_cents": i.tax_cents, "total_cents": i.total_cents,
-            "paid_cents": paid_cents, "due_cents": max(0, i.total_cents - paid_cents) if i.status != "VOID" else 0, "currency": i.currency,
+            "paid_cents": paid_cents, "credited_cents": credited_cents, "tax_label": i.tax_label,
+            "due_cents": max(0, i.total_cents - paid_cents - credited_cents) if i.status != "VOID" else 0, "currency": i.currency,
             "status": i.status, "issued_at": i.issued_at, "due_on": i.due_on, "issued_by": i.issued_by, "voided_at": i.voided_at,
             "voided_by": i.voided_by, "void_reason": i.void_reason}
 
@@ -430,6 +446,96 @@ def payment_out(p: Payment, reversed_by: int | None = None) -> dict:
     return {"id": p.id, "kind": p.kind, "method": p.method, "amount_cents": p.amount_cents, "received_on": p.received_on, "payer": p.payer,
             "reference": p.reference, "note": p.note, "recorded_by": p.recorded_by, "created_at": p.created_at,
             "reverses_payment_id": p.reverses_payment_id, "reverse_reason": p.reverse_reason, "reversed_by_id": reversed_by}
+
+
+# ---- credit notes ------------------------------------------------------------------------------------------------------------------
+async def issue_credit_note(db: AsyncSession, invoice_id: int, *, amount_cents: int, reason: str, actor: str) -> CreditNote:
+    """A concession on one open invoice (service credit, waived late fee). Never edited. Fully covering the invoice settles it."""
+    reason = _need_reason(reason, "a credit note")
+    inv = await db.scalar(select(Invoice).where(Invoice.id == int(invoice_id)).with_for_update())
+    if inv is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+    await _lock_tenant(db, inv.tenant_id)
+    if inv.status != "ISSUED":
+        raise _bad("Only an open invoice can be credited. For a paid invoice reverse the payment.", 409)
+    due = inv.total_cents - await invoice_paid_cents(db, inv.id) - (await _credited_by_invoice(db, inv.tenant_id)).get(inv.id, 0)
+    if not 0 < amount_cents <= due:
+        raise _bad(f"The credit must be more than zero and no more than the amount still due ({due / 100:.2f}).")
+    now = datetime.now(timezone.utc)
+    seq = int(await db.scalar(text("select nextval('platform_credit_note_no_seq')")))
+    cn = CreditNote(credit_no=f"CN-{now.year}-{seq:06d}", tenant_id=inv.tenant_id, invoice_id=inv.id, amount_cents=amount_cents, reason=reason,
+                    created_by=actor, created_at=now)
+    db.add(cn)
+    await db.flush()
+    if amount_cents == due:
+        inv.status = "PAID"
+    await bc.audit(db, "credit_note.issued", "credit_note", cn.id, actor, tenant_id=inv.tenant_id,
+                   detail={"no": cn.credit_no, "invoice": inv.invoice_no, "amount_cents": amount_cents, "reason": reason})
+    await recompute_access(db, inv.tenant_id)
+    return cn
+
+
+# ---- cancel at the end of the paid period ------------------------------------------------------------------------------------------
+async def schedule_cancel(db: AsyncSession, tenant_id: int, *, cancel_on: date | None, reason: str, actor: str) -> PlatformSubscription:
+    """cancel_on = the day access ends (the company keeps what it paid for). None clears a scheduled cancellation."""
+    t = await _lock_tenant(db, tenant_id)
+    sub = await _subscription(db, t.id)
+    if sub.status != SubscriptionStatus.ACTIVE.value:
+        raise _bad("Only a paying company can be set to cancel. A trial simply ends.", 409)
+    if cancel_on is None:
+        if sub.cancel_at is None:
+            raise _bad("No cancellation is scheduled.", 409)
+        sub.cancel_at = None
+        await bc.audit(db, "cancel.withdrawn", "subscription", sub.id, actor, tenant_id=t.id, detail={"reason": (reason or "").strip() or None})
+    else:
+        reason = _need_reason(reason, "cancelling")
+        if cancel_on < datetime.now(timezone.utc).date():
+            raise _bad("The cancellation date cannot be in the past.")
+        sub.cancel_at = cancel_on
+        await bc.audit(db, "cancel.scheduled", "subscription", sub.id, actor, tenant_id=t.id, detail={"cancel_on": cancel_on.isoformat(), "reason": reason})
+    sub.updated_at = datetime.now(timezone.utc)
+    await db.flush()
+    return sub
+
+
+# ---- settings ----------------------------------------------------------------------------------------------------------------------
+async def get_settings(db: AsyncSession) -> BillingSettings:
+    s = await db.get(BillingSettings, 1)
+    if s is None:
+        s = BillingSettings(id=1, auto_invoice=False, invoice_lead_days=7, default_due_days=7, emails_enabled=False)
+        db.add(s)
+        await db.flush()
+    return s
+
+
+async def set_settings(db: AsyncSession, *, auto_invoice: bool, invoice_lead_days: int, default_due_days: int, emails_enabled: bool, actor: str) -> BillingSettings:
+    if not 0 <= invoice_lead_days <= 30 or not 0 <= default_due_days <= 60:
+        raise _bad("Invoice lead time is 0 to 30 days and payment terms 0 to 60 days")
+    s = await get_settings(db)
+    s.auto_invoice, s.invoice_lead_days, s.default_due_days, s.emails_enabled = auto_invoice, invoice_lead_days, default_due_days, emails_enabled
+    s.updated_by, s.updated_at = actor, datetime.now(timezone.utc)
+    await bc.audit(db, "settings.updated", "settings", 1, actor, detail={"auto_invoice": auto_invoice, "lead_days": invoice_lead_days,
+                                                                          "due_days": default_due_days, "emails_enabled": emails_enabled})
+    await db.flush()
+    return s
+
+
+def settings_out(s: BillingSettings) -> dict:
+    return {"auto_invoice": s.auto_invoice, "invoice_lead_days": s.invoice_lead_days, "default_due_days": s.default_due_days,
+            "emails_enabled": s.emails_enabled, "updated_by": s.updated_by, "updated_at": s.updated_at}
+
+
+# ---- who gets the email ------------------------------------------------------------------------------------------------------------
+async def billing_contact(db: AsyncSession, tenant_id: int) -> dict | None:
+    t = await db.get(PlatformTenant, tenant_id)
+    if t is None or not t.owner_profile_id:
+        return None
+    o = await db.get(PlatformOwnerProfile, t.owner_profile_id)
+    if o is None:
+        return None
+    addr = ", ".join(x for x in (o.address_street, o.address_city, o.address_region, o.address_postal_code) if x)
+    return {"name": f"{o.first_name} {o.last_name}".strip(), "email": o.email, "email_verified": o.email_verified_at is not None, "phone": o.phone,
+            "address": addr or None}
 
 
 async def account_detail(db: AsyncSession, tenant_id: int) -> dict:
@@ -442,7 +548,22 @@ async def account_detail(db: AsyncSession, tenant_id: int) -> dict:
     invoices = (await db.execute(select(Invoice).where(Invoice.tenant_id == tenant_id).order_by(Invoice.period_start.desc(), Invoice.id.desc()))).scalars().all()
     pays = (await db.execute(select(Payment).where(Payment.tenant_id == tenant_id).order_by(Payment.id.desc()))).scalars().all()
     reversed_ids = {p.reverses_payment_id: p.id for p in pays if p.reverses_payment_id}
-    open_due = sum(max(0, i.total_cents - paid.get(i.id, 0)) for i in invoices if i.status == "ISSUED")
-    return {"tenant_id": tenant_id, "account_no": account_number(tenant_id), "terms": terms_out(terms), "terms_history": [terms_out(h) for h in history],
-            "invoices": [invoice_out(i, paid.get(i.id, 0)) for i in invoices], "payments": [payment_out(p, reversed_ids.get(p.id)) for p in pays],
-            "balance_due_cents": open_due, "credit_cents": await credit_cents(db, tenant_id), "grace_days": GRACE_DAYS}
+    credited = await _credited_by_invoice(db, tenant_id)
+    open_due = sum(max(0, i.total_cents - paid.get(i.id, 0) - credited.get(i.id, 0)) for i in invoices if i.status == "ISSUED")
+    notes = (await db.execute(select(CreditNote).where(CreditNote.tenant_id == tenant_id).order_by(CreditNote.id.desc()))).scalars().all()
+    inv_no = {i.id: i.invoice_no for i in invoices}
+    events = (await db.execute(select(BillingAuditEvent).where(BillingAuditEvent.tenant_id == tenant_id)
+                               .order_by(BillingAuditEvent.id.desc()).limit(40))).scalars().all()
+    notices = (await db.execute(select(BillingNotice).where(BillingNotice.tenant_id == tenant_id).order_by(BillingNotice.id.desc()).limit(20))).scalars().all()
+    sub = await db.scalar(__import__("app.services.subscription_state", fromlist=["x"]).current_subscription_query(tenant_id))
+    last_pay = next((p for p in pays if p.kind == "PAYMENT" and p.id not in reversed_ids), None)
+    return {"tenant_id": tenant_id, "account_no": account_number(tenant_id), "name": tenant.name, "slug": tenant.slug, "terms": terms_out(terms), "terms_history": [terms_out(h) for h in history],
+            "invoices": [invoice_out(i, paid.get(i.id, 0), credited.get(i.id, 0)) for i in invoices], "payments": [payment_out(p, reversed_ids.get(p.id)) for p in pays],
+            "balance_due_cents": open_due, "credit_cents": await credit_cents(db, tenant_id), "grace_days": GRACE_DAYS,
+            "credit_notes": [{"id": c.id, "credit_no": c.credit_no, "invoice_no": inv_no.get(c.invoice_id), "amount_cents": c.amount_cents, "reason": c.reason,
+                              "created_by": c.created_by, "created_at": c.created_at} for c in notes],
+            "cancel_at": sub.cancel_at if sub else None, "activated_at": sub.activated_at if sub else None,
+            "customer_since": tenant.created_at, "last_method": last_pay.method if last_pay else None,
+            "contact": await billing_contact(db, tenant_id),
+            "history": [{"at": h.created_at, "action": h.action, "actor": h.actor, "detail": json.loads(h.detail) if h.detail else None} for h in events],
+            "notices": [{"at": n.created_at, "kind": n.kind, "to": n.sent_to, "subject": n.subject, "status": n.status, "error": n.error} for n in notices]}

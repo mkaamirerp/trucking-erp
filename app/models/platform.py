@@ -207,6 +207,8 @@ class PlatformSubscription(Base):
     # pf07 (manual billing): full access is guaranteed through this date (before the grace period); set by the invoice/payment flow
     access_through: Mapped[date | None] = mapped_column(Date, nullable=True)
     activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # pf08: access ends on this date, then the daily job marks the subscription CANCELLED
+    cancel_at: Mapped[date | None] = mapped_column(Date, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
@@ -536,6 +538,7 @@ class SubscriptionTerms(Base):
     discount_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     tax_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     catalogue_version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    tax_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
     created_by: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -563,6 +566,7 @@ class Invoice(Base):
     voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     voided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     void_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tax_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
 
 class Payment(Base):
@@ -601,5 +605,44 @@ class BillingSeller(Base):
     tax_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
     payment_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
     invoice_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CreditNote(Base):
+    __tablename__ = "platform_credit_notes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    credit_no: Mapped[str] = mapped_column(String(30), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
+    invoice_id: Mapped[int] = mapped_column(Integer, ForeignKey("platform_invoices.id", ondelete="RESTRICT"), nullable=False)
+    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BillingNotice(Base):
+    """One customer email attempt. dedupe_key is unique, so a reminder is never sent twice."""
+    __tablename__ = "platform_billing_notices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
+    invoice_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("platform_invoices.id", ondelete="RESTRICT"), nullable=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    dedupe_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    sent_to: Mapped[str] = mapped_column(String(254), nullable=False)
+    subject: Mapped[str] = mapped_column(String(300), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BillingSettings(Base):
+    """Single row (id = 1). Automation starts OFF."""
+    __tablename__ = "platform_billing_settings"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    auto_invoice: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    invoice_lead_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    default_due_days: Mapped[int] = mapped_column(Integer, nullable=False, default=7)
+    emails_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

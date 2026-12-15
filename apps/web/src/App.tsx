@@ -68,6 +68,8 @@ import PlatformTenantDetailPage from "./pages/PlatformTenantDetailPage";
 import PlatformCataloguePage from "./pages/PlatformCataloguePage";
 import PlatformBillingPage from "./pages/PlatformBillingPage";
 import PlatformBillingAccountPage from "./pages/PlatformBillingAccountPage";
+import PlatformRecordPaymentPage from "./pages/PlatformRecordPaymentPage";
+import PlatformBillingSettingsPage from "./pages/PlatformBillingSettingsPage";
 import PlatformInvoicePage from "./pages/PlatformInvoicePage";
 import PlatformSellerPage from "./pages/PlatformSellerPage";
 import PlatformLoginFailuresPage from "./pages/PlatformLoginFailuresPage";
@@ -477,6 +479,8 @@ function App() {
         <Route path="tenants/:id" element={<PlatformTenantDetailPage />} />
         <Route path="billing" element={<PlatformBillingPage />} />
         <Route path="billing/accounts/:tenantId" element={<PlatformBillingAccountPage />} />
+        <Route path="billing/payments/new" element={<PlatformRecordPaymentPage />} />
+        <Route path="billing/settings" element={<PlatformBillingSettingsPage />} />
         <Route path="billing/invoices/:invoiceId" element={<PlatformInvoicePage />} />
         <Route path="billing/seller" element={<PlatformSellerPage />} />
         <Route path="prices" element={<PlatformCataloguePage />} />

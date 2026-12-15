@@ -73,7 +73,7 @@ def test_up_down_up_and_new_tables(scratch_db):  # noqa: F811
 
 def test_platform_tax_form_templates_up_down_and_immutability(scratch_db):  # noqa: F811
     url = _upgrade(scratch_db, "alembic_platform.ini", "DATABASE_URL")
-    assert "platform_tax_form_templates" in _tables(url) and _version(url) == "pf07_manual_billing"   # head; pf02 is an ancestor
+    assert "platform_tax_form_templates" in _tables(url) and _version(url) == "pf08_billing_operations"   # head; pf02 is an ancestor
     eng = create_engine(to_sync_pg_url(url))
     ins = ("insert into platform_tax_form_templates (country_code, jurisdiction, tax_year, form_code, revision, effective_from, storage_key, sha256) "
            "values ('CA', :j, 2026, 'TD1', :r, date '2026-01-01', 'platform/forms/x.pdf', :h)")

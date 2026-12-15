@@ -28,9 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # ---- registry -------------------------------------------------------------------------------------------------------
 def test_registry_has_no_overlap_and_expected_counts():
     assert not (reg.PLATFORM_HISTORY & reg.TENANT_HISTORY)
-    assert len(reg.PLATFORM_ACTIVE) == 39  # + platform_tax_form_templates (pf02), signup_attempt_revocations (pf03), 4 billing tables (pf05), 5 manual-billing tables (pf07)
+    assert len(reg.PLATFORM_ACTIVE) == 42  # + platform_tax_form_templates (pf02), signup_attempt_revocations (pf03), 4 billing tables (pf05), 5 manual-billing tables (pf07)
     assert len(reg.PLATFORM_PROTECTED) == 7
-    assert len(reg.PLATFORM_TABLES) == 46
+    assert len(reg.PLATFORM_TABLES) == 49
 
 
 def test_every_model_table_is_classified_and_foreign_keys_stay_inside_one_database():

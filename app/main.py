@@ -151,6 +151,25 @@ async def _start_platform_cleanup() -> None:
     _platform_cleanup_task = asyncio.create_task(platform_cleanup_loop())
 
 
+_billing_job_task = None
+
+
+@app.on_event("startup")
+async def _start_billing_job() -> None:
+    import asyncio
+
+    from app.services.billing_job import billing_job_loop
+
+    global _billing_job_task
+    _billing_job_task = asyncio.create_task(billing_job_loop())
+
+
+@app.on_event("shutdown")
+async def _stop_billing_job() -> None:
+    if _billing_job_task is not None:
+        _billing_job_task.cancel()
+
+
 @app.on_event("shutdown")
 async def _stop_platform_cleanup() -> None:
     if _platform_cleanup_task is not None:
