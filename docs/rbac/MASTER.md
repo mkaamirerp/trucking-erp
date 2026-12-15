@@ -44,7 +44,7 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 
 ### F16 commercial restrictions and the Casbin switch
 
-The owner authorized this bounded authorization change on 2026-12-14 with “ok do this part of the casbin”.
+ChatGPT interpreted “ok do this part of the casbin” as implementation permission and pushed d31fa9a0. On 2026-12-15 the owner clarified that this ChatGPT workflow is discussion and documentation only. Preserve the implementation history and tests below as evidence of work performed, without treating that earlier interpretation as continuing authorization. This documentation correction does not revert application files.
 
 **Prepared HTTP safeguard.** `route_capability_gate` checks the trusted server `access_mode == "read_only"` before the global Casbin switch. Unknown actions, operational writes, operational GET actions and unclassified routes are denied. Administrator roles cannot bypass this restriction. The initial exact route list is in [workspace_restrictions.py](../../app/authz/workspace_restrictions.py). Approved historical reads must still pass the existing centralized permission evaluator even when global rollout is off. Existing handler checks, tenant scoping and object/field restrictions continue to run. Session and recovery exceptions are exact method/path pairs with their existing authentication controls. Workspace creation and public operational routes receive no blanket exemption.
 

@@ -82,7 +82,25 @@ Keep platform **commercial membership** separate from company **employee/People 
 
 ##### Start here
 
-**Current stage** · Scope and alignment review only. Next ask Claude for an independent repository review and implementation plan. Bring the findings to the owner before executing any build phase. The six engineering phases are future work.
+**Current stage · documentation reconciliation 2026-12-15.** Implementation has advanced through Platform manual billing in [commit 3d44bdc6](https://github.com/mkaamirerp/trucking-erp/commit/3d44bdc6fb9bf4e27598e4a332d9fa1b49d0e10d). The initial independent review is complete. Use the checkpoint below together with the later owner instructions. Older baseline findings and future acceptance requirements are retained for traceability.
+
+##### Latest owner decisions and implementation checkpoint
+
+| Decision | Current instruction |
+|---|---|
+| Ownership | TruckERP Platform owns subscriptions, invoices, balances, manual payments, receipts and renewal scheduling. The customer's billing screen belongs inside the existing tenant Settings and reads only that company's Platform billing records. |
+| Billing engine | Confirmed by the owner in this chat and [the recorded engine decision](../owner_instructions/2026-12-15-billing-engine-decision.md). TruckERP manages billing. Stripe processes card payments. Do not replace this with Stripe Billing. |
+| Delivery order | [Manual payment first](../owner_instructions/2026-12-14-billing-platform-side-scope.md). Platform can agree a custom price, package, discount and trial extension for a small carrier. Stripe comes later. |
+| Prices and trial | The owner sets prices and trial duration in Platform Admin. Price examples in this document are not approved launch prices and must not be automatically published. Preserve any versions the owner has already created or published. Publication is an explicit operator action. |
+| Seller | The owner supplied “Truckerp” in this chat. Record TruckERP as the supplied seller name. This does not establish a verified legal entity, billing address, tax registration or tax treatment. The operator supplies those through Seller and payment details. Never substitute the Demo carrier's identity. |
+| Company creation | Public signup refuses an email that already owns a company, including unfinished setup. Add workspace is disabled. Additional companies from the owner's tenant portal are future work. Company renaming and mergers remain deferred. |
+| Working arrangement | ChatGPT discusses, reviews and updates existing documentation. Application code, tests, configuration and deployment belong to separately authorized implementation work. The owner's clarification supersedes the earlier interpretation of “let's do it” and the F16 wording as permission for ChatGPT to implement. See the [recorded clarification](../owner_instructions/2026-12-14-platform-billing-plan.md#documentation-workflow-clarification--2026-12-15). |
+
+**Repository checkpoint.** The current tree includes the shared subscription resolver and signup package/trial groundwork, a versioned Prices and trial catalogue with internal grants, Platform Billing Overview and account pages, and manual billing through Platform migration pf07. Manual billing includes agreed terms, activation, trial extensions, invoice issue/void, payment recording/reversal and seller details. The printable invoice uses the browser's Print / Save as PDF. Source anchors are `app/services/subscription_state.py`, `billing_catalogue.py`, `manual_billing.py` and `app/routers/platform_manual_billing.py`. This docs-only check did not rerun tests or inspect live Demo, AWS, current published prices or seller records. Deployment and test claims remain attributed to the corresponding implementation reports.
+
+**Remaining product work.** Stripe collection, automatic recurring invoice issue, invoice email delivery and the tenant Settings billing screen remain unfinished according to the latest implementation record. Full historical read access, final-payroll completion and the broader acceptance matrix also remain open. Current `trial_ended` and `payment_overdue` modes provide owner recovery after the implemented grace period. They do not yet deliver the authorized historical access described in C4. Keep that gap visible.
+
+**Earlier ChatGPT work.** F16 commit `d31fa9a0` is part of repository history and remains partial. The subsequent scratch billing-observation code was uncommitted and undeployed when work stopped. It is not the Platform subscription implementation and must not replace the newer shared resolver. No application revert or runtime change is included in this reconciliation.
 
 ##### Small fleet foundation
 
@@ -102,7 +120,7 @@ Design for one Canadian carrier with **5–10 active trucks**, a small office an
 | Owner direction | Customers manage their subscription inside their existing tenant. TruckERP invoices them for software. Use Stripe for cards and automatic payments. Keep manual receipts for money the Platform operator actually received. |
 | Owner direction | Use public signup for new customer registration. Do not add a Platform Admin Create Company workflow. Check the existing backend route and the signed-in additional-company flow separately below. |
 | Owner direction | Ordinary nonpayment stops new operational work. Allow the last eligible payroll to finish, then payroll becomes read-only. Cancellation preserves sign-in and authorized historical records for seven years after effective closure. Plan deletion at the end with the safeguards in C4. |
-| Recommended technical design | TruckERP owns one renewal schedule and one ledger. Stripe Payments handles card entry, authentication and collection. No separate customer login or second subscription manager. C3–C8 describe the proposed contracts. |
+| Owner-confirmed billing engine | TruckERP owns one renewal schedule and one ledger. Stripe Payments handles card entry, authentication and collection. No separate customer login or second subscription manager. C3–C8 describe the proposed contracts. |
 | Decisions still open | Monetary amounts, final scope of packages, timing, limited completion exceptions, delegated billing access, closure rules and disposal approvals are tracked in C11. Examples never grant permission to charge, restrict, delete, migrate or deploy. |
 
 **How to read this plan.** C1 records the existing code. C2–C8 describe the target. Follow C9 in order and attach C10 evidence before claiming release. For an ambiguous action, preserve authorized history, withhold unapproved operational changes or collections and surface a case for review. Keep existing customers in observation mode until the transition is approved.
@@ -114,6 +132,8 @@ Design for one Canadian carrier with **5–10 active trucks**, a small office an
 **Navigation** · [Prices](#c2-launch-catalogue) · [Screens](#c3-screens-and-actions) · [Lifecycle](#c4-lifecycle-and-access) · [Money](#c5-invoices-and-payments) · [Stripe](#c6-collection-and-reconciliation) · [Documents](#c7-tax-documents-and-delivery) · [Backend](#c8-platform-data-and-contracts) · [Cutover](#c9-rollout-and-rollback) · [Acceptance](#c10-acceptance-and-release) · [Evidence](#c11-evidence-and-open-decisions)
 
 ##### Code findings and changes required
+
+**Historical baseline.** The table below records the earlier review at bc55ff6a. Some findings have since been addressed by the subscription groundwork, catalogue and manual billing commits. Use the [latest checkpoint](#latest-owner-decisions-and-implementation-checkpoint) for current implementation status. In particular, do not repeat the old claims that the signup package is still discarded, no shared subscription resolver exists, or no manual invoice/payment implementation exists without rechecking current code.
 
 | Current evidence from main | Consequence and proposed change |
 |---|---|
@@ -132,11 +152,13 @@ Design for one Canadian carrier with **5–10 active trucks**, a small office an
 | [Payroll HTTP routes](../../app/routers/pay.py) create, view and void runs. [Pay service](../../app/services/pay_runs.py) builds drafts. [Payroll rules](../payroll_settlements/MASTER.md) distinguish finalization from payment. | Draft creation cannot prove final payroll was completed. Require Payroll's own durable completion signal before automating the exception. |
 | [Platform model](../../app/models/platform.py) declares subscription deletion through ORM ownership and a cascading tenant foreign key. | Never implement archive expiry by deleting the registry row. Check the deployed constraints, holds and independent financial retention before any disposal design. |
 
-**Three creation paths, one subscription decision.** Public signup preserves offer, interval and catalogue version through the signed flow. For Free trial store the trial offer and any intended paid tier separately. For Basic or Pro, show when paid service would start and require explicit acceptance. Enterprise can request a quote only when offered. A click never starts a debit. Provisioning success establishes one term, even on repeated OTP, retry or concurrent submissions. A failed creation consumes no trial time. For a second company, verify eligibility independently. New slug, email or card alone cannot establish a new legal company. Use approved registration evidence where available, past tenant links and prior grants, with manual review for ambiguous matches. Allow legitimate sister companies. Do not copy People or operational data to detect duplicates. Existing-company repair and reactivation reuse the same company identity.
+**Current creation scope.** Public signup is the new-customer entry point. An email that already owns any company is directed to its existing company or support, including unfinished setup. Add workspace remains disabled. Platform Admin creation is not a customer-sales workflow. Repair and reactivation preserve the existing company identity. Carry the selected offer through the signed flow, establish one term after successful provisioning, and prevent duplicate grants on retry. Additional-company eligibility and sister-company onboarding are deferred until the owner authorizes the future portal design.
 
-**Proposed eligibility evidence.** Look up prior grants and an existing commercial identity first. Where permitted, verify registration jurisdiction and business identifier against reviewed evidence. A matching email domain is only a signal. Never require a card for a card-free trial. Do not use payment fingerprints or driver data as proof of company identity. Ambiguous cases need a reason, named reviewer, evidence reference, recorded decision and a way to correct errors. Enforce the decision atomically across retries and simultaneous attempts. Start the trial on the first successful provisioning event. Preserve that timestamp on repair.
+**Deferred additional-company eligibility evidence.** Look up prior grants and an existing commercial identity first. Where permitted, verify registration jurisdiction and business identifier against reviewed evidence. A matching email domain is only a signal. Never require a card for a card-free trial. Do not use payment fingerprints or driver data as proof of company identity. Ambiguous cases need a reason, named reviewer, evidence reference, recorded decision and a way to correct errors. Enforce the decision atomically across retries and simultaneous attempts. Start the trial on the first successful provisioning event. Preserve that timestamp on repair.
 
 #### C2. Launch catalogue
+
+**Owner decision · configurable, unpublished until approved.** The Platform operator sets prices and trial duration through the versioned catalogue. The following amounts, allowances and 30-day example are historical planning illustrations. They do not authorize a fixed price, a 30-day default, automatic publication or changes to an existing published version. The later [configurable-prices instruction](../owner_instructions/2026-12-15-configurable-prices-trial-demo-grant.md) governs.
 
 **Recommend CAD for Canadian launch.** Prices exclude applicable taxes. Keep fixed public identities FREE_TRIAL, BASIC, PRO and ENTERPRISE. Model the trial as an offer with its own entry code and an intended package, never a permanent paid tier. Sell plans by purchased truck capacity rather than secretly counting vehicles. One company, one subscription, one billing currency.
 
@@ -422,7 +444,7 @@ Register tables in [ownership metadata](../../app/db/table_ownership.py), Platfo
 
 #### C9. Rollout and rollback
 
-**Authorization now** · Finalize the documentation, verify alignment and obtain a read-only independent review. **All six build phases await the owner's execution decision.** The review is read-only. It grants no infrastructure, production data, database, payment, email or rollout permissions. This is one product release with dependency gates. Keep incomplete paths unpublished. No paid launch until the customer and operator journeys work together. These are internal engineering phases for a single integrated product. Use the existing module documents. Follow [repository instructions](../../AGENTS.md) for authorized commits. Never treat a phase completion or a price example as go-live approval.
+**Authorization and delivery status.** The initial review and several separately approved implementation slices have already occurred. The six rows below remain the integrated delivery and acceptance framework. Follow the specific owner instructions and the [latest checkpoint](#latest-owner-decisions-and-implementation-checkpoint) when distinguishing built work from pending work. This ChatGPT session is authorized for discussion, review and documentation only. It grants no new application change, migration, deployment, customer charge or price publication. Preserve Claude's separately authorized work and require evidence for each remaining release claim.
 
 | Order | Work and dependencies | Exit evidence |
 |---|---|---|
@@ -447,7 +469,7 @@ This is the canonical release checklist. Exercise the foundation through real sc
 
 | Test | Expected result |
 |---|---|
-| All four signup choices, additional company and legacy admin path | Preserve signed intent, interval and version. One eligible trial per company. Retry cannot duplicate a subscription. Enterprise routes to review or stays unavailable. No debit on selection. No admin sales screen. Repaired records keep their history. |
+| Signup choices and disabled additional-company path | Preserve signed intent, interval and version. Existing owner emails cannot start another signup. Add workspace remains disabled. Retry cannot duplicate a subscription. Unpublished offers cannot be charged. No admin sales screen. Repaired records keep their history. |
 | Returning owner with two companies | Each company shows its own plan, invoice history and action after appropriate authentication. No cross-company data or payment method reuse. |
 | Day before, instant of and day after trial expiry with sweep stopped | Same status in recovery, portal and backend. Paid authorization works, no duplicate trial. Internal Demo stays available. |
 | Jan 31, Feb 29, DST and annual renewal if offered | Exactly one invoice per period, agreed timezone and restored anniversary. Retired rates remain reproducible. |
@@ -475,7 +497,7 @@ This is the canonical release checklist. Exercise the foundation through real sc
 | Trial to smaller package and later add-ons | A trial using six trucks cannot silently lose records or incur overages when choosing Basic. Show capacity quote or allow local reduction before activation. Unpublished modules stay hidden. Test bundle overlap before selling modules. |
 | Startup and delivery failure | Missing seller tax treatment, invalid billing contact, unavailable storage, stale rate, paid provider event during rollback and unreachable tenant DB each produce an actionable case. No duplicate charge, orphan receipt or false paid status. |
 | Pilot through actual screens | Complete the five-truck manual and ten-truck automatic journeys in C2. Compare the quote, invoice, receipt, balance, history and access in both views. Confirm no software invoice enters carrier accounting. |
-| Eligibility under restriction | Same-company repair gets no new term. An additional workspace for a restricted owner goes to review before any grant. An independently verified sister company remains eligible for its own decision. No legacy admin sale. |
+| Eligibility under restriction | Same-company repair gets no new term. Additional-workspace creation remains disabled for every account. Sister-company eligibility is future work. No legacy admin sale. |
 | Scheduled trial conversion | Freeze time, select Pro during trial, verify no early collection. At expiry test no mandate, revoked mandate, changed quote and valid mandate. Only the authorized amount can settle once even with a repeated worker. |
 | Outage and recovery | Independently interrupt billing decisions, registry, tenant DB, provider and delivery. Test expired permission, revoked membership, in-transit continuity, late success, alert escalation and safe restart. No forced closure, duplicate charge or unauthorized access. |
 | Operator limits | Test absent, below, equal and above limits, repeated submissions, split requests, expired grants and independent review. A blocked action leaves balances unchanged. |
@@ -503,7 +525,7 @@ This is the canonical release checklist. Exercise the foundation through real sc
 
 - [ ] Owner and Finance approve seller identity, bank, billing mailbox, cash handling, approval thresholds, refund policy, recurring consent and invoice numbering. Obtain tax and terms review per launch market.
 - [ ] Approve pilot market, actual published functions, CAD Basic and Pro terms, allowances, cost floor, trial, grace, Demo grant and transition for existing accounts. Price examples and timing remain proposals. Leave annual, Enterprise automation, USD and add-ons inactive until individually ready.
-- [ ] Decide additional-company evidence, legacy create handling, single-operator limits, unavailable approver fallback, emergency contacts, alert coverage, recovery procedure and authentication metadata retention. Confirm first-release owner authority and revoked-session behavior.
+- [ ] Keep additional-company creation deferred. Review legacy create handling, single-operator limits, unavailable approver fallback, emergency contacts, alert coverage, recovery procedure and authentication metadata retention. Confirm first-release owner authority and revoked-session behavior.
 - [ ] Approve exact freight actions, payroll cutoff and finalization event, treatment of late obligations and the contingency for open freight at cancellation. Coordinate with the owning modules before changing their behavior.
 - [ ] Decide trial archive rules, nonpayment closure timing, notices, exceptions, disposal evidence and backup cycles. Cost seven years of storage, downloads and restoration in price validation. Confirm processor, privacy, PCI, tax and language readiness for enabled markets.
 - [ ] Review Platform schema, action-level access, worker and Stripe contracts. Authorize any tenant-local exception records, shared authentication changes, migrations, releases and financial operations separately.
@@ -511,7 +533,7 @@ This is the canonical release checklist. Exercise the foundation through real sc
 
 ##### Independent review before execution
 
-**Next handoff to Claude** · Read the current repository and this foundation brief. Return a review and implementation plan in chat. Do not implement fixes, change files, migrate, deploy, access live tenant data, send mail or operate Stripe. Follow the repository's documentation and ownership rules. Identify the reviewed commit and any changes since the specification baseline.
+**Review brief retained for follow-up checks.** The initial independent review has already been returned and was followed by separately approved implementation. Apply the checks below to remaining work against the current repository. A review request authorizes a report only. Implementation follows the specific owner task, without treating this older brief as a reason to discard completed work or as new implementation permission.
 
 1. Trace a five-truck Basic customer paying manually and a ten-truck Pro customer renewing through Stripe. Cover signup, first invoice, partial payment, renewal, failure, cancellation, archive and return. Check both tenant and Platform operator journeys. Compare each with C10.
 2. Inventory existing screens, routes, role checks, jobs, platform and tenant schema heads, migrations, dependencies and tests. Map which parts can be reused, what is absent, what conflicts, and which legacy callers must be preserved, migrated or retired. Include unresolved baseline failures. Record unknowns honestly.

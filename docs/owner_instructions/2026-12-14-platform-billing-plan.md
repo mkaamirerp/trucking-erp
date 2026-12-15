@@ -27,8 +27,29 @@ Verbatim owner messages in order. See [Platform section C](../platform/MASTER.md
 [Small fleet foundation](../platform/MASTER.md#small-fleet-foundation) · [Deferred company changes](../../TODO.md#deferred-company-changes) · [Independent review brief](../platform/MASTER.md#independent-review-before-execution). Execution awaits review and the owner's decision.
 
 
-## Bounded F16 authorization · 2026-12-14
+## Earlier F16 interpretation · 2026-12-14
 
 > ok do this part of the casbin
 
-The approved scope is the independent HTTP restriction safeguard described in [RBAC MASTER](../rbac/MASTER.md#f16-commercial-restrictions-and-the-casbin-switch). Broader billing implementation, global Casbin activation and live subscription changes remain outside this slice. The owner also supplied the email worker health-probe diagnosis during this work. Email code was reviewed without changes.
+ChatGPT interpreted this as authorization to implement the independent HTTP restriction safeguard described in [RBAC MASTER](../rbac/MASTER.md#f16-commercial-restrictions-and-the-casbin-switch). Broader billing implementation, global Casbin activation and live subscription changes remain outside this slice. The owner also supplied the email worker health-probe diagnosis during this work. Email code was reviewed without changes.
+
+
+## Documentation workflow clarification · 2026-12-15
+
+The following messages correct ChatGPT's interpretation of the working arrangement. They do not undo Claude's separately authorized Platform work.
+
+> TruckERP manages billing; Stripe only processes card payments
+
+> Keep prices unpublished; I will set them in Platform Admin
+
+> Truckerp
+
+The last answer supplied the seller name only. No legal billing address or tax registration was supplied in that answer. The later configurable-prices instruction also makes trial duration operator-configurable.
+
+> we had been doing this for longtime we talk and you put that in docs no coding
+
+> ok now check the git we have done so much work on platform and make sure we have our last discussion and decision are on docs
+
+Current ChatGPT scope is discussion, read-only review and updates to the existing documentation. Do not treat general agreement or “let's do it” as application implementation permission. ChatGPT's F16 application commit d31fa9a0 remains recorded as work performed under that mistaken interpretation. No revert is authorized by this documentation request. The later scratch billing observation was uncommitted and undeployed when work stopped. Preserve the current repository's newer Platform implementation and its own approval records.
+
+Canonical decisions and reconciled implementation status live in the [Platform checkpoint](../platform/MASTER.md#latest-owner-decisions-and-implementation-checkpoint).

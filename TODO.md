@@ -4,7 +4,7 @@ Open work only. Finished items are removed (owner 2026-12-10); git history keeps
 
 ## Platform subscriptions and billing
 
-- [ ] [5–10 truck billing foundation](docs/platform/MASTER.md#small-fleet-foundation) · Tenant Settings, Platform Finance, Stripe and manual payments, read-only access and seven-year retention. [Next step is independent review](docs/platform/MASTER.md#independent-review-before-execution). Reconcile findings with [acceptance](docs/platform/MASTER.md#c10-acceptance-and-release) and obtain the owner's decision before [execution](docs/platform/MASTER.md#c9-rollout-and-rollback).
+- [ ] [5–10 truck billing foundation](docs/platform/MASTER.md#small-fleet-foundation) · Continue from the [current implementation checkpoint](docs/platform/MASTER.md#latest-owner-decisions-and-implementation-checkpoint). Manual Platform billing, configurable prices/trial and billing accounts are in the repository. Remaining work includes Stripe Payments, automatic invoice issue, invoice email delivery, tenant Settings billing, historical read access, final-payroll continuity and [release acceptance](docs/platform/MASTER.md#c10-acceptance-and-release). Prices are set and explicitly published by the Platform operator. ChatGPT discussion and documentation do not authorize implementation or deployment.
 
 ### Platform sign-in (owner 2026-12-15)
 
