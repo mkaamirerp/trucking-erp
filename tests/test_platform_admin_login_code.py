@@ -247,6 +247,28 @@ async def test_secret_without_site_key_never_demands_a_check_the_page_cannot_sho
         await drop_admin(email)
 
 
+async def test_platform_sign_ins_never_use_the_hourly_allowance_but_wrong_passwords_do(admin_env):
+    """Owner 2026-12-15: only FAILED sign-ins count toward the 5-per-hour email limit. Old limiter: 3 sign-ins + 4 wrong passwords = 7
+    requests, the 6th was refused. (Each sign-in also emails a code; that separate cap of 5 codes per hour is unchanged.)"""
+    from app.utils.rate_limit import login_per_ip, login_per_tenant_email, login_tenant_email_bucket_key
+    email = await make_admin()
+    try:
+        async with client() as ac:
+            login_per_ip._timestamps.clear()
+            for i in range(3):
+                assert (await ac.post(LOGIN, json={"email": email, "password": PASSWORD})).status_code == 200, i
+            assert len(login_per_tenant_email._timestamps[login_tenant_email_bucket_key(0, email)]) == 0     # sign-ins counted nothing
+            for _ in range(4):
+                assert (await ac.post(LOGIN, json={"email": email, "password": "wrong-wrong-wrong"})).status_code == 401
+            assert len(login_per_tenant_email._timestamps[login_tenant_email_bucket_key(0, email)]) == 4     # only wrong passwords counted
+            assert (await ac.post(LOGIN, json={"email": email, "password": PASSWORD})).status_code == 200    # 8th request: old limit refused it
+            assert (await ac.post(LOGIN, json={"email": email, "password": "wrong-wrong-wrong"})).status_code == 401   # 5th wrong
+            blocked = await ac.post(LOGIN, json={"email": email, "password": PASSWORD})
+            assert blocked.status_code == 429                                                                  # 5 wrong passwords: blocked
+    finally:
+        await drop_admin(email)
+
+
 async def test_unknown_email_failures_also_count_and_audit_stores_no_secrets(admin_env):
     ghost = "ghost-nobody@example.test"
     try:

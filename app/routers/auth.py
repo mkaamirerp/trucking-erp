@@ -37,7 +37,9 @@ from app.utils.rate_limit import (
     rate_limit_forgot_password,
     rate_limit_forgot_password_respects_login_tenant_bucket,
     rate_limit_login_ip,
+    check_login_tenant_email_not_blocked,
     rate_limit_login_tenant_email,
+    record_login_tenant_email_failure,
     rate_limit_login_step_up_issue,
     rate_limit_login_step_up_verify,
 )
@@ -507,7 +509,7 @@ async def login(
             ),
         )
     tenant_id = int(tenant_id_ctx)
-    await rate_limit_login_tenant_email(request, tenant_id, email_norm)
+    await check_login_tenant_email_not_blocked(request, tenant_id, email_norm)   # only FAILED sign-ins count (owner 2026-12-15)
     tenant: PlatformTenant | None = await db.scalar(
         select(PlatformTenant).where(PlatformTenant.id == tenant_id)
     )
@@ -552,6 +554,7 @@ async def login(
                 email_norm=email_norm,
                 reason_code=LOGIN_FAIL_NO_TENANT_USER,
             )
+            record_login_tenant_email_failure(tenant_id, email_norm)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
         if (tu.status or "").upper() != "ACTIVE":
             raise HTTPException(
@@ -567,6 +570,7 @@ async def login(
                 email_norm=email_norm,
                 reason_code=LOGIN_FAIL_NO_WORKSPACE_MEMBER,
             )
+            record_login_tenant_email_failure(tenant_id, email_norm)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
         if not tu.password_hash:
             raise HTTPException(
@@ -590,6 +594,7 @@ async def login(
                 email_norm=email_norm,
                 reason_code=LOGIN_FAIL_VERIFY_TENANT_PASSWORD,
             )
+            record_login_tenant_email_failure(tenant_id, email_norm)
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password")
 
         gate = await login_step_up_challenge_gate_after_password(

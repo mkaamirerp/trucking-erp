@@ -44,6 +44,20 @@ class SlidingWindowLimiter:
         cutoff = now - self.window_seconds
         self._timestamps[key] = [t for t in self._timestamps[key] if t > cutoff]
 
+    def is_blocked(self, key: str) -> bool:
+        """True when the key already used all its slots. Records nothing (use record() to count an event)."""
+        now = time.monotonic()
+        with self._lock:
+            self._clean(key, now)
+            return len(self._timestamps[key]) >= self.max_requests
+
+    def record(self, key: str) -> None:
+        """Count one event against the key without checking."""
+        now = time.monotonic()
+        with self._lock:
+            self._clean(key, now)
+            self._timestamps[key].append(now)
+
     def allow(self, key: str) -> bool:
         """Return True if request is allowed, False if rate limited."""
         now = time.monotonic()
@@ -231,6 +245,19 @@ async def rate_limit_login_tenant_email(request: Request, tenant_id: int, email_
     key = f"login_tid_mail:{int(tenant_id)}:{eh}"
     if not login_per_tenant_email.allow(key):
         _raise_login_rate_limited(login_per_tenant_email, key, LOGIN_RATE_LIMIT_TENANT_EMAIL_DETAIL)
+
+
+async def check_login_tenant_email_not_blocked(request: Request, tenant_id: int, email_norm: str) -> None:
+    """Sign-in per workspace+email limit, CHECK only (owner 2026-12-15): a successful sign-in, a sign-out, or a captcha prompt must not
+    use up the allowance. Only failed sign-ins count, via record_login_tenant_email_failure()."""
+    key = login_tenant_email_bucket_key(tenant_id, email_norm)
+    if login_per_tenant_email.is_blocked(key):
+        _raise_login_rate_limited(login_per_tenant_email, key, LOGIN_RATE_LIMIT_TENANT_EMAIL_DETAIL)
+
+
+def record_login_tenant_email_failure(tenant_id: int, email_norm: str) -> None:
+    """Count one failed sign-in (wrong password, unknown email, not a member) against the workspace+email limit."""
+    login_per_tenant_email.record(login_tenant_email_bucket_key(tenant_id, email_norm))
 
 
 def login_tenant_email_bucket_key(tenant_id: int, email_norm: str) -> str:

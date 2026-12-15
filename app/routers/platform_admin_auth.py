@@ -38,7 +38,8 @@ from app.utils.rate_limit import (
     rate_limit_login_ip,
     rate_limit_login_step_up_issue,
     rate_limit_login_step_up_verify,
-    rate_limit_login_tenant_email,
+    check_login_tenant_email_not_blocked,
+    record_login_tenant_email_failure,
 )
 
 router = APIRouter(prefix="/api/v1/platform/auth", tags=["platform-admin-auth"])
@@ -96,13 +97,14 @@ async def platform_admin_login(body: PlatformAdminLoginIn, request: Request, db:
     """Step 1. A correct password only sends a code; no cookie is set here."""
     email_norm = body.email.strip().lower()
     await rate_limit_login_ip(request)
-    await rate_limit_login_tenant_email(request, _NO_TENANT, email_norm)
+    await check_login_tenant_email_not_blocked(request, _NO_TENANT, email_norm)   # only FAILED sign-ins count (owner 2026-12-15)
     await assert_turnstile_if_armed(request, email_norm, body.turnstile_token)
 
     admin = await db.scalar(select(PlatformAdmin).where(func.lower(PlatformAdmin.email) == email_norm))
     password_ok = verify_password(body.password, admin.password_hash if admin else _DUMMY_HASH)
     if admin is None or not password_ok or not admin.is_active:
         count = await record_password_failure(email_norm)
+        record_login_tenant_email_failure(_NO_TENANT, email_norm)
         await record_auth_event(request, "login_password_failed", email_norm, admin.id if admin else None)
         if count == LOGIN_PASSWORD_TURNSTILE_THRESHOLD:
             await record_auth_event(request, "locked", email_norm, admin.id if admin else None)
@@ -194,8 +196,9 @@ async def platform_admin_change_password(body: PlatformAdminChangePasswordIn, re
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
     admin, claims = got
     email_norm = admin.email.strip().lower()
-    await rate_limit_login_tenant_email(request, _NO_TENANT, email_norm)   # same 5/hour guard as sign-in: no password guessing here
+    await check_login_tenant_email_not_blocked(request, _NO_TENANT, email_norm)   # same 5-wrong-per-hour guard as sign-in
     if not verify_password(body.current_password, admin.password_hash):
+        record_login_tenant_email_failure(_NO_TENANT, email_norm)
         await record_auth_event(request, "password_change_failed", email_norm, admin.id)
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is wrong.")
     if verify_password(body.new_password, admin.password_hash):
