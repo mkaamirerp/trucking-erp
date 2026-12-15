@@ -721,3 +721,5 @@ GitHub Dependabot shows 17 open alerts, all in `apps/web/package-lock.json`. Not
 3. Shipping step 2 needs `npm run build` + `docker compose build --no-cache truckerp-nginx` + `up -d` (a deploy: owner approval first; `docker image prune -f` after).
 
 Keep the lockfile change in its own commit, with explicit file paths.
+
+- [ ] **Trial end follow-ups (2026-12-15):** Platform button to extend one company's trial; grace length (now 7 days, constant `TRIAL_GRACE_DAYS`) as a Platform setting next to the trial length; reminder emails before the trial ends and at the grace end; in-app banner during grace; a way to pay (needs Stripe and the ledger).

@@ -8,6 +8,7 @@ Modes
   setup                company database exists but the company is not ACTIVE yet (PENDING*, PROVISIONING): company setup only.
   suspended            tenant SUSPENDED: recovery area only.
   closed               subscription CANCELLED while the tenant row is still ACTIVE: reactivation request only.
+  trial_ended          unpaid trial and its grace period are over (subscription_state.TRIAL_ENDED_STATUS), no internal grant: plan request only.
   provisioning         no database yet, setup started minutes ago: nobody can sign in yet; wait.
   provisioning_failed  database creation failed or stalled: nobody can sign in; support resolves (retry needs the owner's password,
                        which is never stored before the code step, so an automatic retry is not safe).
@@ -22,13 +23,14 @@ from datetime import datetime, timedelta, timezone
 from app.models.platform import SubscriptionStatus, TenantDBStatus, TenantStatus
 
 PROVISIONING_GRACE = timedelta(minutes=15)
-RESTRICTED_MODES = frozenset({"setup", "suspended", "closed"})
+RESTRICTED_MODES = frozenset({"setup", "suspended", "closed", "trial_ended"})
 NO_DATABASE_MODES = frozenset({"provisioning", "provisioning_failed", "abandoned"})
 
 COMMON_PATHS = ("/api/v1/auth/", "/api/v1/me", "/api/v1/recovery/")
 MODE_PATHS: dict[str, tuple[str, ...]] = {
     "suspended": (),
     "closed": (),
+    "trial_ended": (),
     # company setup and its required configuration (company profile, optional Company Email step)
     "setup": ("/api/v1/tenant-admin/company-profile", "/api/v1/email/", "/api/v1/admin/company-email/"),
 }
@@ -61,6 +63,9 @@ def classify(tenant, subscription_status: str | None, now: datetime | None = Non
             return Access("suspended", "Suspended", True, True, "This company is suspended. Sign in to see how to restore access.")
         if subscription_status == SubscriptionStatus.CANCELLED.value:
             return Access("closed", "Closed", True, True, "This company account is closed. Sign in to request reactivation.")
+        if subscription_status == "TRIAL_ENDED" and status == TenantStatus.ACTIVE.value:
+            return Access("trial_ended", "Trial ended", True, True,
+                          "The free trial for this company has ended. Sign in to ask about a plan; your data is kept.")
         if status == TenantStatus.ACTIVE.value:
             return Access("full", "Active", True, False, "")
         if status in (TenantStatus.PENDING.value, TenantStatus.PENDING_SETUP.value, TenantStatus.PROVISIONING.value):

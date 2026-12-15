@@ -22,7 +22,7 @@ export type SubscriptionView = {
   exists: boolean; status: string | null; package_code: string | null; trial_started_at: string | null; trial_ends_at: string | null;
   trial_days_left: number | null; trial_expired: boolean; catalogue_version_id: number | null;
   internal_grant: { id: number; kind: string; reason: string; review_by: string; review_overdue: boolean } | null;
-  billing_state: string;
+  billing_state: string; grace_ends_at?: string | null;
 };
 export type TenantBilling = {
   tenant_id: number; account_no: string; name: string; slug: string;
@@ -45,6 +45,6 @@ export type BillingAccountRow = { tenant_id: number; account_no: string; name: s
 
 /** Short billing state labels used on the tenant page line and in Billing → Overview. */
 export const BILLING_STATE_LABEL: Record<string, string> = {
-  internal: "internal", trial: "trial", trial_expired: "trial ended", paid: "paid", other: "other", none: "no subscription",
+  internal: "internal", trial: "trial", trial_expired: "trial over (grace)", trial_ended: "trial ended: restricted", paid: "paid", other: "other", none: "no subscription",
 };
 export function billingStateLabel(state: string): string { return BILLING_STATE_LABEL[state] ?? state; }

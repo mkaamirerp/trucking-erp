@@ -31,9 +31,30 @@ async def current_subscription(db: AsyncSession, tenant_id: int) -> PlatformSubs
     return await db.scalar(current_subscription_query(tenant_id))
 
 
-async def current_subscription_status(db: AsyncSession, tenant_id: int) -> str | None:
+TRIAL_GRACE_DAYS = 7                 # after the trial ends the company keeps full access this long (owner asked for a grace period 2026-12-15)
+TRIAL_ENDED_STATUS = "TRIAL_ENDED"   # not a stored status: what the access gate sees once trial + grace are over and nothing pays or exempts
+
+
+def trial_grace_ends(sub: PlatformSubscription | None) -> datetime | None:
+    """When full access stops for an unpaid trial; None when this is not an unpaid trial with an end date."""
+    if sub is None or sub.status != SubscriptionStatus.TRIAL_ACTIVE.value or sub.trial_ends_at is None:
+        return None
+    ends = sub.trial_ends_at if sub.trial_ends_at.tzinfo else sub.trial_ends_at.replace(tzinfo=timezone.utc)
+    return ends + timedelta(days=TRIAL_GRACE_DAYS)
+
+
+async def current_subscription_status(db: AsyncSession, tenant_id: int, now: datetime | None = None) -> str | None:
+    """The status the access gate classifies on. Equals the stored status, except TRIAL_ENDED for an unpaid trial past its grace
+    period with no internal grant. Every caller (gate, sign-in, recovery, intake) goes through here, so they cannot disagree."""
     sub = await current_subscription(db, tenant_id)
-    return sub.status if sub is not None else None
+    if sub is None:
+        return None
+    grace_ends = trial_grace_ends(sub)
+    if grace_ends is not None and (now or datetime.now(timezone.utc)) >= grace_ends:
+        from app.services.billing_catalogue import active_grant   # only looked up when the trial really is over (hot path stays one query)
+        if await active_grant(db, tenant_id) is None:
+            return TRIAL_ENDED_STATUS
+    return sub.status
 
 
 def valid_package_code(code: object) -> str | None:
@@ -54,10 +75,11 @@ class SubscriptionView:
     trial_started_at: str | None
     trial_ends_at: str | None
     trial_days_left: int | None
-    trial_expired: bool          # observation only: nothing is restricted on this yet
+    trial_expired: bool          # the trial end date has passed (full access continues until grace_ends_at)
     catalogue_version_id: int | None = None
     internal_grant: dict | None = None    # active INTERNAL_NON_BILLABLE grant: no charges, no trial clock
-    billing_state: str = "none"           # none | internal | trial | trial_expired | paid | other
+    billing_state: str = "none"           # none | internal | trial | trial_expired (in grace) | trial_ended (restricted) | paid | other
+    grace_ends_at: str | None = None      # end of the grace period after an unpaid trial
 
 
 def _aware(d: datetime | None) -> datetime | None:
@@ -82,14 +104,15 @@ def view(sub: PlatformSubscription | None, now: datetime | None = None, grant=No
     if g:
         state = "internal"
     elif on_trial:
-        state = "trial_expired" if expired else "trial"
+        state = "trial_ended" if now >= ends + timedelta(days=TRIAL_GRACE_DAYS) else ("trial_expired" if expired else "trial")
     elif sub.status == SubscriptionStatus.ACTIVE.value:
         state = "paid"
     else:
         state = "other"
     return SubscriptionView(True, sub.status, getattr(sub, "package_code", None),
                             started.isoformat() if started else None, ends.isoformat() if ends else None, days_left, expired,
-                            getattr(sub, "catalogue_version_id", None), g, state)
+                            getattr(sub, "catalogue_version_id", None), g, state,
+                            (ends + timedelta(days=TRIAL_GRACE_DAYS)).isoformat() if on_trial else None)
 
 
 def view_dict(sub: PlatformSubscription | None, now: datetime | None = None, grant=None) -> dict:

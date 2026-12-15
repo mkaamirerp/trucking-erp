@@ -4,7 +4,7 @@ import { signalPlatformAdminUnauthorized } from "./PlatformShellLayout";
 import type { TenantBilling } from "../types/platformBilling";
 
 const STATE: Record<string, string> = {
-  internal: "Internal company: not billed", trial: "On free trial", trial_expired: "Trial ended (nothing is restricted yet)",
+  internal: "Internal company: not billed", trial: "On free trial", trial_expired: "Trial is over: in the grace period, full access until the date below", trial_ended: "Trial ended: the company can only ask about a plan until it is paid or exempted",
   paid: "Paid", other: "Other", none: "No subscription record",
 };
 
@@ -50,7 +50,8 @@ export default function PlatformTenantBillingPanel(
       <ul className="mt-1 text-slate-400">
         <li>Package chosen at signup: {s.package_code ?? "not recorded"}</li>
         <li>Trial: {s.trial_started_at ? s.trial_started_at.slice(0, 10) : "start not recorded"} to {s.trial_ends_at ? s.trial_ends_at.slice(0, 10) : "—"}
-          {s.trial_days_left != null && !s.internal_grant ? ` (${s.trial_days_left} days left)` : ""}</li>
+          {s.trial_days_left != null && !s.internal_grant ? ` (${s.trial_days_left} days left)` : ""}
+          {s.grace_ends_at && !s.internal_grant ? `; full access until ${s.grace_ends_at.slice(0, 10)} (grace period)` : ""}</li>
       </ul>
 
       <h3 className="mt-4 font-medium text-white">Internal non-billable grant</h3>
