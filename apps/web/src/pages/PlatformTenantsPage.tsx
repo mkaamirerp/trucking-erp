@@ -93,7 +93,6 @@ export default function PlatformTenantsPage() {
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-900/80 text-slate-400">
               <tr>
-                <th className="px-3 py-2 font-medium">ID</th>
                 <th className="px-3 py-2 font-medium">Account</th>
                 <th className="px-3 py-2 font-medium">Slug</th>
                 <th className="px-3 py-2 font-medium">Company</th>
@@ -107,14 +106,17 @@ export default function PlatformTenantsPage() {
             <tbody className="divide-y divide-slate-800">
               {visible.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-900/40">
-                  <td className="px-3 py-2 text-slate-300">{t.id}</td>
-                  <td className="px-3 py-2 text-slate-300 whitespace-nowrap">{t.account_no ?? "—"}</td>
-                  <td className="px-3 py-2">
-                    <Link className="text-sky-400 hover:underline" to={PLATFORM.TENANT_DETAIL(t.id)}>
-                      {t.slug}
+                  <td className="px-3 py-2 whitespace-nowrap">
+                    <Link className="text-sky-400 hover:underline" to={PLATFORM.BILLING_ACCOUNT(t.id)}>
+                      {t.account_no}
                     </Link>
                   </td>
-                  <td className="px-3 py-2 text-slate-300">{t.name}</td>
+                  <td className="px-3 py-2 text-slate-300">{t.slug}</td>
+                  <td className="px-3 py-2">
+                    <Link className="text-sky-400 hover:underline" to={PLATFORM.TENANT_DETAIL(t.id)}>
+                      {t.name}
+                    </Link>
+                  </td>
                   <td className="px-3 py-2 text-slate-300">{t.owner_email ?? "—"}</td>
                   <td className="px-3 py-2 text-slate-300">{t.status}</td>
                   <td className="px-3 py-2 text-slate-300 whitespace-nowrap">

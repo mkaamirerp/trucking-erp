@@ -46,11 +46,15 @@ const setValue = (el: HTMLInputElement, v: string) => {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-it("tenants list has an Account column right after ID and search finds a company by account number", async () => {
+it("tenants list: no ID column; Account links to billing, Company links to the tenant page; search finds by account number", async () => {
   const { default: Page } = await import("./PlatformTenantsPage");
   const host = await mount("/platform/tenants", <Page />, "/platform/tenants");
   const heads = [...host.querySelectorAll("th")].map((h) => h.textContent);
-  expect(heads.slice(0, 3)).toEqual(["ID", "Account", "Slug"]);
+  expect(heads).toEqual(["Account", "Slug", "Company", "Owner email", "Status", "Created", "DB", "Sign-in"]);
+  const links = [...host.querySelectorAll("tbody tr:first-child a")].map((a) => [a.textContent, a.getAttribute("href")]);
+  expect(links).toContainEqual(["T00001", "/platform/billing/accounts/1"]);
+  expect(links).toContainEqual(["Demo Freight Ltd", "/platform/tenants/1"]);
+  expect(host.querySelector("tbody tr:first-child td:nth-child(2) a")).toBeNull();          // slug is plain text now
   expect(host.textContent).toContain("T00001"); expect(host.textContent).toContain("T00012");
   await act(async () => { setValue(host.querySelector("input[type=search]") as HTMLInputElement, "T00012"); });
   expect(host.textContent).toContain("northline"); expect(host.textContent).not.toContain("T00001");

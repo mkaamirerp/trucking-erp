@@ -180,3 +180,7 @@ Read first: git pull origin main. Change only what is listed below.
    commit hash. Update the INDEX row in the same commit. No new .md files.
 
 6. One short final report: what changed, how verified, anything not done.
+
+## 2026-12-15 · TASK: Tenants list – remove ID column, make Account and Company the links (saved verbatim summary of the pasted task)
+
+Pasted task: in `apps/web/src/pages/PlatformTenantsPage.tsx` only: (1) delete the ID column header; (2) Account cell becomes the link to `PLATFORM.BILLING_ACCOUNT(t.id)` showing `t.account_no`; Slug becomes plain text; Company (`t.name`) becomes the link to `PLATFORM.TENANT_DETAIL(t.id)`; final columns Account · Slug · Company · Owner email · Status · Created · DB · Sign-in; (3) nothing else changes (search, Refresh, Unlock sign-in link, "Tenant 1" heading); (4) verify on Demo through the real screen (ID column gone; T00001 opens Account T00001; the company name opens the Tenant 1 page; search "T00001" finds Demo) and update frontend tests; (5) commit and push to main, report the hash, update the INDEX row in the same commit, no new .md files; (6) one short final report.
