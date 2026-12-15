@@ -184,3 +184,9 @@ Read first: git pull origin main. Change only what is listed below.
 ## 2026-12-15 · TASK: Tenants list – remove ID column, make Account and Company the links (saved verbatim summary of the pasted task)
 
 Pasted task: in `apps/web/src/pages/PlatformTenantsPage.tsx` only: (1) delete the ID column header; (2) Account cell becomes the link to `PLATFORM.BILLING_ACCOUNT(t.id)` showing `t.account_no`; Slug becomes plain text; Company (`t.name`) becomes the link to `PLATFORM.TENANT_DETAIL(t.id)`; final columns Account · Slug · Company · Owner email · Status · Created · DB · Sign-in; (3) nothing else changes (search, Refresh, Unlock sign-in link, "Tenant 1" heading); (4) verify on Demo through the real screen (ID column gone; T00001 opens Account T00001; the company name opens the Tenant 1 page; search "T00001" finds Demo) and update frontend tests; (5) commit and push to main, report the hash, update the INDEX row in the same commit, no new .md files; (6) one short final report.
+
+## 2026-12-15 · manual payment first, Stripe after (saved verbatim)
+
+> ok first of all you need to check the htmldesing and very first thing we will do is manual payment because i am starting a new company i may have clients that are with few truck very small so i am going to run manual payments they are going to sign up as a trial and then i need a function for me to turn there subscription manually and set there price beyond what is in my package after that we will bring strip in because manul will help us build the foundation for payment
+
+Design reference: docs/mockups/Platform_Billing_Mockup_v1.html (account page actions: Record payment, Extend trial, Add hold; Record payment form: company, method, amount, date, payer, reference, proof, note, applied to invoices, confirm) and docs/platform/MASTER.md C5 (manual payment rules) and C8 (data contracts). Status: plan returned in terminal 2026-12-15, awaiting owner approval of the first slice before code.
