@@ -31,6 +31,7 @@ export default function PlatformBillingPage() {
       <h1 className="text-xl font-semibold text-white tracking-tight">Billing</h1>
       <div className="mt-3 border-b border-slate-800 text-sm">
         <span className="inline-block border-b-2 border-sky-500 px-1 pb-2 text-white">Overview</span>
+        <Link className="ml-6 inline-block px-1 pb-2 text-sky-400 hover:underline" to={PLATFORM.BILLING_SELLER}>Seller and payment details</Link>
       </div>
       {error ? <p className="mt-4 text-sm text-red-400">{error}</p> : null}
       {!rows && !error ? <p className="mt-6 text-sm text-slate-400">Loading…</p> : null}

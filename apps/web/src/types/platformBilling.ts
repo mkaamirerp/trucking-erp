@@ -22,7 +22,7 @@ export type SubscriptionView = {
   exists: boolean; status: string | null; package_code: string | null; trial_started_at: string | null; trial_ends_at: string | null;
   trial_days_left: number | null; trial_expired: boolean; catalogue_version_id: number | null;
   internal_grant: { id: number; kind: string; reason: string; review_by: string; review_overdue: boolean } | null;
-  billing_state: string; grace_ends_at?: string | null;
+  billing_state: string; grace_ends_at?: string | null; access_through?: string | null;
 };
 export type TenantBilling = {
   tenant_id: number; account_no: string; name: string; slug: string;
@@ -45,6 +45,31 @@ export type BillingAccountRow = { tenant_id: number; account_no: string; name: s
 
 /** Short billing state labels used on the tenant page line and in Billing → Overview. */
 export const BILLING_STATE_LABEL: Record<string, string> = {
-  internal: "internal", trial: "trial", trial_expired: "trial over (grace)", trial_ended: "trial ended: restricted", paid: "paid", other: "other", none: "no subscription",
+  internal: "internal", trial: "trial", trial_expired: "trial over (grace)", trial_ended: "trial ended: restricted", paid: "paid", past_due: "payment late (grace)", payment_overdue: "payment overdue: restricted", other: "other", none: "no subscription",
 };
 export function billingStateLabel(state: string): string { return BILLING_STATE_LABEL[state] ?? state; }
+
+export function formatCents(c: number | null | undefined): string {
+  return c == null ? "—" : `$${(c / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+export type Terms = {
+  id: number; package_code: string; billing_interval: "MONTHLY" | "ANNUAL"; base_cents: number; price_source: "CATALOGUE" | "CUSTOM"; units: number; seats: number;
+  discount_bps: number; discount_cents: number; tax_rate_bps: number; note: string | null; reason: string; created_by: string; created_at: string;
+  discount_total_cents: number; net_cents: number; tax_cents: number; total_cents: number;
+};
+export type InvoiceLine = { description: string; detail: string | null; qty: number; unit_cents: number; amount_cents: number };
+export type InvoiceRow = {
+  id: number; invoice_no: string; period_start: string; period_end: string; lines: InvoiceLine[]; subtotal_cents: number; discount_cents: number; tax_cents: number;
+  total_cents: number; paid_cents: number; due_cents: number; currency: string; status: "ISSUED" | "PAID" | "VOID"; issued_at: string; due_on: string; issued_by: string;
+  voided_at: string | null; voided_by: string | null; void_reason: string | null;
+};
+export type PaymentRow = {
+  id: number; kind: "PAYMENT" | "REVERSAL"; method: string; amount_cents: number; received_on: string; payer: string | null; reference: string | null; note: string | null;
+  recorded_by: string; created_at: string; reverses_payment_id: number | null; reverse_reason: string | null; reversed_by_id: number | null;
+};
+export type ManualAccount = {
+  tenant_id: number; account_no: string; terms: Terms | null; terms_history: Terms[]; invoices: InvoiceRow[]; payments: PaymentRow[]; balance_due_cents: number;
+  credit_cents: number; grace_days: number; subscription: SubscriptionView;
+};
+export type Seller = { legal_name: string | null; address: string | null; tax_number: string | null; payment_instructions: string | null; invoice_footer: string | null };
+export const PAYMENT_METHODS: [string, string][] = [["ETRANSFER", "Interac e-Transfer"], ["BANK", "Bank transfer"], ["CASH", "Cash"], ["CHEQUE", "Cheque"], ["OTHER", "Other"]];

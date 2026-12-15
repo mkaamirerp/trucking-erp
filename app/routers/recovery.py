@@ -29,6 +29,7 @@ _ACTIONS = {
     "suspended": [{"kind": "review", "label": "Ask support to review the suspension"}],
     "closed": [{"kind": "reactivation", "label": "Request reactivation"}],
     "trial_ended": [{"kind": "plan", "label": "Ask about a plan"}],
+    "payment_overdue": [{"kind": "payment", "label": "Tell support about this payment"}],
     "setup": [{"kind": "setup", "label": "Continue company setup"}],
 }
 
@@ -54,13 +55,13 @@ async def recovery_status(user: CurrentUser = Depends(get_current_user), db: Asy
 
 
 class AskIn(BaseModel):
-    kind: str = Field(pattern="^(reactivation|review|plan)$")
+    kind: str = Field(pattern="^(reactivation|review|plan|payment)$")
 
 
 @router.post("/request")
 async def recovery_request(body: AskIn, request: Request, user: CurrentUser = Depends(get_current_user), db: AsyncSession = Depends(get_db)) -> dict:
     tenant, access = await _context(db, user)
-    wanted = {"closed": "reactivation", "suspended": "review", "trial_ended": "plan"}.get(access.mode)
+    wanted = {"closed": "reactivation", "suspended": "review", "trial_ended": "plan", "payment_overdue": "payment"}.get(access.mode)
     if wanted is None or body.kind != wanted:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="That request does not apply to this company right now.")
     if not _ask_per_tenant.allow(f"recovery_ask:{tenant.id}"):

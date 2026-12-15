@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { PLATFORM } from "../routes";
 import PlatformTenantBillingPanel from "../components/PlatformTenantBillingPanel";
+import PlatformManualBillingPanel from "../components/PlatformManualBillingPanel";
 import type { TenantBilling } from "../types/platformBilling";
 
 export default function PlatformBillingAccountPage() {
@@ -23,6 +24,7 @@ export default function PlatformBillingAccountPage() {
           <Link className="text-sky-400 hover:underline" to={PLATFORM.TENANT_DETAIL(head.tenant_id)}>Tenant {head.tenant_id} technical page</Link>
         </p>
       ) : null}
+      <PlatformManualBillingPanel tenantId={tenantId} />
       <PlatformTenantBillingPanel tenantId={tenantId} onLoaded={setHead} />
     </div>
   );

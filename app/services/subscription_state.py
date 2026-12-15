@@ -7,7 +7,7 @@ enforces nothing; a company without any subscription keeps today's behaviour at 
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,17 +43,37 @@ def trial_grace_ends(sub: PlatformSubscription | None) -> datetime | None:
     return ends + timedelta(days=TRIAL_GRACE_DAYS)
 
 
+PAYMENT_OVERDUE_STATUS = "PAYMENT_OVERDUE"   # not stored: an ACTIVE company whose covered date plus grace has passed (manual billing, pf07)
+PAYMENT_GRACE_DAYS = 7                        # keep equal to manual_billing.GRACE_DAYS (a test checks)
+
+
+def payment_grace_ends(sub: PlatformSubscription | None) -> date | None:
+    if sub is None or sub.status != SubscriptionStatus.ACTIVE.value or getattr(sub, "access_through", None) is None:
+        return None
+    return sub.access_through + timedelta(days=PAYMENT_GRACE_DAYS)
+
+
+def payment_overdue(sub: PlatformSubscription | None, now: datetime) -> bool:
+    g = payment_grace_ends(sub)
+    return g is not None and now.date() > g
+
+
 async def current_subscription_status(db: AsyncSession, tenant_id: int, now: datetime | None = None) -> str | None:
     """The status the access gate classifies on. Equals the stored status, except TRIAL_ENDED for an unpaid trial past its grace
     period with no internal grant. Every caller (gate, sign-in, recovery, intake) goes through here, so they cannot disagree."""
     sub = await current_subscription(db, tenant_id)
     if sub is None:
         return None
+    moment = now or datetime.now(timezone.utc)
     grace_ends = trial_grace_ends(sub)
-    if grace_ends is not None and (now or datetime.now(timezone.utc)) >= grace_ends:
+    if grace_ends is not None and moment >= grace_ends:
         from app.services.billing_catalogue import active_grant   # only looked up when the trial really is over (hot path stays one query)
         if await active_grant(db, tenant_id) is None:
             return TRIAL_ENDED_STATUS
+    if payment_overdue(sub, moment):
+        from app.services.billing_catalogue import active_grant
+        if await active_grant(db, tenant_id) is None:
+            return PAYMENT_OVERDUE_STATUS
     return sub.status
 
 
@@ -79,7 +99,8 @@ class SubscriptionView:
     catalogue_version_id: int | None = None
     internal_grant: dict | None = None    # active INTERNAL_NON_BILLABLE grant: no charges, no trial clock
     billing_state: str = "none"           # none | internal | trial | trial_expired (in grace) | trial_ended (restricted) | paid | other
-    grace_ends_at: str | None = None      # end of the grace period after an unpaid trial
+    grace_ends_at: str | None = None      # end of the grace period after an unpaid trial, or after the covered date of a paid plan
+    access_through: str | None = None     # paid plans: full access is guaranteed through this date
 
 
 def _aware(d: datetime | None) -> datetime | None:
@@ -106,13 +127,16 @@ def view(sub: PlatformSubscription | None, now: datetime | None = None, grant=No
     elif on_trial:
         state = "trial_ended" if now >= ends + timedelta(days=TRIAL_GRACE_DAYS) else ("trial_expired" if expired else "trial")
     elif sub.status == SubscriptionStatus.ACTIVE.value:
-        state = "paid"
+        thr = getattr(sub, "access_through", None)
+        state = "paid" if thr is None or now.date() <= thr else ("payment_overdue" if payment_overdue(sub, now) else "past_due")
     else:
         state = "other"
     return SubscriptionView(True, sub.status, getattr(sub, "package_code", None),
                             started.isoformat() if started else None, ends.isoformat() if ends else None, days_left, expired,
                             getattr(sub, "catalogue_version_id", None), g, state,
-                            (ends + timedelta(days=TRIAL_GRACE_DAYS)).isoformat() if on_trial else None)
+                            (ends + timedelta(days=TRIAL_GRACE_DAYS)).isoformat() if on_trial else
+                            (payment_grace_ends(sub).isoformat() if payment_grace_ends(sub) else None),
+                            getattr(sub, "access_through", None).isoformat() if getattr(sub, "access_through", None) else None)
 
 
 def view_dict(sub: PlatformSubscription | None, now: datetime | None = None, grant=None) -> dict:

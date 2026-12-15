@@ -4823,7 +4823,7 @@ export async function getRecoveryStatus() {
   return handle<RecoveryStatus>(await fetchWithTenant(`/api/v1/recovery/status`));
 }
 
-export async function sendRecoveryRequest(kind: "review" | "reactivation" | "plan") {
+export async function sendRecoveryRequest(kind: "review" | "reactivation" | "plan" | "payment") {
   return handle<{ ok: boolean; message: string }>(
     await fetchWithTenant(`/api/v1/recovery/request`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind }) })
   );

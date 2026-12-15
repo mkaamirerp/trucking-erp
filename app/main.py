@@ -31,6 +31,7 @@ from app.routers.platform_extraction_learning import router as platform_extracti
 from app.routers.platform_global_booking_brokers import router as platform_global_booking_brokers_router
 from app.routers.platform_tenants import router as platform_tenants_router
 from app.routers.platform_billing import public_router as public_catalogue_router, router as platform_billing_router
+from app.routers.platform_manual_billing import router as platform_manual_billing_router
 from app.routers.platform_admin_auth import router as platform_admin_auth_router
 from app.routers.platform_diagnostics import router as platform_diagnostics_router
 from app.routers.platform_testing import router as platform_testing_router
@@ -178,6 +179,7 @@ app.include_router(public_signup_router)
 app.include_router(workspace_intake_router, prefix="/api/v1/public")
 app.include_router(platform_tenants_router)
 app.include_router(platform_billing_router)
+app.include_router(platform_manual_billing_router)
 app.include_router(public_catalogue_router)
 app.include_router(platform_admin_auth_router)
 app.include_router(platform_extraction_learning_router)

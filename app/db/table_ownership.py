@@ -20,6 +20,11 @@ PLATFORM_ACTIVE = frozenset({
     "platform_catalogue_prices",
     "platform_subscription_grants",
     "platform_billing_audit_events",
+    "platform_subscription_terms",
+    "platform_invoices",
+    "platform_payments",
+    "platform_payment_allocations",
+    "platform_billing_seller",
     "global_booking_broker_aliases",
     "global_booking_broker_audit_events",
     "global_booking_broker_domains",
@@ -65,7 +70,7 @@ PLATFORM_PROTECTED = {
     "slug_reservations": "no model; NO creating migration in the repo; old signup",
 }
 
-PLATFORM_TABLES = PLATFORM_ACTIVE | frozenset(PLATFORM_PROTECTED)  # tables that may exist in a Platform DB (41)
+PLATFORM_TABLES = PLATFORM_ACTIVE | frozenset(PLATFORM_PROTECTED)  # tables that may exist in a Platform DB (46)
 
 # ---- Platform DB: tables that historical migrations created and later dropped (not in the live database).
 # ---- Listed only so applied history stays classifiable; a NEW migration must never touch them.

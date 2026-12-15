@@ -13,7 +13,7 @@ export default function AccountRecoveryPage() {
     getRecoveryStatus().then(setSt).catch((e: unknown) => setErr(e instanceof Error ? e.message : "Could not load your company status."));
   }, []);
 
-  async function ask(kind: "review" | "reactivation" | "plan") {
+  async function ask(kind: "review" | "reactivation" | "plan" | "payment") {
     setBusy(true);
     setErr(null);
     try {
@@ -41,7 +41,7 @@ export default function AccountRecoveryPage() {
               <p className="text-sm text-emerald-300" data-testid="recovery-request-sent">{sent}</p>
             ) : (
               st.actions.filter((a) => a.kind !== "setup").map((a) => (
-                <button key={a.kind} type="button" disabled={busy} onClick={() => void ask(a.kind as "review" | "reactivation" | "plan")}
+                <button key={a.kind} type="button" disabled={busy} onClick={() => void ask(a.kind as "review" | "reactivation" | "plan" | "payment")}
                   className="rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" data-testid="recovery-action">
                   {busy ? "Sending…" : a.label}
                 </button>

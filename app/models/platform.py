@@ -204,6 +204,9 @@ class PlatformSubscription(Base):
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # pf05: catalogue version in force when the trial started (terms snapshot); plain id, versions are never deleted once published
     catalogue_version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # pf07 (manual billing): full access is guaranteed through this date (before the grace period); set by the invoice/payment flow
+    access_through: Mapped[date | None] = mapped_column(Date, nullable=True)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
@@ -516,3 +519,87 @@ class BillingAuditEvent(Base):
     actor: Mapped[str] = mapped_column(String(255), nullable=False)
     detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow, index=True)
+
+
+class SubscriptionTerms(Base):
+    """Agreed terms for one company (pf07). Append-only: the newest row is the current agreement."""
+    __tablename__ = "platform_subscription_terms"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
+    package_code: Mapped[str] = mapped_column(String(30), nullable=False)
+    billing_interval: Mapped[str] = mapped_column(String(10), nullable=False)
+    base_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    price_source: Mapped[str] = mapped_column(String(10), nullable=False)
+    units: Mapped[int] = mapped_column(Integer, nullable=False)
+    seats: Mapped[int] = mapped_column(Integer, nullable=False)
+    discount_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    discount_cents: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tax_rate_bps: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    catalogue_version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class Invoice(Base):
+    __tablename__ = "platform_invoices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_no: Mapped[str] = mapped_column(String(30), nullable=False)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
+    terms_id: Mapped[int] = mapped_column(Integer, ForeignKey("platform_subscription_terms.id", ondelete="RESTRICT"), nullable=False)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    lines: Mapped[str] = mapped_column(Text, nullable=False)
+    subtotal_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    discount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    tax_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    issued_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    due_on: Mapped[date] = mapped_column(Date, nullable=False)
+    issued_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    voided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    voided_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    void_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class Payment(Base):
+    __tablename__ = "platform_payments"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(10), nullable=False)
+    method: Mapped[str] = mapped_column(String(12), nullable=False)
+    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    received_on: Mapped[date] = mapped_column(Date, nullable=False)
+    payer: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    recorded_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    reverses_payment_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("platform_payments.id", ondelete="RESTRICT"), nullable=True)
+    reverse_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+class PaymentAllocation(Base):
+    __tablename__ = "platform_payment_allocations"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    payment_id: Mapped[int] = mapped_column(Integer, ForeignKey("platform_payments.id", ondelete="RESTRICT"), nullable=False)
+    invoice_id: Mapped[int] = mapped_column(Integer, ForeignKey("platform_invoices.id", ondelete="RESTRICT"), nullable=False)
+    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class BillingSeller(Base):
+    """Single row (id = 1): who is selling and how customers pay. Printed on every invoice."""
+    __tablename__ = "platform_billing_seller"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    legal_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    address: Mapped[str | None] = mapped_column(Text, nullable=True)
+    tax_number: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    payment_instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    invoice_footer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

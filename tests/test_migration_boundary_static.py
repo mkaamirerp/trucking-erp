@@ -28,9 +28,9 @@ ROOT = Path(__file__).resolve().parents[1]
 # ---- registry -------------------------------------------------------------------------------------------------------
 def test_registry_has_no_overlap_and_expected_counts():
     assert not (reg.PLATFORM_HISTORY & reg.TENANT_HISTORY)
-    assert len(reg.PLATFORM_ACTIVE) == 34  # + platform_tax_form_templates (pf02), signup_attempt_revocations (pf03), 4 billing tables (pf05)
+    assert len(reg.PLATFORM_ACTIVE) == 39  # + platform_tax_form_templates (pf02), signup_attempt_revocations (pf03), 4 billing tables (pf05), 5 manual-billing tables (pf07)
     assert len(reg.PLATFORM_PROTECTED) == 7
-    assert len(reg.PLATFORM_TABLES) == 41
+    assert len(reg.PLATFORM_TABLES) == 46
 
 
 def test_every_model_table_is_classified_and_foreign_keys_stay_inside_one_database():
@@ -252,7 +252,7 @@ def test_function_and_trigger_sql_is_analyzed_but_do_blocks_are_rejected(tmp_pat
 
 
 def test_platform_line_is_one_baseline_root_and_no_legacy_tree_exists():
-    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["pf01_offer_validity_days.py", "pf02_tax_form_templates.py", "pf03_signup_attempt_revocations.py", "pf04_sub_package_trial_start.py", "pf05_billing_catalogue_grants.py", "pf06_admin_session_version.py", "platform_baseline_0050.py"]
+    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["pf01_offer_validity_days.py", "pf02_tax_form_templates.py", "pf03_signup_attempt_revocations.py", "pf04_sub_package_trial_start.py", "pf05_billing_catalogue_grants.py", "pf06_admin_session_version.py", "pf07_manual_billing.py", "platform_baseline_0050.py"]
     assert sorted(p.name for p in (ROOT / "alembic_tenant/versions").glob("*.py")) == ["tenant_baseline.py"]
     for stray in ("alembic.ini", "alembic/versions", "alembic_platform/history"):
         assert not (ROOT / stray).exists(), stray

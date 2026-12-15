@@ -26,6 +26,7 @@ vi.mock("../lib/platformAdminFetch", () => ({
     if (path === "/platform/tenants/1") return tenantRow;
     if (path === "/platform/billing/accounts") return [demo, acme];
     if (path === "/platform/billing/tenants/1") return { ...demo, grants: [], audit: [] };
+    if (path.endsWith("/account")) return { tenant_id: 1, account_no: "T00001", terms: null, terms_history: [], invoices: [], payments: [], balance_due_cents: 0, credit_cents: 0, grace_days: 7, subscription: demo.subscription };
     return {};
   }),
 }));

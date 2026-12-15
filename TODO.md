@@ -723,3 +723,5 @@ GitHub Dependabot shows 17 open alerts, all in `apps/web/package-lock.json`. Not
 Keep the lockfile change in its own commit, with explicit file paths.
 
 - [ ] **Trial end follow-ups (2026-12-15):** Platform button to extend one company's trial; grace length (now 7 days, constant `TRIAL_GRACE_DAYS`) as a Platform setting next to the trial length; reminder emails before the trial ends and at the grace end; in-app banner during grace; a way to pay (needs Stripe and the ledger).
+
+- [ ] **Manual billing follow-ups (2026-12-15):** automatic issuing of the next invoice and a "due soon" list on Billing → Overview; email the invoice and receipt to the customer; customer-facing billing screen in the company's Settings; reminder emails before access_through and during grace; D3 (legal seller, GST/HST rules, invoice numbering series) with the accountant before real invoices; Stripe payments writing into the same tables.
