@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi import BackgroundTasks
 from fastapi import HTTPException
 
 from app.deps.auth import CurrentUser
@@ -70,7 +71,7 @@ async def test_tenant_mode_forgot_password_writes_no_token_to_platform_users():
         patch("app.routers.auth.send_password_reset_email", AsyncMock()),
     ):
         out = await forgot_password(
-            ForgotPasswordRequest(email="owner@acme-corp.example.com"), request, platform_db
+            ForgotPasswordRequest(email="owner@acme-corp.example.com"), request, BackgroundTasks(), platform_db
         )
     assert out["ok"] is True
     platform_db.commit.assert_not_awaited()

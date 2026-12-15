@@ -5,7 +5,7 @@ import logging
 import secrets
 from datetime import datetime, timezone, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -289,8 +289,18 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
+async def _send_reset_email_safely(to: str, reset_link: str) -> None:
+    """Runs after the response is sent, so a real account answers as fast as an unknown one."""
+    try:
+        await send_password_reset_email(to=to, reset_link=reset_link,
+                                        expires_minutes=RESET_TOKEN_EXPIRY_MINUTES)
+    except Exception as e:
+        logger.warning("forgot_password: send_email failed: %s", e)
+
+
 @router.post("/forgot-password")
-async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=Depends(get_db)):
+async def forgot_password(payload: ForgotPasswordRequest, request: Request,
+                          background_tasks: BackgroundTasks, db=Depends(get_db)):
     """Request a password reset email. Public (no login). Tenant-aware via host subdomain: only a person with a
     login in that company's database gets an email. Always returns 200 with a generic message (no enumeration).
     No visible limit (owner 2026-12-15): a locked-out user can always get a link. A silent bot guard (forgot_password_may_send) only
@@ -332,14 +342,7 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
             reset_link = build_password_reset_link(raw_token=raw_token, tenant_slug=tenant_slug)
             if not bool(settings.secure_cookies):
                 logger.warning("DEV_PASSWORD_RESET_LINK email=%s link=%s", recipient_email, reset_link)
-            try:
-                await send_password_reset_email(
-                    to=recipient_email,
-                    reset_link=reset_link,
-                    expires_minutes=RESET_TOKEN_EXPIRY_MINUTES,
-                )
-            except Exception as e:
-                logger.warning("forgot_password: send_email failed: %s", e)
+            background_tasks.add_task(_send_reset_email_safely, recipient_email, reset_link)
             break
         return ok_msg
     except HTTPException:

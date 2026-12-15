@@ -32,3 +32,8 @@ Done 2026-12-15: forgot-password no longer has the 3-per-hour-per-email or 5-per
 > ok add this just use your AI mind to block bots or human for that reason and what are those four affected test failed investigate and here is some instruction do it when you feel like it
 
 Done 2026-12-15: silent bot guard on forgot-password (1 email per account per minute, 10 per hour, 30 per 15 min per network address; same generic 200, nothing sent, logged). The four failing tests were stale test stand-ins (three did not accept the `allow_restricted` argument; one mock database could not be awaited by the subscription lookup) and are fixed. The pasted Tenants-list task is saved above.
+
+## 2026-12-15 · forgot password: send the reset email in the background (task summary, pasted by owner)
+
+Pasted task: in `app/routers/auth.py` only: add `BackgroundTasks`; add `_send_reset_email_safely(to, reset_link)`; the route takes `background_tasks` and queues the send instead of awaiting it (same generic message, same bot guard, same token saving) so a real account answers as fast as an unknown one; tests (slow 2 s send returns well under 2 s and still sends once; unknown email 200, same message, no send; existing tests updated); verify on Demo by timing 3 requests for a made-up address and 3 for the dev admin's own address, and check the real address gets the email and the link works; commit and push to main, report hash, update INDEX row, no new .md files; one short report.
+Done 2026-12-15 (see INDEX).

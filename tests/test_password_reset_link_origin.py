@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from fastapi import BackgroundTasks
 
 from app.core.config import Settings
 from app.routers.auth import ForgotPasswordRequest, _hash_reset_token, forgot_password
@@ -114,7 +115,9 @@ async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_worksp
         patch("app.routers.auth.settings") as auth_settings,
     ):
         auth_settings.secure_cookies = True
-        await forgot_password(payload, request, db)
+        bg = BackgroundTasks()
+        await forgot_password(payload, request, bg, db)
+        await bg()   # the send now runs after the response
 
     assert captured["reset_link"] == f"https://acme.truckerp.me/reset-password?token={raw}"
     assert captured["to"] == "owner@example.com"
@@ -122,3 +125,51 @@ async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_worksp
     assert tu.password_reset_token_hash == _hash_reset_token(raw)
     db.commit.assert_not_awaited()
     tdb.commit.assert_awaited()
+
+
+async def _timed_forgot(user, email):
+    """Run forgot_password with a send that takes 2 s. Returns (seconds the caller waited, send calls before the background run, after, message)."""
+    import asyncio, time
+    from app.utils import rate_limit as rl
+    for lim in (rl.forgot_cooldown_per_account, rl.forgot_hourly_per_account, rl.forgot_flood_per_ip):
+        lim._timestamps.clear()
+    tdb = MagicMock(); tdb.scalar = AsyncMock(return_value=user); tdb.commit = AsyncMock()
+
+    async def fake_open(_tid: int, **_kw):
+        yield tdb
+
+    db = MagicMock(); db.scalar = AsyncMock(return_value=SimpleNamespace(id=7, tenant_auth_mode="tenant")); db.commit = AsyncMock()
+    request = MagicMock(); request.state = SimpleNamespace(tenant_id=7, tenant_slug="acme"); request.client = SimpleNamespace(host="198.51.100.4")
+    calls: list = []
+
+    async def slow_send(*, to, reset_link, expires_minutes=60):  # noqa: ARG001
+        calls.append(to); await asyncio.sleep(2)
+
+    with (patch("app.routers.auth.open_tenant_session_by_id", fake_open), patch("app.routers.auth.send_password_reset_email", slow_send),
+          patch("app.services.password_reset_links.settings", _cfg(environment="production", jwt_secret="a" * 32)),
+          patch("app.routers.auth.settings") as s):
+        s.secure_cookies = True
+        bg = BackgroundTasks()
+        t0 = time.perf_counter()
+        out = await forgot_password(ForgotPasswordRequest(email=email), request, bg, db)
+        waited = time.perf_counter() - t0
+        before = len(calls)
+        await bg()
+    return waited, before, len(calls), out["message"]
+
+
+@pytest.mark.asyncio
+async def test_forgot_password_replies_before_the_slow_email_is_sent_for_a_real_user():
+    tu = SimpleNamespace(id=1, tenant_id=7, email_norm="owner@example.com", password_reset_token_hash=None, password_reset_expires_at=None)
+    waited, before, after, msg = await _timed_forgot(tu, "owner@example.com")
+    assert waited < 0.5, waited                   # the 2 s send did not delay the answer
+    assert (before, after) == (0, 1)              # nothing sent during the request; sent exactly once afterwards
+
+
+@pytest.mark.asyncio
+async def test_forgot_password_unknown_email_same_message_and_no_send():
+    tu = SimpleNamespace(id=1, tenant_id=7, email_norm="owner@example.com", password_reset_token_hash=None, password_reset_expires_at=None)
+    _w, _b, _a, real_msg = await _timed_forgot(tu, "owner@example.com")
+    waited, before, after, msg = await _timed_forgot(None, "ghost@example.com")
+    assert waited < 0.5 and (before, after) == (0, 0)
+    assert msg == real_msg                        # identical answer for real and unknown addresses
