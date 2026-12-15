@@ -6,6 +6,10 @@ Open work only. Finished items are removed (owner 2026-12-10); git history keeps
 
 - [ ] [5–10 truck billing foundation](docs/platform/MASTER.md#small-fleet-foundation) · Tenant Settings, Platform Finance, Stripe and manual payments, read-only access and seven-year retention. [Next step is independent review](docs/platform/MASTER.md#independent-review-before-execution). Reconcile findings with [acceptance](docs/platform/MASTER.md#c10-acceptance-and-release) and obtain the owner's decision before [execution](docs/platform/MASTER.md#c9-rollout-and-rollback).
 
+### Platform sign-in (owner 2026-12-15)
+
+- [ ] **Add the Cloudflare Turnstile site key** (OWNER TO SEND the key; Claude then saves it). The server has `TURNSTILE_SECRET_KEY` but not `TURNSTILE_SITE_KEY`, so the human check cannot be shown and Platform sign-in and company sign-in currently run without a captcha (they are still protected by the password, the emailed code and the 5-attempts-per-hour limit per email). To finish: owner copies the public **site key** from the Cloudflare Turnstile dashboard (it is public, not a secret) and sends it; Claude saves it as `TURNSTILE_SITE_KEY` in AWS Parameter Store `/truckerp/prod/shared/` and restarts the API (AWS change, needs the owner's approval at that time); then check that sign-in shows the check after 3 wrong passwords. Background: until 2026-12-15 the missing key made the server demand a check the page could not show (a sign-in dead end); the code now skips the check and logs `turnstile_configuration_error` when the site key is missing. Source: `docs/owner_instructions/2026-12-15-platform-signin-hardening.md` (finding 4).
+
 ### Deferred company changes
 
 These are separate future projects. Neither blocks the 5–10 truck billing foundation. Keep issued records immutable and company balances separate in the meantime.
