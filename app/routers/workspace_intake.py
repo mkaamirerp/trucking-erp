@@ -182,7 +182,7 @@ async def create_workspace_intake(
     email_norm = str(body.email).lower().strip()
     detail = await workspace_intake_owner_check(db, email_norm)
     outcome = str(detail["outcome"])
-    if outcome in ("active", "suspended", "closed", "reactivate"):
+    if outcome != "none":   # every owned company blocks, including one whose setup never finished (owner 2026-12-15)
         # Anonymous callers learn only that the email is linked to a company (never which status). The company and its status are
         # shown after the owner opens the emailed verification link (POST /workspace-intake/recover).
         raise HTTPException(

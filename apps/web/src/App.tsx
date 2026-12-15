@@ -39,7 +39,7 @@ import AdminCompanyProfilePage from "./pages/AdminCompanyProfilePage";
 import AccessPoliciesPage from "./pages/AccessPoliciesPage";
 import AdminPlaceholderPage from "./pages/AdminPlaceholderPage";
 import AcceptInvitePage from "./pages/AcceptInvitePage";
-import AddWorkspacePage from "./pages/AddWorkspacePage";
+import AddCompanyUnavailablePage from "./pages/AddCompanyUnavailablePage";
 import AdminIntegrationsPage from "./pages/AdminIntegrationsPage";
 import FuelProviderConnectionsPage from "./pages/FuelProviderConnectionsPage";
 import FuelReviewQueuePage from "./pages/FuelReviewQueuePage";
@@ -161,7 +161,7 @@ function App() {
       <Route path="/workspace-intake" element={<WorkspaceIntakePage />} />
       <Route path="/returning-owner" element={<ReturningOwnerPage />} />
       <Route path="/create-workspace" element={<SignupPage publicWorkspaceEntry />} />
-      <Route path="/add-workspace" element={<AddWorkspacePage />} />
+      <Route path="/add-workspace" element={<AddCompanyUnavailablePage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invite" element={<AcceptInvitePage />} />

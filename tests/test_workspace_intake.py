@@ -58,7 +58,7 @@ def test_workspace_access_bucket_cancelled_subscription():
 
 def test_aggregate_intake_owner_outcome():
     assert aggregate_intake_owner_outcome([]) == "none"
-    assert aggregate_intake_owner_outcome(["incomplete"]) == "none"
+    assert aggregate_intake_owner_outcome(["incomplete"]) == "incomplete"  # owner 2026-12-15: an unfinished company blocks too
     assert aggregate_intake_owner_outcome(["closed"]) == "closed"
     assert aggregate_intake_owner_outcome(["suspended"]) == "suspended"
     assert aggregate_intake_owner_outcome(["closed", "active"]) == "active"

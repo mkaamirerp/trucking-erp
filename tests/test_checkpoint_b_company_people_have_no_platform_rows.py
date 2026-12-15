@@ -116,7 +116,31 @@ async def test_signup_creates_no_platform_user_map_or_membership_rows_and_signed
         assert log.status_code == 200, log.text
 
 
-async def test_owner_can_add_another_company_without_any_platform_user():
+ADD_CO_BODY = lambda slug2: {  # noqa: E731
+    "workspace_slug": slug2, "company_legal_name": "Second Co", "first_name": "Flow", "last_name": "Test",
+    "phone": "(416) 555-0142",
+    "address": {"street": "1 Second St", "city": "Toronto", "region": "ON", "postal": "M5V 1A1", "country": "CA"},
+}
+
+
+async def test_adding_another_company_is_switched_off_and_creates_nothing():
+    """Owner 2026-12-15: one company per email; another company only from the owner's portal later."""
+    email = f"cb_{uuid.uuid4().hex[:8]}@example.com"
+    slug = f"cb{uuid.uuid4().hex[:8]}"
+    slug2 = f"cb{uuid.uuid4().hex[:8]}"
+    async with _client() as ac:
+        vr, tenant = await _signup(ac, slug, email, "password123456")
+        token = cookie_from_response(vr, "access_token")
+        r = await ac.post("/api/v1/auth/workspaces", headers={"Cookie": f"access_token={token}"}, json=ADD_CO_BODY(slug2))
+        assert r.status_code == 403 and r.json()["detail"]["code"] == "ADD_COMPANY_NOT_AVAILABLE", r.text
+    async with AsyncSessionLocal() as db:
+        assert await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug2)) is None
+
+
+async def test_owner_can_add_another_company_without_any_platform_user(monkeypatch):
+    """The switched-off flow still works when enabled, so the future portal design starts from working code."""
+    from app.routers import auth
+    monkeypatch.setattr(auth, "ADDITIONAL_COMPANY_ENABLED", True)
     email = f"cb_{uuid.uuid4().hex[:8]}@example.com"
     slug = f"cb{uuid.uuid4().hex[:8]}"
     slug2 = f"cb{uuid.uuid4().hex[:8]}"

@@ -56,16 +56,17 @@ def workspace_access_bucket(
 
 
 def aggregate_intake_owner_outcome(buckets: list[str]) -> str:
+    """One company per signup email (owner 2026-12-15): EVERY company the email owns blocks a new signup, finished or not.
+    A company whose setup never finished is resumed or repaired, never duplicated."""
     if not buckets:
         return "none"
-    blocking = [b for b in buckets if b != "incomplete"]
-    if not blocking:
-        return "none"
-    if any(b == "active" for b in blocking):
+    if any(b == "active" for b in buckets):
         return "active"
-    if any(b == "suspended" for b in blocking):
+    if any(b == "suspended" for b in buckets):
         return "suspended"
-    return "closed"
+    if any(b == "closed" for b in buckets):
+        return "closed"
+    return "incomplete"
 
 
 async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) -> list[tuple[PlatformTenant, str | None]]:
@@ -211,7 +212,7 @@ def company_next_step(bucket: str, slug: str) -> tuple[str, str, str, str | None
     if bucket == "active":
         return "sign_in", "Sign in", "Your company is active. Sign in on your company web address.", tenant_login_url_for_slug(slug)
     if bucket == "incomplete":
-        return "resume_setup", "Resume setup", "Setup for this company was not finished. Start again with this email to finish it.", None
+        return "resume_setup", "Resume setup", "Setup for this company was not finished. Sign in on your company web address to continue it, or contact TruckERP support if you cannot sign in. A new signup with this email is not possible.", None
     if bucket == "suspended":
         return "contact_support", "Contact support", "This company is suspended. Contact TruckERP support to restore access; paying alone does not lift a hold.", None
     return "request_reactivation", "Request reactivation", "This company account is closed. Your records are kept under the retention policy. Ask TruckERP to review reactivation.", None

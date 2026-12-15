@@ -373,7 +373,7 @@ async def public_signup(
 
         # ── anti-enumeration: check email + slug together ─────────────────────
         owner_outcome = await workspace_intake_email_check(db, email_lower)
-        if owner_outcome in ("active", "suspended", "closed"):
+        if owner_outcome != "none":   # includes an unfinished company (owner 2026-12-15)
             logger.info("signup_attempt_existing_workspace_owner email=%s outcome=%s", email_lower, owner_outcome)
             return SignupResponse(success=True, requires_otp=True)
 
@@ -551,6 +551,15 @@ async def verify_otp(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
                     "This company account is closed. Reactivation will be offered from the platform console later."
+                ),
+            )
+        if owner_outcome != "none":
+            # one company per signup email (owner 2026-12-15): an unfinished company is resumed or repaired, never duplicated
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    "A company with this email was already started but its setup was not finished. "
+                    "Sign in on your company web address to continue, or contact TruckERP support."
                 ),
             )
 

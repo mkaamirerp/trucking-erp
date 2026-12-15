@@ -694,6 +694,11 @@ async def login_step_up_verify(
     return {"ok": True}
 
 
+# Owner 2026-12-15: one company per email at signup; another company only from the owner's own portal, and that is future work.
+# The route and its code stay for that design; until then it refuses everyone (also closes the restricted-owner free-trial hole).
+ADDITIONAL_COMPANY_ENABLED = False
+
+
 @router.post("/workspaces", response_model=VerifyOTPResponse)
 async def create_workspace(
     payload: CreateWorkspaceRequest,
@@ -707,6 +712,12 @@ async def create_workspace(
     shared; the new company gets the owner's same login (email + password hash) and a new people row. No platform
     user / map / membership rows are created. Uses platform DB + provisioning only.
     """
+    if not ADDITIONAL_COMPANY_ENABLED:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ADD_COMPANY_NOT_AVAILABLE",
+                    "message": "Adding another company is not available yet. It will be offered later from your company portal."},
+        )
     check_create_workspace_rate_limits(request, str(owner.user_id))
 
     normalized_slug = payload.workspace_slug

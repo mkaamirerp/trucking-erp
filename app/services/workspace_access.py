@@ -81,5 +81,7 @@ def classify(tenant, subscription_status: str | None, now: datetime | None = Non
 def path_allowed(mode: str, path: str) -> bool:
     """Backend allowlist for a restricted company; the frontend is not trusted to stay on these pages."""
     p = path.rstrip("/") or "/"
+    if p == "/api/v1/auth/workspaces":   # creating another company is never a recovery action (owner 2026-12-15)
+        return False
     allowed = COMMON_PATHS + MODE_PATHS.get(mode, ())
     return any(p == a.rstrip("/") or p.startswith(a if a.endswith("/") else a + "/") for a in allowed)
