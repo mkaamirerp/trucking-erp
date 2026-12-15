@@ -16,16 +16,8 @@ import time
 from pathlib import Path
 from typing import Awaitable, Callable
 
-from sqlalchemy import select, text
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from app.services.email_send import worker as wk
-
-log = logging.getLogger("email_worker")
 HEARTBEAT = Path(os.environ.get("EMAIL_WORKER_HEARTBEAT", "/tmp/email_worker.heartbeat"))
-INTERVAL = float(os.environ.get("EMAIL_WORKER_INTERVAL_SECONDS", "5"))
 HEALTH_MAX_AGE = float(os.environ.get("EMAIL_WORKER_HEALTH_MAX_AGE_SECONDS", "60"))
-_stop = False
 
 
 def heartbeat_age() -> float:
@@ -37,6 +29,22 @@ def heartbeat_age() -> float:
 
 def health() -> int:
     return 0 if heartbeat_age() <= HEALTH_MAX_AGE else 1
+
+
+# The container HEALTHCHECK runs in a fresh process that has NOT loaded the SSM secrets (only the worker process sources them in
+# scripts/start_email_worker_with_ssm.sh). Answer --health here, before any app import: app settings require DATABASE_URL and
+# would crash the probe (unhealthy for 17 h on Demo, 2026-12-14, while the worker itself was running fine).
+if __name__ == "__main__" and "--health" in sys.argv:
+    sys.exit(health())
+
+from sqlalchemy import select, text  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession  # noqa: E402
+
+from app.services.email_send import worker as wk  # noqa: E402
+
+log = logging.getLogger("email_worker")
+INTERVAL = float(os.environ.get("EMAIL_WORKER_INTERVAL_SECONDS", "5"))
+_stop = False
 
 
 async def has_email_tables(db: AsyncSession) -> bool:
