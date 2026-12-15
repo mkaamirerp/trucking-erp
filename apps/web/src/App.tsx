@@ -66,6 +66,8 @@ import PlatformHomePage from "./pages/PlatformHomePage";
 import PlatformTenantsPage from "./pages/PlatformTenantsPage";
 import PlatformTenantDetailPage from "./pages/PlatformTenantDetailPage";
 import PlatformCataloguePage from "./pages/PlatformCataloguePage";
+import PlatformBillingPage from "./pages/PlatformBillingPage";
+import PlatformBillingAccountPage from "./pages/PlatformBillingAccountPage";
 import PlatformLoginFailuresPage from "./pages/PlatformLoginFailuresPage";
 import PlatformUnlockLoginPage from "./pages/PlatformUnlockLoginPage";
 import PlatformGlobalBookingBrokersPage from "./pages/PlatformGlobalBookingBrokersPage";
@@ -471,6 +473,8 @@ function App() {
         <Route index element={<PlatformHomePage />} />
         <Route path="tenants" element={<PlatformTenantsPage />} />
         <Route path="tenants/:id" element={<PlatformTenantDetailPage />} />
+        <Route path="billing" element={<PlatformBillingPage />} />
+        <Route path="billing/accounts/:tenantId" element={<PlatformBillingAccountPage />} />
         <Route path="billing/catalogue" element={<PlatformCataloguePage />} />
         <Route path="global-booking-brokers" element={<PlatformGlobalBookingBrokersPage />} />
         <Route path="login-failures" element={<PlatformLoginFailuresPage />} />

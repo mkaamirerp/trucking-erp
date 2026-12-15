@@ -76,6 +76,8 @@ export const PLATFORM = {
   HOME: "/platform",
   TENANTS: "/platform/tenants",
   CATALOGUE: "/platform/billing/catalogue",
+  BILLING: "/platform/billing",
+  BILLING_ACCOUNT: (id: number | string) => `/platform/billing/accounts/${id}`,
   TENANT_DETAIL: (id: number | string) => `/platform/tenants/${id}`,
   GLOBAL_BOOKING_BROKERS: "/platform/global-booking-brokers",
   LOGIN_FAILURES: "/platform/login-failures",

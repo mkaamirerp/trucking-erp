@@ -49,7 +49,7 @@ export default function PlatformTenantsPage() {
     const q = search.trim().toLowerCase();
     if (!rows || !q) return rows;
     return rows.filter((t) =>
-      [t.slug, t.name, t.owner_email ?? "", t.status].some((v) => v.toLowerCase().includes(q)),
+      [t.slug, t.name, t.owner_email ?? "", t.status, t.account_no ?? ""].some((v) => v.toLowerCase().includes(q)),
     );
   }, [rows, search]);
 
@@ -71,7 +71,7 @@ export default function PlatformTenantsPage() {
         type="search"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Search slug, company, owner email, status"
+        placeholder="Search account, slug, company, owner email, status"
         aria-label="Search tenants"
         className="mt-4 w-full max-w-md rounded border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-100"
       />
@@ -94,6 +94,7 @@ export default function PlatformTenantsPage() {
             <thead className="bg-slate-900/80 text-slate-400">
               <tr>
                 <th className="px-3 py-2 font-medium">ID</th>
+                <th className="px-3 py-2 font-medium">Account</th>
                 <th className="px-3 py-2 font-medium">Slug</th>
                 <th className="px-3 py-2 font-medium">Company</th>
                 <th className="px-3 py-2 font-medium">Owner email</th>
@@ -107,6 +108,7 @@ export default function PlatformTenantsPage() {
               {visible.map((t) => (
                 <tr key={t.id} className="hover:bg-slate-900/40">
                   <td className="px-3 py-2 text-slate-300">{t.id}</td>
+                  <td className="px-3 py-2 text-slate-300 whitespace-nowrap">{t.account_no ?? "—"}</td>
                   <td className="px-3 py-2">
                     <Link className="text-sky-400 hover:underline" to={PLATFORM.TENANT_DETAIL(t.id)}>
                       {t.slug}

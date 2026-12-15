@@ -12,4 +12,5 @@ export type PlatformTenantRow = {
   created_at?: string | null;
   updated_at?: string | null;
   owner_email?: string | null;
+  account_no?: string;
 };

@@ -25,6 +25,7 @@ export type SubscriptionView = {
   billing_state: string;
 };
 export type TenantBilling = {
+  tenant_id: number; account_no: string; name: string; slug: string;
   subscription: SubscriptionView; grants: Grant[];
   audit: { action: string; actor: string; detail: string | null; created_at: string }[];
 };
@@ -39,3 +40,11 @@ export function dollarsToCents(v: string): number | null {
 export function centsToDollars(c: number | null): string {
   return c == null ? "" : (c / 100).toFixed(2);
 }
+
+export type BillingAccountRow = { tenant_id: number; account_no: string; name: string; slug: string; subscription: SubscriptionView };
+
+/** Short billing state labels used on the tenant page line and in Billing → Overview. */
+export const BILLING_STATE_LABEL: Record<string, string> = {
+  internal: "internal", trial: "trial", trial_expired: "trial ended", paid: "paid", other: "other", none: "no subscription",
+};
+export function billingStateLabel(state: string): string { return BILLING_STATE_LABEL[state] ?? state; }

@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.models.platform import BillingAuditEvent, CatalogueVersion, PlatformTenant, SubscriptionGrant
 from app.models.platform_admin import PlatformAdmin
 from app.services import billing_catalogue as bc
+from app.services.account_number import account_number
 from app.services.platform_admin_session import COOKIE_NAME, admin_session_from_token, require_fresh_signin, require_password_changed
 from app.services.subscription_state import TRIAL_DAYS, view_for_tenant
 
@@ -122,8 +123,21 @@ async def tenant_billing(tenant_id: int, db: AsyncSession = Depends(get_db), _: 
                                .order_by(SubscriptionGrant.created_at.desc()))).scalars().all()
     events = (await db.execute(select(BillingAuditEvent).where(BillingAuditEvent.tenant_id == tenant_id)
                                .order_by(BillingAuditEvent.created_at.desc()).limit(50))).scalars().all()
-    return {"subscription": await view_for_tenant(db, tenant_id), "grants": [_grant_out(g) for g in grants],
+    tenant = await db.get(PlatformTenant, tenant_id)
+    return {"tenant_id": tenant_id, "account_no": account_number(tenant_id), "name": tenant.name, "slug": tenant.slug,
+            "subscription": await view_for_tenant(db, tenant_id), "grants": [_grant_out(g) for g in grants],
             "audit": [{"action": e.action, "actor": e.actor, "detail": e.detail, "created_at": e.created_at} for e in events]}
+
+
+@router.get("/accounts")
+async def list_accounts(db: AsyncSession = Depends(get_db), _: PlatformAdmin = Depends(platform_admin)):
+    """Billing → Overview: every company with its account number and current subscription view. Read-only."""
+    tenants = (await db.execute(select(PlatformTenant).order_by(PlatformTenant.id))).scalars().all()
+    return [
+        {"tenant_id": t.id, "account_no": account_number(t.id), "name": t.name, "slug": t.slug,
+         "subscription": await view_for_tenant(db, t.id)}
+        for t in tenants
+    ]
 
 
 @router.post("/tenants/{tenant_id}/grants", status_code=201)

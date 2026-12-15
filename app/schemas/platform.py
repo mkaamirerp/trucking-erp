@@ -3,7 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, computed_field
+
+from app.services.account_number import account_number
 
 
 class PlatformTenantCreateIn(BaseModel):
@@ -33,3 +35,9 @@ class PlatformTenantOut(BaseModel):
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
     owner_email: Optional[str] = None
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def account_no(self) -> str:
+        """Billing account number, e.g. T00001 (derived from the company id; see app/services/account_number.py)."""
+        return account_number(self.id)

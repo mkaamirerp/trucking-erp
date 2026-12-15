@@ -8,7 +8,7 @@ import {
   PlatformAdminUnauthorizedError,
 } from "../lib/platformAdminFetch";
 import PlatformUnlockLoginForm from "../components/PlatformUnlockLoginForm";
-import PlatformTenantBillingPanel from "../components/PlatformTenantBillingPanel";
+import { billingStateLabel, type TenantBilling } from "../types/platformBilling";
 import { signalPlatformAdminUnauthorized } from "../components/PlatformShellLayout";
 import type { PlatformTenantRow } from "../types/platformAdmin";
 
@@ -18,6 +18,7 @@ export default function PlatformTenantDetailPage() {
   const tenantId = id ? parseInt(id, 10) : NaN;
 
   const [row, setRow] = useState<PlatformTenantRow | null>(null);
+  const [billing, setBilling] = useState<TenantBilling | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
@@ -57,6 +58,12 @@ export default function PlatformTenantDetailPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // one-line billing summary under the heading; the billing actions themselves live on the Billing account page
+  useEffect(() => {
+    if (!Number.isFinite(tenantId) || !hasPlatformAdminCredentials()) return;
+    platformAdminJson<TenantBilling>(`/platform/billing/tenants/${tenantId}`).then(setBilling).catch(() => setBilling(null));
+  }, [tenantId]);
 
   useEffect(() => {
     if (!row || location.hash !== "#unlock-sign-in") return;
@@ -142,6 +149,15 @@ export default function PlatformTenantDetailPage() {
         </Link>
       </div>
       <h1 className="mt-2 text-xl font-semibold text-white tracking-tight">Tenant {tenantId}</h1>
+      {row ? (
+        <p className="mt-1 text-sm text-slate-400" data-testid="tenant-billing-line">
+          Billing account {row.account_no}
+          {billing ? <> · {billingStateLabel(billing.subscription.billing_state)}</> : null} ·{" "}
+          <Link className="text-sky-400 hover:underline" to={PLATFORM.BILLING_ACCOUNT(tenantId)}>
+            Open billing account →
+          </Link>
+        </p>
+      ) : null}
 
       {actionMsg ? (
         <p className="mt-4 text-sm text-amber-200/90 whitespace-pre-wrap break-words max-w-3xl">{actionMsg}</p>
@@ -216,7 +232,6 @@ export default function PlatformTenantDetailPage() {
           </div>
         </>
       ) : null}
-      {row ? <PlatformTenantBillingPanel tenantId={tenantId} /> : null}
     </div>
   );
 }
