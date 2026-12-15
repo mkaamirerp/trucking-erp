@@ -4,6 +4,7 @@ import { PLATFORM } from "../routes";
 import {
   platformAdminLogout,
   platformAdminMe,
+  registerReverifyHost,
   setPlatformAdminSignedIn,
   type PlatformAdminMe,
 } from "../lib/platformAdminFetch";
@@ -30,6 +31,16 @@ export default function PlatformShellLayout() {
     window.addEventListener("platform-admin-unauthorized", onUnauthorized);
     return () => window.removeEventListener("platform-admin-unauthorized", onUnauthorized);
   }, [applyMe]);
+
+  // Re-confirm in place: a price or grant change needs a sign-in under 15 minutes old. The page underneath keeps its form.
+  const [reverify, setReverify] = useState<{ done: (ok: boolean) => void } | null>(null);
+  useEffect(() => {
+    const unregister = registerReverifyHost();
+    const onAsk = (e: Event) => setReverify((e as CustomEvent<{ done: (ok: boolean) => void }>).detail);
+    window.addEventListener("platform-admin-reverify", onAsk);
+    return () => { window.removeEventListener("platform-admin-reverify", onAsk); unregister(); };
+  }, []);
+  const finishReverify = (ok: boolean) => { reverify?.done(ok); setReverify(null); };
 
   const signOut = useCallback(async () => {
     await platformAdminLogout();
@@ -138,6 +149,21 @@ export default function PlatformShellLayout() {
       <main className="max-w-6xl mx-auto px-4 py-6">
         <Outlet />
       </main>
+
+      {reverify && (
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/80" role="dialog" aria-modal="true" data-testid="reverify-dialog">
+          <div className="mx-auto max-w-md px-4 pt-10">
+            <p className="mb-3 rounded border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-sm text-amber-100">
+              Please confirm it is you. Your last sign-in was more than 15 minutes ago. Sign in again below with the emailed code; your work on this
+              page is kept and the change is saved straight after.
+            </p>
+            <PlatformSignIn onSignedIn={(m) => { applyMe(m); finishReverify(true); }} />
+            <button type="button" onClick={() => finishReverify(false)} className="mt-3 w-full rounded border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">
+              Cancel (keep working without saving)
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

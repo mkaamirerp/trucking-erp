@@ -11,6 +11,7 @@ vi.mock("../lib/platformAdminFetch", () => ({
   platformAdminMe: vi.fn(async () => ({ id: 1, email: "owner@truckerp.me", is_super_admin: true })),
   platformAdminLogout: vi.fn(async () => {}),
   setPlatformAdminSignedIn: vi.fn(),
+  registerReverifyHost: vi.fn(() => () => {}),
 }));
 vi.mock("./PlatformSignIn", () => ({ default: () => <div /> }));
 vi.mock("./PlatformChangePassword", () => ({ default: () => <div /> }));

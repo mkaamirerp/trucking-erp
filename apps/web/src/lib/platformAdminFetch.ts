@@ -140,7 +140,47 @@ export async function platformAdminFetch(path: string, init?: RequestInit): Prom
   return res;
 }
 
+/** Server says the last sign-in is too old for a price or grant change (403, text from require_fresh_signin). */
+export function isFreshSigninRequired(status: number, message: string): boolean {
+  return status === 403 && /sign in again \(with the emailed code\) before this change/i.test(message);
+}
+
+let reverifyHosts = 0;
+let reverifyPending: Promise<boolean> | null = null;
+
+/** The shell calls this on mount/unmount so a page without a shell (tests) never waits for a dialog nobody can answer. */
+export function registerReverifyHost(): () => void {
+  reverifyHosts += 1;
+  return () => { reverifyHosts -= 1; };
+}
+
+/** Ask the signed-in admin to confirm with password + emailed code in a dialog over the current screen. True when confirmed. */
+export function requestPlatformReverify(): Promise<boolean> {
+  if (reverifyHosts === 0) return Promise.resolve(false);
+  if (!reverifyPending) {
+    const p = new Promise<boolean>((resolve) => {
+      const done = (ok: boolean) => resolve(ok);
+      window.dispatchEvent(new CustomEvent("platform-admin-reverify", { detail: { done } }));
+    });
+    reverifyPending = p;
+    void p.finally(() => { if (reverifyPending === p) reverifyPending = null; });   // never keep an answered question around
+  }
+  return reverifyPending;
+}
+
 export async function platformAdminJson<T>(path: string, init?: RequestInit): Promise<T> {
+  try {
+    return await platformAdminJsonOnce<T>(path, init);
+  } catch (e) {
+    // The work on the page stays: confirm in a dialog, then repeat this one request (owner 2026-12-15).
+    if (e instanceof PlatformAdminHttpError && isFreshSigninRequired(e.status, e.message) && (await requestPlatformReverify())) {
+      return platformAdminJsonOnce<T>(path, init);
+    }
+    throw e;
+  }
+}
+
+async function platformAdminJsonOnce<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await platformAdminFetch(path, init);
   const text = await res.text();
   if (!res.ok) {
