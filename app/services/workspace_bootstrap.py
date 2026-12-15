@@ -19,7 +19,8 @@ from app.models.platform import (
     TenantStatus,
 )
 from app.services.tenant_auth_constants import TENANT_AUTH_TENANT
-from app.services.subscription_state import trial_window, valid_package_code
+from app.services.billing_catalogue import current_trial_days
+from app.services.subscription_state import TRIAL_DAYS, trial_window, valid_package_code
 from app.services.tenant_provisioning import provision_tenant_db
 from app.services.workspace_intake import ensure_platform_owner_profile
 
@@ -93,6 +94,8 @@ async def provision_new_company(
         creator_mobile_phone=owner_mobile_phone,
         creator_work_phone=owner_work_phone,
     )
-    subscription.trial_started_at, subscription.trial_ends_at = trial_window(datetime.now(timezone.utc))
+    days, version_id = await current_trial_days(db, TRIAL_DAYS)   # trial length from the published Platform catalogue
+    subscription.trial_started_at, subscription.trial_ends_at = trial_window(datetime.now(timezone.utc), days)
+    subscription.catalogue_version_id = version_id
     await db.flush()  # persist READY/ACTIVE and the trial window before callers refresh the row
     return tenant

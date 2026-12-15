@@ -88,6 +88,14 @@ export default function PlatformShellLayout() {
               Tenants
             </NavLink>
             <NavLink
+              to={PLATFORM.CATALOGUE}
+              className={({ isActive }) =>
+                `rounded px-2.5 py-1.5 ${isActive ? "bg-slate-800 text-white" : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"}`
+              }
+            >
+              Prices and trial
+            </NavLink>
+            <NavLink
               to={PLATFORM.GLOBAL_BOOKING_BROKERS}
               className={({ isActive }) =>
                 `rounded px-2.5 py-1.5 ${isActive ? "bg-slate-800 text-white" : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"}`

@@ -4,7 +4,7 @@ import uuid
 from datetime import date, datetime, timezone
 from enum import Enum
 
-from sqlalchemy import CHAR, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import CHAR, BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -202,6 +202,8 @@ class PlatformSubscription(Base):
     # pf04 (2026-12-15): package chosen at signup (intent only) and when the trial really started (provisioning succeeded)
     package_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # pf05: catalogue version in force when the trial started (terms snapshot); plain id, versions are never deleted once published
+    catalogue_version_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 
@@ -430,3 +432,87 @@ class SignupAttemptRevocation(Base):
     attempt_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     revoked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+class CatalogueVersion(Base):
+    """Platform price catalogue version (owner 2026-12-15: prices and trial length set on Platform, never in code). See pf05."""
+
+    __tablename__ = "platform_catalogue_versions"
+    __table_args__ = (
+        UniqueConstraint("version_no", name="uq_platform_catalogue_versions_version_no"),
+        CheckConstraint("status in ('DRAFT','PUBLISHED','RETIRED')", name="ck_platform_catalogue_versions_status"),
+        CheckConstraint("trial_days between 1 and 90", name="ck_platform_catalogue_versions_trial_days"),
+        Index("uq_platform_catalogue_versions_one_published", "status", unique=True, postgresql_where=text("status = 'PUBLISHED'")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="DRAFT")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="CAD")
+    trial_days: Mapped[int] = mapped_column(Integer, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    published_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    publish_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class CataloguePrice(Base):
+    __tablename__ = "platform_catalogue_prices"
+    __table_args__ = (
+        UniqueConstraint("version_id", "package_code", name="uq_platform_catalogue_prices_version_package"),
+        CheckConstraint("coalesce(monthly_cents,0) >= 0 and coalesce(annual_cents,0) >= 0 and coalesce(extra_unit_cents,0) >= 0 "
+                        "and coalesce(extra_seat_cents,0) >= 0 and included_units >= 0 and included_seats >= 0",
+                        name="ck_platform_catalogue_prices_not_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    version_id: Mapped[int] = mapped_column(Integer, ForeignKey("platform_catalogue_versions.id", ondelete="RESTRICT"), nullable=False)
+    package_code: Mapped[str] = mapped_column(String(30), nullable=False)
+    offered: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    monthly_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    annual_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    included_units: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    included_seats: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    extra_unit_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    extra_seat_cents: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class SubscriptionGrant(Base):
+    """Dated, reasoned, revocable grant on a company id (MASTER C4: internal Demo = explicit audited non-billable grant, no slug bypass)."""
+
+    __tablename__ = "platform_subscription_grants"
+    __table_args__ = (CheckConstraint("kind in ('INTERNAL_NON_BILLABLE')", name="ck_platform_subscription_grants_kind"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    tenant_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("platform_tenants.id", ondelete="RESTRICT"), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(30), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    review_by: Mapped[date] = mapped_column(Date, nullable=False)
+    granted_by: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_by: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    revoke_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BillingAuditEvent(Base):
+    """Append-only audit of catalogue and grant actions."""
+
+    __tablename__ = "platform_billing_audit_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    subject: Mapped[str] = mapped_column(String(40), nullable=False)
+    subject_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    tenant_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    actor: Mapped[str] = mapped_column(String(255), nullable=False)
+    detail: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=_utcnow, index=True)

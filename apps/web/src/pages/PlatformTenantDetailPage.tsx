@@ -8,6 +8,7 @@ import {
   PlatformAdminUnauthorizedError,
 } from "../lib/platformAdminFetch";
 import PlatformUnlockLoginForm from "../components/PlatformUnlockLoginForm";
+import PlatformTenantBillingPanel from "../components/PlatformTenantBillingPanel";
 import { signalPlatformAdminUnauthorized } from "../components/PlatformShellLayout";
 import type { PlatformTenantRow } from "../types/platformAdmin";
 
@@ -215,6 +216,7 @@ export default function PlatformTenantDetailPage() {
           </div>
         </>
       ) : null}
+      {row ? <PlatformTenantBillingPanel tenantId={tenantId} /> : null}
     </div>
   );
 }

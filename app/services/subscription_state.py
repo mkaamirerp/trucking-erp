@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.constants.workspace_intake import WORKSPACE_INTAKE_PACKAGE_CODES
 from app.models.platform import PlatformSubscription, SubscriptionStatus
 
-TRIAL_DAYS = 14  # today's length; D2 (14 or 30 days) is the owner's open decision
+TRIAL_DAYS = 14  # used ONLY until a catalogue version is published on Platform (owner 2026-12-15: trial length is set there)
 
 
 def current_subscription_query(tenant_id: int):
@@ -41,9 +41,9 @@ def valid_package_code(code: object) -> str | None:
     return c if c in WORKSPACE_INTAKE_PACKAGE_CODES else None
 
 
-def trial_window(now: datetime) -> tuple[datetime, datetime]:
+def trial_window(now: datetime, days: int = TRIAL_DAYS) -> tuple[datetime, datetime]:
     """[start, end) of a new trial that starts now (when provisioning succeeded)."""
-    return now, now + timedelta(days=TRIAL_DAYS)
+    return now, now + timedelta(days=days)
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,9 @@ class SubscriptionView:
     trial_ends_at: str | None
     trial_days_left: int | None
     trial_expired: bool          # observation only: nothing is restricted on this yet
+    catalogue_version_id: int | None = None
+    internal_grant: dict | None = None    # active INTERNAL_NON_BILLABLE grant: no charges, no trial clock
+    billing_state: str = "none"           # none | internal | trial | trial_expired | paid | other
 
 
 def _aware(d: datetime | None) -> datetime | None:
@@ -63,18 +66,36 @@ def _aware(d: datetime | None) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
-def view(sub: PlatformSubscription | None, now: datetime | None = None) -> SubscriptionView:
+def view(sub: PlatformSubscription | None, now: datetime | None = None, grant=None) -> SubscriptionView:
     now = now or datetime.now(timezone.utc)
+    g = None
+    if grant is not None:
+        g = {"id": grant.id, "kind": grant.kind, "reason": grant.reason, "review_by": grant.review_by.isoformat(),
+             "review_overdue": grant.review_by < now.date()}
     if sub is None:
-        return SubscriptionView(False, None, None, None, None, None, False)
+        return SubscriptionView(False, None, None, None, None, None, False, None, g, "internal" if g else "none")
     ends = _aware(sub.trial_ends_at)
     on_trial = sub.status == SubscriptionStatus.TRIAL_ACTIVE.value and ends is not None
     expired = bool(on_trial and now >= ends)
     days_left = max(0, (ends - now).days + (1 if (ends - now).seconds or (ends - now).microseconds else 0)) if on_trial and not expired else (0 if expired else None)
     started = _aware(getattr(sub, "trial_started_at", None))
+    if g:
+        state = "internal"
+    elif on_trial:
+        state = "trial_expired" if expired else "trial"
+    elif sub.status == SubscriptionStatus.ACTIVE.value:
+        state = "paid"
+    else:
+        state = "other"
     return SubscriptionView(True, sub.status, getattr(sub, "package_code", None),
-                            started.isoformat() if started else None, ends.isoformat() if ends else None, days_left, expired)
+                            started.isoformat() if started else None, ends.isoformat() if ends else None, days_left, expired,
+                            getattr(sub, "catalogue_version_id", None), g, state)
 
 
-def view_dict(sub: PlatformSubscription | None, now: datetime | None = None) -> dict:
-    return asdict(view(sub, now))
+def view_dict(sub: PlatformSubscription | None, now: datetime | None = None, grant=None) -> dict:
+    return asdict(view(sub, now, grant))
+
+
+async def view_for_tenant(db: AsyncSession, tenant_id: int) -> dict:
+    from app.services.billing_catalogue import active_grant
+    return view_dict(await current_subscription(db, tenant_id), grant=await active_grant(db, tenant_id))

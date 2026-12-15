@@ -434,6 +434,7 @@ PUBLIC_ROUTES: dict[tuple[str, str], str] = {
     ("GET", f"{_P}/check-slug-availability"): "sign-up form check",
     ("GET", f"{_P}/check-signup-email"): "sign-up form check",
     ("GET", f"{_P}/check-signup-phone"): "sign-up form check",
+    ("GET", f"{_P}/catalogue"): "published price list (owner 2026-12-15), no company data",
     ("GET", f"{_P}/signup/draft"): "sign-up draft, signup token",
     ("POST", f"{_P}/signup"): "sign-up",
     ("POST", f"{_P}/verify-otp"): "sign-up code",

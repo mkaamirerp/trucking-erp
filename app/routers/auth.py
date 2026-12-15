@@ -22,6 +22,7 @@ from app.models.platform import (
 )
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.routers.me import _account_setup_missing
+from app.services.billing_catalogue import active_grant
 from app.services.subscription_state import current_subscription, current_subscription_status, view_dict as subscription_view
 from app.services.workspace_access import classify as classify_workspace
 from app.services.company_profile import fetch_company_profile
@@ -240,7 +241,7 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
         "email_verified": bool(getattr(current.user, "is_email_verified", True)),
         "access_mode": access_mode,
         # observation only (owner 2026-12-15): package, trial dates, days left, expired flag; nothing is restricted on it yet
-        "subscription": subscription_view(_subscription),
+        "subscription": subscription_view(_subscription, grant=await active_grant(db, tenant.id)),
         "requires_account_setup": requires_setup,
         "account_setup_missing": missing_fields,
         "country_code": country,
