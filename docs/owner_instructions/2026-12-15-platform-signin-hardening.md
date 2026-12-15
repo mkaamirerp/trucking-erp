@@ -12,3 +12,11 @@ just do any all in any order
 
 Interpretation recorded by Claude: do every item that can be done now (findings 1, 2, 3, 5 and the fresh sign-in step); finding 4 stays
 open until the owner provides the public Cloudflare Turnstile site key.
+
+## 2026-12-15 · who unlocks sign-in (saved verbatim)
+
+> no tenant is to unlock tenant admin only if account is completly locked read the docs there is a rule that tenant deal with their own lock unlock issues
+
+> yes you can write it down but what i aasked you is can an tenant admin or authorized user can unlock the user account on tenant in our case demo
+
+Done: the rule is written in docs/platform/MASTER.md (Platform scope, next to the centralized login-security paragraph). Answer to the question given in the terminal (2026-12-15).
