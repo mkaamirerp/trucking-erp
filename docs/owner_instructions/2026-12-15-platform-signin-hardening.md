@@ -20,3 +20,9 @@ open until the owner provides the public Cloudflare Turnstile site key.
 > yes you can write it down but what i aasked you is can an tenant admin or authorized user can unlock the user account on tenant in our case demo
 
 Done: the rule is written in docs/platform/MASTER.md (Platform scope, next to the centralized login-security paragraph). Answer to the question given in the terminal (2026-12-15).
+
+## 2026-12-15 · forgot password has no limit (saved verbatim)
+
+> ok one more ting forget password remove the limit because forget password send a link to reset it
+
+Done 2026-12-15: forgot-password no longer has the 3-per-hour-per-email or 5-per-15-minutes-per-network caps, and it is no longer refused when the sign-in limit is full.

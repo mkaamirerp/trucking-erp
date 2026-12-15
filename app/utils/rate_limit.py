@@ -122,8 +122,6 @@ verify_otp_per_identity = SlidingWindowLimiter(max_requests=20, window_seconds=9
 resend_otp_per_identity = SlidingWindowLimiter(max_requests=3, window_seconds=300)     # 3 per 5 min
 
 # Forgot-password: per IP and per email to prevent abuse
-forgot_password_per_ip = SlidingWindowLimiter(max_requests=5, window_seconds=900)      # 5 per 15 min per IP
-forgot_password_per_email = SlidingWindowLimiter(max_requests=3, window_seconds=3600)  # 3 per hour per email
 
 create_workspace_per_ip = SlidingWindowLimiter(max_requests=10, window_seconds=3600)  # 10 per hour per IP
 create_workspace_per_user = SlidingWindowLimiter(max_requests=5, window_seconds=86400)  # 5 per day per user
@@ -218,17 +216,6 @@ def check_create_workspace_rate_limits(request: Request, platform_user_id: str) 
             status_code=429,
             detail="Too many workspace creations for this account. Try again later.",
         )
-
-
-async def rate_limit_forgot_password(request: Request, email: str) -> None:
-    """Check forgot-password rate limits (per IP + per email). Call after parsing body."""
-    from fastapi import HTTPException
-    ip = _client_ip(request)
-    if not forgot_password_per_ip.allow(f"forgot_ip:{ip}"):
-        raise HTTPException(status_code=429, detail="Too many attempts. Try again later.")
-    key = _email_hash(email)
-    if not forgot_password_per_email.allow(f"forgot_email:{key}"):
-        raise HTTPException(status_code=429, detail="Too many attempts. Try again later.")
 
 
 async def rate_limit_login_ip(request: Request) -> None:
@@ -328,18 +315,6 @@ def clear_login_unlock_throttles_for_tenant_email(tenant_id: int, email_norm: st
         had = limiter.reset_key(key)
         out[name] = {"key": key, "had_entries": had}
     return out
-
-
-async def rate_limit_forgot_password_respects_login_tenant_bucket(tenant_id: int, email_norm: str) -> None:
-    """
-    When on a workspace host, password reset must not bypass sign-in throttles: if the tenant+email
-    login bucket is already full (user saw \"Too many sign-in attempts for this email…\"), block
-    forgot-password with the same 429 detail until the window slides.
-    """
-    from fastapi import HTTPException
-
-    if login_per_tenant_email.is_at_or_over_limit(login_tenant_email_bucket_key(tenant_id, email_norm)):
-        raise HTTPException(status_code=429, detail=LOGIN_RATE_LIMIT_TENANT_EMAIL_DETAIL)
 
 
 async def rate_limit_login(request: Request, tenant_id: int, email_norm: str) -> None:

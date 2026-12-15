@@ -67,8 +67,6 @@ async def test_tenant_mode_forgot_password_writes_no_token_to_platform_users():
 
     with (
         patch("app.routers.auth.open_tenant_session_by_id", fake_open),
-        patch("app.routers.auth.rate_limit_forgot_password", AsyncMock()),
-        patch("app.routers.auth.rate_limit_forgot_password_respects_login_tenant_bucket", AsyncMock()),
         patch("app.routers.auth.send_password_reset_email", AsyncMock()),
     ):
         out = await forgot_password(

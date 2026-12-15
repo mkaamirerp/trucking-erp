@@ -11,7 +11,6 @@ from app.utils.rate_limit import (
     LOGIN_RATE_LIMIT_TENANT_EMAIL_DETAIL,
     SlidingWindowLimiter,
     login_tenant_email_bucket_key,
-    rate_limit_forgot_password_respects_login_tenant_bucket,
     rate_limit_login,
 )
 
@@ -109,24 +108,15 @@ def test_sliding_window_seconds_until_slot_when_full():
     assert 0 < wait <= 60.0
 
 
-@pytest.mark.asyncio
-async def test_forgot_password_gate_blocks_when_login_tenant_bucket_full(monkeypatch):
-    lim = SlidingWindowLimiter(max_requests=2, window_seconds=3600.0)
-    monkeypatch.setattr("app.utils.rate_limit.login_per_tenant_email", lim)
-    key = login_tenant_email_bucket_key(99, "u@example.com")
-    assert lim.allow(key)
-    assert lim.allow(key)
-    with pytest.raises(HTTPException) as exc:
-        await rate_limit_forgot_password_respects_login_tenant_bucket(99, "u@example.com")
-    assert exc.value.status_code == 429
-    assert exc.value.detail == LOGIN_RATE_LIMIT_TENANT_EMAIL_DETAIL
-
-
-@pytest.mark.asyncio
-async def test_forgot_password_gate_allows_when_login_tenant_bucket_not_full(monkeypatch):
-    lim = SlidingWindowLimiter(max_requests=10, window_seconds=3600.0)
-    monkeypatch.setattr("app.utils.rate_limit.login_per_tenant_email", lim)
-    await rate_limit_forgot_password_respects_login_tenant_bucket(1, "a@example.com")
+def test_forgot_password_has_no_rate_limit_and_no_link_to_the_sign_in_limit():
+    """Owner 2026-12-15: forgot-password sends a reset link to the account's own mailbox, so it is never blocked, including for a user
+    whose sign-in limit is full (the old rule locked them out of the only way back in)."""
+    import inspect
+    from app.routers import auth as auth_router
+    from app.utils import rate_limit as rl
+    src = inspect.getsource(auth_router.forgot_password)
+    assert "rate_limit" not in src.replace("No rate limit here", "")
+    assert not hasattr(rl, "rate_limit_forgot_password") and not hasattr(rl, "rate_limit_forgot_password_respects_login_tenant_bucket")
 
 
 @pytest.mark.asyncio

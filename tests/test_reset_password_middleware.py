@@ -78,8 +78,7 @@ def test_tenant_mode_reset_goes_through_real_middleware(monkeypatch):
     body = {"token": GOOD_TOKEN, "new_password": "A-brand-new-pass-123"}
     with patch.object(tc.settings, "base_domain", "truckerp.me"), \
          patch.object(tc, "AsyncSessionLocal", fake_session_local), \
-         patch.object(auth_router, "open_tenant_session_by_id", fake_open_tenant_session), \
-         patch.object(auth_router, "rate_limit_forgot_password", AsyncMock(), create=True):
+         patch.object(auth_router, "open_tenant_session_by_id", fake_open_tenant_session):
         client = TestClient(app)
         # Other company's host: same token must be refused and must not change A's row.
         r_b = client.post("/api/v1/auth/reset-password", json=body, headers={"host": "co-b.truckerp.me"})

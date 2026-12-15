@@ -107,8 +107,6 @@ async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_worksp
         {"email": "owner@example.com", "reset_base_url": "https://evil.example"}
     )
     with (
-        patch("app.routers.auth.rate_limit_forgot_password", AsyncMock()),
-        patch("app.routers.auth.rate_limit_forgot_password_respects_login_tenant_bucket", AsyncMock()),
         patch("app.routers.auth.open_tenant_session_by_id", fake_open),
         patch("app.routers.auth.send_password_reset_email", fake_send),
         patch("app.routers.auth.secrets.token_urlsafe", return_value=raw),
