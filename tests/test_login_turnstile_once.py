@@ -48,6 +48,7 @@ async def test_successful_turnstile_then_password_path_does_not_reverify():
     verify = AsyncMock(return_value=True)
     with (
         patch.object(settings, "turnstile_secret_key", "unit-secret"),
+        patch.object(settings, "turnstile_site_key", "unit-site"),
         patch(
             "app.services.login_password_abuse.login_password_turnstile_armed",
             new_callable=AsyncMock,
@@ -68,6 +69,7 @@ async def test_otp_completion_skips_consumed_turnstile_token():
     verify = AsyncMock(return_value=True)
     with (
         patch.object(settings, "turnstile_secret_key", "unit-secret"),
+        patch.object(settings, "turnstile_site_key", "unit-site"),
         patch(
             "app.services.login_password_abuse.login_password_turnstile_armed",
             new_callable=AsyncMock,
@@ -109,6 +111,7 @@ async def test_invalid_turnstile_token_fails_when_armed():
     verify = AsyncMock(return_value=False)
     with (
         patch.object(settings, "turnstile_secret_key", "unit-secret"),
+        patch.object(settings, "turnstile_site_key", "unit-site"),
         patch(
             "app.services.login_password_abuse.login_password_turnstile_armed",
             new_callable=AsyncMock,

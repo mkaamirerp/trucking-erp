@@ -32,7 +32,7 @@ from app.services.login_password_abuse import (
     _request_already_verified_turnstile,
     _utcnow,
 )
-from app.services.turnstile import verify_turnstile_token
+from app.services.turnstile import verify_turnstile_token, turnstile_enabled
 from app.utils.email import send_otp_email_for_purpose
 from app.utils.otp import generate_otp, get_otp_expiration, hash_otp
 
@@ -124,6 +124,11 @@ async def assert_turnstile_if_armed(request: Request, email_norm: str, token: st
     if not (settings.turnstile_secret_key or "").strip():
         return
     if await streak_count(email_norm) < LOGIN_PASSWORD_TURNSTILE_THRESHOLD:
+        return
+    if not turnstile_enabled():
+        # Secret without site key: the page cannot show the check (owner 2026-12-15 dead end). Do not block; log loudly.
+        logger.error("event=turnstile_configuration_error scope=platform_admin CONFIGURATION: TURNSTILE_SITE_KEY is empty; "
+                     "the human check is skipped because browsers cannot show it. Set TURNSTILE_SITE_KEY.")
         return
     tok = (token or "").strip()
     if tok and (_request_already_verified_turnstile(request, tok) or await verify_turnstile_token(tok)):

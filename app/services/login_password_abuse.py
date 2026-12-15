@@ -21,7 +21,7 @@ from app.core.database import AsyncSessionLocal
 from app.core.config import settings
 from app.models.platform import PlatformLoginPasswordFailStreak
 from app.services.login_failure_audit import email_fingerprint
-from app.services.turnstile import verify_turnstile_token
+from app.services.turnstile import verify_turnstile_token, turnstile_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +113,15 @@ async def assert_login_human_verification_if_armed(
     if not (settings.turnstile_secret_key or "").strip():
         return
     if not await login_password_turnstile_armed(tenant_id, email_norm):
+        return
+    if not turnstile_enabled():
+        # Secret without site key: the page cannot show the check, so demanding it is a dead end (owner 2026-12-15).
+        # Do not block; keep the loud configuration error so the missing key gets fixed. Password checks and rate limits still apply.
+        logger.error(
+            "event=turnstile_configuration_error tenant_id=%s email_fingerprint=%s CONFIGURATION: TURNSTILE_SECRET_KEY is set but "
+            "TURNSTILE_SITE_KEY is empty; the human check is skipped because browsers cannot show it. Set TURNSTILE_SITE_KEY.",
+            int(tenant_id), email_fingerprint(email_norm),
+        )
         return
     if already_satisfied:
         return

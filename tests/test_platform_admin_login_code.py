@@ -227,6 +227,26 @@ async def test_turnstile_not_required_when_not_configured(admin_env):
         await drop_admin(email)
 
 
+async def test_secret_without_site_key_never_demands_a_check_the_page_cannot_show(admin_env, monkeypatch, caplog):
+    """Owner 2026-12-15: with TURNSTILE_SECRET_KEY set but TURNSTILE_SITE_KEY missing, Platform sign-in said "Complete the
+    verification below" with nothing below it. The check is now skipped (loud configuration log); password and code still apply."""
+    import logging
+    email = await make_admin()
+    monkeypatch.setattr(config.settings, "turnstile_secret_key", "ts-secret")
+    monkeypatch.setattr(config.settings, "turnstile_site_key", "")
+    try:
+        async with client() as ac:
+            for _ in range(4):
+                assert (await ac.post(LOGIN, json={"email": email, "password": "wrong-wrong-wrong"})).status_code == 401
+            assert await streak_count(email) >= 3
+            with caplog.at_level(logging.ERROR, logger="app.services.platform_admin_login"):
+                r = await ac.post(LOGIN, json={"email": email, "password": PASSWORD})
+            assert r.status_code == 200 and len(admin_env) == 1          # code emailed; no session until the code is entered
+        assert "turnstile_configuration_error" in caplog.text
+    finally:
+        await drop_admin(email)
+
+
 async def test_unknown_email_failures_also_count_and_audit_stores_no_secrets(admin_env):
     ghost = "ghost-nobody@example.test"
     try:

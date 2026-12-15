@@ -179,7 +179,7 @@ async def test_smoke_turnstile_arms_after_three_failures_mocked_siteverify():
                 bad = await ac.post("/api/v1/auth/login", json={"email": email, "password": "wrong"})
                 assert bad.status_code == 401
 
-            with patch.object(settings, "turnstile_secret_key", "unit-test-secret"):
+            with patch.object(settings, "turnstile_secret_key", "unit-test-secret"), patch.object(settings, "turnstile_site_key", "unit-site"):
                 gated = await ac.post("/api/v1/auth/login", json={"email": email, "password": "wrong"})
             assert gated.status_code == 403
             assert gated.json().get("detail") == "Additional verification required."
@@ -187,6 +187,7 @@ async def test_smoke_turnstile_arms_after_three_failures_mocked_siteverify():
 
             with (
                 patch.object(settings, "turnstile_secret_key", "unit-test-secret"),
+                patch.object(settings, "turnstile_site_key", "unit-site"),
                 patch(
                     "app.services.login_password_abuse.verify_turnstile_token",
                     new_callable=AsyncMock,
@@ -204,7 +205,8 @@ async def test_smoke_turnstile_arms_after_three_failures_mocked_siteverify():
 @pytest.mark.asyncio
 @pytest.mark.skipif(SKIP_NO_DB, reason="DATABASE_URL required")
 async def test_smoke_turnstile_secret_without_site_key_logs_configuration(caplog):
-    """If enforcement is on but TURNSTILE_SITE_KEY empty, logs must flag configuration (not vague)."""
+    """Secret set but TURNSTILE_SITE_KEY empty: the page cannot show the check, so it is NOT demanded (owner 2026-12-15: that was a
+    sign-in dead end). The password check still runs (wrong password = 401) and the log flags the configuration loudly."""
     slug = f"smoke_cfg_{uuid.uuid4().hex[:8]}"
     email = f"{slug}@example.com"
     password = "password123456"
@@ -225,7 +227,9 @@ async def test_smoke_turnstile_secret_without_site_key_logs_configuration(caplog
                 patch.object(settings, "turnstile_site_key", ""),
             ):
                 r = await ac.post("/api/v1/auth/login", json={"email": email, "password": "wrong"})
-            assert r.status_code == 403
+                ok = await ac.post("/api/v1/auth/login", json={"email": email, "password": password})
+            assert r.status_code == 401                      # no dead end: the password is checked
+            assert ok.status_code != 403, ok.text            # the right password is not blocked by a check nobody can see
     joined = caplog.text
     assert "turnstile_configuration_error" in joined or "CONFIGURATION:" in joined
 

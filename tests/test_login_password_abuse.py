@@ -49,7 +49,7 @@ async def test_after_three_password_failures_turnstile_required_when_secret_set(
             assert bad.status_code == 401, bad.text
             assert bad.json() == {"detail": "Invalid email or password"}
 
-        with patch.object(settings, "turnstile_secret_key", "test-secret-key"):
+        with patch.object(settings, "turnstile_secret_key", "test-secret-key"), patch.object(settings, "turnstile_site_key", "unit-site"):
             gated = await ac.post(
                 "/api/v1/auth/login",
                 json={"email": email, "password": "wrong-password"},
@@ -76,6 +76,7 @@ async def test_fourth_attempt_with_turnstile_proceeds_to_password_check():
 
         with (
             patch.object(settings, "turnstile_secret_key", "test-secret-key"),
+            patch.object(settings, "turnstile_site_key", "unit-site"),
             patch(
                 "app.services.login_password_abuse.verify_turnstile_token",
                 new_callable=AsyncMock,
