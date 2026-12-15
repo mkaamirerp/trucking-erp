@@ -35,6 +35,14 @@ The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `app
 - [Legacy cleanup after owner acceptance](docs/email/TODO.md#legacy-cleanup)
 - [Deferred inbound and client work](docs/email/TODO.md#future-work)
 
+## AWS — revoke the old SES SMTP key (OWNER TO DO in the AWS console, 2026-12-15)
+
+Context: on 2026-12-15 the duplicate `/truckerp/prod/platform/SMTP_USERNAME` and `SMTP_PASSWORD` were deleted from SSM (owner-approved; `docs/owner_instructions/2026-12-15-ssm-duplicate-cleanup.md`). That pair (saved 2026-03-05, replaced 2026-03-07 by the shared pair) was an older Amazon SES SMTP login (`email-smtp.us-east-1.amazonaws.com`), i.e. an IAM access key. Deleting it from SSM does NOT switch it off; no copy was kept, and the server role cannot read IAM or CloudTrail.
+
+- [ ] **Owner:** AWS console → IAM → Users → the SES SMTP user(s) → Access keys. **Keep the key ending in `5PX3`** (it is the current `SMTP_USERNAME` in `/truckerp/prod/shared/`) (the key in use now; turning it off stops all platform email, including signup codes). Any other key, especially one created around 2026-03-05: check "Last used"; if unused since early March, **make it inactive** first, wait a few days, then delete it. If it was used recently, find the sender before turning it off.
+- [ ] **Owner:** confirm nothing outside this server (another server, a laptop script) still reads `/truckerp/prod/platform/SMTP_USERNAME` / `SMTP_PASSWORD`; such a reader now gets "parameter not found" and should use `/truckerp/prod/shared/`.
+- Optional (only if the owner wants Claude to do the IAM check): grant the server role read-only `iam:ListUsers`, `iam:ListAccessKeys`, `iam:GetAccessKeyLastUsed` on the SES SMTP users.
+
 ## Older failing tests found 2026-12-13 (they fail the same way on commit b4171471, before the new email work)
 
 Run with `tools/run_tests.sh` on Demo. Not caused by email. Causes seen: the application-status check now answers 410 "already submitted" where the tests expect 409; the approve check now also asks for the pay profile, pay currency, hire date and payday, which these tests do not fill; and one test looks up a role key `OFFICE` that no longer exists.
