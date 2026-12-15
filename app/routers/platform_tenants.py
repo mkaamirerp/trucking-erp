@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.models.platform import PlatformOwnerProfile, PlatformTenant
-from app.services.platform_admin_session import COOKIE_NAME, admin_from_session_token
+from app.services.platform_admin_session import COOKIE_NAME, admin_from_session_token, require_password_changed
 from app.schemas.platform import PlatformTenantCreateIn, PlatformTenantOut
 from app.services.tenant_provisioning import provision_tenant_db
 
@@ -18,8 +18,10 @@ logger = logging.getLogger(__name__)
 
 async def require_platform_admin_session(request: Request, db: AsyncSession = Depends(get_db)) -> None:
     """Protects /api/v1/platform/* control-plane routes: requires the signed-in platform admin session cookie."""
-    if await admin_from_session_token(db, request.cookies.get(COOKIE_NAME)) is None:
+    admin = await admin_from_session_token(db, request.cookies.get(COOKIE_NAME))
+    if admin is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    require_password_changed(admin)
 
 
 @router.get("/tenants", response_model=list[PlatformTenantOut])

@@ -169,7 +169,7 @@ def test_platform_autogenerate_never_proposes_tenant_tables(scratch_db):
 
 # ---- 1. Platform builds from empty with a plain `upgrade head` ---------------------------------------------------------
 BASELINE = "platform_baseline_0050"
-HEAD = "pf05_billing_catalogue_grants"  # latest Platform migration (pf01, pf02 2026-12-07; pf03 2026-12-14; pf04 subscription package + trial start, pf05 catalogue + grants 2026-12-15)
+HEAD = "pf06_admin_session_version"  # latest Platform migration (pf01, pf02 2026-12-07; pf03 2026-12-14; pf04 subscription package + trial start, pf05 catalogue + grants, pf06 admin session version 2026-12-15)
 # The ONLY differences between a fresh Platform build and the existing installation's schema at the former revision 0050.
 # They are residue of the retired signup flow: unused by any model or code (see platform_baseline_0050.py docstring).
 RESIDUE_COLUMNS = {
@@ -239,7 +239,7 @@ def test_future_platform_migration_chains_on_the_baseline_and_existing_installat
     shutil.copytree(ROOT / "alembic_platform", work, ignore=shutil.ignore_patterns("history", "__pycache__"))
     (work / "versions" / "platform_9001_future.py").write_text(
         "from alembic import op\nimport sqlalchemy as sa\n"
-        "revision = 'platform_9001_future'\ndown_revision = 'pf05_billing_catalogue_grants'\nbranch_labels = None\ndepends_on = None\n"
+        "revision = 'platform_9001_future'\ndown_revision = 'pf06_admin_session_version'\nbranch_labels = None\ndepends_on = None\n"
         "def upgrade():\n    op.add_column('platform_tenants', sa.Column('future_col', sa.Integer(), nullable=True))\n"
     )
     ini = (ROOT / "alembic_platform.ini").read_text().replace("%(here)s/alembic_platform", str(work))

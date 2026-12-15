@@ -82,13 +82,13 @@ def client() -> AsyncClient:
     return AsyncClient(transport=ASGITransport(app=app), base_url="https://testserver")
 
 
-async def make_admin(*, active: bool = True) -> str:
+async def make_admin(*, active: bool = True, super_admin: bool = False) -> str:
     email = f"pa-{uuid.uuid4().hex[:10]}@example.test"
     uid = str(uuid.uuid4())
     async with AsyncSessionLocal() as db:
         db.add(PlatformUser(id=uid, email=email, is_email_verified=True, status="ACTIVE"))
         await db.flush()
-        db.add(PlatformAdmin(platform_user_id=uid, email=email, password_hash=hash_password(PASSWORD), is_active=active))
+        db.add(PlatformAdmin(platform_user_id=uid, email=email, password_hash=hash_password(PASSWORD), is_active=active, is_super_admin=super_admin))
         await db.commit()
     return email
 

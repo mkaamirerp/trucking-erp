@@ -8,6 +8,7 @@ import {
   type PlatformAdminMe,
 } from "../lib/platformAdminFetch";
 import PlatformSignIn from "./PlatformSignIn";
+import PlatformChangePassword from "./PlatformChangePassword";
 
 export default function PlatformShellLayout() {
   const { pathname } = useLocation();
@@ -40,6 +41,9 @@ export default function PlatformShellLayout() {
   }
   if (session === "out") {
     return <PlatformSignIn onSignedIn={applyMe} />;
+  }
+  if (me?.must_change_password) {
+    return <PlatformChangePassword email={me.email} onChanged={applyMe} onSignOut={() => void signOut()} />;
   }
 
   return (

@@ -16,7 +16,7 @@ export function hasPlatformAdminCredentials(): boolean {
   return sessionSignedIn;
 }
 
-export type PlatformAdminMe = { id: number; email: string; is_super_admin: boolean };
+export type PlatformAdminMe = { id: number; email: string; is_super_admin: boolean; must_change_password?: boolean };
 
 export async function platformAdminMe(): Promise<PlatformAdminMe | null> {
   try {
@@ -160,4 +160,26 @@ export async function platformAdminJson<T>(path: string, init?: RequestInit): Pr
   }
   if (!text) return undefined as T;
   return JSON.parse(text) as T;
+}
+
+/** Set a new password (required when an admin was given a temporary one). Keeps this session, ends all others. */
+export async function platformAdminChangePassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: true; me: PlatformAdminMe } | { ok: false; message: string }> {
+  try {
+    const res = await fetch(`${API_BASE}/platform/auth/change-password`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    });
+    if (res.ok) return { ok: true, me: (await res.json()) as PlatformAdminMe };
+    if (res.status === 429) return { ok: false, message: "Too many attempts. Try again later." };
+    const body = (await res.json().catch(() => ({}))) as { detail?: unknown };
+    if (res.status === 422) return { ok: false, message: "The new password must be at least 12 characters." };
+    return { ok: false, message: typeof body.detail === "string" ? body.detail : "Could not change the password." };
+  } catch {
+    return { ok: false, message: "Could not reach the API." };
+  }
 }

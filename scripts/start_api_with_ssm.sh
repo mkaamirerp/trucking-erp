@@ -41,7 +41,11 @@ run_migrations_and_start() {
     exit 1
   fi
   echo "Migrations complete. Starting API."
-  exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --env-file "$env_file"
+  # nginx is the only caller (port 8000 is not published). Trust its X-Forwarded-For so rate limits and sign-in history see the real
+  # visitor address, not nginx's. Explicit private ranges, never "*": uvicorn then takes the rightmost UNTRUSTED address, which is
+  # the one nginx itself appended, so a visitor cannot forge their address. Override with FORWARDED_ALLOW_IPS if the network changes.
+  exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --env-file "$env_file" \
+    --proxy-headers --forwarded-allow-ips "${FORWARDED_ALLOW_IPS:-172.16.0.0/12,10.0.0.0/8,192.168.0.0/16}"
 }
 
 fetch_path () {

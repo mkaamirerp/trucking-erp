@@ -265,7 +265,7 @@ async def test_unknown_email_failures_also_count_and_audit_stores_no_secrets(adm
 
 
 async def test_unlock_tool_clears_a_platform_admin_streak(admin_env):
-    operator = await make_admin()
+    operator = await make_admin(super_admin=True)   # unlocking another admin is owner-only (owner 2026-12-15)
     victim = await make_admin()
     try:
         async with client() as ac:

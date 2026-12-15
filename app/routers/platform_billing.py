@@ -14,7 +14,7 @@ from app.core.database import get_db
 from app.models.platform import BillingAuditEvent, CatalogueVersion, PlatformTenant, SubscriptionGrant
 from app.models.platform_admin import PlatformAdmin
 from app.services import billing_catalogue as bc
-from app.services.platform_admin_session import COOKIE_NAME, admin_from_session_token
+from app.services.platform_admin_session import COOKIE_NAME, admin_session_from_token, require_fresh_signin, require_password_changed
 from app.services.subscription_state import TRIAL_DAYS, view_for_tenant
 
 router = APIRouter(prefix="/api/v1/platform/billing", tags=["platform-billing"])
@@ -22,15 +22,19 @@ public_router = APIRouter(prefix="/api/v1/public", tags=["public-catalogue"])
 
 
 async def platform_admin(request: Request, db: AsyncSession = Depends(get_db)) -> PlatformAdmin:
-    admin = await admin_from_session_token(db, request.cookies.get(COOKIE_NAME))
-    if admin is None:
+    got = await admin_session_from_token(db, request.cookies.get(COOKIE_NAME))
+    if got is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
-    return admin
+    require_password_changed(got[0])
+    request.state.platform_claims = got[1]
+    return got[0]
 
 
-async def platform_owner(admin: PlatformAdmin = Depends(platform_admin)) -> PlatformAdmin:
+async def platform_owner(request: Request, admin: PlatformAdmin = Depends(platform_admin)) -> PlatformAdmin:
+    """Owner-only AND a fresh full sign-in: publishing prices and changing grants are money decisions (MASTER C3)."""
     if not admin.is_super_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the Platform owner can change prices or grants")
+    require_fresh_signin(request.state.platform_claims)
     return admin
 
 

@@ -14,6 +14,7 @@ from app.core.database import get_db
 from app.models.platform import PlatformTenant
 from app.models.platform_admin import PlatformAdmin
 from app.routers.platform_tenants import require_platform_admin_session
+from app.services.platform_admin_session import COOKIE_NAME, admin_from_session_token
 from app.services.login_password_abuse import clear_login_password_fail_streak
 from app.services.login_unlock_step_up_pending import set_login_step_up_pending_after_unlock
 from app.services.platform_admin_login import clear_streak, record_auth_event, streak_count
@@ -142,7 +143,11 @@ async def testing_unlock_platform_admin(
     db: AsyncSession = Depends(get_db),
     _: None = Depends(require_platform_admin_session),
 ) -> dict[str, Any]:
-    """Clear a platform admin's failed-password streak and email rate buckets (tenant id 0). IP throttle is not cleared."""
+    """Clear a platform admin's failed-password streak and email rate buckets (tenant id 0). IP throttle is not cleared.
+    Super admin only (owner 2026-12-15): an ordinary admin must not be able to unlock the owner's sign-in."""
+    caller = await admin_from_session_token(db, request.cookies.get(COOKIE_NAME))
+    if caller is None or not caller.is_super_admin:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the Platform owner can unlock a Platform admin")
     email_norm = payload.email.strip().lower()
     if "@" not in email_norm:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid email")

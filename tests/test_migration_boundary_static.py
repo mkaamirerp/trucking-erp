@@ -252,7 +252,7 @@ def test_function_and_trigger_sql_is_analyzed_but_do_blocks_are_rejected(tmp_pat
 
 
 def test_platform_line_is_one_baseline_root_and_no_legacy_tree_exists():
-    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["pf01_offer_validity_days.py", "pf02_tax_form_templates.py", "pf03_signup_attempt_revocations.py", "pf04_sub_package_trial_start.py", "pf05_billing_catalogue_grants.py", "platform_baseline_0050.py"]
+    assert sorted(p.name for p in (ROOT / "alembic_platform/versions").glob("*.py")) == ["pf01_offer_validity_days.py", "pf02_tax_form_templates.py", "pf03_signup_attempt_revocations.py", "pf04_sub_package_trial_start.py", "pf05_billing_catalogue_grants.py", "pf06_admin_session_version.py", "platform_baseline_0050.py"]
     assert sorted(p.name for p in (ROOT / "alembic_tenant/versions").glob("*.py")) == ["tenant_baseline.py"]
     for stray in ("alembic.ini", "alembic/versions", "alembic_platform/history"):
         assert not (ROOT / stray).exists(), stray

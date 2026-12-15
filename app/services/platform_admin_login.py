@@ -44,7 +44,8 @@ RESEND_MAX_AGE_AFTER_EXPIRY = timedelta(minutes=20)
 _OTP_PURPOSE = "login_step_up"
 
 EVENTS = frozenset(
-    {"login_password_failed", "code_sent", "code_failed", "login_ok", "logout", "locked", "unlocked"}
+    {"login_password_failed", "code_sent", "code_failed", "login_ok", "logout", "locked", "unlocked",
+     "password_changed", "password_change_failed"}
 )
 
 

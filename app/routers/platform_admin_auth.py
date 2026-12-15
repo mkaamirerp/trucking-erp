@@ -29,6 +29,8 @@ from app.services.platform_admin_session import (
     COOKIE_PATH,
     SESSION_HOURS,
     admin_from_session_token,
+    admin_session_from_token,
+    end_all_sessions,
     issue_session_token,
 )
 from app.utils.password import hash_password, verify_password
@@ -72,10 +74,17 @@ class PlatformAdminMeOut(BaseModel):
     id: int
     email: str
     is_super_admin: bool
+    must_change_password: bool = False
+
+
+class PlatformAdminChangePasswordIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
 
 
 def _me(admin: PlatformAdmin) -> PlatformAdminMeOut:
-    return PlatformAdminMeOut(id=admin.id, email=admin.email, is_super_admin=bool(admin.is_super_admin))
+    return PlatformAdminMeOut(id=admin.id, email=admin.email, is_super_admin=bool(admin.is_super_admin),
+                              must_change_password=bool(admin.must_change_password))
 
 
 def _code_required(ch: PlatformAdminLoginChallenge) -> PlatformAdminCodeRequiredOut:
@@ -165,11 +174,42 @@ async def platform_admin_verify_code(
 
 @router.post("/logout")
 async def platform_admin_logout(request: Request, response: Response, db: AsyncSession = Depends(get_db)):
+    """Ends the session on the SERVER (owner 2026-12-15): a copied cookie stops working at once, not after 8 hours."""
     admin = await admin_from_session_token(db, request.cookies.get(COOKIE_NAME))
     if admin is not None:
+        await end_all_sessions(db, admin.id)
+        await db.commit()
         await record_auth_event(request, "logout", admin.email.strip().lower(), admin.id)
     response.delete_cookie(COOKIE_NAME, path=COOKIE_PATH, httponly=True, secure=True, samesite="strict")
     return {"ok": True}
+
+
+@router.post("/change-password", response_model=PlatformAdminMeOut)
+async def platform_admin_change_password(body: PlatformAdminChangePasswordIn, request: Request, response: Response,
+                                          db: AsyncSession = Depends(get_db)):
+    """Change the signed-in admin's password. Clears must_change_password, ends every other session, keeps this one signed in.
+    Does not refresh the 'fresh sign-in' time: only a password + emailed code does that."""
+    got = await admin_session_from_token(db, request.cookies.get(COOKIE_NAME))
+    if got is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+    admin, claims = got
+    email_norm = admin.email.strip().lower()
+    await rate_limit_login_tenant_email(request, _NO_TENANT, email_norm)   # same 5/hour guard as sign-in: no password guessing here
+    if not verify_password(body.current_password, admin.password_hash):
+        await record_auth_event(request, "password_change_failed", email_norm, admin.id)
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is wrong.")
+    if verify_password(body.new_password, admin.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Choose a password you have not used before.")
+    admin.password_hash = hash_password(body.new_password)
+    admin.must_change_password = False
+    admin.updated_at = datetime.now(timezone.utc)
+    admin.session_version = int(admin.session_version or 0) + 1
+    await db.commit()
+    await db.refresh(admin)
+    await record_auth_event(request, "password_changed", email_norm, admin.id)
+    response.set_cookie(COOKIE_NAME, issue_session_token(admin, auth_at=int(claims.get("auth_at", claims.get("iat", 0)))),
+                        max_age=SESSION_HOURS * 3600, path=COOKIE_PATH, httponly=True, secure=True, samesite="strict")
+    return _me(admin)
 
 
 @router.get("/me", response_model=PlatformAdminMeOut)
