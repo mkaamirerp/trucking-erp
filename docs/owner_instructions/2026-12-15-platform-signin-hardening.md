@@ -1,0 +1,14 @@
+# Owner instruction 2026-12-15: Platform sign-in hardening (saved verbatim)
+
+Context: the owner pasted five findings about Platform sign-in and asked Claude to check them. Claude confirmed all five against code
+and the live server: (1) per-IP login limit shared by everyone because the API sees only nginx's address (also records nginx's address
+in sign-in history; customer workspace logins use the same limiter); (2) must_change_password is never enforced; (3) logout only
+deletes the browser cookie, a copied cookie works up to 8 hours, and publishing prices/grants has no fresh sign-in step; (4) the
+captcha needs TURNSTILE_SITE_KEY (missing, so Platform sign-in currently has no captcha); (5) any Platform admin can unlock any other
+admin. Claude proposed: item 1 trust nginx's address header, item 2 (4) add the Turnstile site key (needs the owner's public key),
+item 3 server-side logout + fresh sign-in before price/grant changes, item 4 enforce must-change-password + super-admin-only unlock.
+
+just do any all in any order
+
+Interpretation recorded by Claude: do every item that can be done now (findings 1, 2, 3, 5 and the fresh sign-in step); finding 4 stays
+open until the owner provides the public Cloudflare Turnstile site key.
