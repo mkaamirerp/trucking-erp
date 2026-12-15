@@ -18,7 +18,15 @@ function rowsFrom(packages: string[], v: CatalogueVersion | undefined): Row[] {
   });
 }
 
-function money(c: number | null) { return c == null ? "—" : `$${(c / 100).toFixed(2)}`; }
+function money(c: number | null) {
+  return c == null ? "—" : `$${(c / 100).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;   // $1,200.00
+}
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** What a plan includes. A quote-only plan with nothing set shows "custom", never "0 trucks, 0 seats". */
+function includes(l: { monthly_cents: number | null; included_units: number; included_seats: number }) {
+  if (l.monthly_cents == null && l.included_units === 0 && l.included_seats === 0) return "custom";
+  return `${plural(l.included_units, "truck", "trucks")}, ${plural(l.included_seats, "seat", "seats")}`;
+}
 
 export default function PlatformCataloguePage() {
   const [data, setData] = useState<CatalogueList | null>(null);
@@ -158,7 +166,7 @@ export default function PlatformCataloguePage() {
                   <td className="pr-4">{l.offered ? "offered" : "not offered"}</td>
                   <td className="pr-4">{l.monthly_cents == null ? (l.offered ? "quote" : "—") : `${money(l.monthly_cents)}/mo`}</td>
                   <td className="pr-4">{l.annual_cents == null ? "" : `${money(l.annual_cents)}/yr`}</td>
-                  <td className="pr-4">{l.included_units} trucks, {l.included_seats} seats</td>
+                  <td className="pr-4">{includes(l)}</td>
                   <td>{l.extra_unit_cents != null ? `+${money(l.extra_unit_cents)}/truck` : ""} {l.extra_seat_cents != null ? `+${money(l.extra_seat_cents)}/seat` : ""}</td>
                 </tr>))}</tbody></table>
               {v.status === "PUBLISHED" && v.publish_reason && <p className="mt-1 text-slate-500">Published {v.published_at?.slice(0, 10)} by {v.published_by}: {v.publish_reason}</p>}

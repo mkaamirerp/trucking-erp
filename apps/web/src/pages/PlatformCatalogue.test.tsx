@@ -12,13 +12,14 @@ vi.mock("../lib/platformAdminFetch", () => ({
   PlatformAdminUnauthorizedError: class extends Error {},
   platformAdminJson: vi.fn(async (path: string, init?: RequestInit) => {
     calls.push({ path, init });
+    if (path === "/platform/billing/catalogue" && (globalThis as { __published?: unknown }).__published) return (globalThis as { __published?: unknown }).__published;
     if (path === "/platform/billing/catalogue") return { default_trial_days: 14, current_version_id: null, packages: ["BASIC", "PRO", "ENTERPRISE"], versions: [] };
     return {};
   }),
 }));
 vi.mock("../components/PlatformShellLayout", () => ({ signalPlatformAdminUnauthorized: vi.fn() }));
 
-afterEach(() => { calls.length = 0; document.body.innerHTML = ""; });
+afterEach(() => { delete (globalThis as { __published?: unknown }).__published; calls.length = 0; document.body.innerHTML = ""; });
 
 function setValue(el: HTMLInputElement, v: string) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -61,4 +62,24 @@ it("with nothing published the owner sees the default trial and can draft the fi
   expect(body.lines[1].monthly_cents).toBe(29950);
   expect(body.lines[2].monthly_cents).toBeNull();
   act(() => root.unmount());
+});
+
+
+it("published list reads cleanly: thousands separator, singular seat, and quote-only plans say custom (not 0 trucks, 0 seats)", async () => {
+  const line = (package_code: string, monthly_cents: number | null, annual_cents: number | null, included_units: number, included_seats: number) =>
+    ({ package_code, offered: true, monthly_cents, annual_cents, included_units, included_seats, extra_unit_cents: null, extra_seat_cents: null });
+  (globalThis as { __published?: unknown }).__published = {
+    default_trial_days: 14, current_version_id: 1, packages: ["BASIC", "PRO", "ENTERPRISE"],
+    versions: [{ id: 1, version_no: 1, status: "PUBLISHED", currency: "CAD", trial_days: 14, note: null, created_by: "a", created_at: "2026-12-15", published_by: "a",
+      published_at: "2026-12-15", publish_reason: "x", retired_at: null,
+      lines: [line("BASIC", 4900, 59900, 2, 1), line("PRO", 9900, 120000, 5, 5), line("ENTERPRISE", null, null, 0, 0)] }],
+  };
+  const { default: Page } = await import("./PlatformCataloguePage");
+  const host = document.createElement("div"); document.body.appendChild(host);
+  await act(async () => { createRoot(host).render(<MemoryRouter><Page /></MemoryRouter>); });
+  const t = host.textContent ?? "";
+  expect(t).toContain("$1,200.00/yr"); expect(t).not.toContain("$1200.00");
+  expect(t).toContain("2 trucks, 1 seat"); expect(t).not.toContain("1 seats");
+  expect(t).toContain("5 trucks, 5 seats");
+  expect(t).toContain("custom"); expect(t).not.toContain("0 trucks, 0 seats");
 });
