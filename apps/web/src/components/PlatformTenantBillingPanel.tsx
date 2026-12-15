@@ -10,7 +10,8 @@ const STATE: Record<string, string> = {
 
 function inAYear(): string { const d = new Date(); d.setFullYear(d.getFullYear() + 1); d.setDate(d.getDate() - 1); return d.toISOString().slice(0, 10); }
 
-export default function PlatformTenantBillingPanel({ tenantId }: { tenantId: number }) {
+export default function PlatformTenantBillingPanel(
+  { tenantId, onLoaded }: { tenantId: number; onLoaded?: (b: TenantBilling) => void }) {
   const [b, setB] = useState<TenantBilling | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -19,12 +20,15 @@ export default function PlatformTenantBillingPanel({ tenantId }: { tenantId: num
   const [revokeReason, setRevokeReason] = useState("");
 
   const load = useCallback(async () => {
-    try { setB(await platformAdminJson<TenantBilling>(`/platform/billing/tenants/${tenantId}`)); }
+    try {
+      const d = await platformAdminJson<TenantBilling>(`/platform/billing/tenants/${tenantId}`);
+      setB(d); onLoaded?.(d);
+    }
     catch (e) {
       if (e instanceof PlatformAdminUnauthorizedError) { signalPlatformAdminUnauthorized(); return; }
       setMsg(e instanceof Error ? e.message : "Failed to load billing");
     }
-  }, [tenantId]);
+  }, [tenantId, onLoaded]);
   useEffect(() => { void load(); }, [load]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {

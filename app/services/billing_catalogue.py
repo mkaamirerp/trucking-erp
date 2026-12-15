@@ -152,6 +152,23 @@ async def active_grant(db: AsyncSession, tenant_id: int, now: datetime | None = 
     )
 
 
+async def active_grants_by_tenant(db: AsyncSession, tenant_ids, now: datetime | None = None) -> dict[int, SubscriptionGrant]:
+    """One query for many companies. The pick per company is the same as active_grant() above: newest start, then highest id.
+    If either ordering changes, both must change together (tests/test_subscription_groundwork.py checks they agree)."""
+    now = now or datetime.now(timezone.utc)
+    ids = [int(t) for t in tenant_ids]
+    if not ids:
+        return {}
+    rows = (await db.execute(
+        select(SubscriptionGrant)
+        .where(SubscriptionGrant.tenant_id.in_(ids), SubscriptionGrant.revoked_at.is_(None), SubscriptionGrant.starts_at <= now)
+        .order_by(SubscriptionGrant.tenant_id, SubscriptionGrant.starts_at.desc(), SubscriptionGrant.id.desc()))).scalars().all()
+    out: dict[int, SubscriptionGrant] = {}
+    for g in rows:
+        out.setdefault(g.tenant_id, g)   # same pick as active_grant()
+    return out
+
+
 async def create_grant(db: AsyncSession, tenant_id: int, *, kind: str, reason: str, review_by: date, actor: str) -> SubscriptionGrant:
     if kind not in GRANT_KINDS:
         raise _bad("Unknown grant kind")

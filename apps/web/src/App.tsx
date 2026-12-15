@@ -475,7 +475,8 @@ function App() {
         <Route path="tenants/:id" element={<PlatformTenantDetailPage />} />
         <Route path="billing" element={<PlatformBillingPage />} />
         <Route path="billing/accounts/:tenantId" element={<PlatformBillingAccountPage />} />
-        <Route path="billing/catalogue" element={<PlatformCataloguePage />} />
+        <Route path="prices" element={<PlatformCataloguePage />} />
+        <Route path="billing/catalogue" element={<Navigate to="/platform/prices" replace />} />
         <Route path="global-booking-brokers" element={<PlatformGlobalBookingBrokersPage />} />
         <Route path="login-failures" element={<PlatformLoginFailuresPage />} />
         <Route path="testing/unlock-login" element={<PlatformUnlockLoginPage />} />

@@ -75,7 +75,7 @@ export function loadWorkspaceRemountKey(pathname: string): string {
 export const PLATFORM = {
   HOME: "/platform",
   TENANTS: "/platform/tenants",
-  CATALOGUE: "/platform/billing/catalogue",
+  CATALOGUE: "/platform/prices",
   BILLING: "/platform/billing",
   BILLING_ACCOUNT: (id: number | string) => `/platform/billing/accounts/${id}`,
   TENANT_DETAIL: (id: number | string) => `/platform/tenants/${id}`,

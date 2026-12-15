@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import os
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -149,3 +149,62 @@ async def test_a_failed_creation_leaves_no_subscription_and_no_trial():
         assert v.status_code >= 400
     async with AsyncSessionLocal() as db:
         assert await db.scalar(select(PlatformTenant).where(PlatformTenant.slug == slug)) is None   # rolled back: no trial consumed
+
+
+# ---- Billing → Overview: one set of queries for many companies must equal the one-company functions ------------------------------------
+@pytest.mark.asyncio
+@pytest.mark.skipif(not ISOLATED, reason="throwaway database only")
+async def test_views_for_tenants_equals_view_for_tenant_for_every_company():
+    """views_for_tenants() is the batch twin of view_for_tenant(). Their orderings (newest created_at, then highest id; newest grant
+    start, then highest id) must stay identical: if either changes, both must change together."""
+    from sqlalchemy import delete
+    from app.core.database import AsyncSessionLocal
+    from app.models.platform import PlatformSubscription, PlatformTenant, SubscriptionGrant
+    from app.services.subscription_state import view_for_tenant, views_for_tenants
+
+    sfx = uuid.uuid4().hex[:6]
+    now = datetime.now(timezone.utc)
+    made: list[int] = []
+    async with AsyncSessionLocal() as db:
+        for i in range(4):
+            t = PlatformTenant(name=f"Equality Freight {i} {sfx}", slug=f"eq{i}{sfx}", status="ACTIVE")
+            db.add(t)
+            await db.flush()
+            made.append(t.id)
+        a, b, c, d = made
+        # a: no subscription, no grant
+        # b: two subscriptions with the SAME created_at (tie broken by id) and one OLDER row inserted later (higher id)
+        for status_, created in (("TRIAL_ACTIVE", now), ("CANCELLED", now), ("ACTIVE", now - timedelta(days=30))):
+            db.add(PlatformSubscription(tenant_id=b, plan="TRIAL", status=status_, created_at=created, updated_at=created,
+                                        trial_ends_at=now + timedelta(days=9), package_code="PRO"))
+        # c: a trial plus several grants: revoked (newer), future-dated, and two active ones with different starts
+        db.add(PlatformSubscription(tenant_id=c, plan="TRIAL", status="TRIAL_ACTIVE", created_at=now, updated_at=now,
+                                    trial_ends_at=now - timedelta(days=2), package_code="BASIC"))
+        await db.flush()
+        for start, revoked in ((now - timedelta(days=5), None), (now - timedelta(days=2), None), (now - timedelta(days=1), now),
+                               (now + timedelta(days=3), None)):
+            db.add(SubscriptionGrant(tenant_id=c, kind="INTERNAL_NON_BILLABLE", reason="equality test grant", starts_at=start,
+                                     review_by=date.today() + timedelta(days=100), granted_by="test", created_at=now, revoked_at=revoked))
+        # d: a grant but no subscription row
+        db.add(SubscriptionGrant(tenant_id=d, kind="INTERNAL_NON_BILLABLE", reason="equality test grant", starts_at=now - timedelta(days=1),
+                                 review_by=date.today() + timedelta(days=50), granted_by="test", created_at=now))
+        await db.commit()
+    try:
+        async with AsyncSessionLocal() as db:
+            all_ids = [t for (t,) in (await db.execute(select(PlatformTenant.id))).all()]
+            batch = await views_for_tenants(db, all_ids)
+            assert set(batch) == set(all_ids) and set(made) <= set(all_ids)
+            for tid in all_ids:
+                assert batch[tid] == await view_for_tenant(db, tid), tid
+            assert await views_for_tenants(db, []) == {}
+            assert batch[a]["exists"] is False and batch[a]["billing_state"] == "none"
+            assert batch[b]["status"] in ("TRIAL_ACTIVE", "CANCELLED")      # newest created_at wins, never the older ACTIVE row
+            assert batch[b]["status"] != "ACTIVE"
+            assert batch[c]["billing_state"] == "internal" and batch[c]["trial_expired"] is True
+            assert batch[d]["billing_state"] == "internal" and batch[d]["exists"] is False
+    finally:
+        async with AsyncSessionLocal() as db:
+            await db.execute(delete(SubscriptionGrant).where(SubscriptionGrant.tenant_id.in_(made)))
+            await db.execute(delete(PlatformSubscription).where(PlatformSubscription.tenant_id.in_(made)))
+            await db.execute(delete(PlatformTenant).where(PlatformTenant.id.in_(made)))
+            await db.commit()

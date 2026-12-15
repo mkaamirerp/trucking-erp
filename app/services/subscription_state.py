@@ -99,3 +99,21 @@ def view_dict(sub: PlatformSubscription | None, now: datetime | None = None, gra
 async def view_for_tenant(db: AsyncSession, tenant_id: int) -> dict:
     from app.services.billing_catalogue import active_grant
     return view_dict(await current_subscription(db, tenant_id), grant=await active_grant(db, tenant_id))
+
+
+async def views_for_tenants(db: AsyncSession, tenant_ids) -> dict[int, dict]:
+    """Same result as view_for_tenant() for each company, in two queries instead of two per company (Billing → Overview).
+    The ordering must stay identical to current_subscription_query(): created_at desc, then id desc. If either changes, both must."""
+    from app.services.billing_catalogue import active_grants_by_tenant
+    ids = [int(t) for t in tenant_ids]
+    if not ids:
+        return {}
+    subs = (await db.execute(
+        select(PlatformSubscription)
+        .where(PlatformSubscription.tenant_id.in_(ids))
+        .order_by(PlatformSubscription.tenant_id, PlatformSubscription.created_at.desc(), PlatformSubscription.id.desc()))).scalars().all()
+    current: dict[int, PlatformSubscription] = {}
+    for sub in subs:
+        current.setdefault(sub.tenant_id, sub)   # same pick as current_subscription_query()
+    grants = await active_grants_by_tenant(db, ids)
+    return {t: view_dict(current.get(t), grant=grants.get(t)) for t in ids}

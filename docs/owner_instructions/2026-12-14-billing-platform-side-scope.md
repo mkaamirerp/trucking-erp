@@ -103,3 +103,80 @@ TASK: Platform billing account numbers + Billing menu (owner decisions 2026-12-1
 
 9. Final report: one short report only — what changed, how you verified it on Demo, what is
    not done, decisions needed.
+
+## 2026-12-15 · task: three small fixes to the billing screens (saved verbatim)
+
+TASK: three small fixes to the Platform billing screens (follow-up to commit f91ed53)
+
+Read first: git pull origin main. Change only what is listed below.
+
+1. Account page loads the same data twice
+   apps/web/src/components/PlatformTenantBillingPanel.tsx
+   - Change the signature to:
+       export default function PlatformTenantBillingPanel(
+         { tenantId, onLoaded }: { tenantId: number; onLoaded?: (b: TenantBilling) => void }) {
+   - In load(), replace the setB(...) line with:
+       const d = await platformAdminJson<TenantBilling>(`/platform/billing/tenants/${tenantId}`);
+       setB(d); onLoaded?.(d);
+     and add onLoaded to the useCallback dependency list.
+   apps/web/src/pages/PlatformBillingAccountPage.tsx
+   - Delete its own useEffect fetch and the error state.
+   - Render <PlatformTenantBillingPanel tenantId={tenantId} onLoaded={setHead} />
+     (setHead is the useState setter, which is stable, so there is no reload loop).
+   - The header still fills from head; the panel shows its own errors.
+
+2. Billing Overview does two database lookups per company
+   app/services/billing_catalogue.py, add:
+       async def active_grants_by_tenant(db, tenant_ids, now=None) -> dict[int, SubscriptionGrant]:
+           now = now or datetime.now(timezone.utc)
+           rows = (await db.execute(
+               select(SubscriptionGrant)
+               .where(SubscriptionGrant.tenant_id.in_([int(t) for t in tenant_ids]),
+                      SubscriptionGrant.revoked_at.is_(None), SubscriptionGrant.starts_at <= now)
+               .order_by(SubscriptionGrant.tenant_id, SubscriptionGrant.starts_at.desc(),
+                         SubscriptionGrant.id.desc()))).scalars().all()
+           out = {}
+           for g in rows:
+               out.setdefault(g.tenant_id, g)   # same pick as active_grant()
+           return out
+   app/services/subscription_state.py, add:
+       async def views_for_tenants(db, tenant_ids) -> dict[int, dict]:
+           from app.services.billing_catalogue import active_grants_by_tenant
+           subs = (await db.execute(
+               select(PlatformSubscription)
+               .where(PlatformSubscription.tenant_id.in_([int(t) for t in tenant_ids]))
+               .order_by(PlatformSubscription.tenant_id, PlatformSubscription.created_at.desc(),
+                         PlatformSubscription.id.desc()))).scalars().all()
+           current = {}
+           for s in subs:
+               current.setdefault(s.tenant_id, s)   # same pick as current_subscription_query()
+           grants = await active_grants_by_tenant(db, tenant_ids)
+           return {t: view_dict(current.get(t), grant=grants.get(t)) for t in tenant_ids}
+   app/routers/platform_billing.py, in list_accounts:
+       views = await views_for_tenants(db, [t.id for t in tenants])
+       return [{"tenant_id": t.id, "account_no": account_number(t.id), "name": t.name,
+                "slug": t.slug, "subscription": views[t.id]} for t in tenants]
+   Add a test: for every company, views_for_tenants() returns exactly what view_for_tenant()
+   returns. The ordering must stay identical to the single-company functions; if either
+   order ever changes, both must change together.
+
+3. Prices and trial address sits under /billing/
+   - apps/web/src/routes.ts: CATALOGUE: "/platform/prices"
+   - apps/web/src/App.tsx: replace the "billing/catalogue" route with
+       <Route path="prices" element={<PlatformCataloguePage />} />
+       <Route path="billing/catalogue" element={<Navigate to="/platform/prices" replace />} />
+   - apps/web/src/components/PlatformShellLayout.tsx: in the Billing NavLink remove
+     `&& !pathname.startsWith(PLATFORM.CATALOGUE)` (no longer needed).
+   - grep apps/web/src for "billing/catalogue" and update any test or link that uses it.
+
+4. Verify
+   - Frontend and backend tests pass, including the new equality test.
+   - On Demo: /platform/prices opens Prices and trial with the Prices menu item highlighted;
+     the old /platform/billing/catalogue redirects there; the Billing menu item is highlighted
+     only on Billing pages; the account page loads once (one request to
+     /platform/billing/tenants/1 in the API log when the page opens).
+
+5. You are authorized to run git commit and git push. Commit and push to main and report the
+   commit hash. Update the INDEX row in the same commit. No new .md files.
+
+6. One short final report: what changed, how verified, anything not done.

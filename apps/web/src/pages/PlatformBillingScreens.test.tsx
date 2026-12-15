@@ -15,11 +15,13 @@ const demo = { tenant_id: 1, account_no: "T00001", name: "Demo Freight Ltd", slu
 const acme = { tenant_id: 12, account_no: "T00012", name: "Northline Freight", slug: "northline", subscription: sub("trial") };
 const tenantRow = { id: 1, name: "Demo Freight Ltd", slug: "demo", status: "ACTIVE", account_no: "T00001", db_status: "READY", owner_email: "o@x.ca", created_at: "2026-11-21T00:00:00Z" };
 
+const jsonCalls: string[] = [];
 vi.mock("../lib/platformAdminFetch", () => ({
   PlatformAdminUnauthorizedError: class extends Error {},
   hasPlatformAdminCredentials: () => true,
   platformAdminFetch: vi.fn(async () => new Response("{}")),
   platformAdminJson: vi.fn(async (path: string) => {
+    jsonCalls.push(path);
     if (path === "/platform/tenants") return [tenantRow, { ...tenantRow, id: 12, slug: "northline", name: "Northline Freight", account_no: "T00012" }];
     if (path === "/platform/tenants/1") return tenantRow;
     if (path === "/platform/billing/accounts") return [demo, acme];
@@ -31,7 +33,7 @@ vi.mock("../components/PlatformShellLayout", () => ({ signalPlatformAdminUnautho
 vi.mock("../components/PlatformUnlockLoginForm", () => ({ default: () => <div data-testid="unlock-form" /> }));
 
 let root: Root | null = null;
-afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; });
+afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ""; jsonCalls.length = 0; });
 
 async function mount(path: string, el: React.ReactNode, route: string) {
   const host = document.createElement("div"); document.body.appendChild(host);
@@ -90,4 +92,6 @@ it("billing account page has the header, the link to the technical page and the 
   const tech = [...host.querySelectorAll("a")].find((a) => a.textContent === "Tenant 1 technical page")!;
   expect(tech.getAttribute("href")).toBe("/platform/tenants/1");
   expect(host.querySelector("[data-testid=tenant-billing]")).not.toBeNull();          // the panel lives here now
+  // the page and the panel share ONE load: a single request for this company, not two
+  expect(jsonCalls.filter((p) => p === "/platform/billing/tenants/1")).toHaveLength(1);
 });

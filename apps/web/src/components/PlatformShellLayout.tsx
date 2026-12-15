@@ -102,7 +102,7 @@ export default function PlatformShellLayout() {
             <NavLink
               to={PLATFORM.BILLING}
               className={({ isActive }) =>
-                `rounded px-2.5 py-1.5 ${isActive && !pathname.startsWith(PLATFORM.CATALOGUE) ? "bg-slate-800 text-white" : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"}`
+                `rounded px-2.5 py-1.5 ${isActive ? "bg-slate-800 text-white" : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"}`
               }
             >
               Billing

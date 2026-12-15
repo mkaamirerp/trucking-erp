@@ -16,7 +16,7 @@ from app.models.platform_admin import PlatformAdmin
 from app.services import billing_catalogue as bc
 from app.services.account_number import account_number
 from app.services.platform_admin_session import COOKIE_NAME, admin_session_from_token, require_fresh_signin, require_password_changed
-from app.services.subscription_state import TRIAL_DAYS, view_for_tenant
+from app.services.subscription_state import TRIAL_DAYS, view_for_tenant, views_for_tenants
 
 router = APIRouter(prefix="/api/v1/platform/billing", tags=["platform-billing"])
 public_router = APIRouter(prefix="/api/v1/public", tags=["public-catalogue"])
@@ -133,11 +133,9 @@ async def tenant_billing(tenant_id: int, db: AsyncSession = Depends(get_db), _: 
 async def list_accounts(db: AsyncSession = Depends(get_db), _: PlatformAdmin = Depends(platform_admin)):
     """Billing → Overview: every company with its account number and current subscription view. Read-only."""
     tenants = (await db.execute(select(PlatformTenant).order_by(PlatformTenant.id))).scalars().all()
-    return [
-        {"tenant_id": t.id, "account_no": account_number(t.id), "name": t.name, "slug": t.slug,
-         "subscription": await view_for_tenant(db, t.id)}
-        for t in tenants
-    ]
+    views = await views_for_tenants(db, [t.id for t in tenants])
+    return [{"tenant_id": t.id, "account_no": account_number(t.id), "name": t.name, "slug": t.slug,
+             "subscription": views[t.id]} for t in tenants]
 
 
 @router.post("/tenants/{tenant_id}/grants", status_code=201)
