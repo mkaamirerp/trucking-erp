@@ -42,6 +42,17 @@ The stored-policy RBAC built without Casbin (`app/authz/access_policies/`, the o
 **Rollout and scope:** this is the **approved target architecture**, not a statement that all routes already use Casbin. Enumerate and reconcile the complete registered-route manifest; keep two separately tracked checklists and the independent [issue register](CASBIN_ISSUE_REGISTER.md). Preserve existing protections during controlled migration, compare decisions in shadow mode, and require owner-approved activation and negative tests before removing legacy gates. **Payroll remains deferred from the present investigation**, but future Payroll permissions follow the same rule.
 
 
+### F16 commercial restrictions and the Casbin switch
+
+The owner authorized this bounded authorization change on 2026-12-14 with “ok do this part of the casbin”.
+
+**Prepared HTTP safeguard.** `route_capability_gate` checks the trusted server `access_mode == "read_only"` before the global Casbin switch. Unknown actions, operational writes, operational GET actions and unclassified routes are denied. Administrator roles cannot bypass this restriction. The initial exact route list is in [workspace_restrictions.py](../../app/authz/workspace_restrictions.py). Approved historical reads must still pass the existing centralized permission evaluator even when global rollout is off. Existing handler checks, tenant scoping and object/field restrictions continue to run. Session and recovery exceptions are exact method/path pairs with their existing authentication controls. Workspace creation and public operational routes receive no blanket exemption.
+
+**Activation remains open.** The current workspace classifier does not emit `read_only`. This change supplies the HTTP enforcement consumer for the future authoritative billing decision. It does not convert existing suspended, closed or setup companies to an archive, change the global switch, or implement subscription expiry. Before activating commercial read-only access, billing must supply a fresh trusted decision, middleware and authentication must support that mode, historical entitlements and the full archive route inventory must be reconciled, and background jobs, OAuth returns and transaction-time exceptional writes must enforce the same decision. The final-payroll and custody exceptions remain governed by their owning domains. F16 is therefore **PARTIAL**, with the HTTP foundation prepared and end-to-end activation pending.
+
+**Scope and verification.** The application changes are limited to `app/authz/route_gate.py` and the new restriction module. Tests live in `tests/test_workspace_restrictions.py`. No tables, configuration, billing state, business handlers or email code change. Baseline was repository `26c353f7`. The initial new guard tests reproduced failures against its unchanged gate. The final 20 tests passed in an isolated Python environment with real FastAPI requests and the repository route catalog. Database setup, authentication and permission evaluation were replaced with test doubles. The available FastAPI was 0.141.1, versus the repository pin 0.136.1. These results do not verify the real Casbin policies, database behavior, full application route attachment, live subscription transitions or deployment. Run the repository authorization suite and integration matrix in its pinned environment before release. Reverting the two application files restores the earlier HTTP behavior.
+
+
 ---
 
 ## 2. Words

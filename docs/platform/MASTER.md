@@ -267,6 +267,8 @@ Proposed minimum behavior pending architecture review. A service failure must ne
 
 For the first release, document how a dispatcher obtains essential load instructions before departure and reaches support during an outage. Review a short-lived signed access decision only if needed. Bind it to the company, actor, permissions, revision and earliest expiry. It cannot override a hold or work past its allowed boundary. Without a trusted check, deny sensitive operations. Do not assume a tenant cache solves Platform dependency in [middleware](../../app/middleware/tenant_context.py) or [database routing](../../app/deps/tenant_db.py). Verify current routing, authorization and ledger state before resuming. Never replay a charge merely because service restarted.
 
+F16 HTTP enforcement preparation and its activation dependencies are tracked in [RBAC MASTER](../rbac/MASTER.md#f16-commercial-restrictions-and-the-casbin-switch). The owner authorized that bounded safeguard separately. The broader billing build and deployment remain pending.
+
 ##### What read-only means
 
 Commercial suspension and voluntary cancellation preserve access to existing records. A separate security hold may limit access further. The table describes the maximum available actions. Apply the user's current tenant, role, object and field permissions every time. An expired module or reduced seat count cannot erase the owner's authorized history. A former employee never regains access. Archive reads include documents and historical statements even when the original module is no longer sold.

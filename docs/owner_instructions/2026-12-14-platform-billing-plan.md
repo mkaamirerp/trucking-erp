@@ -25,3 +25,10 @@ Verbatim owner messages in order. See [Platform section C](../platform/MASTER.md
 > ok lets incorporate change company name and merger in todo otherwise we will carry it away create a foundation for small 5-10 trucks then we can ad things lets do a final version then do second phase to make sure all aligned with this chat decision then we ask claude to read it and gives us a plan or bugs or legacy issue dependencies and more then we execute
 
 [Small fleet foundation](../platform/MASTER.md#small-fleet-foundation) · [Deferred company changes](../../TODO.md#deferred-company-changes) · [Independent review brief](../platform/MASTER.md#independent-review-before-execution). Execution awaits review and the owner's decision.
+
+
+## Bounded F16 authorization · 2026-12-14
+
+> ok do this part of the casbin
+
+The approved scope is the independent HTTP restriction safeguard described in [RBAC MASTER](../rbac/MASTER.md#f16-commercial-restrictions-and-the-casbin-switch). Broader billing implementation, global Casbin activation and live subscription changes remain outside this slice. The owner also supplied the email worker health-probe diagnosis during this work. Email code was reviewed without changes.

@@ -1,8 +1,9 @@
 """One fail-CLOSED Casbin gate on every API route (rows 19 and 20).
 
 ``attach_route_gate(app)`` adds ``route_capability_gate`` to EVERY ``APIRoute``. Switch off (``casbin_enforcement``
-false): the gate does nothing and the existing per-route checks (``is_tenant_admin``, ``require_fuel_capability`` ...)
-decide, exactly as before. Switch on, a request passes only if its exact (METHOD, path) is
+false): unrestricted requests retain the existing per-route checks (``is_tenant_admin``, ``require_fuel_capability`` ...)
+exactly as before. A trusted read_only workspace is always restricted first and its
+permitted historical reads still require authorization. Switch on, a request passes only if its exact (METHOD, path) is
 
 * in ``PUBLIC_ROUTES`` (explicit, documented in ``app/authz/routes.py``), or
 * in ``SELF_SERVICE_ROUTES`` (signed in + tenant resolved, no capability), or
@@ -22,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.authz.enforce import _closed, authorize_capability
 from app.authz.routes import PUBLIC_ROUTES, ROUTE_BINDINGS, SELF_SERVICE_ROUTES
+from app.authz.workspace_restrictions import enforce_workspace_restriction
 from app.core.config import settings
 from app.core.database import get_db
 from app.deps.auth import get_current_user
@@ -30,7 +32,8 @@ GATE_NAME = "route_capability_gate"
 
 
 async def route_capability_gate(request: Request, db: AsyncSession = Depends(get_db)) -> None:
-    if not settings.casbin_enforcement:
+    read_only = enforce_workspace_restriction(request)
+    if not settings.casbin_enforcement and not read_only:
         return
     route = request.scope.get("route")
     path = getattr(route, "path", None)
@@ -47,7 +50,9 @@ async def route_capability_gate(request: Request, db: AsyncSession = Depends(get
         _closed("AUTHZ_FORBIDDEN", "tenant_unresolved")
 
     if key in SELF_SERVICE_ROUTES:
-        await get_current_user(request, db)
+        user = await get_current_user(request, db)
+        if read_only and int(user.tenant_id) != int(tenant_id):
+            _closed("AUTHZ_FORBIDDEN", "cross_tenant")
         return
 
     binding = ROUTE_BINDINGS.get(key)
