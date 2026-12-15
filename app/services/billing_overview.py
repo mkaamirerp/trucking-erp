@@ -140,7 +140,7 @@ async def build(db: AsyncSession, now: datetime | None = None) -> dict:
             d = owed(i)
             late = (today - i.due_on).days
             if d and late > 0:
-                add(1 if c["state"] == "payment_overdue" else 2, "overdue", c, f"{i.invoice_no}: {mb_money(d)} was due {i.due_on.isoformat()} ({late} day{'s' if late != 1 else ''} late)",
+                add(1 if c["state"] == "payment_overdue" else 2, "overdue", c, f"{i.invoice_no}: {mb_money(d)} was due {fd(i.due_on)} ({late} day{'s' if late != 1 else ''} late)",
                     "Record payment", f"/platform/billing/payments/new?tenant={t_id}")
     for c in companies:
         if c["state"] == "payment_overdue":
@@ -150,16 +150,16 @@ async def build(db: AsyncSession, now: datetime | None = None) -> dict:
     for r in trials:
         left = (date.fromisoformat(r["ends"]) - today).days
         if left < 0:
-            add(2, "trial_grace", by_id[r["tenant_id"]], f"Trial ended {r['ends']}; full access stops {r['grace_ends']}", "Open account", f"/platform/billing/accounts/{r['tenant_id']}")
+            add(2, "trial_grace", by_id[r["tenant_id"]], f"Trial ended {fd(r['ends'])}; full access stops {fd(r['grace_ends'])}", "Open account", f"/platform/billing/accounts/{r['tenant_id']}")
         elif left <= 7:
-            add(3, "trial_ending", by_id[r["tenant_id"]], f"Trial ends {r['ends']} ({left} day{'s' if left != 1 else ''}){'' if r['has_terms'] else '; no price set yet'}", "Open account", f"/platform/billing/accounts/{r['tenant_id']}")
+            add(3, "trial_ending", by_id[r["tenant_id"]], f"Trial ends {fd(r['ends'])} ({left} day{'s' if left != 1 else ''}){'' if r['has_terms'] else '; no price set yet'}", "Open account", f"/platform/billing/accounts/{r['tenant_id']}")
     for c in companies:
         if c["state"] in ("paid", "past_due") and c["tenant_id"] in terms and not open_by_t.get(c["tenant_id"]) and c["credit_cents"] > 0:
             add(3, "credit", c, f"{mb_money(c['credit_cents'])} credit on the account (will pay the next invoice)", "Open account", f"/platform/billing/accounts/{c['tenant_id']}")
     for r in renewals:
         lead = today >= r["date"] - timedelta(days=settings.invoice_lead_days)
         if lead and not r["cancelling"] and not settings.auto_invoice:
-            add(3, "invoice_due", by_id[r["tenant_id"]], f"Next invoice ({mb_money(r['cents'])}) is due to be issued for the period starting {r['date'].isoformat()}", "Open account", f"/platform/billing/accounts/{r['tenant_id']}")
+            add(3, "invoice_due", by_id[r["tenant_id"]], f"Next invoice ({mb_money(r['cents'])}) is due to be issued for the period starting {fd(r['date'])}", "Open account", f"/platform/billing/accounts/{r['tenant_id']}")
     failed = (await db.execute(select(BillingNotice).where(BillingNotice.status == "FAILED", BillingNotice.created_at > now - timedelta(days=14))
                                .order_by(BillingNotice.id.desc()))).scalars().all()
     for n in failed:
@@ -177,6 +177,13 @@ async def build(db: AsyncSession, now: datetime | None = None) -> dict:
                      "open_invoices": open_count, "trials": counts.get("trial", 0) + counts.get("trial_expired", 0)},
             "aging": list(buckets.values()), "trials": trials, "renewals": renewals, "companies": companies, "counts": counts, "queue": q,
             "settings": mb.settings_out(settings)}
+
+
+def fd(d) -> str:
+    """Date for a sentence: Dec 5, 2026. Accepts a date or an ISO string."""
+    if isinstance(d, str):
+        d = date.fromisoformat(d[:10])
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
 
 
 def mb_money(cents: int) -> str:

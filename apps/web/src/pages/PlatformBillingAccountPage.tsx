@@ -163,7 +163,7 @@ export default function PlatformBillingAccountPage() {
       <div className="mt-4 flex flex-wrap gap-2" data-testid="actions">
         <Link className={primaryBtn} to={PLATFORM.BILLING_RECORD_PAYMENT_FOR(a.tenant_id)}>Record payment</Link>
         <button type="button" className={ghostBtn} disabled={busy || !lastInv} title={lastInv ? "" : "No invoice yet"} onClick={() => lastInv && sendInvoice(oldestOpen ?? lastInv)}>Resend invoice</button>
-        <button type="button" className={ghostBtn} disabled={busy} onClick={() => toggle("credit")}>Credit note or adjustment</button>
+        <button type="button" className={ghostBtn} disabled={busy || openInv.length === 0} title={openInv.length ? "" : "No open invoice to credit"} onClick={() => toggle("credit")}>Credit note or adjustment</button>
         <button type="button" className={ghostBtn} onClick={() => toggle("terms")}>{t ? "Change price, package or discount" : "Set price and package"}</button>
         {onTrial ? <button type="button" className={ghostBtn} disabled={!t} title={t ? "" : "Set the price first"} onClick={() => toggle("activate")}>Activate subscription</button> : null}
         {onTrial || s.billing_state === "trial_ended" || s.billing_state === "trial_expired" ? <button type="button" className={ghostBtn} onClick={() => toggle("extend")}>Extend trial</button> : <button type="button" className={ghostBtn} disabled title="Only a company on a trial">Extend trial</button>}

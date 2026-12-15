@@ -177,3 +177,18 @@ async def test_overview_numbers_and_queue(client):
     assert j["kpis"]["open_balance_cents"] >= 13899 and {b["key"] for b in j["aging"]} == {"current", "1-30", "31-60", "61-90", "91+"}
     assert any(q["kind"] == "seller" for q in j["queue"])        # no seller details in a fresh database
     assert (await client.get(f"{BASE}/overview")).status_code == 401
+
+
+@needs_db
+@pytest.mark.asyncio
+async def test_payment_terms_are_honoured_before_grace_starts(client):
+    """A renewal invoice with 30 days to pay keeps full access to its due date; the company is not 'past due' until then."""
+    tid, tok = await _setup()
+    h = _ck(tok)
+    first = await _activate(client, tid, h)
+    assert (await client.post(f"{BASE}/tenants/{tid}/payments", headers=h, json={"method": "BANK", "amount_cents": first["total_cents"], "received_on": date.today().isoformat(),
+                                                                                "idempotency_key": uuid.uuid4().hex})).status_code == 201
+    inv2 = (await client.post(f"{BASE}/tenants/{tid}/invoices", headers=h, json={"due_days": 40})).json()
+    acc = (await client.get(f"{BASE}/tenants/{tid}/account", headers=h)).json()
+    assert acc["subscription"]["access_through"] == inv2["due_on"] > first["period_end"]
+    assert acc["subscription"]["billing_state"] == "paid"

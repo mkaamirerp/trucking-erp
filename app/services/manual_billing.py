@@ -6,7 +6,7 @@ Rules
     reversed (a linked row). Every action writes a billing audit event with who and why.
   * Terms are append-only; the newest row is the current agreement. An invoice freezes its own lines and amounts.
   * Access: subscription.access_through is the date full access is guaranteed until. Activation sets it to the first invoice's due date;
-    paying an invoice sets it to that invoice's period end. After access_through + GRACE_DAYS an ACTIVE company becomes PAYMENT_OVERDUE
+    paying an invoice sets it to that invoice's period end; an open invoice keeps access to its due date if that is later. After access_through + GRACE_DAYS an ACTIVE company becomes PAYMENT_OVERDUE
     (restricted to the owner and the recovery area). Internal grants are never restricted.
   * A payment is allocated to the oldest open invoices first; anything left is credit on the account (shown, applied by the next payment).
 """
@@ -279,13 +279,12 @@ async def activate(db: AsyncSession, tenant_id: int, *, start: date | None, due_
 
 # ---- access date -------------------------------------------------------------------------------------------------------------------
 async def recompute_access(db: AsyncSession, tenant_id: int) -> date | None:
-    """access_through = end of the latest PAID period; before anything is paid, the earliest open invoice's due date."""
+    """access_through = the later of the end of the latest PAID period and the earliest open invoice's due date (payment terms, then grace)."""
     sub = await _subscription(db, tenant_id)
     paid_end = await db.scalar(select(func.max(Invoice.period_end)).where(Invoice.tenant_id == tenant_id, Invoice.status == "PAID"))
-    if paid_end is not None:
-        through = paid_end
-    else:
-        through = await db.scalar(select(func.min(Invoice.due_on)).where(Invoice.tenant_id == tenant_id, Invoice.status == "ISSUED"))
+    open_due = await db.scalar(select(func.min(Invoice.due_on)).where(Invoice.tenant_id == tenant_id, Invoice.status == "ISSUED"))
+    # Payment terms are honoured: an open invoice keeps full access to its due date, and the grace period counts from there.
+    through = max(paid_end, open_due) if paid_end is not None and open_due is not None else (paid_end if paid_end is not None else open_due)
     if sub.activated_at is not None:
         sub.access_through = through
         sub.updated_at = datetime.now(timezone.utc)
