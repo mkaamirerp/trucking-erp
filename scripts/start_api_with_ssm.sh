@@ -16,13 +16,25 @@ if [[ "${SSM_ENV}" != "prod" ]]; then
   exit 1
 fi
 
+# Load KEY=value lines LITERALLY (no shell parsing). Sourcing the file ran the second word of any value with a space as a command
+# (COMPANY_SMTP_FROM_NAME: "Logistics: command not found", 2026-12-14) and would expand $(...), $VAR and quotes in a secret.
+# Lines that are not KEY=value are ignored, as sourcing ignored them. A later duplicate key wins, as before.
+load_env_literal() {
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      [A-Za-z_]*=*)
+        key=${line%%=*}
+        case "$key" in *[!A-Za-z0-9_]*) continue ;; esac
+        export "$key=${line#*=}"
+        ;;
+    esac
+  done < "$1"
+}
+
 # Run platform DB migrations then start the API (so signup/OTP tables exist).
 run_migrations_and_start() {
   local env_file="$1"
-  set -a
-  # shellcheck source=/dev/null
-  . "$env_file"
-  set +a
+  load_env_literal "$env_file"
   echo "Running platform DB migrations..."
   if ! (cd /app && alembic -c alembic_platform.ini upgrade head); then
     echo "FATAL: Platform DB migration failed. Fix the DB and restart." >&2

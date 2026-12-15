@@ -16,6 +16,20 @@ mkdir -p /run/secrets
 if [ ! -s "$SECRETS_FILE" ]; then echo "FATAL: no secrets from SSM (/truckerp/${SSM_ENV}/platform/, shared/)." >&2; exit 1; fi
 chmod 600 "$SECRETS_FILE"
 /app/scripts/start_api_with_ssm.sh --check-secrets-file "$SECRETS_FILE" || exit 1
-set -a; . "$SECRETS_FILE"; set +a
+# Load KEY=value lines LITERALLY (no shell parsing). Sourcing the file ran the second word of any value with a space as a command
+# (COMPANY_SMTP_FROM_NAME: "Logistics: command not found", 2026-12-14) and would expand $(...), $VAR and quotes in a secret.
+# Lines that are not KEY=value are ignored, as sourcing ignored them. A later duplicate key wins, as before.
+load_env_literal() {
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      [A-Za-z_]*=*)
+        key=${line%%=*}
+        case "$key" in *[!A-Za-z0-9_]*) continue ;; esac
+        export "$key=${line#*=}"
+        ;;
+    esac
+  done < "$1"
+}
+load_env_literal "$SECRETS_FILE"
 export SSM_ENV
 cd /app && exec python3 -m app.workers.email_worker
