@@ -185,6 +185,8 @@ Show a cheaper eligible tier when capacity crosses a price threshold. Never swit
 
 #### C3. Screens and actions
 
+**Reference mockup** · [Platform billing mockup v1](../mockups/Platform_Billing_Mockup_v1.html) shows the Platform screens and flows with sample data (Billing overview, finance queue, catalogue, tenant Billing tab, record payment). Open it in a browser. It shows layout and behaviour only; where it differs from this section, this section wins. Still open: prices under Billing → Catalogue (mockup) or Platform → Prices and trial (built).
+
 **One customer workspace.** Sign in at the usual company address → Settings → Subscription & Billing. Suggested route `/admin/settings/subscription-billing` under the tenant host, with a capability-specific guard independent of broad admin rights. Keep the workspace switcher, company name, help and logout available. Preserve the same authenticated company on return from Stripe. No separate TruckERP portal, Platform credentials or Stripe customer dashboard for this journey.
 
 | Customer action | What the screen must do |

@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TruckERP Platform · Subscription billing mockup v1</title>
+<!--
+  Platform billing mockup v1 (2026-12-15). Open this file in any browser; it works offline.
+  What it is: the approved look and click-through of the Platform billing screens with SAMPLE data
+  (Billing → Overview, Finance queue, Catalogue; Tenants → tenant → Billing tab; Record payment).
+  Rules, money logic and data contracts live in docs/platform/MASTER.md (billing section C). Where this
+  mockup and MASTER disagree, MASTER wins; the mockup only shows screens and flows.
+  Prices, companies, amounts and dates are examples. Refresh the page to reset.
+-->
+<style>
+body{margin:0;background:#020617}
+a{color:#38bdf8}a:hover{color:#7dd3fc}
+.lk{background:none;border:0;padding:0;color:#38bdf8;font:inherit;cursor:pointer;text-align:left}.lk:hover{color:#7dd3fc;text-decoration:underline}
+.nv{background:none;border:0;color:#94a3b8;padding:6px 10px;border-radius:4px;font-size:14px;cursor:pointer;font-family:inherit}.nv:hover{background:rgba(30,41,59,.6);color:#e2e8f0}
+.t{border-collapse:separate;border-spacing:0;overflow:clip;width:100%;font-size:14px;border:1px solid #1e293b;border-radius:8px}
+.t th{background:rgba(15,23,42,.8);color:#94a3b8;font-weight:500;text-align:left;padding:8px 12px;border-bottom:1px solid #1e293b}
+.t td{padding:9px 12px;color:#cbd5e1;border-bottom:1px solid #1e293b;vertical-align:top}
+.t tbody tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.h2{margin:0 0 10px;font-size:13px;font-weight:500;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em}
+.in{width:100%;box-sizing:border-box;border:1px solid #334155;background:#0f172a;color:#f1f5f9;border-radius:4px;padding:8px 10px;font-size:14px;font-family:inherit}
+.lb{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#cbd5e1}
+.card{border:1px solid #1e293b;background:rgba(15,23,42,.5);border-radius:8px;padding:14px 16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #1e293b;font-size:14px}
+.gb{background:none;border:1px solid #475569;border-radius:4px;padding:6px 12px;color:#cbd5e1;font-size:14px;cursor:pointer;font-family:inherit}.gb:hover{background:#1e293b}
+.pb{background:#4f46e5;border:0;border-radius:4px;padding:7px 14px;color:#fff;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit}.pb:hover{background:#4338ca}
+.cell-in{width:72px;box-sizing:border-box;border:1px solid #334155;background:#0f172a;color:#f1f5f9;border-radius:4px;padding:5px 6px;font-size:14px;text-align:right;font-family:inherit}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="text/plain" id="tpl">
+<div style="min-height:100vh;background:#020617;color:#f1f5f9;font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;position:relative">
+<header style="border-bottom:1px solid #1e293b;background:rgba(15,23,42,.8)">
+<div style="max-width:1152px;margin:0 auto;padding:12px 16px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px">
+<span style="color:#fff;font-weight:600">Platform</span>
+<div style="display:flex;align-items:center;gap:12px;font-size:12px"><span style="color:#94a3b8">owner@truckerp.me</span><button type="button" style="background:none;border:1px solid #475569;border-radius:4px;padding:4px 8px;color:#cbd5e1;font-size:12px">Sign out</button></div>
+</div>
+<nav aria-label="Platform navigation" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(30,41,59,.8);display:flex;flex-wrap:wrap;gap:4px">
+<sc-for list="{{topNav}}" as="n" hint-placeholder-count="6"><button type="button" class="nv" onClick="{{n.go}}" style="{{n.style}}">{{n.label}}</button></sc-for>
+</nav>
+</div>
+</header>
+<main style="max-width:1152px;margin:0 auto;padding:24px 16px 64px">
+
+<sc-if value="{{isBilling}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px">
+<div><h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Billing</h1><p style="margin:4px 0 0;font-size:14px;color:#94a3b8">TruckERP subscriptions · all amounts CAD · as of Dec 14, 2026 · sample data</p></div>
+<button type="button" class="pb" onClick="{{goRecordAny}}">Record payment</button>
+</div>
+<nav aria-label="Billing sections" style="margin-top:20px;display:flex;gap:4px;border-bottom:1px solid #1e293b">
+<sc-for list="{{subNav}}" as="n" hint-placeholder-count="3"><button type="button" onClick="{{n.go}}" style="{{n.style}}">{{n.label}}<sc-if value="{{n.hasCount}}" hint-placeholder-val="{{false}}"><span style="margin-left:6px;background:#78350f;color:#fde68a;border-radius:9px;padding:1px 7px;font-size:12px">{{n.count}}</span></sc-if></button></sc-for>
+</nav>
+</sc-if>
+
+<sc-if value="{{isOverview}}" hint-placeholder-val="{{true}}">
+<section aria-label="Key figures" style="margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
+<sc-for list="{{kpis}}" as="k" hint-placeholder-count="5">
+<button type="button" onClick="{{k.go}}" class="card" style="text-align:left;cursor:pointer;font-family:inherit;color:inherit">
+<div style="font-size:12px;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em">{{k.label}}</div>
+<div style="margin-top:6px;font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;{{k.valStyle}}">{{k.value}}</div>
+<div style="margin-top:2px;font-size:13px;color:#94a3b8">{{k.sub}}</div>
+</button>
+</sc-for>
+</section>
+<sc-if value="{{hasAttention}}" hint-placeholder-val="{{true}}">
+<section style="margin-top:16px;border:1px solid rgba(180,83,9,.5);background:rgba(120,53,15,.15);border-radius:8px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between">
+<div style="font-size:14px;color:#fde68a"><strong style="color:#fef3c7">{{attentionTitle}}</strong> {{attentionText}}</div>
+<button type="button" class="lk" onClick="{{goQueue}}" style="color:#fcd34d;font-weight:500">Open finance queue →</button>
+</section>
+</sc-if>
+<div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:24px">
+<section style="flex:1 1 340px;min-width:0">
+<h2 class="h2">Overdue by age</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:34%">Days past due</th><th scope="col" style="width:36%">Companies</th><th scope="col" style="width:30%;text-align:right">Amount</th></tr></thead>
+<tbody><sc-for list="{{aging}}" as="a" hint-placeholder-count="5"><tr><td>{{a.label}}</td><td>{{a.names}}</td><td class="num" style="{{a.style}}">{{a.amount}}</td></tr></sc-for></tbody>
+</table>
+</section>
+<section style="flex:1 1 340px;min-width:0">
+<h2 class="h2">Trials ending</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:38%">Company</th><th scope="col" style="width:32%">Ends</th><th scope="col" style="width:30%">Intended</th></tr></thead>
+<tbody><sc-for list="{{trials}}" as="r" hint-placeholder-count="2"><tr><td><button type="button" class="lk" onClick="{{r.open}}">{{r.name}}</button></td><td>{{r.ends}}</td><td>{{r.intended}}</td></tr></sc-for></tbody>
+</table>
+<h2 class="h2" style="margin-top:20px">Next renewals · 30 days</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:40%">Company</th><th scope="col" style="width:25%">Date</th><th scope="col" style="width:35%;text-align:right">Amount · method</th></tr></thead>
+<tbody><sc-for list="{{renewals}}" as="r" hint-placeholder-count="3"><tr><td><button type="button" class="lk" onClick="{{r.open}}">{{r.name}}</button></td><td>{{r.date}}</td><td class="num">{{r.amt}}</td></tr></sc-for></tbody>
+</table>
+</section>
+</div>
+<section style="margin-top:28px">
+<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px">
+<h2 class="h2" style="margin:0">Companies</h2>
+<div role="group" aria-label="Filter by status" style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{filters}}" as="f" hint-placeholder-count="6"><button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="{{f.style}}">{{f.label}} <span style="opacity:.7">{{f.count}}</span></button></sc-for></div>
+</div>
+<div style="overflow-x:auto">
+<table class="t" style="min-width:860px">
+<thead><tr><th scope="col" style="width:22%">Company</th><th scope="col" style="width:12%">Package</th><th scope="col" style="width:12%">Trucks / seats</th><th scope="col" style="width:18%">Status</th><th scope="col" style="width:14%">Paid through</th><th scope="col" style="width:10%;text-align:right">Balance</th><th scope="col" style="width:12%">Pays by</th></tr></thead>
+<tbody><sc-for list="{{rows}}" as="r" hint-placeholder-count="8"><tr><td><button type="button" class="lk" onClick="{{r.open}}">{{r.name}}</button><div style="font-size:12px;color:#94a3b8">{{r.slug}}</div></td><td>{{r.pkg}}</td><td style="font-variant-numeric:tabular-nums">{{r.cap}}</td><td><span style="{{r.chip}}">{{r.statusLabel}}</span><div style="font-size:12px;color:#94a3b8;margin-top:3px">{{r.sub}}</div></td><td>{{r.through}}</td><td class="num" style="{{r.balStyle}}">{{r.bal}}</td><td>{{r.pays}}</td></tr></sc-for></tbody>
+</table>
+</div>
+</section>
+</sc-if>
+
+<sc-if value="{{isQueue}}" hint-placeholder-val="{{false}}">
+<div role="group" aria-label="Filter queue" style="margin-top:18px;display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{qfilters}}" as="f" hint-placeholder-count="7"><button type="button" onClick="{{f.pick}}" aria-pressed="{{f.pressed}}" style="{{f.style}}">{{f.label}} <span style="opacity:.7">{{f.count}}</span></button></sc-for></div>
+<div style="margin-top:14px;overflow-x:auto">
+<table class="t" style="min-width:900px">
+<thead><tr><th scope="col" style="width:15%">Type</th><th scope="col" style="width:16%">Company</th><th scope="col" style="width:10%;text-align:right">Amount</th><th scope="col" style="width:8%">Since</th><th scope="col" style="width:31%">What happened</th><th scope="col" style="width:20%">Action</th></tr></thead>
+<tbody>
+<sc-for list="{{qrows}}" as="r" hint-placeholder-count="5"><tr>
+<td><span style="{{r.chip}}">{{r.type}}</span><div style="font-size:12px;color:#94a3b8;margin-top:4px">{{r.id}}</div></td>
+<td><button type="button" class="lk" onClick="{{r.open}}">{{r.company}}</button></td>
+<td class="num" style="color:#e2e8f0">{{r.amount}}</td><td style="white-space:nowrap">{{r.since}}</td><td>{{r.what}}</td>
+<td><div style="display:flex;flex-wrap:wrap;gap:6px"><sc-for list="{{r.actions}}" as="a" hint-placeholder-count="2"><button type="button" onClick="{{a.go}}" style="{{a.style}}">{{a.label}}</button></sc-for></div></td>
+</tr></sc-for>
+<sc-if value="{{qEmpty}}" hint-placeholder-val="{{false}}"><tr><td style="color:#94a3b8">Nothing here.</td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td></tr></sc-if>
+</tbody>
+</table>
+</div>
+<div style="margin-top:28px;display:flex;flex-wrap:wrap;gap:24px">
+<section style="flex:1 1 480px;min-width:0">
+<h2 class="h2">Stripe payouts to bank</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:24%">Payout</th><th scope="col" style="width:18%;text-align:right">Gross</th><th scope="col" style="width:16%;text-align:right">Fees</th><th scope="col" style="width:18%;text-align:right">Net</th><th scope="col" style="width:24%">Bank</th></tr></thead>
+<tbody>
+<tr><td>Dec 3 · Maple Ridge</td><td class="num">$168.37</td><td class="num">$5.18</td><td class="num">$163.19</td><td style="color:#6ee7b7">Matched Dec 5</td></tr>
+<tr><td>Dec 6 · Kingsway</td><td class="num">$55.37</td><td class="num">$1.91</td><td class="num">$53.46</td><td style="color:#6ee7b7">Matched Dec 8</td></tr>
+</tbody>
+</table>
+</section>
+<section style="flex:1 1 400px;min-width:0">
+<h2 class="h2">Daily close</h2>
+<div class="card" style="font-size:14px">
+<div class="row"><span style="color:#94a3b8">Last closed</span><span>{{lastClosed}}</span></div>
+<div class="row" style="border-bottom:0"><span style="color:#94a3b8">Dec 14 blockers</span><span style="{{closeStyle}}">{{closeBlock}}</span></div>
+<button type="button" onClick="{{closeDay}}" disabled="{{cantClose}}" style="{{closeBtn}}">{{closeLabel}}</button>
+</div>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isCatalogue}}" hint-placeholder-val="{{false}}">
+<section class="card" style="margin-top:20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px"><strong style="color:#fff;font-size:16px">Catalogue v{{cat.version}}</strong><span style="{{catChip}}">{{catStatus}}</span><span style="color:#94a3b8">CAD · Canada · before tax</span></div>
+<div style="display:flex;gap:8px"><sc-if value="{{cat.published}}" hint-placeholder-val="{{false}}"><button type="button" class="gb" onClick="{{newDraft}}">Start v{{nextVersion}} draft</button></sc-if><sc-if value="{{catDraft}}" hint-placeholder-val="{{true}}"><button type="button" class="pb" onClick="{{openPublish}}">Publish…</button></sc-if></div>
+</section>
+<section style="margin-top:24px">
+<h2 class="h2">Packages</h2>
+<div style="overflow-x:auto">
+<table class="t" style="min-width:900px">
+<thead><tr><th scope="col" style="width:16%">Package</th><th scope="col" style="width:13%;text-align:right">Monthly $</th><th scope="col" style="width:13%;text-align:right">Annual</th><th scope="col" style="width:20%;text-align:right">Included trucks / seats</th><th scope="col" style="width:18%;text-align:right">Extra truck / seat $</th><th scope="col" style="width:20%">Offered</th></tr></thead>
+<tbody>
+<tr><td style="color:#fff;font-weight:600">Free trial<div style="font-size:12px;color:#94a3b8;font-weight:400">FREE_TRIAL</div></td><td class="num">0 · 30 days</td><td class="num" style="color:#94a3b8">—</td><td class="num">10 / 5</td><td class="num" style="color:#94a3b8">none</td><td>Signup, once per company</td></tr>
+<sc-for list="{{catRows}}" as="p" hint-placeholder-count="3"><tr>
+<td style="color:#fff;font-weight:600">{{p.name}}<div style="font-size:12px;color:#94a3b8;font-weight:400">{{p.code}}</div></td>
+<td class="num"><sc-if value="{{p.edit}}" hint-placeholder-val="{{true}}"><input class="cell-in" aria-label="{{p.name}} monthly" value="{{p.base}}" onChange="{{p.setBase}}"/></sc-if><sc-if value="{{p.ro}}" hint-placeholder-val="{{false}}">{{p.baseText}}</sc-if></td>
+<td class="num" style="color:#94a3b8">{{p.annual}} · off</td>
+<td class="num"><sc-if value="{{p.edit}}" hint-placeholder-val="{{true}}"><input class="cell-in" aria-label="{{p.name}} included trucks" value="{{p.it}}" onChange="{{p.setIt}}"/> / <input class="cell-in" aria-label="{{p.name}} included seats" value="{{p.is}}" onChange="{{p.setIs}}"/></sc-if><sc-if value="{{p.ro}}" hint-placeholder-val="{{false}}">{{p.it}} / {{p.is}}</sc-if></td>
+<td class="num"><sc-if value="{{p.edit}}" hint-placeholder-val="{{true}}"><input class="cell-in" aria-label="{{p.name}} extra truck" value="{{p.ut}}" onChange="{{p.setUt}}"/> / <input class="cell-in" aria-label="{{p.name}} extra seat" value="{{p.us}}" onChange="{{p.setUs}}"/></sc-if><sc-if value="{{p.ro}}" hint-placeholder-val="{{false}}">{{p.ut}} / {{p.us}}</sc-if></td>
+<td>{{p.offered}}</td>
+</tr></sc-for>
+</tbody>
+</table>
+</div>
+<p style="margin:8px 0 0;font-size:13px;color:#94a3b8">{{catHint}} Annual (10 × monthly) stays off until its refund and renewal rules are approved.</p>
+</section>
+<div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<section class="card" style="flex:999 1 560px;min-width:0;border-color:#334155">
+<h2 class="h2">Test a quote</h2>
+<div style="display:flex;flex-wrap:wrap;gap:14px">
+<label class="lb" style="flex:0 0 150px">Active trucks<input class="in" type="number" min="1" value="{{qt}}" onChange="{{setQt}}" style="font-size:18px;font-weight:600"/></label>
+<label class="lb" style="flex:0 0 150px">Office seats<input class="in" type="number" min="1" value="{{qs}}" onChange="{{setQs}}" style="font-size:18px;font-weight:600"/></label>
+</div>
+<div style="margin-top:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+<sc-for list="{{quotes}}" as="q" hint-placeholder-count="3"><div style="{{q.box}}">
+<div style="display:flex;justify-content:space-between;gap:8px"><strong style="color:#fff">{{q.name}}</strong><span style="{{q.tagStyle}}">{{q.tag}}</span></div>
+<div style="margin-top:8px;font-size:24px;font-weight:600;color:#fff;font-variant-numeric:tabular-nums">{{q.total}}</div>
+<div style="font-size:13px;color:#94a3b8">per month before tax</div>
+<div style="margin-top:8px;font-size:13px;color:#cbd5e1;white-space:pre-line">{{q.math}}</div>
+<div style="margin-top:6px;font-size:13px;color:#94a3b8">{{q.tax}}</div>
+</div></sc-for>
+</div>
+<p style="margin:12px 0 0;font-size:14px;color:#e2e8f0">{{advice}}</p>
+</section>
+<section style="flex:1 1 300px;min-width:0">
+<h2 class="h2">Room for running costs</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:45%">Package</th><th scope="col" style="width:55%;text-align:right">Max other cost / month</th></tr></thead>
+<tbody><sc-for list="{{margins}}" as="m" hint-placeholder-count="3"><tr><td>{{m.name}}</td><td class="num">{{m.room}}</td></tr></sc-for></tbody>
+</table>
+<p style="margin:8px 0 0;font-size:13px;color:#94a3b8">70% margin after card fees (2.9% + $0.30). Hosting, storage, maps, OCR and support must fit under this.</p>
+</section>
+</div>
+</sc-if>
+
+<sc-if value="{{isTenants}}" hint-placeholder-val="{{false}}">
+<h1 style="margin:0;font-size:20px;font-weight:600;color:#fff">Platform tenants</h1>
+<div style="margin-top:20px;overflow-x:auto">
+<table class="t" style="min-width:860px">
+<thead><tr><th scope="col" style="width:6%">ID</th><th scope="col" style="width:14%">Slug</th><th scope="col" style="width:22%">Company</th><th scope="col" style="width:24%">Owner email</th><th scope="col" style="width:12%">Status</th><th scope="col" style="width:12%">Created</th><th scope="col" style="width:10%">DB</th></tr></thead>
+<tbody><sc-for list="{{tenants}}" as="r" hint-placeholder-count="8"><tr><td>{{r.tid}}</td><td><button type="button" class="lk" onClick="{{r.open}}">{{r.slug}}</button></td><td>{{r.name}}</td><td>{{r.owner}}</td><td>ACTIVE</td><td>{{r.created}}</td><td>READY</td></tr></sc-for></tbody>
+</table>
+</div>
+<p style="margin:10px 0 0;font-size:13px;color:#94a3b8">Existing page, unchanged. A slug opens the tenant, where the new Billing tab lives.</p>
+</sc-if>
+
+<sc-if value="{{isCompany}}" hint-placeholder-val="{{false}}">
+<button type="button" class="lk" onClick="{{goTenants}}" style="font-size:14px">← Tenants</button>
+<h1 style="margin:8px 0 0;font-size:20px;font-weight:600;color:#fff">Tenant {{c.tid}}</h1>
+<p style="margin:4px 0 0;font-size:14px;color:#94a3b8">{{c.name}} · <code style="color:#c7d2fe">{{c.slug}}</code> · ACTIVE · DB READY</p>
+<nav aria-label="Tenant sections" style="margin-top:18px;display:flex;gap:4px;border-bottom:1px solid #1e293b"><sc-for list="{{ctabs}}" as="n" hint-placeholder-count="2"><button type="button" onClick="{{n.go}}" style="{{n.style}}">{{n.label}}</button></sc-for></nav>
+<sc-if value="{{isDetails}}" hint-placeholder-val="{{false}}">
+<p style="margin:20px 0 0;font-size:14px;color:#94a3b8">The existing tenant page (unlock sign-in, tenant metadata, provisioning) stays here unchanged.</p>
+</sc-if>
+<sc-if value="{{isCBilling}}" hint-placeholder-val="{{true}}">
+<section aria-live="polite" style="margin-top:20px;border-radius:8px;padding:14px 16px;{{banner.style}}">
+<div style="font-size:15px;font-weight:600">{{banner.title}}</div>
+<div style="margin-top:3px;font-size:14px;opacity:.92">{{banner.text}}</div>
+<sc-if value="{{banner.match}}" hint-placeholder-val="{{false}}"><div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(180,83,9,.4);display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between"><span style="font-size:14px;color:#e2e8f0">Possible match: <strong>$190.97 e-Transfer from "CROSSBAY LOG"</strong> deposited Dec 14 is in the finance queue.</span><button type="button" class="pb" onClick="{{goRecordC}}">Match and record payment</button></div></sc-if>
+</section>
+<section style="margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px">
+<div class="card"><div class="h2">Subscription</div><div style="font-size:18px;font-weight:600;color:#fff">{{cPkg}}</div>
+<dl style="margin:10px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px"><sc-for list="{{subRows}}" as="d" hint-placeholder-count="4"><dt style="color:#94a3b8">{{d.k}}</dt><dd style="margin:0;color:#e2e8f0">{{d.v}}</dd></sc-for></dl></div>
+<div class="card"><div class="h2">Purchased capacity</div>
+<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px"><sc-for list="{{capRows}}" as="d" hint-placeholder-count="3"><dt style="color:#94a3b8">{{d.k}}</dt><dd style="margin:0;color:#e2e8f0">{{d.v}}</dd></sc-for></dl>
+<p style="margin:10px 0 0;font-size:13px;color:#94a3b8">Live use is shown only inside the company's workspace.</p></div>
+<div class="card"><div class="h2">Money</div>
+<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px"><sc-for list="{{moneyRows}}" as="d" hint-placeholder-count="4"><dt style="color:#94a3b8">{{d.k}}</dt><dd style="margin:0;{{d.style}}">{{d.v}}</dd></sc-for></dl></div>
+<div class="card"><div class="h2">Billing contact</div>
+<dl style="margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:14px"><sc-for list="{{contactRows}}" as="d" hint-placeholder-count="4"><dt style="color:#94a3b8">{{d.k}}</dt><dd style="margin:0;color:#e2e8f0">{{d.v}}</dd></sc-for></dl></div>
+</section>
+<section aria-label="Actions" style="margin-top:16px;display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{cactions}}" as="a" hint-placeholder-count="8"><button type="button" onClick="{{a.go}}" disabled="{{a.disabled}}" title="{{a.why}}" style="{{a.style}}">{{a.label}}</button></sc-for></section>
+<section style="margin-top:28px">
+<h2 class="h2">Invoices</h2>
+<div style="overflow-x:auto">
+<table class="t" style="min-width:860px">
+<thead><tr><th scope="col" style="width:15%">Number</th><th scope="col" style="width:15%">Period</th><th scope="col" style="width:30%">Lines</th><th scope="col" style="width:10%;text-align:right">Total</th><th scope="col" style="width:10%;text-align:right">Paid · credit</th><th scope="col" style="width:10%;text-align:right">Due</th><th scope="col" style="width:10%">Status</th></tr></thead>
+<tbody>
+<sc-for list="{{invRows}}" as="i" hint-placeholder-count="3"><tr><td><button type="button" class="lk" onClick="{{i.view}}">{{i.no}}</button><div style="font-size:12px;color:#94a3b8">View PDF</div></td><td>{{i.period}}</td><td>{{i.lines}}</td><td class="num">{{i.total}}</td><td class="num">{{i.paid}}</td><td class="num" style="{{i.dueStyle}}">{{i.due}}</td><td><span style="{{i.chip}}">{{i.status}}</span></td></tr></sc-for>
+<sc-if value="{{noInv}}" hint-placeholder-val="{{false}}"><tr><td style="color:#94a3b8">No invoices yet.</td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td><td><br/></td></tr></sc-if>
+</tbody>
+</table>
+</div>
+</section>
+<div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:24px">
+<section style="flex:1 1 420px;min-width:0">
+<h2 class="h2">Payments, refunds and receipts</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:30%">Receipt</th><th scope="col" style="width:22%">Date</th><th scope="col" style="width:26%">Method</th><th scope="col" style="width:22%;text-align:right">Amount</th></tr></thead>
+<tbody>
+<sc-for list="{{payRows}}" as="p" hint-placeholder-count="2"><tr><td>{{p.no}}<div style="font-size:12px;color:#94a3b8">{{p.to}}</div></td><td>{{p.date}}</td><td>{{p.method}}</td><td class="num" style="{{p.style}}">{{p.amount}}</td></tr></sc-for>
+<sc-if value="{{noPay}}" hint-placeholder-val="{{false}}"><tr><td style="color:#94a3b8">None yet.</td><td><br/></td><td><br/></td><td><br/></td></tr></sc-if>
+</tbody>
+</table>
+</section>
+<section style="flex:1 1 420px;min-width:0">
+<h2 class="h2">Card attempts</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:30%">When</th><th scope="col" style="width:40%">Result</th><th scope="col" style="width:30%">Next</th></tr></thead>
+<tbody>
+<sc-for list="{{attRows}}" as="a" hint-placeholder-count="3"><tr><td>{{a.when}}</td><td style="{{a.style}}">{{a.result}}</td><td>{{a.next}}</td></tr></sc-for>
+<sc-if value="{{noAtt}}" hint-placeholder-val="{{false}}"><tr><td style="color:#94a3b8">No open card attempts.</td><td><br/></td><td><br/></td></tr></sc-if>
+</tbody>
+</table>
+</section>
+</div>
+<section style="margin-top:24px">
+<h2 class="h2">Timeline</h2>
+<ol style="margin:0;padding:0;list-style:none;border:1px solid #1e293b;border-radius:8px;font-size:14px"><sc-for list="{{timeline}}" as="e" hint-placeholder-count="5"><li style="display:flex;gap:16px;padding:10px 14px;border-bottom:1px solid #1e293b"><span style="flex:0 0 150px;color:#94a3b8">{{e.when}}</span><span style="{{e.style}}">{{e.text}}</span></li></sc-for></ol>
+<p style="margin:10px 0 0;font-size:13px;color:#94a3b8">Issued invoices and posted payments are never edited. Corrections are credit notes or reversals, each logged here with who and why.</p>
+</section>
+</sc-if>
+</sc-if>
+
+<sc-if value="{{isRecord}}" hint-placeholder-val="{{false}}">
+<button type="button" class="lk" onClick="{{backFromRecord}}" style="font-size:14px">← Back</button>
+<h1 style="margin:8px 0 0;font-size:20px;font-weight:600;color:#fff">Record payment</h1>
+<p style="margin:4px 0 0;font-size:14px;color:#94a3b8">Money you actually received outside Stripe. Cards are never typed here.</p>
+<sc-if value="{{recDone}}" hint-placeholder-val="{{false}}">
+<section aria-live="polite" style="margin-top:20px;border:1px solid rgba(16,185,129,.5);background:rgba(6,78,59,.25);border-radius:8px;padding:18px 20px;max-width:760px">
+<div style="font-size:18px;font-weight:600;color:#a7f3d0">{{rec.done.title}}</div>
+<div style="margin-top:4px;font-size:14px;color:#d1fae5">{{rec.done.sub}}</div>
+<div style="margin-top:14px"><sc-for list="{{rec.done.rows}}" as="d" hint-placeholder-count="5"><div class="row"><span style="color:#94a3b8">{{d.k}}</span><span style="color:#ecfdf5;text-align:right">{{d.v}}</span></div></sc-for></div>
+<div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:8px"><button type="button" class="pb" onClick="{{reprint}}">Reprint PDF</button><button type="button" class="gb" onClick="{{openRecCompany}}">Open company</button><button type="button" class="gb" onClick="{{recAnother}}">Record another</button></div>
+</section>
+</sc-if>
+<sc-if value="{{recForm}}" hint-placeholder-val="{{true}}">
+<div style="margin-top:20px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:22px">
+<section><h2 class="h2">1 · Company</h2>
+<label class="lb">Company with the open balance<select class="in" value="{{rec.cid}}" onChange="{{setRecCid}}"><sc-for list="{{recCompanies}}" as="o" hint-placeholder-count="4"><option value="{{o.id}}">{{o.label}}</option></sc-for></select></label>
+<sc-if value="{{recWarn}}" hint-placeholder-val="{{false}}"><div style="margin-top:10px;border:1px solid rgba(180,83,9,.5);background:rgba(120,53,15,.2);border-radius:6px;padding:10px 12px;font-size:14px;color:#fde68a">{{recWarnText}}</div></sc-if>
+</section>
+<section><h2 class="h2">2 · How it was paid</h2>
+<div role="radiogroup" aria-label="Payment method" style="display:flex;flex-wrap:wrap;gap:8px"><sc-for list="{{methods}}" as="m" hint-placeholder-count="4"><button type="button" role="radio" aria-checked="{{m.checked}}" onClick="{{m.pick}}" style="{{m.style}}">{{m.label}}</button></sc-for></div>
+<sc-if value="{{recMatch}}" hint-placeholder-val="{{false}}"><div style="margin-top:12px;border:1px solid rgba(56,189,248,.35);background:rgba(12,74,110,.2);border-radius:8px;padding:12px 14px;font-size:14px;color:#e0f2fe">Matched to queue item <strong>DEP-1214-03</strong>: bank deposit Dec 14 · $190.97 · payer "CROSSBAY LOG" · Interac ref CA4F9K2M</div></sc-if>
+<div style="margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<label class="lb">Amount received (CAD)<input class="in" inputmode="decimal" value="{{rec.amount}}" onChange="{{setRecAmount}}" style="font-size:18px;font-weight:600"/></label>
+<label class="lb">{{recDateLabel}}<input class="in" type="date" defaultValue="2026-12-14"/></label>
+<label class="lb">Payer as shown<input class="in" value="{{rec.payer}}" onChange="{{setRecPayer}}"/></label>
+<label class="lb">{{recRefLabel}}<input class="in" value="{{rec.ref}}" onChange="{{setRecRef}}"/></label>
+</div>
+<div style="margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px">
+<div class="lb">Proof (optional)<button type="button" onClick="{{attachProof}}" style="border:1px dashed #475569;background:transparent;color:#94a3b8;border-radius:4px;padding:9px 10px;font-size:14px;text-align:left;cursor:pointer">{{proofLabel}}</button></div>
+<label class="lb">Internal note<input class="in" placeholder="Visible to Platform operators only"/></label>
+</div>
+</section>
+<section><h2 class="h2">3 · Applied to invoices, oldest first</h2>
+<table class="t">
+<thead><tr><th scope="col" style="width:28%">Invoice</th><th scope="col" style="width:28%">Period</th><th scope="col" style="width:22%;text-align:right">Due</th><th scope="col" style="width:22%;text-align:right">Apply</th></tr></thead>
+<tbody>
+<sc-for list="{{recInv}}" as="i" hint-placeholder-count="1"><tr><td>{{i.no}}</td><td>{{i.period}}</td><td class="num">{{i.due}}</td><td class="num" style="color:#fff;font-weight:600">{{i.apply}}</td></tr></sc-for>
+<sc-if value="{{recNoInv}}" hint-placeholder-val="{{false}}"><tr><td style="color:#94a3b8">No open invoices. The whole amount becomes credit.</td><td><br/></td><td><br/></td><td><br/></td></tr></sc-if>
+</tbody>
+</table>
+</section>
+<section><h2 class="h2">4 · Confirm</h2>
+<label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;color:#e2e8f0;cursor:pointer"><input type="checkbox" checked="{{rec.confirmed}}" onChange="{{toggleConfirm}}" style="width:18px;height:18px;margin-top:1px;accent-color:#6366f1"/><span>{{confirmText}}</span></label>
+<div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">
+<label class="lb" style="flex:0 0 220px">Sign-in code sent to owner@truckerp.me<input class="in" inputmode="numeric" value="{{rec.code}}" onChange="{{setRecCode}}" placeholder="any 6 digits" style="letter-spacing:.2em"/></label>
+<button type="button" onClick="{{post}}" disabled="{{cantPost}}" style="{{postStyle}}">{{postLabel}}</button>
+</div>
+<p style="margin:8px 0 0;font-size:13px;color:#94a3b8">Posting is final. A mistake is fixed with a reversal, never an edit.</p>
+</section>
+</div>
+<aside aria-label="Preview" style="flex:1 1 320px;min-width:0;border:1px solid #334155;background:rgba(15,23,42,.7);border-radius:8px;padding:16px 18px">
+<h2 class="h2">Preview</h2>
+<sc-for list="{{pvRows}}" as="d" hint-placeholder-count="5"><div class="row"><span style="color:#94a3b8">{{d.k}}</span><span style="font-variant-numeric:tabular-nums;{{d.style}}">{{d.v}}</span></div></sc-for>
+<div style="margin-top:14px;border-radius:6px;padding:10px 12px;font-size:14px;{{pv.style}}"><div style="font-size:12px;text-transform:uppercase;letter-spacing:.05em;opacity:.85">Access after posting</div><div style="margin-top:4px;font-weight:600">{{pv.title}}</div><div style="margin-top:2px">{{pv.note}}</div></div>
+<div style="margin-top:12px;font-size:14px;color:#cbd5e1"><strong style="color:#e2e8f0">Card retry:</strong> {{pv.retry}}</div>
+<div style="margin-top:10px;font-size:14px;color:#cbd5e1"><strong style="color:#e2e8f0">Document:</strong> {{pv.doc}}</div>
+</aside>
+</div>
+</sc-if>
+</sc-if>
+</main>
+
+<sc-if value="{{hasModal}}" hint-placeholder-val="{{false}}">
+<div style="position:fixed;inset:0;background:rgba(2,6,23,.75);display:flex;align-items:flex-start;justify-content:center;padding:80px 16px;z-index:20;overflow:auto">
+<div role="dialog" aria-modal="true" aria-label="{{m.title}}" style="width:100%;max-width:560px;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.5)">
+<div style="font-size:17px;font-weight:600;color:#fff">{{m.title}}</div>
+<p style="margin:6px 0 0;font-size:14px;color:#cbd5e1;white-space:pre-line">{{m.text}}</p>
+<sc-if value="{{m.isInvoice}}" hint-placeholder-val="{{false}}">
+<div style="margin-top:14px;background:#f8fafc;color:#0f172a;border-radius:6px;padding:18px 20px;font-size:13px">
+<div style="display:flex;justify-content:space-between;gap:12px"><div><strong style="font-size:15px">TruckERP</strong><div style="color:#475569">[Seller legal name] · HST [number]</div></div><div style="text-align:right"><strong>{{m.inv.no}}</strong><div style="color:#475569">Issued {{m.inv.issued}}</div></div></div>
+<div style="margin-top:12px;color:#334155">Bill to: {{c.name}} · {{c.province}}<br/>Service period: {{m.inv.period}}</div>
+<div style="margin-top:12px;border-top:1px solid #cbd5e1"><sc-for list="{{m.inv.lineItems}}" as="l" hint-placeholder-count="3"><div style="padding:6px 0;border-bottom:1px solid #e2e8f0">{{l}}</div></sc-for></div>
+<div style="margin-top:8px;display:flex;justify-content:space-between"><span>Total</span><strong>{{m.inv.total}}</strong></div>
+<div style="display:flex;justify-content:space-between;color:#475569"><span>Paid and credited</span><span>{{m.inv.paid}}</span></div>
+<div style="display:flex;justify-content:space-between"><span>Balance</span><strong>{{m.inv.due}}</strong></div>
+<div style="margin-top:10px;font-weight:700;letter-spacing:.1em;color:{{m.inv.stampColor}}">{{m.inv.stamp}}</div>
+</div>
+</sc-if>
+<div style="margin-top:14px;display:flex;flex-direction:column;gap:12px">
+<sc-if value="{{m.fType}}" hint-placeholder-val="{{false}}"><label class="lb">Hold type<select class="in" value="{{mf.type}}" onChange="{{setMfType}}"><option value="Security">Security</option><option value="Administrative">Administrative</option><option value="Dispute review">Dispute review</option></select></label></sc-if>
+<sc-if value="{{m.fDays}}" hint-placeholder-val="{{false}}"><div role="radiogroup" aria-label="Extend by" style="display:flex;gap:8px"><sc-for list="{{dayOpts}}" as="o" hint-placeholder-count="2"><button type="button" role="radio" aria-checked="{{o.checked}}" onClick="{{o.pick}}" style="{{o.style}}">{{o.label}}</button></sc-for></div></sc-if>
+<sc-if value="{{m.fAmount}}" hint-placeholder-val="{{false}}"><label class="lb">Credit amount (CAD, before nothing else)<input class="in" inputmode="decimal" value="{{mf.amount}}" onChange="{{setMfAmount}}"/></label></sc-if>
+<sc-if value="{{m.fEmail}}" hint-placeholder-val="{{false}}"><label class="lb">New billing contact email<input class="in" type="email" value="{{mf.email}}" onChange="{{setMfEmail}}" placeholder="name@company.com"/></label></sc-if>
+<sc-if value="{{m.fDate}}" hint-placeholder-val="{{false}}"><label class="lb">Effective from<input class="in" type="date" value="{{mf.date}}" onChange="{{setMfDate}}"/></label></sc-if>
+<sc-if value="{{m.fReason}}" hint-placeholder-val="{{false}}"><label class="lb">Reason (saved in the audit log)<input class="in" value="{{mf.reason}}" onChange="{{setMfReason}}" placeholder="Required"/></label></sc-if>
+<sc-if value="{{m.fCode}}" hint-placeholder-val="{{false}}"><label class="lb">Sign-in code<input class="in" inputmode="numeric" value="{{mf.code}}" onChange="{{setMfCode}}" placeholder="any 6 digits" style="letter-spacing:.2em"/></label></sc-if>
+</div>
+<div style="margin-top:18px;display:flex;gap:8px;justify-content:flex-end">
+<button type="button" class="gb" onClick="{{closeModal}}">{{m.cancelLabel}}</button>
+<sc-if value="{{m.hasConfirm}}" hint-placeholder-val="{{true}}"><button type="button" onClick="{{confirmModal}}" disabled="{{m.cant}}" style="{{m.confirmStyle}}">{{m.confirmLabel}}</button></sc-if>
+</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{hasToast}}" hint-placeholder-val="{{false}}">
+<div role="status" style="position:fixed;right:24px;bottom:24px;z-index:30;max-width:420px;background:#064e3b;border:1px solid #10b981;color:#ecfdf5;border-radius:8px;padding:12px 16px;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.4)">{{toast}}</div>
+</sc-if>
+</div>
+</script>
+<script>
+
+(function(){
+  // Tiny runtime for this mockup: {{holes}}, <sc-for>, <sc-if>, events, DOM patching. No libraries, works offline.
+  window.DCLogic = class { constructor(p){ this.props = p || {}; this.state = {}; } setState(x){ Object.assign(this.state, typeof x === 'function' ? x(this.state) : x); schedule(); } forceUpdate(){ schedule(); } };
+  const tplText = document.getElementById('tpl').textContent;
+  const doc = new DOMParser().parseFromString('<root>' + tplText + '</root>', 'text/xml');
+  if (doc.getElementsByTagName('parsererror').length) { document.body.textContent = 'Template parse error: ' + doc.getElementsByTagName('parsererror')[0].textContent; throw new Error('parse'); }
+  const TPL = doc.documentElement;
+  let comp, mount, pending = false;
+  function schedule(){ if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; render(); }); } }
+  function look(path, sc){ path = path.trim(); if (path === 'true') return true; if (path === 'false') return false; if (/^-?\d+(\.\d+)?$/.test(path)) return +path;
+    const parts = path.split('.'); let v; for (let i = sc.length - 1; i >= 0; i--) { if (sc[i] && parts[0] in sc[i]) { v = sc[i][parts[0]]; break; } }
+    for (let j = 1; j < parts.length && v != null; j++) v = v[parts[j]]; return v; }
+  const WHOLE = /^\s*\{\{([^}]+)\}\}\s*$/;
+  function interp(str, sc){ return str.replace(/\{\{([^}]+)\}\}/g, (_, p) => { const v = look(p, sc); return v == null ? '' : String(v); }); }
+  function evType(el, name){ const t = (el.getAttribute('type') || '').toLowerCase(); if (name === 'onChange') { if (el.tagName === 'SELECT' || t === 'checkbox' || t === 'radio') return 'change'; return 'input'; } return name.slice(2).toLowerCase(); }
+  function build(node, sc, out){
+    for (const n of Array.from(node.childNodes)) {
+      if (n.nodeType === 3) { out.push(document.createTextNode(interp(n.nodeValue, sc))); continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = n.nodeName;
+      if (tag === 'sc-for') { const list = look(n.getAttribute('list').match(WHOLE)[1], sc) || []; const as = n.getAttribute('as') || 'item';
+        list.forEach((it, i) => { const f = {}; f[as] = it; f.$index = i; build(n, sc.concat([f]), out); }); continue; }
+      if (tag === 'sc-if') { if (look(n.getAttribute('value').match(WHOLE)[1], sc)) build(n, sc, out); continue; }
+      const el = document.createElement(tag); el._h = {}; el._p = {};
+      for (const a of Array.from(n.attributes)) {
+        const name = a.name, raw = a.value, whole = raw.match(WHOLE), val = whole ? look(whole[1], sc) : interp(raw, sc);
+        if (name.startsWith('hint-')) continue;
+        if (/^on[A-Z]/.test(name)) { if (typeof val === 'function') el._h[evType(n, name)] = val; continue; }
+        if (name === 'value' || name === 'checked') { el._p[name] = val; continue; }
+        if (name === 'disabled') { if (val && val !== 'false') el.setAttribute('disabled', ''); continue; }
+        if (name === 'defaultValue') { el._d = { value: val }; continue; }
+        if (name === 'defaultChecked') { el._d = { checked: !!val }; continue; }
+        if (val === false || val == null) continue;
+        el.setAttribute(name === 'className' ? 'class' : name, val === true ? '' : String(val));
+      }
+      const kids = []; build(n, sc, kids); kids.forEach(k => el.appendChild(k));
+      out.push(el);
+    }
+  }
+  function applyProps(el){ if (!el._p) return; if (el._d && !el._dApplied) { if ('value' in el._d) el.value = el._d.value; if ('checked' in el._d) el.checked = el._d.checked; el._dApplied = true; }
+    if ('value' in el._p) { const v = el._p.value == null ? '' : String(el._p.value); if (el.value !== v) el.value = v; }
+    if ('checked' in el._p) el.checked = !!el._p.checked; }
+  function prep(el){ if (el.nodeType !== 1) return; Array.from(el.children).forEach(prep); applyProps(el); }
+  function morph(a, b){
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { prep(b); a.replaceWith(b); return; }
+    if (a.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    for (const at of Array.from(a.attributes)) if (!b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of Array.from(b.attributes)) if (a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    a._h = b._h; a._p = b._p; if (b._d && !a._d) a._d = b._d;
+    const ak = Array.from(a.childNodes), bk = Array.from(b.childNodes);
+    bk.forEach((c, i) => { if (i < ak.length) morph(ak[i], c); else { prep(c); a.appendChild(c); } });
+    for (let i = bk.length; i < ak.length; i++) a.removeChild(ak[i]);
+    applyProps(a);
+  }
+  function render(){ const vals = comp.renderVals(); const out = []; build(TPL, [vals], out); const wrap = document.createElement('div'); out.forEach(o => wrap.appendChild(o));
+    if (!mount.firstChild) { prep(wrap); while (wrap.firstChild) mount.appendChild(wrap.firstChild); return; }
+    const tmp = document.createElement('div'); while (wrap.firstChild) tmp.appendChild(wrap.firstChild);
+    const ak = Array.from(mount.childNodes), bk = Array.from(tmp.childNodes);
+    bk.forEach((c, i) => { if (i < ak.length) morph(ak[i], c); else { prep(c); mount.appendChild(c); } });
+    for (let i = bk.length; i < ak.length; i++) mount.removeChild(ak[i]); }
+  function dispatch(e){ let el = e.target; while (el && el !== mount) { if (el._h && el._h[e.type]) { el._h[e.type](e); return; } el = el.parentNode; } }
+  window.addEventListener('DOMContentLoaded', () => { mount = document.getElementById('app'); ['click', 'input', 'change'].forEach(t => mount.addEventListener(t, dispatch));
+    comp = new Component({}); render(); });
+})();
+
+</script>
+<script>
+class Component extends DCLogic {
+  constructor(p) {
+    super(p);
+    const inv = (no, period, issued, lines, total, paid) => ({ no, period, issued, lines, total, paid, credit: 0 });
+    this.state = {
+      screen: 'overview', filter: 'all', qfilter: 'open', cid: 'crossbay', ctab: 'billing', modal: null, mf: {}, toast: '',
+      rcp: 44, ack: 7, cn: 1, closed: false, proof: false,
+      rec: { cid: 'crossbay', method: 'etransfer', amount: '190.97', payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: 'overview' },
+      qt: 10, qs: 5,
+      cat: { version: 1, published: false, effective: '', rows: [
+        { code: 'BASIC', name: 'Basic', base: 49, it: 2, is: 2, ut: 12, us: 10, offered: 'Signup and Settings' },
+        { code: 'PRO', name: 'Pro', base: 149, it: 10, is: 5, ut: 10, us: 10, offered: 'Signup and Settings' },
+        { code: 'ENTERPRISE', name: 'Enterprise', base: 499, it: 50, is: 15, ut: 8, us: 8, offered: 'Quote request only' } ] },
+      companies: [
+        { id: 'northline', tid: 8, name: 'Northline Freight Inc.', slug: 'northline', owner: 'owner@northline.example', created: 'Sep 2, 2026', pkg: 'Basic', trucks: 5, seats: 2, inclT: 2, inclS: 2, monthly: 85, status: 'active', sub: '', through: 'Jan 13, 2027', period: 'Dec 13, 2026 – Jan 13, 2027', periodEnd: 'Jan 13, 2027', next: 'Jan 13, 2027', pays: 'e-Transfer', autopay: false, card: '', retry: '', contact: 'ap@northline.example', contactNote: 'verified', province: 'Hamilton, ON', credit: 0, hold: null, since: 'Sep 2, 2026 (trial)',
+          invoices: [inv('TRK-2026-0059', 'Dec 13 – Jan 13', 'Dec 13, 2026', 'Basic $49.00 · 3 extra trucks $36.00 · HST $11.05', 96.05, 96.05)],
+          payments: [{ no: 'RCP-2026-0043', date: 'Dec 13, 2026', method: 'e-Transfer', amount: 96.05, to: '→ TRK-2026-0059', dec: true }], attempts: [],
+          timeline: [{ when: 'Dec 13, 15:10', text: 'e-Transfer $96.05 matched by owner@truckerp.me · receipt RCP-2026-0043 delivered' }, { when: 'Dec 13, 09:00', text: 'Invoice TRK-2026-0059 issued and emailed with PDF' }] },
+        { id: 'maple', tid: 9, name: 'Maple Ridge Transport', slug: 'maple-ridge', owner: 'owner@mapleridge.example', created: 'Sep 30, 2026', pkg: 'Pro', trucks: 10, seats: 5, inclT: 10, inclS: 5, monthly: 149, status: 'active', sub: '', through: 'Jan 2, 2027', period: 'Dec 2, 2026 – Jan 2, 2027', periodEnd: 'Jan 2, 2027', next: 'Jan 2, 2027', pays: 'Card autopay', autopay: true, card: 'Mastercard ending 5521', retry: '', contact: 'billing@mapleridge.example', contactNote: 'verified', province: 'Kingston, ON', credit: 0, hold: null, since: 'Oct 2, 2026',
+          invoices: [inv('TRK-2026-0052', 'Dec 2 – Jan 2', 'Dec 2, 2026', 'Pro $149.00 · HST $19.37', 168.37, 168.37)],
+          payments: [{ no: 'RCP-2026-0041', date: 'Dec 2, 2026', method: 'Card · Mastercard 5521', amount: 168.37, to: '→ TRK-2026-0052', dec: true, card: true }], attempts: [],
+          timeline: [{ when: 'Dec 2, 09:00', text: 'Renewal paid by card · receipt RCP-2026-0041 delivered' }] },
+        { id: 'crossbay', tid: 12, name: 'Crossbay Logistics', slug: 'crossbay', owner: 'ap@crossbay.example', created: 'Sep 11, 2026', pkg: 'Pro', trucks: 12, seats: 5, inclT: 10, inclS: 5, monthly: 169, status: 'pastdue', sub: 'Grace ends Dec 18', through: 'Dec 11, 2026', period: 'Dec 11, 2026 – Jan 11, 2027', periodEnd: 'Jan 11, 2027', next: 'Jan 11, 2027', pays: 'Card autopay', autopay: true, card: 'Visa ending 0418', retry: 'Dec 16, 2026', contact: 'ap@crossbay.example', contactNote: 'verified', province: 'Mississauga, ON', credit: 0, hold: null, since: 'Sep 11, 2026 (trial)',
+          invoices: [inv('TRK-2026-0058', 'Dec 11 – Jan 11', 'Dec 11, 2026', 'Pro $149.00 · 2 extra trucks $20.00 · HST $21.97', 190.97, 0), inv('TRK-2026-0046', 'Nov 11 – Dec 11', 'Nov 11, 2026', 'Pro $149.00 · 2 extra trucks $20.00 · HST $21.97', 190.97, 190.97), inv('TRK-2026-0031', 'Oct 11 – Nov 11', 'Oct 11, 2026', 'Pro $149.00 · HST $19.37', 168.37, 168.37)],
+          payments: [{ no: 'RCP-2026-0039', date: 'Nov 11, 2026', method: 'Card · Visa 0418', amount: 190.97, to: '→ TRK-2026-0046', card: true }, { no: 'RCP-2026-0024', date: 'Oct 11, 2026', method: 'Card · Visa 0418', amount: 168.37, to: '→ TRK-2026-0031', card: true }],
+          attempts: [{ when: 'Dec 11, 09:00', result: 'Declined · insufficient funds', next: 'Retry Dec 13', bad: true }, { when: 'Dec 13, 09:00', result: 'Declined · insufficient funds', next: 'Retry Dec 16', bad: true }, { when: 'Dec 16, 09:00', result: 'Scheduled', next: 'Stops if paid another way' }],
+          timeline: [{ when: 'Dec 14, 10:42', text: 'Bank deposit $190.97 "CROSSBAY LOG" imported, not matched yet' }, { when: 'Dec 13, 09:00', text: 'Card retry declined · "update card or pay" email delivered' }, { when: 'Dec 11, 09:00', text: 'Invoice TRK-2026-0058 issued with PDF · card declined · grace until Dec 18' }, { when: 'Nov 3, 14:20', text: 'Owner accepted quote Q-2026-0102 in Settings: 10 → 12 trucks from Nov 11' }, { when: 'Oct 11, 09:00', text: 'Trial ended · Pro started · autopay consent saved' }] },
+        { id: 'prairie', tid: 10, name: 'Prairie Line Cartage', slug: 'prairie-line', owner: 'office@prairieline.example', created: 'Sep 1, 2026', pkg: 'Basic', trucks: 3, seats: 2, inclT: 2, inclS: 2, monthly: 61, status: 'restricted', sub: 'Read-only since Nov 8', through: 'Nov 1, 2026', period: 'Nov 1 – Dec 1, 2026 (unpaid)', periodEnd: 'Dec 1, 2026', next: 'Frozen', pays: 'Cheque', autopay: false, card: '', retry: '', contact: 'office@prairieline.example', contactNote: 'verified', province: 'Brampton, ON', credit: 0, hold: null, since: 'Sep 1, 2026 (trial)', pendingCheque: { no: 'ACK-2026-0006', amount: 68.93 },
+          invoices: [inv('TRK-2026-0040', 'Nov 1 – Dec 1', 'Nov 1, 2026', 'Basic $49.00 · 1 extra truck $12.00 · HST $7.93', 68.93, 0), inv('TRK-2026-0028', 'Oct 1 – Nov 1', 'Oct 1, 2026', 'Basic $49.00 · 1 extra truck $12.00 · HST $7.93', 68.93, 68.93)],
+          payments: [{ no: 'RCP-2026-0022', date: 'Oct 2, 2026', method: 'e-Transfer', amount: 68.93, to: '→ TRK-2026-0028' }], attempts: [],
+          timeline: [{ when: 'Dec 12, 11:05', text: 'Cheque #1043 for $68.93 received · ACK-2026-0006 sent · pending until it clears' }, { when: 'Nov 8, 00:00', text: 'Grace ended · new work stopped · workspace read-only · no new invoices while frozen' }, { when: 'Nov 1, 09:00', text: 'Invoice TRK-2026-0040 issued and emailed with PDF' }] },
+        { id: 'kingsway', tid: 11, name: 'Kingsway Express', slug: 'kingsway', owner: 'dispatch@kingsway.example', created: 'Oct 4, 2026', pkg: 'Basic', trucks: 2, seats: 2, inclT: 2, inclS: 2, monthly: 49, status: 'cancelling', sub: 'Ends Jan 5, 2027', through: 'Jan 5, 2027', period: 'Dec 5, 2026 – Jan 5, 2027', periodEnd: 'Jan 5, 2027', next: 'None, cancelling', pays: 'Card', autopay: false, card: 'Visa ending 7730', retry: '', contact: 'dispatch@kingsway.example', contactNote: 'verified', province: 'Toronto, ON', credit: 0, hold: null, since: 'Nov 5, 2026',
+          invoices: [inv('TRK-2026-0054', 'Dec 5 – Jan 5', 'Dec 5, 2026', 'Basic $49.00 · HST $6.37', 55.37, 55.37)],
+          payments: [{ no: 'RCP-2026-0042', date: 'Dec 5, 2026', method: 'Card · Visa 7730', amount: 55.37, to: '→ TRK-2026-0054', dec: true, card: true }], attempts: [],
+          timeline: [{ when: 'Dec 10, 16:30', text: 'Owner asked for a refund of the December payment (held for Platform owner)' }, { when: 'Dec 10, 16:28', text: 'Owner cancelled in Settings · effective Jan 5, 2027 · autopay stopped' }, { when: 'Dec 5, 09:00', text: 'Renewal paid by card · receipt RCP-2026-0042' }] },
+        { id: 'tundra', tid: 14, name: 'Tundra Haulage', slug: 'tundra', owner: 'ops@tundra.example', created: 'Nov 18, 2026', pkg: 'Trial', intended: 'Pro, not accepted yet', trucks: 10, seats: 5, inclT: 10, inclS: 5, monthly: 0, status: 'trial', sub: 'Ends Dec 18', trialEnd: '2026-12-18', through: '—', period: 'Trial Nov 18 – Dec 18, 2026', periodEnd: '', next: '—', pays: 'None yet', autopay: false, card: '', retry: '', contact: 'ops@tundra.example', contactNote: 'verified', province: 'Sudbury, ON', credit: 0, hold: null, since: 'Nov 18, 2026 (trial)', invoices: [], payments: [], attempts: [],
+          timeline: [{ when: 'Dec 11, 09:00', text: '"Trial ends in 7 days" email bounced: mailbox full' }, { when: 'Nov 18, 10:12', text: 'Signed up for the free trial, intended package Pro' }] },
+        { id: 'eastgate', tid: 15, name: 'Eastgate Carriers', slug: 'eastgate', owner: 'owner@eastgate.example', created: 'Nov 21, 2026', pkg: 'Trial', intended: 'Basic, accepted', trucks: 10, seats: 5, inclT: 10, inclS: 5, monthly: 0, status: 'trial', sub: 'Ends Dec 21', trialEnd: '2026-12-21', through: '—', period: 'Trial Nov 21 – Dec 21, 2026', periodEnd: '', next: '—', pays: 'None yet', autopay: false, card: '', retry: '', contact: 'owner@eastgate.example', contactNote: 'verified', province: 'Ottawa, ON', credit: 0, hold: null, since: 'Nov 21, 2026 (trial)', invoices: [], payments: [], attempts: [],
+          timeline: [{ when: 'Dec 9, 13:40', text: 'Owner accepted Basic for 4 trucks / 2 seats from Dec 21 · pays by e-Transfer' }, { when: 'Nov 21, 08:55', text: 'Signed up for the free trial' }] },
+        { id: 'demo', tid: 1, name: 'Demo', slug: 'demo', owner: 'owner@truckerp.me', created: 'Mar 5, 2026', pkg: 'Internal grant', trucks: 0, seats: 0, inclT: 0, inclS: 0, monthly: 0, status: 'grant', sub: 'Review Mar 31, 2027', through: '—', period: 'Non-billable grant', periodEnd: '', next: '—', pays: '—', autopay: false, card: '', retry: '', contact: 'owner@truckerp.me', contactNote: 'internal', province: '—', credit: 0, hold: null, since: 'Mar 5, 2026', invoices: [], payments: [], attempts: [],
+          timeline: [{ when: 'Dec 1, 09:00', text: 'Non-billable grant reviewed by owner · next review Mar 31, 2027' }] }
+      ],
+      queue: [
+        { id: 'DEP-1214-03', k: 'dep', open: true, cid: 'crossbay', company: 'Crossbay Logistics (suggested)', amount: 190.97, since: 'Dec 14', what: 'Bank deposit from "CROSSBAY LOG", Interac ref CA4F9K2M. Same amount as open invoice TRK-2026-0058.' },
+        { id: 'TRK-2026-0058', k: 'card', open: true, cid: 'crossbay', company: 'Crossbay Logistics', amount: 190.97, since: 'Dec 11', what: 'Card declined twice, insufficient funds. Next retry Dec 16. Grace ends Dec 18.' },
+        { id: 'ACK-2026-0006', k: 'chq', open: true, cid: 'prairie', company: 'Prairie Line Cartage', amount: 68.93, since: 'Dec 12', what: 'Cheque #1043 deposited Dec 12. Workspace stays read-only until it clears.' },
+        { id: 'NTC-1211-02', k: 'mail', open: true, cid: 'tundra', company: 'Tundra Haulage', amount: 0, since: 'Dec 11', what: '"Trial ends in 7 days" email bounced: mailbox full. Trial ends Dec 18.' },
+        { id: 'RFQ-2026-0002', k: 'held', open: true, cid: 'kingsway', company: 'Kingsway Express', amount: 55.37, since: 'Dec 10', what: 'Owner asked for the December payment back after cancelling. No refund limit is set, so it waits for you. Service runs to Jan 5.' },
+        { id: 'DEP-1213-01', k: 'done', open: false, cid: 'northline', company: 'Northline Freight Inc.', amount: 96.05, since: 'Dec 13', what: 'e-Transfer matched to TRK-2026-0059. Receipt RCP-2026-0043 delivered.' }
+      ]
+    };
+  }
+  money(n) { return (n < 0 ? '−$' : '$') + Math.abs(n).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+  r2(n) { return Math.round(n * 100) / 100; }
+  due(i) { return this.r2(i.total - i.paid - i.credit); }
+  bal(c) { return this.r2(c.invoices.reduce((s, i) => s + this.due(i), 0)); }
+  clone() { return JSON.parse(JSON.stringify(this.state.companies)); }
+  say(msg) { clearTimeout(this._t); this.setState({ toast: msg }); this._t = setTimeout(() => this.setState({ toast: '' }), 4200); }
+  go(screen, extra) { this.setState(Object.assign({ screen, modal: null }, extra || {})); }
+  openCo(id) { this.go('company', { cid: id, ctab: 'billing' }); }
+  // allocate money to oldest open invoices; returns details
+  postMoney(cs, cid, amt, methodLabel, isCard) {
+    const c = cs.find(x => x.id === cid);
+    let left = amt; const applied = [];
+    [...c.invoices].reverse().forEach(i => { const d = this.due(i); if (left > 0 && d > 0) { const a = this.r2(Math.min(d, left)); i.paid = this.r2(i.paid + a); left = this.r2(left - a); applied.push(i.no + ' ' + this.money(a)); } });
+    const credit = this.r2(Math.max(0, left)); c.credit = this.r2(c.credit + credit);
+    const no = 'RCP-2026-00' + this.state.rcp;
+    c.payments.unshift({ no, date: 'Dec 14, 2026', method: methodLabel, amount: amt, to: applied.length ? '→ ' + applied.map(a => a.split(' ')[0]).join(', ') : '→ credit on account', dec: true, card: isCard });
+    const remaining = this.bal(c);
+    let access = 'No change';
+    if (remaining === 0) {
+      if (c.hold) access = 'Hold stays · payments never lift a hold';
+      else if (c.status === 'pastdue') { c.status = 'active'; c.sub = ''; c.through = c.periodEnd; c.retry = ''; c.attempts = c.attempts.filter(a => a.result !== 'Scheduled'); c.attempts.push({ when: 'Dec 14, now', result: 'Retry cancelled · paid another way', next: '—' }); access = 'Active · paid through ' + c.periodEnd; }
+      else if (c.status === 'restricted') { c.sub = 'Old period paid · restart needs owner'; access = 'Stays read-only · old period paid; the owner restarts from Settings with a new quote'; }
+      else access = 'Unchanged · ' + this.statusLabel(c);
+    } else if (c.status === 'pastdue') { access = 'Still past due · ' + this.money(remaining) + ' open'; }
+    c.timeline.unshift({ when: 'Dec 14, now', text: methodLabel + ' ' + this.money(amt) + ' posted by owner@truckerp.me · ' + no + (applied.length ? ' → ' + applied.join(', ') : '') + (credit ? ' · ' + this.money(credit) + ' to credit' : '') + ' · PDF emailed to ' + c.contact, good: true });
+    return { no, applied, remaining, credit, access, c };
+  }
+  statusLabel(c) { const L = { active: 'Active', pastdue: 'Past due', restricted: 'Restricted', cancelling: 'Cancelling', cancelled: 'Cancelled', trial: 'Trial', grant: 'Non-billable' }; return c.hold ? 'On hold' : L[c.status]; }
+  chip(kind) {
+    const C = { active: 'rgba(52,211,153,.12);color:#6ee7b7', pastdue: 'rgba(251,191,36,.14);color:#fcd34d', restricted: 'rgba(248,113,113,.14);color:#fca5a5', hold: 'rgba(248,113,113,.2);color:#fecaca', cancelling: 'rgba(148,163,184,.16);color:#cbd5e1', cancelled: 'rgba(148,163,184,.16);color:#cbd5e1', trial: 'rgba(56,189,248,.14);color:#7dd3fc', grant: 'rgba(129,140,248,.16);color:#c7d2fe', dep: 'rgba(56,189,248,.14);color:#7dd3fc', card: 'rgba(248,113,113,.14);color:#fca5a5', chq: 'rgba(251,191,36,.14);color:#fcd34d', mail: 'rgba(148,163,184,.16);color:#cbd5e1', held: 'rgba(129,140,248,.16);color:#c7d2fe', done: 'rgba(52,211,153,.12);color:#6ee7b7' };
+    return 'display:inline-block;font-size:12px;font-weight:500;border-radius:999px;padding:2px 9px;background:' + C[kind];
+  }
+  pill(on) { return 'font-size:13px;border-radius:999px;padding:4px 12px;cursor:pointer;font-family:inherit;border:1px solid ' + (on ? '#818cf8;background:rgba(79,70,229,.25);color:#e0e7ff' : '#334155;background:transparent;color:#94a3b8'); }
+  tab(on) { return 'background:none;border:0;border-bottom:2px solid ' + (on ? '#818cf8;color:#fff' : 'transparent;color:#94a3b8') + ';padding:8px 12px;font-size:14px;cursor:pointer;font-family:inherit'; }
+  btn(kind, disabled) { if (disabled) return 'background:none;border:1px solid #334155;border-radius:4px;padding:6px 12px;color:#64748b;font-size:14px;cursor:not-allowed;font-family:inherit'; return kind === 'p' ? 'background:#4f46e5;border:0;border-radius:4px;padding:7px 14px;color:#fff;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit' : 'background:none;border:1px solid #475569;border-radius:4px;padding:6px 12px;color:#cbd5e1;font-size:14px;cursor:pointer;font-family:inherit'; }
+  sbtn(p) { return p ? 'background:#4f46e5;border:0;border-radius:4px;padding:6px 10px;color:#fff;font-size:13px;font-weight:500;cursor:pointer;font-family:inherit' : 'background:none;border:1px solid #475569;border-radius:4px;padding:5px 10px;color:#cbd5e1;font-size:13px;cursor:pointer;font-family:inherit'; }
+  closeQ(q, id, what) { const it = q.find(x => x.id === id); if (it) { it.open = false; it.k = 'done'; it.what = what; } }
+  openModal(type, extra) { this.setState({ modal: Object.assign({ type }, extra || {}), mf: Object.assign({ amount: '', reason: '', email: '', type: 'Security', days: 7, code: '', date: '2027-01-04' }, (extra && extra.mf) || {}) }); }
+  confirm() {
+    const s = this.state, m = s.modal, f = s.mf, cs = this.clone(), q = JSON.parse(JSON.stringify(s.queue));
+    const c = cs.find(x => x.id === (m.cid || s.cid));
+    const now = 'Dec 14, now';
+    if (m.type === 'resend') { const i = c.invoices[0]; c.timeline.unshift({ when: now, text: 'Invoice ' + i.no + ' PDF resent to ' + c.contact }); this.setState({ companies: cs, modal: null }); this.say('Invoice ' + i.no + ' resent to ' + c.contact); return; }
+    if (m.type === 'adjust') { const amt = this.r2(parseFloat(f.amount) || 0); const open = [...c.invoices].reverse().find(i => this.due(i) > 0); const a = Math.min(amt, this.due(open)); open.credit = this.r2(open.credit + a); const no = 'CN-2026-000' + s.cn; c.timeline.unshift({ when: now, text: 'Credit note ' + no + ' ' + this.money(a) + ' on ' + open.no + ' · reason: ' + f.reason }); let msg = 'Credit note ' + no + ' issued for ' + this.money(a); if (this.bal(c) === 0 && c.status === 'pastdue' && !c.hold) { c.status = 'active'; c.sub = ''; c.through = c.periodEnd; c.retry = ''; c.attempts = c.attempts.filter(x => x.result !== 'Scheduled'); this.closeQ(q, open.no, 'Settled by credit note ' + no + '.'); msg += ' · company active again'; } this.setState({ companies: cs, queue: q, modal: null, cn: s.cn + 1 }); this.say(msg); return; }
+    if (m.type === 'extend') { const d = new Date(c.trialEnd + 'T12:00:00'); d.setDate(d.getDate() + f.days); c.trialEnd = d.toISOString().slice(0, 10); const lbl = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); c.sub = 'Ends ' + lbl.replace(', 2026', ''); c.period = c.period.replace(/– .*$/, '– ' + lbl); c.timeline.unshift({ when: now, text: 'Trial extended ' + f.days + ' days to ' + lbl + ' · reason: ' + f.reason }); this.setState({ companies: cs, modal: null }); this.say('Trial extended to ' + lbl); return; }
+    if (m.type === 'transfer') { c.contactNote = 'transfer to ' + f.email + ' waiting for acceptance'; c.timeline.unshift({ when: now, text: 'Billing authority transfer started: verification sent to ' + f.email + '. Current owner keeps authority until accepted.' }); this.setState({ companies: cs, modal: null }); this.say('Verification sent to ' + f.email); return; }
+    if (m.type === 'hold') { c.hold = f.type; c.timeline.unshift({ when: now, text: f.type + ' hold added · reason: ' + f.reason, bad: true }); this.setState({ companies: cs, modal: null }); this.say(f.type + ' hold added to ' + c.name); return; }
+    if (m.type === 'unhold') { c.timeline.unshift({ when: now, text: c.hold + ' hold removed · reason: ' + f.reason }); c.hold = null; this.setState({ companies: cs, modal: null }); this.say('Hold removed'); return; }
+    if (m.type === 'paylink') { c.timeline.unshift({ when: now, text: 'Secure pay link emailed to ' + c.contact + ' (opens their Settings → Subscription & Billing)' }); this.setState({ companies: cs, modal: null }); this.say('Pay link sent to ' + c.contact); return; }
+    if (m.type === 'refund') { const i = c.invoices[0]; i.credit = this.r2(i.total - 0); const no = 'CN-2026-000' + s.cn; c.payments.unshift({ no: 'Refund ' + no, date: 'Dec 14, 2026', method: 'To Visa 7730 · pending at Stripe', amount: -i.total, to: '→ ' + i.no, dec: true }); i.paid = 0; i.credit = i.total; c.status = 'cancelled'; c.sub = 'Read-only archive since Dec 14'; c.through = 'Dec 14, 2026'; c.next = 'None'; c.timeline.unshift({ when: now, text: 'Refund ' + this.money(55.37) + ' approved by owner@truckerp.me · credit note ' + no + ' · service ended today · reason: ' + f.reason }); this.closeQ(q, 'RFQ-2026-0002', 'Refund approved · ' + no + ' · pending at Stripe.'); this.setState({ companies: cs, queue: q, modal: null, cn: s.cn + 1 }); this.say('Refund approved · ' + no); return; }
+    if (m.type === 'decline') { c.timeline.unshift({ when: now, text: 'Refund request declined · reason: ' + f.reason + ' · service continues to Jan 5' }); this.closeQ(q, 'RFQ-2026-0002', 'Declined: ' + f.reason); this.setState({ companies: cs, queue: q, modal: null }); this.say('Refund declined, owner notified'); return; }
+    if (m.type === 'returned') { const it = q.find(x => x.id === m.qid); c.pendingCheque = null; c.timeline.unshift({ when: now, text: 'Cheque ' + it.id + ' returned by bank · reason: ' + f.reason + ' · owner notified', bad: true }); this.closeQ(q, m.qid, 'Returned by bank: ' + f.reason); this.setState({ companies: cs, queue: q, modal: null }); this.say('Cheque marked returned'); return; }
+    if (m.type === 'publish') { const d = new Date(f.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); this.setState({ cat: Object.assign({}, s.cat, { published: true, effective: d }), modal: null }); this.say('Catalogue v' + s.cat.version + ' published, effective ' + d); return; }
+    this.setState({ modal: null });
+  }
+  renderVals() {
+    const s = this.state, money = n => this.money(n), cs = s.companies;
+    const byId = id => cs.find(x => x.id === id);
+    const openQ = s.queue.filter(x => x.open);
+    const kind = c => c.hold ? 'hold' : c.status;
+    // nav
+    const billingScreens = ['overview', 'queue', 'catalogue', 'record'];
+    const navActive = n => n === 'Billing' ? billingScreens.includes(s.screen) : n === 'Tenants' ? (s.screen === 'tenants' || s.screen === 'company') : false;
+    const topNav = ['Home', 'Tenants', 'Billing', 'Global booking brokers', 'Login failures', 'Unlock login'].map(label => ({ label, style: navActive(label) ? 'background:#1e293b;color:#fff' : '', go: () => label === 'Billing' ? this.go('overview') : label === 'Tenants' ? this.go('tenants') : this.say(label + ' is an existing page, unchanged') }));
+    const subNav = [['overview', 'Overview'], ['queue', 'Finance queue'], ['catalogue', 'Catalogue']].map(([k, label]) => ({ label, hasCount: k === 'queue' && openQ.length > 0, count: openQ.length, style: this.tab(s.screen === k), go: () => this.go(k) }));
+    // overview
+    const active = cs.filter(c => c.status === 'active' && !c.hold), risk = cs.filter(c => (c.status === 'pastdue' || c.status === 'restricted') && !c.hold);
+    const decPays = cs.flatMap(c => c.payments.filter(p => p.dec));
+    const recv = this.r2(decPays.reduce((a, p) => a + p.amount, 0)), fees = this.r2(decPays.filter(p => p.card && p.amount > 0).reduce((a, p) => a + this.r2(p.amount * .029 + .3), 0));
+    const openBal = this.r2(cs.reduce((a, c) => a + this.bal(c), 0)), openInv = cs.reduce((a, c) => a + c.invoices.filter(i => this.due(i) > 0).length, 0);
+    const trialsC = cs.filter(c => c.status === 'trial');
+    const kpis = [
+      { label: 'Monthly recurring · healthy', value: money(active.reduce((a, c) => a + c.monthly, 0)), sub: active.length + ' paid companies · before tax', valStyle: 'color:#fff', go: () => this.setState({ filter: 'active' }) },
+      { label: 'Monthly recurring · at risk', value: money(risk.reduce((a, c) => a + c.monthly, 0)), sub: risk.filter(c => c.status === 'pastdue').length + ' past due · ' + risk.filter(c => c.status === 'restricted').length + ' restricted', valStyle: 'color:#fcd34d', go: () => this.setState({ filter: 'pastdue' }) },
+      { label: 'Received in December', value: money(recv), sub: decPays.length + ' entries · Stripe fees ' + money(fees), valStyle: 'color:#fff', go: () => this.go('queue', { qfilter: 'done' }) },
+      { label: 'Open balance', value: money(openBal), sub: openInv + ' open invoice' + (openInv === 1 ? '' : 's'), valStyle: openBal > 0 ? 'color:#fca5a5' : 'color:#6ee7b7', go: () => this.setState({ filter: 'pastdue' }) },
+      { label: 'Trials', value: String(trialsC.length), sub: 'Demo not counted', valStyle: 'color:#7dd3fc', go: () => this.setState({ filter: 'trial' }) }
+    ];
+    const aging = [['Current', []], ['1–30', cs.filter(c => c.status === 'pastdue' && this.bal(c) > 0)], ['31–60', cs.filter(c => c.status === 'restricted' && this.bal(c) > 0)], ['61–90', []], ['91+', []]].map(([label, list]) => { const amt = list.reduce((a, c) => a + this.bal(c), 0); return { label, names: list.length ? list.map(c => c.name).join(', ') : '0', amount: money(amt), style: amt > 0 ? (label === '31–60' ? 'color:#fca5a5' : 'color:#fcd34d') : 'color:#94a3b8' }; });
+    const trials = trialsC.map(c => ({ name: c.name, ends: c.sub.replace('Ends ', '') + ', 2026', intended: c.intended, open: () => this.openCo(c.id) }));
+    const renewals = cs.filter(c => (c.status === 'active' || c.status === 'cancelling') && !c.hold).map(c => ({ name: c.name, date: c.status === 'cancelling' ? c.through : c.next, amt: c.status === 'cancelling' ? 'cancels, no charge' : money(c.invoices[0].total) + ' · ' + (c.autopay ? 'card' : c.pays), open: () => this.openCo(c.id), sort: c.status === 'cancelling' ? c.through : c.next }));
+    const defs = [['all', 'All'], ['active', 'Active'], ['pastdue', 'Past due'], ['restricted', 'Restricted'], ['trial', 'Trial'], ['cancelling', 'Cancelling'], ['cancelled', 'Cancelled'], ['hold', 'On hold']];
+    const filters = defs.map(([k, label]) => ({ k, label, count: k === 'all' ? cs.length : cs.filter(c => kind(c) === k).length, pressed: s.filter === k ? 'true' : 'false', style: this.pill(s.filter === k), pick: () => this.setState({ filter: k }) })).filter(f => f.count > 0 || f.k === 'all' || f.k === s.filter);
+    const rows = cs.filter(c => s.filter === 'all' || kind(c) === s.filter).map(c => { const b = this.bal(c); return { name: c.name, slug: c.slug, pkg: c.pkg, cap: c.status === 'grant' ? '—' : c.trucks + ' / ' + c.seats + (c.status === 'trial' ? ' trial' : ''), statusLabel: this.statusLabel(c), chip: this.chip(kind(c)), sub: c.hold ? c.hold + ' hold' : c.sub, through: c.through, bal: c.status === 'trial' || c.status === 'grant' ? '—' : money(b), balStyle: b > 0 ? (c.status === 'restricted' ? 'color:#fca5a5' : 'color:#fcd34d') : 'color:#94a3b8', pays: c.pays, open: () => this.openCo(c.id) }; });
+    const attention = openQ.map(x => ({ dep: 'unmatched ' + money(x.amount) + ' deposit', card: x.company.split(' ')[0] + ' card declined', chq: x.company.split(' ')[0] + ' cheque pending', mail: '1 bounced email', held: '1 refund held' }[x.k]));
+    // queue
+    const qdefs = [['open', 'All open'], ['dep', 'Unmatched deposits'], ['card', 'Card failures'], ['chq', 'Pending cheques'], ['mail', 'Email problems'], ['held', 'Held for you'], ['done', 'Closed']];
+    const qpass = (x, k) => k === 'open' ? x.open : x.k === k && (k === 'done' || x.open);
+    const qfilters = qdefs.map(([k, label]) => ({ label, count: s.queue.filter(x => qpass(x, k)).length, pressed: s.qfilter === k ? 'true' : 'false', style: this.pill(s.qfilter === k), pick: () => this.setState({ qfilter: k }) }));
+    const qact = x => {
+      const A = (label, go, p) => ({ label, go, style: this.sbtn(p) });
+      const cs2 = () => this.clone(), q2 = () => JSON.parse(JSON.stringify(s.queue));
+      if (!x.open) return [A('Open company', () => this.openCo(x.cid))];
+      if (x.k === 'dep') return [A('Match and record', () => this.go('record', { rec: { cid: 'crossbay', method: 'etransfer', amount: '190.97', payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: 'queue' } }), true), A('Other company', () => this.go('record', { rec: { cid: 'prairie', method: 'etransfer', amount: '190.97', payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: 'queue' } }))];
+      if (x.k === 'card') return [A('Send pay link', () => this.openModal('paylink', { cid: x.cid }), true), A('Open', () => this.openCo(x.cid))];
+      if (x.k === 'chq') return [A('Mark cleared', () => { const c1 = cs2(), qq = q2(); const r = this.postMoney(c1, x.cid, x.amount, 'Cheque #1043 cleared', false); c1.find(c => c.id === x.cid).pendingCheque = null; this.closeQ(qq, x.id, 'Cleared Dec 14 · ' + r.no + ' · ' + r.access + '.'); this.setState({ companies: c1, queue: qq, rcp: s.rcp + 1 }); this.say('Cheque cleared · ' + r.no + ' emailed · ' + r.access); }, true), A('Mark returned', () => this.openModal('returned', { cid: x.cid, qid: x.id }))];
+      if (x.k === 'mail') return [A('Resend', () => { const c1 = cs2(), qq = q2(); c1.find(c => c.id === x.cid).timeline.unshift({ when: 'Dec 14, now', text: '"Trial ends in 4 days" email resent · delivered' }); this.closeQ(qq, x.id, 'Resent Dec 14 · delivered.'); this.setState({ companies: c1, queue: qq }); this.say('Notice resent to ops@tundra.example · delivered'); }, true), A('Open', () => this.openCo(x.cid))];
+      if (x.k === 'held') return [A('Approve refund', () => this.openModal('refund', { cid: x.cid }), true), A('Decline', () => this.openModal('decline', { cid: x.cid }))];
+      return [];
+    };
+    const qrows = s.queue.filter(x => qpass(x, s.qfilter)).map(x => ({ id: x.id, type: { dep: 'Unmatched deposit', card: 'Card failed', chq: 'Cheque pending', mail: 'Email bounced', held: 'Refund held', done: 'Closed' }[x.k], chip: this.chip(x.k), company: x.company, amount: x.amount ? money(x.amount) : '—', since: x.since, what: x.what, open: () => this.openCo(x.cid), actions: qact(x) }));
+    const depOpen = s.queue.some(x => x.k === 'dep' && x.open);
+    // catalogue
+    const cat = s.cat, edit = !cat.published;
+    const setCat = (i, key) => e => { const rowsC = cat.rows.map(r => Object.assign({}, r)); rowsC[i][key] = e.target.value; this.setState({ cat: Object.assign({}, cat, { rows: rowsC }) }); };
+    const num = v => Math.max(0, parseFloat(v) || 0);
+    const catRows = cat.rows.map((r, i) => ({ name: r.name, code: r.code, base: r.base, it: r.it, is: r.is, ut: r.ut, us: r.us, offered: r.offered, edit, ro: !edit, baseText: (r.code === 'ENTERPRISE' ? 'from ' : '') + money(num(r.base)), annual: money(num(r.base) * 10), setBase: setCat(i, 'base'), setIt: setCat(i, 'it'), setIs: setCat(i, 'is'), setUt: setCat(i, 'ut'), setUs: setCat(i, 'us') }));
+    const t = Math.max(1, parseInt(s.qt, 10) || 1), se = Math.max(1, parseInt(s.qs, 10) || 1);
+    const calc = cat.rows.map(r => { const b = num(r.base), et = Math.max(0, t - num(r.it)), es = Math.max(0, se - num(r.is)); const total = this.r2(b + et * num(r.ut) + es * num(r.us)); const parts = ['Base ' + money(b)]; if (et) parts.push(et + ' extra truck' + (et > 1 ? 's' : '') + ' × ' + money(num(r.ut)) + ' = ' + money(et * num(r.ut))); if (es) parts.push(es + ' extra seat' + (es > 1 ? 's' : '') + ' × ' + money(num(r.us)) + ' = ' + money(es * num(r.us))); return { name: r.name, total, math: parts.join('\n'), tax: 'With HST ' + money(this.r2(total * 1.13)) }; });
+    const best = calc[0].total <= calc[1].total ? calc[0] : calc[1], other = best === calc[0] ? calc[1] : calc[0], ent = calc[2];
+    const entBest = ent.total < best.total;
+    let advice = best.name + ' is lower for ' + t + ' truck' + (t > 1 ? 's' : '') + ' and ' + se + ' seat' + (se > 1 ? 's' : '') + ': ' + money(this.r2(other.total - best.total)) + ' less than ' + other.name + ' per month.' + (best.name === 'Basic' ? ' Show what Pro adds before they decide.' : '');
+    if (entBest) advice = 'Enterprise list price is lowest here (' + money(ent.total) + '). Offer an Enterprise quote; it is not self-service.';
+    const quotes = calc.map(q => { const isBest = entBest ? q === ent : q === best; return { name: q.name, total: money(q.total), math: q.math, tax: q.tax, tag: q === ent ? 'Quote only' : (isBest ? 'Lowest' : ''), tagStyle: 'font-size:12px;border-radius:999px;padding:2px 8px;' + (isBest ? 'background:rgba(52,211,153,.14);color:#6ee7b7' : (q === ent ? 'background:rgba(148,163,184,.16);color:#cbd5e1' : 'display:none')), box: 'border-radius:8px;padding:12px 14px;border:1px solid ' + (isBest ? '#10b981;background:rgba(6,78,59,.2)' : '#1e293b;background:rgba(2,6,23,.5)') }; });
+    const margins = cat.rows.map(r => { const p = num(r.base); return { name: r.name + ' ' + money(p), room: money(this.r2(p * .3 - (p * .029 + .3))) }; });
+    // company
+    const c = byId(s.cid), b = this.bal(c), k = kind(c);
+    const openInvC = c.invoices.find(i => this.due(i) > 0);
+    const depForC = s.queue.find(x => x.k === 'dep' && x.open && x.cid === c.id);
+    const B = { active: ['rgba(16,185,129,.45)', 'rgba(6,78,59,.2)', '#a7f3d0'], pastdue: ['rgba(180,83,9,.55)', 'rgba(120,53,15,.18)', '#fde68a'], restricted: ['rgba(220,38,38,.5)', 'rgba(127,29,29,.2)', '#fecaca'], hold: ['rgba(220,38,38,.7)', 'rgba(127,29,29,.3)', '#fecaca'], trial: ['rgba(14,165,233,.45)', 'rgba(12,74,110,.2)', '#bae6fd'], cancelling: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], cancelled: ['#334155', 'rgba(30,41,59,.4)', '#e2e8f0'], grant: ['rgba(99,102,241,.5)', 'rgba(49,46,129,.2)', '#c7d2fe'] }[k];
+    const bannerText = {
+      active: 'Paid through ' + c.through + '. Next renewal ' + c.next + (c.autopay ? ' by card.' : ' by invoice and ' + c.pays + '.'),
+      pastdue: 'Renewal of ' + money(b) + ' was due ' + c.through + '. Full access continues. If still unpaid on Dec 18, new work stops and the workspace becomes read-only.',
+      restricted: (b > 0 ? 'Renewal of ' + money(b) + ' unpaid since Nov 1. ' : 'The old period is paid. ') + 'New work is stopped; records stay readable, billing stays open. No new invoices while frozen.' + (c.pendingCheque ? ' A cheque for ' + money(c.pendingCheque.amount) + ' is pending.' : ''),
+      hold: c.hold + ' hold. The strongest restriction wins: payments are still accepted but never lift a hold. Remove it with a reason when resolved.',
+      trial: 'Trial ' + (c.sub || '').toLowerCase() + '. Intended: ' + c.intended + '. No card needed; nothing is charged automatically.',
+      cancelling: 'Cancelled by the owner. Full service until ' + c.through + ', then a seven-year read-only archive. No further charges.',
+      cancelled: 'Service ended ' + c.through + '. Read-only archive: sign-in, records, statements and export stay available for seven years.',
+      grant: 'Internal non-billable grant tied to this company ID. No charges or reminders. Next review Mar 31, 2027.'
+    }[k];
+    const banner = { style: 'border:1px solid ' + B[0] + ';background:' + B[1] + ';color:' + B[2], title: this.statusLabel(c) + (k === 'pastdue' ? ' · grace day 3 of 7' : ''), text: bannerText, match: !!depForC && b > 0 };
+    const subRows = [{ k: 'Catalogue', v: c.status === 'grant' ? '—' : 'v1 · CAD' }, { k: 'Period', v: c.period }, { k: 'Paid through', v: c.through }, { k: 'Customer since', v: c.since }];
+    const capRows = c.status === 'grant' ? [{ k: 'Capacity', v: 'Not limited by billing' }] : [{ k: 'Power units', v: c.trucks + (c.trucks > c.inclT ? ' (' + c.inclT + ' included + ' + (c.trucks - c.inclT) + ' extra)' : ' (included)') }, { k: 'Office seats', v: c.seats + (c.seats > c.inclS ? ' (' + c.inclS + ' included + ' + (c.seats - c.inclS) + ' extra)' : ' (included)') }, { k: 'Monthly before tax', v: c.status === 'trial' ? '$0.00 during trial' : money(c.monthly) }];
+    const moneyRows = [{ k: 'Balance due', v: money(b), style: b > 0 ? 'color:#fcd34d;font-weight:600' : 'color:#6ee7b7' }, { k: 'Credit on account', v: money(c.credit), style: 'color:#e2e8f0' }, { k: 'Autopay', v: c.autopay ? 'On · ' + c.card : (c.card ? 'Off · ' + c.card + ' on file' : 'Off'), style: 'color:#e2e8f0' }, { k: 'Next card retry', v: c.retry || '—', style: 'color:#e2e8f0' }];
+    const contactRows = [{ k: 'Authority', v: 'Company owner' }, { k: 'Receipts to', v: c.contact + ' · ' + c.contactNote }, { k: 'Bill-to', v: c.province }, { k: 'Tax', v: c.province.indexOf('ON') > -1 ? 'HST 13% (ON)' : '—' }];
+    const act = (label, go, opts) => { opts = opts || {}; return { label, go, disabled: !!opts.why, why: opts.why || '', style: this.btn(opts.p ? 'p' : 'g', !!opts.why) }; };
+    const cactions = [
+      act('Record payment', () => this.go('record', { rec: { cid: c.id, method: 'etransfer', amount: b > 0 ? b.toFixed(2) : '', payer: '', ref: '', confirmed: false, code: '', done: null, back: 'company' } }), { p: true, why: c.status === 'grant' ? 'Non-billable grant' : c.status === 'trial' ? 'Nothing is owed during a trial' : '' }),
+      act('Resend invoice', () => this.openModal('resend'), { why: c.invoices.length ? '' : 'No invoices yet' }),
+      act('Send pay link', () => this.openModal('paylink'), { why: b > 0 ? '' : 'Nothing is owed' }),
+      act('Apply credit', () => this.say(c.credit > 0 ? 'Credit applied' : 'No credit on account for ' + c.name), { why: c.status === 'grant' ? 'Non-billable grant' : '' }),
+      act('Credit note or adjustment', () => this.openModal('adjust', { mf: { amount: b.toFixed(2) } }), { why: b > 0 ? '' : 'Nothing open to credit' }),
+      act('Extend trial', () => this.openModal('extend'), { why: c.status === 'trial' ? '' : 'Not on a trial' }),
+      act('Transfer billing authority', () => this.openModal('transfer'), { why: c.status === 'grant' ? 'Internal company' : '' }),
+      act(c.hold ? 'Remove hold' : 'Add hold', () => this.openModal(c.hold ? 'unhold' : 'hold'))
+    ];
+    const invRows = c.invoices.map(i => { const d = this.due(i), st = d === 0 ? (i.credit && !i.paid ? 'Credited' : 'Paid') : (i.paid || i.credit ? 'Part paid' : 'Open'); return { no: i.no, period: i.period, lines: i.lines, total: money(i.total), paid: money(i.paid) + (i.credit ? ' · ' + money(i.credit) : ''), due: money(d), dueStyle: d > 0 ? 'color:#fcd34d' : 'color:#94a3b8', status: st, chip: this.chip(d === 0 ? 'done' : 'chq'), view: () => this.openModal('invoice', { inv: i.no }) }; });
+    const payRows = c.payments.map(p => ({ no: p.no, to: p.to, date: p.date, method: p.method, amount: money(p.amount), style: p.amount < 0 ? 'color:#fca5a5' : 'color:#e2e8f0' }));
+    const attRows = c.attempts.map(a => ({ when: a.when, result: a.result, next: a.next, style: a.bad ? 'color:#fca5a5' : 'color:#94a3b8' }));
+    const timeline = c.timeline.map(e => ({ when: e.when, text: e.text, style: e.good ? 'color:#a7f3d0' : e.bad ? 'color:#fca5a5' : 'color:#e2e8f0' }));
+    const ctabs = [['details', 'Details & sign-in'], ['billing', 'Billing']].map(([k2, label]) => ({ label, style: this.tab(s.ctab === k2), go: () => this.setState({ ctab: k2 }) }));
+    const tenants = [...cs].sort((a, b2) => a.tid - b2.tid).map(x => ({ tid: x.tid, slug: x.slug, name: x.name, owner: x.owner, created: x.created, open: () => this.openCo(x.id) }));
+    // record
+    const rec = s.rec, rc = byId(rec.cid), rb = this.bal(rc);
+    const amt = Math.max(0, this.r2(parseFloat(String(rec.amount).replace(/[$,\s]/g, '')) || 0));
+    const cheque = rec.method === 'cheque', cash = rec.method === 'cash';
+    const recMatch = rec.cid === 'crossbay' && depOpen && (rec.method === 'etransfer' || rec.method === 'bank');
+    let left = cheque ? 0 : amt;
+    const recInv = [...rc.invoices].reverse().filter(i => this.due(i) > 0).map(i => { const a = this.r2(Math.min(this.due(i), left)); left = this.r2(left - a); return { no: i.no, period: i.period, due: money(this.due(i)), apply: money(a) }; });
+    const applied = cheque ? 0 : Math.min(amt, rb), remaining = this.r2(rb - applied), credit = cheque ? 0 : this.r2(Math.max(0, amt - rb));
+    let pv;
+    if (amt <= 0) pv = { title: 'Enter an amount', note: 'Nothing changes until money is posted.', style: 'background:#1e293b;color:#cbd5e1' };
+    else if (rc.hold) pv = { title: 'Hold stays', note: 'Payments are accepted but never lift a ' + rc.hold.toLowerCase() + ' hold.', style: 'background:rgba(127,29,29,.35);color:#fecaca' };
+    else if (cheque) pv = { title: 'No change until it clears', note: 'A cheque counts only after the bank clears it.', style: 'background:rgba(120,53,15,.3);color:#fde68a' };
+    else if (remaining > 0) pv = { title: 'Still ' + this.statusLabel(rc).toLowerCase() + ' · ' + money(remaining) + ' open', note: 'Part payment does not end grace or a restriction.', style: 'background:rgba(120,53,15,.3);color:#fde68a' };
+    else if (rc.status === 'pastdue') pv = { title: 'Active · paid through ' + rc.periodEnd, note: 'Grace ends now and the warning disappears for the company.', style: 'background:rgba(6,78,59,.35);color:#a7f3d0' };
+    else if (rc.status === 'restricted') pv = { title: 'Stays read-only', note: 'The old period gets paid. Service restarts only when the owner accepts a new period in Settings.', style: 'background:rgba(120,53,15,.3);color:#fde68a' };
+    else pv = { title: 'No access change', note: credit > 0 ? money(credit) + ' becomes credit for the next invoice.' : 'Balance is already clear.', style: 'background:#1e293b;color:#cbd5e1' };
+    pv.retry = rc.autopay && rb > 0 ? (cheque ? 'paused while the cheque clears.' : remaining > 0 ? 'will try only the remaining ' + money(remaining) + '.' : 'the Dec 16 retry is cancelled.') : 'none scheduled.';
+    pv.doc = amt <= 0 ? 'none yet.' : cheque ? 'acknowledgement marked PENDING, no paid receipt.' : remaining > 0 ? 'receipt marked PARTIALLY PAID, emailed to ' + rc.contact + '.' : 'receipt and PAID invoice copy, emailed to ' + rc.contact + '.';
+    const pvRows = [{ k: 'Opening balance', v: money(rb), style: '' }, { k: 'This payment', v: money(amt), style: 'color:#fff;font-weight:600' }, { k: 'Applied to invoices', v: money(applied), style: '' }, { k: 'Still due', v: money(remaining), style: remaining > 0 ? 'color:#fcd34d' : 'color:#6ee7b7' }, { k: 'New credit', v: money(credit), style: '' }];
+    const warns = [];
+    if (rc.pendingCheque && !cheque) warns.push('A cheque for ' + money(rc.pendingCheque.amount) + ' is already pending for this company. Posting this too could collect twice; the extra would become credit pending refund review.');
+    if (rec.cid !== 'crossbay' && depOpen && rec.back === 'queue') warns.push('Deposit DEP-1214-03 is from "CROSSBAY LOG". Check the payer before posting it to ' + rc.name + '.');
+    const ok = amt > 0 && rec.confirmed && /^\d{6}$/.test(rec.code);
+    const setRec = patch => this.setState({ rec: Object.assign({}, this.state.rec, patch) });
+    const methods = [['etransfer', 'Interac e-Transfer'], ['bank', 'Bank transfer'], ['cash', 'Cash'], ['cheque', 'Cheque']].map(([k2, label]) => ({ label, checked: rec.method === k2 ? 'true' : 'false', style: 'font-size:14px;border-radius:6px;padding:9px 14px;cursor:pointer;font-family:inherit;border:1px solid ' + (rec.method === k2 ? '#818cf8;background:rgba(79,70,229,.25);color:#fff' : '#334155;background:transparent;color:#cbd5e1'), pick: () => setRec({ method: k2, confirmed: false }) }));
+    const recCompanies = cs.filter(x => x.status !== 'grant' && x.status !== 'trial').map(x => ({ id: x.id, label: x.name + ' · balance ' + money(this.bal(x)) }));
+    const post = () => {
+      if (!ok) return;
+      const c1 = this.clone(), qq = JSON.parse(JSON.stringify(s.queue));
+      if (cheque) {
+        const no = 'ACK-2026-000' + s.ack; const cc = c1.find(x => x.id === rec.cid); cc.pendingCheque = { no, amount: amt };
+        cc.timeline.unshift({ when: 'Dec 14, now', text: 'Cheque ' + (rec.ref ? '#' + rec.ref + ' ' : '') + 'for ' + money(amt) + ' recorded as pending · ' + no + ' emailed' });
+        qq.unshift({ id: no, k: 'chq', open: true, cid: rec.cid, company: cc.name, amount: amt, since: 'Dec 14', what: 'Cheque ' + (rec.ref ? '#' + rec.ref + ' ' : '') + 'recorded Dec 14. Counts only after it clears.' });
+        this.setState({ companies: c1, queue: qq, ack: s.ack + 1, rec: Object.assign({}, rec, { done: { title: 'Cheque recorded as pending · ' + no, sub: 'Nothing is applied until the bank confirms it cleared.', rows: [{ k: 'Acknowledgement', v: no }, { k: 'Amount', v: money(amt) }, { k: 'Status', v: 'Pending · in finance queue' }, { k: 'Balance', v: money(rb) + ' still open' }, { k: 'Email', v: 'Acknowledgement sent to ' + cc.contact }] } }) });
+        this.say('Cheque recorded as pending · ' + no); return;
+      }
+      const label = { etransfer: 'Interac e-Transfer', bank: 'Bank transfer', cash: 'Cash' }[rec.method];
+      const r = this.postMoney(c1, rec.cid, amt, label, false);
+      if (recMatch) this.closeQ(qq, 'DEP-1214-03', 'Matched to ' + r.c.name + ' · ' + r.no + '.');
+      else if (depOpen && rec.back === 'queue') this.closeQ(qq, 'DEP-1214-03', 'Posted to ' + r.c.name + ' · ' + r.no + '.');
+      if (r.remaining === 0) { const ci = qq.find(x => x.k === 'card' && x.open && x.cid === rec.cid); if (ci) this.closeQ(qq, ci.id, 'Paid by ' + label + ' · ' + r.no + ' · card retry cancelled.'); }
+      else { const ci = qq.find(x => x.k === 'card' && x.open && x.cid === rec.cid); if (ci) ci.what = 'Part paid ' + money(amt) + ' by ' + label + '. Next card retry tries only ' + money(r.remaining) + '.'; }
+      this.setState({ companies: c1, queue: qq, rcp: s.rcp + 1, rec: Object.assign({}, rec, { done: { title: 'Payment posted · ' + r.no, sub: 'One receipt, one ledger entry. Nothing to edit later.', rows: [{ k: 'Receipt', v: r.no }, { k: 'Received', v: money(amt) + ' · ' + label }, { k: 'Applied', v: r.applied.join(', ') || 'none' }, { k: 'Still due', v: money(r.remaining) }, { k: 'Credit on account', v: money(r.credit) }, { k: 'Access', v: r.access }, { k: 'PDF', v: 'Rendered · emailed to ' + r.c.contact + ' · delivered' }] } }) });
+      this.say(r.no + ' posted · ' + r.access);
+    };
+    // modal
+    const m = s.modal, f = s.mf;
+    let mv = { title: '', text: '', cancelLabel: 'Cancel', confirmLabel: 'Confirm', hasConfirm: true, isInvoice: false, inv: {} };
+    if (m) {
+      const mc = byId(m.cid || s.cid), mb = this.bal(mc);
+      const need = { reason: !!(f.reason || '').trim(), code: /^\d{6}$/.test(f.code || '') };
+      const T = {
+        resend: { title: 'Resend invoice', text: 'Send ' + (mc.invoices[0] || {}).no + ' as a PDF to ' + mc.contact + ' (the verified billing contact). Nothing is charged.', confirmLabel: 'Resend', cant: false },
+        paylink: { title: 'Send pay link', text: 'Email ' + mc.contact + ' a secure link to their own Settings → Subscription & Billing, where they can pay ' + money(mb) + ' or update the card. No card details by email.', confirmLabel: 'Send link', cant: false },
+        adjust: { title: 'Credit note or adjustment', text: 'Issues a credit note against the oldest open invoice (' + ((([...mc.invoices].reverse().find(i => this.due(i) > 0)) || {}).no || '—') + '). The original invoice stays as issued.', fAmount: true, fReason: true, fCode: true, confirmLabel: 'Issue credit note', cant: !(need.reason && need.code && parseFloat(f.amount) > 0) },
+        extend: { title: 'Extend trial', text: 'Current end: ' + (mc.sub || '').replace('Ends ', '') + '. Owner-only; reason and code required.', fDays: true, fReason: true, fCode: true, confirmLabel: 'Extend trial', cant: !(need.reason && need.code) },
+        transfer: { title: 'Transfer billing authority', text: 'The new contact must verify and accept. The current owner keeps authority until then, and is notified.', fEmail: true, fReason: true, fCode: true, confirmLabel: 'Send verification', cant: !(/.+@.+\..+/.test(f.email || '') && need.reason && need.code) },
+        hold: { title: 'Add hold', text: 'A hold is the strongest restriction. Payments are still accepted but never lift it.', fType: true, fReason: true, fCode: true, confirmLabel: 'Add hold', cant: !(need.reason && need.code), danger: true },
+        unhold: { title: 'Remove ' + (mc.hold || '').toLowerCase() + ' hold', text: 'Access returns to what the subscription allows.', fReason: true, fCode: true, confirmLabel: 'Remove hold', cant: !(need.reason && need.code) },
+        refund: { title: 'Approve refund · ' + money(55.37), text: 'Refund the December payment to Visa 7730 through Stripe. A credit note is issued, service ends today and the workspace becomes a read-only archive.\nNo refund limit is set, so this needs you.', fReason: true, fCode: true, confirmLabel: 'Approve refund', cant: !(need.reason && need.code), danger: true },
+        decline: { title: 'Decline refund', text: 'The owner is emailed your reason. Service continues to Jan 5, 2027 as cancelled.', fReason: true, confirmLabel: 'Decline', cant: !need.reason },
+        returned: { title: 'Cheque returned', text: 'Records the returned cheque, keeps the invoice open and notifies the owner.', fReason: true, confirmLabel: 'Mark returned', cant: !need.reason },
+        publish: { title: 'Publish catalogue v' + cat.version, text: 'Signup and Settings show these prices from the effective date. 0 existing companies change price: each keeps its version until it accepts a new quote. Published versions are never edited.', fDate: true, fReason: true, fCode: true, confirmLabel: 'Publish', cant: !(need.reason && need.code) },
+        invoice: { title: 'Invoice ' + m.inv, text: '', hasConfirm: false, cancelLabel: 'Close', isInvoice: true }
+      }[m.type];
+      mv = Object.assign(mv, T);
+      if (m.type === 'invoice') { const i = mc.invoices.find(x => x.no === m.inv), d = this.due(i); mv.inv = { no: i.no, issued: i.issued, period: i.period, lineItems: i.lines.split(' · '), total: money(i.total), paid: money(this.r2(i.paid + i.credit)), due: money(d), stamp: d === 0 ? (i.credit && !i.paid ? 'CREDITED' : 'PAID') : (i.paid ? 'PARTIALLY PAID' : 'OPEN · DUE ON RECEIPT'), stampColor: d === 0 ? '#047857' : '#b45309' }; }
+      mv.confirmStyle = mv.cant ? 'background:#1e293b;border:0;border-radius:4px;padding:8px 14px;color:#64748b;font-size:14px;cursor:not-allowed;font-family:inherit' : 'background:' + (mv.danger ? '#b91c1c' : '#4f46e5') + ';border:0;border-radius:4px;padding:8px 14px;color:#fff;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit';
+      ['fType', 'fDays', 'fAmount', 'fEmail', 'fDate', 'fReason', 'fCode'].forEach(x => { mv[x] = !!mv[x]; });
+      mv.cant = !!mv.cant;
+    }
+    const setMf = key => e => this.setState({ mf: Object.assign({}, this.state.mf, { [key]: e.target.value }) });
+    const dayOpts = [7, 14].map(d => ({ label: '+' + d + ' days', checked: f.days === d ? 'true' : 'false', style: 'font-size:14px;border-radius:6px;padding:8px 14px;cursor:pointer;font-family:inherit;border:1px solid ' + (f.days === d ? '#818cf8;background:rgba(79,70,229,.25);color:#fff' : '#334155;background:transparent;color:#cbd5e1'), pick: () => this.setState({ mf: Object.assign({}, this.state.mf, { days: d }) }) }));
+    return {
+      topNav, subNav, isBilling: billingScreens.includes(s.screen) && s.screen !== 'record', isOverview: s.screen === 'overview', isQueue: s.screen === 'queue', isCatalogue: s.screen === 'catalogue', isTenants: s.screen === 'tenants', isCompany: s.screen === 'company', isRecord: s.screen === 'record',
+      goQueue: () => this.go('queue', { qfilter: 'open' }), goTenants: () => this.go('tenants'),
+      goRecordAny: () => this.go('record', { rec: { cid: 'crossbay', method: 'etransfer', amount: '190.97', payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: s.screen } }),
+      goRecordC: () => this.go('record', { rec: { cid: c.id, method: 'etransfer', amount: b.toFixed(2), payer: 'CROSSBAY LOG', ref: 'CA4F9K2M', confirmed: false, code: '', done: null, back: 'company' } }),
+      kpis, hasAttention: openQ.length > 0, attentionTitle: openQ.length + ' item' + (openQ.length === 1 ? ' needs' : 's need') + ' you.', attentionText: attention.join(' · '),
+      aging, trials, renewals, filters, rows,
+      qfilters, qrows, qEmpty: qrows.length === 0,
+      lastClosed: s.closed ? 'Dec 14, 2026 · owner@truckerp.me' : 'Dec 13, 2026 · owner@truckerp.me',
+      closeBlock: s.closed ? 'Closed' : depOpen ? '1 unmatched deposit' : 'None', closeStyle: depOpen && !s.closed ? 'color:#fcd34d' : 'color:#6ee7b7',
+      cantClose: depOpen || s.closed, closeLabel: s.closed ? 'Dec 14 closed' : 'Close Dec 14', closeBtn: 'margin-top:12px;' + this.btn('p', depOpen || s.closed),
+      closeDay: () => { if (!depOpen && !s.closed) { this.setState({ closed: true }); this.say('Dec 14 closed · totals locked; later fixes are dated reversals'); } },
+      cat, catDraft: edit, nextVersion: cat.version + 1, catStatus: cat.published ? 'Published · effective ' + cat.effective : 'Draft · not published', catChip: cat.published ? this.chip('done') : this.chip('chq'),
+      catHint: edit ? 'Draft: blue fields are editable and the quote tester uses them.' : 'Published versions are locked. Start a new draft to change prices.',
+      openPublish: () => this.openModal('publish'), newDraft: () => this.setState({ cat: Object.assign({}, cat, { version: cat.version + 1, published: false, effective: '' }) }),
+      catRows, qt: s.qt, qs: s.qs, setQt: e => this.setState({ qt: e.target.value }), setQs: e => this.setState({ qs: e.target.value }), quotes, advice, margins,
+      tenants,
+      c, cPkg: c.status === 'trial' ? 'Free trial · intended ' + c.intended.split(',')[0] : c.status === 'grant' ? 'Internal grant' : c.pkg + ' · monthly', ctabs, isDetails: s.ctab === 'details', isCBilling: s.ctab === 'billing', banner, subRows, capRows, moneyRows, contactRows, cactions,
+      invRows, noInv: invRows.length === 0, payRows, noPay: payRows.length === 0, attRows, noAtt: attRows.length === 0, timeline,
+      rec, recDone: !!rec.done, recForm: !rec.done, recCompanies, setRecCid: e => { const nc = byId(e.target.value); setRec({ cid: e.target.value, amount: this.bal(nc) > 0 ? this.bal(nc).toFixed(2) : '', confirmed: false }); },
+      recWarn: warns.length > 0, recWarnText: warns.join(' '), methods, recMatch,
+      recDateLabel: cheque ? 'Cheque received on' : cash ? 'Cash received on' : 'Deposited on', recRefLabel: cheque ? 'Cheque number' : cash ? 'Cash receipt book number' : 'Bank or Interac reference',
+      setRecAmount: e => setRec({ amount: e.target.value, confirmed: false }), setRecPayer: e => setRec({ payer: e.target.value }), setRecRef: e => setRec({ ref: e.target.value }), setRecCode: e => setRec({ code: e.target.value.replace(/\D/g, '').slice(0, 6) }),
+      proofLabel: s.proof ? 'deposit-screenshot.png attached ✓' : 'Attach bank screenshot or scan', attachProof: () => this.setState({ proof: !s.proof }),
+      recInv, recNoInv: recInv.length === 0, pvRows, pv,
+      toggleConfirm: () => setRec({ confirmed: !rec.confirmed }),
+      confirmText: cheque ? 'I have the cheque for ' + money(amt) + ' in hand. It counts only once it clears.' : cash ? 'I counted ' + money(amt) + ' in cash and wrote a cash-book receipt.' : 'I checked the TruckERP bank account and ' + money(amt) + ' has arrived.',
+      cantPost: !ok, postLabel: (cheque ? 'Record pending cheque ' : 'Post payment ') + money(amt), postStyle: ok ? 'background:#4f46e5;border:0;border-radius:4px;padding:10px 16px;color:#fff;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit' : 'background:#1e293b;border:0;border-radius:4px;padding:10px 16px;color:#64748b;font-size:14px;font-weight:600;cursor:not-allowed;font-family:inherit', post,
+      backFromRecord: () => this.go(rec.back === 'company' ? 'company' : rec.back === 'queue' ? 'queue' : 'overview'),
+      reprint: () => this.say('PDF for the receipt opened for printing'), openRecCompany: () => this.openCo(rec.cid), recAnother: () => setRec({ done: null, confirmed: false, code: '', amount: '' }),
+      hasModal: !!m, m: mv, mf: f, dayOpts, closeModal: () => this.setState({ modal: null }), confirmModal: () => { if (!mv.cant) this.confirm(); },
+      setMfType: setMf('type'), setMfAmount: setMf('amount'), setMfEmail: setMf('email'), setMfDate: setMf('date'), setMfReason: setMf('reason'), setMfCode: e => this.setState({ mf: Object.assign({}, this.state.mf, { code: e.target.value.replace(/\D/g, '').slice(0, 6) }) }),
+      hasToast: !!s.toast, toast: s.toast
+    };
+  }
+}
+</script>
+</body>
+</html>
