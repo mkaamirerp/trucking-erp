@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.platform import (
     PlatformOwnerProfile,
-    PlatformSubscription,
     PlatformTenant,
     SubscriptionStatus,
     TenantDBStatus,
@@ -98,12 +97,8 @@ async def lookup_owned_workspaces_by_email(db: AsyncSession, email_norm: str) ->
 
     out: list[tuple[PlatformTenant, str | None]] = []
     for tenant in tenants:
-        sub_status = await db.scalar(
-            select(PlatformSubscription.status)
-            .where(PlatformSubscription.tenant_id == tenant.id)
-            .order_by(PlatformSubscription.created_at.desc())
-            .limit(1)
-        )
+        from app.services.subscription_state import current_subscription_status
+        sub_status = await current_subscription_status(db, tenant.id)   # the one shared rule
         out.append((tenant, sub_status))
     return out
 

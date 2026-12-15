@@ -15,7 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.database import get_db
 from app.deps.auth import CurrentUser, get_current_user
-from app.models.platform import PlatformSubscription, PlatformTenant
+from app.models.platform import PlatformTenant
+from app.services.subscription_state import current_subscription_status
 from app.services.workspace_access import classify
 from app.utils.email import send_reactivation_request_email
 from app.utils.rate_limit import SlidingWindowLimiter
@@ -35,8 +36,7 @@ async def _context(db: AsyncSession, user: CurrentUser):
     tenant = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(user.tenant_id)))
     if tenant is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Company not found")
-    sub = await db.scalar(select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == tenant.id)
-                          .order_by(PlatformSubscription.created_at.desc()).limit(1))
+    sub = await current_subscription_status(db, tenant.id)
     return tenant, classify(tenant, sub)
 
 

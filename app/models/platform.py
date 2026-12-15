@@ -199,6 +199,9 @@ class PlatformSubscription(Base):
     plan: Mapped[str] = mapped_column(String(50), nullable=False, default=SubscriptionPlan.TRIAL.value)
     status: Mapped[str] = mapped_column(String(50), nullable=False, default=SubscriptionStatus.TRIAL_ACTIVE.value)
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # pf04 (2026-12-15): package chosen at signup (intent only) and when the trial really started (provisioning succeeded)
+    package_code: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
 

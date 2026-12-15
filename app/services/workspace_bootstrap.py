@@ -6,7 +6,7 @@ tenant; the owner's login (tenant_users) and person (people) are created in the 
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from app.models.platform import (
     TenantStatus,
 )
 from app.services.tenant_auth_constants import TENANT_AUTH_TENANT
+from app.services.subscription_state import trial_window, valid_package_code
 from app.services.tenant_provisioning import provision_tenant_db
 from app.services.workspace_intake import ensure_platform_owner_profile
 
@@ -39,6 +40,7 @@ async def provision_new_company(
     owner_address: dict | None = None,
     owner_mobile_phone: str | None = None,
     owner_work_phone: str | None = None,
+    package_code: str | None = None,
 ) -> PlatformTenant:
     """Platform DB rows + company database (same transaction as the caller)."""
     if now is None:
@@ -67,14 +69,16 @@ async def provision_new_company(
     db.add(tenant)
     await db.flush()
 
-    db.add(
-        PlatformSubscription(
-            tenant_id=tenant.id,
-            plan=SubscriptionPlan.TRIAL.value,
-            status=SubscriptionStatus.TRIAL_ACTIVE.value,
-            trial_ends_at=now + timedelta(days=14),
-        )
+    # The trial clock starts only once the company database exists (below); a failed creation consumes no trial time.
+    subscription = PlatformSubscription(
+        tenant_id=tenant.id,
+        plan=SubscriptionPlan.TRIAL.value,
+        status=SubscriptionStatus.TRIAL_ACTIVE.value,
+        package_code=valid_package_code(package_code),
+        trial_started_at=None,
+        trial_ends_at=None,
     )
+    db.add(subscription)
     await db.flush()
 
     tenant = await provision_tenant_db(
@@ -89,5 +93,6 @@ async def provision_new_company(
         creator_mobile_phone=owner_mobile_phone,
         creator_work_phone=owner_work_phone,
     )
-    await db.flush()  # persist READY/ACTIVE before callers refresh the row
+    subscription.trial_started_at, subscription.trial_ends_at = trial_window(datetime.now(timezone.utc))
+    await db.flush()  # persist READY/ACTIVE and the trial window before callers refresh the row
     return tenant

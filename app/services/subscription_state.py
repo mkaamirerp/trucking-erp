@@ -1,0 +1,80 @@
+"""The ONE rule for a company's current subscription (owner 2026-12-15, billing groundwork).
+
+Every reader (tenant gate, sign-in, /auth/me, feature checks, recovery, returning-owner screen) uses this, so they cannot pick
+different rows: the newest by created_at, then by id. Observation only for now: trial expiry is calculated and reported but
+enforces nothing; a company without any subscription keeps today's behaviour at each caller until the owner decides (review F3).
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.constants.workspace_intake import WORKSPACE_INTAKE_PACKAGE_CODES
+from app.models.platform import PlatformSubscription, SubscriptionStatus
+
+TRIAL_DAYS = 14  # today's length; D2 (14 or 30 days) is the owner's open decision
+
+
+def current_subscription_query(tenant_id: int):
+    return (
+        select(PlatformSubscription)
+        .where(PlatformSubscription.tenant_id == int(tenant_id))
+        .order_by(PlatformSubscription.created_at.desc(), PlatformSubscription.id.desc())
+        .limit(1)
+    )
+
+
+async def current_subscription(db: AsyncSession, tenant_id: int) -> PlatformSubscription | None:
+    return await db.scalar(current_subscription_query(tenant_id))
+
+
+async def current_subscription_status(db: AsyncSession, tenant_id: int) -> str | None:
+    sub = await current_subscription(db, tenant_id)
+    return sub.status if sub is not None else None
+
+
+def valid_package_code(code: object) -> str | None:
+    c = str(code or "").strip().upper()
+    return c if c in WORKSPACE_INTAKE_PACKAGE_CODES else None
+
+
+def trial_window(now: datetime) -> tuple[datetime, datetime]:
+    """[start, end) of a new trial that starts now (when provisioning succeeded)."""
+    return now, now + timedelta(days=TRIAL_DAYS)
+
+
+@dataclass(frozen=True)
+class SubscriptionView:
+    exists: bool
+    status: str | None
+    package_code: str | None
+    trial_started_at: str | None
+    trial_ends_at: str | None
+    trial_days_left: int | None
+    trial_expired: bool          # observation only: nothing is restricted on this yet
+
+
+def _aware(d: datetime | None) -> datetime | None:
+    if d is None:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def view(sub: PlatformSubscription | None, now: datetime | None = None) -> SubscriptionView:
+    now = now or datetime.now(timezone.utc)
+    if sub is None:
+        return SubscriptionView(False, None, None, None, None, None, False)
+    ends = _aware(sub.trial_ends_at)
+    on_trial = sub.status == SubscriptionStatus.TRIAL_ACTIVE.value and ends is not None
+    expired = bool(on_trial and now >= ends)
+    days_left = max(0, (ends - now).days + (1 if (ends - now).seconds or (ends - now).microseconds else 0)) if on_trial and not expired else (0 if expired else None)
+    started = _aware(getattr(sub, "trial_started_at", None))
+    return SubscriptionView(True, sub.status, getattr(sub, "package_code", None),
+                            started.isoformat() if started else None, ends.isoformat() if ends else None, days_left, expired)
+
+
+def view_dict(sub: PlatformSubscription | None, now: datetime | None = None) -> dict:
+    return asdict(view(sub, now))

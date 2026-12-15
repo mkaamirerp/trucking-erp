@@ -587,6 +587,7 @@ async def verify_otp(
             owner_address=owner_address,
             owner_mobile_phone=mobile_e164,
             owner_work_phone=work_e164,
+            package_code=p.get("selected_package_code"),   # chosen on the first page, carried in the signed draft
         )
         context["tenant_id"] = int(tenant.id)
         context["slug"] = tenant.slug

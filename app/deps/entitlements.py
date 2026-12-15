@@ -5,13 +5,13 @@ from __future__ import annotations
 from typing import Final
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant
-from app.models.platform import PlatformSubscription, SubscriptionStatus
+from app.models.platform import SubscriptionStatus
+from app.services.subscription_state import current_subscription
 
 # Human-readable labels for 403 messages (same subscription rule until per-plan flags exist).
 _ENTITLEMENT_LABELS: Final[dict[str, str]] = {
@@ -26,12 +26,7 @@ _ENTITLEMENT_LABELS: Final[dict[str, str]] = {
 
 async def _ensure_active_subscription(db: AsyncSession, tenant_id: int, feature: str) -> None:
     label = _ENTITLEMENT_LABELS.get(feature, "This feature")
-    sub = await db.scalar(
-        select(PlatformSubscription)
-        .where(PlatformSubscription.tenant_id == tenant_id)
-        .order_by(PlatformSubscription.id.desc())
-        .limit(1)
-    )
+    sub = await current_subscription(db, tenant_id)   # the one shared rule (was: newest by id)
     if not sub:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

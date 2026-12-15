@@ -15,7 +15,8 @@ from starlette.responses import JSONResponse, Response
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
 from app.deps.tenant_db import open_tenant_session_by_id
-from app.models.platform import PlatformSubscription, PlatformTenant
+from app.models.platform import PlatformTenant
+from app.services.subscription_state import current_subscription_status
 from app.services.workspace_access import classify as classify_workspace, path_allowed as workspace_path_allowed
 from app.utils.jwt_auth import get_token_from_request, decode_token, TokenType
 
@@ -413,10 +414,7 @@ class TenantContextMiddleware(BaseHTTPMiddleware):
 
                 # How this company may be used right now (app/services/workspace_access.py). Restricted companies (suspended, closed,
                 # setup not finished) are served ONLY their recovery paths: enforced here for every request, whatever the frontend shows.
-                _sub_status = await session.scalar(
-                    select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == row.id)
-                    .order_by(PlatformSubscription.created_at.desc()).limit(1)
-                )
+                _sub_status = await current_subscription_status(session, row.id)
                 access = classify_workspace(row, _sub_status)
                 request.state.access_mode = access.mode
                 if not access.authenticates:

@@ -17,12 +17,12 @@ from app.deps.tenant_db import open_tenant_session_by_id
 from app.models.platform import (
     PlatformLoginOtpChallenge,
     PlatformOwnerProfile,
-    PlatformSubscription,
     PlatformTenant,
     TenantStatus,
 )
 from app.models.tenant_auth import WORKSPACE_STATUS_ACTIVE, TenantUser, TenantUserInvite
 from app.routers.me import _account_setup_missing
+from app.services.subscription_state import current_subscription, current_subscription_status, view_dict as subscription_view
 from app.services.workspace_access import classify as classify_workspace
 from app.services.company_profile import fetch_company_profile
 from app.core.database import get_db
@@ -198,8 +198,8 @@ async def logout(response: Response):
 async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(get_db)):
     tenant = current.tenant
     requires_setup, missing_fields, country = _account_setup_missing(tenant)
-    _sub = await db.scalar(select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == tenant.id)
-                           .order_by(PlatformSubscription.created_at.desc()).limit(1))
+    _subscription = await current_subscription(db, tenant.id)
+    _sub = _subscription.status if _subscription is not None else None
     access_mode = classify_workspace(tenant, _sub).mode
     company_profile = None
     p = await fetch_company_profile(int(tenant.id)) if tenant else None
@@ -239,6 +239,8 @@ async def auth_me(current: CurrentUser = Depends(get_current_user), db=Depends(g
         "role": current.role,
         "email_verified": bool(getattr(current.user, "is_email_verified", True)),
         "access_mode": access_mode,
+        # observation only (owner 2026-12-15): package, trial dates, days left, expired flag; nothing is restricted on it yet
+        "subscription": subscription_view(_subscription),
         "requires_account_setup": requires_setup,
         "account_setup_missing": missing_fields,
         "country_code": country,
@@ -510,8 +512,7 @@ async def login(
     )
     if not tenant:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Tenant not found")
-    _sub = await db.scalar(select(PlatformSubscription.status).where(PlatformSubscription.tenant_id == tenant.id)
-                           .order_by(PlatformSubscription.created_at.desc()).limit(1))
+    _sub = await current_subscription_status(db, tenant.id)
     access = classify_workspace(tenant, _sub)
     if not access.authenticates:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Tenant not ready")
