@@ -26,3 +26,9 @@ Done: the rule is written in docs/platform/MASTER.md (Platform scope, next to th
 > ok one more ting forget password remove the limit because forget password send a link to reset it
 
 Done 2026-12-15: forgot-password no longer has the 3-per-hour-per-email or 5-per-15-minutes-per-network caps, and it is no longer refused when the sign-in limit is full.
+
+## 2026-12-15 · bot guard on forgot password + investigate the four failing tests (saved verbatim)
+
+> ok add this just use your AI mind to block bots or human for that reason and what are those four affected test failed investigate and here is some instruction do it when you feel like it
+
+Done 2026-12-15: silent bot guard on forgot-password (1 email per account per minute, 10 per hour, 30 per 15 min per network address; same generic 200, nothing sent, logged). The four failing tests were stale test stand-ins (three did not accept the `allow_restricted` argument; one mock database could not be awaited by the subscription lookup) and are fixed. The pasted Tenants-list task is saved above.

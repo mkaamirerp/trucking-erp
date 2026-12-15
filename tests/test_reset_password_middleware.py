@@ -55,7 +55,7 @@ def test_tenant_mode_reset_goes_through_real_middleware(monkeypatch):
     tu_a = SimpleNamespace(password_hash=None, password_reset_token_hash=auth_router._hash_reset_token(GOOD_TOKEN),
                            password_reset_expires_at=None, session_version=1)
 
-    async def fake_open_tenant_session(tenant_id):
+    async def fake_open_tenant_session(tenant_id, **_kw):
         tdb = MagicMock()
         found = tu_a if int(tenant_id) == 1 else None
         tdb.scalar = AsyncMock(return_value=found)

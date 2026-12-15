@@ -88,7 +88,7 @@ async def test_forgot_password_tenant_auth_token_stays_on_tenant_and_uses_worksp
     tdb.scalar = AsyncMock(return_value=tu)
     tdb.commit = AsyncMock()
 
-    async def fake_open(_tid: int):
+    async def fake_open(_tid: int, **_kw):
         yield tdb
 
     db = MagicMock()

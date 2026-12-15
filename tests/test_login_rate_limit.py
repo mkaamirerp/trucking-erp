@@ -115,7 +115,7 @@ def test_forgot_password_has_no_rate_limit_and_no_link_to_the_sign_in_limit():
     from app.routers import auth as auth_router
     from app.utils import rate_limit as rl
     src = inspect.getsource(auth_router.forgot_password)
-    assert "rate_limit" not in src.replace("No rate limit here", "")
+    assert "rate_limit_forgot" not in src and "login_per_tenant_email" not in src      # not tied to the sign-in limit
     assert not hasattr(rl, "rate_limit_forgot_password") and not hasattr(rl, "rate_limit_forgot_password_respects_login_tenant_bucket")
 
 
@@ -131,3 +131,20 @@ async def test_rate_limit_login_different_ips_independent(monkeypatch):
     )
     await rate_limit_login(_req("198.51.100.1"), 5, "e@e.com")
     await rate_limit_login(_req("198.51.100.2"), 5, "e@e.com")
+
+
+def test_forgot_password_bot_guard_is_silent_and_never_touches_a_normal_user():
+    from types import SimpleNamespace
+    from app.utils import rate_limit as rl
+    for lim in (rl.forgot_cooldown_per_account, rl.forgot_hourly_per_account, rl.forgot_flood_per_ip):
+        lim._timestamps.clear()
+    req = SimpleNamespace(client=SimpleNamespace(host="203.0.113.9"), headers={})
+    assert rl.forgot_password_may_send(req, 1, "a@example.com") is True            # a real user's first request
+    assert rl.forgot_password_may_send(req, 1, "a@example.com") is False           # a double-click or bot repeat inside a minute: silent
+    assert rl.forgot_password_may_send(req, 1, "b@example.com") is True            # another person on the same network is fine
+    assert rl.forgot_password_may_send(req, 2, "a@example.com") is True            # same email on another company is a different account
+    # a script hammering many addresses from one network is cut off at 30 per 15 minutes
+    sent = sum(rl.forgot_password_may_send(req, 1, f"user{i}@example.com") for i in range(60))
+    assert sent <= 27 and sent >= 20
+    for lim in (rl.forgot_cooldown_per_account, rl.forgot_hourly_per_account, rl.forgot_flood_per_ip):
+        lim._timestamps.clear()

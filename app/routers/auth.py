@@ -34,6 +34,7 @@ from app.services.tenant_credentials import apply_password_and_session_version_t
 from app.utils.email import send_password_reset_email
 from app.utils.rate_limit import (
     check_create_workspace_rate_limits,
+    forgot_password_may_send,
     rate_limit_login_ip,
     check_login_tenant_email_not_blocked,
     rate_limit_login_tenant_email,
@@ -292,7 +293,8 @@ class ForgotPasswordRequest(BaseModel):
 async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=Depends(get_db)):
     """Request a password reset email. Public (no login). Tenant-aware via host subdomain: only a person with a
     login in that company's database gets an email. Always returns 200 with a generic message (no enumeration).
-    No rate limit here (owner 2026-12-15): the reset link only goes to the account's own mailbox, and a locked-out user must always be able to get one."""
+    No visible limit (owner 2026-12-15): a locked-out user can always get a link. A silent bot guard (forgot_password_may_send) only
+    stops floods: 1 email per account per minute, 10 per hour, 30 per 15 min per network address."""
     ok_msg = {
         "ok": True,
         "sent": True,
@@ -306,6 +308,8 @@ async def forgot_password(payload: ForgotPasswordRequest, request: Request, db=D
         tenant_row = await db.scalar(select(PlatformTenant).where(PlatformTenant.id == int(tenant_id)))
         if tenant_row is None:
             return ok_msg
+        if not forgot_password_may_send(request, int(tenant_id), email_norm):
+            return ok_msg   # silent bot guard: same answer, nothing sent, the user's existing link stays valid
 
         raw_token = secrets.token_urlsafe(32)
         token_hash = _hash_reset_token(raw_token)

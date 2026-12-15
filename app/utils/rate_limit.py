@@ -9,6 +9,7 @@ For multi-instance, use Redis or similar in front.
 from __future__ import annotations
 
 import hashlib
+import logging
 import math
 import re
 import threading
@@ -17,6 +18,8 @@ from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, Request
+
+logger = logging.getLogger(__name__)
 
 
 def _email_hash(email: str) -> str:
@@ -216,6 +219,32 @@ def check_create_workspace_rate_limits(request: Request, platform_user_id: str) 
             status_code=429,
             detail="Too many workspace creations for this account. Try again later.",
         )
+
+
+# Forgot-password abuse guard (owner 2026-12-15: no visible limit for people, but bots must not flood a mailbox or keep overwriting a
+# user's valid reset link). All three are SILENT: the caller always gets the same generic 200, nothing is sent, so a bot learns nothing and
+# a real person (one request, maybe two) never meets them.
+forgot_cooldown_per_account = SlidingWindowLimiter(max_requests=1, window_seconds=60)      # at most 1 reset email per account per minute
+forgot_hourly_per_account = SlidingWindowLimiter(max_requests=10, window_seconds=3600)     # at most 10 per account per hour
+forgot_flood_per_ip = SlidingWindowLimiter(max_requests=30, window_seconds=900)            # one network asking for >30 resets in 15 min is a script
+
+
+def forgot_password_may_send(request: Request, tenant_id: int, email_norm: str) -> bool:
+    """True if a reset email may go out now. Never raises, never tells the caller why it said no (the log does)."""
+    ip = _client_ip(request)
+    acct = f"forgot_acct:{int(tenant_id)}:{_email_hash(email_norm or '')}"
+    if not forgot_flood_per_ip.allow(f"forgot_ip:{ip}"):
+        logger.warning("forgot_password.suppressed reason=ip_flood ip=%s", ip)
+        return False
+    if forgot_cooldown_per_account.is_blocked(acct):
+        logger.info("forgot_password.suppressed reason=cooldown acct=%s", acct)
+        return False
+    if forgot_hourly_per_account.is_blocked(acct):
+        logger.warning("forgot_password.suppressed reason=hourly acct=%s", acct)
+        return False
+    forgot_cooldown_per_account.record(acct)
+    forgot_hourly_per_account.record(acct)
+    return True
 
 
 async def rate_limit_login_ip(request: Request) -> None:

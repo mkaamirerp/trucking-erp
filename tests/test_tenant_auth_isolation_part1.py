@@ -28,7 +28,7 @@ async def test_tenant_mode_reset_password_no_tenant_token_returns_400_without_pl
     platform_db = MagicMock()
     platform_db.scalar = AsyncMock(side_effect=[tenant_row, None])
 
-    async def fake_open(_tid):
+    async def fake_open(_tid, **_kw):
         tdb = MagicMock()
         tdb.scalar = AsyncMock(return_value=None)
         yield tdb
@@ -59,7 +59,7 @@ async def test_tenant_mode_forgot_password_writes_no_token_to_platform_users():
     platform_db.scalar = AsyncMock(return_value=tenant_row)
     platform_db.commit = AsyncMock()
 
-    async def fake_open(_tid):
+    async def fake_open(_tid, **_kw):
         tdb = MagicMock()
         tdb.scalar = AsyncMock(return_value=tu)
         tdb.commit = AsyncMock()
@@ -113,7 +113,9 @@ async def test_auth_me_tenant_mode_uses_people_names_when_tenant_not_active():
         person=person,
     )
     with patch("app.routers.auth._account_setup_missing", return_value=(False, [], "US")):
-        out = await auth_me(current, db=MagicMock())
+        fake_db = MagicMock()
+        fake_db.scalar = AsyncMock(return_value=None)   # no subscription row: /auth/me now reads the current subscription
+        out = await auth_me(current, db=fake_db)
     assert out["first_name"] == "Tenant"
     assert out["last_name"] == "Owner"
     assert out["email"] == "owner@company.test"
