@@ -10,6 +10,19 @@
 
 **Status:** Design — **not built** (no WhatsApp, SMS or Twilio code exists; checked 2026-11-16). Agreed 2026-09-25; moved here from `docs/integrations/vendors/` as the messaging module MASTER (2026-11-16). Verify Meta pricing / policy again right before building.
 
+## Readiness, 2026-12-16 (owner: "get the grounds ready"; nothing built)
+
+**Open owner decisions (build waits on 1-3):**
+1. Sender number: each company its own number (TruckERP must be a Meta Tech Provider with business verification, app review and Embedded Signup), or one TruckERP number for all companies.
+2. "Load acceptance": not defined anywhere. Proposed reading: the assigned person accepts or declines a Trip from WhatsApp buttons; acceptance is not execution or custody.
+3. What the message shows: proposed trip number, pickup, delivery, appointments; never the broker rate. Depends on locking the dispatch package ([load_trip MASTER](../load_trip/MASTER.md), Appendix I, DRAFT).
+
+**Needs the owner at Meta (lead time):** verified Meta business portfolio, a phone number for WhatsApp, a payment method; then templates for approval.
+
+**Groundwork after the decisions:** message log, per-company WhatsApp settings, signed and duplicate-safe webhook, consent on the Person, send in test mode.
+
+Meta rules and rates were only checked through a web search (mostly third-party pages); confirm on Meta's own pages before building.
+
 ## Where messaging touches the app today
 
 - **Manual ETA:** a dispatcher types in an ETA the driver sent on WhatsApp (`manual_from_whatsapp` source) — rules in [`../load_trip/MASTER.md`](../load_trip/MASTER.md). No automatic WhatsApp link is authorized there.
