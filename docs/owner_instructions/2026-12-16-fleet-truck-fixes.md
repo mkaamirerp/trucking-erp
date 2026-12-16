@@ -14,7 +14,7 @@
 7. Registration view: small picture of the registration, click to open, download button, email.
 8. Asset page: click the status to change it (Active, Inactive, Retired, In Shop) with a reason; visible and audited.
 
-## Status (2026-12-16): built and tested, NOT deployed
+## Status (2026-12-16): built, tested and deployed; owner check pending
 1. DONE. Pop-up shows plate, unit number, registered name, vehicle, VIN; Cancel / Continue. The server still refuses the same VIN twice.
 2. DONE. Details, Edit, Delete. Delete keeps history and is refused while trailers are parked there.
 3. DONE. The list shows the truck's asset type; suggestions Sleeper, Day Cab, Box Truck, Straight Truck, Van, Pickup Truck, Flatbed, Tanker. Still free text, a label only. No equipment-type list was found in docs.

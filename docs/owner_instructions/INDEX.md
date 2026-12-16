@@ -260,4 +260,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-16-mc-number-8-digits.md | signup / company setup | 2026-12-16: DONE and deployed to Demo (MC 6-8 digits; CVOR 197-668-807); owner browser check pending. |
 | 2026-12-16-company-email-setup-colors.md | signup, email, ui | 2026-12-16: email setup step restyled to match the company profile step; not deployed (awaiting owner go). |
 | 2026-12-16-fleet-registration-not-authenticated.md | fleet, sign-in | 2026-12-16: expired access cookie now renewed and the request retried (web); not deployed (awaiting owner go). |
-| 2026-12-16-fleet-truck-fixes.md | fleet (trucks, yards, documents, status) | OPEN 2026-12-16: all 8 built and tested, not deployed; owner check pending. |
+| 2026-12-16-fleet-truck-fixes.md | fleet (trucks, yards, documents, status) | OPEN 2026-12-16: all 8 deployed; owner check pending. |
