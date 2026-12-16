@@ -206,10 +206,26 @@ export default function CompanySetupPage() {
     </div>
   );
 
+  const setupHeader = (subtitle: string) => (
+    <div className="trk-setup-top">
+      <div className="trk-brand">
+        <div className="trk-badge">TE</div>
+        <div>
+          <h1>TruckERP</h1>
+          <p>{subtitle}</p>
+        </div>
+      </div>
+      <button type="button" className="trk-back" onClick={() => window.location.assign("/")}>
+        Back to home
+      </button>
+    </div>
+  );
+
   if (step === "email") {
     return (
       <div className="trk-setup">
         <div className="trk-setup-wrap">
+          {setupHeader("Company email")}
           <CompanyEmailSettingsPanel onSkip={() => window.location.assign("/dashboard")} />
         </div>
       </div>
@@ -219,18 +235,7 @@ export default function CompanySetupPage() {
   return (
     <div className="trk-setup">
       <div className="trk-setup-wrap">
-        <div className="trk-setup-top">
-          <div className="trk-brand">
-            <div className="trk-badge">TE</div>
-            <div>
-              <h1>TruckERP</h1>
-              <p>Company profile</p>
-            </div>
-          </div>
-          <button type="button" className="trk-back" onClick={() => window.location.assign("/")}>
-            Back to home
-          </button>
-        </div>
+        {setupHeader("Company profile")}
 
         <div className="trk-setup-card">
           <div className="trk-step">OPTIONAL</div>
