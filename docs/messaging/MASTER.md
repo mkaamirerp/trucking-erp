@@ -37,11 +37,21 @@ Owner asked to have Claude handle the next step after the successful Meta-to-pho
 2. "Load acceptance": not defined anywhere. Proposed reading: the assigned person accepts or declines a Trip from WhatsApp buttons; acceptance is not execution or custody.
 3. What the message shows: proposed trip number, pickup, delivery, appointments; never the broker rate. Depends on locking the dispatch package ([load_trip MASTER](../load_trip/MASTER.md), Appendix I, DRAFT).
 
-**Needs the owner at Meta (lead time):** verified Meta business portfolio, a phone number for WhatsApp, a payment method; then templates for approval.
+**Needs the owner at Meta (lead time):** business registration, Meta business and access verification, App Review/Advanced Access, then production sender setup and template approvals. For direct Tech Provider onboarding (without a Solution Partner credit arrangement), each customer supplies its own Messaging-account payment method, as described below.
 
 **Groundwork after the decisions:** message log, per-company WhatsApp settings, signed and duplicate-safe webhook, consent on the Person, send in test mode.
 
-Meta rules and rates were only checked through a web search (mostly third-party pages); confirm on Meta's own pages before building.
+### Production multi-tenant onboarding — Meta requirements checked December 15, 2026
+
+The owner supplied the Embedded Signup / BISU approach after creating the test app. These are verified provider requirements for the intended direct Tech Provider architecture; they do not expand the authorized Demo transport slice.
+
+- [Embedded Signup](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview) is the customer onboarding mechanism. A future tenant Settings connection action launches Meta's own authorization flow. Customer assets remain customer-owned. The backend exchanges the returned authorization code for a customer-scoped Business Integration System User (BISU) token, associates approved account/sender IDs with the correct tenant and subscribes to the customer's webhooks. Register phone numbers as required by the specific flow; coexistence onboarding differs.
+- [Meta access token guide](https://developers.facebook.com/documentation/business-messaging/whatsapp/access-tokens) specifies BISU tokens for Tech Providers. Store a separate connection credential for each onboarding grant in the approved tenant secret store, never use a shared permanent customer token, and validate tenant/account/phone mappings on every send and inbound event. Revocation or reconnect affects the relevant tenant's connection only. Backend authorization and tenant scoping are still required, regardless of Meta token scope.
+- Under the direct Tech Provider model without a Solution Partner credit arrangement, the customer's Messaging account needs its own payment method before production sending. [Meta billing guidance](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview#billing). Do not assume TruckERP pays every customer's Meta charges or add those costs to TruckERP invoices automatically. Confirm the commercial arrangement with the owner before enabling live billing.
+- Meta's current documentation describes Embedded Signup v4 and an evolving account model: separate WhatsApp account (WAAC) for identity/phone assets and Messaging account for templates, billing and webhooks; the legacy returned waba_id denotes the Messaging account ID. Do not hardcode the old one-account-per-tenant model. Verify the current version and asset identifiers at implementation. See [account model evolution](https://developers.facebook.com/documentation/business-messaging/whatsapp/account-model-evolution/).
+- Meta documents sandbox accounts for simulating a customer onboarding and exchanging a code for a sandbox business token. Evaluate this separately after the existing test-sender transport proof; the sandbox is not production approval. See the [Embedded Signup sandbox guidance](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/overview#sandbox-accounts).
+
+Confirm current rates, template rules, and actual app/account eligibility through official Meta documentation before production. No real customer onboarding or publishing until business registration and all applicable verification/review steps are satisfied.
 
 ## Where messaging touches the app today
 
