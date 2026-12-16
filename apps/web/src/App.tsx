@@ -52,6 +52,7 @@ import TollsManualEntryPage from "./pages/TollsManualEntryPage";
 import TollsPdfReviewsPage from "./pages/TollsPdfReviewsPage";
 import AdminEmailConfigPage from "./pages/AdminEmailConfigPage";
 import CompanyEmailSettingsPage from "./pages/CompanyEmailSettingsPage";
+import WhatsAppTestPage from "./pages/WhatsAppTestPage";
 import AdminDispatchNumberingPage from "./pages/AdminDispatchNumberingPage";
 import AdminBrokerIntakePage from "./pages/AdminBrokerIntakePage";
 import AdminRouteGuard from "./components/AdminRouteGuard";
@@ -460,6 +461,7 @@ function App() {
         <Route path="broker-intake" element={<AdminBrokerIntakePage />} />
         <Route path="settings/email" element={<AdminEmailConfigPage />} />
         <Route path="settings/company-email" element={<CompanyEmailSettingsPage />} />
+        <Route path="settings/whatsapp" element={<WhatsAppTestPage />} />
         <Route path="integrations/smtp" element={<Navigate to="/admin/settings/email" replace />} />
         <Route path="integrations/eld" element={<AdminIntegrationsPage />} />
         <Route path="integrations/fuel" element={<Navigate to={OPS.FUEL_PROVIDERS} replace />} />

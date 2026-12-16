@@ -77,6 +77,7 @@ PUBLIC_AUTH_PATHS: Set[str] = {
     "/api/v1/auth/accept-invite",
     "/api/v1/auth/login-step-up/issue",
     "/api/v1/auth/login-step-up/verify",
+    "/api/v1/webhooks/whatsapp",  # company from the host; the handler checks Meta's verify token / signature
 }
 
 # Prefix for applicant (invite-link token) routes: resolve tenant but skip membership (auth is token in query)

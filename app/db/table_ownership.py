@@ -184,6 +184,8 @@ TENANT_CREATED = frozenset({
     "tenant_email_event_settings",
     "tenant_email_mailboxes",
     "tenant_email_settings",
+    "whatsapp_accounts",
+    "whatsapp_messages",
     "tenant_load_number_periods",
     "tenant_user_invites",
     "tenant_users",

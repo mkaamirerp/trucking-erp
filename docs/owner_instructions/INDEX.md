@@ -262,3 +262,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-16-fleet-registration-not-authenticated.md | fleet, sign-in | 2026-12-16: expired access cookie now renewed and the request retried (web); not deployed (awaiting owner go). |
 | 2026-12-16-fleet-truck-fixes.md | fleet (trucks, yards, documents, status) | OPEN 2026-12-16: all 8 deployed; owner check pending. |
 | 2026-12-16-whatsapp-load-acceptance-messaging.md | messaging (WhatsApp), loads/trips | OPEN 2026-12-16: readiness and open decisions in docs/messaging/MASTER.md; nothing built; waiting on owner answers. |
+| 2026-12-16-whatsapp-demo-transport.md | messaging (WhatsApp) test transport, Demo | OPEN 2026-12-16: built and tested with a simulated Meta; Demo migration, deploy and real send/reply await the owner. |

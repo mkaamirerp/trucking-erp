@@ -63,6 +63,7 @@ from app.routers.pay import router as pay_router
 from app.routers.email_threads import router as email_threads_router
 from app.routers.gmail_pubsub import router as gmail_pubsub_router
 from app.routers.microsoft_graph_webhook import router as microsoft_graph_webhook_router
+from app.routers.whatsapp import router as whatsapp_router
 from app.middleware.tenant_context import (
     AccessLogTokenRedactionFilter,
     TenantContextMiddleware,
@@ -237,6 +238,7 @@ app.include_router(dispatch_numbering_admin_router)
 app.include_router(admin_email_config_router)
 app.include_router(admin_company_email_router)
 app.include_router(email_send_router)
+app.include_router(whatsapp_router)
 app.include_router(fuel_router, prefix="/api/v1")
 app.include_router(tolls_router, prefix="/api/v1")
 app.include_router(pay_router, prefix="/api/v1")

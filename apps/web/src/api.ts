@@ -7051,3 +7051,26 @@ export async function emailFleetFile(kind: RegistrationKind, id: number, type: F
   const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}/email`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, note }) });
   return handle<{ queued: boolean }>(res);
 }
+
+// ---- WhatsApp test transport (Demo only; docs/messaging/MASTER.md) ----
+export type WhatsAppConnection = {
+  configured: boolean; webhook_url: string; phone_number_id?: string; waba_id?: string; test_recipient?: string;
+  api_version?: string; webhook_verified_at?: string | null; verify_token?: string;
+};
+export type WhatsAppConnectionInput = { phone_number_id: string; waba_id: string; test_recipient: string; access_token: string; app_secret: string; api_version: string };
+export type WhatsAppEntry = { id: number; direction: "out" | "in"; number: string; type: string; body: string | null; status: string; error: string | null; at: string };
+
+async function whatsappCall<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await fetchWithTenant(`${API_BASE}/whatsapp-test/${path}`, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (res.status === 204) return undefined as T;
+  return handle<T>(res);
+}
+export const getWhatsAppConnection = () => whatsappCall<WhatsAppConnection>("connection", "GET");
+export const saveWhatsAppConnection = (input: WhatsAppConnectionInput) => whatsappCall<WhatsAppConnection>("connection", "PUT", input);
+export const subscribeWhatsApp = () => whatsappCall<void>("subscribe", "POST");
+export const sendWhatsAppTest = () => whatsappCall<{ id: number; status: string }>("send", "POST");
+export const listWhatsAppMessages = () => whatsappCall<WhatsAppEntry[]>("messages", "GET");
