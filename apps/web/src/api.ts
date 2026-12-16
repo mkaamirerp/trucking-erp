@@ -7049,5 +7049,5 @@ export async function uploadFleetFile(kind: RegistrationKind, id: number, type: 
 }
 export async function emailFleetFile(kind: RegistrationKind, id: number, type: FleetFileType, to: string, note: string) {
   const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}/email`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, note }) });
-  return handle<{ sent: boolean }>(res);
+  return handle<{ queued: boolean }>(res);
 }

@@ -56,7 +56,7 @@ export default function DocumentCard({ kind, id, type }: { kind: RegistrationKin
     setBusy(true); setMsg(null);
     try {
       await emailFleetFile(kind, id, type, (to ?? "").trim(), "");
-      setMsg({ bad: false, text: `Sent to ${(to ?? "").trim()}.` });
+      setMsg({ bad: false, text: `Queued to send to ${(to ?? "").trim()}.` });
       setTo(null);
     } catch (e) {
       setMsg({ bad: true, text: errorText(e, "Could not send the email.") });

@@ -253,9 +253,8 @@ def friendly_smtp_error(exc: BaseException, row: TenantCompanyMailbox) -> str:
     return "The mail server did not accept the test message."
 
 
-def build_message(*, from_name: str | None, from_email: str, to: str, subject: str, body: str, reply_to: str | None = None,
-                  attachments: list[tuple[str, bytes, str]] | None = None) -> EmailMessage:
-    """One plain-text message, optionally with files (name, bytes, content type). Names are stripped of control characters so no header can be injected."""
+def build_message(*, from_name: str | None, from_email: str, to: str, subject: str, body: str, reply_to: str | None = None) -> EmailMessage:
+    """One plain-text message. Names are stripped of control characters so no header can be injected."""
     msg = EmailMessage()
     safe_name = "".join(ch for ch in (from_name or "") if ch.isprintable()).strip()
     msg["From"] = formataddr((safe_name, from_email)) if safe_name else from_email
@@ -264,9 +263,6 @@ def build_message(*, from_name: str | None, from_email: str, to: str, subject: s
     if reply_to:
         msg["Reply-To"] = reply_to
     msg.set_content(body)
-    for name, data, content_type in attachments or []:
-        maintype, _, subtype = content_type.partition("/")
-        msg.add_attachment(data, maintype=maintype, subtype=subtype or "octet-stream", filename=name)
     return msg
 
 

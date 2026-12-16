@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
@@ -12,12 +13,10 @@ from app.deps.auth import CurrentUser, get_current_user
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
 from app.services import fleet_extras, fleet_registration_document as documents, fleet_registration_http
-from app.services.company_email_settings import MailboxInvalid
-from app.services.tenant_email import (
-    CompanyMailNotConfigured, EmailActor, MailboxAccessDenied, TenantEmailSendFailed, send_tenant_email,
-)
+from app.services.email_send.department import queue_department_email, unique
 
 FileType = Literal["registration", "insurance"]
+_ADDRESS = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
 
 class StatusBody(BaseModel):
@@ -92,18 +91,19 @@ def register_fleet_extras(router: APIRouter, kind: str) -> None:
                          tenant_slug: str = Depends(require_tenant_slug), user: CurrentUser = Depends(get_current_user),
                          db: AsyncSession = Depends(get_tenant_db)):
         unit = await _unit(db, tenant_id, unit_id)
-        data, content_type, name = await _file(db, tenant_id, tenant_slug, unit_id, doc_type)
+        doc = await documents.latest_document(db, tenant_id, kind, unit_id, doc_type)
+        await _file(db, tenant_id, tenant_slug, unit_id, doc_type)  # 404 now, not later in the sender
+        to = body.to.strip()
+        if not _ADDRESS.match(to):
+            raise HTTPException(status_code=422, detail="Enter a valid email address.")
         title = f"{kind.title()} {unit.unit_number} {doc_type}"
-        text = (body.note.strip() + "\n\n" if body.note.strip() else "") + f"Attached: {title}."
-        try:
-            await send_tenant_email(
-                tenant_id=tenant_id, purpose="general", to=body.to, subject=title, body=text, event="fleet_document",
-                actor=EmailActor.system("fleet_document", initiated_by_user_id=str(user.tenant_user.id) if user.tenant_user else None),
-                attachments=[(name, data, content_type)])
-        except MailboxInvalid as exc:
-            raise HTTPException(status_code=422, detail="The email address is not valid.") from exc
-        except (CompanyMailNotConfigured, MailboxAccessDenied) as exc:
-            raise HTTPException(status_code=409, detail=str(exc)) from exc
-        except TenantEmailSendFailed as exc:
-            raise HTTPException(status_code=502, detail="Your mail server did not accept the message.") from exc
-        return {"sent": True}
+        note = body.note.strip()
+        queued = await queue_department_email(
+            tenant_id=tenant_id, module="general", template_key="fleet_document", to=to,
+            params={"subject": title, "body": (note + "\n\n" if note else "") + f"Attached: {title}.",
+                    "attachment": {"fleet_document_id": doc.id, "tenant_slug": tenant_slug}},
+            event="fleet_document", source_type=kind, source_id=unit_id, event_unique=unique(), actor_system="fleet",
+            actor_user_id=int(user.tenant_user.id) if user.tenant_user else None)
+        if not queued.accepted_for_sending:
+            raise HTTPException(status_code=409, detail=queued.message)
+        return {"queued": True}

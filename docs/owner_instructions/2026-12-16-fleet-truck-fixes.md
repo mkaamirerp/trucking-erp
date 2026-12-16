@@ -23,3 +23,8 @@
 8. DONE. Reason required, history shown, written to the audit log. The edit form no longer changes status. "Out of Service" is now labelled "Inactive".
 
 Checks: fleet server tests (throwaway database) pass; 3 failures and the unit-history migration tests fail the same way without this change. Web: 760 passed, 4 failures in Dispatch nav, Fuel and load promote tests. Screens checked with mock data only.
+
+## Follow-up (2026-12-16), saved verbatim
+> ok here is the problem it is a new compnay slug zayan and when i setup the company I did use master email and i did get email connected and this si telling me email is not configurd No company mailbox is assigned to General communication. Assign one in Settings, Company email, Module Mapping. there is no module mapping when you setup a master single email i did info@zayanlogistics.com
+
+Cause: "Email to…" used the old company-mailbox sender. Fix: it now queues through the unified email service (master email) with the file attached. NOT DEPLOYED: the email worker needs read-only access to stored files (compose change, awaiting owner approval).

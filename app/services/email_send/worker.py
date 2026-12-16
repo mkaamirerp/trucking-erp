@@ -147,6 +147,17 @@ async def _refund(db: AsyncSession, tenant_id: int, connection_id: int) -> None:
                      {"t": tenant_id, "c": connection_id})
 
 
+async def _attachment(db: AsyncSession, tenant_id: int, ref: dict) -> tuple[bytes, str, str]:
+    """The saved fleet file a request points to. Only this company's own documents can be attached."""
+    from app.models.fleet_document import FleetDocument
+    from app.services.fleet_registration_document import read_document_file
+
+    doc = await db.get(FleetDocument, int(ref["fleet_document_id"]))
+    if doc is None or doc.tenant_id != int(tenant_id):
+        raise LookupError("fleet document not found")
+    return read_document_file(doc, str(ref["tenant_slug"]))
+
+
 # ---------------------------------------------------------------------------------------------------------- one request
 async def process_claim(db: AsyncSession, tenant_id: int, c: Claim, worker: str, creds: CredentialStore, *,
                         transport_factory: Callable[[SmtpSettings], SmtpSession] = SmtpSession, payload_master: bytes | None = None,
@@ -181,6 +192,16 @@ async def process_claim(db: AsyncSession, tenant_id: int, c: Claim, worker: str,
     msg["Subject"], msg["Date"], msg["Message-ID"] = subject, formatdate(localtime=False), c.header_message_id
     msg.set_content(text_body)
     msg.add_alternative(html_body, subtype="html")
+    if params.get("attachment"):
+        try:
+            data, content_type, filename = await _attachment(db, tenant_id, params["attachment"])
+        except Exception:
+            logging.getLogger(__name__).exception("email_attachment_unavailable request_id=%s", c.request_id)
+            await _refund(db, tenant_id, req["connection_id"])
+            ok = await _finish(db, tenant_id, c, worker, "blocked", "aborted_pre_handover", reason="attachment_unavailable", error_class="attachment_unavailable")
+            return "blocked" if ok else "lost"
+        maintype, _, subtype = content_type.partition("/")
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
     raw = msg.as_bytes()
     all_addrs = [a for _, a in recips]
 
