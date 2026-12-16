@@ -32,7 +32,9 @@ Owner asked to have Claude handle the next step after the successful Meta-to-pho
 - No automatic Dispatch state transitions, load acceptance, payroll notifications, live customer messages, SMS fallback, production publishing or changes to existing business workflows in this slice. Follow the owner-approved implementation/deployment boundaries; this documentation update is not blanket permission for protected configuration or production actions.
 - Acceptance: TruckERP itself sends a clearly marked test message to the owner-approved number, receives a reply via a verified webhook, records the appropriate tenant-scoped send/reply history and rejects bad signatures and duplicate effects. Record any actual test outcomes and remaining blockers here.
 
-### Demo test transport: built 2026-12-16, NOT migrated or deployed
+### Demo test transport: deployed to Demo 2026-12-16, real send and receive NOT yet tested
+
+- **Open before replies can work:** nginx serves the certificate without the cross-signed Root YE link, so clients without the new root (likely Meta) reject it. Fix awaits owner approval.
 
 - **Where:** `app/services/whatsapp/`, `app/routers/whatsapp.py`, migration `wa01_whatsapp_test` (tables `whatsapp_accounts`, `whatsapp_messages`), page `https://demo.truckerp.me/admin/settings/whatsapp` (Demo company admin; no menu entry).
 - **Webhook:** `https://demo.truckerp.me/api/v1/webhooks/whatsapp`. Company comes from the web address; GET needs the verify token, POST needs a valid `X-Hub-Signature-256`; phone number ID, account ID and sender must match the saved ones.
