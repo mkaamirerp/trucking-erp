@@ -187,7 +187,7 @@ Annual = ten times the monthly recurring total including capacity, equivalent to
 | Advanced reporting, managed integration onboarding, designated support, negotiated limits and service levels | — | Optional by published add-on | Contract |
 | Subscription & Billing in tenant Settings, account protection, permissions, tenant isolation, history and appropriate data export | Included | Included | Included |
 
-This is a target catalogue, not a release claim. Publish a capability only after its module passes acceptance. Do not sell unfinished payroll, factoring, AI, compliance, EDI or telematics features. Hide inactive add-ons and show contracted scope before purchase. Pilot storage and OCR/AI with hard disclosed quotas, usage notices at 80% and 100%, no unexpected consumption charges. Offer a manual workflow where possible. Cost and approve each paid add-on before publication.
+This is a target catalogue, not a release claim. Publish a capability only after its module passes acceptance. Do not sell unfinished payroll, factoring, AI, compliance, EDI or telematics features. Hide inactive add-ons and show contracted scope before purchase. Pilot storage and OCR/AI with hard disclosed quotas, usage notices at 80% and 100%, no unexpected consumption charges. Offer a manual workflow where possible. Cost and approve each paid add-on before publication. WhatsApp is a proposed TruckERP-controlled paid upsell; its provider commercial prerequisites and metering design are owned by [Messaging MASTER](../messaging/MASTER.md). No publication or live charges until those prerequisites and pricing are approved.
 
 **Capacity rules (owner decisions 2026-12-15; replace all earlier capacity rules).**
 
