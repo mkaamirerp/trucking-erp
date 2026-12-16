@@ -152,7 +152,7 @@ export default function CompanySetupPage() {
 
     // Everything is optional; only fields that were filled in are checked.
     if (dot && !/^\d{1,8}$/.test(dot)) errors.dot_number = "USDOT must be 1–8 digits.";
-    if (mc && !/^\d{6,7}$/.test(mc)) errors.mc_number = "MC must be 6–7 digits.";
+    if (mc && !/^\d{6,8}$/.test(mc)) errors.mc_number = "MC must be 6–8 digits.";
     if (cvor && !/^\d{9}$/.test(cvor)) errors.cvor_number = "CVOR must be exactly 9 digits.";
     if (postal && country && !rule.valid(postal)) errors.postal = rule.error;
     if (Object.keys(errors).length > 0) {

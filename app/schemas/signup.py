@@ -267,8 +267,8 @@ class CompanySetupRequest(BaseModel):
     def mc_format(cls, v: Optional[str]):
         if not v or not (s := v.strip()):
             return None
-        if not re.match(r"^\d{6,7}$", s):
-            raise ValueError("MC must be 6–7 digits")
+        if not re.match(r"^\d{6,8}$", s):
+            raise ValueError("MC must be 6–8 digits")
         return s
 
     @field_validator("cvor_number")
