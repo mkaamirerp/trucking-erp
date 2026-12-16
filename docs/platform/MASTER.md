@@ -125,7 +125,7 @@ Design for one Canadian carrier with **5–10 active trucks**, a small office an
 
 **How to read this plan.** C1 records the existing code. C2–C8 describe the target. Follow C9 in order and attach C10 evidence before claiming release. For an ambiguous action, preserve authorized history, withhold unapproved operational changes or collections and surface a case for review. Keep existing customers in observation mode until the transition is approved.
 
-**Vocabulary.** A tenant is a customer workspace. Platform is the software seller's control plane. A power unit is one active dispatchable truck. An office seat is one enabled named office login. Driver-only portal access consumes no office seat. Purchased capacity is the customer's accepted allowance. Actual use stays in the tenant. Custody is freight still in the carrier's care under Dispatch rules. Grace is the approved interval after a renewal is due. Final eligible payroll is the bounded outstanding obligation defined in C4. A mandate records permission for future charges. An allocation applies confirmed money to an invoice. A Stripe payout transfers processor funds to the seller's bank. Payroll settlement is a separate carrier activity.
+**Vocabulary.** A tenant is a customer workspace. Platform is the software seller's control plane. A truck slot is one purchased place for a truck on the subscription (Fleet status does not matter). An office seat is one office person signed in at the same time; the company owner's login is included and is not a seat. Driver-only portal access consumes no office seat. Purchased capacity is the customer's accepted allowance. Actual use stays in the tenant. Custody is freight still in the carrier's care under Dispatch rules. Grace is the approved interval after a renewal is due. Final eligible payroll is the bounded outstanding obligation defined in C4. A mandate records permission for future charges. An allocation applies confirmed money to an invoice. A Stripe payout transfers processor funds to the seller's bank. Payroll settlement is a separate carrier activity.
 
 **Business outcome.** A small carrier can try the product without a card, see exactly what its fleet will cost, subscribe, receive one invoice per service period and obtain a receipt for every confirmed amount. A Platform operator can post a confirmed transfer in one screen. The same balance, receipts and access decision appear to the owner regardless of payment channel. No operator needs to edit a database, prepare a PDF or manually extend a date.
 
@@ -189,7 +189,46 @@ Annual = ten times the monthly recurring total including capacity, equivalent to
 
 This is a target catalogue, not a release claim. Publish a capability only after its module passes acceptance. Do not sell unfinished payroll, factoring, AI, compliance, EDI or telematics features. Hide inactive add-ons and show contracted scope before purchase. Pilot storage and OCR/AI with hard disclosed quotas, usage notices at 80% and 100%, no unexpected consumption charges. Offer a manual workflow where possible. Cost and approve each paid add-on before publication.
 
-**Capacity rules.** A power unit is an active dispatchable motor vehicle, including an owner-operator truck when used. A trailer, person, retired unit or second driver is not an extra truck. One active named office login consumes one seat, including the owner. Driver-only portal access is included. A person with both roles counts once as office. Enforce limits inside the tenant on activation, restoration and assignment, including concurrent changes. A replacement truck can take a released slot. Platform stores only purchased quantities for capacity. Show live use alongside them in the tenant UI. Quote only the quantity requested by the buyer. Before activation or downgrade the tenant checks eligibility again under concurrency control. Do not transmit measured totals through logs, telemetry or quote defaults. Any automatic transfer of tenant usage totals needs separate boundary approval. Never copy VINs, rosters, licence data, trips or payroll. Show the customer a local capacity warning and an explicit purchase action. No surprise charges.
+**Capacity rules (owner decisions 2026-12-15; replace all earlier capacity rules).**
+
+*Billing cycle.* Each company bills on its own anniversary: the day it bought the subscription (the 2nd, the 23rd, …). No proration and no credits for upgrades, downgrades or cancellation.
+
+*Trucks are billed by purchased slots.*
+- The bill counts purchased truck slots, never the number of Fleet-active trucks on invoice day.
+- Fleet inactive (repairs, expired plates, a truck show, any operational reason) is operational only. The truck keeps its slot and billing does not change. Fleet and billing statuses are separate.
+- Billing actions are separate and need billing permission: **Add truck**, **Replace truck**, **Remove from subscription**.
+- Adding a truck within purchased slots changes nothing on the bill. Adding beyond them buys a slot (timing below).
+- Dispatch can assign a load only to a truck that holds a slot.
+- Identity: every truck has a permanent internal ID tied to its VIN. The unit number ("104") is an editable label. Renaming, deleting and re-creating, or re-entering the same VIN never resets identity, charges, cooldown or replacement history. VIN corrections are controlled and audited.
+
+*Slot added less than 7 days before renewal.* Available at once; the days left until renewal are free. The next renewal charges a full month for it. Removal can be requested any time but takes effect at the following renewal (the second one after adding). Example, renewal on the 20th: add Jan 16, ask to remove Jan 18, pay Jan 20, slot removed Feb 20. Replacing a truck never creates a slot or restarts this.
+
+*Replacement protections.*
+- A replacement moves an existing paid slot to the new truck at no charge. Both trucks keep their history.
+- The replaced truck cannot come back through self-service for 7 days, through any slot.
+- One self-service replacement per slot per rolling 30 days; renewal does not reset it. More needs Platform approval with a recorded reason (genuine breakdown or mistake) or another slot.
+- Billing replacement does not require a trip handover or a finished trip. Dispatch rules stay separate, and billing never rewrites a trip.
+- Software cannot prove which physical truck is on the road; registration and later ELD data can. Do not claim automatic physical verification.
+
+*Office seats are concurrent.*
+- The company owner has one included login with full access. It is not a seat.
+- Every other office person has their own login and role (RBAC). A seat is one office person signed in at the same time: three dispatchers on non-overlapping shifts share one seat.
+- One person uses one seat however many tabs, windows or screens they use.
+- A seat frees when the person signs out or is signed out after 15 minutes idle. The idle sign-out must be enforced on the server, so a closed laptop frees the seat.
+- When every seat is in use, sign-in shows who is using them and waits; the company admin can free a seat. Drivers never use seats.
+
+*Slot added 7 or more days before renewal (owner 2026-12-15).* Available at once. Nothing is charged until the renewal invoice, which charges a full month. It can be dropped before that renewal at no charge.
+
+*Day count.* Count whole calendar days to the renewal date in the company's own timezone. Same for every customer.
+
+*Added seats* follow exactly the same rules as truck slots: available at once, charged at renewal, same 7-day lock.
+
+*Reductions and cancellation.* Both take effect at the next renewal and paid service runs to the end of the period. The request can be made any time before the renewal day. A reduction must fit the smaller allowance (see Change rules).
+
+*Annual billing is off.* The company is too small for it now; do not build annual selection or annual prices until the owner turns it on.
+
+*Still open (decide before building).*
+- Permission names and audit fields for Platform exceptions. The agent proposes names matching the existing permission style; the owner approves.
 
 **Quote rule.** Base + max(0, units − included units) × unit rate + max(0, seats − included seats) × seat rate + recurring add-ons. Apply interval, then one eligible discount or negotiated price with an explicit end date, then tax and finally existing credit. No automatic discount stacking. Snapshot all components. One-off fees appear separately and never inflate recurring revenue. Allow fixed price, per-unit, per-seat, module or combined contract lines through a restricted line catalogue without custom code. Use quantity caps and a reviewed minimum, never negative prices.
 
@@ -220,8 +259,8 @@ Show a cheaper eligible tier when capacity crosses a price threshold. Never swit
 | Customer action | What the screen must do |
 |---|---|
 | My subscription | Show company, package, period, paid-through or trial end, next amount and date, balance, renewal method and access notice. Show outstanding invoices separately from future estimates. |
-| Change package or interval | Compare eligible plans. Preview current vs proposed price, effective date, prorated lines, tax, credits, total due today and next renewal. Confirm a frozen quote or request a revised quote if it changed. |
-| Trucks and office users | Show live use from the tenant and purchased limits from Platform. Offer more capacity and a cheaper eligible plan. A downgrade below usage explains which capacity must be released. |
+| Change package or interval | Compare eligible plans. Preview current vs proposed price, effective date, tax and the next renewal amount (no proration). Confirm a frozen quote or request a revised quote if it changed. |
+| Trucks and office users | Show purchased truck slots and seats from Platform, trucks in each slot, and who is signed in now. Actions: Add truck, Replace truck, Remove from subscription, add a seat. A downgrade below usage explains which capacity must be released. |
 | Payment methods | Add, replace or remove a card, choose the default and explicitly enable or withdraw autopay. Removing the last valid method must stop future card attempts and explain the outstanding balance and manual options. |
 | Invoices, receipts and payment history | Show the statement, due dates, covered period, credits and actual payments. Download, print, request an authorized resend, pay an open balance once or see manual payment instructions and pending status. |
 | Additional modules, later | Offer only released, priced and enabled modules. Explain dependencies, included package alternatives, dates and renewal cost. Require a quote and acceptance. No duplicate charge if an upgrade includes the module. Preserve historical reads after removal. Keep hidden while unpublished. |
@@ -278,7 +317,7 @@ A pending request is neither posted money nor a resolution. Define a viable esca
 
 **Clock.** Proposed 30 days once per eligible new company, starting only after provisioning succeeds. Store UTC instants and an agreed billing timezone. Define periods as [start, end). Charge monthly, or annually when enabled, in advance on the agreed local calendar anniversary. Preserve the original day across shorter months, including Jan 31 → Feb 28/29 → Mar 31. Resolve leap years and daylight changes deterministically. At now ≥ end, expire access even if a job is late. Compute days left from the same clock. Paid choice during trial reserves that offer until end unless the owner explicitly chooses paid service now. No default auto-billing from a package click. Pass one injectable clock into billing decisions, previews, jobs and tests. Test instants deterministically without waiting for wall time or changing any environment clock. Plan selection, saving a payment method and authorizing autopay are distinct events. At trial expiry a future charge requires valid accepted terms and an unrevoked mandate for the current quote. Otherwise show a manual conversion path without debiting. Never assume a new charge amount is authorized after a price change.
 
-**Change rules.** A mid-term upgrade quotes remaining-time credit for paid old lines and new prorated charges using the same seconds and tax policy. Apply additional entitlements after settlement. No unused credit for unpaid time. Downgrades and supported frequency changes normally take effect next renewal. Check tenant capacity locally first and require a reduction or revised plan without deleting data. Stop automatic renewal at confirmed cancellation. Honour receipts and open liabilities. If service never started for an unpaid renewal, finance must credit any unearned future portion under approved policy before quoting restart. When a late payment covers only an old period, the system must not grant a new month. Show the exact coverage purchased, including any new term the customer must approve.
+**Change rules (owner 2026-12-15).** No proration or credit for any change. Added capacity follows the capacity rules above. Reductions and package downgrades take effect at a renewal; at that renewal the company must fit within the smaller allowance, otherwise show an actionable conflict and never retire trucks or delete data automatically. Cancellation stops renewal; paid service runs to the end of the period, then the closed-company rules apply. When a late payment covers only an old period, the system must not grant a new month.
 
 **Trial conversion.** If a trial fleet has six active units and the requested plan includes two, show the total for six and alternatives before conversion. Offer a controlled tenant-side reduction of unused capacity subject to Fleet and membership rules. Never retire an assigned unit, remove the last owner, delete data, or bill extras without acceptance. After expiry restrict changes to authorized recovery actions. Where reduction needs an operational edit, use a reviewed exception or an adequate package. Once converted keep previously produced statements, documents and reports readable even if the new tier lacks creation rights.
 
