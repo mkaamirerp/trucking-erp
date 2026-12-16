@@ -12,7 +12,7 @@ from app.services import fleet_registration_document as documents
 from app.services.email_send import mailbox_setup as ms, worker as wk
 from app.services.email_send.department import queue_department_email
 from tests.test_email_oauth_cycle import (  # noqa: F401  (fixtures and helpers shared with the OAuth cycle tests)
-    MAIN, MASTER_KEY, T, T2, Providers, configured, connect, db, one, pytestmark, scratch_db,
+    MAIN, MASTER_KEY, PAYROLL, T, T2, Providers, configured, connect, db, one, pytestmark, scratch_db,
 )
 
 
@@ -49,3 +49,7 @@ async def test_saved_file_goes_from_the_master_email_as_an_attachment_and_anothe
     assert part.get_payload(decode=True) == buf.getvalue() and prov.sent[-1]["account"] == MAIN
     assert await send(theirs, "b") == "blocked"
     assert len(prov.sent) == 1
+    # nothing is tied to one address: give General / Info its own account and the same send leaves from it
+    await connect(db, prov, store, "google", PAYROLL, "RT-gen", depts=["general"])
+    prov.sent.clear()
+    assert await send(mine, "c") == "accepted" and prov.sent[-1]["account"] == PAYROLL

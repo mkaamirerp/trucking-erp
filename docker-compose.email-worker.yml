@@ -34,9 +34,11 @@ services:
       BASE_DOMAIN: truckerp.me
       COOKIE_DOMAIN: .truckerp.me
       SECURE_COOKIES: "true"
-      LOCAL_STORAGE_DIR: /tmp/unused_storage   # config policy requires it; the worker never stores files
+      LOCAL_STORAGE_DIR: /app/storage_persistent   # read-only (below): files to attach are read, never written
       EMAIL_WORKER_INTERVAL_SECONDS: "5"
       EMAIL_WORKER_HEARTBEAT: /tmp/email_worker.heartbeat
+    volumes:
+      - trucking_erp_storage:/app/storage_persistent:ro   # owner-approved 2026-12-16 ("Email to…" attachments)
     tmpfs:
       - /run/secrets
       - /tmp
