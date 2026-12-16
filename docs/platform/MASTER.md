@@ -217,13 +217,13 @@ This is a target catalogue, not a release claim. Publish a capability only after
 - A seat frees when the person signs out or is signed out after 15 minutes idle. The idle sign-out must be enforced on the server, so a closed laptop frees the seat.
 - When every seat is in use, sign-in shows who is using them and waits; the company admin can free a seat. Drivers never use seats.
 
-*Slot added 7 or more days before renewal (owner 2026-12-15).* Available at once. Nothing is charged until the renewal invoice, which charges a full month. It can be dropped before that renewal at no charge.
+*Slot added 7 or more days before renewal (owner correction 2026-12-15).* Charge the full slot fee immediately, in advance, without proration; capacity is available at once. If retained, charge it again at the normal renewal. If removal is requested before renewal, keep the slot usable until the paid-period boundary and do not charge it at that renewal; the initial charge is not refunded. Example: add Jan 5, pay Jan 5; request removal before Jan 20, use until the Jan 20 boundary, then no further slot charge and no new Dispatch assignments through that slot. This supersedes the earlier answer B / deferred-first-charge wording. Exactly 7 days is in this immediate-charge group; less than 7 days uses the exception above.
 
 *Day count.* Count whole calendar days to the renewal date in the company's own timezone. Same for every customer.
 
-*Added seats* follow exactly the same rules as truck slots: available at once, charged at renewal, same 7-day lock.
+*Added seats* follow the same charging timing as truck slots: 7 or more days before renewal means a full immediate charge; less than 7 days means free access until renewal followed by the first paid month. Slot-only removal under that exception cannot take effect before the following renewal. Truck replacement cooldowns do not apply to office people.
 
-*Reductions and cancellation.* Both take effect at the next renewal and paid service runs to the end of the period. The request can be made any time before the renewal day. A reduction must fit the smaller allowance (see Change rules).
+*Reductions and cancellation.* Ordinary reductions and whole-subscription cancellation take effect at the next renewal; paid service runs to the paid-period boundary, with no prorated refund. The request can be made any time before the renewal day. A reduction must fit the smaller allowance (see Change rules). Removing only a grace-period slot retains its mandatory first paid month as described above. **Whole-subscription waiver (owner 2026-12-15):** if the entire subscription is cancelled before a grace-period added truck's first renewal charge, waive that pending added-truck charge. Example: add Jan 16, cancel the entire subscription before Jan 20; no Jan 20 charge for that added truck. This does not refund prior charges or waive unrelated outstanding invoices. No fleet-size threshold was specified.
 
 *Annual billing is off.* The company is too small for it now; do not build annual selection or annual prices until the owner turns it on.
 
@@ -519,6 +519,7 @@ This is the canonical release checklist. Exercise the foundation through real sc
 | Simultaneous card attempt, Pay now and e-Transfer | No new debit while outcome is uncertain. Both actual settlements are tracked if both occur, with surplus and refund review. |
 | Off-session authentication, decline and outage | Secure customer action, bounded retries, no surprise debit, read-only history and billing at grace expiry. Stop retries on payment. |
 | Refund, chargeback, failed refund, concession, tax adjustment | Original invoice remains accessible, linked documents and journal reconcile through each terminal outcome. |
+| Added capacity and cancellation timing | Add Jan 5 for Jan 20 renewal: full charge immediately; remove before renewal: access to paid end, no Jan 20 slot charge. Add Jan 16: no immediate charge, full Jan 20 charge, slot-only removal effective Feb 20. Cancel entire subscription before Jan 20: waive the grace-slot charge. Check exactly 7 days versus less than 7 and repeat with added seats under the capacity rules. |
 | Downgrade below usage, cancellation, reactivation, optional pause | Block silent data loss, honor paid end, stop future collection, preserve tenant ID and existing obligations. |
 | Security suspension plus full payment | Payment acknowledged. Security restriction remains. Access tests include existing sessions and direct API actions. |
 | Authority revoked, delegation only if enabled | Old access ends. No additional powers from receiving a bill. A verified replacement receives future communications when enabled. Archived invoice snapshots retain original identity. |
