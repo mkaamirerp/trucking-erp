@@ -14,6 +14,23 @@ Related: load money fields — [`../load_trip/MASTER.md`](../load_trip/MASTER.md
 
 ---
 
+## 0. Implementation boundary — basic Payroll first (owner direction 2026-12-16)
+
+**Current work: operational Payroll / Settlements, not a native statutory tax engine.** This clarifies the existing [December 6 basic-payroll instruction](../owner_instructions/2026-12-06-implement-payroll-master-as-specified.md) and [three-method instruction](../owner_instructions/2026-12-06-payroll-module-three-methods.md); it does not replace the approved business rules below.
+
+- **Mileage:** eligible completed work, saved Trip miles, approved loaded/empty rate and effective-dated agreement. Example: 8,509 eligible miles at $0.65 = $5,530.85 base earnings. Company employee: wages, no HST. Driver Inc./eligible contractor: separate applicable sales tax only where required and correctly registered, following the approved settlement rules.
+- **Hourly:** approved hours × agreed hourly rate (e.g. dispatcher $35/hour). Salary remains an approved compensation method under §3A; do not delete it, invent additional methods, or assume that timesheets already exist. Employee gross pay must include applicable required wage components (e.g. overtime/vacation) before statutory processing; where TruckERP cannot calculate those correctly, use a reviewed external payroll workflow.
+- **Owner-operator:** eligible work under §1 and §3E; commission uses the approved **customer rate**, never automatically the broker rate. Apply the agreed company commission and authorized source-linked deductions; preserve currency, carry-forward, approved expense responsibility, and applicable HST treatment. Example: $7,699 customer rate before company commission/deductions; net cannot be determined without the agreement and charges.
+- **Employee statutory processing:** in this phase TruckERP prepares approved earnings and applicable authorized deductions; a tenant may enter/export those inputs to its existing payroll provider (e.g. QuickBooks Payroll or ADP, subject to available product/permissions). Record or reconcile the resulting employee withholdings, employer contributions, net pay and payment status with traceable references before treating the pay as complete. An employee gross amount is not an approved net payment; payment by cash, cheque or bank transfer does not remove statutory obligations. No assumption of direct payroll API access, automatic tax calculation, or double payments. Employer compliance remains the tenant's responsibility.
+- **Keep the operational foundation:** one Person/payee model, approved compensation versions, eligibility and source links, settlement lines, review/finalization, separate payment recording, adjustments and audit history. Keep every existing commission, pay-schedule, charge, dispute, currency and history rule in this MASTER. Reuse existing tables/services after checking actual code and schema; do not create competing identity or source-of-truth tables or authorize new migrations through this note.
+- **One Finance workspace, distinct ownership:** Payroll owns earnings/settlements; Accounting owns ledger/posting/reconciliation. UI may group both without merging their data ownership. The [Finance MASTER](../finance_accounting/MASTER.md) remains authoritative for finance design.
+
+**Deferred / separately retained:** Native Canadian and US statutory calculations, official effective-dated formulas and statutory tax tables, tax-specific accumulated balances, government remittance/reporting and year-end processing remain future development, not removed. Full CRA, IRS, Symmetry, commercial SDK, open-source and adapter findings are retained in [PayrollResearch.md](../PayrollResearch.md). Section 3E remains the approved design record; statutory engine work is deferred, not deleted, and employee legal obligations must still be satisfied through the chosen processing path. Full accounting/ledger implementation remains separately scoped.
+
+**Read before implementation:** The dated status labels below describe different checkpoints; newer Demo build notes (3C, 3G-1 and the routine-raise note in 3A) coexist with older design-only labels and the legacy code snapshot (§4). Verify actual current code, migrations, tenant schema and Demo behavior before claiming feature readiness or building anything. This scope note is documentation only, not approval to deploy or change database schema.
+
+---
+
 ## 1. Owner decisions (money)
 
 - **Broker rate** (`loads.rate`) = what we bill the broker; changes only with a new rate con. **Customer rate** (`loads.customer_rate`) = what we pay the owner-operator or sell the load for. The difference is company profit. (load_trip MASTER §0.5)
