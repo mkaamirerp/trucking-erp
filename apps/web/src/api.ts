@@ -20,10 +20,28 @@ export function fetchWithTenant(input: RequestInfo | URL, init?: RequestInit) {
         : input instanceof Request
           ? input.url
           : String(input);
-  return fetch(input, withTenantHeaders(init)).catch((e) => {
-    const reason = e instanceof Error ? e.message : String(e);
-    throw new Error(`Network error calling ${url}: ${reason || "Failed to fetch"}`);
+  const send = () =>
+    fetch(input, withTenantHeaders(init)).catch((e) => {
+      const reason = e instanceof Error ? e.message : String(e);
+      throw new Error(`Network error calling ${url}: ${reason || "Failed to fetch"}`);
+    });
+  // The access cookie lasts 30 minutes. A 401 means nothing was done, so renew it once and send the same request again.
+  // Sign-in routes answer 401 for their own reasons and are left alone.
+  return send().then(async (res) => {
+    if (res.status !== 401 || url.includes("/auth/")) return res;
+    return (await renewSessionOnce()) ? send() : res;
   });
+}
+
+let renewal: Promise<boolean> | null = null;
+/** Requests that fail together share one renewal. */
+function renewSessionOnce(): Promise<boolean> {
+  renewal ??= refreshSession()
+    .catch(() => false)
+    .finally(() => {
+      renewal = null;
+    });
+  return renewal;
 }
 
 export function fetchPublic(input: RequestInfo | URL, init?: RequestInit) {
