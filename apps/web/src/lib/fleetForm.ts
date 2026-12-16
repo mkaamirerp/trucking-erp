@@ -201,10 +201,10 @@ export function fieldsToCheck(checkFields: string[] | undefined, filledPatch: Re
 }
 export const FIELD_CHECK_LABELS = (fields: string[]): string[] => fields.map((f) => VIN_FIELD_LABELS[f] ?? f);
 
-/** Fleet status (trucks and trailers): same four. "Inactive" was replaced by "Out of Service". */
+/** Fleet status (trucks and trailers): same four. Owner 2026-12-16: out_of_service is shown as "Inactive". Separate from billing. */
 export const FLEET_STATUS_OPTIONS = [
   { value: "active", label: "Active" },
-  { value: "out_of_service", label: "Out of Service" },
+  { value: "out_of_service", label: "Inactive" },
   { value: "in_shop", label: "In Shop" },
   { value: "retired", label: "Retired" },
 ] as const;

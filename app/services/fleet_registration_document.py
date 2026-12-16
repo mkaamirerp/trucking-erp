@@ -22,15 +22,16 @@ async def save_registration_document(
     entity_id: int,
     data: bytes,
     filename: str | None,
+    doc_type: str = "registration",
 ) -> FleetDocument:
     """entity_type is 'truck' or 'trailer'; the caller has checked that the unit belongs to this tenant."""
     ext = validate_upload(data)
     stored = await get_storage().save_bytes(
-        tenant_slug, "fleet", f"{entity_type}_registration", f"{entity_id}-{uuid.uuid4().hex[:12]}", data,
-        filename_hint=f"registration.{ext}", content_type=_CONTENT_TYPES[ext],
+        tenant_slug, "fleet", f"{entity_type}_{doc_type}", f"{entity_id}-{uuid.uuid4().hex[:12]}", data,
+        filename_hint=f"{doc_type}.{ext}", content_type=_CONTENT_TYPES[ext],
     )
     doc = FleetDocument(
-        tenant_id=tenant_id, entity_type=entity_type, entity_id=entity_id, doc_type="registration",
+        tenant_id=tenant_id, entity_type=entity_type, entity_id=entity_id, doc_type=doc_type,
         storage_key=stored.storage_key, notes=(filename or "")[:200] or None,
     )
     db.add(doc)
@@ -40,11 +41,15 @@ async def save_registration_document(
 
 
 async def latest_registration_document(db: AsyncSession, tenant_id: int, entity_type: str, entity_id: int) -> FleetDocument | None:
-    """The newest saved registration file of this truck/trailer, or None."""
+    return await latest_document(db, tenant_id, entity_type, entity_id, "registration")
+
+
+async def latest_document(db: AsyncSession, tenant_id: int, entity_type: str, entity_id: int, doc_type: str) -> FleetDocument | None:
+    """The newest saved file of this kind for the truck/trailer, or None."""
     return (await db.execute(
         select(FleetDocument).where(
             FleetDocument.tenant_id == tenant_id, FleetDocument.entity_type == entity_type,
-            FleetDocument.entity_id == entity_id, FleetDocument.doc_type == "registration",
+            FleetDocument.entity_id == entity_id, FleetDocument.doc_type == doc_type,
             FleetDocument.storage_key.is_not(None),
         ).order_by(FleetDocument.id.desc()).limit(1)
     )).scalar_one_or_none()
@@ -56,11 +61,15 @@ def registration_document_info(doc: FleetDocument | None) -> dict | None:
     return {"id": doc.id, "filename": doc.notes or "registration", "created_at": doc.created_at}
 
 
-def read_registration_file(doc: FleetDocument, tenant_slug: str) -> tuple[bytes, str, str]:
-    """(bytes, content type, download name) of a saved registration file."""
+def read_document_file(doc: FleetDocument, tenant_slug: str) -> tuple[bytes, str, str]:
+    """(bytes, content type, download name) of a saved fleet file."""
     data = get_storage().read_bytes(doc.storage_key, "fleet", tenant_slug)
+    stem = doc.doc_type or "document"
     if data[:5] == b"%PDF-":
-        return data, "application/pdf", "registration.pdf"
+        return data, "application/pdf", f"{stem}.pdf"
     if data[:8] == b"\x89PNG\r\n\x1a\n":
-        return data, "image/png", "registration.png"
-    return data, "image/jpeg", "registration.jpg"
+        return data, "image/png", f"{stem}.png"
+    return data, "image/jpeg", f"{stem}.jpg"
+
+
+read_registration_file = read_document_file

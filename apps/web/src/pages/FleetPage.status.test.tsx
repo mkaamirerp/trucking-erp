@@ -5,6 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
+  listApplicationEquipment: vi.fn(async () => []),
+  findFleetDuplicates: vi.fn(async () => []),
+  getFleetFileInfo: vi.fn(async () => null),
+  getFleetStatusHistory: vi.fn(async () => []),
   listTrucks: vi.fn(),
   listTerminals: vi.fn(async () => ({ items: [] })),
   listTrailers: vi.fn(),
@@ -58,9 +62,9 @@ const labels = (sel: HTMLSelectElement | null) => [...(sel?.querySelectorAll("op
 
 describe("status labels", () => {
   it("are the four, with Inactive gone", () => {
-    expect(FLEET_STATUS_OPTIONS.map((o) => o.label)).toEqual(["Active", "Out of Service", "In Shop", "Retired"]);
+    expect(FLEET_STATUS_OPTIONS.map((o) => o.label)).toEqual(["Active", "Inactive", "In Shop", "Retired"]);
     expect(FLEET_STATUS_OPTIONS.map((o) => o.value)).not.toContain("inactive");
-    expect(statusLabel("out_of_service")).toBe("Out of Service");
+    expect(statusLabel("out_of_service")).toBe("Inactive");
     expect(statusLabel(undefined)).toBe("Active");
   });
 });
@@ -68,7 +72,7 @@ describe("status labels", () => {
 describe("Fleet list", () => {
   it("shows readable status badges and keeps retired units visible by default", async () => {
     await mount();
-    expect(host.textContent).toContain("Out of Service");
+    expect(host.textContent).toContain("Inactive");
     expect(host.textContent).toContain("Retired");
     expect(host.textContent).toContain("303");
     expect(host.textContent).not.toContain("out_of_service");
@@ -77,7 +81,7 @@ describe("Fleet list", () => {
   it("status filter offers All plus the four and asks the server for the chosen status", async () => {
     await mount();
     const filter = host.querySelector("select[aria-label='Filter by status']") as HTMLSelectElement;
-    expect(labels(filter)).toEqual(["All statuses", "Active", "Out of Service", "In Shop", "Retired"]);
+    expect(labels(filter)).toEqual(["All statuses", "Active", "Inactive", "In Shop", "Retired"]);
     expect(vi.mocked(api.listTrucks).mock.calls.at(-1)![0]!.status).toBeUndefined();
     vi.mocked(api.listTrucks).mockResolvedValue(page([row(3, "303", "retired")]));
     change(filter, "retired");
@@ -101,17 +105,17 @@ describe("Fleet list", () => {
 });
 
 describe("status dropdown on the forms", () => {
-  const statusSelect = () => [...host.querySelectorAll("select")].find((s) => labels(s).includes("Out of Service") && !labels(s).includes("All statuses")) ?? null;
+  const statusSelect = () => [...host.querySelectorAll("select")].find((s) => labels(s).includes("Inactive") && !labels(s).includes("All statuses")) ?? null;
 
   it("Add Truck and Add Trailer show the same four, default Active", async () => {
     await mount();
     click(byText("button", "+ Add Truck"));
-    expect(labels(statusSelect())).toEqual(["Active", "Out of Service", "In Shop", "Retired"]);
+    expect(labels(statusSelect())).toEqual(["Active", "Inactive", "In Shop", "Retired"]);
     expect(statusSelect()!.value).toBe("active");
     click(byText("button", "Cancel"));
     click(byText("button", "Trailers"));
     click(byText("button", "+ Add Trailer"));
-    expect(labels(statusSelect())).toEqual(["Active", "Out of Service", "In Shop", "Retired"]);
+    expect(labels(statusSelect())).toEqual(["Active", "Inactive", "In Shop", "Retired"]);
     expect(statusSelect()!.value).toBe("active");
   });
 });

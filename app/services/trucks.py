@@ -97,6 +97,8 @@ async def update_truck(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Truck not found")
 
     data = payload.model_dump(exclude_unset=True)
+    if "status" in data and data["status"] != truck.status:
+        raise HTTPException(status_code=422, detail="Change the status from the status button: it needs a reason.")
     if "ownership_type" in data or "owner_person_id" in data:
         await check_owner_person(
             db,
@@ -140,7 +142,7 @@ async def update_truck(
         raise
 
 
-STARTER_ASSET_TYPES = ("Day Cab", "Bunk Bed", "Straight Truck", "Van")
+STARTER_ASSET_TYPES = ("Sleeper", "Day Cab", "Box Truck", "Straight Truck", "Van", "Pickup Truck", "Flatbed", "Tanker")
 
 
 async def asset_type_suggestions(db: AsyncSession, tenant_id: int) -> list[str]:

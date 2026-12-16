@@ -1433,6 +1433,12 @@ export type TerminalOption = {
   id: number;
   name: string;
   is_active: boolean;
+  street?: string | null;
+  city?: string | null;
+  state_or_province?: string | null;
+  postal_code?: string | null;
+  country?: string | null;
+  created_at?: string;
 };
 
 export type TerminalCreateInput = {
@@ -2330,24 +2336,6 @@ export async function readRegistration(kind: RegistrationKind, file: File) {
   return handle<RegistrationReadResult>(res);
 }
 export type SavedRegistrationDocument = { id: number; filename: string; created_at?: string };
-/** The saved registration file of a truck/trailer, or null when none is saved. */
-export async function getSavedRegistrationDocument(kind: RegistrationKind, id: number) {
-  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document`);
-  return handle<SavedRegistrationDocument | null>(res);
-}
-/** Open the saved registration file in a new tab (falls back to a download when the browser blocks the tab). */
-export async function openSavedRegistrationFile(kind: RegistrationKind, id: number): Promise<void> {
-  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/registration-document/file`);
-  if (!res.ok) throw new Error("Registration file not found");
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  if (!window.open(url, "_blank")) {
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "registration";
-    anchor.click();
-  }
-}
 /** Keep the original registration on the saved truck/trailer (called after save). */
 export async function uploadRegistrationDocument(kind: RegistrationKind, id: number, file: File) {
   const body = new FormData();
@@ -7013,3 +7001,53 @@ export const emailRoutingRecent = () => emailCall<{ items: RoutingTestItem[] }>(
 export const emailRoutingStatus = (id: number) => emailCall<RoutingTestDetail>(`/routing-test/${id}`, "GET");
 export const emailRoutingSend = (body: { department: string; to: string; expected_fingerprint: string }) =>
   emailCall<{ request_id: number; state: string; state_label: string; sender: string; department: string }>("/routing-test", "POST", body);
+
+/* Fleet (owner 2026-12-16): yard edit/delete, duplicate warning, status with reason, registration/insurance files. */
+export async function updateTerminal(id: number, body: Record<string, string | null>) {
+  const res = await fetchWithTenant(`${API_BASE}/terminals/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  return handle<TerminalOption>(res);
+}
+export async function deleteTerminal(id: number) {
+  const res = await fetchWithTenant(`${API_BASE}/terminals/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error((await res.text()) || res.statusText);
+}
+export type FleetDuplicate = {
+  id: number; unit_number: string; vin: string | null; year: number | null; make: string | null; model: string | null;
+  plate_number: string | null; plate_region: string | null; registered_owner_name: string | null; plate_owner_name: string | null;
+  status: string; vin_match: boolean; plate_match: boolean;
+};
+export async function findFleetDuplicates(kind: RegistrationKind, q: { vin: string; plate: string; excludeId?: number }) {
+  const p = new URLSearchParams({ vin: q.vin, plate: q.plate });
+  if (q.excludeId) p.set("exclude_id", String(q.excludeId));
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/duplicate-check?${p}`);
+  return handle<FleetDuplicate[]>(res);
+}
+export async function changeFleetStatus(kind: RegistrationKind, id: number, status: string, reason: string) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/status`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status, reason }) });
+  return handle<{ id: number; status: string }>(res);
+}
+export type FleetStatusChange = { from: string; to: string; reason: string | null; by: string | null; at: string };
+export async function getFleetStatusHistory(kind: RegistrationKind, id: number) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/status-history`);
+  return handle<FleetStatusChange[]>(res);
+}
+export type FleetFileType = "registration" | "insurance";
+export async function getFleetFileInfo(kind: RegistrationKind, id: number, type: FleetFileType) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}`);
+  return handle<SavedRegistrationDocument | null>(res);
+}
+export async function getFleetFile(kind: RegistrationKind, id: number, type: FleetFileType) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}/content`);
+  if (!res.ok) throw new Error("File not found");
+  return res.blob();
+}
+export async function uploadFleetFile(kind: RegistrationKind, id: number, type: FleetFileType, file: File) {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}`, { method: "POST", body });
+  return handle<{ id: number }>(res);
+}
+export async function emailFleetFile(kind: RegistrationKind, id: number, type: FleetFileType, to: string, note: string) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}/email`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, note }) });
+  return handle<{ sent: boolean }>(res);
+}

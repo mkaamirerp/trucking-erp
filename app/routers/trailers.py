@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.routers.fleet_extras import register_fleet_extras
 from app.deps.auth import get_current_user
 from app.deps.tenant import require_tenant, require_tenant_slug
 from app.deps.tenant_db import get_tenant_db
@@ -16,6 +17,7 @@ from app.services import fleet_registration_document, fleet_registration_http
 from app.services import trailers as trailers_service
 
 router = APIRouter(prefix="/trailers", tags=["trailers"])
+register_fleet_extras(router, "trailer")
 
 
 @router.post("/registration-read")

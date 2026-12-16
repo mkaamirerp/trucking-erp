@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, Up
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.routers.fleet_extras import register_fleet_extras
 from app.deps.auth import CurrentUser, get_current_user
 from app.deps.admin import has_full_access
 from app.models.equipment_attachment import EquipmentCurrentAttachment
@@ -35,6 +36,7 @@ from app.services.fleet_rules import list_owner_candidates
 from app.services import fleet_registration_document, fleet_registration_http, fleet_vin_lookup
 
 router = APIRouter(prefix="/trucks", tags=["trucks"])
+register_fleet_extras(router, "truck")
 
 
 class EquipmentStateOut(BaseModel):

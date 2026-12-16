@@ -64,6 +64,17 @@ async def update_terminal(
     return out
 
 
+@router.delete("/{terminal_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_terminal(
+    terminal_id: int,
+    tenant_id: int = Depends(require_tenant),
+    _user=Depends(get_current_user),
+    db: AsyncSession = Depends(get_tenant_db),
+) -> None:
+    await custody_service.remove_terminal(db, tenant_id, terminal_id)
+    await db.commit()
+
+
 @router.patch("/{terminal_id}", response_model=TerminalResponse)
 async def patch_terminal(
     terminal_id: int,

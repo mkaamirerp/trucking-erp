@@ -141,12 +141,12 @@ def test_asset_type_is_trucks_only_trimmed_and_free_text() -> None:
 
 @with_db
 async def test_suggestions_are_starters_plus_saved_values_merged_case_insensitive_without_duplicates(db) -> None:
-    assert await trucks_service.asset_type_suggestions(db, T1) == ["Bunk Bed", "Day Cab", "Straight Truck", "Van"]
+    assert await trucks_service.asset_type_suggestions(db, T1) == ["Box Truck", "Day Cab", "Flatbed", "Pickup Truck", "Sleeper", "Straight Truck", "Tanker", "Van"]
     for i, t in enumerate(["day cab", "Pickup Truck", "pickup truck", "Car", None, "VAN"]):
         await add_truck(db, T1, f"U{i}", asset_type=t)
     await add_truck(db, T2, "OTHER", asset_type="Other Company Type")
     got = await trucks_service.asset_type_suggestions(db, T1)
-    assert [g.lower() for g in got] == ["bunk bed", "car", "day cab", "pickup truck", "straight truck", "van"]
+    assert [g.lower() for g in got] == ["box truck", "car", "day cab", "flatbed", "pickup truck", "sleeper", "straight truck", "tanker", "van"]
     assert "Day Cab" in got and "Van" in got  # a starter keeps its own spelling when the owner typed it differently
     assert "Other Company Type" not in got  # per company
     assert "Other Company Type" in await trucks_service.asset_type_suggestions(db, T2)

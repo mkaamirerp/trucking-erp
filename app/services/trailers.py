@@ -94,6 +94,8 @@ async def update_trailer(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Trailer not found")
 
     data = payload.model_dump(exclude_unset=True)
+    if "status" in data and data["status"] != trailer.status:
+        raise HTTPException(status_code=422, detail="Change the status from the status button: it needs a reason.")
     if "ownership_type" in data or "owner_person_id" in data:
         await check_owner_person(
             db,

@@ -31,8 +31,9 @@ async def registration_read(file: UploadFile, tenant_id: int, kind: reader.Kind)
 
 
 async def registration_document(
-    db: AsyncSession, tenant_id: int, tenant_slug: str, entity_type: str, entity_id: int, file: UploadFile
+    db: AsyncSession, tenant_id: int, tenant_slug: str, entity_type: str, entity_id: int, file: UploadFile,
+    doc_type: str = "registration",
 ) -> dict:
     data = await _read_limited(file)
-    doc = await save_registration_document(db, tenant_id, tenant_slug, entity_type, entity_id, data, file.filename)
+    doc = await save_registration_document(db, tenant_id, tenant_slug, entity_type, entity_id, data, file.filename, doc_type)
     return {"id": doc.id, "doc_type": doc.doc_type, "entity_type": doc.entity_type, "entity_id": doc.entity_id}

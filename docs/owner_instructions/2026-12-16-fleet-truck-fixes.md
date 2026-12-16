@@ -13,3 +13,13 @@
 6. Same for insurance; upload also possible later from Edit.
 7. Registration view: small picture of the registration, click to open, download button, email.
 8. Asset page: click the status to change it (Active, Inactive, Retired, In Shop) with a reason; visible and audited.
+
+## Status (2026-12-16): built and tested, NOT deployed
+1. DONE. Pop-up shows plate, unit number, registered name, vehicle, VIN; Cancel / Continue. The server still refuses the same VIN twice.
+2. DONE. Details, Edit, Delete. Delete keeps history and is refused while trailers are parked there.
+3. DONE. The list shows the truck's asset type; suggestions Sleeper, Day Cab, Box Truck, Straight Truck, Van, Pickup Truck, Flatbed, Tanker. Still free text, a label only. No equipment-type list was found in docs.
+4. DONE. Kilometres or miles; stored in kilometres.
+5. DONE. 6. DONE. 7. DONE (email needs the company mailbox set up; not sent for real).
+8. DONE. Reason required, history shown, written to the audit log. The edit form no longer changes status. "Out of Service" is now labelled "Inactive".
+
+Checks: fleet server tests (throwaway database) pass; 3 failures and the unit-history migration tests fail the same way without this change. Web: 760 passed, 4 failures in Dispatch nav, Fuel and load promote tests. Screens checked with mock data only.

@@ -162,7 +162,8 @@ async def test_a_unit_may_go_back_to_its_own_former_number_and_history_stays_cle
 @with_db
 async def test_a_retired_units_number_stays_blocked_with_the_retired_wording(db, k) -> None:
     unit = await k.make(db, "R1", VIN_A)
-    await k.update(db, T1, unit.id, k.Update(status="retired"))
+    unit.status = "retired"  # the edit path no longer changes status (it needs a reason)
+    await db.commit()
     with pytest.raises(HTTPException) as exc:
         await k.make(db, "R1", VIN_B)
     assert _err(exc.value) == ("unit_number", f"Unit number R1 is already used by a retired {k.noun} and cannot be reused.")

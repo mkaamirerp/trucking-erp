@@ -17,6 +17,7 @@ import {
   type Trailer,
   type Load,
   uploadRegistrationDocument,
+  uploadFleetFile,
   type RegistrationReadResult,
   type ApplicationEquipment,
   listApplicationEquipment,
@@ -34,7 +35,11 @@ import AssetTypeInput from "../components/fleet/AssetTypeInput";
 import YardsPanel from "../components/fleet/YardsPanel";
 import FleetSearchBox from "../components/fleet/FleetSearchBox";
 import { useScreenState, useScrollMemory } from "../lib/screenState";
-import RegistrationFileLink from "../components/fleet/RegistrationFileLink";
+import DocumentCard from "../components/fleet/DocumentCard";
+import StatusButton from "../components/fleet/StatusButton";
+import OptionalFile from "../components/fleet/OptionalFile";
+import OdometerField, { OdometerUnitPicker, type OdometerUnit } from "../components/fleet/OdometerField";
+import { useDuplicateCheck } from "../components/fleet/useDuplicateCheck";
 import { AxleConfigSelect, TrailerSizeSelect } from "../components/fleet/TrailerSpecFields";
 import { initialOpenSections, openFilledSections } from "../lib/fleetPanel";
 import {
@@ -157,7 +162,7 @@ function AssetRow({
   expanded,
   onToggle,
   editor,
-  onLoadHistory,
+  onChanged,
 }: {
   asset: Truck | Trailer;
   isTruck: boolean;
@@ -166,6 +171,7 @@ function AssetRow({
   expanded: boolean;
   onToggle: () => void;
   editor: React.ReactNode;
+  onChanged: () => void;
 }) {
   const nav = useNavigate();
 
@@ -197,24 +203,13 @@ function AssetRow({
           {asset.make && asset.model ? `${asset.make} ${asset.model}` : asset.make ?? asset.model ?? "—"}
         </td>
         <td className="px-4 py-2 text-sm text-[var(--trk-text-muted)]">
-          {"trailer_type" in asset ? (asset.trailer_type ?? "—") : "—"}
+          {"trailer_type" in asset ? String(asset.trailer_type ?? "—").replace(/_/g, " ") : ((asset as Record<string, unknown>).asset_type as string) || "—"}
         </td>
         <td className="px-4 py-2 text-sm text-[var(--trk-text-muted)]">
           {asset.plate_number ?? "—"}
         </td>
         <td className="px-4 py-2 text-sm">
-          <span
-            className={clsx(
-              "px-2 py-0.5 rounded text-xs",
-              asset.status === "active"
-                ? "bg-emerald-500/20 text-emerald-300"
-                : asset.status === "out_of_service"
-                  ? "bg-[var(--trk-surface-2)] text-[var(--trk-text-muted)]"
-                  : "bg-amber-500/20 text-amber-300"
-            )}
-          >
-            {statusLabel(asset.status)}
-          </span>
+          <StatusButton kind={isTruck ? "trucks" : "trailers"} id={asset.id} unit={asset.unit_number} status={asset.status ?? "active"} onChanged={onChanged} />
         </td>
         <td className="px-4 py-2 text-sm">
           <button
@@ -449,6 +444,7 @@ export default function FleetPage() {
                       key={t.id}
                       asset={t}
                       isTruck
+                      onChanged={loadFleet}
                       loadHistory={expandedId === t.id ? loadHistory : []}
                       loadHistoryLoading={expandedId === t.id && loadHistoryLoading}
                       expanded={expandedId === t.id}
@@ -526,6 +522,7 @@ export default function FleetPage() {
                       key={tr.id}
                       asset={tr}
                       isTruck={false}
+                      onChanged={loadFleet}
                       loadHistory={expandedId === tr.id ? loadHistory : []}
                       loadHistoryLoading={expandedId === tr.id && loadHistoryLoading}
                       expanded={expandedId === tr.id}
@@ -652,6 +649,7 @@ function AddTruckForm({
   const [gvwrLbs, setGvwrLbs] = useState("");
 
   const [odometerAtPurchase, setOdometerAtPurchase] = useState("");
+  const [odoUnit, setOdoUnit] = useState<OdometerUnit>("km");
   const [currentOdometer, setCurrentOdometer] = useState("");
   const [appEquip, setAppEquip] = useState<ApplicationEquipment[]>([]);
   const [prefillApp, setPrefillApp] = useState<{ id: number; slots: string[] } | null>(null);
@@ -690,6 +688,8 @@ function AddTruckForm({
   const [dirty, setDirty] = useState(false);
   const [regBox, setRegBox] = useState(false);
   const [regFile, setRegFile] = useState<File | null>(null);
+  const [insFile, setInsFile] = useState<File | null>(null);
+  const duplicates = useDuplicateCheck("trucks", onCancel);
   const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[]; check: string[] } | null>(null);
   const [regWarn, setRegWarn] = useState<Record<string, string>>({});
   const [vinFilled, setVinFilled] = useState(false);
@@ -710,14 +710,13 @@ function AddTruckForm({
     setVinFilled("vin" in patch);
     setOpenSecs((o) => openFilledSections(o, Object.keys(patch), TRUCK_SECTION_OF));
     setDirty(true);
+    void duplicates.check({ vin: patch.vin ?? vin, plate: patch.plate_number ?? plateNumber, make: patch.make ?? make });
   };
   const attachRegistration = async (id: number) => {
-    if (!regFile) return;
-    try {
-      await uploadRegistrationDocument("trucks", id, regFile);
-    } catch {
-      /* the truck is saved; keeping the original file is best effort */
-    }
+    const failed: string[] = [];
+    if (regFile) await uploadRegistrationDocument("trucks", id, regFile).catch(() => failed.push("registration"));
+    if (insFile) await uploadFleetFile("trucks", id, "insurance", insFile).catch(() => failed.push("insurance"));
+    if (failed.length) window.alert(`The truck was saved, but the ${failed.join(" and ")} file could not be attached. Open Edit to upload it.`);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -731,6 +730,7 @@ function AddTruckForm({
       onError("Please fix the highlighted fields");
       return;
     }
+    if (!(await duplicates.check({ vin, plate: plateNumber, make }))) return;
     setSaving(true);
     try {
       const payload: Parameters<typeof createTruck>[0] = {
@@ -826,7 +826,7 @@ function AddTruckForm({
               <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="101" />
             </FormField>
             <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
-              <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
+              <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} onBlur={() => void duplicates.check({ vin, plate: plateNumber, make })} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
             </FormField>
             <FormField label="Year" required error={fieldErrors.year} check={checkFields.includes("year")} warning={regWarn.year}>
               <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
@@ -835,7 +835,7 @@ function AddTruckForm({
               <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Freightliner" />
             </FormField>
             <FormField label="Plate #" required error={fieldErrors.plate_number} check={checkFields.includes("plate_number")}>
-              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} onBlur={() => void duplicates.check({ vin, plate: plateNumber, make })} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
             </FormField>
             <FormField label="Plate Region" required error={fieldErrors.plate_region} check={checkFields.includes("plate_region")}>
               <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ON" />
@@ -901,6 +901,7 @@ function AddTruckForm({
             <FormField label="Purchase Price ($)">
               <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="85000" />
             </FormField>
+            <OptionalFile label="Upload registration" file={regFile} onChange={(f) => { setRegFile(f); setDirty(true); }} />
           </AccordionSection>
 
           {showsLessorSection(ownershipType) && (
@@ -910,22 +911,9 @@ function AddTruckForm({
           )}
 
           <AccordionSection id="odometer" title="Odometer" note="optional" open={openSecs.odometer} onToggle={() => toggleSec("odometer")} onEdit={() => openSec("odometer")}>
-            <FormField label="Odometer at Purchase (km)">
-              <input type="number" min={0} value={odometerAtPurchase} onChange={(e) => setOdometerAtPurchase(e.target.value)} className={FORM_INPUT_CLS} placeholder="0" />
-            </FormField>
-            <FormField label="Current Odometer (km)">
-              <input
-                type="number"
-                min={0}
-                value={currentOdometer}
-                onChange={(e) => {
-                  setCurrentOdometer(e.target.value);
-                  if (!e.target.value.trim()) setOdometerLastUpdated("");
-                }}
-                className={FORM_INPUT_CLS}
-                placeholder="125000"
-              />
-            </FormField>
+            <OdometerUnitPicker unit={odoUnit} onChange={setOdoUnit} />
+            <OdometerField label="Odometer at Purchase" unit={odoUnit} km={odometerAtPurchase} onKm={setOdometerAtPurchase} placeholder="0" />
+            <OdometerField label="Current Odometer" unit={odoUnit} km={currentOdometer} onKm={(v) => { setCurrentOdometer(v); if (!v.trim()) setOdometerLastUpdated(""); }} placeholder="125000" />
             <FormField label="Odometer Last Updated" error={fieldErrors.odometer_last_updated}>
               <input
                 type="datetime-local"
@@ -948,6 +936,7 @@ function AddTruckForm({
             <FormField label="Expiry">
               <input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} />
             </FormField>
+            <OptionalFile label="Upload insurance" file={insFile} onChange={(f) => { setInsFile(f); setDirty(true); }} />
           </AccordionSection>
 
           <AccordionSection id="status" title="Status & Notes" note="optional" open={openSecs.status} onToggle={() => toggleSec("status")} onEdit={() => openSec("status")}>
@@ -965,6 +954,7 @@ function AddTruckForm({
           </AccordionSection>
         </div>
       </FleetPanel>
+      {duplicates.dialog}
       <RegistrationUpload kind="trucks" open={regBox} onClose={() => setRegBox(false)} onResult={applyRegistration} />
     </>
   );
@@ -1031,6 +1021,8 @@ function AddTrailerForm({
   const [dirty, setDirty] = useState(false);
   const [regBox, setRegBox] = useState(false);
   const [regFile, setRegFile] = useState<File | null>(null);
+  const [insFile, setInsFile] = useState<File | null>(null);
+  const duplicates = useDuplicateCheck("trailers", onCancel);
   const [regInfo, setRegInfo] = useState<{ filled: string[]; unclear: string[]; check: string[] } | null>(null);
   const [regWarn, setRegWarn] = useState<Record<string, string>>({});
   const [vinFilled, setVinFilled] = useState(false);
@@ -1051,14 +1043,13 @@ function AddTrailerForm({
     setVinFilled("vin" in patch);
     setOpenSecs((o) => openFilledSections(o, Object.keys(patch), TRAILER_SECTION_OF));
     setDirty(true);
+    void duplicates.check({ vin: patch.vin ?? vin, plate: patch.plate_number ?? plateNumber, make: patch.make ?? make });
   };
   const attachRegistration = async (id: number) => {
-    if (!regFile) return;
-    try {
-      await uploadRegistrationDocument("trailers", id, regFile);
-    } catch {
-      /* the trailer is saved; keeping the original file is best effort */
-    }
+    const failed: string[] = [];
+    if (regFile) await uploadRegistrationDocument("trailers", id, regFile).catch(() => failed.push("registration"));
+    if (insFile) await uploadFleetFile("trailers", id, "insurance", insFile).catch(() => failed.push("insurance"));
+    if (failed.length) window.alert(`The trailer was saved, but the ${failed.join(" and ")} file could not be attached. Open Edit to upload it.`);
   };
 
   const isReefer = trailerType === "reefer";
@@ -1073,6 +1064,7 @@ function AddTrailerForm({
       onError("Please fix the highlighted fields");
       return;
     }
+    if (!(await duplicates.check({ vin, plate: plateNumber, make }))) return;
     setSaving(true);
     try {
       const payload: Parameters<typeof createTrailer>[0] = {
@@ -1143,7 +1135,7 @@ function AddTrailerForm({
               <input value={unitNumber} onChange={(e) => setUnitNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="T-101" />
             </FormField>
             <FormField label="VIN" required error={fieldErrors.vin} warning={vinWarn} highlight={vinFilled} callout={vinFilled ? "Please check this one carefully" : null}>
-              <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
+              <input value={vin} onChange={(e) => setVin(e.target.value.toUpperCase())} onBlur={() => void duplicates.check({ vin, plate: plateNumber, make })} className={FORM_INPUT_CLS} placeholder="1HGBH41JXMN109186" />
             </FormField>
             <FormField label="Year" required error={fieldErrors.year} check={checkFields.includes("year")} warning={regWarn.year}>
               <input type="number" min={1900} max={2100} value={year} onChange={(e) => setYear(e.target.value)} className={FORM_INPUT_CLS} placeholder="2024" />
@@ -1152,7 +1144,7 @@ function AddTrailerForm({
               <input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} placeholder="Wabash" />
             </FormField>
             <FormField label="Plate #" required error={fieldErrors.plate_number} check={checkFields.includes("plate_number")}>
-              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
+              <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} onBlur={() => void duplicates.check({ vin, plate: plateNumber, make })} className={FORM_INPUT_CLS} placeholder="ABC 1234" />
             </FormField>
             <FormField label="Plate Region" required error={fieldErrors.plate_region} check={checkFields.includes("plate_region")}>
               <input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} placeholder="ON" />
@@ -1202,6 +1194,7 @@ function AddTrailerForm({
             <FormField label="Purchase Price ($)">
               <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="45000" />
             </FormField>
+            <OptionalFile label="Upload registration" file={regFile} onChange={(f) => { setRegFile(f); setDirty(true); }} />
           </AccordionSection>
 
           {showsLessorSection(ownershipType) && (
@@ -1234,6 +1227,7 @@ function AddTrailerForm({
             <FormField label="Expiry">
               <input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} />
             </FormField>
+            <OptionalFile label="Upload insurance" file={insFile} onChange={(f) => { setInsFile(f); setDirty(true); }} />
           </AccordionSection>
 
           <AccordionSection id="status" title="Status & Notes" note="optional" open={openSecs.status} onToggle={() => toggleSec("status")} onEdit={() => openSec("status")}>
@@ -1251,6 +1245,7 @@ function AddTrailerForm({
           </AccordionSection>
         </div>
       </FleetPanel>
+      {duplicates.dialog}
       <RegistrationUpload kind="trailers" open={regBox} onClose={() => setRegBox(false)} onResult={applyRegistration} />
     </>
   );
@@ -1327,13 +1322,13 @@ function EditTruckForm({
 
   const [odometerAtPurchase, setOdometerAtPurchase] = useState((t.odometer_at_purchase ?? 0) ? String(t.odometer_at_purchase) : "");
   const [currentOdometer, setCurrentOdometer] = useState(t.current_odometer != null ? String(t.current_odometer) : "");
+  const [odoUnit, setOdoUnit] = useState<OdometerUnit>("km");
   const [odometerLastUpdated, setOdometerLastUpdated] = useState(toDateTimeLocalValue(String(t.odometer_last_updated ?? "")));
 
   const [insuranceCarrier, setInsuranceCarrier] = useState(String(t.insurance_carrier ?? ""));
   const [insurancePolicyNumber, setInsurancePolicyNumber] = useState(String(t.insurance_policy_number ?? ""));
   const [insuranceExpiry, setInsuranceExpiry] = useState(toDateInputValue(String(t.insurance_expiry ?? "")));
 
-  const [status, setStatus] = useState(String(truck.status ?? t.status ?? "active"));
   const [notes, setNotes] = useState(String(t.notes ?? ""));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -1384,7 +1379,6 @@ function EditTruckForm({
         insurance_carrier: insuranceCarrier.trim() || undefined,
         insurance_policy_number: insurancePolicyNumber.trim() || undefined,
         insurance_expiry: insuranceExpiry || undefined,
-        status,
         notes: notes.trim() || undefined,
       });
       onSuccess();
@@ -1464,8 +1458,8 @@ function EditTruckForm({
                 <AssetTypeInput value={assetType} onChange={setAssetType} />
               </FormField>
             </FormSection>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <FormSection title="Registration & Ownership">
-              <RegistrationFileLink kind="trucks" id={truck.id} />
               <FormField label="Plate #" required error={fieldErrors.plate_number}>
                 <input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} />
               </FormField>
@@ -1485,6 +1479,8 @@ function EditTruckForm({
                 <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
             </FormSection>
+              <DocumentCard kind="trucks" id={truck.id} type="registration" />
+            </div>
             {showsLessorSection(ownershipType) && (
               <FormSection title={LESSOR_SECTION_TITLE}>
                 <LessorFields values={lessor} onChange={(k, v) => setLessor((l) => ({ ...l, [k]: v }))} />
@@ -1521,32 +1517,23 @@ function EditTruckForm({
               </FormField>
             </FormSection>
             <FormSection title="Odometer">
-              <FormField label="Odometer at Purchase (km)">
-                <input type="number" min={0} value={odometerAtPurchase} onChange={(e) => setOdometerAtPurchase(e.target.value)} className={FORM_INPUT_CLS} />
-              </FormField>
-              <FormField label="Current Odometer (km)">
-                <input type="number" min={0} value={currentOdometer} onChange={(e) => {
-                    setCurrentOdometer(e.target.value);
-                    if (!e.target.value.trim()) setOdometerLastUpdated("");
-                  }} className={FORM_INPUT_CLS} />
-              </FormField>
+              <OdometerUnitPicker unit={odoUnit} onChange={setOdoUnit} />
+              <OdometerField label="Odometer at Purchase" unit={odoUnit} km={odometerAtPurchase} onKm={setOdometerAtPurchase} />
+              <OdometerField label="Current Odometer" unit={odoUnit} km={currentOdometer} onKm={(v) => { setCurrentOdometer(v); if (!v.trim()) setOdometerLastUpdated(""); }} />
               <FormField label="Odometer Last Updated" error={fieldErrors.odometer_last_updated}>
                 <input type="datetime-local" value={odometerLastUpdated} onChange={(e) => setOdometerLastUpdated(e.target.value)} className={FORM_INPUT_CLS} />
               </FormField>
             </FormSection>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <FormSection title="Insurance">
               <FormField label="Insurance Carrier"><input value={insuranceCarrier} onChange={(e) => setInsuranceCarrier(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Policy #"><input value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Expiry"><input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
+              <DocumentCard kind="trucks" id={truck.id} type="insurance" />
+            </div>
             <FormSection title="Status & Notes">
-              <FormField label="Status">
-                <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                  {FLEET_STATUS_OPTIONS.map((o) => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
-                </select>
-              </FormField>
+              <p className="col-span-2 text-sm text-[var(--trk-text-muted)]">Status: {statusLabel(truck.status)}. Click the status in the list to change it.</p>
               <div className="col-span-2">
                 <label className={FORM_LABEL_CLS}>Notes</label>
                 <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className={`${FORM_INPUT_CLS} min-h-[80px] resize-y`} rows={3} />
@@ -1620,7 +1607,6 @@ function EditTrailerForm({
   const [insurancePolicyNumber, setInsurancePolicyNumber] = useState(String(t.insurance_policy_number ?? ""));
   const [insuranceExpiry, setInsuranceExpiry] = useState(toDateInputValue(String(t.insurance_expiry ?? "")));
 
-  const [status, setStatus] = useState(String(trailer.status ?? t.status ?? "active"));
   const [notes, setNotes] = useState(String(t.notes ?? ""));
 
   const isReefer = trailerType === "reefer";
@@ -1662,7 +1648,6 @@ function EditTrailerForm({
         insurance_carrier: insuranceCarrier.trim() || undefined,
         insurance_policy_number: insurancePolicyNumber.trim() || undefined,
         insurance_expiry: insuranceExpiry || undefined,
-        status,
         notes: notes.trim() || undefined,
       };
       if (isReefer) {
@@ -1720,8 +1705,8 @@ function EditTrailerForm({
               <FormField label="Make" required error={fieldErrors.make}><input value={make} onChange={(e) => setMake(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Model"><input value={model} onChange={(e) => setModel(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <FormSection title="Registration & Ownership">
-              <RegistrationFileLink kind="trailers" id={trailer.id} />
               <FormField label="Plate #" required error={fieldErrors.plate_number}><input value={plateNumber} onChange={(e) => setPlateNumber(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Plate Region" required error={fieldErrors.plate_region}><input value={plateRegion} onChange={(e) => setPlateRegion(e.target.value.toUpperCase())} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Registered owner (vehicle portion)">
@@ -1733,6 +1718,8 @@ function EditTrailerForm({
               <FormField label="Purchase Date"><input type="date" value={purchaseDate} onChange={(e) => setPurchaseDate(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Purchase Price ($)"><input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
+              <DocumentCard kind="trailers" id={trailer.id} type="registration" />
+            </div>
             {showsLessorSection(ownershipType) && (
               <FormSection title={LESSOR_SECTION_TITLE}>
                 <LessorFields values={lessor} onChange={(k, v) => setLessor((l) => ({ ...l, [k]: v }))} />
@@ -1761,17 +1748,16 @@ function EditTrailerForm({
                 <FormField label="Reefer Serial"><input value={reeferSerial} onChange={(e) => setReeferSerial(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               </FormSection>
             )}
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_18rem]">
             <FormSection title="Insurance">
               <FormField label="Insurance Carrier"><input value={insuranceCarrier} onChange={(e) => setInsuranceCarrier(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Policy #"><input value={insurancePolicyNumber} onChange={(e) => setInsurancePolicyNumber(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
               <FormField label="Expiry"><input type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} className={FORM_INPUT_CLS} /></FormField>
             </FormSection>
+              <DocumentCard kind="trailers" id={trailer.id} type="insurance" />
+            </div>
             <FormSection title="Status & Notes">
-              <FormField label="Status">
-                <select value={status} onChange={(e) => setStatus(e.target.value)} className={FORM_INPUT_CLS}>
-                  {FLEET_STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </FormField>
+              <p className="col-span-2 text-sm text-[var(--trk-text-muted)]">Status: {statusLabel(trailer.status)}. Click the status in the list to change it.</p>
               <div className="col-span-2">
                 <label className={FORM_LABEL_CLS}>Notes</label>
                 <textarea value={notes} onChange={(e) => setNotes(e.target.value)} className={`${FORM_INPUT_CLS} min-h-[80px] resize-y`} rows={3} />

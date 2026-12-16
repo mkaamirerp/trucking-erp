@@ -17,8 +17,14 @@ vi.mock("@/api", () => ({
   listTruckAssetTypeSuggestions: vi.fn(async () => []),
   readRegistration: vi.fn(),
   uploadRegistrationDocument: vi.fn(),
-  getSavedRegistrationDocument: vi.fn(),
-  openSavedRegistrationFile: vi.fn(async () => {}),
+  listApplicationEquipment: vi.fn(async () => []),
+  findFleetDuplicates: vi.fn(async () => []),
+  getFleetFileInfo: vi.fn(async () => null),
+  getFleetFile: vi.fn(async () => new Blob(["x"], { type: "image/png" })),
+  uploadFleetFile: vi.fn(async () => ({ id: 2 })),
+  emailFleetFile: vi.fn(),
+  changeFleetStatus: vi.fn(async () => ({})),
+  getFleetStatusHistory: vi.fn(async () => []),
 }));
 import * as api from "@/api";
 import FleetPage from "./FleetPage";
@@ -40,7 +46,7 @@ const truck = (extra: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.mocked(api.listTrucks).mockResolvedValue(page([]));
   vi.mocked(api.listTrailers).mockResolvedValue(page([]));
-  vi.mocked(api.getSavedRegistrationDocument).mockResolvedValue(null);
+  vi.mocked(api.findFleetDuplicates).mockResolvedValue([]);
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -148,36 +154,66 @@ describe("trailer Edit shows existing values correctly", () => {
   });
 });
 
-describe("saved registration file on the Edit panel", () => {
-  it.each([["trucks", () => openEditTruck(truck()), 3], ["trailers", () => openEditTrailer(trailer()), 7]] as const)(
-    "%s: a saved registration shows Registration with View / download that opens the file", async (kind, open, id) => {
-      vi.mocked(api.getSavedRegistrationDocument).mockResolvedValue({ id: 1, filename: "registration" });
-      await open();
-      expect(vi.mocked(api.getSavedRegistrationDocument)).toHaveBeenCalledWith(kind, id);
-      const block = host.querySelector("[data-testid='registration-file']")!;
-      expect(block.textContent).toContain("Registration");
-      click(byText("button", "View / download"));
-      expect(vi.mocked(api.openSavedRegistrationFile)).toHaveBeenCalledWith(kind, id);
-    });
-
-  it.each([["truck", () => openEditTruck(truck())], ["trailer", () => openEditTrailer(trailer())]] as const)(
-    "%s: nothing is shown when no registration is saved", async (_kind, open) => {
-      await open();
-      expect(host.querySelector("[data-testid='registration-file']")).toBeNull();
-      expect(host.textContent).not.toContain("View / download");
-    });
-
-  it("nothing is shown when the lookup fails", async () => {
-    vi.mocked(api.getSavedRegistrationDocument).mockRejectedValue(new Error("403"));
-    await openEditTruck(truck());
-    expect(host.querySelector("[data-testid='registration-file']")).toBeNull();
+describe("saved registration and insurance files on the Edit panel", () => {
+  beforeEach(() => {
+    URL.createObjectURL = vi.fn(() => "blob:preview");
+    URL.revokeObjectURL = vi.fn();
+    vi.mocked(api.getFleetFileInfo).mockResolvedValue(null);
   });
+  const card = (type: string) => host.querySelector(`[data-testid='file-${type}']`)!;
 
-  it("the Add panels do not show it", async () => {
+  it.each([["trucks", () => openEditTruck(truck()), 3], ["trailers", () => openEditTrailer(trailer()), 7]] as const)(
+    "%s: a saved registration shows a picture, download, email and replace", async (kind, open, id) => {
+      vi.mocked(api.getFleetFileInfo).mockImplementation(async (_k, _i, type) => (type === "registration" ? { id: 1, filename: "r" } : null));
+      await open();
+      await act(async () => {});
+      expect(vi.mocked(api.getFleetFile)).toHaveBeenCalledWith(kind, id, "registration");
+      expect(card("registration").querySelector("img")!.getAttribute("src")).toBe("blob:preview");
+      expect(card("registration").querySelector("a[download]")!.textContent).toBe("Download");
+      expect(card("registration").textContent).toContain("Email to…");
+      expect(card("registration").textContent).toContain("Replace");
+      expect(card("insurance").textContent).toContain("Upload insurance");
+    });
+
+  it("offers an upload when nothing is saved, also when the lookup fails", async () => {
+    vi.mocked(api.getFleetFileInfo).mockRejectedValue(new Error("403"));
+    await openEditTruck(truck());
+    expect(card("registration").textContent).toContain("Upload registration");
+  });
+});
+
+describe("duplicate warning", () => {
+  const match = { id: 9, unit_number: "001", vin: "1HGBH41JXMN109186", year: 2015, make: "Kenworth", model: "T680", plate_number: "PB54089",
+    plate_region: "ON", registered_owner_name: "Zayan Logistics Inc.", plate_owner_name: null, status: "active", vin_match: true, plate_match: true };
+  const fill = async () => {
+    vi.mocked(api.findFleetDuplicates).mockResolvedValue([match]);
     await mount();
     click(byText("button", "+ Add Truck"));
-    expect(host.querySelector("[data-testid='registration-file']")).toBeNull();
-    expect(api.getSavedRegistrationDocument).not.toHaveBeenCalled();
+    type("form select", "company");
+    type("input[placeholder='101']", "102");
+    type("input[placeholder='1HGBH41JXMN109186']", "1HGBH41JXMN109186");
+    type("input[placeholder='2024']", "2015");
+    type("input[placeholder='Freightliner']", "Kenworth");
+    type("input[placeholder='ABC 1234']", "PB54089");
+    type("input[placeholder='ON']", "ON");
+    await submit();
+  };
+
+  it("shows plate, unit number and registered name, and Cancel saves nothing", async () => {
+    await fill();
+    const box = document.querySelector("[role='alertdialog']")!;
+    for (const text of ["PB54089", "001", "Zayan Logistics Inc.", "same VIN", "same plate"]) expect(box.textContent).toContain(text);
+    click([...box.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!);
+    await act(async () => {});
+    expect(api.createTruck).not.toHaveBeenCalled();
+  });
+
+  it("Continue goes on to save", async () => {
+    vi.mocked(api.createTruck).mockResolvedValue({ id: 1 } as never);
+    await fill();
+    click([...document.querySelectorAll("[role='alertdialog'] button")].find((b) => b.textContent === "Continue")!);
+    await act(async () => {});
+    expect(api.createTruck).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -143,6 +143,7 @@ async def _company_name(tenant_id: int) -> str | None:
 async def send_tenant_email(
     *, tenant_id: int, purpose: str, to: str, subject: str, body: str, event: str, actor: EmailActor,
     mailbox_id: int | None = None, correlation_id: str | None = None,
+    attachments: list[tuple[str, bytes, str]] | None = None,
 ) -> SentMail:
     """Send one business email from the company's own mailbox. ``purpose`` is a key of PURPOSES (the module). Raises
     ``CompanyMailNotConfigured`` (nothing set up / disabled / untested), ``MailboxAccessDenied`` (person not allowed) or
@@ -174,7 +175,7 @@ async def send_tenant_email(
         else:
             display = (mailbox.sender_name or company or "").strip()
         message = mailboxes.build_message(from_name=display, from_email=mailbox.sender_email, to=recipient, subject=subject, body=body,
-                                          reply_to=mailbox.sender_email)
+                                          reply_to=mailbox.sender_email, attachments=attachments)
         connection = mailboxes.connection_for(mailbox, password)
         try:
             await asyncio.get_running_loop().run_in_executor(None, tenant_smtp.send, connection, message)

@@ -27,6 +27,7 @@ from app.constants.custody import (
     CUSTODY_SOURCE_BOOTSTRAP,
 )
 from app.constants.trip_dispatch import TRIP_LOAD_STATUS_WITHIN_ACTIVE
+from app.models.trailer import Trailer
 from app.models.load import Load
 from app.models.load_custody_event import LoadCustodyEvent
 from app.models.terminal import Terminal
@@ -166,6 +167,21 @@ async def create_terminal(
         ) from exc
     await db.refresh(row)
     return TerminalResponse.model_validate(row)
+
+
+async def remove_terminal(db: AsyncSession, tenant_id: int, terminal_id: int) -> None:
+    """"Delete" a yard: it leaves every list, past loads keep pointing at it. Refused while trailers are parked there."""
+    row = await db.scalar(select(Terminal).where(Terminal.tenant_id == tenant_id, Terminal.id == terminal_id).with_for_update())
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Terminal not found")
+    parked = (await db.execute(select(Trailer.unit_number).where(Trailer.tenant_id == tenant_id,
+                                                               Trailer.placement_terminal_id == terminal_id))).scalars().all()
+    if parked:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail=f"Trailers are in this yard: {', '.join(parked)}. Move them first.")
+    row.is_active = False
+    row.name = f"{row.name[:100]} (deleted {row.id})"  # frees the name for a new yard
+    await db.flush()
 
 
 async def update_terminal(
