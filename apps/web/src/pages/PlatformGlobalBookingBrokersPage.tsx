@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatCvor } from "../lib/cvor";
 import {
   hasPlatformAdminCredentials,
   platformAdminFetch,
@@ -568,7 +569,7 @@ function DuplicateCandidatesPanel() {
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       MC {r.broker_low.mc_number ?? "—"} · DOT {r.broker_low.dot_number ?? "—"} · CVOR{" "}
-                      {r.broker_low.cvor_number ?? "—"}
+                      {formatCvor(r.broker_low.cvor_number) || "—"}
                       {r.broker_low.merged_into_global_broker_id != null
                         ? ` · merged→#${r.broker_low.merged_into_global_broker_id}`
                         : ""}
@@ -580,7 +581,7 @@ function DuplicateCandidatesPanel() {
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       MC {r.broker_high.mc_number ?? "—"} · DOT {r.broker_high.dot_number ?? "—"} · CVOR{" "}
-                      {r.broker_high.cvor_number ?? "—"}
+                      {formatCvor(r.broker_high.cvor_number) || "—"}
                       {r.broker_high.merged_into_global_broker_id != null
                         ? ` · merged→#${r.broker_high.merged_into_global_broker_id}`
                         : ""}
@@ -826,7 +827,7 @@ export default function PlatformGlobalBookingBrokersPage() {
                     {[b.mc_number, b.dot_number].filter(Boolean).join(" / ") || "—"}
                   </td>
                   <td className="px-3 py-2 text-slate-400 text-xs align-top">
-                    <span className="font-mono">{b.cvor_number ?? "—"}</span>
+                    <span className="font-mono">{formatCvor(b.cvor_number) || "—"}</span>
                     <BrokerCvorCell broker={b} onDone={() => void load()} />
                   </td>
                   <td className="px-3 py-2 text-slate-300 capitalize">{b.canonical_status}</td>

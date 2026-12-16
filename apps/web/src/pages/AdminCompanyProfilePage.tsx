@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getCompanyProfile, patchDocRequestLinkExpiryDays, patchOperatingName, patchPersonSetupUiMode, type CompanyProfile, type PersonSetupUiMode } from "../api";
 import { formatPhone } from "../lib/formatPhone";
+import { formatCvor } from "../lib/cvor";
 
 function Field({ label, value }: { label: string; value: string | null | undefined }) {
   if (value == null || value === "") return null;
@@ -311,7 +312,7 @@ export default function AdminCompanyProfilePage() {
           <dl className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
             <Field label="USDOT Number" value={profile.usdot_number} />
             <Field label="MC Number" value={profile.mc_number} />
-            <Field label="CVOR Number" value={profile.cvor_number} />
+            <Field label="CVOR Number" value={formatCvor(profile.cvor_number) || null} />
             <Field label="Operator License" value={profile.operator_license} />
             <Field label="HST Number" value={profile.hst_number} />
             <Field label="W9 on File" value={profile.has_w9_file ? "Yes" : null} />

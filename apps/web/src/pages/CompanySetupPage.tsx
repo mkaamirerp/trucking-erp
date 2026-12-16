@@ -5,6 +5,7 @@ import { setupTenant, getSetupPrefill, getOwnerAddress, type SetupPrefillRespons
 import { getTenantSlugFromHost } from "../tenant";
 import { COUNTRIES } from "../data/countries";
 import { detectCountryByIp, postalRule, readSaved, writeSaved } from "../utils/addressCountry";
+import { formatCvor, isValidCvor } from "../lib/cvor";
 
 export default function CompanySetupPage() {
   const slug = getTenantSlugFromHost();
@@ -82,7 +83,7 @@ export default function CompanySetupPage() {
           ...f,
           dot_number: f.dot_number || pre.usdot_number || "",
           mc_number: f.mc_number || pre.mc_number || "",
-          cvor_number: f.cvor_number || pre.cvor_number || "",
+          cvor_number: f.cvor_number || formatCvor(pre.cvor_number),
           hst_number: f.hst_number || pre.hst_number || "",
           operator_license: f.operator_license || pre.operator_license || "",
           company_phone: f.company_phone || pre.company_phone || "",
@@ -153,7 +154,7 @@ export default function CompanySetupPage() {
     // Everything is optional; only fields that were filled in are checked.
     if (dot && !/^\d{1,8}$/.test(dot)) errors.dot_number = "USDOT must be 1–8 digits.";
     if (mc && !/^\d{6,8}$/.test(mc)) errors.mc_number = "MC must be 6–8 digits.";
-    if (cvor && !/^\d{9}$/.test(cvor)) errors.cvor_number = "CVOR must be exactly 9 digits.";
+    if (cvor && !isValidCvor(cvor)) errors.cvor_number = "CVOR must be 9 digits, like 197-668-807.";
     if (postal && country && !rule.valid(postal)) errors.postal = rule.error;
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
@@ -281,7 +282,7 @@ export default function CompanySetupPage() {
             {textField("company_phone", "Company phone (the company's own, not yours)", "+1 416 555 0142", true)}
             {textField("dot_number", "USDOT number")}
             {textField("mc_number", "MC number")}
-            {textField("cvor_number", "CVOR number")}
+            {textField("cvor_number", "CVOR number", "197-668-807")}
             {textField("hst_number", "Tax / HST number")}
             {textField("operator_license", "Operator license", "", true)}
           </div>

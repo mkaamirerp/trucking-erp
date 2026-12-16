@@ -276,9 +276,9 @@ class CompanySetupRequest(BaseModel):
     def cvor_format(cls, v: Optional[str]):
         if not v or not (s := v.strip()):
             return None
-        if not re.match(r"^\d{9}$", s):
-            raise ValueError("CVOR must be exactly 9 digits")
-        return s
+        if not re.match(r"^(\d{9}|\d{3}-\d{3}-\d{3})$", s):
+            raise ValueError("CVOR must be 9 digits, like 197-668-807")
+        return s.replace("-", "")  # stored as digits; shown as 197-668-807
 
     @field_validator("hst_number")
     @classmethod
