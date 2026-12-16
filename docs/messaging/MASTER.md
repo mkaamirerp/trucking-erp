@@ -34,7 +34,7 @@ Owner asked to have Claude handle the next step after the successful Meta-to-pho
 
 ### Demo test transport: deployed to Demo 2026-12-16, real send and receive NOT yet tested
 
-- **Open before replies can work:** nginx serves the certificate without the cross-signed Root YE link, so clients without the new root (likely Meta) reject it. Fix awaits owner approval.
+- **Certificate chain:** corrected 2026-12-16 ([TLS certificate](../shared/engineering/TLS_CERTIFICATE.md)).
 
 - **Where:** `app/services/whatsapp/`, `app/routers/whatsapp.py`, migration `wa01_whatsapp_test` (tables `whatsapp_accounts`, `whatsapp_messages`), page `https://demo.truckerp.me/admin/settings/whatsapp` (Demo company admin; no menu entry).
 - **Webhook:** `https://demo.truckerp.me/api/v1/webhooks/whatsapp`. Company comes from the web address; GET needs the verify token, POST needs a valid `X-Hub-Signature-256`; phone number ID, account ID and sender must match the saved ones.

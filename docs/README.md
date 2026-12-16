@@ -29,7 +29,7 @@ Module layout after classification move. Prefer each module folder; do not reint
 | Integrations | [`integrations/`](./integrations/) | vendors/ |
 | Messaging | [`messaging/`](./messaging/) | — |
 | Platform | [`platform/`](./platform/) | [Subscription and billing plan](./platform/MASTER.md#c1-subscription-and-billing-product-plan) · [Proposed pricing](./platform/MASTER.md#c2-launch-catalogue) |
-| Shared Engineering | [`shared/engineering/`](./shared/engineering/) | |
+| Shared Engineering | [`shared/engineering/`](./shared/engineering/) | [TLS certificate](./shared/engineering/TLS_CERTIFICATE.md) |
 | Shared Product | [`shared/product/`](./shared/product/) | includes [`DOCUMENTATION_MASTER_INDEX.md`](./shared/product/DOCUMENTATION_MASTER_INDEX.md) |
 
 **Fixtures still at:** [`fixtures/fuel/`](./fixtures/fuel/), [`fixtures/load_lab/`](./fixtures/load_lab/) (module-owned later).

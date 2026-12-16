@@ -40,3 +40,15 @@
 > Let's get the communication working in both directions first. Then we can build the actual WhatsApp functions for Dispatch, drivers, document collection and other departments.
 >
 > I reviewed the committed code, but haven't independently run the tests or changed anything.
+
+
+## Follow-up 2026-12-16: certificate chain approval (saved verbatim)
+
+> Approved to correct the SSL certificate chain.
+> - Check the existing fullchain.pem before reissuing.
+> - Preserve automatic certificate renewal.
+> - Back up the current configuration.
+> - Validate the nginx configuration before performing a graceful reload.
+> - Verify SSL externally for truckerp.me, Demo and Zayan.
+> - Do not freeze, stop or restart the application for testing without permission.
+> - Document the correction and rollback procedure.
