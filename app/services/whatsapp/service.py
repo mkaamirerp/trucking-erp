@@ -18,7 +18,7 @@ from app.models.whatsapp import WhatsAppAccount, WhatsAppMessage
 GRAPH = "https://graph.facebook.com"
 DEFAULT_API_VERSION = "v23.0"
 # A status only moves forward; a late or repeated webhook never moves it back.
-_RANK = {"accepted": 1, "sent": 2, "delivered": 3, "read": 4}
+_RANK = {"sending": 0, "accepted": 1, "sent": 2, "delivered": 3, "read": 4}
 
 
 class WhatsAppError(Exception):
@@ -92,12 +92,19 @@ async def subscribe_app(db: AsyncSession, tenant_id: int, store, transport=None)
     await _graph(account, token, f"{account.waba_id}/subscribed_apps", None, transport)
 
 
+async def _hold_statuses(db: AsyncSession, tenant_id: int) -> None:
+    """Held (until commit) while a send is waiting for Meta, and taken before statuses are applied: a status that arrives
+    before the message id is saved waits for it instead of being dropped."""
+    await db.execute(select(func.pg_advisory_xact_lock(func.hashtext("whatsapp_send"), tenant_id)))
+
+
 async def send_test(db: AsyncSession, tenant_id: int, user_id: int | None, store, transport=None) -> WhatsAppMessage:
     """To the one authorised number only. Free text is allowed only within 24 hours of their last message, else Meta's
     ``hello_world`` template."""
     account = await get_account(db, tenant_id)
     if account is None:
         raise WhatsAppError(409, "Save the connection first.")
+    await _hold_statuses(db, tenant_id)  # also makes the double-click check safe
     now = datetime.now(timezone.utc)
     recent = await db.scalar(select(func.count()).select_from(WhatsAppMessage).where(
         WhatsAppMessage.tenant_id == tenant_id, WhatsAppMessage.direction == "out", WhatsAppMessage.occurred_at > now - timedelta(seconds=10)))
@@ -114,16 +121,17 @@ async def send_test(db: AsyncSession, tenant_id: int, user_id: int | None, store
         payload = {**base, "type": "template", "template": {"name": "hello_world", "language": {"code": "en_US"}}}
     token = store.get(account.secret_name, account.secret_version)["access_token"]
     row = WhatsAppMessage(tenant_id=tenant_id, direction="out", peer_number=account.test_recipient, message_type=kind, body=body,
-                          status="accepted", sent_by_user_id=user_id, occurred_at=now)
+                          status="sending", sent_by_user_id=user_id, occurred_at=now)
+    db.add(row)
+    await db.commit()  # the record exists before Meta is asked, whatever happens next
+    await _hold_statuses(db, tenant_id)
     try:
         answer = await _graph(account, token, f"{account.phone_number_id}/messages", payload, transport)
-        row.provider_message_id = str(answer["messages"][0]["id"])
-    except (WhatsAppError, KeyError, IndexError) as exc:
+        row.provider_message_id, row.status = str(answer["messages"][0]["id"]), "accepted"
+    except (WhatsAppError, KeyError, IndexError, TypeError) as exc:
         row.status, row.error = "failed", getattr(exc, "message", "Unexpected answer from Meta.")[:255]
-        db.add(row)
         await db.commit()
         raise WhatsAppError(getattr(exc, "status_code", 502), row.error) from None
-    db.add(row)
     await db.commit()
     return row
 
@@ -163,6 +171,8 @@ async def record_events(db: AsyncSession, account: WhatsAppAccount, payload: dic
                     occurred_at=_when(message.get("timestamp")),
                 ).on_conflict_do_nothing(constraint="uq_whatsapp_messages_provider_id"))
                 counts["received" if added.rowcount else "ignored"] += 1
+            if value.get("statuses"):
+                await _hold_statuses(db, tenant_id)
             for status in value.get("statuses") or []:
                 row = await db.scalar(select(WhatsAppMessage).where(
                     WhatsAppMessage.tenant_id == tenant_id, WhatsAppMessage.direction == "out",

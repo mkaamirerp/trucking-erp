@@ -23,7 +23,7 @@ from app.utils.jwt_auth import get_token_from_request, decode_token, TokenType
 logger = logging.getLogger(__name__)
 
 _CAPTURE_TOKEN_PATH_RE = re.compile(r"(/applicant/dl-capture/)[^/?#\s]+")
-_TOKEN_QUERY_RE = re.compile(r"((?:^|[?&])token=)[^&#\s]*", re.IGNORECASE)
+_TOKEN_QUERY_RE = re.compile(r"((?:^|[?&])[a-z_.]*token=)[^&#\s]*", re.IGNORECASE)  # also hub.verify_token
 
 
 def redact_tokens_for_log(url: str) -> str:

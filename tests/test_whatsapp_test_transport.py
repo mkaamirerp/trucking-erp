@@ -1,6 +1,7 @@
 """WhatsApp test transport, throwaway group. Real: tenant migrations, service, routes, signature check. Simulated: Meta and AWS."""
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import json
@@ -149,6 +150,40 @@ async def test_webhook_routes_need_the_verify_token_and_a_valid_signature_and_wo
         assert len(await service.history(db, T)) == 1
         slug.value = "zayan"
         assert (await client.post(url, content=raw, headers={"X-Hub-Signature-256": good})).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_a_status_that_arrives_before_the_send_is_saved_waits_and_is_applied(db):
+    store = WhatsAppSecretStore(FakeSsm(), env="demo", tenant_id=T)
+    account = await connect(db, store)
+    other = async_sessionmaker(db.bind, expire_on_commit=False, class_=AsyncSession)
+    early: list[asyncio.Task] = []
+
+    async def webhook():
+        async with other() as second:
+            acct = await service.get_account(second, T)
+            return await service.record_events(second, acct, event(statuses=[{"id": "wamid.race", "status": "delivered", "timestamp": "1781000000"}]))
+
+    async def handler(request):
+        early.append(asyncio.create_task(webhook()))
+        await asyncio.sleep(0.5)
+        assert not early[0].done()  # waiting for the send, not dropping the status
+        return httpx.Response(200, json={"messages": [{"id": "wamid.race"}]})
+
+    await service.send_test(db, T, 1, store, httpx.MockTransport(handler))
+    assert (await asyncio.wait_for(early[0], 10))["updated"] == 1
+    async with other() as fresh:
+        [row] = await service.history(fresh, T)
+    assert row["status"] == "delivered"
+
+
+def test_no_whatsapp_secret_can_reach_a_log_line_or_a_production_path():
+    from app.middleware.tenant_context import redact_tokens_for_log
+    from app.services.whatsapp import secrets
+
+    line = "/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.challenge=1&hub.verify_token=SENTINEL"
+    assert "SENTINEL" not in redact_tokens_for_log(line)
+    assert secrets.SSM_ENV == "demo"
 
 
 def test_the_webhook_is_public_and_the_admin_routes_are_not():

@@ -4,8 +4,11 @@
 from __future__ import annotations
 
 import json
-import os
 import uuid
+
+
+# Fixed, never taken from the server environment: this is a test transport and must not write under /truckerp/prod/.
+SSM_ENV = "demo"
 
 
 class SecretStoreError(Exception):
@@ -53,7 +56,4 @@ def make_store(tenant_id: int) -> WhatsAppSecretStore:
 
     from app.core.config import settings
 
-    env = (os.environ.get("WHATSAPP_SSM_ENV") or os.environ.get("EMAIL_SSM_ENV") or os.environ.get("SSM_ENV") or "").strip().lower()
-    if not env:
-        raise SecretStoreError("not_configured")
-    return WhatsAppSecretStore(boto3.client("ssm", region_name=settings.aws_region), env=env, tenant_id=tenant_id)
+    return WhatsAppSecretStore(boto3.client("ssm", region_name=settings.aws_region), env=SSM_ENV, tenant_id=tenant_id)
