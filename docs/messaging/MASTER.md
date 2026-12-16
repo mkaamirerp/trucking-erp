@@ -10,9 +10,29 @@
 
 **Status:** Design — **not built** (no WhatsApp, SMS or Twilio code exists; checked 2026-11-16). Agreed 2026-09-25; moved here from `docs/integrations/vendors/` as the messaging module MASTER (2026-11-16). Verify Meta pricing / policy again right before building.
 
-## Readiness, 2026-12-16 (owner: "get the grounds ready"; nothing built)
+## Readiness and test integration work order
 
-**Open owner decisions (build waits on 1-3):**
+**Meta setup checkpoint — owner browser session, December 15, 2026 (Toronto time).**
+
+- TruckERP Business Portfolio and developer account exist. The TruckErp app was created with the WhatsApp messaging use case and remains unpublished.
+- Tech Provider onboarding was initiated; business verification is pending because TruckERP is not yet a registered business. Do not use another company's identity or submit inaccurate verification information.
+- Meta provisioned a test messaging account and test sender number. The owner generated a temporary token, added a personal test recipient and confirmed receipt of a test message sent from Meta's dashboard. This proves Meta test sending only, not a TruckERP integration.
+- Do not save tokens, app secrets or actual recipient numbers in Git, reports or chat. A screenshot showed part of a temporary token; obtain a fresh token through a secure input and invalidate the exposed token if applicable.
+- Production verification, App Review, customer onboarding, live sender registration and publication remain pending. Intended multi-tenant direction is Tech Provider / customer-owned accounts; production sender policy still needs explicit confirmation.
+
+### Next work order for Claude: Demo WhatsApp transport proof
+
+Owner asked to have Claude handle the next step after the successful Meta-to-phone test. Keep scope to the transport foundation and a single authorized test recipient; do not wait for production verification to investigate the test environment.
+
+- Read this MASTER, repository rules, existing email delivery and tenant secret handling, and the current code. Confirm Meta's current test-token, webhook verification, signature, permissions and test-resource requirements from official documentation.
+- Report the minimal implementation and any shared-contract or schema changes required under AGENTS.md. Reuse appropriate shared infrastructure without coupling WhatsApp credentials to email or changing email behavior.
+- Prepare a Demo-only connection for the Meta test sender, a clearly marked test-send action, and an HTTPS webhook supporting verification and authenticated inbound events. Keep credentials in the approved secret store; provide exact parameter names and a safe input method. Do not invent a public callback URL before checking the route and environment.
+- Verify sender/account-to-tenant mapping, signed event authenticity, duplicate/replay handling, delivery statuses and inbound replies. Unknown account or sender must not be attributed to another tenant. Keep operational domain changes out of this test.
+- Test with isolated fixtures first. Provide the concrete change and any necessary secret/infrastructure/deployment approvals; arrange the owner's actual Demo click-through with a recipient they authorize. Report real outbound delivery and inbound receipt separately from simulated tests.
+- No automatic Dispatch state transitions, load acceptance, payroll notifications, live customer messages, SMS fallback, production publishing or changes to existing business workflows in this slice. Follow the owner-approved implementation/deployment boundaries; this documentation update is not blanket permission for protected configuration or production actions.
+- Acceptance: TruckERP itself sends a clearly marked test message to the owner-approved number, receives a reply via a verified webhook, records the appropriate tenant-scoped send/reply history and rejects bad signatures and duplicate effects. Record any actual test outcomes and remaining blockers here.
+
+**Open owner decisions for the production/business-workflow build (test transport can be investigated separately):**
 1. Sender number: each company its own number (TruckERP must be a Meta Tech Provider with business verification, app review and Embedded Signup), or one TruckERP number for all companies.
 2. "Load acceptance": not defined anywhere. Proposed reading: the assigned person accepts or declines a Trip from WhatsApp buttons; acceptance is not execution or custody.
 3. What the message shows: proposed trip number, pickup, delivery, appointments; never the broker rate. Depends on locking the dispatch package ([load_trip MASTER](../load_trip/MASTER.md), Appendix I, DRAFT).

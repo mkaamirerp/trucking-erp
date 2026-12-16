@@ -39,6 +39,10 @@ The 21 small updates are done and on Demo. Open GitHub Dependabot alerts on `app
 - [Legacy cleanup after owner acceptance](docs/email/TODO.md#legacy-cleanup)
 - [Deferred inbound and client work](docs/email/TODO.md#future-work)
 
+## Messaging / WhatsApp
+
+- [ ] [Demo WhatsApp transport proof and Meta onboarding](docs/messaging/MASTER.md#next-work-order-for-claude-demo-whatsapp-transport-proof) · Owner confirmed Meta dashboard test delivery; TruckERP send/webhook proof and business registration/verification remain open. Follow the Messaging MASTER for scope and approval boundaries.
+
 ## AWS — revoke the old SES SMTP key (OWNER TO DO in the AWS console, 2026-12-15)
 
 Context: on 2026-12-15 the duplicate `/truckerp/prod/platform/SMTP_USERNAME` and `SMTP_PASSWORD` were deleted from SSM (owner-approved; `docs/owner_instructions/2026-12-15-ssm-duplicate-cleanup.md`). That pair (saved 2026-03-05, replaced 2026-03-07 by the shared pair) was an older Amazon SES SMTP login (`email-smtp.us-east-1.amazonaws.com`), i.e. an IAM access key. Deleting it from SSM does NOT switch it off; no copy was kept, and the server role cannot read IAM or CloudTrail.
