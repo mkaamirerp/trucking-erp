@@ -12,12 +12,13 @@ from app.services.fleet_rules import VIN_TAKEN, _field_error, check_owner_person
 
 HIST = {"history_model": TruckUnitNumberHistory, "history_fk": "truck_id"}
 from app.models.truck import Truck
+from app.services.fleet_extras import audit_unit, unit_snapshot
 from app.schemas.truck import TruckCreate, TruckUpdate
 from app.services.fleet_search import apply_fleet_search
 from app.utils.pagination import paginate
 
 
-async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -> Truck:
+async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate, actor=None) -> Truck:
     await check_owner_person(
         db, tenant_id, ownership_type=payload.ownership_type, owner_person_id=payload.owner_person_id
     )
@@ -34,6 +35,7 @@ async def create_truck(db: AsyncSession, tenant_id: int, payload: TruckCreate) -
             db, TruckOwnershipHistory, "truck_id", tenant_id, truck.id,
             ownership_type=truck.ownership_type, owner_person_id=truck.owner_person_id, reason="created",
         )
+        await audit_unit(db, tenant_id, "truck", truck, action="created", before=None, actor=actor)
         await db.commit()
         await db.refresh(truck)
         return truck
@@ -90,7 +92,7 @@ async def list_trucks(
 
 
 async def update_truck(
-    db: AsyncSession, tenant_id: int, truck_id: int, payload: TruckUpdate
+    db: AsyncSession, tenant_id: int, truck_id: int, payload: TruckUpdate, actor=None
 ) -> Truck:
     truck = await get_truck(db, tenant_id, truck_id)
     if not truck:
@@ -114,6 +116,7 @@ async def update_truck(
     if data.get("vin") and data["vin"] != truck.vin:
         await check_vin_free(db, tenant_id, Truck, data["vin"], exclude_id=truck.id)
     ownership_before = (truck.ownership_type, truck.owner_person_id)
+    snapshot_before = unit_snapshot(truck)
     for key, value in data.items():
         setattr(truck, key, value)
     if (truck.ownership_type, truck.owner_person_id) != ownership_before:
@@ -125,6 +128,8 @@ async def update_truck(
         await record_unit_number(db, TruckUnitNumberHistory, "truck_id", tenant_id, truck.id, truck.unit_number, f"renamed from {renamed_from}")
 
     try:
+        await db.flush()
+        await audit_unit(db, tenant_id, "truck", truck, action="updated", before=snapshot_before, actor=actor)
         await db.commit()
         await db.refresh(truck)
         return truck

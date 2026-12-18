@@ -20,7 +20,7 @@ from tests.support.integration_isolation import require_integration_tenant_datab
 from tests.test_fleet_round2_api import T1, T2, TRAILER_OK, TRUCK_OK, add_trailer, add_truck, with_db
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-FOUR = {"active", "out_of_service", "in_shop", "retired"}
+FOUR = {"active", "out_of_service", "in_shop", "retired", "sold"}  # five since 2026-12-18; name kept
 BEFORE, AFTER = "fr02_fleet_lessor_asset_type", "fr03_fleet_status_out_of_service"
 TRUCK_NEW = {**TRUCK_OK, "ownership_type": "company"}
 TRAILER_NEW = {**TRAILER_OK, "ownership_type": "company"}

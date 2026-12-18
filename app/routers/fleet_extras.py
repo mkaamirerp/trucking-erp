@@ -20,7 +20,7 @@ _ADDRESS = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
 
 
 class StatusBody(BaseModel):
-    status: Literal["active", "out_of_service", "in_shop", "retired"]
+    status: Literal["active", "out_of_service", "in_shop", "retired", "sold"]
     reason: str = Field(max_length=1000)
 
 

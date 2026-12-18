@@ -20,5 +20,6 @@ class AuditEventOut(BaseModel):
     correlation_id: str | None = None
     source: str
     visibility: str
+    reason_note: str | None = None
     changed_fields: dict[str, Any] = Field(default_factory=dict)
 

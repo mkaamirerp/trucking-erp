@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.services.fleet_extras import audit_unit, unit_snapshot
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +17,7 @@ from app.services.fleet_search import apply_fleet_search
 from app.utils.pagination import paginate
 
 
-async def create_trailer(db: AsyncSession, tenant_id: int, payload: TrailerCreate) -> Trailer:
+async def create_trailer(db: AsyncSession, tenant_id: int, payload: TrailerCreate, actor=None) -> Trailer:
     await check_owner_person(
         db, tenant_id, ownership_type=payload.ownership_type, owner_person_id=payload.owner_person_id
     )
@@ -31,6 +32,7 @@ async def create_trailer(db: AsyncSession, tenant_id: int, payload: TrailerCreat
     try:
         await db.flush()
         await record_unit_number(db, TrailerUnitNumberHistory, "trailer_id", tenant_id, trailer.id, trailer.unit_number, "created")
+        await audit_unit(db, tenant_id, "trailer", trailer, action="created", before=None, actor=actor)
         await db.commit()
         await db.refresh(trailer)
         return trailer
@@ -87,7 +89,7 @@ async def list_trailers(
 
 
 async def update_trailer(
-    db: AsyncSession, tenant_id: int, trailer_id: int, payload: TrailerUpdate
+    db: AsyncSession, tenant_id: int, trailer_id: int, payload: TrailerUpdate, actor=None
 ) -> Trailer:
     trailer = await get_trailer(db, tenant_id, trailer_id)
     if not trailer:
@@ -112,6 +114,7 @@ async def update_trailer(
         renamed_from = trailer.unit_number
     if data.get("vin") and data["vin"] != trailer.vin:
         await check_vin_free(db, tenant_id, Trailer, data["vin"], exclude_id=trailer.id)
+    snapshot_before = unit_snapshot(trailer)
     for key, value in data.items():
         setattr(trailer, key, value)
     if renamed_from is not None:
@@ -122,6 +125,8 @@ async def update_trailer(
         trailer.reefer_serial = None
 
     try:
+        await db.flush()
+        await audit_unit(db, tenant_id, "trailer", trailer, action="updated", before=snapshot_before, actor=actor)
         await db.commit()
         await db.refresh(trailer)
         return trailer

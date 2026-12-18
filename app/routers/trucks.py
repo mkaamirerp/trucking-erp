@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
+from app.services.fleet_extras import actor_of
 from fastapi import Request
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
@@ -365,10 +366,10 @@ async def registration_document(
 async def create_truck(
     payload: TruckCreate,
     tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
+    user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    return await trucks_service.create_truck(db, tenant_id, payload)
+    return await trucks_service.create_truck(db, tenant_id, payload, actor_of(user))
 
 
 @router.get("", response_model=dict)
@@ -451,7 +452,7 @@ async def update_truck(
     truck_id: int,
     payload: TruckUpdate,
     tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
+    user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    return await trucks_service.update_truck(db, tenant_id, truck_id, payload)
+    return await trucks_service.update_truck(db, tenant_id, truck_id, payload, actor_of(user))

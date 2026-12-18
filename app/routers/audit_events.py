@@ -21,8 +21,11 @@ async def _require_entity_audit_access(
     user: CurrentUser = Depends(get_current_user),
     tenant_id: int = Depends(require_tenant),
 ) -> CurrentUser:
-    if (entity_type or "").strip().lower() != "load":
-        raise HTTPException(status_code=400, detail="Only entity_type=load is supported.")
+    kind = (entity_type or "").strip().lower()
+    if kind in ("truck", "trailer"):
+        return user  # owner 2026-12-18: anyone signed in for now; RBAC later
+    if kind != "load":
+        raise HTTPException(status_code=400, detail="Only entity_type=load, truck or trailer is supported.")
     return await _require_load_records_view(user=user, tenant_id=tenant_id)
 
 
@@ -65,6 +68,7 @@ async def list_audit_events_by_entity(
             correlation_id=r.correlation_id,
             source=r.source,
             visibility=r.visibility,
+            reason_note=r.reason_note,
             changed_fields=r.changed_fields if isinstance(r.changed_fields, dict) else {},
         )
         for r in rows

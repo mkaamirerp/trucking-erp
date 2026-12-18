@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from pydantic import BaseModel, Field
+from app.services.fleet_extras import actor_of
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -112,10 +113,10 @@ async def registration_document(
 async def create_trailer(
     payload: TrailerCreate,
     tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
+    user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    return await trailers_service.create_trailer(db, tenant_id, payload)
+    return await trailers_service.create_trailer(db, tenant_id, payload, actor_of(user))
 
 
 @router.get("", response_model=dict)
@@ -166,7 +167,7 @@ async def update_trailer(
     trailer_id: int,
     payload: TrailerUpdate,
     tenant_id: int = Depends(require_tenant),
-    _user=Depends(get_current_user),
+    user=Depends(get_current_user),
     db: AsyncSession = Depends(get_tenant_db),
 ):
-    return await trailers_service.update_trailer(db, tenant_id, trailer_id, payload)
+    return await trailers_service.update_trailer(db, tenant_id, trailer_id, payload, actor_of(user))

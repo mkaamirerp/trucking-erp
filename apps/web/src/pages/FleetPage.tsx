@@ -36,6 +36,7 @@ import YardsPanel from "../components/fleet/YardsPanel";
 import FleetSearchBox from "../components/fleet/FleetSearchBox";
 import { useScreenState, useScrollMemory } from "../lib/screenState";
 import DocumentCard from "../components/fleet/DocumentCard";
+import FleetHistoryPanel from "../components/fleet/FleetHistoryPanel";
 import StatusButton from "../components/fleet/StatusButton";
 import OptionalFile from "../components/fleet/OptionalFile";
 import OdometerField, { OdometerUnitPicker, type OdometerUnit } from "../components/fleet/OdometerField";
@@ -225,6 +226,14 @@ function AssetRow({
         <tr className="border-t border-[var(--trk-border)] bg-[var(--trk-bg)]">
           <td colSpan={8} className="px-4 py-3 space-y-3">
             {editor}
+            <div className="rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] overflow-hidden">
+              <div className="px-4 py-2 border-b border-[var(--trk-border)] text-xs font-semibold text-[var(--trk-text-muted)]">
+                Change history — who changed this {isTruck ? "truck" : "trailer"} and when
+              </div>
+              <div className="max-h-72 overflow-y-auto px-4 py-3">
+                <FleetHistoryPanel kind={isTruck ? "truck" : "trailer"} id={asset.id} />
+              </div>
+            </div>
             <div className="rounded border border-[var(--trk-border)] bg-[var(--trk-bg)] overflow-hidden">
               <div className="px-4 py-2 border-b border-[var(--trk-border)] text-xs font-semibold text-[var(--trk-text-muted)]">
                 Assignment history — loads this {isTruck ? "truck" : "trailer"} was assigned to

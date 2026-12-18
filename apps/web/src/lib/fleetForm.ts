@@ -207,6 +207,7 @@ export const FLEET_STATUS_OPTIONS = [
   { value: "out_of_service", label: "Inactive" },
   { value: "in_shop", label: "In Shop" },
   { value: "retired", label: "Retired" },
+  { value: "sold", label: "Sold" },
 ] as const;
 export function statusLabel(status: string | null | undefined): string {
   const value = status || "active";

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pydantic import ValidationError
@@ -100,7 +100,8 @@ class TestTrucksService:
             db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # unit number is free
 
             payload = TruckCreate(**{**TRUCK_OK, "vin": "  abc123  "})
-            result = await trucks_service.create_truck(db, 1, payload)
+            with patch("app.services.fleet_extras.write_audit_event", new=AsyncMock()):
+                result = await trucks_service.create_truck(db, 1, payload)
             added_truck = db.add.call_args_list[0][0][0]
             assert added_truck.vin == "ABC123"
             assert result.vin == "ABC123"
@@ -123,7 +124,8 @@ class TestTrailersService:
             db.add = MagicMock()
             db.execute = AsyncMock(return_value=MagicMock(first=MagicMock(return_value=None)))  # unit number is free
 
-            await trailers_service.create_trailer(db, 1, payload)
+            with patch("app.services.fleet_extras.write_audit_event", new=AsyncMock()):
+                await trailers_service.create_trailer(db, 1, payload)
             call_args = db.add.call_args_list[0][0][0]
             assert call_args.trailer_type == "flatbed"
             assert call_args.reefer_make is None

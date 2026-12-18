@@ -8,6 +8,7 @@ class TruckStatus(str, Enum):
     OUT_OF_SERVICE = "out_of_service"
     IN_SHOP = "in_shop"
     RETIRED = "retired"
+    SOLD = "sold"
 
 
 class TrailerStatus(str, Enum):
@@ -15,6 +16,7 @@ class TrailerStatus(str, Enum):
     OUT_OF_SERVICE = "out_of_service"
     IN_SHOP = "in_shop"
     RETIRED = "retired"
+    SOLD = "sold"
 
 
 class OwnershipType(str, Enum):

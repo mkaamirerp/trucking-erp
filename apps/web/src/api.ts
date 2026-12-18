@@ -3033,6 +3033,7 @@ export type AuditEventRow = {
   correlation_id?: string | null;
   source: string;
   visibility: string;
+  reason_note?: string | null;
   changed_fields: Record<string, { before?: unknown; after?: unknown; redacted?: boolean }>;
 };
 

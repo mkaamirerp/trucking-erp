@@ -15,6 +15,35 @@ from app.services.audit_events import write_audit_event
 
 MODELS = {"truck": Truck, "trailer": Trailer}
 FILE_TYPES = ("registration", "insurance")
+_SKIP_AUDIT = {"tenant_id", "created_at", "updated_at"}
+
+
+def unit_snapshot(unit) -> dict:
+    """The unit's own columns as plain JSON values (for the audit trail)."""
+    from fastapi.encoders import jsonable_encoder
+    return jsonable_encoder({c.key: getattr(unit, c.key) for c in unit.__table__.columns if c.key not in _SKIP_AUDIT})
+
+
+async def audit_unit(db: AsyncSession, tenant_id: int, kind: str, unit, *, action: str, before: dict | None, actor) -> None:
+    """One audit row for a truck/trailer create or edit, written in the caller's transaction (before its commit).
+
+    ``actor`` is (user_id, label) or None. An edit that changed nothing writes nothing.
+    """
+    after = unit_snapshot(unit)
+    if action == "created":
+        changed = {k: {"after": v} for k, v in after.items() if v is not None and k != "id"}
+    else:
+        changed = {k: {"before": (before or {}).get(k), "after": v} for k, v in after.items() if (before or {}).get(k) != v}
+    if not changed:
+        return
+    user_id, label = actor if actor else (None, None)
+    await write_audit_event(db, tenant_id=tenant_id, module="fleet", entity_type=kind, entity_id=unit.id, action=action,
+                            source="ui", entity_label=unit.unit_number, actor_user_id=user_id, actor_label=label,
+                            changed_fields=changed, best_effort=False)
+
+
+def actor_of(user) -> tuple[int | None, str | None]:
+    return (int(user.tenant_user.id) if user.tenant_user else None, getattr(user.tenant_user or user.user, "email", None))
 
 
 def _plate_key(value: str | None) -> str:

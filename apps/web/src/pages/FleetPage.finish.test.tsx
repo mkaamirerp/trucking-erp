@@ -5,6 +5,8 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
+  listAuditEventsByEntity: vi.fn(async () => []),
+  listAuditEventsByEntity: vi.fn(async () => []),
   listTrucks: vi.fn(),
   listTerminals: vi.fn(async () => ({ items: [] })),
   listTrailers: vi.fn(),
