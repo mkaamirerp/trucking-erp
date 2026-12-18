@@ -5,7 +5,9 @@ export default function RegistrationNotice({
   what,
   onOpen,
   info,
+  title,
 }: {
+  title?: string;
   what: "truck" | "trailer";
   onOpen: () => void;
   info: { filled: string[]; unclear: string[]; check?: string[] } | null;
@@ -13,7 +15,10 @@ export default function RegistrationNotice({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-3 rounded border border-[var(--trk-border)] px-4 py-3">
-        <span className="text-sm text-[var(--trk-text-muted)]">Have the registration? We can fill in the {what} from it.</span>
+        <div>
+          {title && <b className="block text-base text-[var(--trk-text)]">{title}</b>}
+          <span className="text-sm text-[var(--trk-text-muted)]">Have the registration? We can fill in the {what} from it.{title ? <> Fields marked <span className="text-[var(--trk-heading)]">*</span> are required.</> : null}</span>
+        </div>
         <button
           type="button"
           onClick={onOpen}

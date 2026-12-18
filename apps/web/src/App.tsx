@@ -236,6 +236,8 @@ function App() {
           </Layout>
         }
       />
+      <Route path="/fleet/trucks/new" element={<Layout><FleetUnitPage kind="truck" isNew /></Layout>} />
+      <Route path="/fleet/trailers/new" element={<Layout><FleetUnitPage kind="trailer" isNew /></Layout>} />
       <Route path="/fleet/trucks/:id" element={<Layout><FleetUnitPage kind="truck" /></Layout>} />
       <Route path="/fleet/trailers/:id" element={<Layout><FleetUnitPage kind="trailer" /></Layout>} />
       <Route

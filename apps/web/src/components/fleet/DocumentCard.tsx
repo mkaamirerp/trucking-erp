@@ -4,21 +4,21 @@ import { FORM_INPUT_CLS } from "./FormField";
 import { errorText } from "./errorText";
 
 export const FILE_ACCEPT = ".pdf,application/pdf,.jpg,.jpeg,.png,.heic,.heif,.webp,image/jpeg,image/png,image/heic,image/heif,image/webp";
-const LABEL: Record<FleetFileType, string> = { registration: "Registration", insurance: "Insurance" };
+const LABEL: Record<string, string> = { registration: "Registration", insurance: "Insurance" };
 
 /** Saved registration / insurance file: small picture, open, download, email, replace (owner 2026-12-16). */
-export default function DocumentCard({ kind, id, type, compact = false }: { kind: RegistrationKind; id: number; type: FleetFileType; compact?: boolean }) {
+export default function DocumentCard({ kind, id, type, compact = false, label: labelProp, onHasFile }: { kind: RegistrationKind; id: number; type: FleetFileType; compact?: boolean; label?: string; onHasFile?: (has: boolean) => void }) {
   const [doc, setDoc] = useState<SavedRegistrationDocument | null>(null);
   const [preview, setPreview] = useState<{ url: string; pdf: boolean } | null>(null);
   const [to, setTo] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const label = LABEL[type];
+  const label = labelProp ?? LABEL[type] ?? type;
 
   const load = useCallback(() => {
-    getFleetFileInfo(kind, id, type).then((d) => setDoc(d ?? null)).catch(() => setDoc(null));
-  }, [kind, id, type]);
+    getFleetFileInfo(kind, id, type).then((d) => { setDoc(d ?? null); onHasFile?.(!!d); }).catch(() => setDoc(null));
+  }, [kind, id, type]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(load, [load]);
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { clsx } from "clsx";
 import StatusButton from "./StatusButton";
 import { OWNERSHIP_OPTIONS } from "../../lib/fleetForm";
+import type { ExpiryAlert } from "../../lib/fleetExpiry";
 import type { RegistrationKind } from "../../api";
 
 /** One boxed section of a unit page. */
@@ -58,37 +59,40 @@ export type SummaryUnit = {
   insurance_expiry?: string | null;
 };
 
-/** Left panel: SAVED values only (never live typing). The pill is the same StatusButton the list uses. */
-export function SummaryPanel({ kind, unit, typeLabel, typeValue, onStatusChanged }: {
-  kind: RegistrationKind; unit: SummaryUnit; typeLabel: string; typeValue: string | null | undefined; onStatusChanged: () => void;
-}) {
+const ALERT_CLS: Record<ExpiryAlert["level"], string> = {
+  red: "bg-red-500/20 text-red-300",
+  amber: "bg-amber-500/20 text-amber-300",
+  grey: "bg-[var(--trk-border)] text-[var(--trk-text-muted)]",
+};
+
+/**
+ * Full-width bar under the title (owner 2026-12-18): unit #, the list's StatusButton, year make model, plate, ownership, and the
+ * expiry warnings (red, amber, grey; or "All documents current"). SAVED values only, never live typing. Asset type is not shown.
+ */
+export function UnitHeaderBar({ kind, unit, alerts, onStatusChanged }: { kind: RegistrationKind; unit: SummaryUnit; alerts: ExpiryAlert[]; onStatusChanged: () => void }) {
   const u = unit as SummaryUnit & { plate_region?: string | null };
   const name = [u.year, u.make, u.model].filter(Boolean).join(" ");
   const plate = [u.plate_number, u.plate_region].filter(Boolean).join(", ");
   const ownership = OWNERSHIP_OPTIONS.find((o) => o.value === u.ownership_type)?.label ?? u.ownership_type ?? "—";
-  const expiry = u.insurance_expiry ? new Date(`${u.insurance_expiry.slice(0, 10)}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
-  const rows: [string, React.ReactNode][] = [
-    ["Plate", plate || "—"],
-    [typeLabel, typeValue ? String(typeValue).replace(/_/g, " ") : "—"],
-    ["Ownership", ownership],
-    ["Insurance expiry", expiry ?? <span className="text-amber-400">Not set</span>],
-  ];
   return (
-    <aside className="w-full shrink-0 self-start rounded-lg border border-[var(--trk-border)] p-3.5 md:sticky md:top-3 md:w-[230px]" aria-label="Summary">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[28px] font-bold leading-none text-[var(--trk-text)]" data-testid="summary-unit">{u.unit_number}</span>
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-[var(--trk-border)] px-4 py-2" aria-label="Summary" role="region">
+      <div className="flex items-center gap-2.5">
+        <span className="text-[26px] font-bold leading-none text-[var(--trk-text)]" data-testid="summary-unit">{u.unit_number}</span>
         <StatusButton kind={kind} id={u.id} unit={u.unit_number} status={u.status ?? "active"} onChanged={onStatusChanged} />
       </div>
-      <div className="mt-1 text-sm text-[var(--trk-text-muted)]" data-testid="summary-name">{name || "—"}</div>
-      <dl className="mt-3 text-[13px]">
-        {rows.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-2 border-t border-[var(--trk-border)] py-1.5">
-            <dt className="text-[var(--trk-text-muted)]">{k}</dt>
-            <dd className="text-right text-[var(--trk-text)]">{v}</dd>
-          </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+        <span className="font-semibold text-[var(--trk-text)]" data-testid="summary-name">{name || "—"}</span>
+        <span><em className="mr-1 not-italic text-[var(--trk-text-muted)]">Plate</em><span className="text-[var(--trk-text)]">{plate || "—"}</span></span>
+        <span><em className="mr-1 not-italic text-[var(--trk-text-muted)]">Ownership</em><span className="text-[var(--trk-text)]">{ownership}</span></span>
+      </div>
+      <div className="ml-auto flex flex-wrap items-center gap-1.5" aria-label="Expiry warnings">
+        {alerts.length === 0 ? (
+          <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">● All documents current</span>
+        ) : alerts.map((a) => (
+          <span key={a.name} data-level={a.level} className={clsx("rounded-full px-2.5 py-1 text-xs font-semibold", ALERT_CLS[a.level])}>● {a.text}</span>
         ))}
-      </dl>
-    </aside>
+      </div>
+    </div>
   );
 }
 
@@ -100,24 +104,25 @@ const TABS: { id: UnitTab; label: string }[] = [
 ];
 
 /** Page header: ← Fleet, title, tabs, Cancel / Save. */
-export function UnitHeader({ title, tab, onTab, onBack, onCancel, saving, formId }: {
+export function UnitHeader({ title, tab, onTab, onBack, onCancel, saving, formId, saveLabel = "Save", savingLabel = "Saving…", showTabs = true }: {
   title: string; tab: UnitTab; onTab: (t: UnitTab) => void; onBack: () => void; onCancel: () => void; saving: boolean; formId: string;
+  saveLabel?: string; savingLabel?: string; showTabs?: boolean;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <Link to="/fleet" onClick={(e) => { e.preventDefault(); onBack(); }} className="text-sm text-[var(--trk-text-muted)] hover:text-[var(--trk-text)]">← Fleet</Link>
       <h1 className="text-xl font-semibold text-[var(--trk-text)]">{title}</h1>
-      <div className="ml-2 flex gap-5" role="tablist">
+      {showTabs && <div className="ml-2 flex gap-5" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => onTab(t.id)}
             className={clsx("border-b-2 py-1 text-sm", tab === t.id ? "border-[var(--trk-heading)] text-[var(--trk-text)]" : "border-transparent text-[var(--trk-text-muted)] hover:text-[var(--trk-text)]")}>
             {t.label}
           </button>
         ))}
-      </div>
+      </div>}
       <div className="ml-auto flex gap-2">
         <button type="button" onClick={onCancel} className="rounded border border-[var(--trk-border-strong)] px-4 py-1.5 text-sm text-[var(--trk-text-muted)] hover:bg-[var(--trk-border)]">Cancel</button>
-        <button type="submit" form={formId} disabled={saving} className="rounded bg-[var(--trk-heading)] px-4 py-1.5 text-sm font-medium text-[var(--trk-bg)] disabled:opacity-50">{saving ? "Saving…" : "Save"}</button>
+        <button type="submit" form={formId} disabled={saving} className="rounded bg-[var(--trk-heading)] px-4 py-1.5 text-sm font-medium text-[var(--trk-bg)] disabled:opacity-50">{saving ? savingLabel : saveLabel}</button>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ from app.models.truck import Truck
 from app.models.trailer import Trailer
 from app.models.equipment_attachment import DriverEquipmentDefault, EquipmentCurrentAttachment
 from app.models.fleet_document import FleetDocument
+from app.models.fleet_permit import FleetPermit
 
 from app.models.people_document import PeopleDocument
 from app.models.people_document_file import PeopleDocumentFile

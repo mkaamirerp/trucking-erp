@@ -7032,7 +7032,7 @@ export async function getFleetStatusHistory(kind: RegistrationKind, id: number) 
   const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/status-history`);
   return handle<FleetStatusChange[]>(res);
 }
-export type FleetFileType = "registration" | "insurance";
+export type FleetFileType = "registration" | "insurance" | `permit_${number}`;
 export async function getFleetFileInfo(kind: RegistrationKind, id: number, type: FleetFileType) {
   const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}`);
   return handle<SavedRegistrationDocument | null>(res);
@@ -7051,6 +7051,16 @@ export async function uploadFleetFile(kind: RegistrationKind, id: number, type: 
 export async function emailFleetFile(kind: RegistrationKind, id: number, type: FleetFileType, to: string, note: string) {
   const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/files/${type}/email`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ to, note }) });
   return handle<{ queued: boolean }>(res);
+}
+
+export type FleetPermit = { id: number; permit_type: string; expiry_date: string | null; starting: boolean; has_file: boolean };
+export async function listFleetPermits(kind: RegistrationKind, id: number) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/permits`);
+  return handle<FleetPermit[]>(res);
+}
+export async function saveFleetPermits(kind: RegistrationKind, id: number, items: { permit_type: string; expiry_date: string | null }[]) {
+  const res = await fetchWithTenant(`${API_BASE}/${kind}/${id}/permits`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) });
+  return handle<FleetPermit[]>(res);
 }
 
 // ---- WhatsApp test transport (Demo only; docs/messaging/MASTER.md) ----

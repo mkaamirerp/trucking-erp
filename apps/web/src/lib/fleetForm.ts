@@ -265,3 +265,9 @@ export function toDateTimeLocalValue(d: string | null | undefined): string {
   }
 }
 
+
+/** Starting Permits & Compliance types (the server has the same list and is the source for saved units). Trailers: only what an unpowered unit needs. */
+export const STARTING_PERMIT_TYPES = {
+  trucks: ["Plate sticker", "Annual safety (CVIP)", "Emissions", "NY HUT decal", "IFTA decal", "IRP cab card"],
+  trailers: ["Plate sticker", "Annual safety (CVIP)"],
+} as const;

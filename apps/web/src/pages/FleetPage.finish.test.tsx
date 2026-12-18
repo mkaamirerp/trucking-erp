@@ -28,6 +28,8 @@ vi.mock("@/api", () => ({
   emailFleetFile: vi.fn(),
   changeFleetStatus: vi.fn(async () => ({})),
   getFleetStatusHistory: vi.fn(async () => []),
+  listFleetPermits: vi.fn(async () => []),
+  saveFleetPermits: vi.fn(async () => []),
 }));
 import * as api from "@/api";
 import FleetPage from "./FleetPage";
@@ -61,7 +63,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const mount = async () => act(async () => root.render(<MemoryRouter><FleetPage /></MemoryRouter>));
+const mount = async () => act(async () => root.render(<MemoryRouter initialEntries={["/fleet"]}><Routes><Route path="/fleet" element={<FleetPage />} /><Route path="/fleet/trucks/new" element={<FleetUnitPage kind="truck" isNew />} /><Route path="/fleet/trailers/new" element={<FleetUnitPage kind="trailer" isNew />} /></Routes></MemoryRouter>));
 const click = (el: Element | null) => act(() => { (el as HTMLElement).click(); });
 const byText = (sel: string, text: string) => [...host.querySelectorAll(sel)].find((e) => e.textContent?.trim() === text || e.textContent?.includes(text)) ?? null;
 function type(sel: string, value: string) {

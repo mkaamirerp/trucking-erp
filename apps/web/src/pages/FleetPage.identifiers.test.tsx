@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
@@ -10,6 +10,8 @@ vi.mock("@/api", () => ({
   findFleetDuplicates: vi.fn(async () => []),
   getFleetFileInfo: vi.fn(async () => null),
   getFleetStatusHistory: vi.fn(async () => []),
+  listFleetPermits: vi.fn(async () => []),
+  saveFleetPermits: vi.fn(async () => []),
   listTrucks: vi.fn(),
   listTerminals: vi.fn(async () => ({ items: [] })),
   listTrailers: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("@/api", () => ({
 }));
 import * as api from "@/api";
 import FleetPage from "./FleetPage";
+import FleetUnitPage from "./FleetUnitPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -59,7 +62,7 @@ const fieldOf = (label: string) => [...host.querySelectorAll("label")].find((l) 
 
 describe("capitals while typing", () => {
   it("Add Truck shows unit #, VIN, plate and region in capitals", async () => {
-    await act(async () => root.render(<MemoryRouter><FleetPage /></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter initialEntries={["/fleet"]}><Routes><Route path="/fleet" element={<FleetPage />} /><Route path="/fleet/trucks/new" element={<FleetUnitPage kind="truck" isNew />} /><Route path="/fleet/trailers/new" element={<FleetUnitPage kind="trailer" isNew />} /></Routes></MemoryRouter>));
     click(byText("button", "+ Add Truck"));
     type("input[placeholder='101']", "t01");
     type("input[placeholder='1HGBH41JXMN109186']", "1hgbh41jxmn109186");
@@ -73,7 +76,7 @@ describe("capitals while typing", () => {
 
   it("Add Trailer too, and what is sent is in capitals", async () => {
     vi.mocked(api.createTrailer).mockResolvedValue({ id: 5 } as never);
-    await act(async () => root.render(<MemoryRouter><FleetPage /></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter initialEntries={["/fleet"]}><Routes><Route path="/fleet" element={<FleetPage />} /><Route path="/fleet/trucks/new" element={<FleetUnitPage kind="truck" isNew />} /><Route path="/fleet/trailers/new" element={<FleetUnitPage kind="trailer" isNew />} /></Routes></MemoryRouter>));
     click(byText("button", "Trailers"));
     click(byText("button", "+ Add Trailer"));
     type("form select", "company");
@@ -93,7 +96,7 @@ describe("number and VIN errors from the server", () => {
   async function fillAndSubmit(msgField: string, msg: string, kind: "truck" | "trailer") {
     const rejection = new Error(JSON.stringify({ detail: [{ loc: ["body", msgField], msg, type: "value_error" }] }));
     vi.mocked(kind === "truck" ? api.createTruck : api.createTrailer).mockRejectedValue(rejection);
-    await act(async () => root.render(<MemoryRouter><FleetPage /></MemoryRouter>));
+    await act(async () => root.render(<MemoryRouter initialEntries={["/fleet"]}><Routes><Route path="/fleet" element={<FleetPage />} /><Route path="/fleet/trucks/new" element={<FleetUnitPage kind="truck" isNew />} /><Route path="/fleet/trailers/new" element={<FleetUnitPage kind="trailer" isNew />} /></Routes></MemoryRouter>));
     if (kind === "trailer") click(byText("button", "Trailers"));
     click(byText("button", kind === "truck" ? "+ Add Truck" : "+ Add Trailer"));
     type("form select", "company");

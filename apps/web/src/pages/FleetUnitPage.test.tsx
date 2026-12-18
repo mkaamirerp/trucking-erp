@@ -24,6 +24,9 @@ vi.mock("@/api", () => ({
   emailFleetFile: vi.fn(),
   changeFleetStatus: vi.fn(async () => ({})),
   getFleetStatusHistory: vi.fn(async () => []),
+  listFleetPermits: vi.fn(async () => []),
+  saveFleetPermits: vi.fn(async () => []),
+  listApplicationEquipment: vi.fn(async () => []),
 }));
 import * as api from "@/api";
 import FleetPage from "./FleetPage";
@@ -120,35 +123,35 @@ describe("truck page", () => {
     expect(host.textContent).toContain("Truck not found");
   });
 
-  it("shows the header, the three tabs, and the saved values in the left panel", async () => {
+  it("shows the header, the three tabs, and the saved values in the header bar", async () => {
     await mountAt("/fleet/trucks/3");
     expect([...host.querySelectorAll("[role='tab']")].map((t) => t.textContent)).toEqual(["Details", "Assignment history", "Change history"]);
     expect(byText("a", "← Fleet")).not.toBeNull();
-    const side = host.querySelector("aside[aria-label='Summary']")!;
+    const side = host.querySelector("[aria-label='Summary']")!;
     expect(side.textContent).toContain("2015 Kenworth T680");
     expect(side.textContent).toContain("PB54089, ON");
-    expect(side.textContent).toContain("Day Cab");
     expect(side.textContent).toContain("Company");
-    expect(side.textContent).toContain("Not set");
+    expect(side.textContent).not.toContain("Day Cab"); // asset type is not in the header
+    expect(side.textContent).toContain("Insurance not set");
     expect(host.textContent).toContain("Change the status from the status pill at the top left.");
   });
 
-  it("the left panel shows SAVED values, not what is being typed", async () => {
+  it("the header bar shows SAVED values, not what is being typed", async () => {
     await mountAt("/fleet/trucks/3");
     typeInto("Make *", "Peterbilt");
-    expect(host.querySelector("aside[aria-label='Summary']")!.textContent).toContain("Kenworth");
+    expect(host.querySelector("[aria-label='Summary']")!.textContent).toContain("Kenworth");
   });
 
-  it("the status pill is the list's StatusButton: reason box, then the panel refreshes", async () => {
+  it("the status pill is the list's StatusButton: reason box, then the bar refreshes", async () => {
     await mountAt("/fleet/trucks/3");
     vi.mocked(api.getTruck).mockResolvedValue(truck({ status: "in_shop" }) as never);
-    click(host.querySelector("aside button[aria-label^='Status of 001']"));
+    click(host.querySelector("[aria-label='Summary'] button[aria-label^='Status of 001']"));
     click(byText("button", "In Shop"));
     typeIn(host.querySelector("textarea[aria-label='Reason']") as HTMLTextAreaElement, "Brake job");
     click(byText("button", "Change status"));
     await act(async () => {});
     expect(api.changeFleetStatus).toHaveBeenCalledWith("trucks", 3, "in_shop", "Brake job");
-    expect(host.querySelector("aside button[aria-label^='Status of 001']")!.textContent).toContain("In Shop");
+    expect(host.querySelector("[aria-label='Summary'] button[aria-label^='Status of 001']")!.textContent).toContain("In Shop");
   });
 
   it("the owner picker shows for an owner-operator, Lessor for leased and rental, neither for company", async () => {
@@ -247,12 +250,11 @@ describe("truck page", () => {
 });
 
 describe("trailer page", () => {
-  it("opens with its own fields, the left panel shows trailer type, and an unknown id says Trailer not found", async () => {
+  it("opens with its own fields, the header bar shows the trailer's own values, and an unknown id says Trailer not found", async () => {
     await mountAt("/fleet/trailers/7");
     expect(host.textContent).toContain("Edit Trailer — T7");
     expect(host.textContent).toContain("Reefer Info");
-    expect(host.querySelector("aside[aria-label='Summary']")!.textContent).toContain("Trailer type");
-    expect(host.querySelector("aside[aria-label='Summary']")!.textContent).toContain("Mar 5, 2027");
+    expect(host.querySelector("[aria-label='Summary']")!.textContent).toContain("T7");
     expect(host.textContent).not.toContain("Odometer");
     await act(async () => root.render(<div />));
     vi.mocked(api.getTrailer).mockRejectedValue(Object.assign(new Error("{}"), { status: 404 }));

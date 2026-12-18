@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
@@ -10,6 +10,8 @@ vi.mock("@/api", () => ({
   findFleetDuplicates: vi.fn(async () => []),
   getFleetFileInfo: vi.fn(async () => null),
   getFleetStatusHistory: vi.fn(async () => []),
+  listFleetPermits: vi.fn(async () => []),
+  saveFleetPermits: vi.fn(async () => []),
   listTrucks: vi.fn(),
   listTerminals: vi.fn(async () => ({ items: [] })),
   listTrailers: vi.fn(),
@@ -25,6 +27,7 @@ vi.mock("@/api", () => ({
 }));
 import * as api from "@/api";
 import FleetPage from "./FleetPage";
+import FleetUnitPage from "./FleetUnitPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -47,7 +50,7 @@ afterEach(() => {
 });
 
 async function mount() {
-  await act(async () => root.render(<MemoryRouter><FleetPage /></MemoryRouter>));
+  await act(async () => root.render(<MemoryRouter initialEntries={["/fleet"]}><Routes><Route path="/fleet" element={<FleetPage />} /><Route path="/fleet/trucks/new" element={<FleetUnitPage kind="truck" isNew />} /><Route path="/fleet/trailers/new" element={<FleetUnitPage kind="trailer" isNew />} /></Routes></MemoryRouter>));
 }
 const click = (el: Element | null) => act(() => { (el as HTMLElement).click(); });
 const byText = (sel: string, text: string) => [...host.querySelectorAll(sel)].find((e) => e.textContent?.includes(text)) ?? null;
@@ -59,7 +62,7 @@ function setValue(el: HTMLSelectElement | HTMLInputElement, value: string) {
     el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? "change" : "input", { bubbles: true }));
   });
 }
-const lessorAccordion = () => host.querySelector("[data-accordion='lessor']");
+const lessorAccordion = () => host.querySelector("section[aria-label='Rental / lease company']");
 
 describe("Rental / lease accordion on the Add forms", () => {
   async function openAdd(label: string) {
