@@ -263,3 +263,4 @@ A new session reads this index first. The final report must account for every nu
 | 2026-12-16-fleet-truck-fixes.md | fleet (trucks, yards, documents, status) | OPEN 2026-12-16: all 8 deployed; owner check pending. |
 | 2026-12-16-whatsapp-load-acceptance-messaging.md | messaging (WhatsApp), loads/trips | OPEN 2026-12-16: readiness and open decisions in docs/messaging/MASTER.md; nothing built; waiting on owner answers. |
 | 2026-12-16-whatsapp-demo-transport.md | messaging (WhatsApp) test transport, Demo | OPEN 2026-12-16: deployed to Demo, Demo migrated; certificate chain fixed; real send/reply pending. |
+| 2026-12-18-fleet-sold-status-and-audit-log.md | Fleet: Sold status, audit log | OPEN: saved verbatim; findings reported, waiting for owner answers on scope. Nothing built. |
