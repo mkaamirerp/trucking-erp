@@ -901,7 +901,7 @@ function AddTruckForm({
             <FormField label="Purchase Price ($)">
               <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="85000" />
             </FormField>
-            <OptionalFile label="Upload registration" file={regFile} onChange={(f) => { setRegFile(f); setDirty(true); }} />
+            {!(regFile && regInfo) && <OptionalFile label="Upload registration" file={regFile} onChange={(f) => { setRegFile(f); setDirty(true); }} />}
           </AccordionSection>
 
           {showsLessorSection(ownershipType) && (
@@ -1194,7 +1194,7 @@ function AddTrailerForm({
             <FormField label="Purchase Price ($)">
               <input type="number" min={0} step={0.01} value={purchasePrice} onChange={(e) => setPurchasePrice(e.target.value)} className={FORM_INPUT_CLS} placeholder="45000" />
             </FormField>
-            <OptionalFile label="Upload registration" file={regFile} onChange={(f) => { setRegFile(f); setDirty(true); }} />
+            {!(regFile && regInfo) && <OptionalFile label="Upload registration" file={regFile} onChange={(f) => { setRegFile(f); setDirty(true); }} />}
           </AccordionSection>
 
           {showsLessorSection(ownershipType) && (
