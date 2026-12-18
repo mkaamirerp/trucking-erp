@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
   listAuditEventsByEntity: vi.fn(async () => []),
-  listAuditEventsByEntity: vi.fn(async () => []),
   listTrucks: vi.fn(),
+  getTruck: vi.fn(),
+  getTrailer: vi.fn(),
   listTerminals: vi.fn(async () => ({ items: [] })),
   listTrailers: vi.fn(),
   createTruck: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("@/api", () => ({
 }));
 import * as api from "@/api";
 import FleetPage from "./FleetPage";
+import FleetUnitPage from "./FleetUnitPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -73,19 +75,21 @@ function type(sel: string, value: string) {
 const optionLabels = (sel: string) => [...(host.querySelector(sel)?.querySelectorAll("option") ?? [])].map((o) => o.textContent);
 const submit = () => act(async () => { (host.querySelector("form") as HTMLFormElement).requestSubmit(); });
 
-async function openEditTrailer(row: Record<string, unknown>) {
-  vi.mocked(api.listTrailers).mockResolvedValue(page([row]));
-  await mount();
-  click(byText("button", "Trailers"));
-  click(byText("button", "Edit"));
+// Edit is a full page now (owner 2026-12-18): open it at its route.
+async function openUnit(kind: "truck" | "trailer", row: Record<string, unknown>) {
+  vi.mocked(kind === "truck" ? api.getTruck : api.getTrailer).mockResolvedValue(row as never);
+  await act(async () => root.render(
+    <MemoryRouter initialEntries={[`/fleet/${kind}s/${row.id}`]}>
+      <Routes>
+        <Route path="/fleet/trucks/:id" element={<FleetUnitPage kind="truck" />} />
+        <Route path="/fleet/trailers/:id" element={<FleetUnitPage kind="trailer" />} />
+        <Route path="/fleet" element={<div>Fleet list</div>} />
+      </Routes>
+    </MemoryRouter>));
   await act(async () => {});
 }
-async function openEditTruck(row: Record<string, unknown>) {
-  vi.mocked(api.listTrucks).mockResolvedValue(page([row]));
-  await mount();
-  click(byText("button", "Edit"));
-  await act(async () => {});
-}
+const openEditTrailer = (row: Record<string, unknown>) => openUnit("trailer", row);
+const openEditTruck = (row: Record<string, unknown>) => openUnit("truck", row);
 
 describe("trailer Axle configuration and Size (Add)", () => {
   async function openAdd() {

@@ -13,6 +13,7 @@ import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
 import DashboardPage from "./pages/DashboardPage";
 import FleetPage from "./pages/FleetPage";
+import FleetUnitPage from "./pages/FleetUnitPage";
 import BrokersPage from "./pages/BrokersPage";
 import BrokerDetailPage from "./pages/BrokerDetailPage";
 import LoadsListPage from "./pages/LoadsListPage";
@@ -235,6 +236,8 @@ function App() {
           </Layout>
         }
       />
+      <Route path="/fleet/trucks/:id" element={<Layout><FleetUnitPage kind="truck" /></Layout>} />
+      <Route path="/fleet/trailers/:id" element={<Layout><FleetUnitPage kind="trailer" /></Layout>} />
       <Route
         path="/brokers"
         element={

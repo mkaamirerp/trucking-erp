@@ -15,6 +15,7 @@ export default function FormField({
   callout,
   highlight,
   check,
+  plain,
   children,
 }: {
   label: string;
@@ -24,12 +25,14 @@ export default function FormField({
   callout?: string | null;
   highlight?: boolean;
   check?: boolean;
+  /** No grid column classes: the parent lays the field out (unit pages). */
+  plain?: boolean;
   children: React.ReactNode;
 }) {
   const marked = highlight || !!check;
   const note = callout ?? (check ? CHECK_CALLOUT : null);
   return (
-    <div className={clsx("col-span-2 sm:col-span-1", marked && "rounded ring-2 ring-amber-500 p-2 -m-2")} data-check={check ? "true" : undefined}>
+    <div className={clsx(!plain && "col-span-2 sm:col-span-1", marked && "rounded ring-2 ring-amber-500 p-2 -m-2")} data-check={check ? "true" : undefined}>
       <label className={FORM_LABEL_CLS}>
         {label} {required && <span className="text-[var(--trk-heading)]">*</span>}
       </label>

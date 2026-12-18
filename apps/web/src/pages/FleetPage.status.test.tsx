@@ -6,7 +6,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api", () => ({
   listAuditEventsByEntity: vi.fn(async () => []),
-  listAuditEventsByEntity: vi.fn(async () => []),
   listApplicationEquipment: vi.fn(async () => []),
   findFleetDuplicates: vi.fn(async () => []),
   getFleetFileInfo: vi.fn(async () => null),

@@ -224,3 +224,44 @@ export const AXLE_CONFIG_OPTIONS = [
 /** Trailer size presets in feet: saved in length_ft. Anything else is "Other". */
 export const TRAILER_SIZE_PRESETS = ["53", "48", "45", "40", "28"] as const;
 export const isPresetSize = (feet: string): boolean => (TRAILER_SIZE_PRESETS as readonly string[]).includes(feet.trim());
+
+// ---- shared by the Fleet list, the add forms and the unit pages (moved from FleetPage 2026-12-18) ----
+export const FUEL_OPTIONS = [
+  { value: "diesel", label: "Diesel" },
+  { value: "gas", label: "Gas" },
+  { value: "cng", label: "CNG" },
+  { value: "electric", label: "Electric" },
+] as const;
+
+export const TRANSMISSION_OPTIONS = [
+  { value: "manual", label: "Manual" },
+  { value: "automatic", label: "Automatic" },
+  { value: "automated_manual", label: "Automated Manual" },
+] as const;
+export const TRAILER_TYPES = ["dry_van", "reefer", "flatbed", "step_deck", "lowboy", "tanker", "dump", "chassis", "other"] as const;
+export const TRAILER_TYPE_OPTIONS = TRAILER_TYPES.map((t) => ({ value: t, label: t.replace(/_/g, " ") }));
+export const DOOR_OPTIONS = [
+  { value: "swing", label: "Swing" },
+  { value: "roll", label: "Roll" },
+  { value: "curtain", label: "Curtain" },
+] as const;
+export function toDateInputValue(d: string | null | undefined): string {
+  if (!d) return "";
+  try {
+    return new Date(d).toISOString().slice(0, 10);
+  } catch {
+    return "";
+  }
+}
+
+export function toDateTimeLocalValue(d: string | null | undefined): string {
+  if (!d) return "";
+  try {
+    const date = new Date(d);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  } catch {
+    return "";
+  }
+}
+
